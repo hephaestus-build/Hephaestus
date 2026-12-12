@@ -67,11 +67,16 @@ interface InstanceSettingsRepository extends JpaRepository<InstanceSettings, Lon
             """)
     Optional<RestoreNoticeRow> findRestoreNotice(@Param("accountId") long accountId);
 
-    /** Dismisses the notice of the restore at {@code restoredAt}; a stale value dismisses nothing. */
+    /**
+     * Dismisses the notice of the restore at {@code restoredAt}; a stale value dismisses nothing. An account that is
+     * being erased dismisses nothing, so the purge's cleared value is never written back.
+     */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE Account a SET a.restoreNoticeDismissedAt = :restoredAt
             WHERE a.id = :accountId
+              AND a.status NOT IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETING,
+                                   de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.DELETED)
               AND :restoredAt = (SELECT s.restoredAt FROM InstanceSettings s WHERE s.id = 1)
             """)
     int dismissRestoreNotice(@Param("accountId") long accountId, @Param("restoredAt") Instant restoredAt);

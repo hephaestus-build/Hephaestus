@@ -14,7 +14,13 @@ const NEVER_RESTORED = "none";
 
 let inMemory: string | undefined;
 
+/** Set once a write failed: the stored value can no longer move, so the page's memory decides. */
+let memoryOnly = false;
+
 function seen(): string | undefined {
+	if (memoryOnly) {
+		return inMemory;
+	}
 	try {
 		return sessionStorage.getItem(KEY) ?? undefined;
 	} catch {
@@ -33,7 +39,8 @@ export function noteRestore(restoredAt: Date | undefined): { changed: boolean } 
 	try {
 		sessionStorage.setItem(KEY, current);
 	} catch {
-		// Storage refused: the page keeps the value in memory.
+		// Storage refused: the page keeps the value in memory, and decides from it from now on.
+		memoryOnly = true;
 	}
 	return { changed: previous !== undefined && previous !== current };
 }

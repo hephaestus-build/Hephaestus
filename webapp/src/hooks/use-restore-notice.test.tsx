@@ -1,14 +1,15 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { listCheckInsQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getRestoreNoticeQueryKey, listCheckInsQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { RestoreNotice } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { noteRestore } from "@/lib/restore-notice";
 import { server } from "@/mocks/server";
+import { deferred } from "@/test/async";
 import { useRestoreNotice } from "./use-restore-notice";
 
 const FIRST = "2026-12-01T10:00:00Z";
@@ -19,12 +20,12 @@ const notice = (restoredAt: string, dismissed: boolean) =>
 	({ restoredAt, restorePoint: POINT, dismissed }) satisfies Wire<RestoreNotice>;
 
 /** A second client: it holds a cached read from before the restore. */
-function setup() {
+function setup(onNewRestore?: () => void) {
 	const client = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
 	client.setQueryData(listCheckInsQueryKey(), [{ id: "from-before-the-restore" }]);
-	const { result } = renderHook(() => useRestoreNotice(), {
+	const { result } = renderHook(() => useRestoreNotice(onNewRestore), {
 		wrapper: ({ children }: { children: ReactNode }) => (
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>
 		),
@@ -45,6 +46,38 @@ describe("useRestoreNotice", () => {
 
 		await waitFor(() => expect(client.getQueryData(listCheckInsQueryKey())).toBeUndefined());
 		expect(result.current.banner.status).toBe("empty");
+	});
+
+	it("keeps a read on screen while it loads again after a newer restore, so nothing flashes empty", async () => {
+		noteRestore(new Date(FIRST));
+		server.use(http.get("*/user/restore-notice", () => HttpResponse.json(notice(SECOND, true))));
+		const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+		let loads = 0;
+		const seenData: (string | undefined)[] = [];
+		const { result } = renderHook(
+			() => {
+				useRestoreNotice();
+				const identity = useQuery({
+					queryKey: listCheckInsQueryKey(),
+					queryFn: async () => {
+						loads += 1;
+						return "Ada";
+					},
+				});
+				seenData.push(identity.data);
+				return identity;
+			},
+			{
+				wrapper: ({ children }: { children: ReactNode }) => (
+					<QueryClientProvider client={client}>{children}</QueryClientProvider>
+				),
+			},
+		);
+
+		await waitFor(() => expect(loads).toBe(2));
+		expect(result.current.data).toBe("Ada");
+		const firstLoaded = seenData.indexOf("Ada");
+		expect(seenData.slice(firstLoaded)).not.toContain(undefined);
 	});
 
 	it("keeps the cache while the restore is the one this tab saw", async () => {
@@ -93,6 +126,43 @@ describe("useRestoreNotice", () => {
 
 		await waitFor(() => expect(result.current.banner.status).toBe("empty"));
 		expect(sent).toStrictEqual({ restoredAt: new Date(SECOND).toISOString() });
+	});
+
+	it("keeps the dismissal when a read that started before it answers after it", async () => {
+		noteRestore(new Date(SECOND));
+		server.use(http.get("*/user/restore-notice", () => HttpResponse.json(notice(SECOND, false))));
+		const { client, result } = setup();
+		await waitFor(() => expect(result.current.banner.status).toBe("shown"));
+		const lateRead = deferred();
+		server.use(
+			http.get("*/user/restore-notice", async () => {
+				await lateRead.promise;
+				return HttpResponse.json(notice(SECOND, false));
+			}),
+			http.put("*/user/restore-notice", () => HttpResponse.json(notice(SECOND, true))),
+		);
+
+		void client.refetchQueries({ queryKey: getRestoreNoticeQueryKey() });
+		act(() => result.current.onDismiss());
+		await waitFor(() => expect(result.current.banner.status).toBe("empty"));
+		lateRead.resolve();
+
+		await waitFor(() =>
+			expect(client.isFetching({ queryKey: getRestoreNoticeQueryKey() })).toBe(0),
+		);
+		expect(result.current.banner.status).toBe("empty");
+	});
+
+	it("reloads what the router's loaders hold once, when this tab first sees a newer restore", async () => {
+		noteRestore(new Date(FIRST));
+		server.use(http.get("*/user/restore-notice", () => HttpResponse.json(notice(SECOND, true))));
+		let reloads = 0;
+		const { client } = setup(() => {
+			reloads += 1;
+		});
+
+		await waitFor(() => expect(client.getQueryData(listCheckInsQueryKey())).toBeUndefined());
+		expect(reloads).toBe(1);
 	});
 
 	it("keeps the notice and says so when the dismissal fails", async () => {

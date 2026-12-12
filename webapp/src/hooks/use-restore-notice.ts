@@ -14,6 +14,11 @@ import { noteRestore } from "@/lib/restore-notice";
 
 const FIVE_MINUTES_MS = 5 * 60_000;
 
+/** Every read but the notice's own: it holds the restore that was just seen. */
+function isNotTheNotice(query: { queryKey: readonly unknown[] }): boolean {
+	return queryOperationId(query.queryKey) !== "getRestoreNotice";
+}
+
 /** The client reads a 204 as an empty object: the instance was never restored, or the account is newer. */
 function noticeOf(data: unknown): RestoreNoticeWire | undefined {
 	if (
@@ -40,9 +45,10 @@ export interface RestoreNotice {
  * The notice of the last restore, and the cache drop that goes with it. It reads on focus and every
  * five minutes. A tab that reads a restore that it did not see before drops every cached read, also
  * when the person dismissed the notice on another device: the data came from before the restore.
+ * {@link onNewRestore} then reloads what the router's loaders hold, which no query covers.
  * A failed read shows no banner: the notice is a note, and the next read tries again.
  */
-export function useRestoreNotice(): RestoreNotice {
+export function useRestoreNotice(onNewRestore?: () => void): RestoreNotice {
 	const queryClient = useQueryClient();
 	const notice = useQuery({
 		...getRestoreNoticeOptions(),
@@ -51,7 +57,11 @@ export function useRestoreNotice(): RestoreNotice {
 	});
 	const dismiss = useMutation({
 		...dismissRestoreNoticeMutation(),
-		onSuccess: (saved) => queryClient.setQueryData(getRestoreNoticeQueryKey(), saved),
+		onSuccess: async (saved) => {
+			// A read that started before the dismissal can answer after it, with the notice not yet dismissed.
+			await queryClient.cancelQueries({ queryKey: getRestoreNoticeQueryKey() });
+			queryClient.setQueryData(getRestoreNoticeQueryKey(), saved);
+		},
 	});
 
 	const data = noticeOf(notice.data);
@@ -61,12 +71,13 @@ export function useRestoreNotice(): RestoreNotice {
 			return;
 		}
 		if (noteRestore(restoredAtMs === undefined ? undefined : new Date(restoredAtMs)).changed) {
-			// Every read but this one: it holds the restore that was just seen. Reads on screen load again.
-			void queryClient.resetQueries({
-				predicate: (query) => queryOperationId(query.queryKey) !== "getRestoreNotice",
-			});
+			// A read on screen loads again and keeps its data until then, so the person stays signed in and
+			// an open form keeps its input. Every other read is dropped.
+			void queryClient.resetQueries({ predicate: isNotTheNotice, type: "inactive" });
+			void queryClient.invalidateQueries({ predicate: isNotTheNotice, type: "active" });
+			onNewRestore?.();
 		}
-	}, [notice.isSuccess, restoredAtMs, queryClient]);
+	}, [notice.isSuccess, restoredAtMs, queryClient, onNewRestore]);
 
 	let banner: RestoreNoticeBannerState = { status: "loading" };
 	if (notice.isSuccess) {

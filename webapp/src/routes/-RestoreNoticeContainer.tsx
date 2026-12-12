@@ -1,3 +1,5 @@
+import { useRouter } from "@tanstack/react-router";
+
 import { RestoreNoticeBanner } from "@/components/layout/RestoreNoticeBanner";
 import { useRestoreNotice } from "@/hooks/use-restore-notice";
 
@@ -7,7 +9,11 @@ import { useRestoreNotice } from "@/hooks/use-restore-notice";
  * app shell only: an admin who restored Hephaestus knows it, and the consoles carry their own state.
  */
 export default function RestoreNoticeContainer({ showBanner }: { showBanner: boolean }) {
-	const { banner, onDismiss } = useRestoreNotice();
+	const router = useRouter();
+	// A page that renders its loader's data, such as the public activity page, holds it outside every query.
+	const { banner, onDismiss } = useRestoreNotice(() => {
+		void router.invalidate();
+	});
 	if (!showBanner || banner.status === "loading" || banner.status === "empty") {
 		return null;
 	}

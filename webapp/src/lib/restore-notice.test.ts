@@ -42,4 +42,15 @@ describe("noteRestore", () => {
 		expect(noteRestore(FIRST).changed).toBe(false);
 		expect(noteRestore(SECOND).changed).toBe(true);
 	});
+
+	it("decides from memory once the browser stops writing, so an older stored value drops nothing again", async () => {
+		vi.resetModules();
+		const fresh = await import("./restore-notice");
+		fresh.noteRestore(FIRST);
+		vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+			throw new DOMException("full", "QuotaExceededError");
+		});
+		expect(fresh.noteRestore(SECOND).changed).toBe(true);
+		expect(fresh.noteRestore(SECOND).changed).toBe(false);
+	});
 });

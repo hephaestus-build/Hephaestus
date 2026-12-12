@@ -38,8 +38,8 @@ export function RestoreNoticeBanner({ state, onDismiss }: RestoreNoticeBannerPro
 			<DatabaseBackupIcon aria-hidden />
 			<AlertTitle>Hephaestus was restored to {formatDate(state.restorePoint)}.</AlertTitle>
 			<AlertDescription>
-				Settings, disagreements and mutes that you changed after that are lost. Change them again if
-				you still want them.
+				Settings, disagreements and mutes that you changed after that date may be lost. Check them,
+				and change them again if you still want them.
 				{state.status === "error" && " We could not hide this notice. Try again."}
 			</AlertDescription>
 			<AlertAction>

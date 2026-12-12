@@ -130,7 +130,10 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
         assertThat(accounts.findById(account).orElseThrow().getRestoreNoticeDismissedAt())
                 .isEqualTo(restoredAt);
 
-        new TransactionTemplate(transactions).executeWithoutResult(status -> purger.purgeInCurrentTransaction(account));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            accounts.findById(account).orElseThrow().startDeletion(Instant.now());
+            purger.purgeInCurrentTransaction(account);
+        });
 
         assertThat(accounts.findById(account).orElseThrow().getRestoreNoticeDismissedAt())
                 .isNull();
@@ -161,11 +164,12 @@ class RestoreNoticeIntegrationTest extends RealAuthIntegrationTest {
                 .getResponseBody());
     }
 
-    /** What the recovery records: now, on the clock that stamps accounts, and the time of the backup. */
+    /** A restore after every account that the test created: the next millisecond, as the database stores it. */
     private Instant restore() {
-        return restoreAt(Instant.now().truncatedTo(ChronoUnit.MILLIS));
+        return restoreAt(Instant.now().plusMillis(1).truncatedTo(ChronoUnit.MILLIS));
     }
 
+    /** What the recovery records: the time of the restore, and the time of the backup. */
     private Instant restoreAt(Instant restoredAt) {
         jdbc.update("""
                 INSERT INTO instance_settings(id, restored_at, restore_point) VALUES (1, ?, ?)
