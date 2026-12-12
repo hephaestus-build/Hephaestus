@@ -192,10 +192,6 @@ export function firstRunContent(
 	}: ProfileFirstRunProps,
 	provider: ReturnType<typeof useWorkProvider>,
 ): FirstRunContent | undefined {
-	const approval = readiness.approvalBeforePosting
-		? `In ${workspaceName}, a workspace admin approves feedback before it is posted on your work.`
-		: undefined;
-
 	const { blocker } = readiness;
 	// A review under way is real, so it speaks before any reason a future review would not start.
 	if (activeReview !== undefined && !reviewed) {
@@ -218,7 +214,6 @@ export function firstRunContent(
 					finishes.
 				</>
 			),
-			notes: approval === undefined ? undefined : <p>{approval}</p>,
 		};
 	}
 
@@ -238,11 +233,7 @@ export function firstRunContent(
 					? `${copy.description(workspaceName)} ${copy.askAdmin}`
 					: copy.description(workspaceName),
 			action: blockerAction(blocker, copy, { aiChoiceLink, requestReviewLink }),
-			notes: blockedNotes(
-				// A review that someone asks for here can still end in feedback that waits for approval.
-				blocker === "ON_REQUEST_ONLY" ? approval : undefined,
-				adminLink,
-			),
+			notes: blockedNotes(adminLink),
 		};
 	}
 
@@ -279,7 +270,6 @@ export function firstRunContent(
 						beside the title of your Practice profile. When reviews find the same problem in two
 						pieces of your work, a feedback card appears there.
 					</p>
-					{approval !== undefined && <p>{approval}</p>}
 				</>
 			),
 		};
@@ -289,19 +279,11 @@ export function firstRunContent(
 }
 
 /** What a blocked first run adds under its description, or nothing. */
-function blockedNotes(
-	approval: string | undefined,
-	adminLink: ReactElement | undefined,
-): ReactElement | undefined {
-	if (approval === undefined && adminLink === undefined) {
+function blockedNotes(adminLink: ReactElement | undefined): ReactElement | undefined {
+	if (adminLink === undefined) {
 		return;
 	}
-	return (
-		<>
-			{approval !== undefined && <p>{approval}</p>}
-			{adminLink !== undefined && <p>You can change this in the {adminLink}.</p>}
-		</>
-	);
+	return <p>You can change this in the {adminLink}.</p>;
 }
 
 /** The first-run state as the empty feedback list shows it. */

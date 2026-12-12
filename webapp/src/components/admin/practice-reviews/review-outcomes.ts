@@ -7,6 +7,7 @@ import {
 } from "@/components/practice-vocabulary/delivery-family-defs";
 import {
 	DELIVERY_STATE_DEFS,
+	type CountedDeliveryState,
 	type KnownDeliveryState,
 } from "@/components/practice-vocabulary/delivery-state-defs";
 import { OUTCOME_DEFS, outcomeCountNoun } from "@/components/practice-vocabulary/outcome-defs";
@@ -151,8 +152,7 @@ export function markedIncorrectSlot(count: number, scope?: OutcomeScope): Outcom
 	};
 }
 
-const FEEDBACK_COUNT: Record<KnownDeliveryState, keyof ReviewFeedbackCounts> = {
-	AWAITING_APPROVAL: "awaitingApproval",
+const FEEDBACK_COUNT: Record<CountedDeliveryState, keyof ReviewFeedbackCounts> = {
 	READY: "ready",
 	DELIVERED: "delivered",
 	UNCONFIRMED: "unconfirmed",
@@ -165,7 +165,7 @@ const FEEDBACK_COUNT: Record<KnownDeliveryState, keyof ReviewFeedbackCounts> = {
 /** How many pieces of feedback are in one delivery family. */
 export function familyCount(counts: ReviewFeedbackCounts, family: DeliveryFamily): number {
 	return DELIVERY_FAMILY_STATES[family].reduce(
-		(sum: number, state: KnownDeliveryState) => sum + counts[FEEDBACK_COUNT[state]],
+		(sum: number, state: CountedDeliveryState) => sum + counts[FEEDBACK_COUNT[state]],
 		0,
 	);
 }
@@ -240,4 +240,21 @@ export function scopeSearch(
 		to: scope.to,
 		practiceSlug: scope.practiceSlug === undefined ? undefined : [scope.practiceSlug],
 	};
+}
+
+export interface AttentionGroup<TState> {
+	state: TState;
+	/** Every row the group counts. */
+	list: ReviewListTarget;
+	/**
+	 * What the count is out of over the same window: the reviews that finished, or the feedback that
+	 * was sent. Absent while it loads, when the count stands alone.
+	 */
+	of?: number;
+}
+
+/** A range by name, as a sentence leads with it and ends with it: "Last 30 days", "in the last 30 days". */
+export interface AttentionRange {
+	label: string;
+	during: string;
 }

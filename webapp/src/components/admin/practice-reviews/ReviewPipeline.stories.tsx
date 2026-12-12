@@ -80,7 +80,7 @@ export const Default = meta.story({
 		// Each total is set against the period before it, without a verdict either way.
 		canvas.getByText("9 more than the previous 30 days");
 		canvas.getByText("Same as the previous 30 days");
-		canvas.getByText("5 fewer than the previous 30 days");
+		canvas.getByText("8 fewer than the previous 30 days");
 		// This preview has no workspace, so nothing links; with one, each title opens its tab
 		// (TitlesOpenTheirTabs).
 		await expect(within(stages).queryByRole("link")).not.toBeInTheDocument();
@@ -108,7 +108,6 @@ export const Default = meta.story({
 				.getAllByRole("listitem")
 				.map((item) => item.textContent),
 		).toEqual([
-			"3 awaiting approval",
 			"1 ready",
 			"14 delivered",
 			"1 delivery unconfirmed",

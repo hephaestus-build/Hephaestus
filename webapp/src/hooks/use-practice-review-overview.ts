@@ -25,16 +25,13 @@ import {
 	ACTIVE_REVIEW_POLL_MS,
 	dateWindowQuery,
 } from "@/components/admin/practice-reviews/review-search";
-import {
-	type ReviewOverviewState,
-	type PreviousReviewPeriodState,
-	toSectionState,
+import type {
+	PreviousReviewPeriodState,
+	ReviewOverviewState,
 } from "@/components/admin/practice-reviews/review-states";
-import type { ReviewAttentionProps } from "@/components/admin/practice-reviews/ReviewAttention";
 import type { ReviewQueueState } from "@/components/admin/practice-reviews/ReviewQueueNow";
 import type { ReviewTimingState } from "@/components/admin/practice-reviews/ReviewTimeCard";
 import { combinePanelStates, panelState, queryLoadState } from "@/components/common/panel-state";
-import { awaitingApprovalOptions } from "@/hooks/use-feedback-awaiting-approval";
 import { browserTimeZone } from "@/lib/dates";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
@@ -144,34 +141,6 @@ export function usePreviousReviewPeriod(
 	}));
 }
 
-/** What Needs you shows. */
-export type ReviewAttentionReads = ReviewAttentionProps;
-
-/**
- * What an admin owes the reviews: every piece of feedback awaiting approval, whenever it was
- * composed and oldest first. The approvals are the admin navigation's read too, one cache entry,
- * and are re-read on the overview's schedule, so the page and its navigation never show two
- * different answers to "how many await approval".
- */
-export function useReviewAttention(
-	workspaceSlug: string,
-	overview: ReviewOverviewState,
-): ReviewAttentionReads {
-	const approvalsQuery = useQuery({
-		...awaitingApprovalOptions(workspaceSlug),
-		placeholderData: keepSameSubject({ workspaceSlug }),
-		refetchInterval:
-			overview.status === "ready" && reviewsActive(overview.overview)
-				? ACTIVE_REVIEW_POLL_MS
-				: false,
-	});
-	return {
-		approvals: {
-			state: toSectionState(approvalsQuery),
-		},
-	};
-}
-
 export interface DeliveryBreakdownReads {
 	delivered: DeliveredByLocationState;
 	withheld: WithheldByReasonState;
@@ -242,7 +211,7 @@ function deliveredState(
 }
 
 /**
- * The overview, the review time, the attention counts and the queue each re-read while a review is
+ * The overview, the review time and the queue each re-read while a review is
  * active, on the overview's word. When the overview says the last one finished, the others may hold
  * a read from just before: read them once more, so the page settles on one answer.
  */

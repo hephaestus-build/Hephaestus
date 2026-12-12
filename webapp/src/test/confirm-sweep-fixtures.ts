@@ -43,7 +43,6 @@ import {
 import { mockMemberships, mockTeams } from "@/components/admin/members/fixtures";
 import { mockDefinitionOptions } from "@/components/admin/practice-editor/fixtures";
 import {
-	awaitingApprovalFeedback,
 	deliveredByLocationCounts,
 	feedbackDecisions,
 	feedbackDetail,
@@ -869,14 +868,8 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/results/:resultId", ({ params }) =>
 			HttpResponse.json(resultDetail(String(params.resultId))),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", ({ request }) =>
-			HttpResponse.json(
-				page(
-					new URL(request.url).searchParams.get("state") === "AWAITING_APPROVAL"
-						? awaitingApprovalFeedback
-						: reviewFeedback,
-				),
-			),
+		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback", () =>
+			HttpResponse.json(page(reviewFeedback)),
 		),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/overview", () =>
 			HttpResponse.json(practiceReviewOverview),

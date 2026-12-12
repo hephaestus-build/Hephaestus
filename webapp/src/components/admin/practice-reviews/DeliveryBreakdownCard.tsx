@@ -24,9 +24,13 @@ import {
 import { OVERVIEW_TYPE } from "./overview-type-scale";
 import { type AttentionTone, percentText, shareOf } from "./review-attention";
 import { PROBLEM_THRESHOLDS } from "./review-attention-thresholds";
-import { type OutcomeScope, scopeSearch } from "./review-outcomes";
+import {
+	type AttentionGroup,
+	type AttentionRange,
+	type OutcomeScope,
+	scopeSearch,
+} from "./review-outcomes";
 import type { OverviewRegionState, ReviewCountState } from "./review-states";
-import type { AttentionGroup, AttentionRange } from "./ReviewAttention";
 import { ReviewListLink } from "./ReviewListLink";
 
 export type DeliveredByLocationState = PanelState<{

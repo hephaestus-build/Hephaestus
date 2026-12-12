@@ -204,9 +204,8 @@ describe("practice review list routes", () => {
 	});
 
 	/**
-	 * The feedback list reads its ordering from the same URL word, and the approvals queue on the
-	 * overview links here oldest first, so a lost ordering would put the newest proposal at the top of
-	 * a queue that is worked through from the other end.
+	 * The feedback list reads its ordering from the same URL word, so a lost ordering would put the
+	 * newest row at the top of a list that a link asked for oldest first.
 	 */
 	it("asks the feedback endpoint for the ordering the URL chose, under the same names", async () => {
 		const { feedbackUrls } = recordRequests();

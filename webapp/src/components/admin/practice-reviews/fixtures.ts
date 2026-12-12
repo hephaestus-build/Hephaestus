@@ -1721,8 +1721,9 @@ export function problemIdOf(resultId: string, position: number): string {
 	return `${resultId.slice(0, -2)}${String(position).padStart(2, "0")}`;
 }
 
-const COUNT_OF: Record<FeedbackState, keyof ReviewFeedbackCounts> = {
-	AWAITING_APPROVAL: "awaitingApproval",
+// A stored Awaiting approval row has no count: Approve first has ended.
+const COUNT_OF: Record<FeedbackState, keyof ReviewFeedbackCounts | undefined> = {
+	AWAITING_APPROVAL: undefined,
 	READY: "ready",
 	DELIVERED: "delivered",
 	UNCONFIRMED: "unconfirmed",
@@ -1744,8 +1745,9 @@ export function feedbackCounts(states: readonly string[]): ReviewFeedbackCounts 
 		failed: 0,
 	};
 	for (const state of states) {
-		if (isKnownValue(COUNT_OF, state)) {
-			counts[COUNT_OF[state]] += 1;
+		const key = isKnownValue(COUNT_OF, state) ? COUNT_OF[state] : undefined;
+		if (key !== undefined) {
+			counts[key] += 1;
 		}
 	}
 	return counts;
@@ -3015,7 +3017,7 @@ export const practiceCounts: ReviewPracticeCounts[] = [
 	countsOf(
 		"thin-controllers",
 		outcomeCounts(18, 9, 4, 2),
-		{ delivered: 7, awaitingApproval: 2, withheld: 2, failed: 1 },
+		{ delivered: 7, withheld: 2, failed: 1 },
 		1,
 	),
 	countsOf(
@@ -3027,7 +3029,7 @@ export const practiceCounts: ReviewPracticeCounts[] = [
 	countsOf("tests-name-the-behaviour", outcomeCounts(9, 2, 3, 0), { delivered: 2 }),
 	countsOf("the-change-explains-itself", outcomeCounts(2, 4, 1, 1), {
 		delivered: 1,
-		awaitingApproval: 1,
+		awaitingApproval: 0,
 		withheld: 1,
 	}),
 	countsOf("product-language", outcomeCounts(0, 1, 1, 0), {}),
@@ -3075,7 +3077,7 @@ export const practiceReviewOverview: ReviewOverview = {
 	feedback: {
 		...ZERO_FEEDBACK,
 		delivered: 14,
-		awaitingApproval: 3,
+		awaitingApproval: 0,
 		withheld: 3,
 		failed: 1,
 		ready: 1,

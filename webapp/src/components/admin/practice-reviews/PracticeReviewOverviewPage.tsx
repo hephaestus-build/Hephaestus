@@ -10,26 +10,19 @@ import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RangeControls } from "@/components/common/RangeControls";
 import { Section } from "@/components/layout/Section";
 
-import type {
-	DeliveryBreakdownReads,
-	ReviewAttentionReads,
-} from "@/hooks/use-practice-review-overview";
+import type { DeliveryBreakdownReads } from "@/hooks/use-practice-review-overview";
 import { DeliveryBreakdownCard } from "./DeliveryBreakdownCard";
 import { deliveryFailures, finishedInRange } from "./overview-counts";
 import { type PracticeCountsFilter, PracticeCountsTable } from "./PracticeCountsTable";
 import type { OutcomeScope } from "./review-outcomes";
 import type { PreviousReviewPeriodState, ReviewOverviewState } from "./review-states";
-import { ReviewAttention } from "./ReviewAttention";
 import { ReviewPipeline } from "./ReviewPipeline";
 import { ReviewQueueCard } from "./ReviewQueueCard";
 import type { ReviewQueueState } from "./ReviewQueueNow";
 import { ReviewTabIntro } from "./ReviewTabIntro";
 import type { ReviewTimingState } from "./ReviewTimeCard";
 
-/**
- * The overview's long sections fold, each remembered per viewer. "Needs you" never folds: it is what
- * an admin must not miss.
- */
+/** The overview's long sections fold, each remembered per viewer. */
 const OVERVIEW_FOLD = "practice-reviews-overview:";
 
 export interface PracticeReviewOverviewPageProps {
@@ -41,8 +34,6 @@ export interface PracticeReviewOverviewPageProps {
 	overview: ReviewOverviewState;
 	/** The period before the range, which the stages' totals are set against. */
 	previous: PreviousReviewPeriodState;
-	/** The decisions an admin owes, whenever the feedback was composed. */
-	attention: ReviewAttentionReads;
 	delivery: DeliveryBreakdownReads;
 	/** How long the range's reviews took, read apart from the overview. */
 	timing: ReviewTimingState;
@@ -57,11 +48,11 @@ export interface PracticeReviewOverviewPageProps {
 }
 
 /**
- * The home of Practice reviews, in the order an admin's questions come: can reviews run, must I act,
- * what is in the queue and how long reviews take, what the reviews did, what reached the developers,
- * and which practices did it. Each area is a few cards, each card one question. The range heads the
+ * The home of Practice reviews, in the order an admin's questions come: can reviews run, what is in the
+ * queue and how long reviews take, what the reviews did, what reached the developers, and which
+ * practices did it. Each area is a few cards, each card one question. The range heads the
  * page because it governs everything below it except what the queue holds now, which is read as it
- * stands and says so, and the approvals, which are owed whenever they were composed.
+ * stands and says so.
  */
 export function PracticeReviewOverviewPage({
 	workspaceSlug,
@@ -70,7 +61,6 @@ export function PracticeReviewOverviewPage({
 	scope,
 	overview,
 	previous,
-	attention,
 	delivery,
 	timing,
 	queue,
@@ -94,7 +84,6 @@ export function PracticeReviewOverviewPage({
 				</div>
 				{banner}
 			</div>
-			<ReviewAttention {...attention} />
 			<Section
 				title="Queue"
 				size="lg"

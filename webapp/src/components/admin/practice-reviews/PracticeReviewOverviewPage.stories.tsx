@@ -16,7 +16,6 @@ import {
 	busyReviewQueue,
 	deliveredCounts,
 	feedbackCounts,
-	awaitingApprovalFeedback,
 	practiceReviewOverview,
 	practiceReviewTiming,
 	readyReviewOverview,
@@ -28,18 +27,13 @@ import {
 	PracticeReviewOverviewPage,
 	type PracticeReviewOverviewPageProps,
 } from "./PracticeReviewOverviewPage";
-import type { ReviewOverviewState, ReviewSectionState } from "./review-states";
-
-function ready<T>(items: T[], total = items.length): ReviewSectionState<T> {
-	return { status: "ready", items, total };
-}
+import type { ReviewOverviewState } from "./review-states";
 
 const RANGE = { from: reviewOverviewScope.from, to: reviewOverviewScope.to };
 
 /**
- * The home of Practice reviews, in the order an admin's questions come: can reviews run, what do I
- * owe them, what did they do, and which practices did it. The range is the page's; the decisions
- * owed have none, because a decision does not expire with the range. Each region's own empty,
+ * The home of Practice reviews, in the order an admin's questions come: can reviews run, what is in
+ * the queue, what did they do, and which practices did it. Each region's own empty,
  * loading and stale states are in its own stories.
  */
 const meta = preview.meta({
@@ -57,11 +51,6 @@ const meta = preview.meta({
 			status: "ready",
 			period: { overview: practiceReviewOverview },
 		},
-		attention: {
-			approvals: {
-				state: ready(awaitingApprovalFeedback),
-			},
-		},
 		delivery: {
 			delivered: { status: "ready", counts: deliveredCounts, stale: false },
 			withheld: { status: "ready", counts: withheldByReasonCounts, stale: false },
@@ -75,7 +64,6 @@ const meta = preview.meta({
 		timing: { control: false },
 		queue: { control: false },
 		previous: { control: false },
-		attention: { control: false },
 		delivery: { control: false },
 		banner: { control: false },
 	},
@@ -100,14 +88,11 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
 			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-		).toEqual(["Needs you", "Queue", "What the reviews did", "Delivery", "Practices"]);
+		).toEqual(["Queue", "What the reviews did", "Delivery", "Practices"]);
 		// The range heads the page, above what it governs and what it does not.
 		const rangeControl = canvas.getByRole("radio", { name: "30 days" });
-		await expect(precedes(rangeControl, canvas.getByRole("heading", { name: "Needs you" }))).toBe(
-			true,
-		);
-		canvas.getByRole("link", { name: /^Review \d+ (?:piece|pieces) of feedback$/u });
-		// What failed is counted where it happened, over the range, not in a line under Needs you.
+		await expect(precedes(rangeControl, canvas.getByRole("heading", { name: "Queue" }))).toBe(true);
+		// What failed is counted where it happened, over the range.
 		await expect(canvas.queryByRole("button", { name: /^Why last/u })).not.toBeInTheDocument();
 		const failed = new URL(
 			canvas.getByRole<HTMLAnchorElement>("link", {
@@ -143,10 +128,6 @@ export const Default = meta.story({
 		await expect(delivery[1]?.querySelector("[role=group][aria-label=Failures]")).toHaveTextContent(
 			/^Feedback failed to deliver · 1 of 16 sent6%/u,
 		);
-		// Awaiting approval is counted under Delivery; the way to approve stays under Needs you.
-		await expect(canvas.getByRole("list", { name: "Feedback by delivery" })).toHaveTextContent(
-			"3 awaiting approval",
-		);
 		// Every count of the Feedback tile opens the Feedback table filtered to it, over the range.
 		const feedbackLegend = within(canvas.getByRole("list", { name: "Feedback by delivery" }));
 		const opens = (name: string) => {
@@ -158,12 +139,6 @@ export const Default = meta.story({
 				url.searchParams.get("to"),
 			];
 		};
-		await expect(opens("3 awaiting approval")).toStrictEqual([
-			"/w/demo/admin/practices/reviews/feedback",
-			"AWAITING_APPROVAL",
-			RANGE.from,
-			RANGE.to,
-		]);
 		await expect(opens("1 ready")[1]).toBe("READY");
 		await expect(opens("14 delivered")[1]).toBe("DELIVERED");
 		await expect(opens("1 delivery unconfirmed")[1]).toBe("UNCONFIRMED");
@@ -351,7 +326,7 @@ export const ReviewsCannotStart = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const banner = canvas.getByText("Reviews cannot start");
-		await expect(precedes(banner, canvas.getByRole("heading", { name: "Needs you" }))).toBe(true);
+		await expect(precedes(banner, canvas.getByRole("heading", { name: "Queue" }))).toBe(true);
 	},
 });
 
@@ -371,7 +346,7 @@ export const RangeUpdating = meta.story({
 
 /**
  * One read feeds the stages, Delivery and the practices, so its failure is said once, with one
- * retry, and Delivery and the practices are left out rather than failing a second time. What is owed still answers.
+ * retry, and Delivery and the practices are left out rather than failing a second time.
  */
 export const OverviewFailed = meta.story({
 	args: {
@@ -387,7 +362,6 @@ export const OverviewFailed = meta.story({
 		await expect(canvas.queryByRole("heading", { name: "Practices" })).not.toBeInTheDocument();
 		// Delivery counts from the same overview, so its failure is not said a second time.
 		await expect(canvas.queryByRole("heading", { name: "Delivery" })).not.toBeInTheDocument();
-		canvas.getByRole("link", { name: /^Review \d+ (?:piece|pieces) of feedback$/u });
 		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });
@@ -403,8 +377,7 @@ function forgetFoldable() {
 }
 
 /**
- * The overview's long sections fold, one choice per viewer and section; "Needs you" never does, since
- * it is what an admin must not miss.
+ * The overview's long sections fold, one choice per viewer and section.
  */
 export const FoldsItsLongSections = meta.story({
 	beforeEach: () => {
@@ -418,7 +391,6 @@ export const FoldsItsLongSections = meta.story({
 				"true",
 			);
 		}
-		await expect(canvas.queryByRole("button", { name: "Needs you" })).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Delivery" }));
 		await expect(canvas.getByRole("button", { name: "Delivery" })).toHaveAttribute(
 			"aria-expanded",
