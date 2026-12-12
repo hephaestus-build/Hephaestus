@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounter;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -34,7 +35,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,7 +75,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @ConditionalOnAgentRuntime
 @OwnerScope.StoredOwnerOperation
 @WorkspaceAgnostic("It iterates owners, not workspaces: each owner's work runs bound to that owner alone")
-@RequiredArgsConstructor
 class MentorReviewRunner {
     private static final Logger log = LoggerFactory.getLogger(MentorReviewRunner.class);
 
@@ -121,6 +120,39 @@ class MentorReviewRunner {
     private final Set<ReviewScope.Team> runningTeams = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
+    /** The attempt step's failures. It is bound here, so its alert has a series that reads 0 before a failure. */
+    private final MentorCounter runFailures;
+
+    MentorReviewRunner(
+            MentorAttempts attempts,
+            MentorWorkPlaceAttempts places,
+            MentorReviewRepository reviews,
+            MentorReviewIntakePass intake,
+            OwnerScope owners,
+            TransactionTemplate transactions,
+            WorkPlaceCompositions workPlaces,
+            ReviewModelCalls calls,
+            OnWorkFeedback onWork,
+            MentorReviewProperties properties,
+            MeterRegistry meters,
+            MentorTeamAttempts teamAttempts,
+            ObjectProvider<TeamReviewWork> teamWork) {
+        this.attempts = attempts;
+        this.places = places;
+        this.reviews = reviews;
+        this.intake = intake;
+        this.owners = owners;
+        this.transactions = transactions;
+        this.workPlaces = workPlaces;
+        this.calls = calls;
+        this.onWork = onWork;
+        this.properties = properties;
+        this.meters = meters;
+        this.teamAttempts = teamAttempts;
+        this.teamWork = teamWork;
+        this.runFailures = MentorCounter.of(meters, MentorMetrics.REVIEW_PASS_FAILURES, "step", "run");
+    }
+
     /**
      * Starts the next accounts' review attempts, the account whose request ends first leading, while fewer than
      * {@link #SLOTS} run. It returns at once: each attempt runs on its own thread, and a failed one is counted and left
@@ -134,7 +166,7 @@ class MentorReviewRunner {
             intake.due(SLOTS * 4).forEach(account -> due.add(new ReviewScope.Personal(account)));
             due.addAll(places.due(SLOTS * 4));
         } catch (RuntimeException failed) {
-            meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run").increment();
+            runFailures.increment();
             log.warn("The mentor's review runner could not list the due owners; the next tick tries again", failed);
             if (due.isEmpty()) return;
         }
@@ -149,8 +181,7 @@ class MentorReviewRunner {
                         case ReviewScope.Team ignored -> 0;
                     };
                 } catch (RuntimeException failed) {
-                    meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run")
-                            .increment();
+                    runFailures.increment();
                     log.warn(
                             "The mentor's review attempt failed for one owner; its lease lapses and a later claim"
                                     + " tries it again",
@@ -177,8 +208,7 @@ class MentorReviewRunner {
             try {
                 page = teamAttempts.teams(after, MentorReviewPass.OWNERS_PER_PAGE);
             } catch (RuntimeException failed) {
-                meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run")
-                        .increment();
+                runFailures.increment();
                 log.warn("The mentor's review runner could not list the teams; the next tick tries again", failed);
                 return;
             }
@@ -193,8 +223,7 @@ class MentorReviewRunner {
                     } catch (TeamReviewEndings.Busy _) {
                         log.debug("A team's refused review found its rows held; the next tick tries it again");
                     } catch (RuntimeException failed) {
-                        meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run")
-                                .increment();
+                        runFailures.increment();
                         log.warn(
                                 "The mentor's review attempt failed for one team; its lease lapses and a later claim"
                                         + " tries it again",
@@ -211,12 +240,6 @@ class MentorReviewRunner {
     /** Whether every slot runs an account's, a work place's or a team's attempt. */
     private boolean busy() {
         return running.size() + runningTeams.size() >= SLOTS;
-    }
-
-    /** The attempt step reads 0 from start on the runtime that runs it, so its alert has a series before a failure. */
-    @PostConstruct
-    void registerFailures() {
-        var _ = meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", "run");
     }
 
     @PreDestroy
