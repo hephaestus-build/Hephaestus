@@ -1,3 +1,4 @@
+# debt: shrink-only
 # legacy-foreign-keys: main's module-boundary violations before ADR 0138. Remove a line when you fix it.
 sfk_agent_action_workspace: agent_action (core) -> workspace (workspace)
 sfk_auth_event_git_provider_id: auth_event (core) -> identity_provider (integration.core)

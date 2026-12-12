@@ -1,3 +1,4 @@
+# debt: shrink-only
 # legacy-native-table-reads: main's module-boundary violations before ADR 0138, with the count of their sites. Fix one and remove or lower its line.
 account de.tum.cit.aet.hephaestus.account.AccountController reads user of integration.scm x1
 activity de.tum.cit.aet.hephaestus.activity.ActivityEventRepository reads git_commit of integration.scm x2

@@ -63,7 +63,7 @@ final class TableOwners {
                 : Optional.empty();
     }
 
-    private static String table(JavaClass entity) {
+    static String table(JavaClass entity) {
         String table = entity.isAnnotatedWith(Table.class)
                 ? entity.getAnnotationOfType(Table.class).name()
                 : "";

@@ -1,3 +1,4 @@
+# debt: shrink-only
 # legacy-entity-uses: main's module-boundary violations before ADR 0138, with the count of their sites. Fix one and remove or lower its line.
 de.tum.cit.aet.hephaestus.activity.ActivityAutomation -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x3
 de.tum.cit.aet.hephaestus.activity.ActivityAutomation -> de.tum.cit.aet.hephaestus.workspace.Workspace x3

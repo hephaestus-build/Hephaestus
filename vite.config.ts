@@ -136,6 +136,7 @@ const policyGates = [
 	"gate:no-legacy",
 	"gate:docs-addresses",
 	"gate:api-pagination",
+	"gate:architecture-debt",
 	"gate:configuration-reference",
 	"gate:shell",
 ];
@@ -326,6 +327,9 @@ export default defineConfig({
 			),
 			"gate:api-pagination": run(
 				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
+			),
+			"gate:architecture-debt": run(
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -531,6 +535,7 @@ export default defineConfig({
 				...serverGates,
 				"gate:adr-confirmation",
 				"gate:api-pagination",
+				"gate:architecture-debt",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),

@@ -33,8 +33,7 @@ class SystemClockArchTest extends HephaestusArchitectureTest {
 
     /**
      * Mentoring SQL binds the time as a parameter. The classes that still read the database clock, mostly the leases
-     * and deadlines of the mentor runtime, are listed in
-     * {@code mentoring-database-clock.txt}, which only shrinks.
+     * and deadlines of the mentor runtime, are listed in {@code mentoring-database-clock.txt}.
      */
     @Test
     void shouldReadMentoringTimeFromQueryParameters() throws IOException {
