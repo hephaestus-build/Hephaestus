@@ -3436,6 +3436,65 @@ tests:
               summary: One step of the mentor's review pass failed at least ten times in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: mentor review work that waits more than 30 minutes at one stage fires, a younger wait does not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_waiting_seconds{job="hephaestus",instance="server-a:9090",stage="attempt"}'
+        values: "1700 1900+60x30"
+      - series: 'mentor_review_waiting_seconds{job="hephaestus",instance="server-a:9090",stage="event"}'
+        values: "0x31"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HephaestusMentorReviewStalled
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: HephaestusMentorReviewStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              stage: attempt
+            exp_annotations:
+              summary: Mentor review work has waited more than 30 minutes at one stage
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a read of the mentor review waiting age that keeps failing for 10 minutes fires, a single failure does not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_waiting_read_failed_total{job="hephaestus",instance="server-a:9090"}'
+        values: "0 0 0 0 0 0+2x30"
+      - series: 'mentor_review_waiting_read_failed_total{job="hephaestus",instance="server-b:9090"}'
+        values: "0 0 1x40"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HephaestusMentorReviewWaitingReadFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusMentorReviewWaitingReadFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The read of the age of waiting mentor review work failed for 10 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a mentor review waiting read that never failed does not fire
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_waiting_read_failed_total{job="hephaestus",instance="server:9090"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: HephaestusMentorReviewWaitingReadFailing
+
+  - name: a short mentor review wait above 30 minutes that ends does not fire
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_waiting_seconds{job="hephaestus",instance="server:9090",stage="event"}'
+        values: "1900 1960 2020 0x30"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusMentorReviewStalled
+
   - name: five refused mentor review calls of one reason in 15 minutes fire, a changed consent or authorization and passing ones do not
     interval: 1m
     input_series:

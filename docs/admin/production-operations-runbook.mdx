@@ -162,6 +162,63 @@ Replay only failed rows: a row whose last attempt still runs is not exhausted ye
 | `HephaestusNodeDiskFilling` | A node file system has less than 15 % free space. | Find what fills the node: Git mirrors (`server.gitCache.sizeLimit`), review sandboxes, or images. If a sandbox fills it, drain the node to move the server. | Free space stays above 15 %, and no Pod is evicted for disk pressure. |
 | `HephaestusNodeMemoryLow` | The host has had less than 10 % of its RAM available for 15 minutes. The kernel counts the cache that it can reclaim as available. The alert is not the kubelet's `memory.available`, so it does not promise a margin before an eviction, and it does not read swap. If memory runs out, the kubelet evicts Pods or the kernel kills a process, such as the server, the database or a review sandbox. | Find the holders with `kubectl top pod -A --sort-by=memory`. Compare the Pod limits with the node's allocatable memory ([Sizing](./sizing)). Lower the review capacity, or move the work to a larger node. | The node holds more than 10 % of its memory available, and no Pod on it is evicted for memory. |
 | `HephaestusResultsMarkedIncorrect` | People marked more than 5 % of the judged results of a week incorrect. | Find the practices with the [outcome query](./metrics.mdx#feedback-trust). Read the reasons of the marks in the history of each result. One practice points to its criteria. Many practices point to a change of model, evidence capture or release. Do not delete marks. | The share of incorrect marks falls below 5 % in the next seven days. |
+| `HephaestusMentorReviewStalled` | Mentor review work waited more than 30 minutes at one stage. The `stage` label names it. `event`: the mentor did not open a sealed review. `attempt`: the mentor opened it and no runner claimed its attempt. A review whose seal chose the mentor closes as Complete at the seal. It has no feedback until the mentor answers, so this alert is the only sign that it stalls. | Do [Find stalled or failed mentor review work](#find-stalled-or-failed-mentor-review-work). | `mentor_review_waiting_seconds` is below 1800 for every stage, and the request of each affected review has a `settled_at`. |
+| `HephaestusMentorReviewWaitingReadFailing` | The read of the age of waiting mentor review work failed for 10 minutes. `mentor_review_waiting_seconds` shows its last value, so `HephaestusMentorReviewStalled` can be wrong until the read works again. | Read the server log for `Mentor review waiting read failed`. It names the error type. Check the database connection and that the function `mentor_review_oldest_waiting` exists. | `mentor_review_waiting_read_failed_total` no longer rises. |
+
+#### Find stalled or failed mentor review work
+
+Do this when `HephaestusMentorReviewStalled` fires, or when a reviewed work item gets no feedback and its review shows Complete.
+The mentor takes a sealed review in three stages. The seal chooses the producer. The intake opens a request. A runner claims the request's attempt and decides.
+Read the metrics first, then the log, then the rows of one review.
+
+1. Read the stage. In the metrics, read `mentor_review_waiting_seconds` by `stage`.
+   - `event` is high: the intake did not open the sealed review. Check that `hephaestus.mentor.review.enabled` is set on the server role. A review pass that is off leaves each event pending, so this wait can pass two hours. Check `mentor_review_event_total` by `disposition` and `reason`.
+   - `attempt` is high: the request is open and no runner claimed its attempt. Check that the agent runtime runs. Check the model gateway: `llm_proxy_refused_total` by `refusal`.
+   - Both are low: go to step 2.
+   - A rising `mentor_review_waiting_read_failed_total` means that the gauge shows its last value, not the current one. Read the server log for `Mentor review waiting read failed`. Check the database connection.
+2. Read how requests end. In the metrics, read `mentor_review_request_ended_total` by `state`, `end_reason` and `work`.
+   - `expired` with `deadline_passed` means that no decision was made in two hours.
+   - `failed` names its cause in `end_reason`.
+   - `answered` with `nothing_to_say` is a decision to stay silent. It is not a fault.
+   - `work="not_run"` means that no decision was made, whatever the end state.
+3. Count the producers. In the metrics, read `agent_job_feedback_producer_total` by `producer` and `reason`. A high count of `legacy` with `gate_closed` or `not_selected` means that the review never went to the mentor.
+4. Read the log. In the server log, select `event.name` equal to `review.producer.chosen`, `mentoring.review.event.taken`, `mentoring.review.request.ended` or `feedback.copy.settled`, with the `review.id` of the work. These records hold IDs and codes only.
+5. Read the rows of one review. The mentor tables are visible only to the database owner role, `hephaestus_owner`. The application role sees none of their rows. Connect as the owner, replace `<ws>` and `<review>`, and select only these columns:
+
+   ```sql
+   SELECT j.id AS job_id, j.feedback_producer, j.feedback_producer_reason, j.status
+     FROM review_job j WHERE j.workspace_id = <ws> AND j.review_id = '<review>';
+   SELECT e.id AS event_id, e.disposition, e.reason, e.occurred_at, e.request_id
+     FROM mentor_event e WHERE e.workspace_id = <ws> AND e.review_id = '<review>';
+   SELECT r.id AS request_id, r.state, r.end_reason, r.work_outcome, r.advice_outcome,
+          r.contact_outcome, r.opened_at, r.deadline, r.settled_at
+     FROM mentor_request r WHERE r.workspace_id = <ws> AND r.review_id = '<review>';
+   SELECT a.id AS attempt_id, a.state, a.end_reason, a.claims, a.due_at, a.leased_until, a.ended_at
+     FROM mentor_attempt a JOIN mentor_request r ON r.id = a.request_id
+    WHERE r.workspace_id = <ws> AND r.review_id = '<review>';
+   SELECT f.id AS feedback_id, f.destination, f.state, f.stop_reason, f.created_at, f.delivered_at
+     FROM feedback f WHERE f.workspace_id = <ws> AND f.review_id = '<review>';
+   ```
+
+   Do not select `body`, `provenance`, `summary`, `explanation`, `evidence`, `input`, `output` or `error_message`.
+   An empty `feedback_producer` means that no seal chose a producer for the job: it did not seal, or it is a trial.
+   `LEGACY` with an empty `feedback_producer_reason` is a job from before this signal: it never sealed, or it sealed on a server that did not know the pin. It composes as `LEGACY` does.
+6. Decide.
+
+   | You see | Meaning | Action |
+   | --- | --- | --- |
+   | Producer is not `MENTOR` | The seal chose another producer. `feedback_producer_reason` says why. | Fix the cause in the reason, such as the author's AI choice, or accept it. |
+   | `MENTOR` and event `PENDING` | The intake did not open it. | Step 1, stage `event`. |
+   | Event `RECORDED` | The intake refused it. `reason` says why. | Fix that cause. A new review of the work seals again. |
+   | Request `OPEN`, attempt `QUEUED`, `claims = 0` | No runner claimed it. | Step 1, stage `attempt`. |
+   | Request `FAILED` or `EXPIRED`, three `NOT_RUN` | The mentor made no decision. | Read `end_reason`, then the metrics of the model gateway. |
+   | Request `ANSWERED`, `work_outcome` is `NOTHING_TO_SAY` | The mentor stayed silent. | No action. |
+   | Request `ANSWERED`, `work_outcome` is `SUBMITTED`, and no `feedback` row | Feedback preparation did not accept the package. | Read the server log for the `review.id`. Report it to the maintainers if no `feedback.copy.settled` record follows. |
+   | `feedback` row `READY` and no posted copy | The send is late or stuck. | Use the rows of `HephaestusFeedbackDeliveryStalled` and `HephaestusOutboxStalled`: `agent_action` with `lane_key = 'feedback:<feedback id>'`. |
+   | `feedback` row `UNCONFIRMED` | The send is not read back. | Use the row of `HephaestusFeedbackReadbackUnknown`. Do not send again before the readback ends. |
+
+Do not change a mentor row.
+Do not delete a request to unstick it: it ends at its two-hour deadline by itself.
 
 ### Feedback delivery and the outbox
 

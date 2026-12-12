@@ -1,0 +1,79 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
+import de.tum.cit.aet.hephaestus.relationship.MentoringLog;
+import de.tum.cit.aet.hephaestus.relationship.MentoringLogEvent;
+import de.tum.cit.aet.hephaestus.relationship.MentoringLogField;
+import de.tum.cit.aet.hephaestus.relationship.MentoringLogKey;
+import java.util.ArrayList;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+
+/** Snapshot the correlation fields while the owner is bound. Publish only after the write commits. */
+@Component
+@ConditionalOnServerRole
+public class MentorReviewSignals {
+    private static final MentoringLog LOG = MentoringLog.of(MentorReviewSignals.class);
+
+    private enum Absent {
+        NONE
+    }
+
+    private final MentorCounts counts;
+    private final MentorReviewRepository rows;
+
+    MentorReviewSignals(MentorCounts counts, MentorReviewRepository rows) {
+        this.counts = counts;
+        this.rows = rows;
+    }
+
+    void eventTaken(MentorReviewRepository.Pending event, MentorEvent.@Nullable Reason refused) {
+        var disposition = refused == null ? MentorEvent.Disposition.OPENED : MentorEvent.Disposition.RECORDED;
+        long workspace = event.getWorkspaceId();
+        UUID review = event.getReviewId();
+        UUID job = event.getJobId();
+        TransactionCallbacks.afterCommit(() -> {
+            counts.eventTaken(refused);
+            LOG.info(
+                    MentoringLogEvent.REVIEW_EVENT_TAKEN,
+                    MentoringLogField.of(MentoringLogKey.WORKSPACE_ID, workspace),
+                    MentoringLogField.of(MentoringLogKey.REVIEW_ID, review),
+                    MentoringLogField.of(MentoringLogKey.JOB_ID, job),
+                    MentoringLogField.of(MentoringLogKey.EVENT_DISPOSITION, disposition),
+                    MentoringLogField.of(MentoringLogKey.EVENT_REASON, refused == null ? Absent.NONE : refused));
+        });
+    }
+
+    void requestEnded(
+            long account,
+            UUID request,
+            MentorRequest.State state,
+            MentorRequest.@Nullable EndReason reason,
+            @Nullable ReviewDecision decision) {
+        var work = outcome(decision == null ? null : decision.work());
+        var fields = new ArrayList<MentoringLogField>();
+        fields.add(MentoringLogField.of(MentoringLogKey.REQUEST_STATE, state));
+        fields.add(MentoringLogField.of(MentoringLogKey.REQUEST_END_REASON, reason == null ? Absent.NONE : reason));
+        fields.add(MentoringLogField.of(MentoringLogKey.REQUEST_WORK, work));
+        fields.add(MentoringLogField.of(
+                MentoringLogKey.REQUEST_ADVICE, outcome(decision == null ? null : decision.advice())));
+        fields.add(MentoringLogField.of(
+                MentoringLogKey.REQUEST_CONTACT, outcome(decision == null ? null : decision.contact())));
+        rows.sealedOf(account, request).ifPresent(source -> {
+            fields.add(MentoringLogField.of(MentoringLogKey.WORKSPACE_ID, source.getWorkspaceId()));
+            fields.add(MentoringLogField.of(MentoringLogKey.REVIEW_ID, source.getReviewId()));
+            fields.add(MentoringLogField.of(MentoringLogKey.JOB_ID, source.getJobId()));
+        });
+        TransactionCallbacks.afterCommit(() -> {
+            counts.requestEnded(state, reason, work);
+            LOG.info(MentoringLogEvent.REVIEW_REQUEST_ENDED, fields.toArray(MentoringLogField[]::new));
+        });
+    }
+
+    private static ReviewOutcome outcome(@Nullable ReviewOutcome outcome) {
+        return outcome == null ? ReviewOutcome.NOT_RUN : outcome;
+    }
+}

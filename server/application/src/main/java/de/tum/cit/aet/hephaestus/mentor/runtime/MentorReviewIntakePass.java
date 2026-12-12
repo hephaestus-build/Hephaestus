@@ -51,6 +51,7 @@ public class MentorReviewIntakePass {
     private final ReviewAuthority authority;
     private final ReviewKeyLock reviews;
     private final WorkspaceLocks workspaces;
+    private final MentorReviewSignals signals;
 
     /**
      * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
@@ -90,7 +91,7 @@ public class MentorReviewIntakePass {
             taken++;
             if (refused == null) refused = refusal(account, event);
             if (refused != null) {
-                var _ = rows.record(event.getId(), account, refused.name());
+                if (rows.record(event.getId(), account, refused.name()) == 1) signals.eventTaken(event, refused);
                 continue;
             }
             UUID request = UUID.randomUUID();
@@ -99,6 +100,7 @@ public class MentorReviewIntakePass {
                     || rows.markOpened(event.getId(), account, request) != 1) {
                 throw new IllegalStateException("Mentor event " + event.getId() + " opened no single request");
             }
+            signals.eventTaken(event, null);
         }
         return taken;
     }

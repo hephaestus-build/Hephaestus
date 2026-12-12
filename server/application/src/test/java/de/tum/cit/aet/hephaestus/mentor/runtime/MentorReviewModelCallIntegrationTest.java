@@ -111,6 +111,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptRepository attemptRows;
 
     @Autowired
+    private MentorReviewSignals signals;
+
+    @Autowired
     private MentorReviewRepository reviewRows;
 
     @Autowired
@@ -508,7 +511,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
-                List.of(rules)) {
+                List.of(rules),
+                signals) {
             @Override
             public List<AttemptLease> claim(
                     long account, MentorRequest.Kind kind, WorkClass workClass, int limit, Duration lease) {

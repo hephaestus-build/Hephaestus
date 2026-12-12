@@ -95,18 +95,24 @@ public class ReviewJob {
     private UUID runId;
 
     /**
-     * The producer of the review's outcomes, copied from the review's pin when this job seals (ADR 0160). A server before
-     * the pin seals with the column default, LEGACY.
+     * The producer of the review's outcomes, copied from the review's pin when this job seals (ADR 0160). Null until a
+     * seal chooses it, and for ever on a job that hands off to no producer, such as a trial. A row from before the
+     * column could be null holds LEGACY, and holds no reason when its server did not know the pin. Decide what runs
+     * with {@link #isLegacyProducer()}; report a choice only from a non-null value.
      */
     @Enumerated(EnumType.STRING)
-    @ColumnDefault("'LEGACY'")
-    @Column(name = "feedback_producer", nullable = false, length = 16)
-    private FeedbackProducer feedbackProducer = FeedbackProducer.LEGACY;
+    @Column(name = "feedback_producer", length = 16)
+    private @Nullable FeedbackProducer feedbackProducer;
 
     /** Why the seal chose {@link #feedbackProducer}; null until a seal that knows the pin chooses. */
     @Enumerated(EnumType.STRING)
     @Column(name = "feedback_producer_reason", length = 32)
     private @Nullable FeedbackProducerReason feedbackProducerReason;
+
+    /** Whether the legacy composition acts on this job: no seal has chosen a producer yet, or the seal chose LEGACY. */
+    public boolean isLegacyProducer() {
+        return feedbackProducer == null || feedbackProducer == FeedbackProducer.LEGACY;
+    }
 
     /**
      * The model pool that last admitted this job's measurement. The pool counts its running measurements when it decides

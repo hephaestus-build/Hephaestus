@@ -26,6 +26,8 @@
             // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
             "practices::spi",
             "project::spi",
+            // The typed log admits only declared fields and filters the caller's context.
+            "relationship",
             "workspace::spi"
         })
 @NullMarked
