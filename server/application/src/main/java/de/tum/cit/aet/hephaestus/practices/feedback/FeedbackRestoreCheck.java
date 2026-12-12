@@ -15,20 +15,30 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /** Reads the target once for both the pending action's parts and every candidate lane's generation floor. */
 @Component
 @ConditionalOnServerRole
-@RequiredArgsConstructor
 public class FeedbackRestoreCheck {
     private static final String OBLIGATION = "package";
     private final FeedbackRestoreLookup lookup;
-    private final Optional<DeliveryMarkers> readers;
+    private final @Nullable DeliveryMarkers reader;
     private final Optional<WorkCopyGenerations> generations;
     private final FeedbackRestoreWrites writes;
+
+    FeedbackRestoreCheck(
+            FeedbackRestoreLookup lookup,
+            List<DeliveryMarkers> readers,
+            Optional<WorkCopyGenerations> generations,
+            FeedbackRestoreWrites writes) {
+        this.lookup = lookup;
+        this.reader = DeliveryMarkers.readerOf(DeliveryMarkers.WorkItem.class, readers)
+                .orElse(null);
+        this.generations = generations;
+        this.writes = writes;
+    }
 
     record Floor(long accountId, String lane, int generation) {}
 
@@ -48,12 +58,14 @@ public class FeedbackRestoreCheck {
     public CheckResult check(ActionCheck check) {
         Long workspaceId = check.workspaceId();
         if (workspaceId == null) return new CheckResult.Unknown();
-        if (readers.isEmpty() || generations.isEmpty()) return new CheckResult.Unknown();
+        var reader = this.reader;
+        if (reader == null || generations.isEmpty()) return new CheckResult.Unknown();
         var snapshot = lookup.snapshot(
                         workspaceId, FeedbackSendQueue.feedbackOf(check.idempotencyKey()), check.deliveryKey())
                 .orElse(null);
         if (snapshot == null) return new CheckResult.Unknown();
-        var read = readers.orElseThrow().read(workspaceId, new DeliveryMarkers.WorkItem(snapshot.providerTarget()));
+        var target = new DeliveryMarkers.WorkItem(snapshot.providerTarget());
+        var read = reader.read(workspaceId, target);
         if (!(read instanceof DeliveryMarkers.Complete complete)) return new CheckResult.Unknown();
         return inspect(workspaceId, check.deliveryKey(), snapshot, complete.markers());
     }

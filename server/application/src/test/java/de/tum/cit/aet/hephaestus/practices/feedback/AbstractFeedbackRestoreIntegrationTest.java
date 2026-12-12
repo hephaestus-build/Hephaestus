@@ -50,6 +50,11 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
     protected @Nullable Instant held;
     protected final DeliveryMarkers markerReader = new DeliveryMarkers() {
         @Override
+        public boolean reads(Class<? extends MarkerTarget> kind) {
+            return kind == WorkItem.class;
+        }
+
+        @Override
         public Lookup find(long workspaceId, MarkerTarget target, String deliveryKey) {
             throw new AssertionError("The floor needs a complete target read");
         }
@@ -180,7 +185,7 @@ abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDe
                 null,
                 null,
                 Objects.requireNonNull(held));
-        var restore = new FeedbackRestoreCheck(lookup, Optional.of(markerReader), Optional.of(generationStore), writes);
+        var restore = new FeedbackRestoreCheck(lookup, List.of(markerReader), Optional.of(generationStore), writes);
         var adapter = new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sendService, transactions, restore);
         return ActionTestSupport.restoreCheck(context, adapter, action, token, beforeFollowUp);
     }

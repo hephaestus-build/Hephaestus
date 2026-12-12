@@ -36,6 +36,17 @@ class ScmDeliveryMarkersTest {
     private static final String KEY = "work:v1:a55c5f47c802e96faa6c702b68bd009c5d947cb6";
 
     @Test
+    void readsOnlyWorkItems() {
+        var reader = new ScmDeliveryMarkers(
+                mock(RepositoryRepository.class),
+                mock(ActiveScmConnections.class),
+                mock(IdentityProviderLookup.class),
+                List.of());
+        assertThat(reader.reads(DeliveryMarkers.WorkItem.class)).isTrue();
+        assertThat(reader.reads(DeliveryMarkers.SlackConversation.class)).isFalse();
+    }
+
+    @Test
     void onlyACompleteScanProvesAbsence() {
         assertThat(ScmDeliveryMarkers.lookup(new DeliveryMarkers.Complete(List.of()), KEY))
                 .isEqualTo(new DeliveryMarkers.Absent());

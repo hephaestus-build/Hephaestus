@@ -1,7 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -46,11 +51,12 @@ class FeedbackRestoreCheckTest {
             null,
             Instant.EPOCH);
     private final FeedbackRestoreLookup lookup = mock(FeedbackRestoreLookup.class);
-    private final DeliveryMarkers markers = mock(DeliveryMarkers.class);
+    private final DeliveryMarkers markers = workReader();
+    private final DeliveryMarkers slackOnly = mock(DeliveryMarkers.class);
     private final WorkCopyGenerations generations = mock(WorkCopyGenerations.class);
     private final FeedbackRestoreWrites writes = mock(FeedbackRestoreWrites.class);
     private final FeedbackRestoreCheck restore =
-            new FeedbackRestoreCheck(lookup, Optional.of(markers), Optional.of(generations), writes);
+            new FeedbackRestoreCheck(lookup, List.of(slackOnly, markers), Optional.of(generations), writes);
 
     @Test
     void shouldRaiseOnlyCandidateFloorsWhenTheTargetHasAFeedbackRowAndAnAuthorWithoutOne() {
@@ -214,6 +220,31 @@ class FeedbackRestoreCheckTest {
         verifyNoInteractions(writes, generations);
     }
 
+    @Test
+    void shouldReadTheWorkWithTheReaderThatReadsWorkItemsBesideAnotherProvidersReader() {
+        var result = read(List.of(marker(KEY, "summary", lane(WS, SUBJECT), 1, false)));
+        assertThat(result.decision()).isInstanceOf(CheckResult.Found.class);
+        verify(slackOnly, never()).read(anyLong(), any());
+    }
+
+    @Test
+    void shouldRefuseToStartWhenTwoReadersClaimWorkItems() {
+        assertThatThrownBy(() -> new FeedbackRestoreCheck(
+                        lookup, List.of(markers, workReader()), Optional.of(generations), writes))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("WorkItem");
+    }
+
+    @Test
+    void shouldLeaveTheActionUnknownWhenNoReaderReadsWorkItems() {
+        stub(List.of("summary"), new DeliveryMarkers.Complete(List.of()));
+        var withoutWorkReader =
+                new FeedbackRestoreCheck(lookup, List.of(slackOnly), Optional.of(generations), writes);
+        assertThat(withoutWorkReader.check(action)).isEqualTo(new CheckResult.Unknown());
+        verify(slackOnly, never()).read(anyLong(), any());
+        verifyNoInteractions(writes, generations);
+    }
+
     @ParameterizedTest
     @CsvSource({"github:123#4,line-1", "github:123#4,file-1", "gitlab:123!4,line-1", "gitlab:123!4,file-1"})
     void shouldLeaveAdoptionUnknownWhenAnAnchoredPartLacksItsThread(String target, String part) {
@@ -304,6 +335,12 @@ class FeedbackRestoreCheckTest {
                         ownGeneration,
                         foreignKeys)));
         when(markers.read(WS, new DeliveryMarkers.WorkItem(target))).thenReturn(result);
+    }
+
+    private static DeliveryMarkers workReader() {
+        var reader = mock(DeliveryMarkers.class);
+        when(reader.reads(DeliveryMarkers.WorkItem.class)).thenReturn(true);
+        return reader;
     }
 
     private static DeliveryMarkers.Marker marker(String key, String part, String lane, int generation, boolean draft) {
