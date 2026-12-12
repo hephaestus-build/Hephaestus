@@ -35,6 +35,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -395,16 +396,24 @@ public class FeedbackSendTransactions {
      * the action ends ({@link #ended}).
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public ActionResult finish(long workspaceId, UUID feedbackId, ActionAttempt owner) {
+    public ActionResult finish(long workspaceId, UUID feedbackId, ActionAttempt owner, Map<UUID, String> receiptProof) {
         var row = store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return new ActionResult.Abandoned();
         if (belowFloor(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
-        boolean retract = FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT;
+        var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         boolean unresolved = children.stream()
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
-                        || (retract && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
-        if (!unresolved) PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
+                        || (action == FeedbackSendAction.RETRACT && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
+        // Quiet edits run no restore check. Their persisted receipts come from their writer or its exact readback.
+        if (!unresolved)
+            unresolved = !PriorWrites.resolve(
+                    actions,
+                    workspaceId,
+                    owner.payload(),
+                    children,
+                    copy -> action == FeedbackSendAction.EDIT
+                            || Objects.equals(receiptProof.get(copy.getId()), copy.getExternalRef()));
         project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
     }

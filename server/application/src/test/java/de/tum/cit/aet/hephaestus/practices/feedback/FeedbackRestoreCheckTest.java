@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.WorkCopyGenerations;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -86,8 +87,8 @@ class FeedbackRestoreCheckTest {
                                 KEY, "line-ref", "thread", lane(WS, SUBJECT), 1, "line-1", null, List.of(), false))));
         assertThat(restore.check(action)).isInstanceOfSatisfying(CheckResult.WithFollowUp.class, result -> {
             assertThat(result.decision()).isInstanceOf(CheckResult.Found.class);
-            assertThat(((FeedbackRestoreCheck.Evidence) result.data()).byOwnKey())
-                    .isTrue();
+            assertThat(((FeedbackRestoreCheck.Evidence) result.data()).recovered())
+                    .containsOnlyKeys("summary", "line-1");
         });
     }
 
@@ -113,7 +114,7 @@ class FeedbackRestoreCheckTest {
     }
 
     @Test
-    void shouldRecoverAnEditedPartByLaneBesideAPartThatProvesTheOwnKey() {
+    void shouldRecoverAnUnstartedPartByLaneWhenAnotherPartProvesTheOwnKey() {
         var summary = marker(KEY, "summary", lane(WS, SUBJECT), 1, false);
         var note = new DeliveryMarkers.Marker(
                 "edit-key", "note-ref", "discussion-ref", lane(WS, SUBJECT), 2, "line-1", null, List.of(), false);
@@ -123,8 +124,27 @@ class FeedbackRestoreCheckTest {
         assertThat(result.decision()).isInstanceOf(CheckResult.Absent.class);
         var evidence = (FeedbackRestoreCheck.Evidence) result.data();
         assertThat(evidence.recovered()).containsEntry("line-1", note).containsEntry("summary", summary);
-        // The note's key is not this copy's: it may be a later feedback's note, so it settles no prior write.
-        assertThat(evidence.byOwnKey()).isFalse();
+    }
+
+    @Test
+    void shouldLeaveAStartedNoteUnconfirmedWhenItsKeyMatchesAtAnotherGeneration() {
+        var lane = lane(WS, SUBJECT);
+        var summary = marker(KEY, "summary", lane, 1, false);
+        var note = marker(KEY, "line-1", lane, 2, false);
+        var started = new FeedbackRestoreLookup.StartedPart(new DeliveryKeys.WorkMarker(lane, 1, KEY, "line-1"), null);
+        stub(
+                TARGET,
+                List.of("summary", "line-1"),
+                new DeliveryMarkers.Complete(List.of(summary, note)),
+                Set.of(KEY),
+                1,
+                Set.of(),
+                Map.of("line-1", started));
+
+        var result = (CheckResult.WithFollowUp) restore.check(action);
+
+        assertThat(result.decision()).isInstanceOf(CheckResult.Absent.class);
+        assertThat(((FeedbackRestoreCheck.Evidence) result.data()).recovered()).containsOnlyKeys("summary");
     }
 
     /** An earlier feedback's copy in the same lane is never this copy's lost post (#6333 review). */
@@ -271,9 +291,9 @@ class FeedbackRestoreCheckTest {
                 .state(FeedbackCopyState.PLANNED)
                 .position(1)
                 .build();
-        var expected = FeedbackRestoreLookup.expectedParts(TARGET, List.of(note), KEY);
+        var expected = FeedbackRestoreLookup.expectedParts(TARGET, List.of(note), KEY, false);
         assertThat(expected).containsExactly("line-1", "package");
-        assertThat(FeedbackRestoreLookup.expectedParts("gitlab:123!4", List.of(note), KEY))
+        assertThat(FeedbackRestoreLookup.expectedParts("gitlab:123!4", List.of(note), KEY, false))
                 .containsExactly("line-1");
         var read = new ArrayList<DeliveryMarkers.Marker>();
         read.add(new DeliveryMarkers.Marker(KEY, "note-ref", "thread", lane, 1, "line-1", null, List.of(), false));
@@ -296,7 +316,7 @@ class FeedbackRestoreCheckTest {
                 .writeMarker(DeliveryKeys.workMarker(lane(WS, SUBJECT), 1, key, "line-1"))
                 .build();
 
-        assertThat(FeedbackRestoreLookup.expectedParts("gitlab:123!4", List.of(copy), key))
+        assertThat(FeedbackRestoreLookup.expectedParts("gitlab:123!4", List.of(copy), key, false))
                 .containsExactly("line-1");
     }
 
@@ -325,7 +345,18 @@ class FeedbackRestoreCheckTest {
             Set<String> ownKeys,
             int ownGeneration,
             Set<String> foreignKeys) {
-        when(lookup.snapshot(WS, feedbackId, KEY))
+        stub(target, expected, result, ownKeys, ownGeneration, foreignKeys, Map.of());
+    }
+
+    private void stub(
+            String target,
+            List<String> expected,
+            DeliveryMarkers.Read result,
+            Set<String> ownKeys,
+            int ownGeneration,
+            Set<String> foreignKeys,
+            Map<String, FeedbackRestoreLookup.StartedPart> startedParts) {
+        when(lookup.snapshot(WS, feedbackId, KEY, false))
                 .thenReturn(Optional.of(new FeedbackRestoreLookup.Snapshot(
                         target,
                         feedbackId,
@@ -334,7 +365,8 @@ class FeedbackRestoreCheckTest {
                         expected,
                         ownKeys,
                         ownGeneration,
-                        foreignKeys)));
+                        foreignKeys,
+                        startedParts)));
         when(markers.read(WS, new DeliveryMarkers.WorkItem(target))).thenReturn(result);
     }
 

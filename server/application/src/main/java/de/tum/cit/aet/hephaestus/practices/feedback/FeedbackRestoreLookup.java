@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
@@ -11,13 +12,16 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,12 +37,12 @@ class FeedbackRestoreLookup {
     private final PersonIdentityResolver identities;
 
     /**
-     * @param ownKeys the delivery keys of this feedback's copies that wait for a receipt: the action's key and the keys
-     *     in the copies' stored write markers, which a readback send does not share
+     * @param ownKeys the action's key and the stored keys of copies the check needs to verify
      * @param ownGeneration the lowest generation in those markers; 0 when no copy has one. An earlier generation of the
      *     same lane is an earlier feedback's copy, never this one's lost post.
      * @param foreignKeys the keys in the stored write markers of other feedback's copies on the same work: a marker with
      *     one of them is that feedback's copy, never this one's lost post
+     * @param startedParts the stored marker and any existing receipt of each started part the check needs to verify
      */
     record Snapshot(
             String providerTarget,
@@ -48,11 +52,30 @@ class FeedbackRestoreLookup {
             List<String> expectedParts,
             Set<String> ownKeys,
             int ownGeneration,
-            Set<String> foreignKeys) {}
+            Set<String> foreignKeys,
+            Map<String, StartedPart> startedParts) {}
+
+    record StartedPart(
+            @Nullable DeliveryKeys.WorkMarker marker,
+            @Nullable String externalRef) {
+        static StartedPart of(FeedbackCopy copy) {
+            return new StartedPart(FeedbackRestoreLookup.marker(copy).orElse(null), copy.getExternalRef());
+        }
+
+        boolean matches(DeliveryMarkers.Marker found) {
+            var stored = marker;
+            return stored != null
+                    && stored.key().equals(found.key())
+                    && stored.part().equals(found.part())
+                    && Objects.equals(stored.lane(), found.lane())
+                    && Objects.equals(stored.gen(), found.gen())
+                    && (externalRef == null || externalRef.equals(found.nativeRef()));
+        }
+    }
 
     /** Reads only local rows. The caller reads the provider after this transaction ends. */
     @Transactional(readOnly = true)
-    public Optional<Snapshot> snapshot(long workspaceId, UUID feedbackId, String deliveryKey) {
+    public Optional<Snapshot> snapshot(long workspaceId, UUID feedbackId, String deliveryKey, boolean reconciling) {
         var row = feedback.findByIdAndWorkspaceId(feedbackId, workspaceId).orElse(null);
         if (row == null || row.getDestination() != FeedbackDestination.ON_WORK) return Optional.empty();
         Long itemId = row.getItemId();
@@ -72,29 +95,35 @@ class FeedbackRestoreLookup {
                     .ifPresent(accounts::add);
 
         var workCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId);
-        var awaiting = workCopies.stream()
-                .filter(FeedbackRestoreLookup::awaitsReceipt)
+        var checked = workCopies.stream()
+                .filter(copy -> needsCheck(copy, reconciling))
+                .toList();
+        var storedMarkers = checked.stream()
                 .map(FeedbackRestoreLookup::marker)
                 .flatMap(Optional::stream)
                 .toList();
         var ownKeys = new LinkedHashSet<String>();
         ownKeys.add(deliveryKey);
-        awaiting.forEach(marker -> ownKeys.add(marker.key()));
-        int ownGeneration = awaiting.stream()
+        storedMarkers.forEach(marker -> ownKeys.add(marker.key()));
+        int ownGeneration = storedMarkers.stream()
                 .map(DeliveryKeys.WorkMarker::gen)
                 .filter(Objects::nonNull)
                 .mapToInt(Integer::intValue)
                 .min()
                 .orElse(0);
+        var startedParts = new HashMap<String, StartedPart>();
+        for (var copy : checked)
+            if (copy.getWriteStartedAt() != null) startedParts.put(part(copy), StartedPart.of(copy));
         return Optional.of(new Snapshot(
                 target.providerTarget(),
                 feedbackId,
                 row.getDeveloperId(),
                 List.copyOf(accounts),
-                expectedParts(target.providerTarget(), workCopies, deliveryKey),
+                expectedParts(target.providerTarget(), workCopies, deliveryKey, reconciling),
                 Set.copyOf(ownKeys),
                 ownGeneration,
-                foreignKeys(workspaceId, children, feedbackId, ownKeys)));
+                foreignKeys(workspaceId, children, feedbackId, ownKeys),
+                Map.copyOf(startedParts)));
     }
 
     private Set<String> foreignKeys(long workspaceId, List<Long> itemIds, UUID feedbackId, Set<String> ownKeys) {
@@ -105,10 +134,11 @@ class FeedbackRestoreLookup {
         return Set.copyOf(keys);
     }
 
-    static List<String> expectedParts(String target, List<FeedbackCopy> copies, String deliveryKey) {
+    static List<String> expectedParts(
+            String target, List<FeedbackCopy> copies, String deliveryKey, boolean reconciling) {
         var parts = new LinkedHashSet<String>();
         for (var copy : copies) {
-            if (awaitsReceipt(copy)) parts.add(part(copy));
+            if (needsCheck(copy, reconciling)) parts.add(part(copy));
         }
         // A GitHub review of notes alone has a marker on its body and one on each note.
         if (target.startsWith("github:")
@@ -116,6 +146,14 @@ class FeedbackRestoreLookup {
                 && !parts.contains("summary")
                 && copies.stream().noneMatch(copy -> hasSummaryMarker(copy, deliveryKey))) parts.add("package");
         return List.copyOf(parts);
+    }
+
+    private static boolean needsCheck(FeedbackCopy copy, boolean reconciling) {
+        // A recheck reads only the earlier write. Any existing receipt for it must match the provider's marker too.
+        if (reconciling)
+            return copy.getState() == FeedbackCopyState.WRITE_STARTED
+                    || (copy.getWriteStartedAt() != null && copy.getExternalRef() != null);
+        return awaitsReceipt(copy);
     }
 
     private static boolean hasSummaryMarker(FeedbackCopy copy, String deliveryKey) {

@@ -1,6 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
@@ -9,7 +16,13 @@ import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.core.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -69,16 +82,77 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         var uncertain = leaveBothCopiesUncertain();
         var reconciling = reconcilingSend(uncertain);
         var summary = startedMarker(children().getFirst());
-        var note = startedMarker(children().get(1));
-        // A later feedback's note in the same copy lane, whose rows the restore lost: its key is unknown here.
-        var laterNote = marker(
-                TARGET, "later-key", Objects.requireNonNull(note.gen()) + 1, Objects.requireNonNull(note.part()));
-        markHistory(TARGET, List.of(summary, laterNote));
+        var note = children().get(1);
+        markHistory(TARGET, List.of(summary, laterNote(note)));
 
         settle(reconciling, () -> {}).run();
 
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(copies.findById(note.getId()).orElseThrow()).satisfies(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+            assertThat(copy.getExternalRef()).isNull();
+        });
         assertThat(resolution(uncertain)).isNull();
+    }
+
+    @ParameterizedTest(name = "legacy lane receipt stored: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldReadBackTheOldNoteWhenAReconcilingSendHasNoProofForIt(boolean legacyReceipt) {
+        prepare(true);
+        long workspaceId = workspace.getId();
+        var uncertain = leaveBothCopiesUncertain();
+        var reconciling = reconcilingSend(uncertain);
+        var summary = children().getFirst();
+        var note = children().get(1);
+        var summaryMarker = startedMarker(summary);
+        var later = laterNote(note);
+        markHistory(TARGET, List.of(summaryMarker, later));
+        settle(reconciling, () -> {}).run();
+        assertThat(action(reconciling)).containsEntry("restore_outcome", "ABSENT");
+
+        if (legacyReceipt) {
+            // Reproduce the receipt that a check could have stored from the later note before this fix.
+            new TransactionTemplate(transactionManager)
+                    .executeWithoutResult(status -> assertThat(copies.recoverPosted(
+                                    workspaceId,
+                                    feedbackId,
+                                    note.getId(),
+                                    later.nativeRef(),
+                                    later.threadRef(),
+                                    Instant.now()))
+                            .isOne());
+        }
+        assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
+        var writer = mock(LineNoteWriter.class);
+        when(writer.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(writer.findPosted(eq(target), any()))
+                .thenReturn(List.of(new CopyReceipt(
+                        summary.getId(),
+                        CopyDisposition.PRESERVED_EXISTING,
+                        summaryMarker.nativeRef(),
+                        null,
+                        true,
+                        null)));
+
+        due();
+        newSender(writer).send(workspaceId, feedbackId);
+
+        verify(writer)
+                .findPosted(
+                        eq(target),
+                        argThat(publication -> publication.notes().size() == 1
+                                && publication.notes().getFirst().copyId().equals(note.getId())
+                                && publication.notes().getFirst().writeMarker().equals(note.getWriteMarker())));
+        verify(writer, never()).postPackage(any(), any(), any());
+        assertThat(resolution(uncertain)).isNull();
+    }
+
+    private DeliveryMarkers.Marker laterNote(FeedbackCopy note) {
+        // The newer feedback's rows were lost in the restore. Its note still exists on the same lane.
+        var original = startedMarker(note);
+        int generation = Objects.requireNonNull(original.gen()) + 1;
+        var newerKey = deliveryKey(TARGET, FeedbackSendAction.POST, generation);
+        return marker(TARGET, newerKey, generation, Objects.requireNonNull(original.part()));
     }
 
     /** Holds the restore barrier, rechecks the feedback, and returns the send that reconciles {@code uncertain}. */

@@ -5,11 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
@@ -24,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
 import java.sql.Timestamp;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -52,6 +57,64 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         sender.send(workspace.getId(), feedbackId);
 
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
+    }
+
+    @Test
+    void shouldSettleAnIssueRecheckWhenItsLegacyReaderRecordedTheReceipt() {
+        long workspaceId = workspace.getId();
+        var uncertain = leaveSummaryUncertain();
+        var copyId = children().getFirst().getId();
+        store.recheck(workspaceId, feedbackId, developerId);
+        var reconciling = claimSend(feedbackId);
+        assertThat(reconciling.payload().path("reconciles").asString()).isEqualTo(uncertain.toString());
+        // The earlier issue reader committed its receipt and stopped before finish.
+        transactions.receipt(
+                workspaceId,
+                feedbackId,
+                reconciling,
+                List.of(new CopyReceipt(
+                        copyId, CopyDisposition.PRESERVED_EXISTING, "issue-comment", null, true, null)));
+        expireClaim();
+        var item = target.item();
+        target = new FeedbackTarget(
+                new ItemRef(workspaceId, item.itemId(), new ItemKind("scm.issue"), item.sourceId(), null, null),
+                target.integration(),
+                target.version());
+
+        newSender().send(workspaceId, feedbackId);
+
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(provider.summaryCreates).isZero();
+    }
+
+    @Test
+    void shouldEndAReconcilingSendWhenErasureRemovedItsStartedCopy() {
+        long workspaceId = workspace.getId();
+        var uncertain = leaveSummaryUncertain();
+        var copyId = children().getFirst().getId();
+        store.recheck(workspaceId, feedbackId, developerId);
+        var reconciling = claimSend(feedbackId);
+        assertThat(reconciling.payload().path("reconciles").asString()).isEqualTo(uncertain.toString());
+        jdbc.update("DELETE FROM feedback_copy WHERE workspace_id = ? AND id = ?", workspaceId, copyId);
+
+        var result = transactions.finish(workspaceId, feedbackId, reconciling, Map.of());
+
+        assertThat(result).isEqualTo(new ActionResult.Done(null));
+        ActionTestSupport.record(context, reconciling, result);
+        assertThat(resolution(uncertain)).isNull();
+    }
+
+    private UUID leaveSummaryUncertain() {
+        prepare(false);
+        var owner = claimSend(feedbackId);
+        var copyId = children().getFirst().getId();
+        assertThat(owner.fence()
+                        .beginWrite(() ->
+                                transactions.fence(workspace.getId(), feedbackId, owner, List.of(copyId), List.of())))
+                .isTrue();
+        finishSend(feedbackId, owner, true);
+        return owner.id();
     }
 
     @Test
@@ -559,7 +622,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         "https://example.test/comments/" + summary.getId(),
                         true,
                         null)));
-        var settled = transactions.finish(workspace.getId(), feedbackId, owner);
+        var settled = transactions.finish(workspace.getId(), feedbackId, owner, Map.of());
 
         withdraw();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.SENDING);

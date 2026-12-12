@@ -306,7 +306,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
      */
     protected void finishSend(UUID id, ActionAttempt owner, boolean exhausted) {
         if (exhausted) jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", owner.id());
-        ActionTestSupport.record(context, owner, transactions.finish(workspace.getId(), id, owner));
+        ActionTestSupport.record(context, owner, transactions.finish(workspace.getId(), id, owner, Map.of()));
     }
 
     /**

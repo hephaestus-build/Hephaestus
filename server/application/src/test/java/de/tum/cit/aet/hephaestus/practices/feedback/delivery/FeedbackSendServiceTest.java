@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -49,6 +50,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
@@ -158,7 +160,7 @@ class FeedbackSendServiceTest {
     @Test
     void shouldEndAStartedIssueCopyUnconfirmedAtOnceWithoutAProviderCall() {
         attempt(FeedbackCopyState.WRITE_STARTED);
-        when(transactions.finish(1L, id, owner)).thenReturn(new ActionResult.Reread(Duration.ofMinutes(5)));
+        when(transactions.finish(1L, id, owner, Map.of())).thenReturn(new ActionResult.Reread(Duration.ofMinutes(5)));
 
         var result = sender.send(owner);
 
@@ -173,7 +175,7 @@ class FeedbackSendServiceTest {
     @Test
     void shouldWithholdAPlannedIssueCopyAtOnceWithoutAProviderCall() {
         attempt(FeedbackCopyState.PLANNED);
-        when(transactions.finish(1L, id, owner)).thenReturn(new ActionResult.Done(null));
+        when(transactions.finish(1L, id, owner, Map.of())).thenReturn(new ActionResult.Done(null));
 
         var result = sender.send(owner);
 
@@ -288,7 +290,7 @@ class FeedbackSendServiceTest {
         verify(notes, never()).postPackage(any(), any(), any());
         verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());
         verify(transactions, never()).fencePackage(anyLong(), any(), any(), anyList(), anyList());
-        verify(transactions, never()).finish(anyLong(), any(), any());
+        verify(transactions, never()).finish(anyLong(), any(), any(), anyMap());
     }
 
     @Test
@@ -317,7 +319,7 @@ class FeedbackSendServiceTest {
 
         assertThat(sender.send(owner)).isInstanceOf(ActionResult.Defer.class);
         verify(notes, never()).findPosted(any(), any());
-        verify(transactions, never()).finish(anyLong(), any(), any());
+        verify(transactions, never()).finish(anyLong(), any(), any(), anyMap());
     }
 
     /**
