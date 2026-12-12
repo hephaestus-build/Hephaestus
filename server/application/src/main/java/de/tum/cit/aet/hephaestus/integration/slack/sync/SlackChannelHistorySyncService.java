@@ -250,7 +250,7 @@ public class SlackChannelHistorySyncService {
         // counts as a history gap.
         boolean firstWindow = SlackTs.compare(channel.getLastHistorySyncedTs(), SlackTs.ofInstant(announcedAt)) < 0;
         String gap = null;
-        // The first read keeps the people who are in the channel now: someone who left could not see the announcement.
+        // The first read keeps only the authors who are in the channel now.
         Set<String> members = null;
         if (firstWindow) {
             members = readMembers(workspaceId, channelId, cancelled);
