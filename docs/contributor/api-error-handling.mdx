@@ -285,6 +285,50 @@ The request conflicts with the current review schedule.
 
 A request to the editor host API carries the Hephaestus session cookie. The host API takes a host session token only.
 
+### unknown-team
+
+The team project is not one that the caller can submit to or read here.
+The team does not exist or was removed, the account is not a current member, or the team mentor is off.
+All of these causes give the same answer.
+The member `reason` is `UNAVAILABLE`.
+An editor host asks for its teams again.
+
+### unknown-item
+
+The team project has no item with this ID.
+The member `reason` is `ITEM_UNAVAILABLE`.
+An editor host clears the item ID that it stored and submits the work as a new item.
+
+### unsupported-kind
+
+Hephaestus cannot read this item kind from this editor, or no indexer reads the normalizer for this item kind.
+The Figma plugin captures `team.board` and `team.design`.
+
+### document-refused
+
+Hephaestus refused the document.
+The member `refusal` gives the cause, for example `TOO_LARGE`.
+
+### invalid-input
+
+The editor sent a submission that is not valid.
+Correct the draft and send it again.
+The Figma plugin sends a live link only to `figma.com` or `www.figma.com` over HTTPS.
+
+### request-key-reused
+
+The `requestKey` already submitted a different draft, or it submitted a version that ended.
+Make a new key for new work.
+
+### retention-ended
+
+The workspace no longer keeps new team work, because its default project end is too far in the past.
+
+### submission-busy
+
+Another change held the team for too long.
+Send the same submission again with the same `requestKey`.
+
 ### step-up-required
 
 The action needs a recent sign-in. `maxAgeSeconds` gives the allowed age of the sign-in.

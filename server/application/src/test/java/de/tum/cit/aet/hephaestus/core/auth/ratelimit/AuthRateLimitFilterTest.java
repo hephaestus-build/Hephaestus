@@ -207,7 +207,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 defaults.browserReports(),
                 defaults.hostPairing(),
                 defaults.hostCodeEntry(),
-                defaults.hostSession());
+                defaults.hostSession(),
+                defaults.hostSubmission());
         var limited = filter(configured);
         limited.doFilter(
                 new MockHttpServletRequest("GET", "/api/public/workspaces/alpha/activity"),
@@ -281,6 +282,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)));
     }
 
@@ -328,6 +330,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),

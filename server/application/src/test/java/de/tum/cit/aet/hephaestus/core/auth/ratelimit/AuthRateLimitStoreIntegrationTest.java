@@ -56,7 +56,8 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
                 configured.browserReports(),
                 configured.hostPairing(),
                 configured.hostCodeEntry(),
-                configured.hostSession());
+                configured.hostSession(),
+                configured.hostSubmission());
         var first = new AuthRateLimitFilter(properties, buckets, objectMapper, metrics);
         var second = new AuthRateLimitFilter(properties, buckets, objectMapper, metrics);
         String clientIp = "2001:db8::" + Integer.toHexString(UUID.randomUUID().hashCode() & 0xffff);

@@ -1664,6 +1664,14 @@
 		]
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/integrations/dead-letters/{id}/replays",
 		"access": "public",
 		"callers": [

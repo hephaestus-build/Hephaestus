@@ -18,6 +18,9 @@ import org.jspecify.annotations.Nullable;
  */
 public interface TeamSubmissions {
 
+    /** The largest document in bytes, before any transport encoding (ADR 0165). */
+    int MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
+
     /** The team's items that have a version to read, the item with the newest submission first. */
     List<Item> items(Sender sender);
 

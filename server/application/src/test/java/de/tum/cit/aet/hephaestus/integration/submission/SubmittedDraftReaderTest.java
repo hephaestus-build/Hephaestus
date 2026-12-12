@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException.Reason;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Note;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -196,8 +197,8 @@ class SubmittedDraftReaderTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseADocumentOverTwoMegabytesBeforeAnIndexerReadsIt() {
-        var large = new Draft(
-                null, BOARD, "fixture/3", new byte[SubmittedDraftReader.MAX_DOCUMENT_BYTES + 1], null, null, null);
+        var large =
+                new Draft(null, BOARD, "fixture/3", new byte[TeamSubmissions.MAX_DOCUMENT_BYTES + 1], null, null, null);
 
         assertRefused(() -> reader(element("a", null)).read(large), Reason.DOCUMENT_REFUSED, SnapshotRefusal.TOO_LARGE);
     }

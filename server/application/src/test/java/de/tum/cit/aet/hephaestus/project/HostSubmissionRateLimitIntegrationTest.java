@@ -1,0 +1,132 @@
+package de.tum.cit.aet.hephaestus.project;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.project.dto.HostSessionDTO;
+import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.reactive.server.EntityExchangeResult;
+import org.springframework.test.web.reactive.server.WebTestClient;
+
+/**
+ * The host routes of a team project spend a budget of the session's account (ADR 0175). The test profile turns the
+ * limits off; this context turns them on with a budget of two.
+ */
+@TestPropertySource(
+        properties = {
+            "hephaestus.auth.dev-login-enabled=true",
+            "hephaestus.auth.rate-limit.enabled=true",
+            "hephaestus.auth.rate-limit.host-submission.capacity=2"
+        })
+class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
+
+    @Autowired
+    private WebTestClient http;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
+    private String cookieName;
+
+    @Test
+    void shouldLimitPreviewsAndSubmissionsOfOneAccountAndLetThePluginReadWhenToRetry() {
+        var host = new HostSessionClient(http, cookieName);
+        var rows = new TeamProjectRows(jdbc);
+        var course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                "limit-" + UUID.randomUUID().toString().substring(0, 8)));
+        long workspaceId = Objects.requireNonNull(course.getId());
+        rows.teamMentoring(workspaceId, true);
+        String cookie = host.signIn("host-limited");
+        long member = McpAuthorizationFlow.accountId(cookie);
+        memberships.createMembership(course, member, WorkspaceRole.MEMBER);
+        UUID team = rows.team(workspaceId, "Cup return", member);
+        String other = host.signIn("host-unlimited");
+        memberships.createMembership(course, McpAuthorizationFlow.accountId(other), WorkspaceRole.MEMBER);
+        UUID otherTeam = rows.team(workspaceId, "Other", McpAuthorizationFlow.accountId(other));
+        HostSessionDTO session = host.pair(cookie);
+
+        // A body that the controller refuses still spends the budget: the limit runs before it.
+        for (int i = 0; i < 2; i++) {
+            preview(course, team, session).expectStatus().isBadRequest().expectBody(Void.class);
+        }
+        var limited = preview(course, team, session)
+                .expectStatus()
+                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+                .expectHeader()
+                .exists(HttpHeaders.RETRY_AFTER)
+                .expectHeader()
+                .valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                .expectHeader()
+                .value(
+                        HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                        exposed -> assertThat(exposed).contains(HttpHeaders.RETRY_AFTER))
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult();
+        assertRetryAfterAgrees(limited);
+        assertRetryAfterAgrees(submit(course, team, session)
+                .expectStatus()
+                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+                .expectHeader()
+                .exists(HttpHeaders.RETRY_AFTER)
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult());
+
+        // Another account keeps its own budget.
+        preview(course, otherTeam, host.pair(other))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM team_item WHERE workspace_id = ?", Long.class, workspaceId))
+                .isZero();
+    }
+
+    private WebTestClient.ResponseSpec preview(Workspace course, UUID team, HostSessionDTO session) {
+        return post(course, team, session, "previews");
+    }
+
+    private WebTestClient.ResponseSpec submit(Workspace course, UUID team, HostSessionDTO session) {
+        return post(course, team, session, "submissions");
+    }
+
+    private WebTestClient.ResponseSpec post(Workspace course, UUID team, HostSessionDTO session, String route) {
+        return http.post()
+                .uri("/workspaces/{slug}/host/teams/{team}/{route}", course.getWorkspaceSlug(), team, route)
+                .header(HttpHeaders.ORIGIN, "null")
+                .headers(h -> h.setBearerAuth(session.accessToken()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("kind", "team.board"))
+                .exchange();
+    }
+
+    /** A 429 says when to retry twice, in its Retry-After header and in its body, and both say the same. */
+    private static void assertRetryAfterAgrees(EntityExchangeResult<Map<String, Object>> limited) {
+        var body = Objects.requireNonNull(limited.getResponseBody());
+        assertThat(limited.getResponseHeaders().getFirst(HttpHeaders.RETRY_AFTER))
+                .isEqualTo(String.valueOf(body.get("retryAfterSeconds")));
+    }
+}

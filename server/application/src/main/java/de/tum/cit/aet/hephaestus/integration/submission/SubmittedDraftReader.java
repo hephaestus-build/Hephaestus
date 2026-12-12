@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Note;
 import java.net.URI;
@@ -31,9 +32,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class SubmittedDraftReader {
 
-    /** The January limits of one snapshot (ADR 0165). */
-    static final int MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
-
+    /** The January limits of one snapshot (ADR 0165), beside {@link TeamSubmissions#MAX_DOCUMENT_BYTES}. */
     static final int MAX_ELEMENTS = 5000;
 
     /** What the database holds for one element, and what all elements of one snapshot may add up to. */
@@ -88,7 +87,7 @@ class SubmittedDraftReader {
     }
 
     private static SnapshotIndex index(SnapshotIndexer indexer, byte[] document) {
-        if (document.length > MAX_DOCUMENT_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
+        if (document.length > TeamSubmissions.MAX_DOCUMENT_BYTES) throw refused(SnapshotRefusal.TOO_LARGE);
         try {
             return indexer.index(document);
         } catch (SnapshotRefusedException e) {
