@@ -48,7 +48,7 @@ export function storeJoinToken(workspaceSlug: string, fragment: string): string 
 			sessionStorage.removeItem(keyOf(workspaceSlug));
 		}
 	} catch {
-		// Storage can be unavailable. Then the join page finds no token and says the link does not work.
+		// Storage can be unavailable. Then the join page finds no token and asks for the link again.
 	}
 	return arrival;
 }
@@ -124,6 +124,6 @@ export function rememberJoin(
 	try {
 		sessionStorage.setItem(keyOf(workspaceSlug), JSON.stringify({ arrival, accountId, joined }));
 	} catch {
-		// Storage can be unavailable; then a reload finds no join, and the page says that the link does not work.
+		// Storage can be unavailable; then a reload finds no join, and the page asks for the link again.
 	}
 }

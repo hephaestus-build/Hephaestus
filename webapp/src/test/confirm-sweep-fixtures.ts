@@ -125,7 +125,7 @@ export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 /**
  * The join page reads its link's token from this tab, only for the arrival in its URL (`?arrival=`).
  * A join link's public entry stores it there, so the sweep stores it too, before the page renders.
- * Without it, the page shows the refused state, which has no control.
+ * Without it, the page asks for the link again, which has no control.
  */
 export const JOIN_ARRIVAL = "5c3e0b8a-1f6d-4a52-8d17-2b9e4c7a6f10";
 

@@ -77,6 +77,19 @@ function recordRequestUrls(): string[] {
 	return urls;
 }
 
+const REFUSED = "This link does not work";
+const REOPEN = "Open the link again";
+
+/**
+ * A tab that holds no usable token says to open the link again. It claims nothing about the link, so it never says
+ * that the link does not work, and it offers no way to join.
+ */
+async function findReopen() {
+	await screen.findByText(REOPEN, {}, ROUTE_RENDER_WAIT);
+	expect(screen.queryByText(REFUSED)).toBeNull();
+	expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+}
+
 const stored = (storage: Storage) => JSON.stringify(Object.entries(storage));
 
 const JOIN_URL = "*/team-project-joins/acme";
@@ -434,7 +447,7 @@ describe("team project join page", () => {
 		expect(listRequests).toBe(1);
 	});
 
-	it("never shows a join to another account at the same address", async () => {
+	it("ignores the join of another account at the same address and asks it to open the link again", async () => {
 		const calls = serveJoin();
 		const { router } = renderRouteAtWithRouter(LINK);
 		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
@@ -448,8 +461,9 @@ describe("team project join page", () => {
 		);
 		renderRouteAtWithRouter(confirmation);
 
-		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		await findReopen();
 		expect(screen.queryByText("Team Lighthouse")).toBeNull();
+		expect(screen.queryByText(/You joined/u)).toBeNull();
 		expect(screen.queryByRole("link", { name: "Open the workspace" })).toBeNull();
 		expect(calls.preview).toHaveLength(1);
 		expect(calls.join).toHaveLength(1);
@@ -470,7 +484,7 @@ describe("team project join page", () => {
 		const open = await screen.findByRole("link", { name: "Open the workspace" }, ROUTE_RENDER_WAIT);
 		expect(open.getAttribute("href")).toBe("/w/acme");
 		screen.getByText("Team Lighthouse");
-		expect(screen.queryByText("This link does not work")).toBeNull();
+		expect(screen.queryByText(REFUSED)).toBeNull();
 		expect(calls.preview).toHaveLength(1);
 		expect(calls.join).toHaveLength(1);
 		expect(readJoinToken("acme", arrival)).toBeUndefined();
@@ -489,7 +503,7 @@ describe("team project join page", () => {
 		vi.setSystemTime(AFTER_LIFETIME);
 		fireEvent.click(button);
 
-		await screen.findByText("This link does not work");
+		await findReopen();
 		expect(calls.join).toStrictEqual([]);
 		expect(stored(sessionStorage)).not.toContain(TOKEN);
 	});
@@ -510,7 +524,7 @@ describe("team project join page", () => {
 		});
 		renderRouteAtWithRouter(`${PAGE}?arrival=${arrival}`);
 
-		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		await findReopen();
 		expect(calls.preview).toStrictEqual([]);
 		expect(stored(sessionStorage)).not.toContain(TOKEN);
 	});
@@ -529,7 +543,7 @@ describe("team project join page", () => {
 		vi.setSystemTime(AFTER_LIFETIME);
 		fireEvent.click(retry);
 
-		await screen.findByText("This link does not work");
+		await findReopen();
 		expect(calls.preview).toStrictEqual([{ token: TOKEN }]);
 	});
 
@@ -549,7 +563,8 @@ describe("team project join page", () => {
 		serveJoin({ preview: notFound });
 		renderRouteAtWithRouter(LINK);
 
-		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText(REFUSED, {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText(REOPEN)).toBeNull();
 		expect(screen.queryByText("Team Lighthouse")).toBeNull();
 	});
 
@@ -562,7 +577,7 @@ describe("team project join page", () => {
 		});
 		renderRouteAtWithRouter(LINK);
 
-		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText(REFUSED, {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	});
@@ -573,7 +588,7 @@ describe("team project join page", () => {
 
 		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
 
-		await screen.findByText("This link does not work");
+		await screen.findByText(REFUSED);
 		expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
 	});
 
@@ -654,7 +669,7 @@ describe("team project join token", () => {
 		serveJoin({ preview: notFound });
 		renderRouteAtWithRouter(LINK);
 
-		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText(REFUSED, {}, ROUTE_RENDER_WAIT);
 		expect(stored(sessionStorage)).not.toContain(TOKEN);
 	});
 
@@ -663,7 +678,7 @@ describe("team project join token", () => {
 		const calls = serveJoin();
 		renderRouteAtWithRouter("/join/acme");
 
-		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		await findReopen();
 		expect(calls.preview).toStrictEqual([]);
 		expect(stored(sessionStorage)).not.toContain(OTHER);
 	});
@@ -673,7 +688,7 @@ describe("team project join token", () => {
 		const calls = serveJoin();
 		renderRouteAtWithRouter(`${PAGE}?arrival=${arrival}`);
 
-		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		await findReopen();
 		expect(calls.preview).toStrictEqual([]);
 	});
 
@@ -685,7 +700,7 @@ describe("team project join token", () => {
 		const calls = serveJoin();
 		renderRouteAtWithRouter(`${PAGE}?arrival=${OLD_ARRIVAL}`);
 
-		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		await findReopen();
 		expect(calls.preview).toStrictEqual([]);
 		expect(stored(sessionStorage)).not.toContain(TOKEN);
 	});
@@ -700,7 +715,7 @@ describe("team project join token", () => {
 
 		await router.navigate({ href: first });
 
-		await screen.findByText("This link does not work");
+		await findReopen();
 		expect(calls.preview).toStrictEqual([{ token: TOKEN }, { token: OTHER }]);
 	});
 

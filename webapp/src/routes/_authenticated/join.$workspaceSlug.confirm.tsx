@@ -172,11 +172,15 @@ function TeamProjectJoinFlow({
 		const id = queryClient.getQueryData(currentUserQueryOptions().queryKey)?.id;
 		return id === undefined ? undefined : String(id);
 	});
-	// Read once per arrival: forgetting the token after the join must not change what this arrival shows.
+	// Read once per arrival: forgetting the token after the join must not change what this arrival shows. It is
+	// missing when none was stored, when it outlived its lifetime, when a newer link replaced it, and when a link
+	// without a token cleared it.
 	const [token] = useState(() => readJoinToken(workspaceSlug, arrival));
-	// A reload after the join finds the join's answer in place of the token. Read once, like the token.
+	// A reload after the join finds the join's answer in place of the token. Read once, like the token. A record of
+	// another account is ignored, so the page shows what it shows without a record.
 	const [joinedBefore] = useState(() => readJoined(workspaceSlug, arrival, accountId));
-	// The page can stay open longer than the token lives. Every send reads the token again.
+	// The page can stay open longer than the token lives, and then it holds no usable token. Every send reads the
+	// token again.
 	const [expired, setExpired] = useState(false);
 	const tokenToSend = () => {
 		const current = readJoinToken(workspaceSlug, arrival);
@@ -241,10 +245,15 @@ function TeamProjectJoinFlow({
 		loadPreview({ path: { workspaceSlug }, body: { token: current } });
 	}, [arrival, loadPreview, token, workspaceSlug]);
 
+	// The order is the claim that each state may make. A join record of this account says that the person joined.
+	// Without a usable token in this tab, the link itself may still work, so the page asks for it again and says
+	// nothing else. Only an answer of the server says that the link does not work.
 	let state: TeamProjectJoinState;
 	if (joinedBefore !== undefined) {
 		state = { status: "joined", team: joinedBefore };
-	} else if (token === undefined || expired || (preview.isError && refuses(preview.error))) {
+	} else if (token === undefined || expired) {
+		state = { status: "reopen" };
+	} else if (preview.isError && refuses(preview.error)) {
 		state = { status: "refused" };
 	} else if (join.isSuccess) {
 		state = { status: "joined", team: join.data };
