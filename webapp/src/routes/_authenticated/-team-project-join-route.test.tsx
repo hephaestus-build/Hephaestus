@@ -2,14 +2,20 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
-import { workspaceListItem } from "@/mocks/fixtures/workspaces";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 
 import { readJoinToken, storeJoinToken } from "@/routes/-team-project-join-token";
+import { workspaceListGateOptions } from "@/runtime/auth/guard";
+import { QUERY_STALE_TIME_MS } from "@/runtime/tanstack-query/query-defaults";
 import { deferred } from "@/test/async";
-import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
+import {
+	ROUTE_RENDER_WAIT,
+	loadRouteCode,
+	renderRouteAtWithRouter,
+	testQueryClient,
+} from "@/test/router-harness";
 
 const TOKEN = "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx";
 const OTHER = "b3RoZXJvdGhlcm90aGVyb3RoZXJvdGhlcm90aGVyb3R";
@@ -70,7 +76,14 @@ beforeEach(() => {
 	sessionStorage.clear();
 	localStorage.clear();
 	// Someone who opens a join link need not be a member of the workspace yet.
-	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json([])),
+		// Once the person is a member, the app's header reads these two for the workspace.
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
+		http.get("*/workspaces/acme/conversation", () => notFound()),
+		// The link to the workspace preloads its landing page, which this test does not read.
+		http.get("*/workspaces/acme/activity/*", () => notFound()),
+	);
 });
 
 describe("team project join page", () => {
@@ -111,7 +124,11 @@ describe("team project join page", () => {
 				return HttpResponse.json({ ...team, joinedAt: "2026-12-03T10:00:00Z" });
 			},
 		});
-		const { queryClient } = renderRouteAtWithRouter(LINK);
+		// As in the app: the list that the sign-in gate read when the page opened is still fresh at the join.
+		const { queryClient } = renderRouteAtWithRouter(
+			LINK,
+			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
+		);
 		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
 
 		await waitFor(() => expect(listRequestsAfterJoin).toBe(1));
@@ -121,7 +138,11 @@ describe("team project join page", () => {
 
 		const open = await screen.findByRole("link", { name: "Open the workspace" });
 		expect(open.getAttribute("href")).toBe("/w/acme");
-		expect(JSON.stringify(queryClient.getQueryData(listWorkspacesQueryKey()))).toContain("acme");
+		// The workspace gate finds the new member's workspace in that list, so the link stays on it.
+		fireEvent.click(open);
+		// The workspace gate reads this same list, so it finds the new member's workspace and stays on it.
+		const gateList = await queryClient.query(workspaceListGateOptions());
+		expect(gateList.map((workspace) => workspace.workspaceSlug)).toContain("acme");
 		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
 	});
 
