@@ -8,7 +8,7 @@ import { TeamCitations } from "./TeamCitations";
 
 /** The one fixed line for a message Hephaestus did not write. Its cause stays on the record and is never shown. */
 const NOT_COMPOSED: Readonly<Record<TeamMentorMessageData["kind"], string>> = {
-	REVIEW_FEEDBACK: "Hephaestus is not mentoring this review. The observations are below.",
+	REVIEW_FEEDBACK: "Hephaestus is not mentoring this review.",
 	ANSWER: "Hephaestus cannot answer here.",
 };
 

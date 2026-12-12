@@ -774,14 +774,42 @@ describe("the review's discussion", () => {
 		await screen.findByText("The caregiver has no lane.", {}, ROUTE_RENDER_WAIT);
 	});
 
-	it("shows the discussion of a review whose evidence is gone, with its messages hidden", async () => {
+	it("reads and shows no discussion of a review whose evidence is gone", async () => {
 		const hidden = summary(SECOND, 2, "2026-12-02T10:00:00Z", { contentState: "HIDDEN" });
 		server.use(http.get(REVIEW, () => HttpResponse.json(detail(hidden))));
 		serve([mentorEntry(1, "ANSWER", { status: "STALE" })]);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
 
+		await screen.findByText(
+			/Evidence no longer available\. The observations/u,
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.queryByRole("region", { name: "Discussion" })).toBeNull();
+		expect(reads.filter((read) => read.startsWith("discussion"))).toStrictEqual([]);
+	});
+
+	it("keeps focus in the discussion when Retry loads it", async () => {
+		serve([memberEntry(1, "It loaded.", TURING)]);
+		server.use(
+			http.get(
+				DISCUSSION,
+				() =>
+					HttpResponse.json(
+						{ type: "about:blank", title: "Server Error", status: 500 },
+						{ status: 500, headers: { "Content-Type": "application/problem+json" } },
+					),
+				{ once: true },
+			),
+		);
 		const region = await openDiscussion();
+		const retry = await within(region).findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		retry.focus();
 
-		await within(region).findByText(/no longer available/u, {}, ROUTE_RENDER_WAIT);
+		retry.click();
+
+		await within(region).findByText("It loaded.", {}, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(document.activeElement?.textContent).toBe("Discussion"));
 	});
 });
 
@@ -970,6 +998,15 @@ describe("the one not-found view", () => {
 
 		expect(text).not.toMatch(/Journey map|caregiver/u);
 	});
+
+	it.each(AFTER_A_READ.filter(({ cause }) => /open|another team/u.test(cause)))(
+		"sends no discussion read when $cause",
+		async (notFoundCase) => {
+			await openNotFound(notFoundCase);
+
+			expect(reads.filter((read) => read.startsWith("discussion"))).toStrictEqual([]);
+		},
+	);
 
 	it.each([
 		{

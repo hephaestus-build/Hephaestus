@@ -4,6 +4,7 @@ import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
@@ -18,6 +19,9 @@ import { TeamCitations } from "./TeamCitations";
 import { TeamMemberMessage } from "./TeamMemberMessage";
 import { TeamMentorMessage } from "./TeamMentorMessage";
 import { TeamThreadList, type TeamThreadListState } from "./TeamThreadList";
+
+/** Where Retry sends focus when the discussion loads and the button leaves. */
+const DISCUSSION_HEADING_ID = "project-review-discussion-heading";
 
 /** One observation of the review, as plain text. The page shows no outcome badge and no severity. */
 export interface ProjectObservation {
@@ -114,6 +118,21 @@ function ReviewBody({ state }: { state: ProjectReviewState }) {
 					<Section title="Observations">
 						<Observations state={state.observations} />
 					</Section>
+					{/* The server answers 404 once the reviewed version has ended, so no discussion is read or shown then. */}
+					<Section
+						title={
+							<span
+								id={DISCUSSION_HEADING_ID}
+								tabIndex={-1}
+								className="focus-visible:outline-hidden"
+							>
+								Discussion
+							</span>
+						}
+						description="The current members of this team read this discussion."
+					>
+						<Discussion state={state.discussion} />
+					</Section>
 				</>
 			) : (
 				<Alert>
@@ -122,17 +141,12 @@ function ReviewBody({ state }: { state: ProjectReviewState }) {
 					</AlertDescription>
 				</Alert>
 			)}
-			<Section
-				title="Discussion"
-				description="The current members of this team read this discussion."
-			>
-				<Discussion state={state.discussion} />
-			</Section>
 		</>
 	);
 }
 
 function Discussion({ state }: { state: ProjectDiscussionState }) {
+	const keepFocusOnDiscussion = useFocusOnLeave(DISCUSSION_HEADING_ID);
 	switch (state.status) {
 		case "loading": {
 			return <Skeleton aria-hidden className="h-24 w-full" />;
@@ -142,6 +156,7 @@ function Discussion({ state }: { state: ProjectDiscussionState }) {
 				<QueryErrorAlert
 					error={state.error}
 					title="The discussion could not load"
+					retryRef={keepFocusOnDiscussion}
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -152,7 +167,9 @@ function Discussion({ state }: { state: ProjectDiscussionState }) {
 				return <p className="text-sm text-muted-foreground">No messages in this review yet.</p>;
 			}
 			return (
-				<ol className="flex flex-col gap-4">
+				// A list with no markers loses its role in Safari, so the role is explicit.
+				// oxlint-disable-next-line jsx-a11y/no-redundant-roles -- Safari drops a marker-less list's implicit role
+				<ol role="list" className="flex flex-col gap-4">
 					{state.entries.map((entry) => (
 						<li key={entry.message.id}>
 							{entry.kind === "MEMBER" ? (

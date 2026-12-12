@@ -62,12 +62,8 @@ function ProjectReviewRoute() {
 	const { hasNextPage, isFetching, isError, fetchNextPage } = results;
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
 	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
-	// The discussion stays readable when the work is gone: the server redacts the messages that rested on it.
-	const discussion = useTeamDiscussion(
-		workspaceSlug,
-		reviewId,
-		enabled && ofThisTeam && thread !== undefined,
-	);
+	// The server answers 404 once the reviewed version has ended, so an unavailable review reads no discussion.
+	const discussion = useTeamDiscussion(workspaceSlug, reviewId, shown);
 
 	const refused =
 		(history.status === "error" && isNotFound(history.error)) ||

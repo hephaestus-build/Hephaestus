@@ -69,9 +69,7 @@ export const NotMentoringThisReview = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Hephaestus is not mentoring this review. The observations are below."),
-		).toBeVisible();
+		await expect(canvas.getByText("Hephaestus is not mentoring this review.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: /What Hephaestus used/u })).toBeNull();
 	},
 });
