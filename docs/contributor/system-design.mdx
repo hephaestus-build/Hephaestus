@@ -221,8 +221,11 @@ A table without an entity gets its owner in `TableOwners.NATIVE_TABLES`.
 
 The files in `server/application/src/test/resources/architecture/` list existing violations.
 They cover SQL reads, entity uses, foreign keys, provider names, database clocks and direct JDBC access.
-`MentoringLogFieldArchitectureTest` also counts dependencies outside the approved packages and meter registrations outside constructors.
 A new violation fails the test. When you fix a violation, remove its entry or reduce its count.
+
+`MentoringLogFieldArchitectureTest` lists the framework dependencies and published ports that mentoring code can use.
+It counts direct log dependencies and counter writes by owner. A separate list counts meter bindings outside constructors.
+The rule rejects direct writes to the console. The provider and assessment rules still apply to the approved ports.
 
 Mark each list with `# debt: shrink-only` on its first line.
 `vp run gate:architecture-debt` compares the total of each marked list with the pull request base.

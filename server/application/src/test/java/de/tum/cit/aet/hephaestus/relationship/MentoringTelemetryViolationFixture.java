@@ -9,6 +9,7 @@ import java.util.Timer;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.log.LogAccessor;
 import reactor.core.publisher.Mono;
 
 /**
@@ -19,10 +20,13 @@ final class MentoringTelemetryViolationFixture {
 
     private static final Logger log = LoggerFactory.getLogger(MentoringTelemetryViolationFixture.class);
 
-    private MentoringTelemetryViolationFixture() {}
+    MentoringTelemetryViolationFixture(MeterRegistry meters) {
+        meters.counter("mentoring.messages");
+    }
 
     static void violate(String message, MeterRegistry meters) throws Exception {
         log.info("The person wrote: {}", message);
+        new LogAccessor(MentoringTelemetryViolationFixture.class).info(message);
         Span.current().setAttribute("account.login", message);
         Counter.builder("mentoring.messages")
                 .tag("email", message)
