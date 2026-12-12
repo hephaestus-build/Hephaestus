@@ -578,6 +578,96 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .hasMessageContaining("past the retention period");
     }
 
+    /**
+     * The summary's write is proven absent, then the cutoff passes before the line note's fence. Neither copy is on the
+     * provider, so the edit ends withheld for the closed lineage, not failed: a retry would be a new write.
+     */
+    @Test
+    void shouldWithholdAnAbsentCopyOnceTheLineageClosesDuringAnEdit() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID summary = children().getFirst().getId();
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "absent-then-closed")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.duringWrite = () -> {
+            provider.physical.remove(summary);
+            duringRead = () -> pastRetention(feedbackId);
+        };
+
+        transport.sender().send(workspace.getId(), revision);
+
+        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
+        assertThat(edited).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+        });
+        assertThat(edited.getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        assertThat(edited.get(1).getWriteStartedAt()).isNull();
+        var row = feedback.findById(revision).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /**
+     * The cutoff passes while the summary is written, and the line note is gone from the provider. The note stops
+     * because the lineage closed, which the editor checks again before it reads the note.
+     */
+    @Test
+    void shouldCheckTheLineageAgainForEachCopyOfAnEdit() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID note = children().get(1).getId();
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "gone-note")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.duringWrite = () -> {
+            pastRetention(feedbackId);
+            provider.physical.remove(note);
+        };
+
+        transport.sender().send(workspace.getId(), revision);
+
+        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
+        assertThat(edited.getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(edited.get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(edited.get(1).getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /**
+     * Retention deletes the predecessor before the edit's first write. The edit writes nothing and ends withheld for
+     * the closed lineage, not failed.
+     */
+    @Test
+    void shouldWithholdAnEditWhosePredecessorWasDeletedBeforeItsWrite() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "deleted-before-write")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        jdbc.update("DELETE FROM feedback WHERE workspace_id = ? AND id = ?", workspace.getId(), feedbackId);
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(provider.updates).isZero();
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+        var row = feedback.findById(revision).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
     /** Moves the revision's dates one day past the retention cutoff that deletes feedback. */
     private void pastRetention(UUID id) {
         jdbc.update(

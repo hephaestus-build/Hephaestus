@@ -49,16 +49,19 @@ public class FeedbackOwnCopyEditor {
         long workspace = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         UUID previous = UUID.fromString(row.getComposition().path("editOf").asString());
-        var previousFeedback =
-                feedback.findByIdAndWorkspaceId(previous, workspace).orElseThrow();
-        if (previousFeedback.getComposition().path("humanControlled").asBoolean()) return;
+        var previousFeedback = feedback.findByIdAndWorkspaceId(previous, workspace);
+        // ADR 0184 rule 5: a deleted predecessor closed the lineage. The send's finish withholds the copies it did not
+        // write. A started write needs the predecessor's copies to read it back.
+        if (previousFeedback.isEmpty()
+                && attempt.copies().stream().noneMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED))
+            return;
+        if (previousFeedback.orElseThrow().getComposition().path("humanControlled").asBoolean()) return;
         var owned = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace, previous);
         var matching = readers.stream()
                 .filter(reader -> reader.kind() == target.integration().kind())
                 .toList();
         if (matching.size() != 1) return;
         var reader = matching.getFirst();
-        boolean closed = visibility.closedToEdits(workspace, previous);
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.PLANNED && copy.getState() != FeedbackCopyState.WRITE_STARTED)
                 continue;
@@ -69,9 +72,10 @@ public class FeedbackOwnCopyEditor {
             if (prior.getExternalRef() == null || prior.getWriteMarker() == null || prior.getWriteKey() == null)
                 continue;
             boolean started = copy.getState() == FeedbackCopyState.WRITE_STARTED;
-            if (!started && closed) {
+            if (!started && visibility.closedToEdits(workspace, previous)) {
                 // ADR 0184 rule 5: the lineage closed, so no new write is due. Withhold for that reason before a
-                // provider read can withhold the copy as unconfirmed.
+                // provider read can withhold the copy as unconfirmed. Each copy checks again: the cutoff can pass
+                // while an earlier copy is written.
                 transactions.withholdCopies(
                         workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.LINEAGE_CLOSED);
                 continue;

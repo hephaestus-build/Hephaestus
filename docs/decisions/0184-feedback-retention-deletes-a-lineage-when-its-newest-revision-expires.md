@@ -51,6 +51,7 @@ Four designs that keep per-revision retention failed review: each row delete rea
    - the edit check, `FeedbackRepairService.revision`, which the composer's check and publication and result admission's repair use;
    - send admission, `FeedbackOwnCopyEditor.edit` and `FeedbackSendTransactions.admit`.
      They withhold each write that has not started with the reason `LINEAGE_CLOSED`. A later review then posts new feedback.
+     When the send ends, it also withholds for this reason each copy that no provider holds, also a copy that failed, so no retry writes it.
 
    A replay of an edit that was already accepted is no new edit, and rule 5 does not refuse it.
    A write that started before the cutoff is not refused, because the provider can hold it. Its receipt is recorded when it confirms.
