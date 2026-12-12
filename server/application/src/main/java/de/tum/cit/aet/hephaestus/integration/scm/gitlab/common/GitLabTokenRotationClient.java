@@ -63,9 +63,9 @@ public class GitLabTokenRotationClient {
      * Retrieves information about the PAT used for the given scope.
      *
      * @param creds the frozen connection credential
-     * @return token info including expiry date
+     * @return the token ID, acting GitLab user ID and expiry date
      */
-    public TokenInfo getTokenInfo(Credentials creds) {
+    public TokenInfo probe(Credentials creds) {
         requireNoTransaction();
 
         Map<String, Object> response = webClient
@@ -80,13 +80,8 @@ public class GitLabTokenRotationClient {
             throw new IllegalStateException("Empty response from GitLab token self-introspection");
         }
 
-        Number idValue = (Number) Objects.requireNonNull(response).get("id");
-        if (idValue == null) {
-            throw new IllegalStateException(
-                    "GitLab token introspection response missing 'id' field: scopeId=" + creds.workspaceId());
-        }
-        long id = idValue.longValue();
-        String name = (String) Objects.requireNonNull(response).get("name");
+        long id = positiveId(response.get("id"), "id");
+        long actingUserId = positiveId(response.get("user_id"), "user_id");
         if (!response.containsKey("expires_at")) {
             throw new IllegalStateException(
                     "GitLab token introspection did not report expiry: scopeId=" + creds.workspaceId());
@@ -94,7 +89,13 @@ public class GitLabTokenRotationClient {
         String expiresAtStr = (String) Objects.requireNonNull(response).get("expires_at");
         LocalDate expiresAt = expiresAtStr != null ? LocalDate.parse(expiresAtStr) : null;
 
-        return new TokenInfo(id, name, expiresAt);
+        return new TokenInfo(id, actingUserId, expiresAt);
+    }
+
+    private static long positiveId(@Nullable Object value, String field) {
+        if (value instanceof Integer id && id > 0) return id.longValue();
+        if (value instanceof Long id && id > 0) return id;
+        throw new IllegalStateException("GitLab token introspection returned no valid " + field);
     }
 
     /**
@@ -140,11 +141,16 @@ public class GitLabTokenRotationClient {
      * Token self-inspection result.
      *
      * @param id        the token ID
-     * @param name      the token name
+     * @param actingUserId the provider user who acts with this token
      * @param expiresAt expiry date (null if no expiry)
      */
     public record TokenInfo(
-            long id, @Nullable String name, @Nullable LocalDate expiresAt) {}
+            long id, long actingUserId, @Nullable LocalDate expiresAt) {
+        @Override
+        public String toString() {
+            return "TokenInfo[expiresAt=" + expiresAt + "]";
+        }
+    }
 
     /**
      * Result of a token rotation.

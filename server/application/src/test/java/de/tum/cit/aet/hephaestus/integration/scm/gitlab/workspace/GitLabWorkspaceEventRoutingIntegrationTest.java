@@ -429,8 +429,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                                 null)))
                 .when(gitLabUserService)
                 .fetchCanonicalUsers(anyLong(), anyCollection());
-        when(gitLabTokenRotationClient.getTokenInfo(any()))
-                .thenReturn(new GitLabTokenRotationClient.TokenInfo(1L, "hephaestus", null));
+        when(gitLabTokenRotationClient.probe(any())).thenReturn(new GitLabTokenRotationClient.TokenInfo(1L, 93L, null));
         when(gitLabWebhookClient.lookupGroup(anyLong(), eq(GROUP)))
                 .thenReturn(new GitLabWebhookClient.GroupInfo(GROUP_ID, "HephaestusTest", GROUP));
         when(gitLabWebhookClient.registerGroupWebhook(anyLong(), eq(GROUP_ID), any()))

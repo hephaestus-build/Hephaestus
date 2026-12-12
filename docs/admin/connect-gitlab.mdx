@@ -74,6 +74,10 @@ Change them under **Instance administration → Login providers**, as [Login pro
 ## Token rotation
 
 Hephaestus checks the token of each GitLab workspace daily and rotates it before it expires.
+GitLab must identify the user of the token and report its expiry in the same response.
+If the response does not identify the user, Hephaestus stops that check before rotation.
+The workspace integration page shows the expiry date from the last successful check.
+
 Only one server at a time checks the token of a workspace, and it holds no database transaction during GitLab calls.
 A server that stops responding keeps that lock until its database connection closes, so no other server can rotate the token in the meantime.
 The server stores a rotated token only if nobody paused, resumed or replaced the token during the call.

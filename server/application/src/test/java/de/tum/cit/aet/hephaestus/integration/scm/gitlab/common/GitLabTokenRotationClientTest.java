@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -54,11 +55,11 @@ class GitLabTokenRotationClientTest extends BaseUnitTest {
     }
 
     @Nested
-    class GetTokenInfo {
+    class Probe {
 
         @Test
         @SuppressWarnings("unchecked")
-        void shouldReturnTokenInfoWithExpiry() {
+        void shouldReturnTheActingUserAndExpiryFromOneTokenRead() {
             RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
             RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
             ResponseSpec responseSpec = mock(ResponseSpec.class);
@@ -68,12 +69,13 @@ class GitLabTokenRotationClientTest extends BaseUnitTest {
             doReturn(headersSpec).when(headersSpec).header(anyString(), anyString());
             when(headersSpec.retrieve()).thenReturn(responseSpec);
             when(responseSpec.bodyToMono(any(ParameterizedTypeReference.class)))
-                    .thenReturn(Mono.just(Map.of("id", 123, "name", "my-token", "expires_at", "2026-06-01")));
+                    .thenReturn(Mono.just(
+                            Map.of("id", 123, "user_id", 456L, "name", "my-token", "expires_at", "2026-06-01")));
 
-            TokenInfo result = rotationClient.getTokenInfo(CREDENTIALS);
+            TokenInfo result = rotationClient.probe(CREDENTIALS);
 
             assertThat(result.id()).isEqualTo(123L);
-            assertThat(result.name()).isEqualTo("my-token");
+            assertThat(result.actingUserId()).isEqualTo(456L);
             assertThat(result.expiresAt()).isEqualTo(LocalDate.of(2026, 6, 1));
         }
 
@@ -92,14 +94,36 @@ class GitLabTokenRotationClientTest extends BaseUnitTest {
             // expires_at can be null for non-expiring tokens
             Map<String, Object> responseMap = new HashMap<>();
             responseMap.put("id", 123);
-            responseMap.put("name", "my-token");
+            responseMap.put("user_id", 456);
             responseMap.put("expires_at", null);
 
             when(responseSpec.bodyToMono(any(ParameterizedTypeReference.class))).thenReturn(Mono.just(responseMap));
 
-            TokenInfo result = rotationClient.getTokenInfo(CREDENTIALS);
+            TokenInfo result = rotationClient.probe(CREDENTIALS);
 
+            assertThat(result.actingUserId()).isEqualTo(456L);
             assertThat(result.expiresAt()).isNull();
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void shouldRejectAnUnknownActingUserInsteadOfUsingTheTokenId() {
+            RequestHeadersUriSpec<?> uriSpec = mock(RequestHeadersUriSpec.class);
+            RequestHeadersSpec<?> headersSpec = mock(RequestHeadersSpec.class);
+            ResponseSpec response = mock(ResponseSpec.class);
+            doReturn(uriSpec).when(mockWebClient).get();
+            doReturn(headersSpec).when(uriSpec).uri(anyString());
+            doReturn(headersSpec).when(headersSpec).header(anyString(), anyString());
+            when(headersSpec.retrieve()).thenReturn(response);
+            var body = new HashMap<String, Object>();
+            body.put("id", 123);
+            body.put("expires_at", "2026-06-01");
+            when(response.bodyToMono(any(ParameterizedTypeReference.class))).thenReturn(Mono.just(body));
+            assertThatThrownBy(() -> rotationClient.probe(CREDENTIALS)).isInstanceOf(IllegalStateException.class);
+            for (Object invalid : List.of(0, -1, 25.5, "12", true)) {
+                body.put("user_id", invalid);
+                assertThatThrownBy(() -> rotationClient.probe(CREDENTIALS)).isInstanceOf(IllegalStateException.class);
+            }
         }
 
         @Test
@@ -115,8 +139,7 @@ class GitLabTokenRotationClientTest extends BaseUnitTest {
                     .thenThrow(WebClientResponseException.create(
                             401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
 
-            assertThatThrownBy(() -> rotationClient.getTokenInfo(CREDENTIALS))
-                    .isInstanceOf(WebClientResponseException.class);
+            assertThatThrownBy(() -> rotationClient.probe(CREDENTIALS)).isInstanceOf(WebClientResponseException.class);
         }
     }
 
@@ -193,8 +216,8 @@ class GitLabTokenRotationClientTest extends BaseUnitTest {
 
         @Test
         void tokenInfoToString() {
-            TokenInfo info = new TokenInfo(1L, "test", LocalDate.of(2026, 1, 1));
-            assertThat(info.toString()).doesNotContain("glpat");
+            TokenInfo info = new TokenInfo(1L, 93L, LocalDate.of(2026, 1, 1));
+            assertThat(info.toString()).doesNotContain("actingUserId", "93");
         }
 
         @Test
