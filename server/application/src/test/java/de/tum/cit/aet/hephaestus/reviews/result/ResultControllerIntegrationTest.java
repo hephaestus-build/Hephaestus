@@ -142,6 +142,10 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("HELPFUL")
                 .jsonPath("$.feedback[0].copies[0].kind")
                 .isEqualTo("SUMMARY")
+                .jsonPath("$.feedback[0].copies[0].kindLabel.code")
+                .isEqualTo("feedback.copy-kind.summary")
+                .jsonPath("$.feedback[0].copies[0].kindLabel.text")
+                .isEqualTo("Summary")
                 .jsonPath("$.feedback[0].copies[0].externalUrl")
                 .isEqualTo(url);
         jdbc.sql("INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)"
@@ -238,6 +242,23 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.content[*].id")
                 .value(ids ->
                         assertThat(ids.toString()).doesNotContain(own.getId().toString()));
+    }
+
+    @Test
+    void shouldLabelEachListedResultByItsOutcomeCurrentnessAndOrigin() {
+        var own = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        get("/practices/results?itemId=" + own.getItemId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[0].outcomeLabel.code")
+                .isEqualTo("practice.outcome.not-met")
+                .jsonPath("$.content[0].outcomeLabel.text")
+                .isEqualTo("Not met")
+                .jsonPath("$.content[0].currentnessLabel.code")
+                .value(code -> assertThat(code.toString()).startsWith("practice.currentness."))
+                .jsonPath("$.content[0].originLabel.code")
+                .value(code -> assertThat(code.toString()).startsWith("review.origin."));
     }
 
     @Test

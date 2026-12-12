@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.feedback.dto;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeLabels;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
@@ -14,4 +16,10 @@ public record OwnFeedbackCopyRefDTO(
 
         @Nullable String externalUrl,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant postedAt) {}
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant postedAt,
+        LabelDTO kindLabel) {
+
+    public OwnFeedbackCopyRefDTO(UUID id, FeedbackCopyKind kind, @Nullable String externalUrl, Instant postedAt) {
+        this(id, kind, externalUrl, postedAt, PracticeLabels.feedbackCopyKind(kind));
+    }
+}
