@@ -58,6 +58,8 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 
 - Feature packages sit directly under `de.tum.cit.aet.hephaestus` — `practices/`, `evidence/`, `agent/`, `integration/`, `conversation/`, `workspace/`, `activity/` and the rest. Shared wiring sits in `config/` and `core/`. Cross-cutting integration traits (webhook ingress, oauth ingress, SPI, registry) live under `integration/` directly. `ls` the package root rather than trusting a list here.
 - Controllers return DTOs located near the controller. `ActivityCountsDTO` in `activity/overview/dto/` is the reference example.
+  `HttpDtoArchitectureTest` checks the response types of REST handlers, including generic wrappers and nested records.
+  Replace an entity in a response with a DTO that contains only the fields the client needs.
 - Repositories return `Optional<T>` instead of `null`.
 - Services take their collaborators through the constructor, over `private final` fields. Do not use field injection with `@Autowired`. If a service depends on many collaborators, split the responsibility.
 - Set up loggers with `LoggerFactory.getLogger`. Use structured log messages.
@@ -73,6 +75,8 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 ### Null safety
 
 - `server/AGENTS.md` § Null-safety owns the NullAway policy. On API DTOs, use explicit `@NonNull` for components that must be `required` in OpenAPI.
+- For a DTO record component that can be absent, use `@Nullable T`.
+  `HttpDtoArchitectureTest` rejects `Optional<T>` because the generated client can treat the value as required.
 - Run `vp run gate:java-nullness` for the policy check and `cd server && ./gradlew :application:testClasses` for compiler analysis.
 
 ### Safe workflows
