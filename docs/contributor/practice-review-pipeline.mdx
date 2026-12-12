@@ -88,7 +88,7 @@ config:
 ---
 sequenceDiagram
     accTitle: One practice review from event to feedback
-    accDescr: GitHub or GitLab sends a webhook. The server writes it to the inbox and answers 202. The event consumer leases the event, syncs the item, records an item event and queues a REVIEW run. With no live sandbox, the server writes a SandboxClaim to the Kubernetes API, and the controller starts the sandbox. The sandbox leases the REVIEW run. Its first request, for the run context, makes the server capture the work, fenced by the run. The sandbox downloads the captured inputs and measures. For each practice it stages a result, which the server admits. Then it asks the server to seal the results, and uploads its runtime result. In one transaction, the server ends the REVIEW run and queues REVIEW_COMPOSE. The sandbox leases REVIEW_COMPOSE and proposes feedback, which the server admits. Then the sandbox ends that run. When the workspace requires approval, a workspace admin approves the feedback first. The outbox then writes each copy and reads it back.
+    accDescr: GitHub or GitLab sends a webhook. The server writes it to the inbox and answers 202. The event consumer leases the event, syncs the item, records an item event and queues a REVIEW run. With no live sandbox, the server writes a SandboxClaim to the Kubernetes API, and the controller starts the sandbox. The sandbox leases the REVIEW run. Its first request, for the run context, makes the server capture the work, fenced by the run. The sandbox downloads the captured inputs and measures. For each practice it stages a result, which the server admits. Then it asks the server to seal the results, and uploads its runtime result. In one transaction, the server ends the REVIEW run and queues REVIEW_COMPOSE. The sandbox leases REVIEW_COMPOSE and proposes feedback, which the server admits. Then the sandbox ends that run. The outbox then writes each copy and reads it back.
     autonumber
     participant P as GitHub or GitLab
     participant S as Server
@@ -1388,14 +1388,13 @@ The composer has no tool that replies in an earlier thread.
 `publish_package` takes only that ID, checks the same package again and returns its durable acceptance receipt.
 The server publishes the package that its own check of this attempt stored under that ID, never a package that the loop sends.
 A refused publication keeps its reason in the trace, and the withholding of the review records that reason.
-The receipt means accepted, not delivered: approval and send-time checks still apply.
+The receipt means accepted, not delivered: send-time checks still apply.
 A changed attempt fence, permission, source or public history can refuse publication after a successful check.
 A private destination accepts all its pieces in one transaction.
 
 The review on the work also has `edit_own` for a checked quiet correction.
 After a send settles, its tools return the provider readback recorded under that send's lease.
-An approval wait can resume the same admitted composition from its retained inputs.
-[ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) owns the correction budgets, immutable revisions, approval and human-thread-state rules.
+[ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) owns the correction budgets, immutable revisions and human-thread-state rules.
 [Data retention](/admin/data-retention) owns the capsule and tool trace's expiry.
 
 The readback of the review on the work also lists its repeats, by the check's rule above.
@@ -1616,9 +1615,6 @@ The check names the field and the rule, and the model rewrites the note in the s
 ## Deliver copies
 
 Preparation commits feedback, basis, copies and an eligible send before external access.
-Approval names the exact words, anchors and developer.
-Approve or reject is permitted only before a copy write begins or a send is claimed.
-A changed workspace policy cannot approve an older proposal implicitly.
 
 The send and the feedback gate read the work through its item source before they write.
 The source gives the reason when it cannot read the work, and each reason has its own stop reason.
@@ -1640,7 +1636,7 @@ The first write clears `expires_at` in the transaction that starts it.
 After that, the send settles as before, however long it takes.
 A defer or a retry clears the action's write fence but sets no new deadline.
 So readback still settles a write that may have landed, and a package that started still sends its other writes.
-A send that a person starts has no deadline: an approval, a repair, a retry, a restore or a recheck.
+A send that a person starts has no deadline: a repair, a retry, a restore or a recheck.
 
 The first write of a send starts the action and its copies in one transaction ([ADR 0151](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0151-each-external-write-has-one-delivery-key-and-is-read-back-never-retried-blindly.md) decision 2).
 The copies' write fence runs inside the action's write fence.
@@ -1674,7 +1670,7 @@ A provider can still complete a request after its answer was lost.
 Thus, readback proves a copy absent only from a read that starts one hour after the package's latest write.
 Until then the send waits without spending an attempt. A request that lands late is found and delivered once.
 
-Current source version, scope, consent, feedback mode, delivery pause and approval are checked at egress.
+Current source version, scope, consent, feedback mode and delivery pause are checked at egress.
 A merged GitLab merge request uses its recorded diff head for the delivery check.
 If GitLab confirms that an open merge request has no source branch, delivery records `SOURCE_BRANCH_MISSING` and withholds the feedback.
 A work-state refusal does not erase the result.
@@ -1710,9 +1706,7 @@ Readback, retraction and correction do not need these checks.
 
 Preparation refuses a public piece with a stale context and stores nothing.
 While its composer still runs, a fresh session composes again from a new history read, at most twice.
-A refused approval records its check before it answers.
 A stale context also records the withholding.
-An unknown outcome keeps the proposal awaiting approval.
 
 An admin can recheck a write with unknown visibility.
 The recheck only reads the copy back and never creates a copy.
@@ -1762,13 +1756,12 @@ So the card compares the highest generation of the replaced copies.
 
 The card follows `FeedbackState.VISIBLE_TO_DEVELOPER`, with one exception.
 A copy that is withheld for a reason in `FeedbackStopReason.PERSON_ACTIONABLE` is shown, because the person's own command repairs it.
-A proposal, an admin's withdrawal and every other decision of an admin or a policy stay hidden.
-The card then says `APPROVAL_REQUIRED` when a workspace admin approves the copy first, and `NONE` otherwise.
+An admin's withdrawal and every other decision of an admin or a policy stay hidden.
+The card then says `NONE`.
 One copy on the work states the feedback of every practice of the review.
-So a practice that does not approve first still waits when another practice of the copy approves first.
 
 A `STAGED` card shows the deadline that its send stored, and only until the first write.
-An approved copy and the send of a repair have no deadline.
+The send of a repair has no deadline.
 A copy whose notes say everything has no summary in its words.
 
 ## Correct results and feedback

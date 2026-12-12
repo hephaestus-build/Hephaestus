@@ -77,7 +77,7 @@ These are the guarantees:
 | --- | --- | --- |
 | Developers | Get feedback on your own work, see what is going well, and ask why. | Ask your team for its Hephaestus address, sign in there, then follow Getting started. |
 | Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on practice reviews. |
-| Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and can approve comments before they post. | Set up your workspace. |
+| Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and decides whether copies appear on the work. | Set up your workspace. |
 | Researchers | Hephaestus is the research platform for a study at TUM of whether and how AI-generated feedback improves how developers apply engineering practices. | Run a research program. Participants choose separately whether to allow research use of their data. |
 | Admins and self-hosters | Install the signed Helm chart on one Linux host or an existing Kubernetes cluster. | Follow First steps to set up sign-in, connect a repository, and assign a review model. |
 
@@ -358,10 +358,10 @@ Hephaestus never sends an open question as feedback.
 | **Feedback** | Guidance that Hephaestus writes from observations for a developer. | message, feedbacks |
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
 | **Destination** | Where feedback is intended to appear: on the work, on the practice page, or in conversation. | channel, location, surface |
-| **Delivery** | Whether feedback is awaiting approval, ready, delivered, withheld, rejected, replaced, failed or unconfirmed. | surface |
+| **Delivery** | Whether feedback is ready, delivered, withheld, replaced, failed or unconfirmed. Feedback stored under Approve first can also read awaiting approval or rejected. | surface |
 | **Partly delivered** | At least one copy appeared on the work, while another copy failed or is not confirmed yet. Admins see it in its own row beside the delivered feedback. A copy that was withheld beside a posted one is not this case: that feedback reads Delivered. | delivered, partial delivery |
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
-| **Decision** | An admin action on feedback: approve, reject, withdraw or restore. |  |
+| **Decision** | An admin action on feedback: withdraw or restore. A stored approve or reject decision stays as history. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
 | **Disagreement** | A response that says the feedback is wrong and gives a reason. | dispute, disputed |
 | **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
