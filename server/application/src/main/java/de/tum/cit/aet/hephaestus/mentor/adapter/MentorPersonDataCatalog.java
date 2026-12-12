@@ -102,7 +102,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                         PERSONAL,
                         "id,owner_kind,team_id,workspace_id,kind,binding_id,native_event_id,"
                                 + "source_id,request_id,review_id,disposition,reason,occurred_at,received_at,"
-                                + "source_ref,job_id,admission_digest",
+                                + "source_ref,job_id,admission_digest,work_place_id",
                         "id",
                         390),
                 new MentorStore(
@@ -124,7 +124,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "state,end_reason,claims,due_at,deadline,created_at,ended_at,route_payer,"
                                 + "route_model_id,lease_epoch,leased_until,basis_id,route_workspace_id,"
                                 + "route_connection_id,observed_epoch,observed_at,observed_reader_epoch,route_tier,"
-                                + "route_price_id,route_context_window_tokens,route_max_output_tokens",
+                                + "route_price_id,route_context_window_tokens,route_max_output_tokens,work_place_id",
                         "id",
                         393),
                 new MentorStore(
@@ -137,7 +137,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "contact_outcome,post_outcome,audience_connection_id,"
                                 + "scope_account_generation,scope_reader_epoch,scope_consent_epoch,"
                                 + "scope_workspace_id,scope_workspace_generation,scope_binding_id,"
-                                + "scope_binding_generation,admitted_source_ref,delivery_generation",
+                                + "scope_binding_generation,admitted_source_ref,delivery_generation,work_place_id",
                         "id",
                         394),
                 new MentorStore(
