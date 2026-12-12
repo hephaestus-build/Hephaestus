@@ -16,9 +16,10 @@ It also fails if a table on that list has a column that references a person.
 It finds such a column from foreign keys and from column names.
 That is a heuristic: it cannot see an ID inside a text key, such as the account ID in an `auth_rate_limit_bucket` key.
 
-The test also fails if a source or test cited below has moved.
-It requires a single catalog owner and citations in the dedicated implementation table.
-A mention elsewhere in prose cannot satisfy ownership.
+`PersonalDataInventoryArchTest` fails if a source or test path cited below no longer exists.
+It requires one catalog owner for each store.
+Cite that owner in both the export and erasure columns of the implementation table.
+A mention elsewhere in prose does not count.
 
 Workspace purge applies storage limitation when a workspace loses its purpose. A verified
 person-erasure request follows the [instance-admin procedure](../person-data-requests).
