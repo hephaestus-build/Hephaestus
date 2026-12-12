@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { getTeamReviewQueryKey } from "@/api/@tanstack/react-query.gen";
 import type {
 	ReviewAnchor,
 	ReviewComparison,
@@ -817,6 +818,26 @@ describe("the review's discussion", () => {
 		);
 		expect(screen.queryByRole("region", { name: "Discussion" })).toBeNull();
 		expect(reads.filter((read) => read.startsWith("discussion"))).toStrictEqual([]);
+	});
+
+	it("ignores an earlier discussion 404 once the review has become unavailable", async () => {
+		server.use(http.get(DISCUSSION, notFound));
+		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+
+		// The review's work ends while the page is open. The discussion query is now disabled and keeps its 404.
+		const hidden = summary(SECOND, 2, "2026-12-02T10:00:00Z", { contentState: "HIDDEN" });
+		server.use(http.get(REVIEW, () => HttpResponse.json(detail(hidden))));
+		await queryClient.invalidateQueries({
+			queryKey: getTeamReviewQueryKey({ path: { workspaceSlug: "acme", reviewId: SECOND } }),
+		});
+
+		await screen.findByText(
+			/Evidence no longer available\. The observations/u,
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.queryByRole("heading", { name: "We could not find this page" })).toBeNull();
 	});
 
 	it("keeps focus in the discussion when Retry loads it", async () => {
