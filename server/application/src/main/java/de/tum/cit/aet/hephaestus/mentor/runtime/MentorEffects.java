@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.lane;
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.noticeKey;
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.noticeLane;
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.receiptKey;
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.retractKey;
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.route;
@@ -197,7 +199,7 @@ class MentorEffects {
                 ended.getScopeBindingGeneration(),
                 ended.getScopeNativeActorId(),
                 null,
-                Instant.now().plus(NOTICE_DEADLINE),
+                clock.instant().plus(NOTICE_DEADLINE),
                 marker(key),
                 null);
         // The re-armed notice stands for the same question, so a restore dates it by that question's time.
@@ -569,24 +571,6 @@ class MentorEffects {
         if (effects.attach(effect, owner.name(), action) != 1) {
             throw new IllegalStateException("The effect " + effect + " did not take its action");
         }
-    }
-
-    /**
-     * The terminal effects and the unprompted notices of a person on a binding share one lane, so they are sent one at
-     * a time, in the order of their action ids, which follows the write order only while the replicas' clocks agree. A
-     * receipt has its own lane: its delay must not hold an answer back.
-     */
-    private static String lane(long account, long binding) {
-        return "mentor-effect:" + binding + ":" + account;
-    }
-
-    /**
-     * The retention notice has a lane of its own. An answer waits for the delivered notice through its proof, which
-     * defers it. Ids made by two replicas' clocks can put an answer first in a shared lane, and an answer that waits
-     * there would hold back the notice it waits for.
-     */
-    private static String noticeLane(long account, long binding) {
-        return "mentor-notice:" + binding + ":" + account;
     }
 
     /** What every effect of one request repeats: its owner, audience, scope stamp, route and the pinned version. */

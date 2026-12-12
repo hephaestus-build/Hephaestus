@@ -168,7 +168,8 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         basis = mock(MentorEvidenceBasis.class);
         when(basis.isCurrentForAttempt(any(), any(), any(), any(), anyLong())).thenReturn(true);
         when(basis.isCurrent(any(), any(), any(), any())).thenReturn(true);
-        effects = new MentorEffects(effectRows, actions, secrets, authorization, coverage, coverageRows, meters);
+        effects = new MentorEffects(
+                effectRows, actions, secrets, authorization, coverage, coverageRows, meters, Clock.systemUTC());
         var rules = new MessageKindRules(
                 authorization,
                 bases(),
