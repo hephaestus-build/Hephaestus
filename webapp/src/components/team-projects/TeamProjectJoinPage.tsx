@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 
 import type { TeamProjectDisclosure, TeamProjectJoinWorkspace } from "@/api/types.gen";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
@@ -54,6 +54,19 @@ const DISCLOSURES: Record<TeamProjectDisclosure, string> = {
  */
 export function TeamProjectJoinPage({ state }: TeamProjectJoinPageProps) {
 	const id = useId();
+	const heading = useRef<HTMLHeadingElement>(null);
+	const previousStatus = useRef(state.status);
+	// The Join button has focus when the outcome replaces the preview. Without this, focus falls back to the
+	// document and a screen reader never reads the result.
+	useEffect(() => {
+		if (
+			previousStatus.current === "preview" &&
+			(state.status === "joined" || state.status === "refused")
+		) {
+			heading.current?.focus();
+		}
+		previousStatus.current = state.status;
+	}, [state.status]);
 	return (
 		<PageLayout className="max-w-xl py-10">
 			<HephaestusLogo className="h-8 w-auto" />
@@ -62,7 +75,7 @@ export function TeamProjectJoinPage({ state }: TeamProjectJoinPageProps) {
 				aria-busy={state.status === "loading"}
 				className="space-y-4"
 			>
-				<h1 id={`${id}-heading`} className="text-2xl font-semibold">
+				<h1 id={`${id}-heading`} ref={heading} tabIndex={-1} className="text-2xl font-semibold">
 					{state.status === "joined" ? "You joined the team" : "Join a team project"}
 				</h1>
 				<Body state={state} />
@@ -157,8 +170,8 @@ function Preview({
 function TeamName({ team }: { team: TeamProjectJoinView }) {
 	return (
 		<div>
-			<p className="text-lg font-medium">{team.name}</p>
-			<p className="text-sm text-muted-foreground">{team.workspace.name}</p>
+			<p className="text-lg font-medium break-words">{team.name}</p>
+			<p className="text-sm break-words text-muted-foreground">{team.workspace.name}</p>
 		</div>
 	);
 }
