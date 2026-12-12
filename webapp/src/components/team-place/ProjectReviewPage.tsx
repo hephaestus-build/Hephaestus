@@ -12,9 +12,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
-import type { TeamCitation } from "./team-place-entries";
+import type { TeamCitation, TeamEntryData } from "./team-place-entries";
 import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
 import { TeamCitations } from "./TeamCitations";
+import { TeamMemberMessage } from "./TeamMemberMessage";
+import { TeamMentorMessage } from "./TeamMentorMessage";
 import { TeamThreadList, type TeamThreadListState } from "./TeamThreadList";
 
 /** One observation of the review, as plain text. The page shows no outcome badge and no severity. */
@@ -32,9 +34,13 @@ export type ProjectObservationsState =
 	| PanelState<{ observations: readonly ProjectObservation[] }>
 	| { status: "gone" };
 
+/** The review's discussion, oldest message first. A review without a discussion has no message. */
+export type ProjectDiscussionState = PanelState<{ entries: readonly TeamEntryData[] }>;
+
 export type ProjectReviewState = PanelState<{
 	review: TeamThreadData;
 	observations: ProjectObservationsState;
+	discussion: ProjectDiscussionState;
 	/** Opens which parts of the work this review covered. */
 	coverageLink: ReactElement;
 	/** Shown only while the review's content is shown. */
@@ -116,8 +122,50 @@ function ReviewBody({ state }: { state: ProjectReviewState }) {
 					</AlertDescription>
 				</Alert>
 			)}
+			<Section
+				title="Discussion"
+				description="The current members of this team read this discussion."
+			>
+				<Discussion state={state.discussion} />
+			</Section>
 		</>
 	);
+}
+
+function Discussion({ state }: { state: ProjectDiscussionState }) {
+	switch (state.status) {
+		case "loading": {
+			return <Skeleton aria-hidden className="h-24 w-full" />;
+		}
+		case "error": {
+			return (
+				<QueryErrorAlert
+					error={state.error}
+					title="The discussion could not load"
+					pending={state.pending}
+					onRetry={state.onRetry}
+				/>
+			);
+		}
+		case "ready": {
+			if (state.entries.length === 0) {
+				return <p className="text-sm text-muted-foreground">No messages in this review yet.</p>;
+			}
+			return (
+				<ol className="flex flex-col gap-4">
+					{state.entries.map((entry) => (
+						<li key={entry.message.id}>
+							{entry.kind === "MEMBER" ? (
+								<TeamMemberMessage message={entry.message} />
+							) : (
+								<TeamMentorMessage message={entry.message} />
+							)}
+						</li>
+					))}
+				</ol>
+			);
+		}
+	}
 }
 
 function Observations({ state }: { state: ProjectObservationsState }) {

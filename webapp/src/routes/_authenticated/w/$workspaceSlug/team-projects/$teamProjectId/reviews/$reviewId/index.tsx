@@ -27,6 +27,7 @@ import {
 	teamReviewListState,
 	TEAM_REVIEW_PAGE_SIZE,
 	teamThread,
+	useTeamDiscussion,
 	useTeamMentorGate,
 	useTeamReviewHistory,
 } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
@@ -61,10 +62,17 @@ function ProjectReviewRoute() {
 	const { hasNextPage, isFetching, isError, fetchNextPage } = results;
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
 	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
+	// The discussion stays readable when the work is gone: the server redacts the messages that rested on it.
+	const discussion = useTeamDiscussion(
+		workspaceSlug,
+		reviewId,
+		enabled && ofThisTeam && thread !== undefined,
+	);
 
 	const refused =
 		(history.status === "error" && isNotFound(history.error)) ||
-		[detail, results].some((query) => query.isError && isNotFound(query.error));
+		[detail, results].some((query) => query.isError && isNotFound(query.error)) ||
+		(discussion.status === "error" && isNotFound(discussion.error));
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
 	const observations: ProjectObservationsState =
 		results.isError && problemStatusOf(results.error) === 410
@@ -101,6 +109,7 @@ function ProjectReviewRoute() {
 					status: "ready",
 					review: thread,
 					observations,
+					discussion,
 					coverageLink: (
 						<Link
 							to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage"

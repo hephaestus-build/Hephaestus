@@ -5,7 +5,10 @@ import type { RevisitConclusion } from "@/components/practice-vocabulary/revisit
  * the generated types onto them field for field when the endpoints exist.
  */
 
-/** A member as the team place shows them. An erased member has no name and no account: a "Former member". */
+/**
+ * A member as the team place shows them. A "Former member" has left the team and keeps their name: `former` is true and
+ * the name stays. An erased member is no member at all: their message is `deleted` and has no author.
+ */
 export interface TeamMemberRef {
 	accountId?: number;
 	displayName?: string;
@@ -15,14 +18,17 @@ export interface TeamMemberRef {
 	former: boolean;
 }
 
-/** A member's message, under that member's own identity. A deleted message has no text. */
-export interface TeamMemberMessageData {
+/**
+ * A member's message, under that member's own identity. A deleted message has no author and no text, so nothing shows
+ * it as anyone's.
+ */
+export type TeamMemberMessageData = {
 	id: string;
-	author: TeamMemberRef;
 	createdAt: Date;
-	text?: string;
-	deleted: boolean;
-}
+} & (
+	| { deleted: false; author: TeamMemberRef; text: string }
+	| { deleted: true; author?: never; text?: never }
+);
 
 /** The element of a reviewed version that a citation opens. The server derived it from the cited text. */
 export interface TeamAnchor {
@@ -93,7 +99,12 @@ export interface TeamMentorMessageData {
 	answerUse: TeamAnswerUseData;
 }
 
-/** How a member is named: their name, or "Former member" once they are erased. */
+/** One message of a review's discussion, as the page lists it. */
+export type TeamEntryData =
+	| { kind: "MEMBER"; message: TeamMemberMessageData }
+	| { kind: "MENTOR"; message: TeamMentorMessageData };
+
+/** How a member is named: by their name, which a member who left keeps. A name that never arrived reads "Former member". */
 export function memberName(member: TeamMemberRef): string {
-	return member.former || member.displayName === undefined ? "Former member" : member.displayName;
+	return member.displayName ?? "Former member";
 }

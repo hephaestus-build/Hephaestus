@@ -2,6 +2,7 @@ import { hoursBefore, minutesBefore } from "@/stories/story-clock";
 
 import type {
 	TeamChoicePoint,
+	TeamEntryData,
 	TeamCitation,
 	TeamMemberMessageData,
 	TeamMemberRef,
@@ -23,7 +24,13 @@ export const TEAMMATE: TeamMemberRef = {
 	you: false,
 	former: false,
 };
-export const FORMER_MEMBER: TeamMemberRef = { you: false, former: true };
+/** A member who left the team. They keep their name. */
+export const FORMER_MEMBER: TeamMemberRef = {
+	accountId: 3,
+	displayName: "Grace Hopper",
+	you: false,
+	former: true,
+};
 
 const VERSION_1 = "3b0f6a52-1c1e-4d7a-9a51-0a5c2f1d0001";
 const SNAPSHOT = "3b0f6a52-1c1e-4d7a-9a51-0a5c2f1d0101";
@@ -59,12 +66,19 @@ export const UNAVAILABLE_CITATION: TeamCitation = {
 	available: false,
 };
 
-export const QUESTION: TeamMemberMessageData = {
+export const QUESTION = {
 	id: "a1000000-0000-4000-8000-000000000001",
 	author: TEAMMATE,
 	text: "Which user need should we take into the next version first?",
 	createdAt: hoursBefore(2),
 	deleted: false,
+} satisfies TeamMemberMessageData;
+
+/** A deleted message, as the server sends it: no author and no words. */
+export const DELETED_QUESTION: TeamMemberMessageData = {
+	id: "a1000000-0000-4000-8000-000000000003",
+	createdAt: hoursBefore(1),
+	deleted: true,
 };
 
 export const ANSWER: TeamMentorMessageData = {
@@ -91,6 +105,40 @@ export const STALE_ANSWER: TeamMentorMessageData = {
 	revisits: [],
 	answerUse: { observations: 0, decisions: 0, messages: 0 },
 };
+
+/** The review's discussion, oldest first: Hephaestus's feedback, then a question, its answer, and what followed. */
+export const DISCUSSION: readonly TeamEntryData[] = [
+	{
+		kind: "MENTOR",
+		message: {
+			...ANSWER,
+			id: "a1000000-0000-4000-8000-000000000010",
+			kind: "REVIEW_FEEDBACK",
+			createdAt: minutesBefore(130),
+		},
+	},
+	{ kind: "MEMBER", message: QUESTION },
+	{ kind: "MENTOR", message: ANSWER },
+	{
+		kind: "MEMBER",
+		message: {
+			...QUESTION,
+			id: "a1000000-0000-4000-8000-000000000011",
+			author: FORMER_MEMBER,
+			text: "I wrote the interview notes. They name the caregiver twice.",
+			createdAt: minutesBefore(100),
+		},
+	},
+	{ kind: "MEMBER", message: DELETED_QUESTION },
+	{
+		kind: "MENTOR",
+		message: {
+			...STALE_ANSWER,
+			id: "a1000000-0000-4000-8000-000000000012",
+			createdAt: minutesBefore(40),
+		},
+	},
+];
 
 export const CHOICE_POINT: TeamChoicePoint = {
 	problemId: "p1000000-0000-4000-8000-000000000001",
