@@ -543,6 +543,37 @@ class MentorReviewRunnerTest {
         verify(teamWork, timeout(5_000)).run(running);
     }
 
+    /** A failed account attempt logs its failure's class and stack; a model reply quoted in its message stays out. */
+    @Test
+    void shouldLogAFailedAccountAttemptWithoutItsMessage() {
+        when(intake.due(MentorReviewRunner.SLOTS * 4)).thenReturn(List.of(ACCOUNT));
+        var failure = new IllegalStateException("reply: private work text", new RuntimeException("cause text"));
+        when(attempts.claim(ACCOUNT, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenThrow(failure);
+        var logger = (Logger) LoggerFactory.getLogger(MentorReviewRunner.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            runner.tick();
+
+            var logged = await().atMost(Duration.ofSeconds(5))
+                    .until(
+                            () -> logged(appender).stream()
+                                    .filter(event -> event.getMessage().contains("failed for one owner"))
+                                    .findFirst(),
+                            Optional::isPresent)
+                    .orElseThrow();
+            assertThat(logged.getLevel()).isEqualTo(Level.WARN);
+            var thrown = Objects.requireNonNull(logged.getThrowableProxy());
+            assertThat(thrown.getMessage()).isEqualTo(IllegalStateException.class.getName());
+            assertThat(thrown.getCause()).isNull();
+            assertThat(thrown.getStackTraceElementProxyArray()).hasSameSizeAs(failure.getStackTrace());
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
     /** A failed team attempt logs its failure's class and stack; a model reply quoted in its message stays out. */
     @Test
     void shouldLogAFailedTeamAttemptWithoutItsMessage() {
@@ -563,7 +594,7 @@ class MentorReviewRunnerTest {
 
             var logged = await().atMost(Duration.ofSeconds(5))
                     .until(
-                            () -> List.copyOf(appender.list).stream()
+                            () -> logged(appender).stream()
                                     .filter(event -> event.getMessage().contains("failed for one team"))
                                     .findFirst(),
                             Optional::isPresent)
@@ -575,6 +606,13 @@ class MentorReviewRunnerTest {
             assertThat(thrown.getStackTraceElementProxyArray()).hasSameSizeAs(failure.getStackTrace());
         } finally {
             logger.detachAppender(appender);
+        }
+    }
+
+    /** A copy of what the appender holds. Logback appends under the appender's lock, so the copy takes it too. */
+    private static List<ILoggingEvent> logged(ListAppender<ILoggingEvent> appender) {
+        synchronized (appender) {
+            return List.copyOf(appender.list);
         }
     }
 

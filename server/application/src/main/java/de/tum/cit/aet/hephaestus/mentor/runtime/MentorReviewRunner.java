@@ -187,7 +187,7 @@ class MentorReviewRunner {
                     log.warn(
                             "The mentor's review attempt failed for one owner; its lease lapses and a later claim"
                                     + " tries it again",
-                            failed);
+                            new TextlessFailure(failed));
                 } finally {
                     running.remove(owner);
                 }
@@ -523,8 +523,8 @@ class MentorReviewRunner {
     }
 
     /**
-     * A team attempt's failure with its class and stack only. The attempt sends the model call and parses its reply, so
-     * the message or a cause can quote model, provider or Slack text, which no log may carry.
+     * An account's or a team's attempt failure with its class and stack only. The attempt sends the model call and
+     * parses its reply, so the message or a cause can quote model, provider or Slack text, which no log may carry.
      */
     private static final class TextlessFailure extends RuntimeException {
         @Serial
