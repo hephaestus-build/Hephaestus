@@ -33,7 +33,7 @@ Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffects$1.afterCommit()> 
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.accounts()> calls method <org.slf4j.Logger.warn(java.lang.String, java.lang.Throwable)> x2
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.failed(java.lang.String)> calls method <io.micrometer.core.instrument.Counter.increment()> x1
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.teams()> calls method <org.slf4j.Logger.debug(java.lang.String)> x1
-Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.teams()> calls method <org.slf4j.Logger.warn(java.lang.String, java.lang.Throwable)> x1
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.teams()> calls method <org.slf4j.Logger.warn(java.lang.String, java.lang.Throwable)> x2 | team intake warning with fixed text; the intake reads only our own rows and locks, so it keeps the full exception; mentor has no typed log until #6310
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.workPlaces()> calls method <org.slf4j.Logger.warn(java.lang.String, java.lang.Throwable)> x2 | A work place's failed intake or control step warns, as an account's does.
 Static Initializer <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass -> org.slf4j.Logger x1

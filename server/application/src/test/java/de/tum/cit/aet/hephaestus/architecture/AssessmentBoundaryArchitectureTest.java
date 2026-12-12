@@ -122,7 +122,8 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
             .should(new ArchCondition<JavaMethod>("return no raw row") {
                 @Override
                 public void check(JavaMethod method, ConditionEvents events) {
-                    boolean raw = method.getReturnType().getAllInvolvedRawTypes().stream().anyMatch(RAW_ACCESS);
+                    boolean raw = method.getReturnType().getAllInvolvedRawTypes().stream()
+                            .anyMatch(RAW_ACCESS);
                     events.add(new SimpleConditionEvent(
                             method,
                             !raw,
