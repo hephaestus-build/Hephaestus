@@ -167,19 +167,18 @@ function Discussion({ state }: { state: ProjectDiscussionState }) {
 				return <p className="text-sm text-muted-foreground">No messages in this review yet.</p>;
 			}
 			return (
-				// A list with no markers loses its role in Safari, so the role is explicit.
-				// oxlint-disable-next-line jsx-a11y/no-redundant-roles -- Safari drops a marker-less list's implicit role
-				<ol role="list" className="flex flex-col gap-4">
+				// A div list, as the settings lists are: Safari drops the role of a marker-less native list.
+				<div role="list" className="flex flex-col gap-4">
 					{state.entries.map((entry) => (
-						<li key={entry.message.id}>
+						<div key={entry.message.id} role="listitem">
 							{entry.kind === "MEMBER" ? (
 								<TeamMemberMessage message={entry.message} />
 							) : (
 								<TeamMentorMessage message={entry.message} />
 							)}
-						</li>
+						</div>
 					))}
-				</ol>
+				</div>
 			);
 		}
 	}

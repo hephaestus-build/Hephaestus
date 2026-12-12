@@ -142,7 +142,9 @@ export const Discussion = meta.story({
 		const discussion = canvas.getByRole("region", { name: "Discussion" });
 		await expect(
 			// Only the messages: a message's own citations and sources are lists too.
-			[...discussion.querySelectorAll(":scope > ol > li")].map((item) => item.textContent),
+			[...discussion.querySelectorAll(":scope > [role=list] > [role=listitem]")].map(
+				(item) => item.textContent,
+			),
 		).toStrictEqual([
 			expect.stringContaining("The review found two needs"),
 			expect.stringContaining("Which user need should we take"),

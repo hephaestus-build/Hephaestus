@@ -155,14 +155,15 @@ export function teamDiscussionEntry(entry: TeamEntry): TeamEntryData | undefined
 }
 
 /**
- * The review's discussion, every page of it, oldest first. The server redacts what this reader may not read, so the
- * page maps what arrives and filters nothing by itself.
+ * The review's discussion, every page of it, oldest first, and whether a read of it is running. The server redacts what
+ * this reader may not read, so the page maps what arrives and filters nothing by itself. A refetch keeps the cached
+ * messages as `ready`, so `fetching` says that the discussion may still change.
  */
 export function useTeamDiscussion(
 	workspaceSlug: string,
 	reviewId: string,
 	enabled: boolean,
-): ProjectDiscussionState {
+): { discussion: ProjectDiscussionState; fetching: boolean } {
 	const path = { workspaceSlug, reviewId };
 	const discussion = useInfiniteQuery({
 		...getTeamDiscussionInfiniteOptions({ path, query: { size: TEAM_REVIEW_PAGE_SIZE } }),
@@ -173,16 +174,19 @@ export function useTeamDiscussion(
 	const { hasNextPage, isFetching, isError, fetchNextPage } = discussion;
 	useEveryPage({ hasNextPage: enabled && hasNextPage, isFetching, isError, fetchNextPage });
 
-	return panelState(discussion, (data): ProjectDiscussionState =>
-		hasNextPage
-			? { status: "loading" }
-			: {
-					status: "ready",
-					entries: loadedPages(data).flatMap(({ entries }) =>
-						entries.content.flatMap((entry) => teamDiscussionEntry(entry) ?? []),
-					),
-				},
-	);
+	return {
+		fetching: isFetching,
+		discussion: panelState(discussion, (data): ProjectDiscussionState =>
+			hasNextPage
+				? { status: "loading" }
+				: {
+						status: "ready",
+						entries: loadedPages(data).flatMap(({ entries }) =>
+							entries.content.flatMap((entry) => teamDiscussionEntry(entry) ?? []),
+						),
+					},
+		),
+	};
 }
 
 /**

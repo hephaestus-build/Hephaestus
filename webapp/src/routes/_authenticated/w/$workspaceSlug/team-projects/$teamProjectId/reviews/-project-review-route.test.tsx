@@ -625,6 +625,33 @@ describe("the project review page", () => {
 	});
 });
 
+const gone = () =>
+	HttpResponse.json(
+		{ type: "about:blank", title: "Gone", status: 410 },
+		{ status: 410, headers: { "Content-Type": "application/problem+json" } },
+	);
+
+/** Shows a populated discussion, then makes the observations answer 410 and holds the discussion's next read. */
+async function holdDiscussionRead() {
+	serve([memberEntry(1, "A message that was cached.", TURING)]);
+	const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+	const region = await screen.findByRole("region", { name: "Discussion" }, ROUTE_RENDER_WAIT);
+	await within(region).findByText("A message that was cached.", {}, ROUTE_RENDER_WAIT);
+
+	const answer = deferred<Response>();
+	let observationReads = 0;
+	server.use(
+		http.get(`${REVIEW}/results`, () => {
+			observationReads += 1;
+			return gone();
+		}),
+		http.get(DISCUSSION, async () => answer.promise),
+	);
+	void queryClient.invalidateQueries();
+	await waitFor(() => expect(observationReads).toBeGreaterThan(0), ROUTE_RENDER_WAIT);
+	return answer;
+}
+
 function serve(entries: Wire<TeamEntry>[], overrides?: Parameters<typeof discussion>[1]) {
 	server.use(
 		http.get(DISCUSSION, ({ params }) => {
@@ -704,7 +731,7 @@ describe("the review's discussion", () => {
 		const region = await openDiscussion();
 
 		const line = await within(region).findByText("This message was removed", {}, ROUTE_RENDER_WAIT);
-		const row = line.closest("li");
+		const row = line.closest("[role=listitem]");
 		expect(row?.textContent).toBe("This message was removed");
 		expect(row?.querySelector("img, [data-slot='avatar']")).toBeNull();
 		expect(within(region).queryByText("Former member")).toBeNull();
@@ -818,6 +845,41 @@ describe("the review's discussion", () => {
 		);
 		expect(screen.queryByRole("region", { name: "Discussion" })).toBeNull();
 		expect(reads.filter((read) => read.startsWith("discussion"))).toStrictEqual([]);
+	});
+
+	describe("when the work ends while the page shows a discussion", () => {
+		it("shows no evidence-gone line and no old messages until the discussion read settles, then not found", async () => {
+			const answer = await holdDiscussionRead();
+
+			try {
+				await waitFor(() => expect(screen.queryByText("A message that was cached.")).toBeNull());
+				expect(screen.queryByText("Evidence no longer available")).toBeNull();
+			} finally {
+				answer.resolve(notFound());
+			}
+			await screen.findByRole(
+				"heading",
+				{ name: "We could not find this page" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(screen.queryByText("Evidence no longer available")).toBeNull();
+		});
+
+		it("shows the evidence-gone line with the discussion once its read answers", async () => {
+			const answer = await holdDiscussionRead();
+
+			answer.resolve(
+				HttpResponse.json(discussion([memberEntry(1, "A message that was cached.", TURING)])),
+			);
+
+			const observations = await screen.findByRole(
+				"region",
+				{ name: "Observations" },
+				ROUTE_RENDER_WAIT,
+			);
+			await within(observations).findByText("Evidence no longer available", {}, ROUTE_RENDER_WAIT);
+			await screen.findByText("A message that was cached.", {}, ROUTE_RENDER_WAIT);
+		});
 	});
 
 	it("ignores an earlier discussion 404 once the review has become unavailable", async () => {

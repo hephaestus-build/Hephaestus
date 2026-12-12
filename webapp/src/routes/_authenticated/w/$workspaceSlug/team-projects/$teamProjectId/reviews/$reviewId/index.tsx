@@ -63,7 +63,11 @@ function ProjectReviewRoute() {
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
 	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
 	// The server answers 404 once the reviewed version has ended, so an unavailable review reads no discussion.
-	const discussion = useTeamDiscussion(workspaceSlug, reviewId, shown);
+	const { discussion, fetching: discussionFetching } = useTeamDiscussion(
+		workspaceSlug,
+		reviewId,
+		shown,
+	);
 
 	const refused =
 		(history.status === "error" && isNotFound(history.error)) ||
@@ -71,11 +75,13 @@ function ProjectReviewRoute() {
 		// A disabled query keeps its last error, so a review that has become unavailable ignores an old 404.
 		(shown && discussion.status === "error" && isNotFound(discussion.error));
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
-	// The version ended: the discussion read answers 404 for it too, and the page then shows not found. Until that read
-	// settles, the observations stay loading, so "Evidence no longer available" never flashes before the not-found view.
+	// The version ended: the discussion read answers 404 for it too, and the page then shows not found. A refetch keeps
+	// the cached messages, so the read's own state decides: until it settles, both panels stay loading, and
+	// "Evidence no longer available" never shows beside a discussion that the page is about to replace.
 	const evidenceGone = results.isError && problemStatusOf(results.error) === 410;
+	const settling = evidenceGone && discussionFetching;
 	const observations: ProjectObservationsState = evidenceGone
-		? { status: discussion.status === "loading" ? "loading" : "gone" }
+		? { status: settling ? "loading" : "gone" }
 		: panelState(results, (data): ProjectObservationsState =>
 				hasNextPage
 					? { status: "loading" }
@@ -108,7 +114,7 @@ function ProjectReviewRoute() {
 					status: "ready",
 					review: thread,
 					observations,
-					discussion,
+					discussion: settling ? { status: "loading" } : discussion,
 					coverageLink: (
 						<Link
 							to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage"
