@@ -639,6 +639,37 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     }
 
     /**
+     * The cutoff passes while the provider is read, and the comment is gone. No edit follows because the lineage
+     * closed, so that is the recorded reason, not unconfirmed delivery.
+     */
+    @Test
+    void shouldRecordTheClosedLineageWhenTheCutoffPassesDuringTheRead() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "closed-during-read")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        duringRead = () -> {
+            pastRetention(feedbackId);
+            provider.physical.clear();
+        };
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(provider.updates).isZero();
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+                });
+        assertThat(feedback.findById(revision).orElseThrow().getStopReason())
+                .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /**
      * Retention deletes the predecessor before the edit's first write. The edit writes nothing and ends withheld for
      * the closed lineage, not failed.
      */

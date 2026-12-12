@@ -107,8 +107,11 @@ public class FeedbackOwnCopyEditor {
                     || observed.resolved()
                     || observed.outdated()
                     || !Objects.equals(observed.anchor(), anchor(prior))) {
-                transactions.withholdCopies(
-                        workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.DELIVERY_UNCONFIRMED);
+                // The cutoff can pass during the read; then the closed lineage is why no edit follows.
+                var reason = visibility.closedToEdits(workspace, previous)
+                        ? FeedbackStopReason.LINEAGE_CLOSED
+                        : FeedbackStopReason.DELIVERY_UNCONFIRMED;
+                transactions.withholdCopies(workspace, feedbackId, owner, List.of(copy.getId()), reason);
                 continue;
             }
             if (!writes.begin(() -> transactions.fence(workspace, feedbackId, owner, List.of(copy.getId()), List.of())))
