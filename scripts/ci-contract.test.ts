@@ -159,6 +159,17 @@ void describe("ci-contract: tooling", () => {
 		}
 	});
 
+	void test("the tooling suite runs every test under scripts", async () => {
+		const tasks = await loadTasks();
+		const inputs = commandsOf(tasks["test:tooling"]).flatMap((command) => command.split(/\s+/u));
+		const tests = await posixGlob("scripts/**/*.test.ts");
+		assert.deepEqual(
+			tests.filter((file) => !inputs.some((input) => path.posix.matchesGlob(file, input))),
+			[],
+			"test:tooling misses these test files",
+		);
+	});
+
 	void test("required tooling CI renders docs after its checks", async () => {
 		const tasks = await loadTasks();
 		const tooling = asRecord(tasks["ci:tooling"], "ci:tooling");
