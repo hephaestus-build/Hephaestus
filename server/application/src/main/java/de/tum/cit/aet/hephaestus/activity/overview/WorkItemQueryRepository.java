@@ -18,7 +18,9 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * Pull requests and issues for the Activity pages. Open work is scoped to the workspace's monitored
- * repositories; it lives here rather than in {@code integration.scm} because it joins workspace entities.
+ * repositories, and to {@code repositoryIds}: those that every member may read, which
+ * {@link ActivityPeopleService#repositories} decides (ADR 0125 decision 11). It lives here rather than in
+ * {@code integration.scm} because it joins workspace entities.
  */
 @org.springframework.stereotype.Repository
 public interface WorkItemQueryRepository extends Repository<Issue, Long> {
@@ -30,6 +32,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
                 AND rtm.nameWithOwner = work.repository.nameWithOwner
                     AND monitor_covers_repository(rtm.workspace.id, rtm.nativeId, work.repository.nativeId, work.repository.provider.id) = true
             )
+            AND work.repository.id IN :repositoryIds
             """;
 
     @Query("""
@@ -48,7 +51,10 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             ORDER BY work.updatedAt DESC NULLS LAST, work.id DESC
             """)
     Slice<PullRequest> findReviewRequests(
-            @Param("workspaceId") long workspaceId, @Param("userId") long userId, Pageable pageable);
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryIds") Collection<Long> repositoryIds,
+            @Param("userId") long userId,
+            Pageable pageable);
 
     /**
      * Pull requests that ask one of {@code teamIds} for a review, and not the member: not theirs, not asking them
@@ -86,6 +92,7 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             """)
     Slice<PullRequest> findTeamReviewRequests(
             @Param("workspaceId") long workspaceId,
+            @Param("repositoryIds") Collection<Long> repositoryIds,
             @Param("userId") long userId,
             @Param("teamIds") Collection<Long> teamIds,
             Pageable pageable);
@@ -103,7 +110,10 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             ORDER BY work.updatedAt DESC NULLS LAST, work.id DESC
             """)
     Slice<PullRequest> findOpenPullRequests(
-            @Param("workspaceId") long workspaceId, @Param("userId") long userId, Pageable pageable);
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryIds") Collection<Long> repositoryIds,
+            @Param("userId") long userId,
+            Pageable pageable);
 
     @Query("""
             SELECT work FROM Issue work
@@ -119,7 +129,10 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             ORDER BY work.updatedAt DESC NULLS LAST, work.id DESC
             """)
     Slice<Issue> findAssignedIssues(
-            @Param("workspaceId") long workspaceId, @Param("userId") long userId, Pageable pageable);
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryIds") Collection<Long> repositoryIds,
+            @Param("userId") long userId,
+            Pageable pageable);
 
     @WorkspaceAgnostic("Hydrates targets of events already read from this workspace's activity ledger")
     @Query("""

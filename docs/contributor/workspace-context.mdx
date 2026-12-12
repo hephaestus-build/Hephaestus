@@ -72,6 +72,7 @@ An instance admin whose own membership is MEMBER does not pass it either.
 
 `@PreAuthorize("@workspaceSecure.isMember()")` admits any effective role, including elevation, but never anonymous access.
 The Activity endpoints use this check.
+They read only the monitored repositories that the server can confirm every current member may read on the provider (ADR 0125 decision 11).
 The dedicated public activity controller does not use this context. It resolves publication eligibility and public scope separately.
 No publication setting opens member endpoints to non-members.
 

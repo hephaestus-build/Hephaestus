@@ -147,12 +147,17 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     List<Identity> findActiveByAccountId(@Param("accountId") Long accountId);
 
     @Query("""
-        SELECT i FROM Identity i JOIN FETCH i.account
+        SELECT new de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository$ActiveLink(
+            i.account.id, i.id, i.providerId, i.providerUserKey, i.teamKey)
+        FROM Identity i
         WHERE i.account.id IN :accountIds AND i.disabledAt IS NULL ORDER BY i.id
         """)
-    List<Identity> findActiveByAccountIds(@Param("accountIds") Collection<Long> accountIds);
+    List<ActiveLink> findActiveLinksByAccountIds(@Param("accountIds") Collection<Long> accountIds);
 
-    /** As {@link #findActiveByAccountIds}, with disabled links too. */
+    /** An enabled link of an account. */
+    record ActiveLink(long accountId, long identityId, long providerId, String providerUserKey, String teamKey) {}
+
+    /** Every link of the accounts, disabled ones too, with its account. */
     @Query("SELECT i FROM Identity i JOIN FETCH i.account WHERE i.account.id IN :accountIds ORDER BY i.id")
     List<Identity> findByAccountIds(@Param("accountIds") Collection<Long> accountIds);
 

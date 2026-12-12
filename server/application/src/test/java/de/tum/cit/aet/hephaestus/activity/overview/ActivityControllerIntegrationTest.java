@@ -137,6 +137,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private static final String FROM = "2026-01-01T00:00:00Z";
     private static final String TO = "2026-02-01T00:00:00Z";
     private static final Instant DAY = Instant.parse("2026-01-10T12:00:00Z");
+    /** The role a GitLab collaborator sync stores for Reporter (20) and for Guest (10). */
+    private static final String REPORTER = "TRIAGE";
+
+    private static final String GUEST = "READ";
 
     @Autowired
     private RepositoryObservationStore observations;
@@ -2137,7 +2141,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         void shouldReadOnlyTheGitHubRepositoriesThatEveryMemberMayRead() {
             Repository restrictedRepository = repository("activity-org/restricted", true);
             assertOnlyCommonlyReadableWorkShows(
-                    monitored, restrictedRepository, zoe, ada, List.of(owner, ada, zoe), caller);
+                    monitored, restrictedRepository, zoe, ada, List.of(owner, ada, zoe), caller, "READ");
         }
 
         @Test
@@ -2157,7 +2161,109 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     zoeThere,
                     adaThere,
                     List.of(ownerThere, adaThere, zoeThere),
-                    callerThere);
+                    callerThere,
+                    REPORTER);
+        }
+
+        /**
+         * GitLab stores Guest as read, which cannot open code or merge requests. A member who is only a Guest keeps the
+         * project out until GitLab lists them as Reporter. A later role without a mapping replaces Reporter, so it
+         * proves nothing either.
+         */
+        @Test
+        void shouldReadAGitLabProjectOnlyWhileEveryMemberHasARoleThatReadsCode() {
+            IdentityProvider gitLab = ensureGitLabProvider();
+            retireScmSources();
+            connectActivitySource(workspace, gitLab);
+            List<User> members = List.of(on(gitLab, caller), on(gitLab, owner), on(gitLab, ada));
+            User guest = on(gitLab, zoe);
+            Repository project = repository("activity-group/guests", true, gitLab);
+            restricted.add(project.getId());
+            listed(project, REPORTER, members);
+            // The workspace's organization is on GitHub, so a GitLab project is listed once it has activity.
+            record(guest, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -992L, DAY, project);
+
+            listed(project, GUEST, List.of(guest));
+            assertThat(repositoryKeys()).as("a Guest").doesNotContain(project.getNameWithOwner());
+
+            listed(project, REPORTER, List.of(guest));
+            assertThat(repositoryKeys()).as("a Reporter").contains(project.getNameWithOwner());
+
+            listed(project, "UNKNOWN", List.of(guest));
+            assertThat(repositoryKeys()).as("a role without a mapping").doesNotContain(project.getNameWithOwner());
+        }
+
+        /**
+         * Stored collaborators are proof only as long as the listing that wrote them is complete and recent. A member
+         * may lose access while the provider cannot be read, so a listing that did not complete leaves the repository
+         * out, and so does one older than the bound. A recent sync time on the monitor proves nothing: before this
+         * proof existed, it also moved when a listing failed. The next complete listing brings the repository back.
+         */
+        @Test
+        void shouldReadARestrictedRepositoryOnlyWhileItsLastCompleteListingIsRecent() {
+            Repository repository = repository("activity-org/listed", true);
+            restricted.add(repository.getId());
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -993L, DAY, repository);
+            listed(repository, "READ", List.of(caller, owner, ada, zoe));
+            assertThat(repositoryKeys()).as("a recent complete listing").contains(repository.getNameWithOwner());
+
+            jdbc.update("UPDATE repository SET readers_listed_at = NULL WHERE id = ?", repository.getId());
+            jdbc.update(
+                    "UPDATE repository_to_monitor SET collaborators_synced_at = statement_timestamp() WHERE id = ?",
+                    monitorId(repository));
+            assertThat(repositoryKeys())
+                    .as("a listing that did not complete, with every old grant and a recent monitor sync time")
+                    .doesNotContain(repository.getNameWithOwner());
+
+            jdbc.update(
+                    "DELETE FROM repository_collaborator WHERE repository_id = ? AND user_id = ?",
+                    repository.getId(),
+                    zoe.getId());
+            listed(repository, "READ", List.of());
+            assertThat(repositoryKeys())
+                    .as("a complete listing without one member")
+                    .doesNotContain(repository.getNameWithOwner());
+
+            listed(repository, "READ", List.of(zoe));
+            assertThat(repositoryKeys())
+                    .as("a complete listing of every member")
+                    .contains(repository.getNameWithOwner());
+
+            jdbc.update(
+                    "UPDATE repository SET readers_listed_at = now() - interval '49 hours' WHERE id = ?",
+                    repository.getId());
+            assertThat(repositoryKeys()).as("an expired listing").doesNotContain(repository.getNameWithOwner());
+        }
+
+        /**
+         * A person whose only work is in a repository that a member may not read looks the same as a person who does
+         * not exist, on every person read. Once every member may read the repository, the person shows.
+         */
+        @Test
+        void shouldNotRevealAPersonWhoActedOnlyInARepositoryThatAMemberMayNotRead() {
+            Repository restrictedRepository = repository("activity-org/elsewhere-only", true);
+            restricted.add(restrictedRepository.getId());
+            listed(restrictedRepository, "READ", List.of(owner, ada, zoe));
+            User outsider = persistUser("only-elsewhere");
+            var issue = issue(restrictedRepository, Issue.State.OPEN, outsider);
+            record(
+                    outsider,
+                    ActivityEventType.ISSUE_CREATED,
+                    ActivityTargetType.ISSUE,
+                    issue.getId(),
+                    DAY,
+                    restrictedRepository);
+            long unknown = Long.MAX_VALUE;
+
+            for (long person : List.of(outsider.getId(), unknown)) {
+                get("/people/" + person, uri -> uri).isNotFound().expectBody(Void.class);
+                get("/people/" + person + "/work", uri -> uri).isNotFound().expectBody(Void.class);
+            }
+
+            listed(restrictedRepository, "READ", List.of(caller));
+
+            get("/people/" + outsider.getId(), uri -> uri).isOk().expectBody(Void.class);
+            get("/people/" + outsider.getId() + "/work", uri -> uri).isOk().expectBody(Void.class);
         }
 
         private void assertOnlyCommonlyReadableWorkShows(
@@ -2166,9 +2272,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 User author,
                 User reviewer,
                 List<User> readers,
-                User notReader) {
+                User notReader,
+                String role) {
             restricted.add(restrictedRepository.getId());
-            grantRead(restrictedRepository, readers);
+            listed(restrictedRepository, role, readers);
             PullRequest shown = pullRequest(author, readable, requesting(reviewer));
             PullRequest hidden = pullRequest(author, restrictedRepository, requesting(reviewer));
             record(
@@ -2230,7 +2337,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .doesNotContain(hidden.getId());
             });
 
-            grantRead(restrictedRepository, List.of(notReader));
+            listed(restrictedRepository, role, List.of(notReader));
 
             assertThat(entries(work(uri -> uri))).contains(shownEntry, hiddenEntry);
             assertThat(repositoryKeys()).contains(readable.getNameWithOwner(), restrictedRepository.getNameWithOwner());
@@ -2272,14 +2379,26 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .value();
         }
 
-        private void grantRead(Repository repository, List<User> readers) {
+        /** What a complete collaborator listing of {@code repository} returned just now for {@code readers}. */
+        private void listed(Repository repository, String role, List<User> readers) {
             for (User reader : readers) {
                 jdbc.update(
-                        "INSERT INTO repository_collaborator (repository_id, user_id, permission) VALUES (?, ?, 'READ')"
-                                + " ON CONFLICT DO NOTHING",
+                        "INSERT INTO repository_collaborator (repository_id, user_id, permission) VALUES (?, ?, ?)"
+                                + " ON CONFLICT (repository_id, user_id) DO UPDATE SET permission = EXCLUDED.permission",
                         repository.getId(),
-                        reader.getId());
+                        reader.getId(),
+                        role);
             }
+            jdbc.update(
+                    "UPDATE repository SET readers_listed_at = statement_timestamp() WHERE id = ?", repository.getId());
+        }
+
+        private long monitorId(Repository repository) {
+            return Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT id FROM repository_to_monitor WHERE workspace_id = ? AND name_with_owner = ?",
+                    Long.class,
+                    workspace.getId(),
+                    repository.getNameWithOwner()));
         }
 
         /** The member's account on {@code provider}: its own user row, linked as the roster links it. */
@@ -2346,7 +2465,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var after = reads.measure(() -> peopleService.people(workspace.getId(), range, null, Set.of()));
             assertThat(after.value().people()).extracting(p -> p.person().id()).containsAll(added);
             assertThat(after.cost()).isEqualTo(before.cost());
-            assertThat(after.cost().statements()).isEqualTo(4);
+            assertThat(after.cost().statements()).isEqualTo(10);
             assertThat(after.cost().entities()).isZero();
         }
 
@@ -2510,7 +2629,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(person.counts().peopleHelped()).isEqualTo(1);
             assertThat(person.counts().activeWeeks()).isEqualTo(2);
             assertThat(person.weeks()).hasSize(2);
-            assertThat(measured.cost().statements()).isEqualTo(4);
+            assertThat(measured.cost().statements()).isEqualTo(10);
             assertThat(measured.cost().entities()).isZero();
         }
 
@@ -3996,6 +4115,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 repositoryRepository.save(repository);
                 work.setProvider(provider);
                 actorOnProvider(Objects.requireNonNull(work.getAuthor()), provider);
+                everyMemberOn(provider);
                 work.setHtmlUrl(repository.getHtmlUrl() + "/-/merge_requests/" + work.getNumber());
 
                 if (connections
@@ -4358,6 +4478,32 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         return user;
     }
 
+    /** Links each current member without an account on {@code provider} to one, so that every member may read there. */
+    private void everyMemberOn(IdentityProvider provider) {
+        var unlinked = jdbc.queryForList("""
+                SELECT m.account_id FROM membership m WHERE m.workspace_id = ? AND m.left_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM identity i WHERE i.account_id = m.account_id AND i.provider_id = ?
+                    AND i.team_key = '' AND i.disabled_at IS NULL)
+                """, Long.class, workspace.getId(), provider.getId());
+        for (var unlinkedAccount : unlinked) {
+            long account = Objects.requireNonNull(unlinkedAccount);
+            User there = new User();
+            there.setNativeId(nativeIds.incrementAndGet());
+            there.setProvider(provider);
+            there.setLogin("member-" + account + "-there");
+            there.setAvatarUrl(provider.getServerUrl() + "/member-" + account + ".png");
+            there.setHtmlUrl(provider.getServerUrl() + "/member-" + account + "-there");
+            there.setType(User.Type.USER);
+            there = userRepository.save(there);
+            var identity = new Identity();
+            identity.setAccount(accountRepository.findById(account).orElseThrow());
+            identity.setProviderId(Objects.requireNonNull(provider.getId()));
+            identity.setProviderUserKey(there.getNativeId().toString());
+            identity.setLinkedVia(Identity.LinkedVia.ROSTER);
+            publicIdentities.saveAndFlush(identity);
+        }
+    }
+
     private void actorOnProvider(User actor, IdentityProvider provider) {
         if (Objects.requireNonNull(actor.getProvider().getId()).equals(provider.getId())) return;
         Long accountId = actor.getType() == User.Type.USER ? accountId(actor) : null;
@@ -4365,6 +4511,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         actor.setHtmlUrl(provider.getServerUrl() + "/" + actor.getLogin());
         userRepository.saveAndFlush(actor);
         if (accountId != null) {
+            // everyMemberOn may have linked the account to another user on this provider already.
+            jdbc.update(
+                    "UPDATE identity SET disabled_at = now() WHERE account_id = ? AND provider_id = ? AND team_key = ''"
+                            + " AND disabled_at IS NULL",
+                    accountId,
+                    provider.getId());
             var identity = new Identity();
             identity.setAccount(accountRepository.findById(accountId).orElseThrow());
             identity.setProviderId(Objects.requireNonNull(provider.getId()));

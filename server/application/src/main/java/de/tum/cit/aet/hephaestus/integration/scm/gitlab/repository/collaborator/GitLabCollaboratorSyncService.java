@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSync
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabPag
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspaceLinkService;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -55,6 +57,7 @@ public class GitLabCollaboratorSyncService {
     private static final List<String> EFFECTIVE_RELATIONS = List.of("DIRECT", "INHERITED");
 
     private final RepositoryCollaboratorRepository collaboratorRepository;
+    private final RepositoryObservationStore observations;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabUserService userService;
@@ -65,6 +68,7 @@ public class GitLabCollaboratorSyncService {
 
     public GitLabCollaboratorSyncService(
             RepositoryCollaboratorRepository collaboratorRepository,
+            RepositoryObservationStore observations,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabUserService userService,
@@ -73,6 +77,7 @@ public class GitLabCollaboratorSyncService {
             GitLabWorkspaceLinkService workspaceLinkService,
             GitLabProjectAdmission admission) {
         this.collaboratorRepository = collaboratorRepository;
+        this.observations = observations;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.userService = userService;
@@ -88,9 +93,10 @@ public class GitLabCollaboratorSyncService {
      * Only the scope that owns the project per {@link GitLabWorkspaceLinkService#mayWriteRepository} syncs it.
      * Every page is read before anything is written, outside a transaction. Only a complete listing, whose pages
      * are whole and error-free and whose entries all name a user and an access level, is applied, in one short
-     * transaction that also removes the collaborators it no longer lists. Anything less changes nothing: a
-     * collaborator is a team member through {@code GitLabTeamSyncService}, so a false removal here would revoke a
-     * student's workspace access.
+     * transaction that also removes the collaborators it no longer lists and records the listing as proof of who may
+     * read the project. Anything less changes no collaborator, because a collaborator is a team member through
+     * {@code GitLabTeamSyncService} and a false removal here would revoke a student's workspace access. It only clears
+     * that proof.
      *
      * @param scopeId      the workspace scope ID
      * @param repository   the repository to sync collaborators for
@@ -106,6 +112,7 @@ public class GitLabCollaboratorSyncService {
     public SyncResult syncCollaboratorsForRepository(
             Long scopeId, Repository repository, GitLabProjectAdmission.ProjectRead read) {
         String projectPath = repository.getNameWithOwner();
+        Long repositoryId = repository.getId();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
         // The scope's client reads its own instance, so its answer belongs only on a repository row of that instance.
         Long providerId = repository.getProvider() == null
@@ -118,18 +125,30 @@ public class GitLabCollaboratorSyncService {
             return SyncResult.abortedError(0);
         }
 
+        // A change after the first page is read may be missing from the listing, so the proof dates from then.
+        Instant listedFrom = Instant.now();
         Optional<ProjectMembers> listing;
         try {
             listing = listProjectMembers(scopeId, projectPath, EFFECTIVE_RELATIONS);
         } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
             log.info("Collaborator sync interrupted: projectPath={}", safeProjectPath);
+            // Before the interrupt is restored, which would refuse the database connection.
+            try {
+                incomplete(repositoryId);
+            } finally {
+                Thread.currentThread().interrupt();
+            }
             return SyncResult.abortedRateLimit(0);
         }
 
         if (listing.isEmpty()) {
             log.warn("Skipped collaborator changes: reason=incompleteListing, projectPath={}", safeProjectPath);
-            return SyncResult.abortedError(0);
+            return incomplete(repositoryId);
+        }
+        // A project now at this path is another project: its members prove nothing about the monitored one.
+        if (!Objects.equals(listing.get().projectNativeId(), read.nativeId())) {
+            log.warn("Skipped collaborator changes: reason=projectChanged, projectPath={}", safeProjectPath);
+            return incomplete(repositoryId);
         }
         Collection<ListedCollaborator> listed = listing.get().members();
         Integer synced = transactionTemplate.execute(status -> {
@@ -137,6 +156,9 @@ public class GitLabCollaboratorSyncService {
             if (!admission.hold(read) || !workspaceLinkService.mayWriteRepository(scopeId, repository)) {
                 return null;
             }
+            // Stamping first takes the repository row lock: concurrent listings then replace the collaborators one
+            // after another, and each sees the rows that the one before it committed.
+            observations.readersListed(repositoryId, listedFrom);
             Set<Long> syncedUserIds = new HashSet<>();
             for (ListedCollaborator member : listed) {
                 User user = userService.findOrCreateUser(member.lookup(), providerId);
@@ -146,7 +168,7 @@ public class GitLabCollaboratorSyncService {
                 }
                 syncedUserIds.add(user.getId());
                 RepositoryCollaborator collaborator = collaboratorRepository
-                        .findByRepositoryIdAndUserId(repository.getId(), user.getId())
+                        .findByRepositoryIdAndUserId(repositoryId, user.getId())
                         .orElse(null);
                 if (collaborator == null) {
                     collaborator = new RepositoryCollaborator(repository, user, member.permission());
@@ -155,16 +177,22 @@ public class GitLabCollaboratorSyncService {
                 }
                 collaboratorRepository.save(collaborator);
             }
-            removeStaleCollaborators(repository.getId(), syncedUserIds);
+            removeStaleCollaborators(repositoryId, syncedUserIds);
             return syncedUserIds.size();
         });
         if (synced == null) {
             log.warn(
                     "Skipped collaborator changes: reason=userNotResolvedOrRepositoryNotThisScopes, projectPath={}",
                     safeProjectPath);
-            return SyncResult.abortedError(0);
+            return incomplete(repositoryId);
         }
         return admission.current(read) ? SyncResult.completed(synced) : SyncResult.completed(0);
+    }
+
+    /** A listing that did not complete changes no collaborator, and they stop proving who may read the project. */
+    private SyncResult incomplete(Long repositoryId) {
+        observations.readersUnlisted(repositoryId);
+        return SyncResult.abortedError(0);
     }
 
     /**

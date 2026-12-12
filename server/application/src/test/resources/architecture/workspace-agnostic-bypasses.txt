@@ -461,6 +461,8 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullReq
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.completeRootComment(long, de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewComment)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.deleteEmptyReconciled(long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.lockByNativeIdAndProviderId(long, long)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.clearReadersListed(long)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.restrictPublicAccess(long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.count()
@@ -470,6 +472,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.isIndexedByAnyWorkspace(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.updateLastSyncAt(java.lang.Long, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findByOrgLoginAndPermissions(java.lang.String, java.lang.Long, java.util.List)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findReadByAll(java.util.Collection, long, java.util.Collection, java.util.Collection, long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository.findByTeam_IdAndUser_Id(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(java.lang.String, java.lang.Long)
