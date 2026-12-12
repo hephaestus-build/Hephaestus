@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionQueries;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +18,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class MembershipByLink {
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
-    private static final Set<IntegrationKind> ROSTER_KINDS = Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
     /** A connection that syncs now, or syncs again once its setup ends or it is resumed. */
     private static final Set<IntegrationState> SYNCING_STATES =
             Set.of(IntegrationState.PENDING, IntegrationState.ACTIVE, IntegrationState.SUSPENDED);
@@ -27,8 +26,9 @@ public class MembershipByLink {
     private final MembershipAudit audit;
 
     /**
-     * Whether provider roster sync decides who is a member: an organization or group account with a GitHub or GitLab
-     * connection that is not disconnected. Sync departs every member whom the roster lacks, whatever the role source.
+     * Whether provider roster sync decides who is a member: an organization or group account with a source-control
+     * connection that is not disconnected. Each source-control adapter syncs the organization's or group's members, and
+     * sync departs every member whom the roster lacks, whatever the role source.
      */
     @Transactional(readOnly = true)
     public boolean membersFollowProviderRoster(long workspaceId) {
@@ -37,7 +37,7 @@ public class MembershipByLink {
                         .filter(workspace -> workspace.getAccountType() == AccountType.ORG)
                         .isPresent()
                 && connections.findByWorkspaceId(workspaceId).stream()
-                        .anyMatch(connection -> ROSTER_KINDS.contains(connection.kind())
+                        .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
                                 && SYNCING_STATES.contains(connection.state()));
     }
 
