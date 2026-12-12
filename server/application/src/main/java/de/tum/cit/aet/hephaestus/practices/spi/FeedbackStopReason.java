@@ -36,7 +36,9 @@ public enum FeedbackStopReason {
     WORKSPACE_DELIVERY_PAUSED,
     STALE_ROLLOUT_REVISION,
     OUTSIDE_CURRENT_SCOPE,
+    /** History only: Approve first ended, so nothing writes it. Stored rows keep it. */
     APPROVAL_STALE,
+    /** History only: Approve first ended, so nothing writes it. Stored rows keep it. */
     PRACTICE_REQUIRES_APPROVAL,
     /**
      * Approve first ended at the cutover before this draft was sent, so it was never posted. Its Results and private

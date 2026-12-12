@@ -269,14 +269,14 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 workspace.getId(),
                 revision,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.physical.get(UUID.fromString(ref))).contains("withdrawn");
         store.decide(
                 workspace.getId(),
                 revision,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore the current guidance.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore the current guidance."));
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.physical.get(UUID.fromString(ref))).isEqualTo("Cover the exception path.");
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
@@ -300,7 +300,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 workspace.getId(),
                 feedbackId,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
         assertThat(visibility.withdrawn(workspace.getId(), revision)).isTrue();
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.updates).isZero();

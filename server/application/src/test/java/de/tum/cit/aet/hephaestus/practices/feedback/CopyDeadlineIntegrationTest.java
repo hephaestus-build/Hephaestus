@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -10,11 +9,7 @@ import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
@@ -26,7 +21,6 @@ import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * A copy on the work that a review's seal sends on its own starts its first write within two hours of the seal, or it
@@ -34,12 +28,6 @@ import org.springframework.beans.factory.annotation.Autowired;
  * takes, also after a defer or a retry. A person's send has no deadline.
  */
 class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
-    @Autowired
-    FeedbackDecisionService decisionService;
-
-    @Autowired
-    FeedbackContentDigest digests;
-
     @Test
     void shouldWithholdAnUnstartedCopyAtItsDeadline() {
         sealedAgo(Duration.ofHours(3));
@@ -208,26 +196,6 @@ class CopyDeadlineIntegrationTest extends AbstractFeedbackDeliveryIntegrationTes
         assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
         assertSettledWithoutTheDeadline();
-    }
-
-    @Test
-    void shouldPostAnApprovedCopyAfterTheDeadline() {
-        when(gate.requiresApproval(any())).thenReturn(true);
-        sealedAgo(Duration.ofHours(3));
-        prepare(false);
-        assertThat(current().getState()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
-
-        decisionService.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(
-                        FeedbackDecisionAction.APPROVE, null, null, digests.current(workspace.getId(), feedbackId)));
-        assertThat(newestExpiry()).isNull();
-        sender.send(workspace.getId(), feedbackId);
-
-        assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
-        assertThat(provider.summaryCreates).isEqualTo(1);
     }
 
     @Test

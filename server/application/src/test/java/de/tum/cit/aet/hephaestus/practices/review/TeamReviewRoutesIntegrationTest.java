@@ -161,7 +161,6 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
         var detailed = Objects.requireNonNull(body).path("feedback");
         for (var counts : List.of(listed, detailed)) {
             assertThat(counts.path("delivered").asInt()).isOne();
-            assertThat(counts.path("awaitingApproval").asInt()).isZero();
             assertThat(counts.path("rejected").asInt()).isZero();
             assertThat(counts.path("withheld").asInt()).isZero();
         }

@@ -137,7 +137,6 @@ public class ReviewOverviewService {
                         ReviewOverviewRepository.FeedbackCount::getState,
                         ReviewOverviewRepository.FeedbackCount::getCount));
         return new ReviewFeedbackCountsDTO(
-                c.getOrDefault(FeedbackState.AWAITING_APPROVAL, 0),
                 c.getOrDefault(FeedbackState.READY, 0),
                 c.getOrDefault(FeedbackState.DELIVERED, 0),
                 c.getOrDefault(FeedbackState.UNCONFIRMED, 0),

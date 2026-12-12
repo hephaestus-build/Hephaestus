@@ -36,17 +36,15 @@ public class FeedbackDeliveryPolicy {
     private final FeedbackGate gate;
     private final FeedbackSendQueue sendQueue;
 
-    public FeedbackCheck check(Feedback row, FeedbackCheckStage stage, boolean approval) {
-        return record(row, gate.evaluate(row, stage, approval));
+    public FeedbackCheck check(Feedback row, FeedbackCheckStage stage) {
+        return record(row, gate.evaluate(row, stage));
     }
 
     /**
-     * {@link #check} for the pieces of one workspace, decided by one gate read and keyed by feedback id. A piece that
-     * needs its approval checked reads its latest decision on its own.
+     * {@link #check} for the pieces of one workspace, decided by one gate read and keyed by feedback id.
      */
-    public Map<UUID, FeedbackCheck> checkAll(
-            long workspaceId, List<Feedback> rows, FeedbackCheckStage stage, boolean approval) {
-        var checks = gate.evaluateAll(workspaceId, rows, stage, approval);
+    public Map<UUID, FeedbackCheck> checkAll(long workspaceId, List<Feedback> rows, FeedbackCheckStage stage) {
+        var checks = gate.evaluateAll(workspaceId, rows, stage);
         rows.forEach(row -> {
             var check = checks.get(row.getId());
             if (check != null) record(row, check);
@@ -75,32 +73,22 @@ public class FeedbackDeliveryPolicy {
      * then sends on its own starts its first write by then or never ({@link OnWorkCopyDeadline}). A repair has none.
      */
     public void prepared(Feedback row, @Nullable Instant deadline) {
-        if (row.getState() == FeedbackState.READY || row.getState() == FeedbackState.AWAITING_APPROVAL) {
-            var check = check(row, FeedbackCheckStage.COMPOSITION, false);
-            if (!check.allowed()) {
-                withhold(row, Objects.requireNonNull(check.reason()));
-            } else if ((row.getState() == FeedbackState.AWAITING_APPROVAL || gate.requiresApproval(row))
-                    && !gate.keepsApprovedWords(row)) {
-                outcomes.update(row, FeedbackState.AWAITING_APPROVAL, null, null);
-            } else if (row.getDestination() == FeedbackDestination.ON_WORK) {
-                var automatic = check(row, FeedbackCheckStage.AUTOMATIC, true);
-                if (automatic.allowed()) {
-                    if (row.getState() == FeedbackState.AWAITING_APPROVAL)
-                        outcomes.update(row, FeedbackState.READY, null, null);
-                    if (deadline == null) sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
-                    else sendQueue.queueBySeal(row, deadline);
-                } else withhold(row, Objects.requireNonNull(automatic.reason()));
-            }
+        if (row.getState() != FeedbackState.READY) return;
+        var check = check(row, FeedbackCheckStage.COMPOSITION);
+        if (!check.allowed()) {
+            withhold(row, Objects.requireNonNull(check.reason()));
+        } else if (row.getDestination() == FeedbackDestination.ON_WORK) {
+            var automatic = check(row, FeedbackCheckStage.AUTOMATIC);
+            if (automatic.allowed()) {
+                if (deadline == null) sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+                else sendQueue.queueBySeal(row, deadline);
+            } else withhold(row, Objects.requireNonNull(automatic.reason()));
         }
     }
 
-    public FeedbackState restoredState(Feedback row, Optional<FeedbackDecision> last) {
+    public FeedbackState restoredState(Optional<FeedbackDecision> last) {
         return last.filter(d -> d.getAction() == FeedbackDecisionAction.REJECT).isPresent()
                 ? FeedbackState.REJECTED
-                : gate.requiresApproval(row)
-                                && !gate.evaluate(row, FeedbackCheckStage.APPROVED, true)
-                                        .allowed()
-                        ? FeedbackState.AWAITING_APPROVAL
-                        : FeedbackState.READY;
+                : FeedbackState.READY;
     }
 }

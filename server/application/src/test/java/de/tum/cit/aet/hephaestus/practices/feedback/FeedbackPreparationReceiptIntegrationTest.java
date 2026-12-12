@@ -375,15 +375,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldRequireApprovalWithoutQueueingAPostWhenTheCurrentPolicyRequiresIt() {
-        when(gate.requiresApproval(any())).thenReturn(true);
-        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
-        assertThat(current().getState()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
-        assertThat(children()).hasSize(1);
-        assertThat(sends.findById(feedbackId)).isEmpty();
-    }
-
-    @Test
     void shouldRefuseAPieceThatWouldHoldBackOnlyTheNoteOnAnAnsweredProblem() {
         var concerns = twoProblems();
         disagreeWith(concerns.getFirst());

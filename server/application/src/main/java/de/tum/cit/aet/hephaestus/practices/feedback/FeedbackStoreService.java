@@ -120,7 +120,7 @@ public class FeedbackStoreService implements FeedbackStore {
                                         && c.getWriteStartedAt() != null
                                         && c.getReadback() != FeedbackCopyReadback.ABSENT)))
             throw conflict("This feedback cannot be retried safely.");
-        var check = check(row, true);
+        var check = check(row);
         if (!check.allowed()) throw conflict("Current delivery policy does not permit this retry.");
         if (copies.retryAbsent(workspaceId, feedbackId) == 0) throw conflict("No absent copy can be retried.");
         boolean exposed = row.getDeliveredAt() != null;
@@ -153,8 +153,8 @@ public class FeedbackStoreService implements FeedbackStore {
         sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
     }
 
-    public FeedbackCheck check(Feedback row, boolean approval) {
-        return policy.check(row, FeedbackCheckStage.EGRESS, approval);
+    public FeedbackCheck check(Feedback row) {
+        return policy.check(row, FeedbackCheckStage.EGRESS);
     }
 
     /** Records the developer's first read of ready practice-page feedback, which delivers it. */
@@ -163,8 +163,8 @@ public class FeedbackStoreService implements FeedbackStore {
     }
 
     /** {@link #check} for the pieces of one workspace, keyed by feedback id. */
-    public Map<UUID, FeedbackCheck> checkAll(long workspaceId, List<Feedback> rows, boolean approval) {
-        return policy.checkAll(workspaceId, rows, FeedbackCheckStage.EGRESS, approval);
+    public Map<UUID, FeedbackCheck> checkAll(long workspaceId, List<Feedback> rows) {
+        return policy.checkAll(workspaceId, rows, FeedbackCheckStage.EGRESS);
     }
 
     public Feedback lock(long workspaceId, UUID id) {

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -17,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditPort;
+import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkDeliveryTarget;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
@@ -24,24 +24,16 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackOutcomes;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.feedback.WorkCopyGenerationRepository;
-import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionReason;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -67,19 +59,14 @@ class FeedbackDecisionServiceTest {
     final AgentActions actions = mock(AgentActions.class);
     final FeedbackGate gate = mock(FeedbackGate.class);
     final PersonDataWriteFence privacy = mock(PersonDataWriteFence.class);
-    final FeedbackContentDigest digests = mock(FeedbackContentDigest.class);
-    final FeedbackPublicationContext publication = mock(FeedbackPublicationContext.class);
     final Instant now = Instant.EPOCH;
     final UUID id = UUID.randomUUID();
     final FeedbackDecisionService service = new FeedbackDecisionService(
             feedback,
-            new FeedbackOutcomes(new SimpleMeterRegistry(), feedback, mock(ReviewRepository.class), decisions),
             decisions,
-            basis,
             copies,
             Clock.fixed(now, ZoneOffset.UTC),
             gate,
-            digests,
             privacy,
             new FeedbackSendQueue(
                     actions,
@@ -90,14 +77,12 @@ class FeedbackDecisionServiceTest {
                     Optional.empty(),
                     deliveryTargets,
                     basis,
-                    generations),
-            publication);
+                    generations));
     Feedback row;
 
     @BeforeEach
     void setup() {
         when(privacy.holdForAccountWrite(anyLong())).thenReturn(true);
-        when(digests.current(1, id)).thenReturn(digest());
         when(deliveryTargets.find(1, 44)).thenReturn(Optional.of("github:123#31"));
         when(generations.next(anyLong(), anyLong(), any())).thenReturn(1);
         row = Feedback.builder()
@@ -107,21 +92,11 @@ class FeedbackDecisionServiceTest {
                 .itemId(44L)
                 .developerId(2)
                 .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.AWAITING_APPROVAL)
+                .state(FeedbackState.READY)
                 .body("Add a regression test.")
                 .build();
         when(feedback.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
         when(decisions.save(any())).thenAnswer(a -> a.getArgument(0));
-        when(gate.evaluate(row, FeedbackCheckStage.APPROVED, false)).thenReturn(approvedCheck());
-    }
-
-    FeedbackCheck approvedCheck() {
-        return new FeedbackCheck(
-                FeedbackCheckStage.APPROVED,
-                true,
-                null,
-                now,
-                new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false));
     }
 
     @Test
@@ -131,105 +106,26 @@ class FeedbackDecisionServiceTest {
                         1,
                         id,
                         3,
-                        new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this.", null)))
+                        new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this.")))
                 .isInstanceOf(ResponseStatusException.class);
         verify(decisions, never()).save(any());
     }
 
-    String digest() {
-        return "a".repeat(64);
-    }
-
     @Test
-    void shouldAppendApprovalAndQueueTheSamePreparedPiece() {
-        var outcome = service.decide(
-                1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.APPROVE, null, null, digest()));
-        var decision = saved();
-        assertThat(outcome.decisionId()).isEqualTo(decision.getId());
-        assertThat(outcome.state()).isEqualTo(FeedbackState.READY);
-        assertThat(decision.getAction()).isEqualTo(FeedbackDecisionAction.APPROVE);
-        assertThat(decision.getFeedbackId()).isEqualTo(id);
-        var capture = ArgumentCaptor.forClass(ActionRequest.class);
-        verify(actions).enqueue(capture.capture());
-        String lane = DeliveryKeys.copyLane(1, "github:123#31", 2, "package");
-        assertThat(capture.getValue().idempotencyKey()).isEqualTo("feedback:" + id + ":" + lane + ":w1:POST");
-    }
-
-    @Test
-    void shouldApproveRejectedFeedbackAfterAllAndQueueItsPost() {
-        row = Feedback.builder()
-                .id(id)
-                .workspaceId(1)
-                .reviewId(row.getReviewId())
-                .itemId(44L)
-                .developerId(2)
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.REJECTED)
-                .body("Add a regression test.")
-                .build();
-        when(feedback.lockByIdAndWorkspaceId(id, 1)).thenReturn(Optional.of(row));
-        when(gate.evaluate(row, FeedbackCheckStage.APPROVED, false)).thenReturn(approvedCheck());
-        var outcome = service.decide(
-                1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.APPROVE, null, null, digest()));
-        assertThat(outcome.state()).isEqualTo(FeedbackState.READY);
-        assertThat(saved().getAction()).isEqualTo(FeedbackDecisionAction.APPROVE);
-        verify(feedback).updateDelivery(1, id, FeedbackState.READY, null, null);
-        var capture = ArgumentCaptor.forClass(ActionRequest.class);
-        verify(actions).enqueue(capture.capture());
-        String lane = DeliveryKeys.copyLane(1, "github:123#31", 2, "package");
-        assertThat(capture.getValue().idempotencyKey()).isEqualTo("feedback:" + id + ":" + lane + ":w1:POST");
-    }
-
-    @Test
-    void shouldCommitAChangedPublicationContextAsAWithholdingInsteadOfAnApproval() {
-        when(publication.refusal(row)).thenReturn(Optional.of(FeedbackStopReason.PUBLIC_HISTORY_CHANGED));
-        var outcome = service.decide(
-                1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.APPROVE, null, null, digest()));
-        assertThat(outcome.decisionId()).isNull();
-        assertThat(outcome.refusal()).isEqualTo(FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
-        assertThat(outcome.state()).isEqualTo(FeedbackState.WITHHELD);
-        verify(feedback).updateChecks(eq(1L), eq(id), any());
-        verify(copies).withholdPlanned(1, id, FeedbackStopReason.PUBLIC_HISTORY_CHANGED.name());
-        verify(feedback).updateDelivery(1, id, FeedbackState.WITHHELD, FeedbackStopReason.PUBLIC_HISTORY_CHANGED, null);
+    void shouldRefuseApprovalAndRejectionBecauseApproveFirstEnded() {
+        for (var action : List.of(FeedbackDecisionAction.APPROVE, FeedbackDecisionAction.REJECT)) {
+            assertThatThrownBy(() -> service.decide(
+                            1, id, 3, new FeedbackDecisionInput(action, FeedbackDecisionReason.INCORRECT, "No.")))
+                    .isInstanceOf(InvalidInputException.class);
+        }
         verify(decisions, never()).save(any());
         verify(actions, never()).enqueue(any());
-    }
-
-    @Test
-    void shouldKeepAwaitingApprovalWhileAnotherReviewsWriteIsUnresolved() {
-        when(publication.refusal(row)).thenReturn(Optional.of(FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED));
-        var outcome = service.decide(
-                1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.APPROVE, null, null, digest()));
-        assertThat(outcome.refusal()).isEqualTo(FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
-        assertThat(outcome.state()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
-        verify(feedback).updateChecks(eq(1L), eq(id), any());
-        verify(copies, never()).withholdPlanned(anyLong(), any(), any());
-        verify(feedback, never()).updateDelivery(anyLong(), any(), any(), any(), any());
-        verify(decisions, never()).save(any());
     }
 
     private FeedbackDecision saved() {
         var captured = ArgumentCaptor.forClass(FeedbackDecision.class);
         verify(decisions).save(captured.capture());
         return captured.getValue();
-    }
-
-    @Test
-    void shouldRefuseChangedContentAndAnyExistingCopyFence() {
-        assertThatThrownBy(() -> service.decide(
-                        1,
-                        id,
-                        3,
-                        new FeedbackDecisionInput(FeedbackDecisionAction.APPROVE, null, null, "0".repeat(64))))
-                .isInstanceOf(ResponseStatusException.class);
-        when(copies.hasWriteFence(1, id)).thenReturn(true);
-        assertThatThrownBy(() -> service.decide(
-                        1,
-                        id,
-                        3,
-                        new FeedbackDecisionInput(
-                                FeedbackDecisionAction.REJECT, FeedbackDecisionReason.INCORRECT, null, digest())))
-                .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -244,8 +140,8 @@ class FeedbackDecisionServiceTest {
                 id,
                 3,
                 new FeedbackDecisionInput(
-                        FeedbackDecisionAction.WITHDRAW, FeedbackDecisionReason.OTHER, "Remove this guidance.", null));
-        assertThat(outcome.refusal()).isNull();
+                        FeedbackDecisionAction.WITHDRAW, FeedbackDecisionReason.OTHER, "Remove this guidance."));
+        assertThat(outcome.state()).isEqualTo(FeedbackState.READY);
         assertThat(saved().getAction()).isEqualTo(FeedbackDecisionAction.WITHDRAW);
         var capture = ArgumentCaptor.forClass(ActionRequest.class);
         verify(actions).enqueue(capture.capture());
@@ -271,7 +167,7 @@ class FeedbackDecisionServiceTest {
                 .thenReturn(List.of(
                         FeedbackCopy.builder().state(FeedbackCopyState.POSTED).build()));
         service.decide(
-                1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw it.", null));
+                1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw it."));
         verify(actions, never()).enqueue(any());
     }
 }

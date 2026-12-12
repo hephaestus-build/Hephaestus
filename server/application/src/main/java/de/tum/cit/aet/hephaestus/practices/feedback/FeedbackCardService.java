@@ -53,7 +53,6 @@ public class FeedbackCardService {
     private final ProductReferenceQuery items;
     private final ItemDescriptorRegistry catalog;
     private final CurrentDeveloperLookup currentDeveloper;
-    private final FeedbackGate gate;
 
     /**
      * The card of a practice-page feedback that the page shows its person. Anything else, including an item that takes
@@ -132,7 +131,7 @@ public class FeedbackCardService {
             var decision = withdrawal.get();
             return Objects.equals(decision.getActorAccountId(), developerId)
                     ? new FeedbackCardDTO.Withdrawn(item, words(row, own), decision.getDecidedAt(), "PERSON")
-                    : hidden(row, item);
+                    : new FeedbackCardDTO.NoCopy(item);
         }
         Optional<Instant> started = own.stream()
                 .map(FeedbackCopy::getWriteStartedAt)
@@ -172,7 +171,7 @@ public class FeedbackCardService {
                     .filter(decision -> Objects.equals(decision.getActorAccountId(), developerId))
                     .<FeedbackCardDTO>map(decision ->
                             new FeedbackCardDTO.Withdrawn(item, words(row, own), decision.getDecidedAt(), "PERSON"))
-                    .orElseGet(() -> hidden(row, item));
+                    .orElseGet(() -> new FeedbackCardDTO.NoCopy(item));
         }
         FeedbackStopReason reason = row.getStopReason();
         return switch (row.getState()) {
@@ -181,26 +180,16 @@ public class FeedbackCardService {
                         ? new FeedbackCardDTO.WriteStarted("POSTING", item, started.get())
                         : new FeedbackCardDTO.Staged(item, deadline(row), words(row, own), problems(row));
             case WITHHELD -> {
-                if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason)) yield hidden(row, item);
+                if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason)) yield new FeedbackCardDTO.NoCopy(item);
                 yield reason == FeedbackStopReason.DEADLINE_PASSED
                         ? new FeedbackCardDTO.DeadlinePassed(item, words(row, own))
                         : new FeedbackCardDTO.Withheld(item, reason.name());
             }
             // An on-work send that fails sets no stop reason: readback proved the copy absent.
             case FAILED -> new FeedbackCardDTO.Withheld(item, "DELIVERY_FAILED");
-            case AWAITING_APPROVAL, REJECTED, REPLACED, DELIVERED -> hidden(row, item);
+            case AWAITING_APPROVAL, REJECTED, REPLACED, DELIVERED -> new FeedbackCardDTO.NoCopy(item);
             case UNCONFIRMED -> throw new IllegalStateException("Read above: " + row.getState());
         };
-    }
-
-    /**
-     * A state that stays with the admins: a proposal, an admin's or a policy's decision. The card states only whether
-     * a workspace admin approves the copy first (onboarding guideline 8, G12).
-     */
-    private FeedbackCardDTO hidden(Feedback row, ItemRefDTO item) {
-        return gate.requiresApproval(row)
-                ? new FeedbackCardDTO.ApprovalRequired(item)
-                : new FeedbackCardDTO.NoCopy(item);
     }
 
     /** Whether a send of the copy is pending or running. */

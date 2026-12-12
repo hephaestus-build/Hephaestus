@@ -43,7 +43,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
                 workspace.getId(),
                 feedbackId,
                 developerId,
-                new FeedbackDecisionInput(action, null, "Changed on review.", null));
+                new FeedbackDecisionInput(action, null, "Changed on review."));
     }
 
     private void assertUnlocked(WriteObservation observation) {
@@ -176,7 +176,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
                 workspace.getId(),
                 piece.getId(),
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Changed on review.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Changed on review."));
         sender.send(workspace.getId(), piece.getId());
         // The summary has position 0: it is the first write, the withdrawal then spares the note.
         assertThat(provider.corrected).containsExactly(summaryId);

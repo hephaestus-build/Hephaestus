@@ -173,7 +173,7 @@ public class FeedbackSendTransactions {
                 }
             }
         }
-        var check = store.check(row, true);
+        var check = store.check(row);
         if (!check.allowed()) {
             store.withhold(row, Objects.requireNonNull(check.reason()));
             return false;
@@ -363,7 +363,7 @@ public class FeedbackSendTransactions {
         }
 
         void settle(UUID copyId, String error) {
-            if (check == null) check = store.check(row, true);
+            if (check == null) check = store.check(row);
             if (check.allowed()) copies.recordAbsent(row.getWorkspaceId(), row.getId(), copyId, error);
             else
                 copies.withholdAbsent(
@@ -504,7 +504,7 @@ public class FeedbackSendTransactions {
                         .anyMatch(c -> c.getState() == FeedbackCopyState.RETRACTED
                                 && c.getLastError() == null
                                 && !incorrect.contains(c.getId()))
-                && store.check(row, true).allowed();
+                && store.check(row).allowed();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -564,7 +564,7 @@ public class FeedbackSendTransactions {
         var row = store.lock(workspaceId, feedbackId);
         return owns(owner)
                 && !visibility.withdrawn(workspaceId, feedbackId)
-                && store.check(row, true).allowed();
+                && store.check(row).allowed();
     }
 
     /**

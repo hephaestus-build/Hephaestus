@@ -107,16 +107,16 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
                 .hasSize(2);
         assertThat(publicResultIds(off, approveFirst)).containsExactly(approveFirst.getId());
         var allowed = onWork(approveFirst);
-        assertThat(gate.evaluate(allowed, FeedbackCheckStage.COMPOSITION, false).allowed())
+        assertThat(gate.evaluate(allowed, FeedbackCheckStage.COMPOSITION).allowed())
                 .isTrue();
-        assertThat(gate.evaluate(onWork(off, approveFirst), FeedbackCheckStage.COMPOSITION, false)
+        assertThat(gate.evaluate(onWork(off, approveFirst), FeedbackCheckStage.COMPOSITION)
                         .reason())
                 .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
 
         // A mode turned off while the model composes is still refused by the gate.
         practiceMode(approveFirst, "OFF");
         assertThat(publicResultIds(off, approveFirst)).isEmpty();
-        assertThat(gate.evaluate(allowed, FeedbackCheckStage.COMPOSITION, false).reason())
+        assertThat(gate.evaluate(allowed, FeedbackCheckStage.COMPOSITION).reason())
                 .isEqualTo(FeedbackStopReason.FEEDBACK_OFF);
     }
 
@@ -131,7 +131,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         assertThat(results.findAllById(List.of(onRequest.getId(), automatic.getId())))
                 .hasSize(2);
         assertThat(publicResultIds(onRequest, automatic)).containsExactly(automatic.getId());
-        assertThat(gate.evaluate(onWork(automatic), FeedbackCheckStage.COMPOSITION, false)
+        assertThat(gate.evaluate(onWork(automatic), FeedbackCheckStage.COMPOSITION)
                         .allowed())
                 .isTrue();
 
@@ -139,10 +139,10 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         // for a review of a push and after Request review.
         for (var origin : List.of("EVENT", "REQUEST")) {
             jdbc.update("UPDATE review SET origin=? WHERE id=?", origin, reviewId);
-            assertThat(gate.evaluate(onWork(onRequest), FeedbackCheckStage.COMPOSITION, false)
+            assertThat(gate.evaluate(onWork(onRequest), FeedbackCheckStage.COMPOSITION)
                             .reason())
                     .isEqualTo(FeedbackStopReason.FEEDBACK_ON_REQUEST);
-            assertThat(gate.evaluate(onWork(automatic, onRequest), FeedbackCheckStage.EGRESS, false)
+            assertThat(gate.evaluate(onWork(automatic, onRequest), FeedbackCheckStage.EGRESS)
                             .reason())
                     .isEqualTo(FeedbackStopReason.FEEDBACK_ON_REQUEST);
         }
@@ -151,7 +151,7 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         for (var destination : List.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)) {
             var piece = piece(destination, FeedbackState.READY, null);
             bind(piece, onRequest);
-            assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION, false)
+            assertThat(gate.evaluate(piece, FeedbackCheckStage.COMPOSITION)
                             .reason())
                     .isEqualTo(FeedbackStopReason.FEEDBACK_ON_REQUEST);
         }
@@ -171,11 +171,11 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         // The result is recorded and offered to nobody on the work; the private places stay open.
         assertThat(results.findById(result.getId())).isPresent();
         assertThat(publicResultIds(result)).isEmpty();
-        assertThat(gate.evaluate(page, FeedbackCheckStage.EGRESS, false).reason())
+        assertThat(gate.evaluate(page, FeedbackCheckStage.EGRESS).reason())
                 .isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
-        assertThat(gate.evaluate(conversation, FeedbackCheckStage.EGRESS, false).reason())
+        assertThat(gate.evaluate(conversation, FeedbackCheckStage.EGRESS).reason())
                 .isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
-        var refused = gate.evaluate(copyOnWork, FeedbackCheckStage.EGRESS, false);
+        var refused = gate.evaluate(copyOnWork, FeedbackCheckStage.EGRESS);
         assertThat(refused.allowed()).isFalse();
         assertThat(refused.reason()).isEqualTo(FeedbackStopReason.WORK_COPY_OFF);
 

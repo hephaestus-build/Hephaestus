@@ -132,8 +132,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeMetrics;
@@ -149,8 +147,6 @@ import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
@@ -394,13 +390,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private ActionExecutor executor;
 
     @Autowired
-    private FeedbackDecisionService decisions;
-
-    @Autowired
     private FeedbackStoreService feedbackStore;
-
-    @Autowired
-    private FeedbackContentDigest digests;
 
     @Autowired
     private CredentialBundleConverter credentials;
@@ -3368,53 +3358,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @Test
-    void shouldPostTheObservationOnlyAfterTheDeveloperApprovesItWhenThePracticeAsksForApprovalFirst() {
-        try (var review = claimedReview(FeedbackMode.APPROVE_FIRST)) {
-            var response = admitStaged(review.identity(), request(review));
-            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
-            admission.publishPackage(review.identity(), composition(response, SUMMARY, context));
-            var feedbackId = FeedbackIds.onWork(review.workspaceId(), review.reviewId(), review.developerId());
-            var thread = ScriptedGitHub.pullRequest(review.repository(), review.pullRequestNumber());
-
-            ActionTestSupport.drain(executor, jdbc);
-
-            assertThat(github.threads().on(thread)).isEmpty();
-            assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
-                    .hasValueSatisfying(row -> assertThat(row.getDeliveredAt()).isNull());
-
-            decisions.decide(
-                    review.workspaceId(),
-                    feedbackId,
-                    review.developerId(),
-                    new FeedbackDecisionInput(
-                            FeedbackDecisionAction.APPROVE,
-                            null,
-                            null,
-                            digests.current(review.workspaceId(), feedbackId)));
-            ActionTestSupport.drain(executor, jdbc);
-
-            var posted = github.threads().on(thread);
-            assertThat(posted)
-                    .singleElement()
-                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
-            assertThat(feedback.findByIdAndWorkspaceId(feedbackId, review.workspaceId()))
-                    .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.DELIVERED));
-            assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(review.workspaceId(), feedbackId))
-                    .singleElement()
-                    .satisfies(copy -> {
-                        assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
-                        assertThat(copy.getExternalRef())
-                                .isEqualTo(posted.getFirst().id());
-                    });
-        }
-    }
-
     /** A running attempt of one ITEM review of a GitHub pull request, leased under its own run, with its capture. */
     @ParameterizedTest(name = "review settled: {0}")
     @ValueSource(booleans = {true, false})
-    void shouldResumeTheApprovedCompositionFromItsOriginalInputsWithoutMeasuringAgain(boolean settled) {
-        try (var review = claimedReview(FeedbackMode.APPROVE_FIRST)) {
+    void shouldResumeThePostedCompositionFromItsOriginalInputsWithoutMeasuringAgain(boolean settled) {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
             var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
             UUID feedbackId = admission
@@ -3441,16 +3389,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(compositionBases.findByWorkspaceIdAndJobId(review.workspaceId(), ended.getId()))
                     .isPresent();
             assertThat(jobs.findById(ended.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
-            decisions.decide(
-                    review.workspaceId(),
-                    feedbackId,
-                    review.developerId(),
-                    new FeedbackDecisionInput(
-                            FeedbackDecisionAction.APPROVE,
-                            null,
-                            null,
-                            digests.current(review.workspaceId(), feedbackId)));
-            // The approved post's readback resumes the composition.
+            // The post's readback resumes the composition.
             ActionTestSupport.drain(executor, jdbc);
             var resumed = jobs.findById(ended.getId()).orElseThrow();
             // The resumed composition's window starts at its claim, not while it waits in the queue.

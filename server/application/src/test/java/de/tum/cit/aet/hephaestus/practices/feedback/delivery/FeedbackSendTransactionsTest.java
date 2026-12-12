@@ -121,7 +121,7 @@ class FeedbackSendTransactionsTest {
                         .state(FeedbackCopyState.WRITE_STARTED)
                         .writeSentAt(sent)
                         .build()));
-        when(store.check(row, true))
+        when(store.check(row))
                 .thenReturn(new FeedbackCheck(
                         FeedbackCheckStage.EGRESS,
                         true,
@@ -147,7 +147,7 @@ class FeedbackSendTransactionsTest {
 
     @Test
     void shouldFenceEachCopyAndExposeUnknownVisibilityBeforeTheCall() {
-        when(store.check(row, true))
+        when(store.check(row))
                 .thenReturn(new FeedbackCheck(
                         FeedbackCheckStage.EGRESS,
                         true,

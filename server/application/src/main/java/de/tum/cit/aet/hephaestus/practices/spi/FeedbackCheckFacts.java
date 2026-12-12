@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
+/**
+ * What a check found. {@code approvalCurrent} is true for every new check: Approve first ended, and the component stays
+ * so that stored checks keep reading.
+ */
 public record FeedbackCheckFacts(
         long admittedRolloutRevision,
         long evaluatedRolloutRevision,

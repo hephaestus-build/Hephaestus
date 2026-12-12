@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -123,7 +122,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @BeforeEach
     void configureProvider() {
-        when(gate.evaluate(any(), any(), anyBoolean())).thenAnswer(call -> {
+        when(gate.evaluate(any(), any())).thenAnswer(call -> {
             Feedback row = call.getArgument(0);
             boolean incorrect = basis.isIncorrect(row.getWorkspaceId(), row.getId());
             return new FeedbackCheck(
@@ -134,10 +133,10 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     new FeedbackCheckFacts(0, 0, true, true, true, true, incorrect, true, true, false));
         });
         // The page decides its unread pieces in one gate read; each piece gets the answer stubbed above.
-        when(gate.evaluateAll(anyLong(), anyCollection(), any(), anyBoolean())).thenAnswer(call -> {
+        when(gate.evaluateAll(anyLong(), anyCollection(), any())).thenAnswer(call -> {
             Map<UUID, FeedbackCheck> checks = new LinkedHashMap<>();
             for (Feedback row : call.<Collection<Feedback>>getArgument(1))
-                checks.put(row.getId(), gate.evaluate(row, call.getArgument(2), call.getArgument(3)));
+                checks.put(row.getId(), gate.evaluate(row, call.getArgument(2)));
             return checks;
         });
         when(conversationReadiness.isReady(anyLong())).thenReturn(true);
@@ -269,7 +268,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 workspace.getId(),
                 feedbackId,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
     }
 
     protected void due() {

@@ -105,15 +105,13 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCountAllEightFeedbackStatesOnceAndBindPracticeCounts() {
+    void shouldCountEachFeedbackStateOnceAndBindPracticeCounts() {
         var result = data.result(scenario, ResultOutcome.NOT_MET, FROM.plusSeconds(3600));
         for (var state : FeedbackState.values()) feedback(result, state);
         get("/overview" + RANGE)
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.feedback.awaitingApproval")
-                .isEqualTo(1)
                 .jsonPath("$.feedback.ready")
                 .isEqualTo(1)
                 .jsonPath("$.feedback.delivered")
