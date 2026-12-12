@@ -51,6 +51,11 @@ export const Preview = meta.story({
 		await expect(canvas.getByText(/The team AI rule sets the AI/u)).toBeVisible();
 		await expect(canvas.getByText(/applies to your own conversations only/u)).toBeVisible();
 		await expect(canvas.getByText(/stays in the team’s reviews/u)).toBeVisible();
+		// Only the person presses Join, so a browser assistant says what it does (ADR 0170 decision 3).
+		await expect(canvas.getByRole("button", { name: "Join" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Joins you to Team Lighthouse and makes you a member of Practice Lab.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
 		if (args.state.status === "preview") {
 			await expect(args.state.onJoin).toHaveBeenCalledOnce();
