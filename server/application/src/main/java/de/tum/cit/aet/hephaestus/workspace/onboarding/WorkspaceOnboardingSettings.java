@@ -43,10 +43,6 @@ class WorkspaceOnboardingSettings {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "required_connection_ids", nullable = false, columnDefinition = "jsonb")
     private List<Long> requiredConnectionIds = List.of();
-    /** Once enabled, hiding the setup page never silently restores unrestricted AI processing. */
-    @ColumnDefault("false")
-    @Column(name = "ai_choice_required", nullable = false)
-    private boolean aiChoiceRequired = false;
 
     @Version
     @ColumnDefault("0")

@@ -146,7 +146,6 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         var policy = new WorkspaceOnboardingSettings();
         policy.setWorkspaceId(1L);
         policy.setEnabled(true);
-        policy.setAiChoiceRequired(true);
         policy.setRevision(3);
         when(settings.findByWorkspaceId(1L)).thenReturn(Optional.of(policy));
         return policy;
@@ -282,7 +281,6 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         var result = service.state(context, 10L);
         assertThat(result.needsSetup()).isFalse();
         assertThat(result.aiChoice()).isEqualTo(AiChoice.CLOUD);
-        assertThat(result.aiChoiceRequired()).isTrue();
         verify(members, never()).save(any());
     }
 
@@ -332,16 +330,16 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepAiChoiceRequiredAfterHidingTheSetupPage() {
+    void shouldHideTheSetupPageWhenTheOwnerTurnsItOff() {
         var workspace = new Workspace();
         workspace.setId(1L);
         when(workspaces.findByIdForUpdate(1L)).thenReturn(Optional.of(workspace));
         var policy = enabledPolicy();
-        // The request says false; the latch wins and the response reports it.
-        var result = service.configure(context, 10L, new WorkspaceOnboardingSettingsDTO(false, false, 3, List.of()));
+
+        var result = service.configure(context, 10L, new WorkspaceOnboardingSettingsDTO(false, 3, List.of()));
+
         assertThat(policy.isEnabled()).isFalse();
-        assertThat(policy.isAiChoiceRequired()).isTrue();
-        assertThat(result.aiChoiceRequired()).isTrue();
+        assertThat(result.enabled()).isFalse();
         verify(audit).record(any());
     }
 }

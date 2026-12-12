@@ -34,7 +34,7 @@ const inHouseBinding: ModelAssignment = {
 	enabled: true,
 	ready: true,
 	timeoutSeconds: 600,
-	servedTiers: ["IN_HOUSE", "CLOUD"],
+	servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 };
 
 function Page(overrides: Partial<ModelAssignmentsPageProps>) {
@@ -45,7 +45,6 @@ function Page(overrides: Partial<ModelAssignmentsPageProps>) {
 			bindings={[inHouseBinding]}
 			availableModels={[inHouseModel, cloudModel]}
 			practicesEnabled
-			aiChoiceRequired={false}
 			ownProviderAllowed
 			pendingWrites={new Map()}
 			onSave={vi.fn()}
@@ -68,7 +67,7 @@ function renderPage(overrides: Partial<ModelAssignmentsPageProps> = {}) {
 
 type Scope = ReturnType<typeof within<typeof queries>>;
 
-const UNCHOSEN_ROW = "Members who have not chosen";
+const UNDECLARED_ROW = "Not declared";
 
 const rowName = (title: string) => new RegExp(`^${title}`, "u");
 
@@ -118,13 +117,16 @@ describe("ModelAssignmentsPage", () => {
 		expect(summary.getAttribute("aria-expanded")).toBe("false");
 	});
 
-	it("renders one row per tier under each purpose, with the undeclared row last", () => {
+	it("renders one row per tier, with the undeclared one only for reviews", () => {
 		renderPage();
 		const reviews = purposeRegion("Practice reviews");
 		const rowNames = reviews
 			.getAllByRole("heading", { level: 4 })
 			.map((heading) => heading.textContent);
-		expect(rowNames).toStrictEqual(["In-house", "Cloud", UNCHOSEN_ROW]);
+		expect(rowNames).toStrictEqual(["In-house", "Cloud", UNDECLARED_ROW]);
+		expect(
+			purposeRegion("Ask Hephaestus").queryByRole("group", { name: UNDECLARED_ROW }),
+		).toBeNull();
 
 		const unassignedSwitch = row("Ask Hephaestus", "In-house").getByRole("switch", {
 			name: /^Use this model/u,

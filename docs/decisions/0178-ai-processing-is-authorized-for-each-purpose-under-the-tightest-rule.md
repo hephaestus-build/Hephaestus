@@ -10,7 +10,7 @@
 
 **Supersedes:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decisions 5 and 9–11. R6 keeps the price rules of decision 5. A model needs a declared price and starts disabled. A bound model cannot be repriced to unpriced or deleted.
 
-**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (proposed: the sponsorship scope and who pays, one Part B input and one R12 declaration). The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) (accepted, Felix 2026-12-07, voice): one Mentor, two processing scopes, the migration and retention. [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) (accepted, Felix 12-05 call) sets the sponsorship period through the amendment of 2026-12-06, which stays proposed.
+**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (proposed: the sponsorship scope and who pays, one Part B input and one R12 declaration). The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) (accepted, Felix 2026-12-07, voice): one Mentor, two processing scopes, the migration and retention. [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) (accepted, Felix 12-05 call) sets the sponsorship period through the amendment of 2026-12-06, which stays proposed. The [amendment of 2026-12-09](#amendment-of-2026-12-09-institutional-reviews-no-latch-and-four-rules-not-to-build) (accepted, a coordinator decision): institutional reviews use the workspace's model, no latch, and four rules not to build.
 
 ## Context
 
@@ -257,6 +257,25 @@ The repository belongs to the team, and an admin connects it.
   The checkout and the mirror keep upstream Git authorship.
 - **Rejected: a refusal for each file.** It needs blame for every line, and it hides files that the team owns.
 - **Rejected: a refusal for the whole history.** One past contributor would withhold every repository-reading practice for the team.
+
+## Amendment of 2026-12-09: institutional reviews, no latch, and four rules not to build
+
+**Status of this amendment:** Accepted, a coordinator decision of 2026-12-09 under Felix's instruction of 2026-12-09 to cut privacy machinery that is more cautious than the law and the product need. Felix has not accepted the text himself.
+
+1. **Institutional reviews use the workspace's model.** In a team workspace, a practice review uses the workspace's review binding. A person's ceiling (In-house only, Cloud) and a missing AI choice do not filter that model. Erasure stops a review about that person. An explicit No AI also stops it, and all feedback about them, until a review can leave out the person's own words. Then the team review runs without those words and makes no claim about the person, as the amendment of 2026-12-07 intends.
+2. **No latch.** The "choice required" setting is deleted, as R2 decides. Joining a workspace and getting its reviews need no AI choice.
+3. **Personal scope.** Ask in a workspace and reviews in a personal workspace are the person's own mentoring. They keep the person's ceiling. An account with no choice gets no answer until it chooses. No model serves "no choice".
+4. **Retention terms are a setup field, never a runtime refusal.** The operator records a route's retention terms when they set up the provider. Setup refuses to save a route without them. A saved route is never refused at runtime for its terms. This replaces item 6's sentence "A route with unknown retention is not allowed for processing a person's or a team's work until its terms are recorded" and the confirmation line "A route with unknown retention is refused for every review and personal use".
+5. **A sponsor sees its totals.** For each purpose and period, the sponsor sees the money and the number of calls that it funds, and no figure about one person. The dominance rule and the open-ledger-row rule of the proposed amendment of 2026-12-06 are not adopted.
+6. **The Slack DM grant is one toggle** ([ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md), amendment of 2026-12-09).
+
+- **This replaces these clauses:** R3 and R4 for reviews in a team workspace; § Consequences, the row for the "Choice required" latch (done); the amendment of 2026-12-07, item 6 and its confirmation line on unknown retention, and, until a review can leave out a person's words, its confirmation line that No AI does not change the team review; the amendment of 2026-12-06, the dominance and open-row bullets of R6.
+
+**Confirmation of this amendment:** `MemberAiRoutingAdapterTest` and the review claim integration test fail in each of these cases:
+
+- A team-workspace review of a person with no choice, or with a ceiling that excludes the workspace's model, does not run on the workspace's model.
+- A person with No AI gets a review.
+- A workspace Ask runs for a person with no choice.
 
 ## Amendment of 2026-12-10: who is an included subject
 

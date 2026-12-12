@@ -8387,7 +8387,7 @@ export const ModelAssignmentSchema = {
 		servedTiers: {
 			type: "array",
 			description:
-				"The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Empty when the model assignment serves no member.",
+				"The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Practice reviews of a team workspace run on one assignment for all three. Conversations serve no member who has not chosen. Empty when the model assignment serves no member.",
 			items: {
 				$ref: "#/components/schemas/DataHandlingTier",
 			},
@@ -16839,7 +16839,6 @@ export const ReviewReadinessBlockerSchema = {
 		"NO_AI",
 		"OUTSIDE_REVIEW_SCOPE",
 		"NOT_ELIGIBLE",
-		"CHOICE_REQUIRED",
 		"NO_MODEL",
 		"NO_PRACTICE",
 		"ON_REQUEST_ONLY",
@@ -23397,9 +23396,6 @@ export const WorkspaceOnboardingSchema = {
 		aiChoice: {
 			$ref: "#/components/schemas/AiChoice",
 		},
-		aiChoiceRequired: {
-			type: "boolean",
-		},
 		aiOptions: {
 			type: "array",
 			items: {
@@ -23432,7 +23428,7 @@ export const WorkspaceOnboardingSchema = {
 				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
 		},
 	},
-	required: ["aiChoiceRequired", "aiOptions", "enabled", "links", "needsSetup", "workspaceName"],
+	required: ["aiOptions", "enabled", "links", "needsSetup", "workspaceName"],
 } as const;
 
 export const WorkspaceOnboardingLinkSchema = {
@@ -23469,12 +23465,7 @@ export const WorkspaceOnboardingLinkSchema = {
 
 export const WorkspaceOnboardingSettingsSchema = {
 	type: "object",
-	description:
-		"<code>aiChoiceRequired</code> is read on GET and ignored on PUT: the server latches it the first time\n the setup page is enabled and never clears it.",
 	properties: {
-		aiChoiceRequired: {
-			type: "boolean",
-		},
 		enabled: {
 			type: "boolean",
 		},
@@ -23493,7 +23484,7 @@ export const WorkspaceOnboardingSettingsSchema = {
 			format: "int64",
 		},
 	},
-	required: ["aiChoiceRequired", "enabled", "requiredConnectionIds", "revision"],
+	required: ["enabled", "requiredConnectionIds", "revision"],
 } as const;
 
 export const WorkspacePasskeyPolicySchema = {

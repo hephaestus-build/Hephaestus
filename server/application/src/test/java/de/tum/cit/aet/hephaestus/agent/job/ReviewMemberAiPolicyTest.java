@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agent.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -29,8 +28,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
         var suppression = noSuppression();
         var job = RuntimeReviewTestData.job();
         when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
-        when(preferences.forDeveloper(1, 5L))
-                .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.IN_HOUSE_ONLY));
+        when(preferences.forDeveloper(5L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
         var policy = new ReviewMemberAiPolicy(
                 mock(MemberAiRoutingAdapter.class),
                 new JsonMapper(),
@@ -195,8 +193,7 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
     void shouldLetAMembersNoAiStopTheirOwnWorkButNotTheTeamsWork() {
         var assignments = mock(ReviewJobAssignments.class);
         var preferences = mock(MemberAiPreferences.class);
-        when(preferences.forDeveloper(anyLong(), any()))
-                .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.NO_AI));
+        when(preferences.forDeveloper(anyLong())).thenReturn(new MemberAiPreferences.Decision(AiChoice.NO_AI));
         var team = RuntimeReviewTestData.job();
         when(assignments.load(team)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         var own = RuntimeReviewTestData.job();

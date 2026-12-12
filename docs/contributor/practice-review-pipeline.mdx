@@ -396,9 +396,18 @@ The [operations guide](/admin/practice-review-operations) owns queue timing and 
 ### A model for the people of a review
 
 Admission freezes one review model for the people that the review is about.
-A person's AI choice limits which model can serve them.
-A person who has not chosen is served only by a model with an undeclared data-handling tier.
-A person who chose In-house or Cloud is served only by a model within that tier.
+The workspace kind decides what limits that model ([ADR 0178](../decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
+
+- In a team workspace, a review is the institution's work.
+  It uses the workspace's review binding: the first ready one of In-house, Cloud, then Not declared.
+  A person's ceiling and a missing choice do not filter it.
+  Only No AI and erasure stop a review about a person.
+- In a personal workspace, a review is the person's own mentoring.
+  A person without a choice gets no review.
+  A person who chose In-house or Cloud is served only by a model within that tier.
+
+`MemberAiRoutingAdapter` owns this rule, and every later check of the frozen model uses it.
+Mentor work for one person and every conversation keep the person's ceiling.
 
 Admission tells two stops apart.
 
@@ -409,7 +418,8 @@ The workspace has no ready review model:
 - A retry can pass when an admin fixes the binding.
 
 The workspace has a ready review model, and the AI choice of a reviewed person keeps every one from the work.
-The choice is none made, No AI, or a tier that no ready model is within:
+In a team workspace, that choice is No AI.
+In a personal workspace, it can also be a missing choice or a tier that no ready model is within:
 
 - Admission refuses with `MEMBER_AI_DECLINED`.
 - A request answers 422, and a trial carries `withheldReason`.
@@ -417,13 +427,13 @@ The choice is none made, No AI, or a tier that no ready model is within:
   Any other requester reads what they read when no practice can review the work.
 - A batch skips the item.
 - An event is withheld for good, with that reason, and no retry follows.
-  A person who sets their AI choice after the event is reviewed on the next event of that item.
+  A person who changes their AI choice after the event is reviewed on the next event of that item.
 - A comment request gets a public reply on the work.
   A person's AI choice is private, so both stops get the same reply.
   The reply is "an AI review is not available for this pull request now".
   Staff do not read the real reason on any screen.
   [What staff read of a private reason](#what-staff-read-of-a-private-reason) gives the mapping.
-- A retry cannot pass until the person chooses.
+- A retry cannot pass until the person changes their choice.
 
 The check for the choice is false for a person under erasure.
 Capture usually stops such work first, with `CONSENT_WITHHELD`.
@@ -699,8 +709,8 @@ These diagnostics exclude exception messages, credentials and provider bodies.
 
 Consent checks apply to each person whose own work the review reads ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
 The result's developer is not the only source-person dependency.
-A missing required AI choice is a policy refusal, not an evidence gap.
-Preparation records it as `CONSENT_WITHHELD`, never as a preparation failure.
+When a person chooses **No AI**, preparation records the policy refusal as `CONSENT_WITHHELD`.
+It does not report missing evidence or a preparation failure.
 
 The [source contract](./item-source-contract.mdx#capture-state) owns capture states.
 The [workspace ABI](./agent/agent-workspace-abi.mdx) owns the staged files.
