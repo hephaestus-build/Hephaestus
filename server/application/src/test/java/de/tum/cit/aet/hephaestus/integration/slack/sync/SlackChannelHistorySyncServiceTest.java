@@ -420,6 +420,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     @Test
     void replyGap_fetchesRepliesThroughTheSameStack_skippingTheParentEcho() {
         stubChannels(channel(ANNOUNCED, null));
+        when(slackMessageService.fetchMemberPage(eq(WS), eq(CHANNEL), any(), anyInt()))
+                .thenReturn(new MemberPage(List.of("U1", "U2"), null));
         Message parent = plain("1783000007.000000", "U1", "root");
         parent.setReplyCount(2);
         parent.setLatestReply("1783000009.000000");
@@ -605,8 +607,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         assertThat(summary.failed()).isEqualTo(1);
         verify(slackMessageService, never()).fetchHistoryPage(anyLong(), any(), any(), any(), any(), anyInt());
         verify(monitoredChannelRepository, never()).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
-        verify(monitoredChannelRepository, never())
-                .closeFirstHistoryWindow(anyLong(), any(), any(), any());
+        verify(monitoredChannelRepository, never()).closeFirstHistoryWindow(anyLong(), any(), any(), any());
     }
 
     @Test
@@ -622,12 +623,9 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         service.syncWorkspace(WS);
 
         // Ingest decides about a message without a person; the sync only keeps the people who left out of it.
-        verify(ingestService)
-                .ingestChannelMessage(TEAM, CHANNEL, nobody.getTs(), null, null, "no author");
-        verify(ingestService)
-                .ingestChannelMessage(TEAM, CHANNEL, slackbot.getTs(), null, "USLACKBOT", "a reminder");
-        verify(ingestService, never())
-                .ingestChannelMessage(any(), any(), eq(bot.getTs()), any(), any(), any());
+        verify(ingestService).ingestChannelMessage(TEAM, CHANNEL, nobody.getTs(), null, null, "no author");
+        verify(ingestService).ingestChannelMessage(TEAM, CHANNEL, slackbot.getTs(), null, "USLACKBOT", "a reminder");
+        verify(ingestService, never()).ingestChannelMessage(any(), any(), eq(bot.getTs()), any(), any(), any());
         verify(monitoredChannelRepository)
                 .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(SlackTs.ofInstant(ANNOUNCED)));
     }
@@ -646,12 +644,9 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
         service.syncWorkspace(WS);
 
-        verify(ingestService)
-                .ingestChannelMessage(TEAM, CHANNEL, later.getTs(), null, "U3", "on page two");
-        verify(ingestService, never())
-                .ingestChannelMessage(any(), any(), eq(left.getTs()), any(), eq("U2"), any());
-        verify(monitoredChannelRepository)
-                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(left.getTs()));
+        verify(ingestService).ingestChannelMessage(TEAM, CHANNEL, later.getTs(), null, "U3", "on page two");
+        verify(ingestService, never()).ingestChannelMessage(any(), any(), eq(left.getTs()), any(), eq("U2"), any());
+        verify(monitoredChannelRepository).closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(left.getTs()));
     }
 
     @Test
