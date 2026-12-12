@@ -35251,8 +35251,9 @@ components:
       - reuse
     StartTrialRequest:
       type: object
-      description: "A request to try one practice on one item: name the item by its\
-        \ id or by its address, not both."
+      description: |-
+        A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
+         work can also name its version.
       properties:
         itemId:
           type: string
@@ -35271,6 +35272,11 @@ components:
           description: "The version to try, current or not; without it the trial tries\
             \ the current version"
           pattern: "^[1-9][0-9]*$"
+        versionId:
+          type: string
+          format: uuid
+          description: "For a team's submitted work, the submitted version to try;\
+            \ without it the trial tries the newest version that can still be read"
       required:
       - practiceSlug
     StateBasis:

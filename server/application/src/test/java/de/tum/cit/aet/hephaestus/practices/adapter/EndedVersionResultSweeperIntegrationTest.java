@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewSummaryQueryService;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -44,6 +46,9 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewIntegrationData data;
+
+    @Autowired
+    private ReviewAdmissionData admissions;
 
     @Autowired
     private ItemRepository items;
@@ -206,6 +211,22 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                 .isOne();
         assertThat(rows("review_job", "output IS NOT NULL AND id", kept)).isOne();
         assertThat(runs("success")).isEqualTo(successes + 1);
+    }
+
+    /** A trial keeps what it found in its report, which can quote the version that it read (ADR 0118). */
+    @Test
+    void shouldClearTheReportOfATrialOfAnEndedVersionAndKeepATrialOfAnAvailableOne() {
+        TeamWork board = teamWork(scm);
+        UUID ended = version(board, 1);
+        UUID ofEnded = trial(board, ended);
+        UUID ofAvailable = trial(board, version(board, 2));
+        end(ended);
+
+        sweeper.sweepNow();
+
+        assertThat(rows("review", "report IS NULL AND id", ofEnded)).isOne();
+        assertThat(rows("review", "report->'candidates'->0->>'summary' = 'a quote' AND id", ofAvailable))
+                .isOne();
     }
 
     @Test
@@ -387,6 +408,23 @@ class EndedVersionResultSweeperIntegrationTest extends BaseIntegrationTest {
                         + " WHERE review_id = :review")
                 .param("state", state)
                 .param("reason", reason)
+                .param("review", review)
+                .update();
+        return review;
+    }
+
+    /** An ended trial of the version, with a report that quotes it and no job left to settle. */
+    private UUID trial(TeamWork work, UUID version) {
+        var trial = admissions.pending(work.scenario(), Instant.now(), null, version.toString(), ReviewOrigin.TRIAL);
+        admissions.removeRuntime(trial);
+        UUID review = trial.review().getId();
+        submitted(review, work.team());
+        jdbc.sql("UPDATE review_item SET state = 'TRIED' WHERE review_id = :review")
+                .param("review", review)
+                .update();
+        jdbc.sql("UPDATE review SET status = 'COMPLETE', completed_at = now(), report = CAST(:report AS jsonb)"
+                        + " WHERE id = :review")
+                .param("report", "{\"schemaVersion\":1,\"candidates\":[{\"summary\":\"a quote\"}]}")
                 .param("review", review)
                 .update();
         return review;

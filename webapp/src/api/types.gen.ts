@@ -8124,7 +8124,8 @@ export type StartScanRequest = {
 };
 
 /**
- * A request to try one practice on one item: name the item by its id or by its address, not both.
+ * A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
+ * work can also name its version.
  */
 export type StartTrialRequest = {
 	itemId?: string;
@@ -8137,6 +8138,10 @@ export type StartTrialRequest = {
 	 * The version to try, current or not; without it the trial tries the current version
 	 */
 	practiceVersionId?: string;
+	/**
+	 * For a team's submitted work, the submitted version to try; without it the trial tries the newest version that can still be read
+	 */
+	versionId?: string;
 };
 
 export type StateBasis = Omit<ClaimBasis, "type"> & {

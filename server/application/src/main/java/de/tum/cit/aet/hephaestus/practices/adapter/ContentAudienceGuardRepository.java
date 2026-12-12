@@ -15,11 +15,15 @@ interface ContentAudienceGuardRepository extends Repository<Review, UUID> {
     /** An observation of a team review and its review's team. */
     record TeamObservation(UUID resultId, UUID teamId) {}
 
-    /** The team of a team review; the audience parameter is always {@code TEAM}. */
+    /**
+     * The team of a team review; the audience parameter is always {@code TEAM}. An admin's trial of the team's work is
+     * no review that the team reads (ADR 0118, amendment of 2026-12-09).
+     */
     @Query("""
         SELECT r.audienceTeamId FROM Review r
         WHERE r.workspaceId = :workspaceId AND r.id = :reviewId AND r.audience = :audience
           AND r.audienceTeamId IS NOT NULL
+          AND r.origin <> de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin.TRIAL
         """)
     Optional<UUID> findTeamOfReview(
             @Param("workspaceId") long workspaceId,

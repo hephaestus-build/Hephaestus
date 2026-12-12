@@ -26,8 +26,13 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     @Override
     public Page<Review> search(
-            long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content, Pageable page) {
-        var selection = selection(ws, filter, setupId, content);
+            long ws,
+            ReviewFilterParams filter,
+            @Nullable UUID setupId,
+            @Nullable Long trialRequesterId,
+            TeamContent content,
+            Pageable page) {
+        var selection = selection(ws, filter, setupId, trialRequesterId, content);
         long total = count(selection);
         var rows = session()
                 .createNativeQuery(
@@ -49,8 +54,8 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     @Override
-    public long countMatching(long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content) {
-        return count(selection(ws, filter, setupId, content));
+    public long countMatching(long ws, ReviewFilterParams filter, long trialRequesterId, TeamContent content) {
+        return count(selection(ws, filter, null, trialRequesterId, content));
     }
 
     private long count(Selection selection) {
@@ -65,13 +70,23 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     private static Selection selection(
-            long ws, ReviewFilterParams filter, @Nullable UUID setupId, TeamContent content) {
+            long ws,
+            ReviewFilterParams filter,
+            @Nullable UUID setupId,
+            @Nullable Long trialRequesterId,
+            TeamContent content) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws");
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
         add(where, params, "q.setup_id=:setup", "setup", setupId);
+        add(
+                where,
+                params,
+                "(q.origin<>'TRIAL' OR q.requested_by_id=:trialRequester)",
+                "trialRequester",
+                trialRequesterId);
         add(
                 where,
                 params,
