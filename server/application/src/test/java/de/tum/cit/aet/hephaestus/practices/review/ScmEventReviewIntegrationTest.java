@@ -842,7 +842,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     assertThat(copy.getWriteStartedAt()).isNull();
                 });
         // The refused send ends, which frees the work's lane for the newer piece.
-        ActionTestSupport.record(context, oldOwner, delivery.finish(item.workspaceId(), oldPiece, oldOwner));
+        ActionTestSupport.record(context, oldOwner, delivery.finish(item.workspaceId(), oldPiece, oldOwner, Map.of()));
 
         // The newer composer reads history only after the old piece was refused.
         var newerPiece = onWork(
