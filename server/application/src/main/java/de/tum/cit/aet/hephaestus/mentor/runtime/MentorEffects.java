@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.SlackMessageTime;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
+import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
@@ -146,6 +148,11 @@ class MentorEffects {
         if (state.isPresent() && effects.deleteEndedNotice(account, key) == 0) return true;
         actions.forgetEnded(binding.workspaceId(), List.of(key));
         return false;
+    }
+
+    /** Whether a refusal says that passing transport errors used up the action's retries, which trying again can pass. */
+    static boolean isRetriesExhausted(EffectOutcome.Refused refused) {
+        return ActionStopReason.ATTEMPTS_EXHAUSTED.name().equals(refused.reason());
     }
 
     /**

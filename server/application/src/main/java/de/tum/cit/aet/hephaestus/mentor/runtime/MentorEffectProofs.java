@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -293,8 +292,7 @@ public class MentorEffectProofs implements MentorEffectProof {
     private static boolean recoverable(EffectOutcome outcome) {
         return switch (outcome) {
             case EffectOutcome.Unconfirmed _, EffectOutcome.Expired _ -> true;
-            case EffectOutcome.Refused refused ->
-                ActionStopReason.ATTEMPTS_EXHAUSTED.name().equals(refused.reason());
+            case EffectOutcome.Refused refused -> MentorEffects.isRetriesExhausted(refused);
             case EffectOutcome.Delivered _, EffectOutcome.FoundOnRestore _ -> false;
         };
     }
