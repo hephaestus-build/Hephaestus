@@ -24487,9 +24487,6 @@ components:
     FeedbackModeRollup:
       type: object
       properties:
-        approveFirst:
-          type: integer
-          format: int32
         automatic:
           type: integer
           format: int32
@@ -24512,7 +24509,6 @@ components:
           type: integer
           format: int32
       required:
-      - approveFirst
       - automatic
       - automaticWorkCopyOff
       - defaultMode
