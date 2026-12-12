@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
+import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -228,7 +229,7 @@ class MentorReviewRunner {
                         log.warn(
                                 "The mentor's review attempt failed for one team; its lease lapses and a later claim"
                                         + " tries it again",
-                                failed);
+                                new TextlessFailure(failed));
                     } finally {
                         runningTeams.remove(team);
                     }
@@ -519,5 +520,19 @@ class MentorReviewRunner {
             owners.ofJob(lease.accountId());
             return reviews.sealedOf(lease.accountId(), lease.requestId()).flatMap(ReviewKindRules::ref);
         }));
+    }
+
+    /**
+     * A team attempt's failure with its class and stack only. The attempt sends the model call and parses its reply, so
+     * the message or a cause can quote model, provider or Slack text, which no log may carry.
+     */
+    private static final class TextlessFailure extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        TextlessFailure(Throwable failed) {
+            super(failed.getClass().getName(), null, false, true);
+            setStackTrace(failed.getStackTrace());
+        }
     }
 }

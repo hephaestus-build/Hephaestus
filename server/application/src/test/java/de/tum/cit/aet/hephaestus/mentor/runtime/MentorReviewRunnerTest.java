@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -14,6 +15,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
@@ -46,6 +51,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
@@ -535,6 +541,41 @@ class MentorReviewRunnerTest {
 
         verify(teamWork, timeout(5_000)).run(failing);
         verify(teamWork, timeout(5_000)).run(running);
+    }
+
+    /** A failed team attempt logs its failure's class and stack; a model reply quoted in its message stays out. */
+    @Test
+    void shouldLogAFailedTeamAttemptWithoutItsMessage() {
+        beans.addBean("teamWork", teamWork);
+        var team = new ReviewScope.Team(1L, UUID.randomUUID());
+        when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
+        var lease = teamLease(team);
+        when(teamAttempts.claim(team, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(lease));
+        var failure = new IllegalStateException("reply: private work text", new RuntimeException("cause text"));
+        when(teamWork.run(lease)).thenThrow(failure);
+        var logger = (Logger) LoggerFactory.getLogger(MentorReviewRunner.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            runner.tick();
+
+            var logged = await().atMost(Duration.ofSeconds(5))
+                    .until(
+                            () -> List.copyOf(appender.list).stream()
+                                    .filter(event -> event.getMessage().contains("failed for one team"))
+                                    .findFirst(),
+                            Optional::isPresent)
+                    .orElseThrow();
+            assertThat(logged.getLevel()).isEqualTo(Level.WARN);
+            var thrown = Objects.requireNonNull(logged.getThrowableProxy());
+            assertThat(thrown.getMessage()).isEqualTo(IllegalStateException.class.getName());
+            assertThat(thrown.getCause()).isNull();
+            assertThat(thrown.getStackTraceElementProxyArray()).hasSameSizeAs(failure.getStackTrace());
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     private static TeamAttemptLease teamLease(ReviewScope.Team team) {
