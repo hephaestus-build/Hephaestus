@@ -96,7 +96,9 @@
   "throttled": {
     "result": {
       "status": "ABORTED_ERROR",
-      "count": 0
+      "count": 0,
+      "aborted": true,
+      "completed": false
     },
     "events": [],
     "stored": [
@@ -110,7 +112,9 @@
   "truncated": {
     "result": {
       "status": "COMPLETED",
-      "count": 0
+      "count": 0,
+      "aborted": false,
+      "completed": true
     },
     "events": [
       {
@@ -122,7 +126,9 @@
   "recovered": {
     "result": {
       "status": "COMPLETED",
-      "count": 2
+      "count": 2,
+      "aborted": false,
+      "completed": true
     },
     "events": [
       {
