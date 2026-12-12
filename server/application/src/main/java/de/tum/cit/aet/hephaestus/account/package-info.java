@@ -19,7 +19,6 @@
             "core::runtime",
             "core::security",
             "core::web",
-            "mentor::spi",
             "practices::spi",
             "workspace",
             "workspace::context",

@@ -67,21 +67,21 @@ class ForeignKeyDirectionDatabaseTest {
         }
         var owners = Map.of(
                 "thread",
-                "mentoring",
+                "mentor",
                 "result",
                 "practices",
                 "inbox_item",
-                "mentoring",
+                "mentor",
                 "review",
                 "practices",
                 "agent_run",
                 "agent");
         var declared =
-                Map.of("mentoring", List.of("practices::spi"), "practices", List.of("core"), "agent", List.of("core"));
+                Map.of("mentor", List.of("practices::spi"), "practices", List.of("core"), "agent", List.of("core"));
         var keys = keys(database, owners, declared);
         assertThat(keys.refused())
                 .containsExactlyInAnyOrder(
-                        "sfk_result_thread_id: result (practices) -> thread (mentoring)",
+                        "sfk_result_thread_id: result (practices) -> thread (mentor)",
                         "native_inbox: a table without an owner module");
         assertThat(keys.legacy()).containsExactly("sfk_agent_run_review: agent_run (agent) -> review (practices)");
     }

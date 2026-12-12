@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
+import de.tum.cit.aet.hephaestus.account.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.conversation.spi.AnswerSourceKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.AnswerSources;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisEdgeRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
-import de.tum.cit.aet.hephaestus.mentor.spi.KeptGoals;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;

@@ -43,11 +43,26 @@ class ModulithVerificationTest {
         assertThat(layerViolations(declaredDependencies())).isEmpty();
     }
 
+    /** A layer that names no module would leave every rule that reads the layers with nothing to check. */
+    @Test
+    void shouldNameOnlyModulesThatExistAsMentoringLayers() {
+        assertThat(declaredDependencies().keySet()).containsAll(MentoringModules.LAYERS);
+    }
+
+    @Test
+    void shouldLetAProviderAdapterButNotTheIntegrationKernelDependOnTheMentor() {
+        assertThat(layerViolations(Map.of(
+                        "integration.slack", List.of("mentor::spi"),
+                        "integration.core", List.of("mentor::spi"),
+                        "mentor", List.of("integration.core::items", "integration.slack"))))
+                .containsExactlyInAnyOrder("integration.core -> mentor::spi", "mentor -> integration.slack");
+    }
+
     @Test
     void shouldRefuseADependencyOfPracticesOnMentoring() {
-        assertThat(layerViolations(Map.of("practices", List.of("core", "mentoring::spi"))))
-                .containsExactly("practices -> mentoring::spi");
-        assertThat(layerViolations(Map.of("mentoring", List.of("relationship", "practices"))))
+        assertThat(layerViolations(Map.of("practices", List.of("core", "mentor::spi"))))
+                .containsExactly("practices -> mentor::spi");
+        assertThat(layerViolations(Map.of("mentor", List.of("relationship", "practices"))))
                 .isEmpty();
     }
 
@@ -76,7 +91,7 @@ class ModulithVerificationTest {
         return declared;
     }
 
-    /** The module that a declared dependency names: {@code mentoring::spi} names {@code mentoring}. */
+    /** The module that a declared dependency names: {@code mentor::spi} names {@code mentor}. */
     static String moduleOf(String dependency) {
         int named = dependency.indexOf("::");
         return named < 0 ? dependency : dependency.substring(0, named);

@@ -126,8 +126,8 @@ class RegistryEventShapeArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldCheckATransientMentoringPayloadThatAListenerReceivesThroughASharedInterface() {
-        Function<Class<?>, Optional<String>> moduleOf = type ->
-                Optional.of(type == MentoringPayload.class || type == MentoringNote.class ? "mentoring" : "core");
+        Function<Class<?>, Optional<String>> moduleOf =
+                type -> Optional.of(type == MentoringPayload.class || type == MentoringNote.class ? "mentor" : "core");
         var handler = handlers(List.of(SharedListener.class)).getFirst();
         assertThat(violations(handler, List.of(SharedEvent.class, MentoringPayload.class, Typed.class), moduleOf))
                 .containsExactly(MentoringPayload.class.getName() + ".text");

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorErasureRemovals;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome.Code;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractRef;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -44,9 +45,12 @@ public class MentorEffectErasure implements MentorEffectRetractions, EffectOutco
     private final OwnerScope owners;
     private final TransactionTemplate transactions;
     private final TransactionTemplate reads;
+    private final Clock clock;
 
-    MentorEffectErasure(MentorEffects effects, OwnerScope owners, PlatformTransactionManager transactions) {
+    MentorEffectErasure(
+            MentorEffects effects, OwnerScope owners, PlatformTransactionManager transactions, Clock clock) {
         this.effects = effects;
+        this.clock = clock;
         this.owners = owners;
         this.transactions = new TransactionTemplate(transactions);
         this.transactions.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -119,7 +123,7 @@ public class MentorEffectErasure implements MentorEffectRetractions, EffectOutco
                 .toList());
         var locators = new HashMap<UUID, String>();
         for (RetractState state : rows) locators.put(state.getOriginalId(), locator(state));
-        var outcomes = outcomes(rows, Instant.now());
+        var outcomes = outcomes(rows, clock.instant());
         var removals = new ArrayList<ExternalRemoval>();
         for (var retract : retracts) {
             @Nullable String locator = locators.get(retract.getOriginalId());
@@ -153,7 +157,7 @@ public class MentorEffectErasure implements MentorEffectRetractions, EffectOutco
     /** An original that is gone or was never posted needs no removal. */
     @Override
     public Map<EffectRef, RetractOutcome> of(Collection<EffectRef> originals) {
-        var found = outcomes(effects.retractStates(originals), Instant.now());
+        var found = outcomes(effects.retractStates(originals), clock.instant());
         var outcomes = new HashMap<EffectRef, RetractOutcome>();
         for (EffectRef original : originals) {
             outcomes.put(original, found.getOrDefault(original.effectId(), new RetractOutcome(Code.ABSENT, null)));

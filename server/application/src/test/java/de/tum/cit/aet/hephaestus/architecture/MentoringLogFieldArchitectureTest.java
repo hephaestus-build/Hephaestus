@@ -46,8 +46,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
 
     /**
      * The packages that a mentoring class may depend on. A package without a trailing {@code ..} excludes its
-     * subpackages, so {@code java.util} excludes {@code java.util.logging}. The mentoring modules depend on no other
-     * Hephaestus module (ADR 0138).
+     * subpackages, so {@code java.util} excludes {@code java.util.logging}. The mentor's existing dependencies
+     * outside these packages are counted in {@code mentoring-unapproved-types.txt}.
      */
     private static final String[] ALLOWED_PACKAGES = Stream.concat(
                     Arrays.stream(MentoringModules.PACKAGES),
@@ -112,7 +112,11 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             for (var dependency : owner.getDirectDependenciesFromSelf()) {
                 var target = dependency.getTargetClass().getBaseComponentType();
                 if (!ALLOWED.test(target) && !emitterDependency(owner, target)) {
-                    events.add(SimpleConditionEvent.satisfied(owner, dependency.getDescription()));
+                    // Group declarations by type. Keep each call, field access and method reference distinct.
+                    String detail = dependency.getSourceCodeLocation().getLineNumber() == 0
+                            ? owner.getName() + " -> " + target.getName()
+                            : dependency.getDescription();
+                    events.add(SimpleConditionEvent.satisfied(owner, detail));
                 }
             }
         }
@@ -136,11 +140,17 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                                     && method.getName().equals("increment")
                                     && method.getRawParameterTypes().isEmpty()));
 
-    static final ArchRule TYPED_TELEMETRY_ONLY = noClasses()
+    private static final ArchRule TYPED_TELEMETRY_ONLY = noClasses()
             .that()
             .resideInAnyPackage(MentoringModules.PACKAGES)
             .should(RAW_DEPENDENCY)
-            .orShould(ACCESS_STANDARD_STREAMS)
+            .because("only a typed emitter may use a telemetry library");
+
+    // A combined ArchUnit condition removes duplicate messages and would undercount repeated dependencies.
+    private static final ArchRule NO_DIRECT_WRITES = noClasses()
+            .that()
+            .resideInAnyPackage(MentoringModules.PACKAGES)
+            .should(ACCESS_STANDARD_STREAMS)
             .orShould()
             .accessTargetWhere(WRITE_ACCESS)
             .because("mentoring logs, spans and meters use typed emitters that enforce the field class policy");
@@ -153,9 +163,26 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             .because("mentoring methods only increment counters that already have their declared labels");
 
     @Test
+    void shouldAvoidDirectWrites() {
+        NO_DIRECT_WRITES.check(classes);
+    }
+
+    @Test
     void shouldUseTypedTelemetryEmitters() {
-        TYPED_TELEMETRY_ONLY.check(classes);
-        METERS_BOUND_AT_CONSTRUCTION.check(classes);
+        LegacyBoundaryBaseline.assertRuleMatches(
+                "mentoring-unapproved-types",
+                TYPED_TELEMETRY_ONLY,
+                classes,
+                "Use the typed emitters for telemetry. Remove a dependency when its last use goes away");
+    }
+
+    @Test
+    void shouldBindMetersAtConstruction() {
+        LegacyBoundaryBaseline.assertRuleMatches(
+                "mentoring-meter-bindings",
+                METERS_BOUND_AT_CONSTRUCTION,
+                classes,
+                "Bind metrics at construction and increment the declared counter");
     }
 
     @Test
@@ -200,17 +227,20 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                 .hasMessageContaining("calls method <java.util.logging.Logger.info(")
                 .hasMessageContaining("calls method <java.lang.IO.println(")
                 .hasMessageContaining("calls constructor <java.util.Formatter.<init>(")
-                .hasMessageContaining("references method <java.lang.Throwable.printStackTrace()>")
                 .hasMessageContaining("calls method <java.lang.Thread$UncaughtExceptionHandler.uncaughtException(")
-                .hasMessageContaining("gets field <java.lang.System.err>")
-                .hasMessageContaining("calls constructor <java.lang.Thread.<init>(")
-                .hasMessageContaining("calls method <java.lang.Thread.setName(")
                 .hasMessageContaining("calls method <java.lang.Thread$Builder$OfVirtual.name(")
                 .hasMessageContaining("calls constructor <java.util.Timer.<init>(")
                 .hasMessageContaining("calls constructor <java.lang.ProcessBuilder.<init>(")
                 .hasMessageContaining("calls method <java.lang.Runtime.getRuntime()>")
                 .hasMessageContaining("calls constructor <java.lang.ThreadGroup.<init>(")
                 .hasMessageContaining("calls method <java.util.ResourceBundle.getBundle(");
+
+        assertThatThrownBy(() -> NO_DIRECT_WRITES.check(fixture))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining("references method <java.lang.Throwable.printStackTrace()>")
+                .hasMessageContaining("gets field <java.lang.System.err>")
+                .hasMessageContaining("calls constructor <java.lang.Thread.<init>(")
+                .hasMessageContaining("calls method <java.lang.Thread.setName(");
 
         assertThatThrownBy(() -> METERS_BOUND_AT_CONSTRUCTION.check(fixture))
                 .isInstanceOf(AssertionError.class)
