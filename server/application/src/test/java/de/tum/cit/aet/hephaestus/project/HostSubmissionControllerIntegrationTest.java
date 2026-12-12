@@ -261,20 +261,30 @@ class HostSubmissionControllerIntegrationTest extends RealAuthIntegrationTest {
                 .isOne();
     }
 
+    // Not base64, so only the length check before decoding answers TOO_LARGE; decoding would answer INVALID_INPUT.
     @Test
     void shouldRefuseADocumentOverTheLimitBeforeItIsDecoded() {
         var body = submission(UUID.randomUUID());
-        body.put("document", "A".repeat(4 * ((TeamSubmissions.MAX_DOCUMENT_BYTES + 2) / 3) + 4));
+        body.put("document", "!".repeat(4 * ((TeamSubmissions.MAX_DOCUMENT_BYTES + 2) / 3) + 4));
 
         var refused = refusal(post(path(team, "submissions"), body), HttpStatus.UNPROCESSABLE_CONTENT);
 
-        var expected = new HashMap<>(expected(
-                HttpStatus.UNPROCESSABLE_CONTENT,
-                "document-refused",
-                "Hephaestus cannot read this document.",
-                "DOCUMENT_REFUSED"));
-        expected.put("refusal", "TOO_LARGE");
-        assertThat(refused).isEqualTo(expected);
+        assertThat(refused).isEqualTo(tooLarge());
+        assertNoSubmissionRows();
+    }
+
+    // The excess is in the title, which the controller would refuse as invalid-input: only the size of the body,
+    // checked before anything reads it, answers TOO_LARGE. The title has no word characters, so a failed exchange
+    // that the client logs passes the credential mask quickly.
+    @Test
+    void shouldRefuseABodyOverTheLimitOnBothRoutesBeforeItIsRead() {
+        for (var route : List.of("previews", "submissions")) {
+            var body = "previews".equals(route) ? draft() : submission(UUID.randomUUID());
+            body.put("title", "!".repeat((int) HostSubmissionHttpConfiguration.MAX_BODY_BYTES));
+
+            assertThat(refusal(post(path(team, route), body), HttpStatus.UNPROCESSABLE_CONTENT))
+                    .isEqualTo(tooLarge());
+        }
         assertNoSubmissionRows();
     }
 
@@ -439,6 +449,16 @@ class HostSubmissionControllerIntegrationTest extends RealAuthIntegrationTest {
                 detail,
                 "reason",
                 reason);
+    }
+
+    private static Map<String, @Nullable Object> tooLarge() {
+        Map<String, @Nullable Object> tooLarge = new HashMap<>(expected(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "document-refused",
+                "Hephaestus cannot read this document.",
+                "DOCUMENT_REFUSED"));
+        tooLarge.put("refusal", "TOO_LARGE");
+        return tooLarge;
     }
 
     private static Map<String, @Nullable Object> unknownTeam() {

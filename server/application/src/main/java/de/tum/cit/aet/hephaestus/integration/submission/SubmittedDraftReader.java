@@ -44,8 +44,6 @@ class SubmittedDraftReader {
     static final int MAX_LABEL_LENGTH = 500;
 
     static final int MAX_KIND_LENGTH = 64;
-    static final int MAX_TITLE_LENGTH = 200;
-    static final int MAX_NOTE_LENGTH = 10_000;
     static final int MAX_LINK_LENGTH = 2048;
 
     /** A selection link's node, and no other query: a share token or another credential is never stored. */
@@ -139,7 +137,7 @@ class SubmittedDraftReader {
         if (title == null) return null;
         var stripped = title.strip();
         if (isBlank(stripped)) return null;
-        if (stripped.codePointCount(0, stripped.length()) > MAX_TITLE_LENGTH
+        if (stripped.codePointCount(0, stripped.length()) > TeamSubmissions.MAX_TITLE_LENGTH
                 || !isStorable(stripped)
                 || stripped.codePoints().anyMatch(Character::isISOControl))
             throw invalid("A title is one line of at most 200 characters.");
@@ -148,8 +146,8 @@ class SubmittedDraftReader {
 
     private static @Nullable Note note(@Nullable Note note) {
         if (note == null || isBlank(note.text())) return null;
-        if (note.text().codePointCount(0, note.text().length()) > MAX_NOTE_LENGTH || !isStorable(note.text()))
-            throw invalid("A note has at most 10,000 characters.");
+        if (note.text().codePointCount(0, note.text().length()) > TeamSubmissions.MAX_NOTE_LENGTH
+                || !isStorable(note.text())) throw invalid("A note has at most 10,000 characters.");
         return note;
     }
 

@@ -61,7 +61,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 @RequiredArgsConstructor
 public class HostSubmissionController {
 
-    private static final int MAX_BASE64_LENGTH = 4 * ((MAX_DOCUMENT_BYTES + 2) / 3);
+    /** The largest document as base64. */
+    static final int MAX_BASE64_LENGTH = 4 * ((MAX_DOCUMENT_BYTES + 2) / 3);
 
     private static final String NOT_FOUND = "No such team project for this session (unknown-team), or no such item"
             + " in the team project (unknown-item)";
@@ -219,7 +220,7 @@ public class HostSubmissionController {
     }
 
     private static byte[] decodeDocument(String encoded) {
-        // Refused before decoding, so an oversize body is never held twice.
+        // Refused before decoding, so an oversize document is never decoded.
         if (encoded.length() > MAX_BASE64_LENGTH) throw new TeamSubmissionRefusedException(SnapshotRefusal.TOO_LARGE);
         byte[] decoded;
         try {
