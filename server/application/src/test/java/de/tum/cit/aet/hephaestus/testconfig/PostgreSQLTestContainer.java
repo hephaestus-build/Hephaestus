@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import com.github.dockerjava.api.exception.NotFoundException;
 import de.tum.cit.aet.hephaestus.core.database.DatabaseMigration;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -12,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import liquibase.Contexts;
 import liquibase.Liquibase;
@@ -24,11 +27,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.ExecConfig;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.ImageNameSubstitutor;
 import org.testcontainers.utility.MountableFile;
 
 public final class PostgreSQLTestContainer {
@@ -246,15 +251,47 @@ public final class PostgreSQLTestContainer {
 
     public record TestDatabase(String jdbcUrl, String username, String password) {}
 
-    // CI resolves the published image once per job; without it the Dockerfile is built in this JVM.
+    // The local tag that CI prepares can disappear before this JVM starts.
     private static String image() {
-        String resolved = System.getProperty("hephaestus.test.postgres-image", "");
+        return image(
+                System.getProperty("hephaestus.test.postgres-image", ""),
+                PostgreSQLTestContainer::isLocalImage,
+                () -> new ImageFromDockerfile()
+                        .withDockerfile(Path.of(System.getProperty("basedir", "."), "../../docker/postgres/Dockerfile"))
+                        .get());
+    }
+
+    /**
+     * The named image when it is local, otherwise a build of the Dockerfile. The name is a local tag that no
+     * registry has, so a lost image would otherwise become a pull refusal that reads as a failed test.
+     */
+    static String image(String resolved, Predicate<String> isLocal, Supplier<String> build) {
         if (!resolved.isBlank()) {
-            return resolved;
+            if (isLocal.test(resolved)) {
+                return resolved;
+            }
+            LOGGER.warn(
+                    "postgres-test-image-fallback: {} is not a local image, so this JVM builds docker/postgres",
+                    resolved);
         }
-        return new ImageFromDockerfile()
-                .withDockerfile(Path.of(System.getProperty("basedir", "."), "../../docker/postgres/Dockerfile"))
-                .get();
+        return build.get();
+    }
+
+    private static DockerImageName startedName(String image) {
+        return DockerImageName.parse(image).asCompatibleSubstituteFor("postgres");
+    }
+
+    // Testcontainers starts the name its image name substitutor returns for the name createContainer passes, so the
+    // check substitutes that same name.
+    private static boolean isLocalImage(String image) {
+        String started =
+                ImageNameSubstitutor.instance().apply(startedName(image)).asCanonicalNameString();
+        try {
+            DockerClientFactory.instance().client().inspectImageCmd(started).exec();
+            return true;
+        } catch (NotFoundException missing) {
+            return false;
+        }
     }
 
     /** The chart's {@code database-roles.sh}, the script that its migration Job runs from a ConfigMap. */
@@ -400,8 +437,9 @@ public final class PostgreSQLTestContainer {
     // Ryuk stops this singleton after JVM exit, keeping it available while Spring closes cached contexts.
     @SuppressWarnings("resource")
     private static PostgreSQLContainer createContainer() {
-        PostgreSQLContainer newContainer = new PostgreSQLContainer(
-                        DockerImageName.parse(image()).asCompatibleSubstituteFor("postgres"))
+        PostgreSQLContainer newContainer = new PostgreSQLContainer(startedName(image()))
+                // The image is local in every case: a resolved tag or this JVM's own build. No registry has it.
+                .withImagePullPolicy(ignored -> false)
                 .withDatabaseName(DEFAULT_TEST_DB)
                 .withUsername(DEFAULT_TEST_USER)
                 .withPassword(DEFAULT_TEST_PASSWORD)
