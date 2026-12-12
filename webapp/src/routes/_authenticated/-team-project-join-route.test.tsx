@@ -2,6 +2,8 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { assert, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { unauthenticatedUser } from "@/mocks/handlers";
 import { server } from "@/mocks/server";
 
@@ -18,7 +20,12 @@ const OLD_ARRIVAL = "0b5e7f3c-6a3d-4c1e-9f42-7d2a8e6b1c90";
 const team = {
 	teamId: "6f1c2a40-7d1e-4b6a-9a51-3c2d1e0f9a8b",
 	name: "Team Lighthouse",
-	disclosures: ["TEAM_HISTORY_IS_SHARED", "PERSONAL_CONVERSATIONS_STAY_PRIVATE"],
+	workspace: { name: "Acme Lab", slug: "acme" },
+	disclosures: [
+		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
+		"TEAM_HISTORY_IS_SHARED",
+		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
+	],
 };
 
 const notFound = () => HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 });
@@ -30,11 +37,11 @@ function serveJoin({
 }: { preview?: () => Response; join?: () => Response } = {}) {
 	const calls = { preview: [] as unknown[], join: [] as unknown[] };
 	server.use(
-		http.post("*/workspaces/acme/team-projects/join-preview", async ({ request }) => {
+		http.post("*/team-project-joins/acme/preview", async ({ request }) => {
 			calls.preview.push(await request.json());
 			return preview();
 		}),
-		http.post("*/workspaces/acme/team-projects/joins", async ({ request }) => {
+		http.post("*/team-project-joins/acme", async ({ request }) => {
 			calls.join.push(await request.json());
 			return join();
 		}),
@@ -76,6 +83,64 @@ describe("team project join page", () => {
 		expect(calls.join).toStrictEqual([]);
 	});
 
+	it("names the workspace and says that joining makes a non-member a member of it", async () => {
+		const calls = serveJoin();
+		renderRouteAtWithRouter(LINK);
+
+		await screen.findByText("Acme Lab", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText("Team Lighthouse");
+		await screen.findByText(/member of the workspace as well/u);
+		expect(calls.join).toStrictEqual([]);
+	});
+
+	it("links to the workspace only after the workspace list holds it", async () => {
+		const listed: unknown[] = [];
+		const listAnswer = deferred();
+		let listRequestsAfterJoin = 0;
+		const calls = serveJoin({
+			join: () => {
+				// From now on the server lists the workspace, and answers the list late.
+				listed.push(workspaceListItem("acme", { displayName: "Acme Lab" }));
+				server.use(
+					http.get("*/workspaces", async () => {
+						listRequestsAfterJoin += 1;
+						await listAnswer.promise;
+						return HttpResponse.json(listed);
+					}),
+				);
+				return HttpResponse.json({ ...team, joinedAt: "2026-12-03T10:00:00Z" });
+			},
+		});
+		const { queryClient } = renderRouteAtWithRouter(LINK);
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+
+		await waitFor(() => expect(listRequestsAfterJoin).toBe(1));
+		// The join succeeded, but the list that the workspace gate reads is not there yet.
+		expect(screen.queryByRole("link", { name: "Open the workspace" })).toBeNull();
+		listAnswer.resolve();
+
+		const open = await screen.findByRole("link", { name: "Open the workspace" });
+		expect(open.getAttribute("href")).toBe("/w/acme");
+		expect(JSON.stringify(queryClient.getQueryData(listWorkspacesQueryKey()))).toContain("acme");
+		expect(calls.join).toStrictEqual([{ token: TOKEN }]);
+	});
+
+	it("still links to the workspace when the list cannot be read after the join", async () => {
+		serveJoin({
+			join: () => {
+				server.use(http.get("*/workspaces", () => HttpResponse.error()));
+				return HttpResponse.json({ ...team, joinedAt: "2026-12-03T10:00:00Z" });
+			},
+		});
+		renderRouteAtWithRouter(LINK);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Join" }, ROUTE_RENDER_WAIT));
+
+		// The person did join, so the page must not say that it did not.
+		await screen.findByRole("link", { name: "Open the workspace" });
+		expect(screen.queryByText("You did not join")).toBeNull();
+	});
+
 	it("joins once when the person selects Join, then links to the workspace", async () => {
 		const calls = serveJoin();
 		renderRouteAtWithRouter(LINK);
@@ -94,6 +159,20 @@ describe("team project join page", () => {
 
 		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("Team Lighthouse")).toBeNull();
+	});
+
+	it.each([
+		["unknown or expired", 404],
+		["malformed", 400],
+	])("says only that the link does not work for a %s token (%i)", async (_kind, status) => {
+		serveJoin({
+			preview: () => HttpResponse.json({ status }, { status }),
+		});
+		renderRouteAtWithRouter(LINK);
+
+		await screen.findByText("This link does not work", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Join" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 	});
 
 	it("says the same when the link stops working between the preview and the join", async () => {
@@ -239,7 +318,7 @@ describe("team project join token", () => {
 		// The first link's preview answers late, after the second link opened.
 		server.use(
 			http.post(
-				"*/workspaces/acme/team-projects/join-preview",
+				"*/team-project-joins/acme/preview",
 				async () => {
 					await late.promise;
 					return notFound();

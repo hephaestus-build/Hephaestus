@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import {
 	joinTeamProjectMutation,
-	listWorkspacesQueryKey,
+	listWorkspacesOptions,
 	previewTeamProjectJoinMutation,
 } from "@/api/@tanstack/react-query.gen";
 import {
@@ -81,7 +81,13 @@ function TeamProjectJoinFlow({
 		...joinTeamProjectMutation(),
 		onSuccess: async () => {
 			forgetJoinToken(workspaceSlug, arrival);
-			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+			// The person may be a workspace member only now. The workspace gate reads this list, so read it fresh
+			// before the page links to the workspace: nothing observes it here, and an invalidation alone would
+			// leave the old list for the gate, which sends a non-member to another workspace.
+			// The join itself succeeded, so a list that cannot be read must not turn it into a failure.
+			await queryClient
+				.query({ ...listWorkspacesOptions(), staleTime: 0, retry: false })
+				.catch(() => undefined);
 		},
 		onError: forgetOnRefusal,
 	});
@@ -96,7 +102,7 @@ function TeamProjectJoinFlow({
 	if (token === undefined || (preview.isError && refuses(preview.error))) {
 		state = { status: "refused" };
 	} else if (join.isSuccess) {
-		state = { status: "joined", team: join.data, workspaceSlug };
+		state = { status: "joined", team: join.data };
 	} else if (join.isError && refuses(join.error)) {
 		state = { status: "refused" };
 	} else if (preview.isError) {
