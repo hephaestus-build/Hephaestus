@@ -132,10 +132,13 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
             return;
         }
         if (scenario == MergeRequestCase.REJECTED_POSITION) {
-            assertThat(current().getState()).isNotEqualTo(FeedbackState.DELIVERED);
+            assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
+            assertThat(children().get(1).getKind()).isEqualTo(FeedbackCopyKind.FILE_NOTE);
             assertThat(gitlab.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
-                    .isEmpty();
-            assertThat(gitlab.bulkPublications()).isZero();
+                    .hasSize(2)
+                    .anySatisfy(
+                            comment -> assertThat(comment.body()).contains("/-/blob/" + base + "/src/A.java#L10-12"));
+            assertThat(gitlab.bulkPublications()).isOne();
             return;
         }
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);
