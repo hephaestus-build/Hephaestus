@@ -241,7 +241,10 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/conversation/turns")) {
             return Endpoint.CONVERSATION_TURNS;
         }
-        if ("POST".equals(method) && path.matches("/workspaces/[^/]+/practices/review-requests")) {
+        // An editor host's review request spends the same budget of the account as one from the app.
+        if ("POST".equals(method)
+                && (path.matches("/workspaces/[^/]+/practices/review-requests")
+                        || path.matches("/workspaces/[^/]+/host/teams/[^/]+/reviews"))) {
             return Endpoint.REVIEW_REQUEST;
         }
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/mcp")) {

@@ -24,6 +24,7 @@ class TeamReviewObservationsAdapter implements TeamReviewObservations {
         return reviews.page(workspaceId, reviewId, accountId, cursor, size)
                 .map(page -> new Page(
                         reviewId,
+                        page.teamId(),
                         page.status().name(),
                         page.evidenceAvailable(),
                         page.observations().stream()

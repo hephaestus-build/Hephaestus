@@ -40,9 +40,13 @@ public interface TeamReviewObservations {
      */
     Optional<Page> read(long workspaceId, UUID reviewId, long accountId, @Nullable String cursor, int size);
 
-    /** @param status the review's status, one of {@link #STATUSES} */
+    /**
+     * @param teamId the team project that the review belongs to; a caller that acts for one team compares it
+     * @param status the review's status, one of {@link #STATUSES}
+     */
     record Page(
             UUID reviewId,
+            UUID teamId,
             String status,
             boolean evidenceAvailable,
             List<Observation> observations,

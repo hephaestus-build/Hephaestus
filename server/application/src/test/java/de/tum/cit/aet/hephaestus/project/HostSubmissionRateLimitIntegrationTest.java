@@ -26,14 +26,16 @@ import org.springframework.test.web.reactive.server.EntityExchangeResult;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * The host routes of a team project spend a budget of the session's account (ADR 0175). The test profile turns the
+ * The host routes of a team project spend a budget of the session's account (ADR 0175): previews and submissions their
+ * own, and review requests the one that the account's review requests from the app spend too. The test profile turns the
  * limits off; this context turns them on with a budget of two.
  */
 @TestPropertySource(
         properties = {
             "hephaestus.auth.dev-login-enabled=true",
             "hephaestus.auth.rate-limit.enabled=true",
-            "hephaestus.auth.rate-limit.host-submission.capacity=2"
+            "hephaestus.auth.rate-limit.host-submission.capacity=2",
+            "hephaestus.auth.rate-limit.review-request.capacity=2"
         })
 class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
 
@@ -103,6 +105,44 @@ class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM team_item WHERE workspace_id = ?", Long.class, workspaceId))
                 .isZero();
+    }
+
+    @Test
+    void shouldLimitTheReviewRequestsOfOneAccountTogetherWithThoseFromTheApp() {
+        var host = new HostSessionClient(http, cookieName);
+        var rows = new TeamProjectRows(jdbc);
+        var course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                "limit-" + UUID.randomUUID().toString().substring(0, 8)));
+        long workspaceId = Objects.requireNonNull(course.getId());
+        rows.teamMentoring(workspaceId, true);
+        String cookie = host.signIn("host-reviews-limited");
+        long member = McpAuthorizationFlow.accountId(cookie);
+        memberships.createMembership(course, member, WorkspaceRole.MEMBER);
+        UUID team = rows.team(workspaceId, "Cup return", member);
+        HostSessionDTO session = host.pair(cookie);
+
+        // The app's review request route spends the account's budget first.
+        http.post()
+                .uri("/workspaces/{slug}/practices/review-requests", course.getWorkspaceSlug())
+                .headers(h -> h.setBearerAuth(cookie))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of())
+                .exchange()
+                .expectStatus()
+                .is4xxClientError()
+                .expectBody(Void.class);
+        post(course, team, session, "reviews").expectStatus().isBadRequest().expectBody(Void.class);
+
+        post(course, team, session, "reviews")
+                .expectStatus()
+                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+                .expectHeader()
+                .exists(HttpHeaders.RETRY_AFTER)
+                .expectHeader()
+                .value(
+                        HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                        exposed -> assertThat(exposed).contains(HttpHeaders.RETRY_AFTER))
+                .expectBody(Void.class);
     }
 
     private WebTestClient.ResponseSpec preview(Workspace course, UUID team, HostSessionDTO session) {
