@@ -50,9 +50,9 @@ import org.springframework.stereotype.Component;
  *       insert is idempotent ({@code ON CONFLICT DO NOTHING}), so overlap with delivered events is free.</li>
  *   <li>Channel consent is re-read before every API request, so a channel revoked mid-sync stops consuming budget
  *       immediately.</li>
- *   <li>The first read after activation keeps only the authors who are in the channel now, because a person who left
- *       could not see the announcement. What it leaves out is a history gap, like what it cannot read. It reads the
- *       member list before the first history page, and a failed read ends the run without a watermark advance.</li>
+ *   <li>The first read after activation keeps only the authors who are in the channel now. What it leaves out is a
+ *       history gap, like what it cannot read. It reads the member list before the first history page. A failed or
+ *       empty list ends the run without a watermark advance.</li>
  *   <li>A resume never reads the pause: resuming a channel stamps the watermark to the resume instant
  *       (see {@code SlackChannelConsentService}), and PAUSED/PENDING/REVOKED channels are not in the sync set.</li>
  *   <li>A message that Slack no longer holds is removed only through {@link SlackHistoryReconciler}, which owns what
@@ -71,6 +71,7 @@ public class SlackChannelHistorySyncService {
 
     private static final Logger log = LoggerFactory.getLogger(SlackChannelHistorySyncService.class);
     private static final int MEMBER_PAGE_LIMIT = 1000;
+    private static final String SLACKBOT = "USLACKBOT";
 
     private final SlackMonitoredChannelRepository monitoredChannelRepository;
     private final SlackThreadRepository threadRepository;
@@ -359,7 +360,9 @@ public class SlackChannelHistorySyncService {
         if ("file_share".equals(subtype) && text.isBlank()) {
             return Routed.IGNORED;
         }
-        if (members != null && !members.contains(message.getUser())) {
+        // A message without a person (no author, or Slackbot) says nothing about who is in the channel: ingest decides.
+        String author = message.getUser();
+        if (members != null && author != null && !SLACKBOT.equals(author) && !members.contains(author)) {
             return Routed.LEFT_CHANNEL;
         }
         String teamId = channel.getSlackTeamId();
@@ -407,6 +410,11 @@ public class SlackChannelHistorySyncService {
             members.addAll(page.members());
             cursor = page.nextCursor();
         } while (cursor != null);
+        if (members.isEmpty()) {
+            // The app is in the channel, so an empty list is no answer. Closing the window on it would leave the whole
+            // window unread for good.
+            throw new SlackSendException(workspaceId, channelId, "empty_member_list");
+        }
         return members;
     }
 

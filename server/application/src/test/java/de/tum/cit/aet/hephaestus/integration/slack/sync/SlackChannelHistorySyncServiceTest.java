@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -591,6 +592,66 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         assertThat(summary.failed()).isEqualTo(1);
         verify(slackMessageService, never()).fetchHistoryPage(anyLong(), any(), any(), any(), any(), anyInt());
         verify(monitoredChannelRepository, never()).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+    }
+
+    @Test
+    void shouldTreatAnEmptyMemberListAsAFailedReadAndRetryLater() {
+        stubChannels(channel(ANNOUNCED, null));
+        when(slackMessageService.fetchMemberPage(eq(WS), eq(CHANNEL), any(), anyInt()))
+                .thenReturn(new MemberPage(List.of(), null));
+
+        var summary = service.syncWorkspace(WS);
+
+        assertThat(summary.failed()).isEqualTo(1);
+        verify(slackMessageService, never()).fetchHistoryPage(anyLong(), any(), any(), any(), any(), anyInt());
+        verify(monitoredChannelRepository, never()).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+        verify(monitoredChannelRepository, never())
+                .closeFirstHistoryWindow(anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRecordNoGapForABotANullAuthorOrSlackbot() {
+        stubChannels(channel(ANNOUNCED, null));
+        Message bot = plain("1783000001.000100", "U2", "from an app");
+        bot.setBotId("B1");
+        Message nobody = plain("1783000002.000100", null, "no author");
+        Message slackbot = plain("1783000003.000100", "USLACKBOT", "a reminder");
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(slackbot, nobody, bot), null));
+
+        service.syncWorkspace(WS);
+
+        // Ingest decides about a message without a person; the sync only keeps the people who left out of it.
+        verify(ingestService)
+                .ingestChannelMessage(TEAM, CHANNEL, nobody.getTs(), null, null, "no author");
+        verify(ingestService)
+                .ingestChannelMessage(TEAM, CHANNEL, slackbot.getTs(), null, "USLACKBOT", "a reminder");
+        verify(ingestService, never())
+                .ingestChannelMessage(any(), any(), eq(bot.getTs()), any(), any(), any());
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(SlackTs.ofInstant(ANNOUNCED)));
+    }
+
+    @Test
+    void shouldKeepAnAuthorWhoIsOnALaterPageOfTheMemberList() {
+        stubChannels(channel(ANNOUNCED, null));
+        when(slackMessageService.fetchMemberPage(eq(WS), eq(CHANNEL), isNull(), anyInt()))
+                .thenReturn(new MemberPage(List.of("U1"), "more"));
+        when(slackMessageService.fetchMemberPage(eq(WS), eq(CHANNEL), eq("more"), anyInt()))
+                .thenReturn(new MemberPage(List.of("U3"), null));
+        Message later = plain("1783000001.000100", "U3", "on page two");
+        Message left = plain("1783000002.000100", "U2", "gone since");
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(left, later), null));
+
+        service.syncWorkspace(WS);
+
+        verify(ingestService)
+                .ingestChannelMessage(TEAM, CHANNEL, later.getTs(), null, "U3", "on page two");
+        verify(ingestService, never())
+                .ingestChannelMessage(any(), any(), eq(left.getTs()), any(), eq("U2"), any());
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(left.getTs()));
     }
 
     @Test
