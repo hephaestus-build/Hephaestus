@@ -35,6 +35,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -592,6 +593,28 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
         assertThat(list(session))
                 .containsExactly(
                         new HostTeamDTO(team, "Cup return", course.getWorkspaceSlug(), course.getDisplayName()));
+    }
+
+    // ... and so do both review routes, the read of a review and the request of one
+    @Test
+    void shouldAnswerBothReviewRoutesOfATeamOfAWorkspaceWithoutTheTeamMentorLikeAnUnknownTeam() {
+        var unknown = unknownTeam();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = FALSE WHERE id = ?", course.getId());
+
+        var reading = problem(
+                host.get(session.accessToken(), teamPath(course, team) + "/reviews/" + UUID.randomUUID()),
+                HttpStatus.NOT_FOUND);
+        var asking = problem(
+                http.post()
+                        .uri(teamPath(course, team) + "/reviews")
+                        .headers(h -> h.setBearerAuth(session.accessToken()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(Map.of("versionId", UUID.randomUUID()))
+                        .exchange(),
+                HttpStatus.NOT_FOUND);
+
+        assertThat(stable(reading)).isEqualTo(unknown);
+        assertThat(stable(asking)).isEqualTo(unknown);
     }
 
     // E1: the session list shows the host session with its kind, label and scopes; a web session has no scopes

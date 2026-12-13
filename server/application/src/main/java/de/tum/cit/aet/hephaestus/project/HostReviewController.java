@@ -3,6 +3,9 @@ package de.tum.cit.aet.hephaestus.project;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots.ElementRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewRequests;
 import de.tum.cit.aet.hephaestus.project.HostSessionPrincipal.HostTeamScope;
 import de.tum.cit.aet.hephaestus.project.dto.HostReviewDTO;
@@ -52,6 +55,7 @@ public class HostReviewController {
     private final TeamReviewRequests requests;
     private final TeamReviewObservations observations;
     private final SubmittedSnapshots snapshots;
+    private final TeamSubmissions submissions;
 
     @PostMapping
     @Operation(
@@ -90,7 +94,11 @@ public class HostReviewController {
             @PathVariable UUID teamProjectId,
             @Valid @RequestBody HostReviewRequestDTO body) {
         return new HostReviewStartedDTO(requests.request(
-                workspaceContext.id(), team(session).teamId(), session.accountId(), body.versionId(), null));
+                workspaceContext.id(),
+                admitted(workspaceContext, session).teamId(),
+                session.accountId(),
+                body.versionId(),
+                null));
     }
 
     @GetMapping("/{reviewId}")
@@ -118,7 +126,7 @@ public class HostReviewController {
             @PathVariable UUID teamProjectId,
             @PathVariable UUID reviewId) {
         long workspace = workspaceContext.id();
-        var team = team(session);
+        var team = admitted(workspaceContext, session);
         return observations
                 .read(workspace, reviewId, session.accountId(), null, OBSERVATIONS)
                 // A review of the member's other team reads as unknown here, as one that the member may not read.
@@ -128,8 +136,15 @@ public class HostReviewController {
                         HttpStatus.NOT_FOUND, "There is no review of this team project that you can read."));
     }
 
-    private static HostTeamScope team(HostSessionPrincipal session) {
-        return Objects.requireNonNull(session.team(), "the host chain resolves the team of this path");
+    /**
+     * The team of this path, once the member may act for it now by the check of the team's read and a submission;
+     * otherwise the answer of an unknown team, so a team whose mentor is off reads like one that does not exist.
+     */
+    private HostTeamScope admitted(WorkspaceContext workspace, HostSessionPrincipal session) {
+        var team = Objects.requireNonNull(session.team(), "the host chain resolves the team of this path");
+        if (!submissions.admits(new Sender(workspace.id(), team.teamId(), session.accountId())))
+            throw new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE);
+        return team;
     }
 
     /** Read after the guarded page, so only the labels of a review that the member may read are read. */

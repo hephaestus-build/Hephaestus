@@ -384,6 +384,24 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldAnswerBothReviewRoutesLikeAnUnknownTeamOnceTheTeamMentorIsOff() {
+        offer();
+        var version = submit();
+        var started = started(version.versionId());
+        var unknown = stable(problem(read(UUID.randomUUID(), started.reviewId()), HttpStatus.NOT_FOUND));
+        rows.teamMentoring(workspace(), false);
+
+        var reading = problem(read(team, started.reviewId()), HttpStatus.NOT_FOUND);
+        var asking = problem(request(team, version.versionId()), HttpStatus.NOT_FOUND);
+
+        assertThat(unknown).containsEntry("type", ProblemType.UNKNOWN_TEAM.uri().toString());
+        assertThat(stable(reading)).isEqualTo(unknown);
+        assertThat(stable(asking)).isEqualTo(unknown);
+        assertThat(reading).doesNotContainKeys("observations", "statusText");
+        assertThat(reviewsOf(version.versionId())).containsExactly(started.reviewId());
+    }
+
+    @Test
     void shouldShowTheReviewOfAnEndedVersionWithoutItsEvidenceAndNoReviewOfAnotherTeam() {
         offer();
         var first = submit();
