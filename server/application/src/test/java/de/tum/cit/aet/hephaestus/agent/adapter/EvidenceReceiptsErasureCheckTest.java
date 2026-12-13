@@ -29,6 +29,7 @@ class EvidenceReceiptsErasureCheckTest extends BaseUnitTest {
                 .thenReturn("{\"identities\":[{\"providerType\":\"GITLAB\","
                         + "\"providerOrigin\":\"https://erased.example\",\"subject\":\"9\"}]}");
         when(receipt.getBoolean(3)).thenReturn(true);
+        when(receipt.getBoolean(4)).thenReturn(true);
         var jdbc = new JdbcTemplate() {
             @Override
             public <T extends @Nullable Object> List<T> query(
@@ -46,7 +47,7 @@ class EvidenceReceiptsErasureCheckTest extends BaseUnitTest {
         var receipts = new EvidenceReceipts(
                 new FabricLayout("/unused"), jdbc, new JsonMapper(), mock(PersonDataCopyFence.class));
 
-        assertThatThrownBy(() -> receipts.erasedOriginalCopy(UUID.randomUUID(), UUID.randomUUID(), 1))
+        assertThatThrownBy(() -> receipts.originalCopy(UUID.randomUUID(), UUID.randomUUID(), 1, 0))
                 .as("an unread restriction must not report a possible erasure as lost inputs")
                 .isInstanceOf(QueryTimeoutException.class);
     }

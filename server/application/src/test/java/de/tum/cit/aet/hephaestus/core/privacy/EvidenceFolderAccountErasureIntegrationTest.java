@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog.ErasedFolders;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts.CopyUnavailableException;
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts.OriginalCopy;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
@@ -475,16 +476,14 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var incompleteJob = jobIn(workspace);
         UUID incomplete = receipt(
                 incompleteJob, "READY", Map.of("attempt", 0, "dependencies", "UNKNOWN", "identities", List.of(person)));
-        assertThat(receipts.vouchesForOriginalCopy(incomplete, incompleteJob.getId(), workspace.getId(), 0))
-                .isFalse();
-        assertThat(receipts.erasedOriginalCopy(incomplete, incompleteJob.getId(), workspace.getId()))
+        assertThat(receipts.originalCopy(incomplete, incompleteJob.getId(), workspace.getId(), 0))
                 .as("an incomplete copied-job lineage stops the receipt from vouching, and nothing was erased")
-                .isFalse();
+                .isEqualTo(OriginalCopy.GONE);
 
         var erasedJob = jobIn(workspace);
         UUID erased = receipt(erasedJob, "ERASED", Map.of());
-        assertThat(receipts.erasedOriginalCopy(erased, erasedJob.getId(), workspace.getId()))
-                .isTrue();
+        assertThat(receipts.originalCopy(erased, erasedJob.getId(), workspace.getId(), 0))
+                .isEqualTo(OriginalCopy.ERASED);
         UUID retired = UUID.randomUUID();
         UUID deletedJob = UUID.randomUUID();
         jdbc.update(
@@ -492,26 +491,29 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 retired,
                 workspace.getId(),
                 deletedJob);
-        assertThat(receipts.erasedOriginalCopy(retired, deletedJob, workspace.getId()))
+        assertThat(receipts.originalCopy(retired, deletedJob, workspace.getId(), 0))
                 .as("retention marks the receipts of deleted jobs erased too, and that is no erasure")
-                .isFalse();
+                .isEqualTo(OriginalCopy.GONE);
 
         var restrictedJob = jobIn(workspace);
         UUID restricted = receipt(
                 restrictedJob,
                 "READY",
                 Map.of("attempt", 0, "dependencies", "COMPLETE", "identities", List.of(person)));
-        assertThat(receipts.vouchesForOriginalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))
-                .isTrue();
+        assertThat(receipts.originalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))
+                .isEqualTo(OriginalCopy.VOUCHES);
+        assertThat(receipts.originalCopy(restricted, restrictedJob.getId(), workspace.getId(), 1))
+                .as("another attempt's receipt does not vouch, and nothing was erased")
+                .isEqualTo(OriginalCopy.GONE);
         jdbc.update(
                 "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
                         + " VALUES (gen_random_uuid(), ?, '9', '', 'ERASED')",
                 provider.getId());
         assertThat(receipts.vouchesForOriginalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))
                 .isFalse();
-        assertThat(receipts.erasedOriginalCopy(restricted, restrictedJob.getId(), workspace.getId()))
+        assertThat(receipts.originalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))
                 .as("an erasure that has not marked the receipt yet already restricts the person it names")
-                .isTrue();
+                .isEqualTo(OriginalCopy.ERASED);
     }
 
     @Test
