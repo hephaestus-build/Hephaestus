@@ -16,6 +16,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLab
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import java.time.Duration;
@@ -157,6 +159,21 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                                 "gid://gitlab/Note/4538627",
                                 false)),
                         eq(provider));
+    }
+
+    @Test
+    void shouldLogTheStartOfATimestampWhenAVeryLongOneDoesNotParse() {
+        try (var logs = new LogCapture(GitLabDiscussionSyncService.class)) {
+            assertThat(GitLabDiscussionSyncService.parseTimestamp("2026-" + "9".repeat(100_000)))
+                    .isNull();
+
+            assertThat(logs.messagesAtLeast(Level.WARN))
+                    .singleElement()
+                    .satisfies(message -> {
+                        assertThat(message).startsWith("Could not parse timestamp: value=2026-999");
+                        assertThat(message).hasSizeLessThan(200);
+                    });
+        }
     }
 
     @Test
