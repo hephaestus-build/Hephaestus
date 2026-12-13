@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -51,7 +52,8 @@ class ReviewBatchDriverTest extends BaseUnitTest {
             new ReviewBatchProperties(2, Duration.ofDays(400), 100, Duration.ofDays(90)),
             Clock.fixed(now, ZoneOffset.UTC),
             reviews,
-            spend);
+            spend,
+            ScanScopesFixtures.repositories());
     ReviewBatch batch;
     Workspace workspace;
 

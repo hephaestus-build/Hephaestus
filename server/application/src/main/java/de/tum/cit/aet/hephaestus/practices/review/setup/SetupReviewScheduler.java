@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.setup;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
@@ -54,7 +55,6 @@ import org.springframework.stereotype.Component;
 @WorkspaceAgnostic("Scheduled setups are started for every workspace on the instance")
 public class SetupReviewScheduler {
     public static final String ENABLED_PROPERTY = "hephaestus.practice-review.setup-schedule.enabled";
-    private static final String REPOSITORY = "scm.repository";
     private static final Logger log = LoggerFactory.getLogger(SetupReviewScheduler.class);
 
     /** Under the lock's ten minutes; past it the next tick picks up what is still due, as for the recurring check. */
@@ -67,6 +67,7 @@ public class SetupReviewScheduler {
     private final ReviewBatchSpend spend;
     private final ReviewBatchProperties properties;
     private final Clock clock;
+    private final ScanScopes scanScopes;
 
     @Scheduled(fixedDelay = 5, initialDelay = 4, timeUnit = TimeUnit.MINUTES)
     @SchedulerLock(name = "review-setup-scheduler", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
@@ -78,7 +79,7 @@ public class SetupReviewScheduler {
     public void run(Instant now) {
         var deadline = clock.instant().plus(TICK_BUDGET);
         Set<Long> turnEnded = new HashSet<>();
-        for (var setup : setups.findScheduled()) {
+        for (var setup : setups.findScheduled(scanScopes.values())) {
             if (!clock.instant().isBefore(deadline)) return;
             if (turnEnded.contains(setup.workspaceId())) continue;
             var dueAt = dueAt(setup.createdAt(), setup.cadence(), now);
@@ -107,7 +108,7 @@ public class SetupReviewScheduler {
         long ws = setup.workspaceId();
         if (reviews.existsByWorkspaceIdAndKindAndStatusIn(
                 ws, ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING))) return false;
-        var selected = scope.select(ws, REPOSITORY, null, null, properties.maxItems() + 1);
+        var selected = scope.select(ws, setup.itemKind(), null, null, properties.maxItems() + 1);
         if (selected.size() > properties.maxItems()) {
             // As the recurring check refuses a scope that is too large, rather than review only part of it.
             log.info(

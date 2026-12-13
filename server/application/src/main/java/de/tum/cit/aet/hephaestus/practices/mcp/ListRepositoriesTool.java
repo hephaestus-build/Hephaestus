@@ -65,8 +65,8 @@ class ListRepositoriesTool implements McpTool {
     @RequireAtLeastWorkspaceAdmin
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
         int page = Math.max(0, McpTools.optionalInt(arguments, "page", 0));
-        Page<ItemRefDTO> items = directory.list(
-                WorkspaceContextHolder.getContext().id(), "scm.repository", PageRequest.of(page, PAGE_SIZE));
+        Page<ItemRefDTO> items =
+                directory.scanScopes(WorkspaceContextHolder.getContext().id(), PageRequest.of(page, PAGE_SIZE));
         List<Repository> rows = items.getContent().stream()
                 .map(item -> new Repository(
                         item.id(),

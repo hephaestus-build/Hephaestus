@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
@@ -31,6 +32,7 @@ public class ReviewScheduleService {
     private final ConfigAuditPort audit;
     private final Clock clock;
     private final ReviewBatchRepository batchRows;
+    private final ScanScopes scanScopes;
 
     public ReviewSchedule require(long ws, UUID id) {
         return schedules
@@ -120,7 +122,7 @@ public class ReviewScheduleService {
 
     private void validate(ReviewScheduleInputDTO input) {
         batches.requireKind(input.itemKind());
-        if (input.itemKind().equals("scm.repository")) {
+        if (scanScopes.contains(input.itemKind())) {
             if (input.lookbackDays() != null || input.budgetUsd() == null)
                 throw new InvalidInputException("A repository schedule needs a scan budget and no lookback.");
             budget(input.budgetUsd());

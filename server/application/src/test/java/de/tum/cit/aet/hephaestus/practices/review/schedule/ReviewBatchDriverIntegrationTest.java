@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -97,7 +98,8 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 properties,
                 clock,
                 reviews,
-                spend);
+                spend,
+                ScanScopesFixtures.repositories());
         driver.tick();
 
         var continued = batches.findById(batch.getId()).orElseThrow();

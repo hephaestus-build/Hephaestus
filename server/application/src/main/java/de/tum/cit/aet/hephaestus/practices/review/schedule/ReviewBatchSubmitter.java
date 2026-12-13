@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
@@ -32,13 +33,14 @@ public class ReviewBatchSubmitter {
     private final ProductItemQuery items;
     private final ReviewService reviews;
     private final ReviewRepository ledger;
+    private final ScanScopes scanScopes;
 
     /** Not transactional: a scan's request pins the repository, which fetches its mirror, outside any transaction. */
     public SubmissionOutcome offer(ReviewBatch batch, long itemId, @Nullable BigDecimal budgetUsd) {
         var item = items.find(batch.getWorkspaceId(), itemId);
         if (item.isEmpty()) return new SubmissionOutcome.Skipped();
         ReviewKind kind =
-                item.orElseThrow().kind().value().equals("scm.repository") ? ReviewKind.SCAN : ReviewKind.ITEM;
+                scanScopes.contains(item.orElseThrow().kind()) ? ReviewKind.SCAN : ReviewKind.ITEM;
         if (ledger.existsByWorkspaceIdAndBatchIdAndItemIdAndStatusNot(
                 batch.getWorkspaceId(), batch.getId(), itemId, ReviewStatus.CANCELLED))
             return new SubmissionOutcome.Submitted();

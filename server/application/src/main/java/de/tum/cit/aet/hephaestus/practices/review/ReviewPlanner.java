@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
@@ -64,6 +65,7 @@ class ReviewPlanner {
     private final ProductItemRepository itemRows;
     private final JsonMapper json;
     private final ReviewReadinessEdge readinessEdge;
+    private final ScanScopes scanScopes;
 
     /** @param gated every practice that the gate selects for an item review, before its results and readiness */
     record Plan(
@@ -100,7 +102,7 @@ class ReviewPlanner {
             if (!coverage.admitsRepositoryItem(workspace, ref.itemId()))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "The repository is outside the review scope.");
-            if (!ref.kind().value().equals("scm.repository"))
+            if (!scanScopes.contains(ref.kind()))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "Select a repository for a scan.");
             selected = practices.findByWorkspaceId(request.workspaceId()).stream()
@@ -111,7 +113,7 @@ class ReviewPlanner {
                         // Scans page reviews the files, as before (ADR 0167 decision 5).
                         return d.scan() != null
                                 || (request.setupId() != null
-                                        && p.getKind().value().equals("scm.repository")
+                                        && scanScopes.contains(p.getKind())
                                         && request.practiceIds().contains(p.getId()));
                     })
                     .filter(p -> request.practiceIds().isEmpty()

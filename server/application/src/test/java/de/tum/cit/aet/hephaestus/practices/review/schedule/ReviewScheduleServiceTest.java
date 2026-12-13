@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -28,7 +29,8 @@ class ReviewScheduleServiceTest extends BaseUnitTest {
     final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
     final ConfigAuditPort audit = mock(ConfigAuditPort.class);
     final ReviewScheduleService service = new ReviewScheduleService(
-            schedules, batches, references, audit, Clock.systemUTC(), mock(ReviewBatchRepository.class));
+            schedules, batches, references, audit, Clock.systemUTC(), mock(ReviewBatchRepository.class),
+            ScanScopesFixtures.repositories());
     final WorkspaceContext context = new WorkspaceContext(1L, "ws", "Workspace", AccountType.ORG, null, Set.of());
 
     @Test

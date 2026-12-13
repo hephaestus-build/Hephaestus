@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
@@ -37,6 +38,7 @@ public class ReviewBatchDriver {
     private final Clock clock;
     private final ReviewRepository reviews;
     private final ReviewBatchSpend spend;
+    private final ScanScopes scanScopes;
 
     @Scheduled(fixedDelay = 120000, initialDelay = 120000)
     @SchedulerLock(name = "review-batch-driver", lockAtMostFor = "PT10M", lockAtLeastFor = "PT30S")
@@ -63,7 +65,7 @@ public class ReviewBatchDriver {
                 && batch.getPauseReason() != ReviewBatchPauseReason.PAUSED_BY_ADMIN;
         if (batch.getStatus() != ReviewBatchStatus.RUNNING && !automaticallyPaused) return;
         var workspace = workspaces.findById(batch.getWorkspaceId()).orElse(null);
-        boolean scan = batch.getKind().equals("scm.repository");
+        boolean scan = scanScopes.contains(batch.getKind());
         if (scan
                 && workspace != null
                 && workspace.active()

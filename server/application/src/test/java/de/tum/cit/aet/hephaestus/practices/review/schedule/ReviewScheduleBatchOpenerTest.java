@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -42,7 +43,8 @@ class ReviewScheduleBatchOpenerTest extends BaseUnitTest {
             costs,
             new ReviewBatchProperties(2, Duration.ofDays(400), 100, Duration.ofDays(90)),
             WorkspacePortFixtures.queries(workspaces),
-            mock(ReviewRepository.class));
+            mock(ReviewRepository.class),
+            ScanScopesFixtures.repositories());
     ReviewSchedule schedule;
 
     @BeforeEach
