@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -50,7 +49,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
@@ -164,7 +162,7 @@ class FeedbackSendServiceTest {
     @Test
     void shouldEndAStartedIssueCopyUnconfirmedAtOnceWithoutAProviderCall() {
         attempt(FeedbackCopyState.WRITE_STARTED);
-        when(transactions.finish(1L, id, owner, Map.of())).thenReturn(new ActionResult.Reread(Duration.ofMinutes(5)));
+        when(transactions.finish(1L, id, owner)).thenReturn(new ActionResult.Reread(Duration.ofMinutes(5)));
 
         var result = sender.send(owner);
 
@@ -179,7 +177,7 @@ class FeedbackSendServiceTest {
     @Test
     void shouldWithholdAPlannedIssueCopyAtOnceWithoutAProviderCall() {
         attempt(FeedbackCopyState.PLANNED);
-        when(transactions.finish(1L, id, owner, Map.of())).thenReturn(new ActionResult.Done(null));
+        when(transactions.finish(1L, id, owner)).thenReturn(new ActionResult.Done(null));
 
         var result = sender.send(owner);
 
@@ -294,17 +292,17 @@ class FeedbackSendServiceTest {
         verify(notes, never()).postPackage(any(), any(), any());
         verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());
         verify(transactions, never()).fencePackage(anyLong(), any(), any(), anyList(), anyList());
-        verify(transactions, never()).finish(anyLong(), any(), any(), anyMap());
+        verify(transactions, never()).finish(anyLong(), any(), any());
     }
 
-    @ParameterizedTest(name = "reconciling posted copies: {0}")
+    @ParameterizedTest(name = "reconciling: {0}")
     @ValueSource(booleans = {false, true})
-    void shouldDeferBeforeTargetResolutionWhenSilentModeHoldsReadback(boolean reconcilingPosted) {
+    void shouldDeferBeforeTargetResolutionWhenSilentModeHoldsReadback(boolean reconciling) {
         var silent = mock(SilentModeQuery.class);
         when(silent.isSilentModeEngaged()).thenReturn(true);
         when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
-        if (reconcilingPosted) payload.put("reconciles", UUID.randomUUID().toString());
-        var state = reconcilingPosted ? FeedbackCopyState.POSTED : FeedbackCopyState.WRITE_STARTED;
+        if (reconciling) payload.put("reconciles", UUID.randomUUID().toString());
+        var state = FeedbackCopyState.WRITE_STARTED;
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
                         feedback, FeedbackSendAction.POST, List.of(copy(state)), 1));
@@ -321,11 +319,42 @@ class FeedbackSendServiceTest {
                 Clock.systemUTC());
 
         assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
-        if (reconcilingPosted) verify(gate, never()).syncSources(1L, id);
+        if (reconciling) verify(gate, never()).syncSources(1L, id);
         verify(targets, never()).resolve(any());
         verify(targets, never()).resolveExisting(any());
         verify(notes, never()).findPosted(any(), any());
-        verify(transactions, never()).finish(anyLong(), any(), any(), anyMap());
+        verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldDeferTheReadbackWhenSilentModeEngagesAfterTheSendResolvedItsTarget() {
+        var silent = mock(SilentModeQuery.class);
+        // Free before the send contacts the provider, engaged by the time it would read the package back.
+        when(silent.isSilentModeEngaged()).thenReturn(false, true);
+        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback,
+                        FeedbackSendAction.POST,
+                        List.of(copy(FeedbackCopyState.POSTED), note(FeedbackCopyState.WRITE_STARTED)),
+                        1));
+        var sender = new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(notes),
+                mock(PostedCopyCorrector.class),
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                mock(FeedbackOwnCopyEditor.class),
+                gate,
+                silent,
+                Clock.systemUTC());
+
+        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
+        verify(notes, never()).findPosted(any(), any());
+        verify(transactions, never()).recordUnrecordedWrites(anyLong(), any(), any());
+        verify(transactions, never()).finish(anyLong(), any(), any());
     }
 
     /**

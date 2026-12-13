@@ -5,39 +5,57 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.tum.cit.aet.hephaestus.core.action.ActionBacklogSampler;
+import de.tum.cit.aet.hephaestus.core.action.ActionKind;
+import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackUsefulness;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+    /** The work that {@code deliveryTargets} resolves this test's item to. */
+    private static final String TARGET = "github:123#31";
+
     @Test
     void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
         prepare(true);
@@ -60,15 +78,32 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
     }
 
-    @Test
-    void shouldSettleAnIssueRecheckWhenItsLegacyReaderRecordedTheReceipt() {
+    @ParameterizedTest(name = "{0}, marker from before delivery keys: {1}")
+    @CsvSource({"scm.issue,false", "scm.issue,true", "scm.pull_request_review,false", "scm.pull_request_review,true"})
+    void shouldSettleARecheckWhenTheLegacyReaderRecordedTheSummaryReceipt(String kind, boolean releasedMarker) {
         long workspaceId = workspace.getId();
-        var uncertain = leaveSummaryUncertain();
+        prepare(false);
         var copyId = children().getFirst().getId();
+        if (releasedMarker) {
+            // A copy from before delivery keys carries no key, so every started copy of the feedback is the write's.
+            // The marker guard lets no update write that form, so the fixture writes the row again as that release did.
+            String prepared = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT to_jsonb(c)::text FROM feedback_copy c WHERE id = ? AND workspace_id = ?",
+                    String.class,
+                    copyId,
+                    workspaceId));
+            jdbc.update("DELETE FROM feedback_copy WHERE id = ? AND workspace_id = ?", copyId, workspaceId);
+            jdbc.update("""
+                    INSERT INTO feedback_copy
+                    SELECT (jsonb_populate_record(NULL::feedback_copy, ?::jsonb || jsonb_build_object(
+                        'write_marker', '<!-- released-feedback-marker -->'))).*
+                    """, prepared);
+        }
+        var uncertain = leaveStartedSummaryUncertain();
         store.recheck(workspaceId, feedbackId, developerId);
         var reconciling = claimSend(feedbackId);
         assertThat(reconciling.payload().path("reconciles").asString()).isEqualTo(uncertain.toString());
-        // The earlier issue reader committed its receipt and stopped before finish.
+        // The earlier reader of this kind committed its receipt and stopped before finish.
         transactions.receipt(
                 workspaceId,
                 feedbackId,
@@ -78,7 +113,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         expireClaim();
         var item = target.item();
         target = new FeedbackTarget(
-                new ItemRef(workspaceId, item.itemId(), new ItemKind("scm.issue"), item.sourceId(), null, null),
+                new ItemRef(workspaceId, item.itemId(), new ItemKind(kind), item.sourceId(), null, null),
                 target.integration(),
                 target.version());
 
@@ -87,6 +122,229 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(resolution(uncertain)).isEqualTo("FOUND");
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
         assertThat(provider.summaryCreates).isZero();
+        assertLaneReleased();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITLAB", "GITHUB"})
+    void shouldSettleARecheckWhenTheFeedbackHasARetractedCopyFromAnEarlierWrite(IntegrationKind kind) {
+        long workspaceId = workspace.getId();
+        provider.kind = kind;
+        target = new FeedbackTarget(
+                target.item(), new IntegrationRef(kind, workspaceId, "https://example.test"), target.version());
+        sender = newSender();
+        UUID withheld = FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 2);
+        var base = draft(true);
+        var planned = new ArrayList<>(base.copies());
+        planned.add(new FeedbackCopyInput(
+                withheld,
+                FeedbackCopyKind.LINE_NOTE,
+                2,
+                "Name the failure in the test.",
+                "src/B.java",
+                3,
+                4,
+                CitationSide.NEW,
+                withheld.toString()));
+        store.prepareAll(workspaceId, reviewId, List.of(copiesOf(base, planned)));
+        // A mark on the second note's result withholds it before the first write.
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'WITHHELD', stop_reason = 'RESULT_MARKED_INCORRECT'"
+                        + " WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                withheld);
+        sender.send(workspaceId, feedbackId);
+        var first = children();
+        assertThat(first)
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD);
+        var retracted = first.get(1);
+        var tx = new TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> {
+            // A mark on the first note's result retracts it; the copy keeps its receipt.
+            assertThat(copies.confirmCorrection(
+                            workspaceId, feedbackId, retracted.getId(), FeedbackCopyState.RETRACTED.name()))
+                    .isOne();
+            // The second note's mark is removed: its copy is restored and queued at a new generation.
+            assertThat(copies.restoreUnsent(workspaceId, feedbackId)).isOne();
+            sendQueue.queueForMarkRestoration(
+                    feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow(),
+                    FeedbackSendAction.POST,
+                    TARGET);
+        });
+        var owner = claimSend(feedbackId);
+        assertThat(owner.fence()
+                        .beginWrite(
+                                () -> transactions.fence(workspaceId, feedbackId, owner, List.of(withheld), List.of())))
+                .isTrue();
+        provider.physical.put(withheld, "Name the failure in the test.");
+        finishSend(feedbackId, owner, true);
+        var uncertain = owner.id();
+        assertThat(resolution(uncertain)).isNull();
+
+        store.recheck(workspaceId, feedbackId, developerId);
+        UUID reconciling = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE workspace_id = ? AND payload->>'reconciles' = ?",
+                UUID.class,
+                workspaceId,
+                uncertain.toString()));
+        sender.send(workspaceId, feedbackId);
+
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(jdbc.queryForObject("SELECT state FROM agent_action WHERE id = ?", String.class, reconciling))
+                .isEqualTo("DONE");
+        assertThat(children())
+                .extracting(FeedbackCopy::getState, FeedbackCopy::getExternalRef)
+                .containsExactly(
+                        tuple(FeedbackCopyState.POSTED, first.getFirst().getExternalRef()),
+                        tuple(FeedbackCopyState.RETRACTED, retracted.getExternalRef()),
+                        tuple(FeedbackCopyState.POSTED, withheld.toString()));
+        assertLaneReleased();
+    }
+
+    @Test
+    void shouldSettleARecheckFromAStoredReceiptWhenTheReadNoLongerShowsThatCopy() {
+        prepare(true);
+        long workspaceId = workspace.getId();
+        var uncertain = leaveNoteUncertain();
+        var summary = children().getFirst();
+        // Someone deleted the posted summary on the provider before the recheck.
+        provider.physical.remove(summary.getId());
+
+        store.recheck(workspaceId, feedbackId, developerId);
+        sender.send(workspaceId, feedbackId);
+
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(children().getFirst()).satisfies(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+            assertThat(copy.getExternalRef()).isEqualTo(summary.getExternalRef());
+        });
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertLaneReleased();
+    }
+
+    @Test
+    void shouldShowTheHeldLaneUntilTheProviderAnswersForTheStartedCopy() {
+        prepare(true);
+        long workspaceId = workspace.getId();
+        var uncertain = leaveNoteUncertain();
+        provider.readback = LookupPresence.UNKNOWN;
+        store.recheck(workspaceId, feedbackId, developerId);
+        sender.send(workspaceId, feedbackId);
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        assertThat(resolution(uncertain)).isNull();
+
+        assertThat(blockedLanes()).isZero();
+        queueLaterWrite();
+        assertThat(blockedLanes()).isEqualTo(1);
+
+        provider.readback = LookupPresence.FOUND;
+        due();
+        sender.send(workspaceId, feedbackId);
+
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(blockedLanes()).isZero();
+    }
+
+    @ParameterizedTest(name = "provider answers: {0}")
+    @ValueSource(booleans = {true, false})
+    void shouldSettleAnEditFromBeforeDeliveryKeysFromEveryStartedCopy(boolean providerAnswers) {
+        prepare(true);
+        long workspaceId = workspace.getId();
+        String lane = workLane();
+        // An edit that an earlier release queued has a key that no copy carries.
+        jdbc.update(
+                "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
+                        + " ended_at = clock_timestamp(), updated_at = clock_timestamp()"
+                        + " WHERE workspace_id = ? AND starts_with(idempotency_key, ?) AND state = 'ADMITTED'",
+                workspaceId,
+                "feedback:" + feedbackId + ":");
+        jdbc.update(
+                """
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state, payload,
+                  subject_account_id, max_attempts, next_attempt_at, created_at, updated_at)
+                VALUES (uuidv7(), ?, 'EDIT_FEEDBACK', ?, ?, 'v0:' || gen_random_uuid(), 'ADMITTED',
+                  jsonb_build_object('feedbackId', ?::text), ?, 8, now() - interval '1 second', now(), now())
+                """,
+                workspaceId,
+                lane,
+                "feedback:" + feedbackId + ":" + UUID.randomUUID() + ":EDIT",
+                feedbackId.toString(),
+                developerId);
+        var uncertain = leaveNoteUncertain();
+        assertThat(jdbc.queryForObject("SELECT kind FROM agent_action WHERE id = ?", String.class, uncertain))
+                .isEqualTo("EDIT_FEEDBACK");
+        if (!providerAnswers) provider.readback = LookupPresence.UNKNOWN;
+
+        store.recheck(workspaceId, feedbackId, developerId);
+        sender.send(workspaceId, feedbackId);
+
+        if (!providerAnswers) {
+            assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+            assertThat(resolution(uncertain)).isNull();
+            assertThat(blockedLanes()).isZero();
+            queueLaterWrite();
+            assertThat(blockedLanes()).isEqualTo(1);
+            return;
+        }
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertLaneReleased();
+    }
+
+    /** Queues another feedback's copy write on this work's lane, which an unresolved write holds. */
+    private UUID queueLaterWrite() {
+        return Objects.requireNonNull(new TransactionTemplate(transactionManager)
+                .execute(status -> actions.enqueue(ActionRequest.keyedByIdempotency(
+                        ActionKind.DELIVER_FEEDBACK,
+                        workspace.getId(),
+                        workLane(),
+                        "feedback:" + UUID.randomUUID() + ":later:POST",
+                        mapper.createObjectNode().put("copyLane", "later"),
+                        new ActionRequest.Options(developerId, 8, null, null, new RestoreScope.Target(TARGET, AT))))));
+    }
+
+    /** A later copy write on this work's lane runs: no unresolved write holds the lane. */
+    private void assertLaneReleased() {
+        var later = queueLaterWrite();
+        assertThat(ActionTestSupport.claimLane(jdbc, mapper, workLane(), context))
+                .hasValueSatisfying(attempt -> assertThat(attempt.id()).isEqualTo(later));
+    }
+
+    /** The lane of every copy write on this work. */
+    private String workLane() {
+        return "work-target:" + workspace.getId() + ":" + TARGET;
+    }
+
+    /** The work lanes that the operator's alert counts as held, as the backlog sampler publishes them. */
+    private double blockedLanes() {
+        context.getBean(ActionBacklogSampler.class).sample();
+        return context.getBean(MeterRegistry.class)
+                .get(CoreMetrics.ACTION_WORK_COPY_BLOCKED_LANES)
+                .gauge()
+                .value();
+    }
+
+    private FeedbackDraft copiesOf(FeedbackDraft base, List<FeedbackCopyInput> planned) {
+        return new FeedbackDraft(
+                base.id(),
+                base.workspaceId(),
+                base.reviewId(),
+                base.itemId(),
+                base.developerId(),
+                base.destination(),
+                base.state(),
+                base.stopReason(),
+                base.body(),
+                base.basis(),
+                planned,
+                base.checks(),
+                base.composition(),
+                base.page(),
+                base.model());
     }
 
     @Test
@@ -99,11 +357,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(reconciling.payload().path("reconciles").asString()).isEqualTo(uncertain.toString());
         jdbc.update("DELETE FROM feedback_copy WHERE workspace_id = ? AND id = ?", workspaceId, copyId);
 
-        var result = transactions.finish(workspaceId, feedbackId, reconciling, Map.of());
+        var result = transactions.finish(workspaceId, feedbackId, reconciling);
 
         assertThat(result).isEqualTo(new ActionResult.Done(null));
         ActionTestSupport.record(context, reconciling, result);
-        assertThat(resolution(uncertain)).isNull();
     }
 
     @Test
@@ -136,6 +393,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     private UUID leaveSummaryUncertain() {
         prepare(false);
+        return leaveStartedSummaryUncertain();
+    }
+
+    private UUID leaveStartedSummaryUncertain() {
         var owner = claimSend(feedbackId);
         var copyId = children().getFirst().getId();
         assertThat(owner.fence()
@@ -651,7 +912,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         "https://example.test/comments/" + summary.getId(),
                         true,
                         null)));
-        var settled = transactions.finish(workspace.getId(), feedbackId, owner, Map.of());
+        var settled = transactions.finish(workspace.getId(), feedbackId, owner);
 
         withdraw();
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.SENDING);

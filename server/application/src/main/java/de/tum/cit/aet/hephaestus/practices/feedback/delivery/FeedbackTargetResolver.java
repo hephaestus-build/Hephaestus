@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemSourceRegistry;
-import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -25,7 +23,6 @@ public class FeedbackTargetResolver {
     private final FeedbackBasisRepository basis;
     private final ReviewRepository reviews;
     private final ItemSourceRegistry sources;
-    private final ItemDescriptorRegistry catalog;
 
     public FeedbackTarget resolve(Feedback feedback) {
         return resolve(feedback, false);
@@ -33,13 +30,6 @@ public class FeedbackTargetResolver {
 
     public FeedbackTarget resolveExisting(Feedback feedback) {
         return resolve(feedback, true);
-    }
-
-    /** Whether a summary on this item can only come from an earlier release: its kind takes no summary today. */
-    boolean hasLegacySummaryCopies(ItemRef item) {
-        return catalog.descriptorFor(item.kind())
-                .filter(descriptor -> !descriptor.copyCapabilities().contains(CopyCapability.SUMMARY))
-                .isPresent();
     }
 
     private FeedbackTarget resolve(Feedback feedback, boolean existing) {

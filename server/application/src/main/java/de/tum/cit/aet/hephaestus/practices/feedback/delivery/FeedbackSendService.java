@@ -27,9 +27,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -79,7 +77,6 @@ public class FeedbackSendService {
         if (syncSources && !reconciling) gate.syncSources(workspaceId, feedbackId);
         var attempt = transactions.claim(workspaceId, feedbackId, owner);
         if (attempt == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        boolean verifyPosted = reconciling && action == FeedbackSendAction.POST;
         if (reconciling)
             attempt = new FeedbackSendTransactions.Attempt(
                     attempt.feedback(),
@@ -91,12 +88,9 @@ public class FeedbackSendService {
         // Readback deletes a package's leftover draft, a write that Silent Mode refuses. The send waits without
         // spending an attempt, so lifting Silent Mode settles it.
         if (attempt.action() != FeedbackSendAction.RETRACT
-                && attempt.copies().stream()
-                        .anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED
-                                || (verifyPosted && hasStartedReceipt(copy)))
+                && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
                 && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         if (syncSources && reconciling) gate.syncSources(workspaceId, feedbackId);
-        var receiptProof = new HashMap<UUID, String>();
         boolean issueCopyUnconfirmed = false;
         try {
             var target = attempt.action() == FeedbackSendAction.RETRACT
@@ -111,9 +105,9 @@ public class FeedbackSendService {
                 case RETRACT -> corrector.correct(attempt, target, owner);
                 case POST -> {
                     if (target.item().kind().value().equals("scm.pull_request")) {
-                        var waiting = packageOnWork(attempt, target, owner, writes, receiptProof);
+                        var waiting = packageOnWork(attempt, target, owner, writes);
                         if (waiting != null) return waiting;
-                    } else issueCopyUnconfirmed = endIssueCopies(attempt, target, owner, receiptProof);
+                    } else issueCopyUnconfirmed = endIssueCopies(attempt, owner);
                 }
             }
             if (writes.refusedByAction()) return new ActionResult.Abandoned();
@@ -133,7 +127,7 @@ public class FeedbackSendService {
                     feedbackId,
                     failure.getClass().getName());
         }
-        var result = transactions.finish(workspaceId, feedbackId, owner, receiptProof);
+        var result = transactions.finish(workspaceId, feedbackId, owner);
         // The copy cannot be read back, so waiting would spend every attempt on the same answer.
         return issueCopyUnconfirmed && result instanceof ActionResult.Reread
                 ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
@@ -146,11 +140,7 @@ public class FeedbackSendService {
      * provider, so it ends unconfirmed, with its write evidence kept. A planned copy was never written, so it is
      * withheld. Returns whether a started copy ended unconfirmed.
      */
-    private boolean endIssueCopies(
-            FeedbackSendTransactions.Attempt attempt,
-            FeedbackTarget target,
-            ActionAttempt owner,
-            Map<UUID, String> receiptProof) {
+    private boolean endIssueCopies(FeedbackSendTransactions.Attempt attempt, ActionAttempt owner) {
         boolean unconfirmed = false;
         for (var copy : attempt.copies()) {
             if (copy.getKind() != FeedbackCopyKind.SUMMARY) continue;
@@ -164,12 +154,6 @@ public class FeedbackSendService {
                         owner,
                         List.of(copy.getId()),
                         FeedbackStopReason.RECIPIENT_UNAVAILABLE);
-            else if (targets.hasLegacySummaryCopies(target.item())) {
-                // An issue had only a summary. Its writer could record a receipt before the recheck ended.
-                String externalRef = copy.getExternalRef();
-                if (copy.getWriteStartedAt() != null && externalRef != null)
-                    receiptProof.put(copy.getId(), externalRef);
-            }
         }
         return unconfirmed;
     }
@@ -180,22 +164,14 @@ public class FeedbackSendService {
      * look again later, without spending an attempt, because a write of its package may still land.
      */
     private @Nullable ActionResult packageOnWork(
-            FeedbackSendTransactions.Attempt attempt,
-            FeedbackTarget target,
-            ActionAttempt owner,
-            FirstWrite writes,
-            Map<UUID, String> receiptProof) {
+            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
         long workspaceId = attempt.feedback().getWorkspaceId();
         UUID feedbackId = attempt.feedback().getId();
         var unresolved = copies(attempt, FeedbackCopyState.WRITE_STARTED);
         var planned = copies(attempt, FeedbackCopyState.PLANNED);
-        var posted = copies(attempt, FeedbackCopyState.POSTED);
-        // A stored receipt may have come from a different write on the same copy lane.
-        boolean verifyPosted = owner.payload().hasNonNull("reconciles")
-                && posted.stream().anyMatch(FeedbackSendService::hasStartedReceipt);
-        // Silent Mode can engage while the send refreshes its sources or resolves its target.
-        if (verifyPosted && unresolved.isEmpty() && silentMode.isSilentModeEngaged())
-            return new ActionResult.Defer(SILENCED);
+        // Silent Mode can engage while the send refreshes its sources or resolves its target. Readback can delete a
+        // leftover draft, a write that Silent Mode refuses.
+        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         // While a write may have reached the provider, only readback may settle it: a planned sibling is not sent.
         if (!unresolved.isEmpty() && !planned.isEmpty()) {
             transactions.withholdCopies(
@@ -206,7 +182,7 @@ public class FeedbackSendService {
                     FeedbackStopReason.DELIVERY_UNCONFIRMED);
             planned = List.of();
         }
-        if (unresolved.isEmpty() && planned.isEmpty() && !verifyPosted) return null;
+        if (unresolved.isEmpty() && planned.isEmpty()) return null;
         var matching = notes.stream()
                 .filter(writer -> writer.kind() == target.integration().kind())
                 .toList();
@@ -221,11 +197,11 @@ public class FeedbackSendService {
             return null;
         }
         var writer = matching.getFirst();
-        if (!unresolved.isEmpty() || verifyPosted) {
+        if (!unresolved.isEmpty()) {
             // The submission that may have happened holds every copy written with it, posted ones included.
-            var written = new ArrayList<>(posted);
+            var written = new ArrayList<>(copies(attempt, FeedbackCopyState.POSTED));
             written.addAll(unresolved);
-            if (!unresolved.isEmpty()) transactions.recordUnrecordedWrites(workspaceId, feedbackId, owner);
+            transactions.recordUnrecordedWrites(workspaceId, feedbackId, owner);
             // Absence is decided from what the provider showed when this read started, never from a later clock.
             var readAt = clock.instant();
             var found = writer.findPosted(target, publication(attempt, written));
@@ -242,10 +218,6 @@ public class FeedbackSendService {
                     found.stream()
                             .filter(receipt -> ids.contains(receipt.copyId()))
                             .toList());
-            for (var receipt : found) {
-                if (receipt.acknowledged())
-                    receiptProof.put(receipt.copyId(), Objects.requireNonNull(receipt.externalRef()));
-            }
             boolean settling = false;
             for (var copy : unresolved)
                 if (found.stream().noneMatch(receipt -> receipt.copyId().equals(copy.getId())))
@@ -305,10 +277,6 @@ public class FeedbackSendService {
         transactions.withholdCopies(
                 workspaceId, feedbackId, owner, result.withheldCopyIds(), FeedbackStopReason.VOLUME_CAPPED);
         return null;
-    }
-
-    private static boolean hasStartedReceipt(FeedbackCopy copy) {
-        return copy.getState() == FeedbackCopyState.POSTED && copy.getWriteStartedAt() != null;
     }
 
     /**

@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
-import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -277,9 +276,8 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                         "[src/A.java:10–12](/" + project + "/blob/base/src/A.java#L10-L12)\n\n" + noteMarker);
     }
 
-    @ParameterizedTest(name = "legacy lane receipt stored: {0}")
-    @ValueSource(booleans = {false, true})
-    void shouldReadBackTheOldNoteWhenAReconcilingSendHasNoProofForIt(boolean legacyReceipt) {
+    @Test
+    void shouldReadBackTheOldNoteWhenAReconcilingSendHasNoProofForIt() {
         prepare(true);
         long workspaceId = workspace.getId();
         var uncertain = leaveBothCopiesUncertain();
@@ -292,20 +290,6 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         settle(reconciling, () -> {}).run();
         assertThat(action(reconciling)).containsEntry("restore_outcome", "ABSENT");
 
-        if (legacyReceipt) {
-            // Reproduce the receipt that a check could have stored from the later note before this fix.
-            new TransactionTemplate(transactionManager)
-                    .executeWithoutResult(status -> assertThat(copies.confirmPosted(
-                                    workspaceId,
-                                    feedbackId,
-                                    note.getId(),
-                                    Instant.now(),
-                                    later.nativeRef(),
-                                    null,
-                                    FeedbackCopyKind.LINE_NOTE.name(),
-                                    later.threadRef()))
-                            .isOne());
-        }
         assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
         var writer = mock(LineNoteWriter.class);
         when(writer.kind()).thenReturn(IntegrationKind.GITHUB);

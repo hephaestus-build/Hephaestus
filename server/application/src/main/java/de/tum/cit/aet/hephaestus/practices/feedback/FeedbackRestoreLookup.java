@@ -149,10 +149,9 @@ class FeedbackRestoreLookup {
     }
 
     private static boolean needsCheck(FeedbackCopy copy, boolean reconciling) {
-        // A recheck reads only the earlier write. Any existing receipt for it must match the provider's marker too.
-        if (reconciling)
-            return copy.getState() == FeedbackCopyState.WRITE_STARTED
-                    || (copy.getWriteStartedAt() != null && copy.getExternalRef() != null);
+        // A recheck reads only the earlier write. A started copy blocks every new write of its feedback, so each one
+        // is the earlier write's. A stored receipt already proves its own write.
+        if (reconciling) return copy.getState() == FeedbackCopyState.WRITE_STARTED;
         return awaitsReceipt(copy);
     }
 

@@ -8,10 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendStateMa
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PriorWrites;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkCopyGenerations;
 import java.time.Clock;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -41,13 +38,12 @@ class FeedbackRestoreWrites {
         checks.recordTargetRead(workspaceId, evidence.target(), check.barrierHeldSince());
 
         if (!evidence.recovered().isEmpty()) {
-            var proof = recoverPosted(row, evidence);
+            recoverPosted(row, evidence);
+            // A send that reconciles an uncertain write ends here, not in its own finish: the recovered copies resolve
+            // that write, or its work-target lane stays blocked for every later copy. A started copy took a receipt
+            // above only from its own marker.
             PriorWrites.resolve(
-                    actions,
-                    workspaceId,
-                    check.payload(),
-                    copies.lockByFeedbackId(workspaceId, row.getId()),
-                    copy -> Objects.equals(proof.get(copy.getId()), copy.getExternalRef()));
+                    actions, workspaceId, check.payload(), copies.lockByFeedbackId(workspaceId, row.getId()));
         }
         var adoption = evidence.adoption();
         if (adoption != null)
@@ -60,18 +56,15 @@ class FeedbackRestoreWrites {
                     adoption.parts());
     }
 
-    private Map<UUID, String> recoverPosted(Feedback row, FeedbackRestoreCheck.Evidence evidence) {
+    private void recoverPosted(Feedback row, FeedbackRestoreCheck.Evidence evidence) {
         long workspaceId = row.getWorkspaceId();
         var at = clock.instant();
-        var proof = new HashMap<UUID, String>();
         boolean changed = false;
         for (var copy : copies.lockByFeedbackId(workspaceId, row.getId())) {
             var marker = evidence.recovered().get(FeedbackRestoreLookup.part(copy));
             if (marker == null) continue;
-            if (copy.getWriteStartedAt() != null) {
-                if (!FeedbackRestoreLookup.StartedPart.of(copy).matches(marker)) continue;
-                proof.put(copy.getId(), marker.nativeRef());
-            }
+            if (copy.getWriteStartedAt() != null
+                    && !FeedbackRestoreLookup.StartedPart.of(copy).matches(marker)) continue;
             if (FeedbackRestoreLookup.awaitsReceipt(copy))
                 changed |= copies.recoverPosted(workspaceId, row.getId(), copy.getId(), marker, at) > 0;
         }
@@ -79,6 +72,5 @@ class FeedbackRestoreWrites {
             var projection = FeedbackSendStateMachine.project(row, copies.lockByFeedbackId(workspaceId, row.getId()));
             outcomes.update(row, projection.state(), projection.stopReason(), projection.deliveredAt());
         }
-        return proof;
     }
 }

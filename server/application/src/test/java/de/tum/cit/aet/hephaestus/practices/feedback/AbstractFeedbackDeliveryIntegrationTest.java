@@ -308,7 +308,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
      */
     protected void finishSend(UUID id, ActionAttempt owner, boolean exhausted) {
         if (exhausted) jdbc.update("UPDATE agent_action SET attempts = max_attempts WHERE id = ?", owner.id());
-        ActionTestSupport.record(context, owner, transactions.finish(workspace.getId(), id, owner, Map.of()));
+        ActionTestSupport.record(context, owner, transactions.finish(workspace.getId(), id, owner));
     }
 
     /**
@@ -434,6 +434,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         CopyUpdateKind retraction = CopyUpdateKind.GONE;
         boolean fallback;
 
+        /** The provider that this fake stands in for. */
+        IntegrationKind kind = IntegrationKind.GITHUB;
+
         @Nullable
         Runnable beforeNotes;
 
@@ -449,7 +452,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
         @Override
         public IntegrationKind kind() {
-            return IntegrationKind.GITHUB;
+            return kind;
         }
 
         @Override
