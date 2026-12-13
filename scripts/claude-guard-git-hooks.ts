@@ -239,7 +239,8 @@ function lex(source: string, start: number, nested: boolean): Lexed {
 		}
 		endWord();
 		current.redirected = true;
-		return at + (/^>[&>]/u.test(source.slice(at, at + 2)) ? 2 : 1);
+		// `<<<` is one operator: its first `<` must not leave `<<` behind as a heredoc.
+		return at + (/^(?:<<<|>>|>&)/u.exec(source.slice(at, at + 3))?.[0].length ?? 1);
 	};
 	const separate = (c: string): void => {
 		endCommand();

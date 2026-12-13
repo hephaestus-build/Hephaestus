@@ -38,6 +38,8 @@ const REFUSED: Readonly<Record<string, readonly string[]>> = {
 		"git commit -anm x",
 		"git commit -m x -n",
 		"git commit -q -n",
+		"read -r name <<< 'example'\ngit commit -n",
+		"git commit -F - <<< 'chore: example' -n",
 	],
 	"overrides core.hooksPath": [
 		...FAILURE_SHAPES,
@@ -106,6 +108,7 @@ const ALLOWED = [
 	"git config --unset vp.hooks.disabled",
 	"git -c vp.hooks.disabled=false commit -m x",
 	// Redirections.
+	"cat <<< 'git commit -n'\ngit status",
 	"git config core.hooksPath 2>/dev/null",
 	"git config --get core.hooksPath 2>/dev/null || echo none",
 	"git commit -m x 2>&1",
