@@ -47,8 +47,12 @@ const REFUSED: Readonly<Record<string, readonly string[]>> = {
 		"git --config-env=core.hooksPath=HOOKS commit -m x",
 		"git --config-env core.hooksPath=HOOKS commit -m x",
 		"git -c core.hooksPath=/dev/null status",
-	],
-	"sets core.hooksPath in the environment": [
+		"git config core.hooksPath /dev/null",
+		'git config --global core.hooksPath ""',
+		"git config set core.hooksPath /x",
+		"git config --local --add core.hooksPath /x",
+		"git config --replace-all core.hooksPath /x",
+		"git config --file extra.cfg core.hooksPath /x",
 		"GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null git commit -m x",
 		"env GIT_CONFIG_KEY_0=core.hookspath git commit -m x",
 		"export GIT_CONFIG_KEY_1=core.hooksPath; git commit -m x",
@@ -56,15 +60,16 @@ const REFUSED: Readonly<Record<string, readonly string[]>> = {
 	],
 	"sets VP_GIT_HOOKS=0, which turns the hooks off": ["VP_GIT_HOOKS=0 git commit -m x"],
 	"sets HUSKY=0, which turns the hooks off": ["HUSKY=0 git push"],
-	"writes Git configuration": [
-		"git config core.hooksPath /dev/null",
-		'git config --global core.hooksPath ""',
-		"git config --unset core.hooksPath",
+	"turns the hooks off with vp.hooks.disabled": [
+		"git -c vp.hooks.disabled=true commit -m x",
+		"git -c vp.hooks.disabled commit -m x",
+		"git -c VP.Hooks.Disabled=yes push",
+		"git --config-env=vp.hooks.disabled=FLAG commit -m x",
 		"git config vp.hooks.disabled true",
-		"git config --local --add alias.c commit",
-		"git config set user.name x",
-		"git config --file extra.cfg --bool core.example true",
-		"git config --edit",
+		"git config --bool vp.hooks.disabled yes",
+		"git config set vp.hooks.disabled 1",
+		"GIT_CONFIG_KEY_0=vp.hooks.disabled git commit -m x",
+		`GIT_CONFIG_PARAMETERS="'vp.hooks.disabled'='true'" git commit -m x`,
 	],
 };
 
@@ -90,6 +95,21 @@ const ALLOWED = [
 	"head -n 5 file.txt",
 	"echo -n text",
 	"grep -n example file.txt",
+	// Other configuration, and the recovery that `scripts/enable-hooks.ts` recommends.
+	"git config --local pull.rebase true",
+	"git config set color.ui auto",
+	"git config --file .context/example.cfg --add user.name example",
+	"git config --unset core.hooksPath",
+	"git config --worktree --unset core.hooksPath",
+	"git config --unset-all vp.hooks.disabled",
+	"git config vp.hooks.disabled false",
+	"git config --unset vp.hooks.disabled",
+	"git -c vp.hooks.disabled=false commit -m x",
+	// Redirections.
+	"git config core.hooksPath 2>/dev/null",
+	"git config --get core.hooksPath 2>/dev/null || echo none",
+	"git commit -m x 2>&1",
+	"git status > out.txt",
 	// Reads of the configuration.
 	"git config --get core.hooksPath",
 	"git config core.hooksPath",
@@ -98,6 +118,7 @@ const ALLOWED = [
 	String.raw`git config --get-regexp '^vp\.'`,
 	"git config get user.name",
 	"git config --type=bool vp.hooks.disabled",
+	"git config vp.hooks.disabled",
 	// Text that names a refused flag without running it.
 	'git commit -m "docs: refuse --no-verify and core.hooksPath"',
 	"git commit -m 'docs: git -c core.hooksPath= commit is refused'",
@@ -143,6 +164,10 @@ void test("refuses a bypass that a shell, a wrapper, a group or a separator hide
 		"command git commit -n",
 		"env -u HOME -C /work git commit -n",
 		"/usr/bin/git commit -n",
+		'echo "$(git commit -n)"',
+		'echo "a $(echo $(git commit --no-verify)) b"',
+		'git commit -m "$(git -c core.hooksPath=/x log -1)"',
+		'echo "`git commit -n`"',
 		"git status\ngit push --no-verify",
 		"git commit -F - <<'EOF'\nmessage\nEOF\ngit push --no-verify",
 		"git status; git commit -n",
@@ -165,6 +190,10 @@ void test("reads shell words and drops quotes, comments and heredoc bodies", () 
 		["i"],
 		["j"],
 		["k"],
+	]);
+	assert.deepEqual(shellCommands('echo "a $(b c) d" e 2>&1 f >out g'), [
+		["b", "c"],
+		["echo", "a  d", "e", "f", "g"],
 	]);
 	assert.deepEqual(shellCommands("cat <<-EOF\n\tbody\n\tEOF\nnext"), [["cat"], ["next"]]);
 	assert.deepEqual(shellCommands("echo ''"), [["echo", ""]]);

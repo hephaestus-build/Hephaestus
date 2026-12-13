@@ -7,17 +7,21 @@
  *
  *   --no-verify          on `git commit`, `git push`, and the other subcommands that run hooks, and
  *                        `-n` on `git commit` only: `git push -n` is a dry run.
- *   core.hooksPath       set with `git -c`, `--config-env`, `GIT_CONFIG_KEY_<n>`, or
- *                        `GIT_CONFIG_PARAMETERS`. A Git hook gate that a command can redirect is no gate.
- *   VP_GIT_HOOKS=0, HUSKY=0   the two variables `.vite-hooks/run` treats as "skip".
- *   `git config` writes  `vp.hooks.disabled` and an alias are as good a bypass as `core.hooksPath`,
- *                        and the configuration is shared by every worktree of the clone.
+ *   core.hooksPath       set by `git -c`, `--config-env`, `git config`, `GIT_CONFIG_KEY_<n>` or
+ *                        `GIT_CONFIG_PARAMETERS`. A hook gate that a command can redirect is no gate.
+ *   vp.hooks.disabled    turned on by the same routes. `.vite-hooks/run` reads it as "skip the hooks".
+ *   VP_GIT_HOOKS=0, HUSKY=0   the two variables that `.vite-hooks/run` also reads as "skip".
  *
- * This is a guard against the shapes that happened, not a sandbox. It reads shell words, and no more:
- * quotes, the command separators, `$(…)`, heredoc bodies, `bash -c`, `eval`, and `env`-like prefixes.
- * Command substitution inside double quotes stays inert, so a commit message may quote a refused flag.
- * A payload it cannot read is allowed: a broken guard must not stop all work. It writes nothing but the
- * denial, and the denial names the rule, never the command.
+ * Other configuration, reads, and the recovery that `scripts/enable-hooks.ts` recommends
+ * (`git config --unset core.hooksPath`) stay allowed.
+ *
+ * This is a guard against the shapes that happened, not a sandbox. It reads shell words and no more:
+ * quotes, redirections, the command separators, `$(…)` and backticks (also inside double quotes, where
+ * the shell runs them), heredoc bodies, `bash -c`, `eval`, and `env`-like prefixes. It does not read
+ * a variable, a script file, or a heredoc with an unquoted delimiter. A refused flag in plain quoted
+ * text, such as a commit message, is no command and stays allowed. A payload it cannot read is
+ * allowed: a broken guard must not stop all work. It writes nothing but the denial, and the denial
+ * names the rule, never the command.
  *
  * It imports only `node:` modules, so it runs before `pnpm install`.
  */
@@ -74,17 +78,17 @@ const COMMIT_VALUE_LETTERS = "mFCct";
 /** Short `git commit` options whose value can be attached and has no next-word form, such as `-uall`. */
 const COMMIT_ATTACHED_LETTERS = "uS";
 
-const CONFIG_WRITE_OPTIONS = new Set([
-	"--add",
-	"--edit",
-	"--remove-section",
-	"--rename-section",
-	"--replace-all",
-	"--unset",
-	"--unset-all",
-	"-e",
+/** `git config` options that read, remove or edit, and never assign a value. */
+const CONFIG_NO_ASSIGNMENT = /^(?:--get.*|--list|-l|--unset|--unset-all|--edit|-e|--help|-h)$/u;
+/** `git config` subcommands that never assign, and `set`, which does. */
+const CONFIG_SUBCOMMANDS = new Set([
+	"edit",
+	"get",
+	"list",
+	"remove-section",
+	"rename-section",
+	"unset",
 ]);
-const CONFIG_WRITE_COMMANDS = new Set(["edit", "remove-section", "rename-section", "set", "unset"]);
 const CONFIG_VALUE_OPTIONS = new Set([
 	"--blob",
 	"--comment",
@@ -95,11 +99,20 @@ const CONFIG_VALUE_OPTIONS = new Set([
 	"-t",
 ]);
 
+/** What Git reads as false for a boolean setting. */
+const FALSE_VALUE = /^(?:false|no|off|0|)$/iu;
+
 const MAX_NESTING = 3;
 
 interface Heredoc {
 	readonly delimiter: string;
 	readonly stripTabs: boolean;
+}
+
+/** The commands that the lexer found, and the index after the text it read. */
+interface Lexed {
+	readonly commands: string[][];
+	readonly next: number;
 }
 
 /** The text of the single-quoted string that opens at `start`, and the index after it. */
@@ -109,17 +122,34 @@ function singleQuoted(source: string, start: number): { text: string; next: numb
 	return { text: source.slice(start + 1, stop), next: stop + 1 };
 }
 
-/** The text of the double-quoted string that opens at `start`, and the index after it. */
-function doubleQuoted(source: string, start: number): { text: string; next: number } {
+/**
+ * The text of the double-quoted string that opens at `start`, and the index after it. The shell runs
+ * `$(…)` and backticks in it, so their commands go to `commands`; their text is not part of the word.
+ */
+function doubleQuoted(
+	source: string,
+	start: number,
+	commands: string[][],
+): { text: string; next: number } {
 	let text = "";
 	let i = start + 1;
 	while (i < source.length && source.charAt(i) !== '"') {
+		const c = source.charAt(i);
 		const next = source.charAt(i + 1);
-		if (source.charAt(i) === "\\" && next !== "" && '"\\$`\n'.includes(next)) {
+		if (c === "$" && next === "(") {
+			const inner = lex(source, i + 2, true);
+			commands.push(...inner.commands);
+			i = inner.next;
+		} else if (c === "`") {
+			const end = source.indexOf("`", i + 1);
+			const stop = end === -1 ? source.length : end;
+			commands.push(...lex(source.slice(i + 1, stop), 0, false).commands);
+			i = stop + 1;
+		} else if (c === "\\" && next !== "" && '"\\$`\n'.includes(next)) {
 			text += next === "\n" ? "" : next;
 			i += 2;
 		} else {
-			text += source.charAt(i);
+			text += c;
 			i += 1;
 		}
 	}
@@ -159,15 +189,16 @@ function afterHeredocBodies(source: string, start: number, heredocs: readonly He
 }
 
 /**
- * The shell words of each command in `source`, one list per command. Quotes and escapes are removed.
- * A separator ends the command: `;`, `|`, `&`, a newline, a parenthesis, a backtick. Comments and
- * heredoc bodies are dropped. Text inside double quotes is one inert word, `$(…)` included.
+ * The commands in `source` from `start`, each as its shell words with quotes and escapes removed. A
+ * separator ends a command: `;`, `|`, `&`, a newline, a parenthesis, a backtick. Comments, redirections
+ * and heredoc bodies are dropped. With `nested`, the lexer stops after the `)` that closes the `$(`
+ * before `start`.
  */
-export function shellCommands(source: string): string[][] {
+function lex(source: string, start: number, nested: boolean): Lexed {
 	const commands: string[][] = [];
 	let words: string[] = [];
-	// One object, not two `let`s: a closure assigns them, and type narrowing does not see that.
-	const current = { inWord: false, word: "" };
+	// One object, not several `let`s: a closure assigns them, and type narrowing does not see that.
+	const current = { depth: 0, inWord: false, redirected: false, word: "" };
 	let heredocs: Heredoc[] = [];
 
 	const append = (text: string): void => {
@@ -175,21 +206,51 @@ export function shellCommands(source: string): string[][] {
 		current.inWord = true;
 	};
 	const endWord = (): void => {
-		if (current.inWord) {
+		if (current.inWord && !current.redirected) {
 			words.push(current.word);
 		}
+		current.redirected &&= !current.inWord;
 		current.word = "";
 		current.inWord = false;
 	};
 	const endCommand = (): void => {
 		endWord();
+		current.redirected = false;
 		if (words.length > 0) {
 			commands.push(words);
 		}
 		words = [];
 	};
 
-	let i = 0;
+	/** The index after a `<<` heredoc operator at `at`; its body is skipped at the next newline. */
+	const startHeredoc = (at: number): number => {
+		endWord();
+		const { heredoc, next } = heredocAt(source, at);
+		if (heredoc !== undefined) {
+			heredocs.push(heredoc);
+		}
+		return next;
+	};
+	/** The index after a redirection at `at`: its descriptor, its operator and the word after it are dropped. */
+	const startRedirection = (at: number): number => {
+		if (/^\d+$/u.test(current.word)) {
+			current.word = "";
+			current.inWord = false;
+		}
+		endWord();
+		current.redirected = true;
+		return at + (/^>[&>]/u.test(source.slice(at, at + 2)) ? 2 : 1);
+	};
+	const separate = (c: string): void => {
+		endCommand();
+		if (c === "(") {
+			current.depth += 1;
+		} else if (c === ")") {
+			current.depth -= 1;
+		}
+	};
+
+	let i = start;
 	while (i < source.length) {
 		const c = source.charAt(i);
 		if (c === "\\") {
@@ -199,7 +260,7 @@ export function shellCommands(source: string): string[][] {
 			}
 			i += 2;
 		} else if (c === "'" || c === '"') {
-			const quoted = c === "'" ? singleQuoted(source, i) : doubleQuoted(source, i);
+			const quoted = c === "'" ? singleQuoted(source, i) : doubleQuoted(source, i, commands);
 			append(quoted.text);
 			i = quoted.next;
 		} else if (c === "#" && !current.inWord) {
@@ -209,26 +270,47 @@ export function shellCommands(source: string): string[][] {
 			endCommand();
 			i = afterHeredocBodies(source, i + 1, heredocs);
 			heredocs = [];
-		} else if (c === " " || c === "\t" || c === "\r") {
+		} else if (" \t\r".includes(c)) {
 			endWord();
 			i += 1;
-		} else if (";|&()`".includes(c)) {
+		} else if (c === ")" && nested && current.depth === 0) {
 			endCommand();
+			return { commands, next: i + 1 };
+		} else if (";|&()`".includes(c)) {
+			separate(c);
 			i += 1;
 		} else if (source.startsWith("<<", i) && !source.startsWith("<<<", i)) {
-			endWord();
-			const { heredoc, next } = heredocAt(source, i);
-			if (heredoc !== undefined) {
-				heredocs.push(heredoc);
-			}
-			i = next;
+			i = startHeredoc(i);
+		} else if ("<>".includes(c)) {
+			i = startRedirection(i);
 		} else {
 			append(c);
 			i += 1;
 		}
 	}
 	endCommand();
-	return commands;
+	return { commands, next: i };
+}
+
+/** The shell words of each command in `source`; see `lex`. */
+export const shellCommands = (source: string): string[][] => lex(source, 0, false).commands;
+
+const OVERRIDES_HOOKS_PATH = "overrides core.hooksPath";
+const DISABLES_HOOKS = "turns the hooks off with vp.hooks.disabled";
+const HOOK_KEYS = ["core.hookspath", "vp.hooks.disabled"];
+
+/**
+ * Why setting the Git configuration `key` skips the hooks, or `undefined`. A `value` of `undefined`
+ * stands for a value that is unknown or missing, which `vp.hooks.disabled` reads as true.
+ */
+function keyReason(key: string, value?: string): string | undefined {
+	const name = key.toLowerCase();
+	if (name === "core.hookspath") {
+		return OVERRIDES_HOOKS_PATH;
+	}
+	return name === "vp.hooks.disabled" && (value === undefined || !FALSE_VALUE.test(value))
+		? DISABLES_HOOKS
+		: undefined;
 }
 
 /** Why the environment assignment skips the hooks, or `undefined`. */
@@ -236,20 +318,18 @@ function environmentReason(assignment: string): string | undefined {
 	const equals = assignment.indexOf("=");
 	const name = assignment.slice(0, equals);
 	const value = assignment.slice(equals + 1);
-	if (/^GIT_CONFIG_KEY_\d+$/u.test(name) && value.toLowerCase() === "core.hookspath") {
-		return "sets core.hooksPath in the environment";
+	if (/^GIT_CONFIG_KEY_\d+$/u.test(name)) {
+		return keyReason(value);
 	}
-	if (name === "GIT_CONFIG_PARAMETERS" && /core\.hookspath/iu.test(value)) {
-		return "sets core.hooksPath in the environment";
+	if (name === "GIT_CONFIG_PARAMETERS") {
+		const key = HOOK_KEYS.find((hookKey) => value.toLowerCase().includes(hookKey));
+		return key === undefined ? undefined : keyReason(key);
 	}
 	if ((name === "VP_GIT_HOOKS" || name === "HUSKY") && value === "0") {
 		return `sets ${name}=0, which turns the hooks off`;
 	}
 	return undefined;
 }
-
-const HOOKS_PATH_REASON = "overrides core.hooksPath";
-const isHooksPathKey = (key: string): boolean => key.toLowerCase() === "core.hookspath";
 
 /**
  * Why the arguments of `git` skip the hooks, or `undefined`. `args` is everything after `git`.
@@ -259,14 +339,18 @@ function gitReason(args: readonly string[]): string | undefined {
 	for (; i < args.length; i += 1) {
 		const arg = args[i] ?? "";
 		if (arg === "-c") {
-			if (isHooksPathKey((args[i + 1] ?? "").split("=")[0] ?? "")) {
-				return HOOKS_PATH_REASON;
+			const [key = "", ...value] = (args[i + 1] ?? "").split("=");
+			const reason = keyReason(key, value.length === 0 ? undefined : value.join("="));
+			if (reason !== undefined) {
+				return reason;
 			}
 			i += 1;
 		} else if (arg === "--config-env" || arg.startsWith("--config-env=")) {
+			// The value is in a variable that this guard cannot read.
 			const pair = arg === "--config-env" ? (args[i + 1] ?? "") : arg.slice("--config-env=".length);
-			if (isHooksPathKey(pair.split("=")[0] ?? "")) {
-				return HOOKS_PATH_REASON;
+			const reason = keyReason(pair.split("=")[0] ?? "");
+			if (reason !== undefined) {
+				return reason;
 			}
 			i += arg === "--config-env" ? 1 : 0;
 		} else if (GIT_VALUE_OPTIONS.has(arg)) {
@@ -278,7 +362,7 @@ function gitReason(args: readonly string[]): string | undefined {
 	const subcommand = args[i] ?? "";
 	const rest = args.slice(i + 1);
 	if (subcommand === "config") {
-		return writesConfig(rest) ? "writes Git configuration" : undefined;
+		return configReason(rest);
 	}
 	return HOOKED.has(subcommand) ? bypassReason(subcommand, rest) : undefined;
 }
@@ -311,30 +395,27 @@ function bypassReason(subcommand: string, args: readonly string[]): string | und
 	return undefined;
 }
 
-/** Whether `git config <args>` changes the configuration. A single name or a read option only reads. */
-function writesConfig(args: readonly string[]): boolean {
-	let positional = 0;
+/** Why `git config <args>` skips the hooks, or `undefined`. Reads, removals and other keys are allowed. */
+function configReason(args: readonly string[]): string | undefined {
+	const positional: string[] = [];
 	for (let i = 0; i < args.length; i += 1) {
 		const arg = args[i] ?? "";
-		if (arg.startsWith("--get") || ["--list", "-l", "--help", "-h"].includes(arg)) {
-			return false;
-		}
-		if (CONFIG_WRITE_OPTIONS.has(arg)) {
-			return true;
+		if (CONFIG_NO_ASSIGNMENT.test(arg)) {
+			return undefined;
 		}
 		if (CONFIG_VALUE_OPTIONS.has(arg)) {
 			i += 1;
 		} else if (!arg.startsWith("-")) {
-			positional += 1;
-			if (positional === 1 && (arg === "get" || arg === "list")) {
-				return false;
-			}
-			if (positional === 1 && CONFIG_WRITE_COMMANDS.has(arg)) {
-				return true;
-			}
+			positional.push(arg);
 		}
 	}
-	return positional >= 2;
+	if (positional[0] === "set") {
+		positional.shift();
+	} else if (CONFIG_SUBCOMMANDS.has(positional[0] ?? "")) {
+		return undefined;
+	}
+	const [key = "", value] = positional;
+	return value === undefined ? undefined : keyReason(key, value);
 }
 
 /** The script of `bash -c <script>`, `sh -lc <script>` and the like, from the words after the shell. */
