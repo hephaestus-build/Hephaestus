@@ -9,8 +9,8 @@ abstract: >-
   support, Hephaestus can show the evidence and suggest a next step. Developers can ask about
   the feedback in a conversation.
 authors:
-  - name: TUM Applied Education Technologies
-    website: https://aet.cit.tum.de/
+  - name: Hephaestus contributors
+    website: https://github.com/hephaestus-build/Hephaestus/graphs/contributors
 repository-code: https://github.com/hephaestus-build/Hephaestus
 url: https://hephaestus.build
 license: MIT
