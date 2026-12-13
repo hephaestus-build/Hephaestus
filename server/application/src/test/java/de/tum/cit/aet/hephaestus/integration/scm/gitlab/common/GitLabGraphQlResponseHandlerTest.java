@@ -31,12 +31,10 @@ class GitLabGraphQlResponseHandlerTest extends BaseUnitTest {
             HandleResult result = handler.handle(response, "issues for group/project", LoggerFactory.getLogger(LOGGER));
 
             assertThat(result.action()).isEqualTo(HandleResult.Action.ABORT);
-            assertThat(logs.messagesAtLeast(Level.WARN))
-                    .singleElement()
-                    .satisfies(message -> {
-                        assertThat(message).contains("context=issues for group/project", "[synthetic-error x");
-                        assertThat(message).hasSizeLessThan(1_200);
-                    });
+            assertThat(logs.messagesAtLeast(Level.WARN)).singleElement().satisfies(message -> {
+                assertThat(message).contains("context=issues for group/project", "[synthetic-error x");
+                assertThat(message).hasSizeLessThan(1_200);
+            });
         }
     }
 }

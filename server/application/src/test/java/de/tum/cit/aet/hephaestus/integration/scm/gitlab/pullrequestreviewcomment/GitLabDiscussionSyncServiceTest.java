@@ -167,12 +167,10 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
             assertThat(GitLabDiscussionSyncService.parseTimestamp("2026-" + "9".repeat(100_000)))
                     .isNull();
 
-            assertThat(logs.messagesAtLeast(Level.WARN))
-                    .singleElement()
-                    .satisfies(message -> {
-                        assertThat(message).startsWith("Could not parse timestamp: value=2026-999");
-                        assertThat(message).hasSizeLessThan(200);
-                    });
+            assertThat(logs.messagesAtLeast(Level.WARN)).singleElement().satisfies(message -> {
+                assertThat(message).startsWith("Could not parse timestamp: value=2026-999");
+                assertThat(message).hasSizeLessThan(200);
+            });
         }
     }
 
