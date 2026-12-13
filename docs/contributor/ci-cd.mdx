@@ -317,6 +317,9 @@ Add an entry when you add an operation. Remove its entry when policy permits you
 Use `public` for an operation in the 1.0 contract, `internal` for an operation outside the public contract, or `reserved` for a later 1.x release.
 Each public operation names one or more callers from `webapp`, `extension`, `slack-adapter`, `server-job`, `operator`, and `automation`.
 
+`vp run gate:api-operation-classification` runs the same check on the checked-in spec.
+It does not prove that the spec is current: the drift check does.
+
 Use `operator` or `automation` when an admin or user guide documents the API call.
 Write the HTTP method with the path or URL for each documented call.
 

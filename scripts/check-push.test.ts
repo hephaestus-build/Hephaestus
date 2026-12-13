@@ -94,6 +94,25 @@ void test("a server change compiles the tests and runs Spotless, PMD and the arc
 	}
 });
 
+void test("a controller, the spec or the registry runs the API operation classification before the push", async () => {
+	const gate = "gate:api-operation-classification";
+	const tasks = await loadTasks();
+	for (const file of [
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/account/AccountController.java",
+		"server/openapi.yaml",
+		"server/public-api-operations.json",
+	]) {
+		assert.ok(pushTasks([file]).includes(gate), file);
+	}
+	assert.match(
+		commandsOf(tasks[gate]).join("\n"),
+		/node scripts\/check-api-operation-classification\.ts/u,
+	);
+	assert.ok(leafTasks(tasks, "affected:server").includes(gate));
+	// Build → Generated API runs the check against the regenerated spec, so ci:server skips it.
+	assert.ok(!leafTasks(tasks, "ci:server").includes(gate));
+});
+
 /**
  * The gates that `check:affected` runs for a scope and the hook does not, each with its reason. Every
  * other gate of `affected:<scope>` is in the hook's list for that scope.

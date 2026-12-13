@@ -16,7 +16,11 @@ export const extensionGates = [
 	"gate:components",
 	"gate:stories",
 ];
-export const serverStaticGates = ["gate:java-nullness", "gate:openapi-lint"];
+export const serverStaticGates = [
+	"gate:java-nullness",
+	"gate:openapi-lint",
+	"gate:api-operation-classification",
+];
 export const changesetGates = [
 	"gate:changesets",
 	"gate:docs-lint",
