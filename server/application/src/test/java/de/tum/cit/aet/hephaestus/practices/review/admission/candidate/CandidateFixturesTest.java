@@ -28,6 +28,19 @@ class CandidateFixturesTest extends BaseUnitTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String FIXTURES = "practice-results/";
 
+    @Test
+    void shouldRequireTheFindingOrQuestionThatJustifiesTheOutcome() {
+        var coverage = new HostCoverage(true, List.of(), 0, 0, 0, List.of());
+        assertThatThrownBy(() -> new NotMetCandidate(
+                        "Name", "Ambiguous unit", List.of(), coverage, List.of(), null, null, List.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("problems");
+        assertThatThrownBy(() ->
+                        new CouldNotDetermineCandidate("Name", "Unknown unit", List.of(), coverage, null, List.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("question");
+    }
+
     private static final Map<String, Class<? extends Candidate>> CANDIDATES = Map.of(
             "candidate-met-with-example.json", MetCandidate.class,
             "candidate-not-applicable.json", DoesNotApplyCandidate.class,

@@ -1057,14 +1057,26 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         verifyNoInteractions(results, membership, verifier);
     }
 
-    @Test
-    void shouldKeepTheWorkerAttemptFenceAroundTheProductWrite() {
+    @ParameterizedTest
+    @ValueSource(strings = {"job", "attempt", "run", "capture"})
+    void shouldKeepTheWorkerAttemptFenceAroundTheProductWrite(String change) {
         acceptReadReceipts();
         when(verifier.verifyCandidate(eq(attemptEvidence), any(), eq(ReviewKind.ITEM), any(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(3));
         var prepared = prepare(job, submission("clear-names", "docs:one"));
-        RuntimeJobTestData.attempt(job, 1);
-        assertThatThrownBy(() -> prepared.record(job)).isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+        var owned = change.equals("job") ? RuntimeReviewTestData.job() : job;
+        switch (change) {
+            case "job" -> {
+                owned.setCapture(job.getCapture());
+                owned.setRunId(job.getRunId());
+            }
+            case "attempt" -> RuntimeJobTestData.attempt(job, 1);
+            case "run" -> job.setRunId(UUID.randomUUID());
+            case "capture" -> ((ObjectNode) Objects.requireNonNull(job.getCapture())).put("changed", true);
+            default -> throw new AssertionError(change);
+        }
+        assertThatThrownBy(() -> prepared.record(owned))
+                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
         verifyNoInteractions(results, membership);
     }
 
