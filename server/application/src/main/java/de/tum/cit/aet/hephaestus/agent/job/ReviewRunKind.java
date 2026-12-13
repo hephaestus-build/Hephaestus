@@ -110,11 +110,6 @@ public class ReviewRunKind implements AgentRunHandler {
         compositionUnconfirmed(AgentRunStopReason.DEADLINE);
     }
 
-    /** Stops a measurement whose retained inputs an erasure removed. */
-    void cancelErasedInputs(ReviewJob job) {
-        lifecycle.cancelIfActive(job.getWorkspaceId(), job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
-    }
-
     /** The band of a review's model calls: scheduled and backfilled reviews wait behind the ones that work or a person started. */
     public static AgentRunBand band(ReviewOrigin origin) {
         return switch (origin) {
@@ -176,6 +171,16 @@ public class ReviewRunKind implements AgentRunHandler {
         receipts.holdCopyAdmission();
         jobs.lockParentByRun(run.id(), run.workspaceId());
         jobs.lockByRun(run.id(), run.workspaceId());
+    }
+
+    @Override
+    @Transactional
+    public boolean cancelInvalidatedRun(AgentRunRef run) {
+        var job = jobs.lockByRun(run.id(), run.workspaceId()).orElse(null);
+        if (job == null || !job.inputsErased()) return false;
+        if (job.getStatus() != ReviewJobStatus.QUEUED && job.getStatus() != ReviewJobStatus.RUNNING) return false;
+        lifecycle.cancelIfActive(job.getWorkspaceId(), job.getId(), ReviewJobCancellationReason.PERSON_DATA_ERASED);
+        return true;
     }
 
     /**

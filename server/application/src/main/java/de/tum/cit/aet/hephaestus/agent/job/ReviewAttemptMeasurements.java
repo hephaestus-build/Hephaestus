@@ -119,7 +119,7 @@ public class ReviewAttemptMeasurements {
     Measurement get(SandboxRun run) {
         ReviewJob job = job(jobs, run).orElseThrow(() -> new StaleRunException(run.fence()));
         if (job.inputsErased()) {
-            reviewRuns.cancelErasedInputs(job);
+            reviewRuns.cancelInvalidatedRun(run.fence().run());
             throw new StaleRunException(run.fence());
         }
         AdmissionIdentity attempt = identity(run, job);

@@ -4,8 +4,8 @@ import java.time.Duration;
 
 /**
  * The domain side of one {@link AgentRunKind}. The reaper calls it in the transaction that takes a run back, before it
- * writes the run, unless the handler atomically continues it. The domain moves with its run or neither moves, and the domain reads the run as the lost
- * holder left it: first {@link #lock}, then {@link #lost} or {@link #ended}.
+ * writes the run. The handler may also atomically cancel or continue the run. The domain moves with its run or neither
+ * moves, and the domain reads the run as the lost holder left it.
  */
 public interface AgentRunHandler {
 
@@ -24,6 +24,14 @@ public interface AgentRunHandler {
      * else, because every writer of a domain row and its run takes the domain row first.
      */
     void lock(AgentRunRef run);
+
+    /**
+     * Cancels both the domain work and its run when a domain stop applies even to a current lease. The reaper calls
+     * this under the domain lock. A true result means the handler settled the run and the reaper has no work left.
+     */
+    default boolean cancelInvalidatedRun(AgentRunRef run) {
+        return false;
+    }
 
     /**
      * The lease expired with retries left. The domain either queues the same run, ends, or atomically replaces the run.

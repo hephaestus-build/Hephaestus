@@ -117,7 +117,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> measurements.get(run)).isInstanceOf(StaleRunException.class);
 
-        verify(reviewRuns).cancelErasedInputs(job);
+        verify(reviewRuns).cancelInvalidatedRun(fence.run());
         verifyNoInteractions(preparation, results);
     }
 
