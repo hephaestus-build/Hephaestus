@@ -989,6 +989,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         UUID twinReview = Objects.requireNonNull(twin.getReviewId());
         mark(twinResult, TWIN);
         UUID twinFeedback = feedback(twinReview, twinResult, plain, TWIN, "ON_WORK");
+        // The card reads the copy on the work: without a posted copy it states only that approval is required.
+        postedCopy(twinFeedback);
         UUID twinPage = feedback(twinReview, twinResult, plain, TWIN, "PRACTICE_PAGE");
         Map<String, String> twinIds = Map.of(
                 "reviewId", twinReview.toString(),
@@ -1166,6 +1168,25 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 result,
                 person);
         return id;
+    }
+
+    /**
+     * The summary of {@code feedback} as posted on the work. The practice-page card of its review states the problems
+     * the feedback rests on, which carry the twin's marker.
+     */
+    private void postedCopy(UUID feedback) {
+        long workspace = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM feedback WHERE id = ?", Long.class, feedback));
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_copy(id, workspace_id, feedback_id, kind, position, state, external_ref,"
+                        + " write_started_at, posted_at, write_key)"
+                        + " VALUES (?, ?, ?, 'SUMMARY', 0, 'POSTED', ?, now(), now(), ?)",
+                id,
+                workspace,
+                feedback,
+                "canary:" + id,
+                id.toString());
     }
 
     /** An update that the table's guard trigger refuses: written as a fixture, with the triggers off for it alone. */
