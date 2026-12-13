@@ -312,32 +312,42 @@ public class EvidenceReceipts {
     }
 
     /**
-     * Whether an erasure took the original receipt: an erasure or a purge marked it erased, or an erased identity is
-     * among the people it names. A receipt that stops vouching for another reason, such as an incomplete copied-job
-     * lineage, was not erased.
+     * Whether an erasure took the original receipt: an erasure or a purge marked it erased while its job remains, or an
+     * erased identity is among the people it names. A receipt that stops vouching for another reason, such as an
+     * incomplete copied-job lineage, was not erased. Retention marks the receipts of deleted jobs erased too, so a
+     * marked receipt without its job is not an erasure.
      */
     public boolean erasedOriginalCopy(UUID copyId, UUID jobId, long workspaceId) {
         var rows = jdbc.query(
                 """
-                SELECT state, payload::text FROM person_evidence_copy
-                WHERE id=CAST(? AS uuid) AND job_id=? AND workspace_id=?
+                SELECT c.state, c.payload::text,
+                  EXISTS(SELECT 1 FROM review_job j WHERE j.id=c.job_id AND j.workspace_id=c.workspace_id)
+                FROM person_evidence_copy c
+                WHERE c.id=CAST(? AS uuid) AND c.job_id=? AND c.workspace_id=?
                 """,
-                (rs, row) -> Map.entry(
+                (rs, row) -> new ReceiptState(
                         Objects.requireNonNull(rs.getString(1)),
-                        mapper.readTree(Objects.requireNonNull(rs.getString(2)))),
+                        mapper.readTree(Objects.requireNonNull(rs.getString(2))),
+                        rs.getBoolean(3)),
                 copyId.toString(),
                 jobId,
                 workspaceId);
         if (rows.size() != 1) return false;
-        if (rows.getFirst().getKey().equals("ERASED")) return true;
-        var identities = rows.getFirst().getValue().path("identities");
+        var receipt = rows.getFirst();
+        if (receipt.state().equals("ERASED")) return receipt.jobKept();
+        var identities = receipt.payload().path("identities");
         if (!identities.isArray()) return false;
+        List<PersonCopyIdentity> named;
         try {
-            return isSuppressed(List.of(mapper.convertValue(identities, PersonCopyIdentity[].class)), jdbc);
+            named = List.of(mapper.convertValue(identities, PersonCopyIdentity[].class));
         } catch (RuntimeException malformedIdentities) {
             return false;
         }
+        // A failed restriction read propagates: it must not turn an erasure into a loss.
+        return isSuppressed(named, jdbc);
     }
+
+    private record ReceiptState(String state, JsonNode payload, boolean jobKept) {}
 
     /** The original receipt's payload, only while it still vouches for its attempt's retained inputs. */
     @Nullable

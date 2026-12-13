@@ -485,6 +485,16 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID erased = receipt(erasedJob, "ERASED", Map.of());
         assertThat(receipts.erasedOriginalCopy(erased, erasedJob.getId(), workspace.getId()))
                 .isTrue();
+        UUID retired = UUID.randomUUID();
+        UUID deletedJob = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'ERASED','{}')",
+                retired,
+                workspace.getId(),
+                deletedJob);
+        assertThat(receipts.erasedOriginalCopy(retired, deletedJob, workspace.getId()))
+                .as("retention marks the receipts of deleted jobs erased too, and that is no erasure")
+                .isFalse();
 
         var restrictedJob = jobIn(workspace);
         UUID restricted = receipt(
