@@ -45,7 +45,7 @@ public final class LlmCatalogTestFixtures {
     /** An enabled Hephaestus binding of {@code model} in {@code workspace}, so Hephaestus accepts questions there. */
     public static WorkspaceModelAssignment conversationBinding(Workspace workspace, LlmModel model) {
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.CONVERSATION);
         binding.setInstanceModel(model);
         binding.setEnabled(true);

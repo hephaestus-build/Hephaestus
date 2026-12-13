@@ -2430,7 +2430,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var model = LlmCatalogTestFixtures.model(connection, "unavailable", "test-model");
         connection.setEnabled(false);
         var binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspaces.findById(workspaceId).orElseThrow());
+        binding.setWorkspaceId(workspaceId);
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setInstanceModel(model);
         var routing = mock(MemberAiRoutingAdapter.class);

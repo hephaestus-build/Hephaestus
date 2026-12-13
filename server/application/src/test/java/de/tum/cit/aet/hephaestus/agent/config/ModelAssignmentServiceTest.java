@@ -3,9 +3,6 @@ package de.tum.cit.aet.hephaestus.agent.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -29,7 +26,6 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
-import jakarta.persistence.EntityManager;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +34,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class ModelAssignmentServiceTest extends BaseUnitTest {
 
@@ -60,9 +55,6 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
     @Mock
     private ConfigAuditPort configAudit;
 
-    @Mock
-    private EntityManager entityManager;
-
     private ModelAssignmentService service;
 
     @BeforeEach
@@ -74,14 +66,6 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
                 workspaceLlmModelRepository,
                 llmModelResolver,
                 configAudit);
-        ReflectionTestUtils.setField(service, "entityManager", entityManager);
-        lenient()
-                .when(entityManager.getReference(eq(Workspace.class), anyLong()))
-                .thenAnswer(invocation -> {
-                    var workspace = new Workspace();
-                    workspace.setId(invocation.getArgument(1));
-                    return workspace;
-                });
     }
 
     private WorkspaceContext context() {
@@ -150,7 +134,6 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
     void upsertBindsAnAvailableInstanceModel() {
         Workspace w = workspace();
         when(workspaceRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(w));
-        when(entityManager.getReference(Workspace.class, 1L)).thenReturn(w);
         when(bindingRepository.findByWorkspaceIdAndPurposeAndDataHandlingTier(
                         1L, ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED))
                 .thenReturn(Optional.empty());
@@ -163,7 +146,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
         WorkspaceModelAssignment saved =
                 service.upsertBinding(context(), ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED, request);
 
-        assertThat(saved.getWorkspace()).isSameAs(w);
+        assertThat(saved.getWorkspaceId()).isEqualTo(1L);
         assertThat(saved.getPurpose()).isEqualTo(ModelPurpose.CONVERSATION);
         var instanceModel = saved.getInstanceModel();
         assertThat(instanceModel).isNotNull();

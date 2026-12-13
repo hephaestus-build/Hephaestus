@@ -14,18 +14,18 @@ import org.springframework.data.repository.query.Param;
 
 public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmModel, Long> {
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM WorkspaceLlmModel m WHERE m.workspace.id = :workspaceId")
+    @Query("DELETE FROM WorkspaceLlmModel m WHERE m.workspaceId = :workspaceId")
     int deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
     List<WorkspaceLlmModel> findByWorkspaceId(Long workspaceId);
 
     /** Read live membership without returning a model from the persistence context. */
     @Query(
-            "SELECT m.callPoolId FROM WorkspaceLlmModel m WHERE m.id = :id AND m.connection.id = :connectionId AND m.workspace.id = :workspaceId")
+            "SELECT m.callPoolId FROM WorkspaceLlmModel m WHERE m.id = :id AND m.connection.id = :connectionId AND m.workspaceId = :workspaceId")
     Optional<Long> findCallPoolId(
             @Param("id") Long id, @Param("connectionId") Long connectionId, @Param("workspaceId") Long workspaceId);
 
-    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection WHERE m.workspace.id = :workspaceId ORDER BY"
+    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection WHERE m.workspaceId = :workspaceId ORDER BY"
             + " m.id")
     List<WorkspaceLlmModel> findByWorkspaceIdWithConnection(@Param("workspaceId") Long workspaceId);
 
@@ -44,7 +44,7 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
      * {@code connection} is fetched eagerly because callers map the entity to a DTO after the
      * transaction closes and OSIV is off.
      */
-    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection WHERE m.id = :id AND m.workspace.id ="
+    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection WHERE m.id = :id AND m.workspaceId ="
             + " :workspaceId")
     Optional<WorkspaceLlmModel> findByIdAndWorkspaceIdWithConnection(
             @Param("id") Long id, @Param("workspaceId") Long workspaceId);
@@ -52,18 +52,18 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
     /** Serializes the workspace model's combined activation and price replacement. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection "
-            + "WHERE m.id = :id AND m.workspace.id = :workspaceId")
+            + "WHERE m.id = :id AND m.workspaceId = :workspaceId")
     Optional<WorkspaceLlmModel> findByIdAndWorkspaceIdForUpdate(
             @Param("id") Long id, @Param("workspaceId") Long workspaceId);
 
     boolean existsByConnectionIdAndWorkspaceId(Long connectionId, Long workspaceId);
 
     @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection c "
-            + "WHERE m.workspace.id = :workspaceId AND m.enabled = true AND c.enabled = true ORDER BY m.id")
+            + "WHERE m.workspaceId = :workspaceId AND m.enabled = true AND c.enabled = true ORDER BY m.id")
     List<WorkspaceLlmModel> findEnabledWithEnabledConnection(@Param("workspaceId") Long workspaceId);
 
     @WorkspaceAgnostic("Instance-admin pool editor lists every workspace's own models")
-    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection JOIN FETCH m.workspace ORDER BY m.id")
+    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection ORDER BY m.id")
     List<WorkspaceLlmModel> findAllForCallPools();
 
     @WorkspaceAgnostic("Instance-admin pool editor removes the pool's models, in any workspace")
@@ -79,7 +79,7 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
     /** Sets only the discovered limits: an admin's columns are not part of the statement. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE WorkspaceLlmModel m SET m.discoveredContextWindow = :contextWindow,"
-            + " m.discoveredMaxOutputTokens = :maxOutputTokens WHERE m.workspace.id = :workspaceId AND m.connection.id = :connectionId"
+            + " m.discoveredMaxOutputTokens = :maxOutputTokens WHERE m.workspaceId = :workspaceId AND m.connection.id = :connectionId"
             + " AND m.upstreamModelId = :upstreamModelId")
     int recordDiscoveredLimits(
             @Param("workspaceId") Long workspaceId,
@@ -89,12 +89,12 @@ public interface WorkspaceLlmModelRepository extends JpaRepository<WorkspaceLlmM
             @Param("maxOutputTokens") @Nullable Integer maxOutputTokens);
 
     @Query("SELECT m.upstreamModelId FROM WorkspaceLlmModel m"
-            + " WHERE m.connection.id = :connectionId AND m.workspace.id = :workspaceId")
+            + " WHERE m.connection.id = :connectionId AND m.workspaceId = :workspaceId")
     List<String> findUpstreamModelIdsByConnectionIdAndWorkspaceId(
             @Param("connectionId") Long connectionId, @Param("workspaceId") Long workspaceId);
 
     @WorkspaceAgnostic("Startup limit discovery finds every workspace's enabled models whose limits are unknown")
-    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection c JOIN FETCH m.workspace"
+    @Query("SELECT m FROM WorkspaceLlmModel m JOIN FETCH m.connection c"
             + " WHERE m.enabled = true AND c.enabled = true ORDER BY m.id")
     List<WorkspaceLlmModel> findAllEnabledWithEnabledConnection();
 }

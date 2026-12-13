@@ -440,7 +440,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ConnectionRef ref;
         if (byo) {
             var connection = new WorkspaceLlmConnection();
-            connection.setWorkspace(workspace);
+            connection.setWorkspaceId(workspace.getId());
             connection.setSlug("probe-" + UUID.randomUUID());
             connection.setDisplayName("Synthetic probe");
             connection.setBaseUrl(upstream.url("/").toString());
@@ -448,7 +448,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             connection.setEnabled(false);
             connection = workspaceConnections.saveAndFlush(connection);
             var model = new WorkspaceLlmModel();
-            model.setWorkspace(workspace);
+            model.setWorkspaceId(workspace.getId());
             model.setConnection(connection);
             model.setSlug("probe-" + UUID.randomUUID());
             model.setDisplayName("Synthetic probe");
@@ -2038,7 +2038,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .findByWorkspaceIdAndPurposeAndDataHandlingTier(
                         workspace.getId(), ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED)
                 .orElseGet(WorkspaceModelAssignment::new);
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setInstanceModel(model);
         binding.setEnabled(true);

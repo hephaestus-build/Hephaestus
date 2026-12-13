@@ -30,15 +30,6 @@ de.tum.cit.aet.hephaestus.activity.overview.dto.WorkItemDTO -> de.tum.cit.aet.he
 de.tum.cit.aet.hephaestus.activity.spi.ActivityRecorder -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x1
 de.tum.cit.aet.hephaestus.activity.spi.ActivityRecorder -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x1
 de.tum.cit.aet.hephaestus.agent.adapter.EvidenceDeliveryAuthorization -> de.tum.cit.aet.hephaestus.practices.model.Result x8
-de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolService -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
-de.tum.cit.aet.hephaestus.agent.catalog.LlmModelLimitStartup -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
-de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver -> de.tum.cit.aet.hephaestus.workspace.Workspace x7
-de.tum.cit.aet.hephaestus.agent.catalog.ModelBindingSource -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnection -> de.tum.cit.aet.hephaestus.workspace.Workspace x4
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionService -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
-de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModel -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
-de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentService -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
-de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
 de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnContexts -> de.tum.cit.aet.hephaestus.conversation.Conversation x1
 de.tum.cit.aet.hephaestus.agent.conversation.host.ConversationTurnContexts -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x2
 de.tum.cit.aet.hephaestus.agent.conversation.host.TurnSandboxRunKind -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x6
@@ -49,7 +40,6 @@ de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunKind -> de.tum.cit.aet.
 de.tum.cit.aet.hephaestus.agent.conversation.web.AppConversationQuestions -> de.tum.cit.aet.hephaestus.conversation.Conversation x2
 de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationQuestionController -> de.tum.cit.aet.hephaestus.conversation.ConversationEntry x1
 de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationQuestionController -> de.tum.cit.aet.hephaestus.conversation.ConversationTurn x1
-de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
 de.tum.cit.aet.hephaestus.integration.core.connection.Connection -> de.tum.cit.aet.hephaestus.workspace.Workspace x5
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionAudit -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
 de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionLifecycleEffects -> de.tum.cit.aet.hephaestus.workspace.Workspace x1

@@ -659,7 +659,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         price.setEffectiveFrom(Instant.now());
         prices.saveAndFlush(price);
         var binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(course);
+        binding.setWorkspaceId(course.getId());
         binding.setPurpose(ModelPurpose.CONVERSATION);
         binding.setDataHandlingTier(tier);
         binding.setInstanceModel(model);
