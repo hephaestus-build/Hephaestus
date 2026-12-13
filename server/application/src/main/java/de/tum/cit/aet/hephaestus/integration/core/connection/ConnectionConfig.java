@@ -92,7 +92,8 @@ public sealed interface ConnectionConfig
             @Nullable String webhookOwnershipHash,
             @Nullable String webhookOwnershipMarker,
             List<GitLabProjectHook> projectHooks,
-            @Nullable Instant webhooksRefusedAt)
+            @Nullable Instant webhooksRefusedAt,
+            @Nullable WebhookFailure webhookFailure)
             implements ConnectionConfig {
         public GitLabConfig {
             if (gitlabGroupId == null || gitlabGroupId <= 0) {
@@ -125,6 +126,7 @@ public sealed interface ConnectionConfig
                     null,
                     null,
                     List.of(),
+                    null,
                     null);
         }
 
@@ -155,7 +157,10 @@ public sealed interface ConnectionConfig
                     hash,
                     marker,
                     List.of(),
-                    null);
+                    null,
+                    Objects.equals(id, gitlabWebhookId) && Objects.equals(hash, webhookOwnershipHash)
+                            ? webhookFailure
+                            : null);
         }
 
         /**
@@ -182,7 +187,8 @@ public sealed interface ConnectionConfig
                     hash,
                     marker,
                     hooks,
-                    null);
+                    null,
+                    marker.equals(webhookOwnershipMarker) ? webhookFailure : null);
         }
 
         /** Drops the hooks of {@code projectIds}; the caller has captured their removal. */
@@ -201,7 +207,8 @@ public sealed interface ConnectionConfig
                     none ? null : webhookOwnershipHash,
                     none ? null : webhookOwnershipMarker,
                     hooks,
-                    webhooksRefusedAt);
+                    webhooksRefusedAt,
+                    none ? null : webhookFailure);
         }
 
         /** Forgets every hook, after their removal was captured or completed. */
@@ -216,7 +223,8 @@ public sealed interface ConnectionConfig
                     null,
                     null,
                     List.of(),
-                    webhooksRefusedAt);
+                    webhooksRefusedAt,
+                    null);
         }
 
         /** Records when GitLab refused every hook, or clears it with {@code null}. */
@@ -231,7 +239,23 @@ public sealed interface ConnectionConfig
                     webhookOwnershipHash,
                     webhookOwnershipMarker,
                     projectHooks,
-                    refusedAt);
+                    refusedAt,
+                    refusedAt == null ? webhookFailure : null);
+        }
+
+        public GitLabConfig withWebhookFailure(@Nullable WebhookFailure failure) {
+            return new GitLabConfig(
+                    serverUrl,
+                    gitlabGroupId,
+                    gitlabWebhookId,
+                    enabledStreams,
+                    tokenMetadata,
+                    projectExclusions,
+                    webhookOwnershipHash,
+                    webhookOwnershipMarker,
+                    projectHooks,
+                    webhooksRefusedAt,
+                    failure);
         }
 
         public GitLabConfig withTokenMetadata(@Nullable GitLabTokenMetadata metadata) {
@@ -245,7 +269,8 @@ public sealed interface ConnectionConfig
                     webhookOwnershipHash,
                     webhookOwnershipMarker,
                     projectHooks,
-                    webhooksRefusedAt);
+                    webhooksRefusedAt,
+                    webhookFailure);
         }
 
         public GitLabConfig withProjectExclusions(GitLabProjectExclusions exclusions) {
@@ -259,7 +284,8 @@ public sealed interface ConnectionConfig
                     webhookOwnershipHash,
                     webhookOwnershipMarker,
                     projectHooks,
-                    webhooksRefusedAt);
+                    webhooksRefusedAt,
+                    webhookFailure);
         }
 
         /**
@@ -277,7 +303,8 @@ public sealed interface ConnectionConfig
                     Objects.equals(webhookId, gitlabWebhookId) ? webhookOwnershipHash : null,
                     Objects.equals(webhookId, gitlabWebhookId) ? webhookOwnershipMarker : null,
                     webhookId == null ? projectHooks : List.of(),
-                    webhookId == null ? webhooksRefusedAt : null);
+                    webhookId == null ? webhooksRefusedAt : null,
+                    Objects.equals(webhookId, gitlabWebhookId) ? webhookFailure : null);
         }
 
         /** Returns a copy with the provider-verified group ID. */
@@ -292,8 +319,15 @@ public sealed interface ConnectionConfig
                     webhookOwnershipHash,
                     webhookOwnershipMarker,
                     projectHooks,
-                    webhooksRefusedAt);
+                    webhooksRefusedAt,
+                    webhookFailure);
         }
+    }
+
+    /** Only the reason crosses the connection boundary. Hook events can contain credentials and private work. */
+    enum WebhookFailure {
+        CONNECTION_ERROR,
+        HTTP_ERROR
     }
 
     /** The hook that Hephaestus registered on one GitLab project, by GitLab's project and hook ids. */

@@ -2090,6 +2090,11 @@ export const ConfigurationStatusSchema = {
 	examples: ["SATISFIED", "ACTION_REQUIRED", "NOT_CONFIGURED", "NOT_APPLICABLE"],
 } as const;
 
+export const ConnectionConfigWebhookFailureSchema = {
+	type: "string",
+	enum: ["CONNECTION_ERROR", "HTTP_ERROR"],
+} as const;
+
 export const ConnectionDetailSchema = {
 	type: "object",
 	description:
@@ -2137,6 +2142,9 @@ export const ConnectionDetailSchema = {
 		updatedAt: {
 			type: "string",
 			format: "date-time",
+		},
+		webhookFailure: {
+			$ref: "#/components/schemas/ConnectionConfigWebhookFailure",
 		},
 	},
 } as const;

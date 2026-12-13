@@ -22002,6 +22002,11 @@ components:
       - ACTION_REQUIRED
       - NOT_CONFIGURED
       - NOT_APPLICABLE
+    ConnectionConfigWebhookFailure:
+      type: string
+      enum:
+      - CONNECTION_ERROR
+      - HTTP_ERROR
     ConnectionDetail:
       type: object
       description: |-
@@ -22054,6 +22059,8 @@ components:
         updatedAt:
           type: string
           format: date-time
+        webhookFailure:
+          $ref: "#/components/schemas/ConnectionConfigWebhookFailure"
     ConnectionHealth:
       type: string
       enum:

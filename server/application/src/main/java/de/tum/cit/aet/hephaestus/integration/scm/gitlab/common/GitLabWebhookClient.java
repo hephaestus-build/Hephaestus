@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.tum.cit.aet.hephaestus.integration.core.egress.EgressExempt;
 import de.tum.cit.aet.hephaestus.integration.core.egress.EgressExemption;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabGroupResponse;
@@ -222,7 +224,7 @@ public class GitLabWebhookClient {
     }
 
     /** Where GitLab keeps a group's or a project's hooks. */
-    enum HookParent {
+    public enum HookParent {
         GROUP("/api/v4/groups/{parentId}/hooks"),
         PROJECT("/api/v4/projects/{parentId}/hooks");
 
@@ -234,6 +236,51 @@ public class GitLabWebhookClient {
 
         String hooks() {
             return hooks;
+        }
+    }
+
+    public enum Delivery {
+        SUCCESS,
+        NO_EVENTS,
+        UNKNOWN,
+        CONNECTION_ERROR,
+        HTTP_ERROR
+    }
+
+    // GitLab returns the entire event, including request headers and private work. Read only the outcome.
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record HookEvent(
+            @JsonProperty("response_status") @Nullable String status) {
+        Delivery outcome() {
+            // GitLab omits the transport exception from the events API, including for TLS failures.
+            if ("internal error".equals(status)) return Delivery.CONNECTION_ERROR;
+            if (status == null || !status.matches("[1-5][0-9]{2}")) return Delivery.UNKNOWN;
+            return status.startsWith("2") ? Delivery.SUCCESS : Delivery.HTTP_ERROR;
+        }
+    }
+
+    public Delivery latestDelivery(Long scopeId, HookParent parent, long parentId, long hookId) {
+        ScopeCredentials credentials = resolveCredentials(scopeId);
+        try {
+            var events = webClient
+                    .get()
+                    .uri(credentials.serverUrl() + parent.hooks() + "/{hookId}/events?per_page=1", parentId, hookId)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + credentials.token())
+                    .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, scopeId)
+                    .retrieve()
+                    .bodyToMono(new ParameterizedTypeReference<List<HookEvent>>() {})
+                    .block(REQUEST_TIMEOUT);
+            if (events == null) return Delivery.UNKNOWN;
+            return events.isEmpty() ? Delivery.NO_EVENTS : events.getFirst().outcome();
+        } catch (RuntimeException e) {
+            // An unsupported endpoint or an unreadable event says nothing about delivery.
+            log.debug(
+                    "GitLab webhook history unavailable: scopeId={}, parent={}, webhookId={}, cause={}",
+                    scopeId,
+                    parent,
+                    hookId,
+                    e.getClass().getSimpleName());
+            return Delivery.UNKNOWN;
         }
     }
 

@@ -977,6 +977,8 @@ export type ConfigurationRequirement = string;
  */
 export type ConfigurationStatus = string;
 
+export type ConnectionConfigWebhookFailure = "CONNECTION_ERROR" | "HTTP_ERROR";
+
 /**
  * Detailed view of a single Connection — extends {@link ConnectionSummaryDTO ConnectionSummaryDTO} with the
  * sealed config serialized to a free-form JSON object (<code>Map&lt;String, Object&gt;</code> →
@@ -1011,6 +1013,7 @@ export type ConnectionDetail = {
 	tokenExpiresAt?: Date;
 	tokenExpiryCheckedAt?: Date;
 	updatedAt?: Date;
+	webhookFailure?: ConnectionConfigWebhookFailure;
 };
 
 export type ConnectionHealth = "PENDING" | "HEALTHY" | "DEGRADED" | "FAILED" | "SUSPENDED";

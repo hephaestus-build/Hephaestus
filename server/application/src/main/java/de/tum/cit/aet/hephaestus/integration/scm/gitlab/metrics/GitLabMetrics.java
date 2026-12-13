@@ -11,5 +11,7 @@ public final class GitLabMetrics {
     public static final String GITLAB_SYNC_ERRORS_TOTAL = "gitlab.sync.errors.total";
     public static final String GITLAB_NOTE_RECONCILIATION_UNVERIFIED = "gitlab.note.reconciliation.unverified";
 
+    public static final String GITLAB_WEBHOOK_DELIVERY_FAILURES = "gitlab.webhook.delivery.failures";
+
     private GitLabMetrics() {}
 }

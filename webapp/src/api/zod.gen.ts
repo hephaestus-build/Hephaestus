@@ -570,6 +570,8 @@ export const zConfigurationRequirement = z.string();
  */
 export const zConfigurationStatus = z.string();
 
+export const zConnectionConfigWebhookFailure = z.enum(["CONNECTION_ERROR", "HTTP_ERROR"]);
+
 export const zConnectionHealth = z.enum(["PENDING", "HEALTHY", "DEGRADED", "FAILED", "SUSPENDED"]);
 
 export const zConsentStatus = z.object({
@@ -1814,6 +1816,7 @@ export const zConnectionDetail = z.object({
 	tokenExpiresAt: z.iso.date().pipe(z.coerce.date()).optional(),
 	tokenExpiryCheckedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	webhookFailure: zConnectionConfigWebhookFailure.optional(),
 });
 
 /**

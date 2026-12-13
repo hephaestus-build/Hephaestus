@@ -174,6 +174,7 @@ function ScmIntegrationPage() {
 					connectionState={scm.connectionState}
 					credentialsUnreadableSince={scm.credentialsUnreadableSince}
 					webhookUnavailable={scm.tokenSettingsProps.attentionProblem === "WEBHOOK_UNAVAILABLE"}
+					webhookFailure={scm.webhookFailure}
 					credentialRecovery={credentialRecovery}
 					displayName={label}
 				/>

@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.core.webhook.WebhookProperties;
 import de.tum.cit.aet.hephaestus.core.webhook.WebhookPropertiesFixture;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig.WebhookFailure;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRegistrations;
@@ -35,6 +36,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.Delivery;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.HookParent;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.credentials.GitLabTokenLifecycleService;
@@ -45,6 +48,7 @@ import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLookup;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceRepositoryMonitors;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -116,6 +120,7 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
 
     private final Map<UUID, ConnectionConfig.GitLabConfig> registrations = new HashMap<>();
     private GitLabWebhookService webhookService;
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     private Workspace workspace;
     private Map<Long, ConnectionConfig.GitLabConfig> gitLabConfigs;
@@ -150,7 +155,8 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 tokenLifecycle,
                 monitors,
                 attention,
-                lockProvider);
+                lockProvider,
+                meters);
     }
 
     /** The hook URL {@code credential} issues for {@code route}. */
@@ -218,6 +224,9 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 });
         lenient().when(lockProvider.getIfAvailable()).thenReturn(locks);
         lenient().when(locks.lock(any())).thenReturn(Optional.of(mock(SimpleLock.class)));
+        lenient()
+                .when(webhookClient.latestDelivery(anyLong(), any(), anyLong(), anyLong()))
+                .thenReturn(Delivery.NO_EVENTS);
         routeCredential = credential(KEY, null);
         webhookService = service(routeCredential);
         Connection connection = mock(Connection.class);
@@ -633,7 +642,8 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                     tokenLifecycle,
                     monitors,
                     attention,
-                    lockProvider);
+                    lockProvider,
+                    meters);
 
             WebhookSetupResult result = service.registerWebhook(workspace);
 
@@ -674,6 +684,37 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
                 logger.detachAppender(appender);
                 appender.stop();
             }
+        }
+
+        @Test
+        void shouldKeepTheFailureOnAnUnreadableCheckAndClearItAfterDelivery() {
+            storeHook(new WebhookInfo(99L, connectionUrl(routeCredential), "executable"));
+            when(webhookClient.latestDelivery(1L, HookParent.GROUP, 42L, 99L))
+                    .thenReturn(Delivery.CONNECTION_ERROR)
+                    .thenThrow(new IllegalStateException("history unavailable"))
+                    .thenReturn(Delivery.SUCCESS);
+
+            webhookService.checkWebhookHealth();
+            assertThat(currentConfig(1L).webhookFailure()).isEqualTo(WebhookFailure.CONNECTION_ERROR);
+            assertThat(meters.get("gitlab.webhook.delivery.failures").counter().count())
+                    .isEqualTo(1);
+            webhookService.checkWebhookHealth();
+            assertThat(currentConfig(1L).webhookFailure()).isEqualTo(WebhookFailure.CONNECTION_ERROR);
+            webhookService.checkWebhookHealth();
+            assertThat(currentConfig(1L).webhookFailure()).isNull();
+            verify(webhookClient, never()).registerGroupWebhook(anyLong(), anyLong(), any());
+        }
+
+        @Test
+        void shouldIgnoreAnObservationWhenTheHookWasReplacedDuringTheRead() {
+            storeHook(new WebhookInfo(99L, connectionUrl(routeCredential), "executable"));
+            when(webhookClient.latestDelivery(1L, HookParent.GROUP, 42L, 99L)).thenAnswer(call -> {
+                bindGitLabConfig(1L, currentConfig(1L).withGitlabWebhookId(100L));
+                return Delivery.HTTP_ERROR;
+            });
+            webhookService.checkWebhookHealth();
+            assertThat(currentConfig(1L).webhookFailure()).isNull();
+            assertThat(currentConfig(1L).gitlabWebhookId()).isEqualTo(100L);
         }
 
         @Test
@@ -981,6 +1022,23 @@ class GitLabWebhookServiceTest extends BaseUnitTest {
             assertThat(result.reason()).isEqualTo(WebhookSetupResult.Reason.ROUTING_KEY_UNKNOWN);
             assertThat(released).isEmpty();
             assertThat(registeredOn).containsExactly(7L);
+        }
+
+        @Test
+        void shouldKeepAFailingProjectVisibleWhenAnotherProjectDelivers() {
+            when(workspaceLookup.active()).thenReturn(List.of(workspace));
+            monitor(7L, 8L);
+            webhookService.registerWebhook(workspace);
+            when(webhookClient.latestDelivery(1L, HookParent.PROJECT, 7L, 100L))
+                    .thenReturn(Delivery.HTTP_ERROR, Delivery.UNKNOWN, Delivery.SUCCESS);
+            when(webhookClient.latestDelivery(1L, HookParent.PROJECT, 8L, 101L)).thenReturn(Delivery.SUCCESS);
+            webhookService.checkWebhookHealth();
+            assertThat(currentConfig(1L).webhookFailure()).isEqualTo(WebhookFailure.HTTP_ERROR);
+            webhookService.checkWebhookHealth();
+            assertThat(currentConfig(1L).webhookFailure()).isEqualTo(WebhookFailure.HTTP_ERROR);
+            webhookService.checkWebhookHealth();
+            assertThat(currentConfig(1L).webhookFailure()).isNull();
+            assertThat(registeredOn).containsExactly(7L, 8L);
         }
 
         @Test

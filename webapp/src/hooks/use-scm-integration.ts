@@ -296,6 +296,7 @@ export function useScmIntegration(
 		syncHeaderRetry: sync.headerRetry,
 		syncResourcesProps: sync.syncResourcesProps,
 		jobHistoryProps: sync.jobHistoryProps,
+		webhookFailure: connectionQuery.data?.webhookFailure,
 		tokenSettingsProps: {
 			providerLabel: label,
 			reconnect: canReconnectGitLab,
