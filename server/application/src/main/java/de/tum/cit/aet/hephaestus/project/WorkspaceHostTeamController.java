@@ -59,7 +59,7 @@ public class WorkspaceHostTeamController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "429",
-            description = "This account read reviews too often. Retry-After says when to read again.",
+            description = "This account read its teams and reviews too often. Retry-After says when to read again.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public HostTeamDetailDTO read(
             @AuthenticationPrincipal HostSessionPrincipal session,

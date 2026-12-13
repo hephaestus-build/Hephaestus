@@ -470,7 +470,7 @@ hephaestus:
             host-submission:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SUBMISSION_CAPACITY:60}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_SUBMISSION_PERIOD:10m}
-            # An editor host's reads of a review, which a plugin polls — keyed by the session's account
+            # An editor host's reads of a review and of its team's items, which a plugin polls — keyed by the session's account
             host-review-read:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_CAPACITY:120}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_PERIOD:1m}

@@ -101,7 +101,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         HOST_CODE_ENTRY("host-code-entry", true, false, true, true),
         // An editor host's previews and submissions of team work, keyed by the session's account (ADR 0175).
         HOST_SUBMISSION("host-submission", true, false),
-        // An editor host's reads of a review, which a plugin polls while the review runs.
+        // An editor host's reads of a review and of its team's items, which a plugin polls while the review runs.
         HOST_REVIEW_READ("host-review-read", true, false);
 
         private final String namespace;
@@ -243,7 +243,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/conversation/turns")) {
             return Endpoint.CONVERSATION_TURNS;
         }
-        // An editor host's review request spends the same budget of the account as one from the app.
+        // An editor host's review request spends the same budget of the account as one from the app. They share one
+        // bucket only while the app token's subject is the account id, which the host session's key uses.
         if ("POST".equals(method)
                 && (path.matches("/workspaces/[^/]+/practices/review-requests")
                         || path.matches("/workspaces/[^/]+/host/teams/[^/]+/reviews"))) {
@@ -273,7 +274,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/(previews|submissions)")) {
             return Endpoint.HOST_SUBMISSION;
         }
-        if ("GET".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/reviews/[^/]+")) {
+        // A plugin polls a review and its team's items, each with the account's own budget of host reads.
+        if ("GET".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+)?")) {
             return Endpoint.HOST_REVIEW_READ;
         }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {

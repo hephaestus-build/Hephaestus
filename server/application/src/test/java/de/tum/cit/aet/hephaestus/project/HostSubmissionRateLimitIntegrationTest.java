@@ -180,6 +180,43 @@ class HostSubmissionRateLimitIntegrationTest extends RealAuthIntegrationTest {
                 .returnResult());
     }
 
+    // The team read lists the items and their latest reviews, which a plugin polls too: it spends the same budget.
+    @Test
+    void shouldLimitTheTeamReadsOfOneAccountWithTheBudgetOfHostReads() {
+        var host = new HostSessionClient(http, cookieName);
+        var rows = new TeamProjectRows(jdbc);
+        var course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                "limit-" + UUID.randomUUID().toString().substring(0, 8)));
+        long workspaceId = Objects.requireNonNull(course.getId());
+        rows.teamMentoring(workspaceId, true);
+        String cookie = host.signIn("host-team-reads-limited");
+        long member = McpAuthorizationFlow.accountId(cookie);
+        memberships.createMembership(course, member, WorkspaceRole.MEMBER);
+        UUID team = rows.team(workspaceId, "Cup return", member);
+        HostSessionDTO session = host.pair(cookie);
+
+        for (int i = 0; i < 2; i++) {
+            teamRead(course, team, session).expectStatus().isOk().expectBody(Void.class);
+        }
+        assertRetryAfterAgrees(teamRead(course, team, session)
+                .expectStatus()
+                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+                .expectHeader()
+                .value(
+                        HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                        exposed -> assertThat(exposed).contains(HttpHeaders.RETRY_AFTER))
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult());
+    }
+
+    private WebTestClient.ResponseSpec teamRead(Workspace course, UUID team, HostSessionDTO session) {
+        return http.get()
+                .uri("/workspaces/{slug}/host/teams/{team}", course.getWorkspaceSlug(), team)
+                .header(HttpHeaders.ORIGIN, "null")
+                .headers(h -> h.setBearerAuth(session.accessToken()))
+                .exchange();
+    }
+
     private WebTestClient.ResponseSpec read(Workspace course, UUID team, HostSessionDTO session) {
         return http.get()
                 .uri(
