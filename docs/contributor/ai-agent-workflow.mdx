@@ -87,6 +87,29 @@ On 75, run `job:wait` again in the same turn.
 Do not end a turn while your own job runs.
 For a pull request's checks and reviews, use `/watch-pr` instead.
 
+## Git hook guard for Claude Code
+
+`AGENTS.md` § Verifying forbids a command that skips the Git hooks.
+Claude Code also enforces the rule.
+`.claude/settings.json` starts `scripts/claude-guard-git-hooks.ts` before each Bash command.
+The script refuses these commands:
+
+- `git commit` and `git push` with `--no-verify`, and `git commit -n`.
+- Any override of `core.hooksPath`: `git -c`, `--config-env`, `GIT_CONFIG_KEY_<n>` and `GIT_CONFIG_PARAMETERS`.
+- `VP_GIT_HOOKS=0` and `HUSKY=0`.
+- Any `git config` write, because the configuration is shared by every worktree of the clone.
+
+It allows an ordinary commit and amend, `git push -n` (a dry run) and reads of the configuration.
+It also allows text that only names these options, such as a commit message.
+A refusal exits with code 2 and tells the agent to fix the hook failure.
+The script reads no payload except the command, logs nothing and needs no install.
+
+The script reads shell words.
+It is a guard against the known shapes, not a sandbox.
+It does not follow a command that a script file or a variable builds.
+`scripts/claude-guard-git-hooks.test.ts` names each case, and checks the registration in `.claude/settings.json` by starting the registered command.
+opencode and Codex read no Claude Code settings, so this guard does not cover them.
+
 ## Parallel delivery protocol
 
 Parallel work stays parallel only when contributors avoid manufacturing shared diffs:
