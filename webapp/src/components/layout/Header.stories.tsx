@@ -83,6 +83,20 @@ export const LoggedOut = meta.story({
 	},
 });
 
+/** The public example can open without checking who is signed in. */
+export const SessionUnchecked = meta.story({
+	args: { session: "unchecked", sidebarTrigger: undefined, workspaceSlug: undefined },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Open your workspace" })).toHaveAttribute(
+			"href",
+			"/login",
+		);
+		await expect(canvas.queryByRole("button", { name: "Sign in" })).toBeNull();
+		await expectNoPageOverflow();
+	},
+});
+
 /** The server cannot say who is signed in, as during a restart: no sign-in is offered. */
 export const Unavailable = meta.story({
 	args: {

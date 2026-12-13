@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
 import type { Contributor } from "@/components/common/ContributorGrid";
-import { Separator } from "@/components/ui/separator";
 
 import { AboutCallToActionSection } from "./AboutCallToActionSection";
 import { AboutHeroSection } from "./AboutHeroSection";
@@ -13,7 +12,6 @@ interface AboutPageProps {
 	back?: ReactNode;
 	loading: boolean;
 	isError: boolean;
-	error?: Error;
 	projectManager: ProjectManager;
 	otherContributors: Contributor[];
 }
@@ -26,13 +24,12 @@ export function AboutPage({
 	otherContributors,
 }: AboutPageProps) {
 	return (
-		<div className="mx-auto max-w-4xl space-y-16">
+		<div className="mx-auto w-full max-w-3xl space-y-10 py-4 sm:py-8">
 			<div>
 				{back}
 				<AboutHeroSection />
 			</div>
 			<AboutMissionSection />
-			<Separator />
 			<AboutTeamSection
 				projectManager={projectManager}
 				contributors={otherContributors}

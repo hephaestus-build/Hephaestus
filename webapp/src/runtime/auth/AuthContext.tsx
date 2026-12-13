@@ -15,13 +15,13 @@ import { hasText } from "@/lib/text";
 
 export type { UserProfile } from "./auth-client";
 
-export type Session = "loading" | "signed-in" | "signed-out" | "unavailable";
+export type Session = "loading" | "signed-in" | "signed-out" | "unavailable" | "unchecked";
 
 export interface AuthContextType {
 	isAuthenticated: boolean;
 	isLoading: boolean;
 	isError: boolean;
-	/** Who the server says is signed in. Unavailable means it could not answer; the session may still hold. */
+	/** Unchecked means the public page skips the identity read. Unavailable means the server could not answer. */
 	session: Session;
 	sessionRetryPending: boolean;
 	/** Reads the identity again now, as when the reader asks to try again. */
@@ -79,11 +79,13 @@ const UNAVAILABLE_RETRY_CAP_MS = 30_000;
 
 interface AuthProviderProps {
 	children: ReactNode;
+	identifySession?: boolean;
 }
 
-export function AuthProvider({ children }: AuthProviderProps) {
+export function AuthProvider({ children, identifySession = true }: AuthProviderProps) {
 	const userQuery = useQuery({
 		...currentUserQueryOptions(),
+		enabled: identifySession,
 		// Ask again while the server cannot answer, doubling the wait up to 30 seconds.
 		refetchInterval: ({ state }) =>
 			state.data === undefined && state.status === "error" && serverUnreachable(state.error)
@@ -94,9 +96,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
 				: false,
 	});
 	const user = userQuery.data ?? null;
-	const isLoading = userQuery.isPending;
-	const { isError } = userQuery;
-	const sessionRetryPending = failedReadInFlight(userQuery);
+	const isLoading = identifySession && userQuery.isPending;
+	const isError = identifySession && userQuery.isError;
+	const sessionRetryPending = identifySession && failedReadInFlight(userQuery);
 
 	const userProfile = user ? toUserProfile(user) : undefined;
 
@@ -120,10 +122,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
 		return "";
 	};
 
-	let session: Session = "signed-out";
+	let session: Session = identifySession ? "signed-out" : "unchecked";
 	if (user !== null) {
 		session = "signed-in";
-	} else if (userQuery.isError && serverUnreachable(userQuery.error)) {
+	} else if (isError && serverUnreachable(userQuery.error)) {
 		session = "unavailable";
 	} else if (isLoading) {
 		session = "loading";

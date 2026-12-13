@@ -613,6 +613,7 @@ function HeaderContainer() {
 
 	return (
 		<Header
+			publicLanding={pathname === "/" && !isAuthenticated}
 			sidebarTrigger={isAuthenticated && <SidebarToggle />}
 			version={environment.version}
 			environmentName={environment.deployment.name}

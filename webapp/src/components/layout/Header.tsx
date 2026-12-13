@@ -4,7 +4,7 @@ import { History, ListChecks, LogOut, Target, UserRoundCog } from "lucide-react"
 
 import { cn } from "cn";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
-import { OutboundMark } from "@/components/common/outbound-link";
+import { INLINE_LINK_CLASS, OutboundMark } from "@/components/common/outbound-link";
 import { ModeToggle } from "@/components/layout/ModeToggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -30,11 +30,12 @@ const ENV_DOT: Record<EnvironmentTone, string> = {
 };
 
 export interface HeaderProps {
+	publicLanding?: boolean;
 	sidebarTrigger?: React.ReactNode;
 	version: string;
 	environmentName: string;
 	isProduction: boolean;
-	/** Unavailable means that the server cannot say who is signed in, so the header offers no sign-in. */
+	/** An unchecked session can open the workspace through the login route. */
 	session: Session;
 	sessionRetryPending: boolean;
 	name?: string;
@@ -63,6 +64,7 @@ export function HeaderButtonSlot() {
 }
 
 export default function Header({
+	publicLanding = false,
 	sidebarTrigger,
 	version,
 	environmentName,
@@ -88,9 +90,11 @@ export default function Header({
 	const logo = (
 		<span className="inline-flex">
 			<HephaestusLogo
-				className="gap-1 sm:gap-2"
-				markClassName="size-8"
-				wordmarkClassName="text-base max-[400px]:sr-only @2xl/header:text-xl"
+				className={publicLanding ? "gap-2.5" : "gap-1 sm:gap-2"}
+				markClassName={publicLanding ? "size-10" : "size-8"}
+				wordmarkClassName={
+					publicLanding ? "text-xl" : "text-base max-[400px]:sr-only @2xl/header:text-xl"
+				}
 			/>
 		</span>
 	);
@@ -98,8 +102,15 @@ export default function Header({
 	const isAuthenticated = session === "signed-in";
 
 	return (
-		<header className="@container/header flex h-16 shrink-0 items-center justify-between gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-			<div className="flex items-center gap-1 px-2 sm:gap-2 sm:px-4">
+		<header
+			className={cn(
+				"@container/header flex shrink-0 items-center justify-between gap-2",
+				publicLanding
+					? "mx-auto h-18 w-full max-w-6xl px-4 md:px-6"
+					: "h-16 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12",
+			)}
+		>
+			<div className={cn("flex items-center gap-1 sm:gap-2", !publicLanding && "px-2 sm:px-4")}>
 				{sidebarTrigger}
 				<div className="flex items-center gap-2">
 					{hasWorkspace ? (
@@ -114,63 +125,79 @@ export default function Header({
 					) : (
 						<Link
 							to="/"
+							preload={session === "unchecked" ? false : undefined}
 							aria-label="Hephaestus home"
 							className="group/logo flex items-center gap-2 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-hidden"
 						>
 							{logo}
 						</Link>
 					)}
-					{badge.kind === "release" ? (
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									<a
-										href={badge.href}
-										target="_blank"
-										rel="noopener noreferrer"
-										aria-label={badge.ariaLabel}
-										className="mt-1 hidden items-center gap-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground @4xl/header:flex"
+					{!publicLanding &&
+						(badge.kind === "release" ? (
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										<a
+											href={badge.href}
+											target="_blank"
+											rel="noopener noreferrer"
+											aria-label={badge.ariaLabel}
+											className="mt-1 hidden items-center gap-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground @4xl/header:flex"
+										/>
+									}
+								>
+									<TagIcon size={12} />
+									<span>{badge.label}</span>
+									<OutboundMark />
+								</TooltipTrigger>
+								<TooltipContent>{badge.tooltip}</TooltipContent>
+							</Tooltip>
+						) : (
+							<Tooltip>
+								<TooltipTrigger
+									render={
+										// A button, so a keyboard reader can open the tooltip and read a name cut short, and
+										// the label names it.
+										<Badge
+											variant="muted"
+											render={<button type="button" />}
+											className="hidden max-w-48 @4xl/header:inline-flex"
+										/>
+									}
+								>
+									<span
+										aria-hidden
+										className={cn("size-1.5 shrink-0 rounded-full", ENV_DOT[badge.tone])}
 									/>
-								}
-							>
-								<TagIcon size={12} />
-								<span>{badge.label}</span>
-								<OutboundMark />
-							</TooltipTrigger>
-							<TooltipContent>{badge.tooltip}</TooltipContent>
-						</Tooltip>
-					) : (
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									// A button, so a keyboard reader can open the tooltip and read a name cut short, and
-									// the label names it.
-									<Badge
-										variant="muted"
-										render={<button type="button" />}
-										className="hidden max-w-48 @4xl/header:inline-flex"
-									/>
-								}
-							>
-								<span
-									aria-hidden
-									className={cn("size-1.5 shrink-0 rounded-full", ENV_DOT[badge.tone])}
-								/>
-								{/* A long name is cut short here; the tooltip and the accessible name keep all of it. */}
-								<span className="min-w-0 truncate">{badge.label}</span>
-							</TooltipTrigger>
-							<TooltipContent>{badge.tooltip}</TooltipContent>
-						</Tooltip>
-					)}
+									{/* A long name is cut short here; the tooltip and the accessible name keep all of it. */}
+									<span className="min-w-0 truncate">{badge.label}</span>
+								</TooltipTrigger>
+								<TooltipContent>{badge.tooltip}</TooltipContent>
+							</Tooltip>
+						))}
 				</div>
 			</div>
-			<div className="flex gap-1 px-2 sm:gap-2 sm:px-4">
+			<div className={cn("flex items-center gap-1 sm:gap-2", !publicLanding && "px-2 sm:px-4")}>
+				{publicLanding && (
+					<a
+						href="https://github.com/hephaestus-build/Hephaestus"
+						target="_blank"
+						rel="noopener noreferrer"
+						className={cn(
+							INLINE_LINK_CLASS,
+							"hidden py-1 text-sm font-medium underline decoration-border sm:inline-block",
+						)}
+					>
+						Code on GitHub
+						<OutboundMark />
+					</a>
+				)}
 				{isAuthenticated ? commandPalette : null}
 				{isAuthenticated ? feedbackDialog : null}
 				{isAuthenticated ? conversation : null}
 				<ModeToggle />
 				<div className="flex items-center gap-1 sm:gap-2">
-					{isAuthenticated ? (
+					{isAuthenticated && (
 						<div className="flex items-center gap-1 sm:gap-2">
 							<DropdownMenu>
 								<DropdownMenuTrigger
@@ -252,12 +279,16 @@ export default function Header({
 								</DropdownMenuContent>
 							</DropdownMenu>
 						</div>
-					) : (
-						session !== "unavailable" && (
-							<Button variant="outline" onClick={onLogin} disabled={session === "loading"}>
-								Sign in
-							</Button>
-						)
+					)}
+					{session === "unchecked" && (
+						<Button variant="outline" render={<Link to="/login" preload={false} />}>
+							Open your workspace
+						</Button>
+					)}
+					{(session === "signed-out" || session === "loading") && (
+						<Button variant="outline" onClick={onLogin} disabled={session === "loading"}>
+							Sign in
+						</Button>
 					)}
 					{/* Mounted before its text, so that screen readers announce the change. */}
 					<p

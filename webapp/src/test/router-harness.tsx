@@ -20,7 +20,7 @@ import { PageSkeleton } from "@/components/layout/PageSkeleton";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { loadPracticeRepositorySetting } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/-lazy-practice-repository-setting";
 import { routeTree } from "@/routeTree.gen";
-import { AuthProvider } from "@/runtime/auth/AuthContext";
+import { RouteAuthProvider } from "@/runtime/auth/RouteAuthProvider";
 import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
 
 /**
@@ -157,9 +157,9 @@ export function renderRouteAtWithRouter(
 	rendered.add(router);
 	render(
 		<QueryClientProvider client={queryClient}>
-			<AuthProvider>
+			<RouteAuthProvider history={router.history}>
 				<RouterProvider router={router} />
-			</AuthProvider>
+			</RouteAuthProvider>
 		</QueryClientProvider>,
 	);
 	return { queryClient, router };

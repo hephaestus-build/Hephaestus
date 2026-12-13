@@ -1,323 +1,228 @@
+import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { CircleCheck, MessageSquare, Square } from "lucide-react";
-import { motion, stagger } from "motion/react";
-import { LandingSignInCta } from "@/components/auth/LandingSignInCta";
-import { OutboundMark } from "@/components/common/outbound-link";
+import { ArrowRight, CircleDot, Lightbulb } from "lucide-react";
+import type { ReactNode } from "react";
+import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
+import { DocLink } from "@/components/common/DocLink";
 import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
-import { FeedbackTrustNote } from "@/components/site/FeedbackTrustNote";
+import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
-import { useMediaQuery } from "@/hooks/use-media-query";
-import { formatNumber } from "@/lib/numbers";
-import {
-	LandingCluster,
-	LandingFeedbackCard,
-	LandingGlow,
-	LandingSpeechFigure,
-	landingEase,
-	LandingMeta,
-	LandingMetaRow,
-	LandingQuote,
-	LandingSceneList,
-	LandingWorkCard,
-} from "./LandingVisuals";
-import styles from "./LandingVisuals.module.css";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import styles from "./LandingIllustration.module.css";
 
-interface LandingHeroSectionProps {
-	onSignIn: () => void;
-}
+const PROVIDERS = [
+	{ name: "GitHub", Icon: GitHubIcon },
+	{ name: "GitLab", Icon: GitLabIcon },
+	{ name: "Slack", Icon: SlackIcon },
+	{ name: "Outline", Icon: OutlineIcon },
+];
 
-const itemVariants = {
-	hidden: { opacity: 0, y: 16 },
-	visible: { opacity: 1, y: 0, transition: { duration: 0.6, ease: landingEase } },
-};
+/** The shipped example's change. Lines 41–42 are its cited quote; the lines around them frame it. */
+const BEFORE = { line: 40, text: "  const subtotal = sum(items);" };
+const CITED = [
+	{ line: 41, text: "  const discounted = subtotal * (1 - discount);" },
+	{ line: 42, text: "  return Math.round(discounted * 100) / 100;" },
+];
+const AFTER = { line: 43, text: "}" };
 
-/** Groups from the shipped catalog, so each chip wears the colour and icon it has in the product. */
-const groups = {
-	issues: { color: "violet", icon: "FileText" },
-	packaging: { color: "sky", icon: "Package" },
-	reviewing: { color: "teal", icon: "Eye" },
-	responding: { color: "cyan", icon: "MessageSquareReply" },
-};
+/** Testing your changes, the example practice's group, in the icon it has in the product. */
+const testing = getGroupVisual("TestTube", "amber");
 
-function Diffstat({ added, removed }: { added: number; removed: number }) {
-	const greenSquares = Math.max(1, Math.round((added / (added + removed)) * 5));
+function CodeLine({ line, text }: { line: number; text: string }) {
 	return (
-		<span className="inline-flex items-center gap-1.5 font-mono">
-			{/* Fixed locale: the scene is captured as a committed image, and a grouping separator
-			    that follows the capturing machine's locale would rewrite that image in CI. */}
-			<span className="text-success">+{formatNumber(added)}</span>
-			<span className="text-destructive">−{formatNumber(removed)}</span>
-			<span className="flex gap-px" aria-hidden="true">
-				{[0, 1, 2, 3, 4].map((index) => (
-					<span
-						key={index}
-						className={cn(
-							"size-2 rounded-xs",
-							index < greenSquares ? "bg-success" : "bg-destructive",
-						)}
-					/>
-				))}
-			</span>
-		</span>
+		<p className="flex gap-3 px-4">
+			<span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">{line}</span>
+			<span className={styles.codeText}>{text}</span>
+		</p>
 	);
 }
 
-function ReviewComment({
-	author,
-	initials,
-	children,
-}: {
-	author: string;
-	initials: string;
-	children: string;
-}) {
+const ILLUSTRATION_LABEL = "Illustration · example work and feedback";
+
+function IllustrationLabel({ children }: { children?: ReactNode }) {
 	return (
-		<div className="flex flex-col gap-1.5 px-3 pb-3">
-			<span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
-				<span
-					className="flex size-4 items-center justify-center rounded-full bg-muted text-2xs font-semibold text-foreground"
-					aria-hidden="true"
-				>
-					{initials}
-				</span>
-				<span className="font-medium text-foreground">{author}</span>
-				commented 2 days ago
-			</span>
-			<p
-				className={cn(
-					styles.commentBubble,
-					"rounded-lg border border-border bg-muted/40 px-2.5 py-1.5 text-xs leading-relaxed text-foreground",
-				)}
-			>
-				{children}
-			</p>
-		</div>
+		<figcaption className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+			<span className="size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+			{ILLUSTRATION_LABEL}
+			{children}
+		</figcaption>
 	);
 }
 
 /**
- * The story the hero tells, without the copy beside it. Exported so the asset pipeline can
- * capture it on its own: a screenshot of the whole hero repeats its headline next to whatever
- * heading the page already has.
+ * The reader's work with the mentor's note on it: one pull request, the lines Hephaestus looked at
+ * ringed in the brand blue, and the note with its next step. Neutral work, blue mentor.
  */
-export function HeroScene() {
+function WorkedChange() {
+	const GroupIcon = testing.Icon;
 	return (
-		<div className={styles.heroScene}>
-			<LandingGlow className={styles.heroGlowLeft} />
-			<LandingGlow className={styles.heroGlowRight} />
-			<LandingGlow className={styles.heroGlowBottom} />
+		<figure className={styles.work}>
+			<IllustrationLabel>
+				<span className="sr-only">
+					: an open pull request, #34, “Fix rounding of discounts in the cart total”. Hephaestus
+					rings lines 41 and 42 of src/cart/total.ts and notes: no test covers a discounted total.
+					The bug report’s case, 15% off 9.99, appears in no test. Next step: add a test that takes
+					15% off 9.99 and expects 8.49.
+				</span>
+			</IllustrationLabel>
 
-			<LandingSceneList>
-				<LandingCluster placement={{ column: 1, row: 1 }} delay={0}>
-					<LandingWorkCard state="open" reference="#412" title="Export reports to CSV" rotate={-3}>
-						<LandingQuote>“Users want to download their reports.”</LandingQuote>
-					</LandingWorkCard>
-					<LandingFeedbackCard
-						group={groups.issues}
-						practice="Define a checkable outcome"
-						lead="No acceptance criteria."
-						rotate={2.5}
-					>
-						<ul className="flex flex-col gap-1">
-							{["Which columns?", "How many rows?", "Who may export?"].map((item) => (
-								<li key={item} className="flex items-center gap-1.5 text-xs">
-									<Square className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
-									{item}
-								</li>
+			<div aria-hidden="true">
+				<Card flush>
+					<div className="flex flex-col gap-1.5 border-b border-border px-4 py-3">
+						<span className="flex items-center gap-2 text-sm text-muted-foreground">
+							<Badge variant="outline">
+								<CircleDot />
+								Open
+							</Badge>
+							<span className="font-mono">example/web-shop #34</span>
+						</span>
+						<p className="text-base font-semibold">Fix rounding of discounts in the cart total</p>
+					</div>
+					<p className="border-b border-border bg-muted/50 px-4 py-1.5 font-mono text-sm text-muted-foreground">
+						src/cart/total.ts
+					</p>
+					<div className={cn(styles.code, "py-2 font-mono")}>
+						<CodeLine {...BEFORE} />
+						<div className={styles.cited}>
+							{CITED.map((line) => (
+								<CodeLine key={line.line} {...line} />
 							))}
-						</ul>
-					</LandingFeedbackCard>
-				</LandingCluster>
+							<svg
+								className={styles.ring}
+								viewBox="0 0 400 60"
+								preserveAspectRatio="none"
+								aria-hidden="true"
+							>
+								<path
+									pathLength={1}
+									d="M14 4 C 120 1, 300 2, 388 4 C 396 5, 397 12, 397 30 C 397 47, 396 55, 386 56 C 280 59, 120 58, 14 57 C 5 56, 3 49, 3 30 C 3 13, 5 6, 16 4"
+								/>
+							</svg>
+						</div>
+						<CodeLine {...AFTER} />
+					</div>
+				</Card>
 
-				<LandingCluster placement={{ column: 1, row: 2, offset: "1rem" }} delay={0.08}>
-					<LandingWorkCard state="ready" reference="#418" title="Add CSV export" rotate={3}>
-						<ul className="flex flex-col gap-0.5 border-t border-border/70 px-3 py-2">
-							{["export/CsvWriter.ts", "billing/InvoiceService.ts", "config/application.yaml"].map(
-								(path) => (
-									<li key={path} className="truncate font-mono text-2xs text-muted-foreground">
-										{path}
-									</li>
-								),
-							)}
-						</ul>
-						<LandingMetaRow>
-							<Diffstat added={1240} removed={380} />
-							<LandingMeta>34 files</LandingMeta>
-						</LandingMetaRow>
-					</LandingWorkCard>
-					<LandingFeedbackCard
-						group={groups.packaging}
-						practice="Keep the change reviewable"
-						lead="The invoice rename does not belong in a CSV export."
-						rotate={-2.5}
-					/>
-				</LandingCluster>
-
-				<LandingCluster placement={{ column: 3, row: 1, offset: "1rem" }} delay={0.16}>
-					<LandingWorkCard title="Review on “Add CSV export”" rotate={3}>
-						<ReviewComment author="maria-k" initials="MK">
-							This may fail on large exports.
-						</ReviewComment>
-					</LandingWorkCard>
-					<LandingFeedbackCard
-						group={groups.reviewing}
-						practice="Leave specific, actionable review comments"
-						lead="Name the case and what would settle the concern."
-						rotate={-2.5}
-					/>
-				</LandingCluster>
-
-				<LandingCluster placement={{ column: 3, row: 2, offset: "1rem" }} delay={0.24}>
-					<LandingWorkCard state="merged" title="Add CSV export" rotate={-2.5}>
-						<LandingMetaRow>
-							<LandingMeta icon={CircleCheck} tone="success">
-								12 checks passed
-							</LandingMeta>
-							<LandingMeta icon={MessageSquare} tone="warning">
-								1 unresolved
-							</LandingMeta>
-						</LandingMetaRow>
-					</LandingWorkCard>
-					<LandingFeedbackCard
-						group={groups.responding}
-						practice="Resolve open threads before merging"
-						lead="The large-export concern is unresolved. Follow up in the thread."
-						rotate={2.5}
-					/>
-				</LandingCluster>
-
-				<LandingCluster placement={{ column: "full", row: 3 }} delay={0.32}>
-					<LandingSpeechFigure
-						className={styles.heroSpeech}
-						lead="Start with #412, not the pull request."
-						body="Write the acceptance criteria down and the scope stops moving. The review gets short."
-					/>
-				</LandingCluster>
-			</LandingSceneList>
-		</div>
+				<div className={styles.note}>
+					<div className="flex items-center gap-2.5">
+						<HephaestusLogoMark className="size-9" />
+						<p className="flex flex-col">
+							<span className="text-base leading-tight font-semibold">Hephaestus</span>
+							<span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
+								<GroupIcon className="size-3.5 shrink-0" />
+								Include tests with the change
+							</span>
+						</p>
+					</div>
+					<p className="mt-3 text-lg leading-snug font-bold">No test covers a discounted total</p>
+					<p className="mt-1 text-base leading-relaxed text-muted-foreground">
+						The bug report’s case, 15% off 9.99, appears in no test. If the old rounding comes back,
+						nothing fails.
+					</p>
+					<p className="mt-3 flex items-start gap-2 rounded-lg border border-highlight/40 bg-highlight-wash px-3 py-2 text-base">
+						<Lightbulb className="mt-1 size-4 shrink-0 text-highlight" />
+						<span>
+							<span className="font-semibold">Next step:</span> Add a test that takes 15% off 9.99
+							and expects 8.49.
+						</span>
+					</p>
+				</div>
+			</div>
+		</figure>
 	);
 }
 
-export function LandingHeroSection({ onSignIn }: LandingHeroSectionProps) {
-	const reduceMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
+/**
+ * The mentor's voice above the fold on a phone, where the full illustration falls below it: the
+ * example's finding in one line. Hidden where the illustration sits beside the copy.
+ */
+function PhoneMentorLine() {
+	return (
+		<figure className="mt-6 lg:hidden">
+			<IllustrationLabel>
+				<span className="sr-only">
+					: Hephaestus says, about a pull request that fixes discount rounding: no test covers a
+					discounted total.
+				</span>
+			</IllustrationLabel>
+			<Bubble variant="speech" className="w-full max-w-full" aria-hidden="true">
+				<BubbleContent className="w-full">
+					<div className="flex items-start gap-3">
+						<HephaestusLogoMark className="size-9" />
+						<p className="text-base leading-snug">
+							<span className="font-semibold">No test covers a discounted total.</span>{" "}
+							<span className="text-muted-foreground">Add one that takes 15% off 9.99.</span>
+						</p>
+					</div>
+				</BubbleContent>
+			</Bubble>
+		</figure>
+	);
+}
+
+export function LandingHeroSection() {
 	return (
 		<section
 			aria-labelledby="landing-hero-heading"
-			className="w-full overflow-x-clip bg-background py-12 text-foreground sm:py-16 lg:py-20"
+			className="w-full bg-background text-foreground"
 		>
-			<motion.div
-				initial={reduceMotion ? false : "hidden"}
-				animate="visible"
-				variants={{ hidden: {}, visible: { transition: { delayChildren: stagger(0.09) } } }}
-				className={cn(
-					styles.heroCanvas,
-					"relative mx-auto flex w-full max-w-7xl flex-col items-center px-4 text-center md:px-6",
-				)}
-			>
-				<motion.div className={cn(styles.heroCopy, "flex flex-col items-center")}>
-					<Badge
-						render={<motion.p variants={itemVariants} />}
-						variant="highlight"
-						size="lg"
-						className="relative z-10"
-					>
-						An open-source AI mentor for learning through real project work
-					</Badge>
-
-					<motion.h1
-						variants={itemVariants}
-						id="landing-hero-heading"
-						className="relative z-10 mt-5 max-w-3xl text-4xl font-bold tracking-display text-balance sm:text-5xl md:text-6xl"
-					>
-						Get better at the work you{" "}
-						<span className="relative inline-block whitespace-nowrap">
-							already do
-							<span
-								className={cn(styles.headlineMark, "absolute -right-1 -bottom-1 -left-1 -z-10")}
-								aria-hidden="true"
-							/>
-						</span>
-						.
-					</motion.h1>
-
-					<motion.p
-						variants={itemVariants}
-						className="relative z-10 mt-6 max-w-2xl text-lg leading-relaxed text-pretty sm:text-xl"
-					>
-						<span className="font-semibold text-foreground">
-							Start with software engineering: get feedback on pull requests and issues, see what it
-							is based on, and decide what to try next.
-						</span>
-					</motion.p>
-
-					<motion.div
-						variants={itemVariants}
-						data-readme-actions
-						className="relative z-10 mt-3 max-w-2xl"
-					>
-						<FeedbackTrustNote className="text-base leading-relaxed text-pretty text-muted-foreground" />
-					</motion.div>
-
-					<motion.div
-						variants={itemVariants}
-						data-readme-actions
-						className="relative z-10 mt-8 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row"
-					>
-						<LandingSignInCta
-							onSignIn={onSignIn}
-							size="lg"
-							className="h-11 w-full shadow-lg shadow-primary/10 sm:w-auto"
-						/>
-						<a
-							href="https://github.com/hephaestus-build/Hephaestus"
-							target="_blank"
-							rel="noopener noreferrer"
-							className={cn(
-								buttonVariants({ variant: "outline", size: "lg" }),
-								"h-11 w-full sm:w-auto",
-							)}
+			<div className="mx-auto w-full max-w-6xl px-4 md:px-6">
+				<div className={styles.stage}>
+					<div>
+						<p className="text-base font-medium text-muted-foreground">Open source · from TUM</p>
+						<h1
+							id="landing-hero-heading"
+							className="mt-3 text-4xl font-bold tracking-display text-balance sm:text-5xl lg:text-6xl"
 						>
-							<GitHubIcon data-icon="inline-start" className="size-4" />
-							View on GitHub
-							<OutboundMark />
-						</a>
-					</motion.div>
+							Your personal <span className={styles.underlined}>AI mentor.</span>
+						</h1>
+						<p className="mt-7 max-w-xl text-lg leading-relaxed text-pretty sm:text-xl">
+							<strong>Get better at the work you already do.</strong> Hephaestus reads your pull
+							requests and issues, and it can tell you what matters, why, and what to try next.
+						</p>
 
-					<motion.p
-						variants={itemVariants}
-						className="relative z-10 mt-5 flex flex-wrap items-center justify-center gap-2 text-sm text-muted-foreground"
-					>
-						<span>Works with</span>
-						<Badge variant="secondary" size="lg">
-							<GitHubIcon />
-							GitHub
-						</Badge>
-						<Badge variant="secondary" size="lg">
-							<GitLabIcon />
-							GitLab
-						</Badge>
-						<Badge variant="secondary" size="lg">
-							<SlackIcon />
-							Slack
-						</Badge>
-						<Badge variant="secondary" size="lg">
-							<OutlineIcon />
-							Outline
-						</Badge>
-					</motion.p>
-				</motion.div>
+						<div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+							<Button
+								size="lg"
+								variant="highlight"
+								render={<Link to="/example" />}
+								className="w-full sm:w-auto"
+							>
+								See a worked example
+								<ArrowRight data-icon="inline-end" />
+							</Button>
+							<DocLink doc="firstSteps" className="self-center py-0.5 text-base font-medium">
+								Run it yourself
+							</DocLink>
+						</div>
 
-				<figure className={cn(styles.heroFigure, "relative w-full")}>
-					<HeroScene />
-					<figcaption className="sr-only">
-						One change through a project. Issue #412 has no acceptance criteria. The pull request
-						grows to 34 files. A reviewer raises a vague concern about large exports. The pull
-						request merges with that thread unresolved. Hephaestus points back to the issue as the
-						place to start.
-					</figcaption>
-				</figure>
-			</motion.div>
+						<PhoneMentorLine />
+
+						<p className="mt-6 text-base text-muted-foreground">
+							In a course or team? Ask them for its Hephaestus address, then sign in.
+						</p>
+
+						<div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-base text-muted-foreground">
+							<p id="landing-providers">Works with</p>
+							<ul
+								aria-labelledby="landing-providers"
+								className="flex flex-wrap items-center gap-x-4 gap-y-2 font-medium text-foreground"
+							>
+								{PROVIDERS.map(({ name, Icon }) => (
+									<li key={name} className="inline-flex items-center gap-1.5">
+										<Icon className="size-4" />
+										{name}
+									</li>
+								))}
+							</ul>
+						</div>
+					</div>
+
+					<WorkedChange />
+				</div>
+			</div>
 		</section>
 	);
 }

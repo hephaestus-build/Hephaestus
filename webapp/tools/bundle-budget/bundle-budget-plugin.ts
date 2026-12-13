@@ -18,6 +18,7 @@ const routeOnlyPackages = [
 	"@tanstack/table-core",
 	"mermaid",
 	"monaco-editor",
+	"motion",
 	"recharts",
 	"shiki",
 	"streamdown",

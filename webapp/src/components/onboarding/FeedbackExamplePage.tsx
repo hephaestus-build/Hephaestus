@@ -152,8 +152,8 @@ function StepBody({ example, view }: { example: FeedbackExample; view: FeedbackE
 				<Lead
 					words={
 						<>
-							A card appears when reviews find the same problem in two pieces of work. This one is
-							about tests, and {work} is one of its two pieces of work.
+							When reviews find the same problem in two pieces of work, Hephaestus can show a
+							feedback card. This one is about tests, and {work} is one of its two pieces of work.
 						</>
 					}
 				>
