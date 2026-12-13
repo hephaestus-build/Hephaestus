@@ -58,7 +58,7 @@ Feedback is about your work, without scores, grades or ranks.
 AI writes it and can make mistakes, so check it against the evidence it cites.
 
 Each member chooses which AI may handle their work.
-**In-house** allows only models that their organization declares it runs. **Cloud** also allows models that a provider runs. **No AI** allows none.
+**In-house** allows only models that their organization declares it runs. **Cloud** also allows models that their organization declares a cloud provider runs. **No AI** allows none.
 See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
 
 <div align="center">
