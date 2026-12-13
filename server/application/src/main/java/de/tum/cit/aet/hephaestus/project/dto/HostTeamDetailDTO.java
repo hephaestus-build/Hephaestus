@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.project.dto;
 
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations.Newest;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations.Latest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Item;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
@@ -21,6 +21,9 @@ public record HostTeamDetailDTO(
         @NonNull
         List<HostTeamItemDTO> items) {
 
+    /** The most items that get their latest review in one read: the first ones, those submitted most recently. */
+    public static final int REVIEWED_ITEMS = 50;
+
     /** A team item, with its newest version that can still be read. */
     public record HostTeamItemDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long itemId,
@@ -31,13 +34,16 @@ public record HostTeamDetailDTO(
             @NonNull Instant newestSubmittedAt,
 
             @Schema(
-                    description = "The newest review of any version of the item that the member may read; absent"
-                            + " while the item has none.")
+                    description = "The review asked for last on the highest version of the item that has a review"
+                            + " that the member may read. A later review of a lower version does not replace it."
+                            + " Absent while the item has no such review, and on each item after the first "
+                            + REVIEWED_ITEMS
+                            + ".")
             @Nullable
             HostReviewSummaryDTO latestReview) {
 
-        /** @param review the newest review of the item that the member may read */
-        public static HostTeamItemDTO from(Item item, @Nullable Newest review) {
+        /** @param review the latest review of the item that the member may read */
+        public static HostTeamItemDTO from(Item item, @Nullable Latest review) {
             return new HostTeamItemDTO(
                     item.itemId(),
                     item.kind().value(),
@@ -68,7 +74,7 @@ public record HostTeamDetailDTO(
 
             @NonNull Instant requestedAt) {
 
-        static HostReviewSummaryDTO from(Newest review) {
+        static HostReviewSummaryDTO from(Latest review) {
             return new HostReviewSummaryDTO(
                     review.reviewId(),
                     review.versionId(),

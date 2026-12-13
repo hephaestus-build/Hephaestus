@@ -7,13 +7,15 @@ import de.tum.cit.aet.hephaestus.practices.review.TeamReviewQueryService;
 import de.tum.cit.aet.hephaestus.practices.review.TeamReviewQueryService.VersionReview;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.TeamReviewOutputService;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewResultDTO;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
-import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -25,9 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class TeamReviewObservationsAdapter implements TeamReviewObservations {
-    private static final BinaryOperator<VersionReview> NEWER = BinaryOperator.maxBy(
-            Comparator.comparing(VersionReview::requestedAt).thenComparing(VersionReview::reviewId));
-
     private final TeamReviewOutputService reviews;
     private final TeamReviewQueryService teamReviews;
     private final SubmittedVersions versions;
@@ -58,33 +57,50 @@ class TeamReviewObservationsAdapter implements TeamReviewObservations {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, Newest> newest(long workspaceId, UUID teamId, long accountId) {
-        var byVersion = new HashMap<UUID, VersionReview>();
+    public Map<Long, Latest> latest(long workspaceId, UUID teamId, long accountId, Collection<Long> itemIds) {
+        var lastOfVersion = new HashMap<UUID, VersionReview>();
         for (var review : teamReviews.newestOfEachVersion(workspaceId, teamId, accountId)) {
             UUID versionId = parse(review.itemVersion());
-            if (versionId != null) byVersion.put(versionId, review);
+            if (versionId != null) lastOfVersion.put(versionId, review);
         }
-        var items = versions.itemsOf(workspaceId, byVersion.keySet());
-        var byItem = new HashMap<Long, VersionReview>();
-        byVersion.forEach((versionId, review) -> {
-            Long item = items.get(versionId);
-            if (item != null) byItem.merge(item, review, NEWER);
-        });
-        // Each summary comes from the review read's guarded page, so it shows what that read shows and nothing more.
-        return byItem.entrySet().stream()
-                .flatMap(entry -> page(workspaceId, entry.getValue().reviewId(), accountId, null, 1)
-                        .filter(page -> page.teamId().equals(teamId) && page.itemId() == entry.getKey())
-                        .map(page -> Map.entry(
-                                entry.getKey(),
-                                new Newest(
-                                        page.reviewId(),
-                                        page.versionId(),
-                                        page.sequence(),
-                                        page.status(),
-                                        page.evidenceAvailable(),
-                                        entry.getValue().requestedAt())))
+        var wanted = Set.copyOf(itemIds);
+        var reviewed = versions.itemsOf(workspaceId, lastOfVersion.keySet()).entrySet().stream()
+                .filter(entry -> wanted.contains(entry.getValue()))
+                .map(entry -> new SubmittedVersions.Ref(entry.getValue(), entry.getKey()))
+                .toList();
+        var sequences = versions.numbers(workspaceId, reviewed);
+        // The reviewed versions of each item, the highest first.
+        var byItem = reviewed.stream()
+                .filter(sequences::containsKey)
+                .sorted(Comparator.<SubmittedVersions.Ref, Integer>comparing(sequences::get)
+                        .reversed())
+                .collect(Collectors.groupingBy(SubmittedVersions.Ref::teamItemId));
+        var latest = new HashMap<Long, Latest>();
+        // A version whose review the guarded read does not show gives way to the next lower one.
+        byItem.forEach((itemId, refs) -> refs.stream()
+                .flatMap(ref -> summary(
+                        workspaceId,
+                        teamId,
+                        accountId,
+                        itemId,
+                        Objects.requireNonNull(lastOfVersion.get(ref.versionId()), "a reviewed version"))
                         .stream())
-                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+                .findFirst()
+                .ifPresent(summary -> latest.put(itemId, summary)));
+        return Map.copyOf(latest);
+    }
+
+    /** The review as its guarded read shows it, so it shows nothing more; empty where that read is not of the item. */
+    private Optional<Latest> summary(long workspaceId, UUID teamId, long accountId, long itemId, VersionReview review) {
+        return page(workspaceId, review.reviewId(), accountId, null, 1)
+                .filter(page -> page.teamId().equals(teamId) && page.itemId() == itemId)
+                .map(page -> new Latest(
+                        page.reviewId(),
+                        page.versionId(),
+                        page.sequence(),
+                        page.status(),
+                        page.evidenceAvailable(),
+                        review.requestedAt()));
     }
 
     /** The version that the review read, in any state, or empty when the workspace stores no such version. */

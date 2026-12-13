@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.project;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Item;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO.HostTeamItemDTO;
@@ -44,7 +45,7 @@ public class WorkspaceHostTeamController {
     @Operation(
             operationId = "getHostTeam",
             summary = "Read one team project of this session, with its items",
-            description = "Each item has its newest version and the newest review of the item that the member may read."
+            description = "Each item has its newest version and its latest review that the member may read."
                     + " Answers like an unknown team when the session's account is not a current member of the team"
                     + " and of its workspace, the team is removed, or the path names another slug than the current one"
                     + " of the team's workspace.")
@@ -72,14 +73,21 @@ public class WorkspaceHostTeamController {
                         () -> new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE));
         // The items' read checks the membership again, as a submission does.
         var items = submissions.items(new Sender(workspace.id(), scope.teamId(), session.accountId()));
-        var newest = reviews.newest(workspace.id(), scope.teamId(), session.accountId());
+        var latest = reviews.latest(
+                workspace.id(),
+                scope.teamId(),
+                session.accountId(),
+                items.stream()
+                        .limit(HostTeamDetailDTO.REVIEWED_ITEMS)
+                        .map(Item::itemId)
+                        .toList());
         return new HostTeamDetailDTO(
                 scope.teamId(),
                 name,
                 workspace.slug(),
                 workspace.displayName(),
                 items.stream()
-                        .map(item -> HostTeamItemDTO.from(item, newest.get(item.itemId())))
+                        .map(item -> HostTeamItemDTO.from(item, latest.get(item.itemId())))
                         .toList());
     }
 }

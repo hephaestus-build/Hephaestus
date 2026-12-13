@@ -363,6 +363,36 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         List.of(item(second, null), item(first, summary(started, first, "Review queued", true))))));
     }
 
+    // The latest review belongs to the highest version that has one, so a later review of an older version does not
+    // replace it.
+    @Test
+    void shouldKeepTheReviewOfTheNewerVersionWhenAnOlderVersionIsReviewedLater() {
+        offer();
+        var first = submit();
+        var newer = submit(team, first.itemId());
+        var finished = started(newer.versionId());
+        end(finished.reviewId(), "COMPLETE");
+        var late = started(first.versionId());
+
+        assertThat(late.reviewId()).isNotEqualTo(finished.reviewId());
+        assertThat(teamRead(team))
+                .isEqualTo(json(detail(List.of(item(newer, summary(finished, newer, "Review complete", true))))));
+    }
+
+    @Test
+    void shouldNameTheLastRequestedReviewOfAnOlderVersionWhileTheNewestVersionHasNone() {
+        offer();
+        var first = submit();
+        var failed = started(first.versionId());
+        end(failed.reviewId(), "FAILED");
+        var again = started(first.versionId());
+        var newer = submit(team, first.itemId());
+
+        assertThat(again.reviewId()).isNotEqualTo(failed.reviewId());
+        assertThat(teamRead(team))
+                .isEqualTo(json(detail(List.of(item(newer, summary(again, first, "Review queued", true))))));
+    }
+
     @Test
     void shouldAnswerTheTeamReadLikeAnUnknownTeamWithNoItemsWhereTheMemberCannotSubmit() {
         offer();
@@ -629,6 +659,16 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                 "statusText", statusText,
                 "evidenceAvailable", evidence,
                 "requestedAt", stored("SELECT created_at FROM review WHERE id = ?", review.reviewId()));
+    }
+
+    /** Ends the review as a worker would, through the running state. */
+    private void end(UUID reviewId, String status) {
+        jdbc.update("UPDATE review SET status = 'RUNNING' WHERE id = ?", reviewId);
+        jdbc.update(
+                "UPDATE review SET status = ?, completed_at = now(), stop_reason = ? WHERE id = ?",
+                status,
+                "COMPLETE".equals(status) ? null : "EXECUTION_INCOMPLETE",
+                reviewId);
     }
 
     private Instant stored(String sql, UUID id) {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,13 +44,15 @@ public interface TeamReviewObservations {
     Optional<Page> read(long workspaceId, UUID reviewId, long accountId, @Nullable String cursor, int size);
 
     /**
-     * The newest review of each item of the team, by when it was asked for, as {@link #read} admits it to the account:
-     * empty for an account that may not read the team's reviews. An item with no review is absent. The summary holds
-     * no observation: a caller reads them with {@link #read}.
+     * The latest review of each of {@code itemIds}, as {@link #read} admits it to the account: the review asked for last
+     * on the highest version of the item that has a review that {@link #read} admits. A later review of a lower version
+     * does not replace it. Empty for an account that may not read the team's reviews. An item with no such review is
+     * absent. The summary holds no observation: a caller reads them with {@link #read}.
      *
-     * @return the newest review of each item, by the team item
+     * @param itemIds the team items to look up: each one costs a guarded read
+     * @return the latest review of each item, by the team item
      */
-    Map<Long, Newest> newest(long workspaceId, UUID teamId, long accountId);
+    Map<Long, Latest> latest(long workspaceId, UUID teamId, long accountId, Collection<Long> itemIds);
 
     /**
      * @param versionId the submitted version that the review read
@@ -58,7 +61,7 @@ public interface TeamReviewObservations {
      * @param evidenceAvailable false once that version has ended
      * @param requestedAt when the review was asked for
      */
-    record Newest(
+    record Latest(
             UUID reviewId,
             UUID versionId,
             int sequence,
