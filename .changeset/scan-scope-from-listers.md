@@ -1,4 +1,4 @@
 ---
 ---
 
-Only the internal structure changes. Review schedules, review setups, scans and the repository list for an MCP client keep the same behavior.
+Only the internal structure changes. Review schedules, review setups and scans keep the same behavior.

@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -32,7 +33,14 @@ class ProductItemQueryTest extends BaseUnitTest {
     final ProductItemRepository rows = mock(ProductItemRepository.class);
     final ItemSource source = mock(ItemSource.class);
     final ProductItemQuery query =
-            new ProductItemQuery(rows, List.of(source), List.of(), List.of(), new JsonMapper(), List.of());
+            new ProductItemQuery(
+                    rows,
+                    List.of(source),
+                    List.of(),
+                    List.of(),
+                    new JsonMapper(),
+                    List.of(),
+                    ScanScopesFixtures.repositories());
 
     @ParameterizedTest
     @ValueSource(strings = {"scm.issue", "scm.pull_request"})

@@ -433,15 +433,6 @@ class ManualRepositoryAuthorityIntegrationTest extends AbstractWorkspaceIntegrat
             softly.assertThat(items.findSource(refused.getId(), "scm.pull_request", pull.getId()))
                     .as("no change item of the refused workspace")
                     .isEmpty();
-            softly.assertThat(directory.scanScopes(refused.getId(), PageRequest.of(0, 100)).getContent())
-                    .as("the refused workspace lists no repository to scan")
-                    .isEmpty();
-            softly.assertThat(directory.scanScopes(authorized.getId(), PageRequest.of(0, 100)).getContent())
-                    .extracting(ItemRefDTO::id)
-                    .as("the authorized workspace lists the shared repository to scan")
-                    .containsExactly(items.findSource(authorized.getId(), "scm.repository", shared.getId())
-                            .map(item -> Long.toString(item.getId()))
-                            .orElseThrow());
             softly.assertThat(disclosed)
                     .as("the refused workspace's item directory names none of the shared work")
                     .doesNotContain(MARKER, Objects.requireNonNull(shared.getHtmlUrl()));

@@ -98,12 +98,6 @@ public interface ProductItemRepository extends Repository<Review, UUID> {
     Page<Long> directory(long ws, @Nullable String kind, Pageable page);
 
     @Query(
-            value = "SELECT id FROM item WHERE workspace_id=:ws AND kind=ANY(CAST(:kinds AS text[])) ORDER BY id DESC",
-            countQuery = "SELECT count(*) FROM item WHERE workspace_id=:ws AND kind=ANY(CAST(:kinds AS text[]))",
-            nativeQuery = true)
-    Page<Long> directoryOfKinds(long ws, String[] kinds, Pageable page);
-
-    @Query(
             value = "SELECT account_id FROM membership WHERE workspace_id=:ws AND account_id IN (:ids)",
             nativeQuery = true)
     List<Long> memberAccountIds(long ws, Collection<Long> ids);

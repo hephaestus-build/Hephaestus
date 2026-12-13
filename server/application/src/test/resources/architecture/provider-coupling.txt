@@ -196,6 +196,7 @@ de/tum/cit/aet/hephaestus/practices/feedback/FeedbackQueryRepository.java scm.re
 de/tum/cit/aet/hephaestus/practices/feedback/delivery/FeedbackSendService.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/practices/feedback/thread/FeedbackThreadMeters.java GITHUB x1
 de/tum/cit/aet/hephaestus/practices/feedback/thread/FeedbackThreadMeters.java GITLAB x1
+de/tum/cit/aet/hephaestus/practices/mcp/ListRepositoriesTool.java scm.repository x1
 de/tum/cit/aet/hephaestus/practices/profile/PracticeProfileReviewService.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/practices/profile/PracticeProfileReviewService.java scm.pull_request_review x1
 de/tum/cit/aet/hephaestus/practices/review/ProductItemQuery.java scm.issue x1
