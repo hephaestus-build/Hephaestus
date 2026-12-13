@@ -9,7 +9,7 @@ import {
 	type ContextEnvironment,
 	resolveContext,
 	resultPage,
-	WorkspaceDirectory,
+	SharedWorkReads,
 	workFeedback,
 } from "~/background/context";
 import { type SessionRecord, SessionStore } from "~/background/session";
@@ -138,6 +138,30 @@ function sampleObject(schema: Schema, fill: Fill, depth: number): Schema {
 	);
 }
 
+/**
+ * What the release this file pins does not offer yet: the one call that answers for every workspace
+ * of the account. A server without it answers 404, which the extension reports as too old. Until a
+ * release offers it, the other cases compose its answer from that release's own answers for the same
+ * pieces. `scripts/extension-oldest-server-spec.ts` makes it an entry of the file itself once a
+ * release that offers it is tagged, and a final release that is pinned without it fails below.
+ */
+const SINCE_PINNED_RELEASE = new Map([["resolveWorkAcrossWorkspaces", "GET /user/work"]]);
+
+function sampleWork(fill: Fill, trace: boolean): unknown {
+	const part = (name: string) => sample({ $ref: `#/components/schemas/${name}` }, fill);
+	return {
+		workspaces: [
+			{
+				workspace: { slug: "acme", displayName: "Acme" },
+				context: part("ReviewContext"),
+				...(trace ? { trace: part("OwnItemTrace") } : {}),
+				traceUnavailable: false,
+			},
+		],
+		unavailable: [],
+	};
+}
+
 const OPERATIONS = Object.entries(
 	oldestServer.paths as Record<string, Record<string, Schema>>,
 ).flatMap(([path, item]) =>
@@ -157,8 +181,11 @@ function answerSchema(operation: Schema): Schema | undefined {
 	return isSchema(json) && isSchema(json.schema) ? json.schema : undefined;
 }
 
-function answer(request: Request, fill: Fill): Response {
+function answer(request: Request, fill: Fill, trace = true): Response {
 	const { pathname } = new URL(request.url);
+	if (request.method === "GET" && pathname === "/api/user/work") {
+		return Response.json(sampleWork(fill, trace));
+	}
 	const known = OPERATIONS.find(
 		({ method, pattern }) => method === request.method && pattern.test(pathname),
 	);
@@ -196,7 +223,7 @@ function environment(): ContextEnvironment<AuthenticatedApi> {
 		instance: ISSUER,
 		api: required(AuthenticatedApi.fromSnapshot(record, session)),
 		tabUrl: async () => PAGE,
-		directory: new WorkspaceDirectory(),
+		reads: new SharedWorkReads(),
 		now: () => new Date(NOW),
 	};
 }
@@ -220,9 +247,26 @@ function callsOfTheClient(): { name: string; address: string }[] {
 		});
 }
 
-const OFFERED = new Map<unknown, string>(
-	OPERATIONS.map(({ method, path, operation }) => [operation.operationId, `${method} ${path}`]),
-);
+const OFFERED = new Map<unknown, string>([
+	...OPERATIONS.map(
+		({ method, path, operation }) => [operation.operationId, `${method} ${path}`] as const,
+	),
+	...SINCE_PINNED_RELEASE,
+]);
+
+const PINNED_NAMES = new Set<unknown>(OPERATIONS.map(({ operation }) => operation.operationId));
+
+/** The calls that a pinned final release lacks. A prerelease stands in only until one is tagged. */
+function lackedByFinalRelease(source: string, calls: Iterable<string>): string[] {
+	return /^v\d+\.\d+\.\d+$/u.test(source)
+		? [...calls].filter((name) => !PINNED_NAMES.has(name))
+		: [];
+}
+
+/** A request that is neither the summary's one read nor about the workspace that the reader chose. */
+function outsideTheChosenWorkspace(path: string): boolean {
+	return path !== "/api/user/work" && !path.startsWith("/api/workspaces/acme/");
+}
 
 const noop = () => undefined;
 
@@ -245,16 +289,6 @@ function openedReport(state: ReviewContext, feedback: WorkFeedback, results: Res
 	);
 }
 
-async function answerWithFailedTrace(
-	input: RequestInfo | URL,
-	init?: RequestInit,
-): Promise<Response> {
-	const request = new Request(input, init);
-	return new URL(request.url).pathname.endsWith("/own-trace")
-		? new Response(null, { status: 500 })
-		: answer(request, { nulls: false });
-}
-
 afterEach(() => {
 	vi.unstubAllGlobals();
 });
@@ -266,6 +300,22 @@ describe("the extension on an older server", () => {
 		for (const { name, address } of calls) {
 			expect({ name, address }).toStrictEqual({ name, address: OFFERED.get(name) });
 		}
+	});
+
+	it("has every call in the pinned release once that release is final", () => {
+		expect(lackedByFinalRelease(oldestServer.source, SINCE_PINNED_RELEASE.keys())).toStrictEqual(
+			[],
+		);
+		expect(lackedByFinalRelease("v1.0.0", ["aCallNoReleaseHas"])).toStrictEqual([
+			"aCallNoReleaseHas",
+		]);
+	});
+
+	it("says that the server is too old when it answers 404 to the read across workspaces", async () => {
+		vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+		await expect(resolveContext(environment(), 1)).resolves.toMatchObject({
+			status: "server-too-old",
+		});
 	});
 
 	it.each([
@@ -292,8 +342,10 @@ describe("the extension on an older server", () => {
 		);
 	});
 
-	it("shows comments and observations when the report's one trace request fails", async () => {
-		const fetch = vi.fn(answerWithFailedTrace);
+	it("shows comments and observations when the reader has no review to trace", async () => {
+		const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+			answer(new Request(input, init), { nulls: false }, false),
+		);
 		vi.stubGlobal("fetch", fetch);
 		const env = environment();
 
@@ -305,22 +357,13 @@ describe("the extension on an older server", () => {
 		]);
 
 		const page = openedReport(state, feedback, results);
-		expect(page).toContain("review status unavailable");
-		expect(page).toContain("We could not load your review status.");
 		expect(page).toContain(`href="${COMMENT_URL}"`);
 		expect(page).toContain(OBSERVATION);
+		// Only the summary asks about every workspace; each section asks the chosen one alone.
 		const paths = fetch.mock.calls.map(
 			([input, init]) => new URL(new Request(input, init).url).pathname,
 		);
-		const practices = "/api/workspaces/acme/practices";
-		expect(paths.filter((path) => path.startsWith(practices)).toSorted()).toStrictEqual([
-			`${practices}/feedback/on-work`,
-			`${practices}/items/item-1/own-trace`,
-			`${practices}/items/item-1/reviews`,
-			`${practices}/results`,
-			`${practices}/review-context`,
-			`${practices}/review-context`,
-			`${practices}/review-context`,
-		]);
+		expect(paths.filter((path) => path === "/api/user/work")).toHaveLength(1);
+		expect(paths.filter((path) => outsideTheChosenWorkspace(path))).toStrictEqual([]);
 	});
 });

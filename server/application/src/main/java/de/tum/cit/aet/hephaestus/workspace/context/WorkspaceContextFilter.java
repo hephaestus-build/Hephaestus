@@ -13,8 +13,8 @@ import de.tum.cit.aet.hephaestus.workspace.CurrentAccountUsers;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceActorSelector;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceAdmission;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceSlugHistoryRepository;
 import jakarta.servlet.Filter;
@@ -159,7 +159,7 @@ public class WorkspaceContextFilter implements Filter {
             boolean allowNonActive =
                     isStatusPath || (isBasePath && isReadRequest) || allowLifecycleDelete || isOwnMembershipRead;
 
-            if (workspace.getStatus() != WorkspaceStatus.ACTIVE && !allowNonActive) {
+            if (!WorkspaceAdmission.serves(workspace) && !allowNonActive) {
                 log.debug(
                         "Denied workspace access: reason=nonActiveStatus, workspaceId={}," + " status={}",
                         workspace.getId(),
@@ -261,15 +261,15 @@ public class WorkspaceContextFilter implements Filter {
     private MembershipResolution fetchUserRoles(Workspace workspace, Collection<ActorProfile> users) {
         Long accountId = SecurityUtils.getCurrentAccountId().orElse(null);
         if (accountId == null) return MembershipResolution.EMPTY;
-        var member = workspaceMembershipRepository
+        var role = workspaceMembershipRepository
                 .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                .filter(candidate -> candidate.getLeftAt() == null);
-        if (member.isEmpty()) return MembershipResolution.EMPTY;
+                .flatMap(WorkspaceAdmission::roleOf);
+        if (role.isEmpty()) return MembershipResolution.EMPTY;
         Set<Long> actorIds = users.stream()
                 .map(ActorProfile::actorId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        return new MembershipResolution(Set.of(member.get().getRole()), actorIds);
+        return new MembershipResolution(Set.of(role.get()), actorIds);
     }
 
     private boolean handleSlugRedirect(
@@ -298,7 +298,7 @@ public class WorkspaceContextFilter implements Filter {
         boolean hasMembership = accountId != null
                 && workspaceMembershipRepository
                         .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                        .filter(member -> member.getLeftAt() == null)
+                        .flatMap(WorkspaceAdmission::roleOf)
                         .isPresent();
 
         if (!hasMembership) {

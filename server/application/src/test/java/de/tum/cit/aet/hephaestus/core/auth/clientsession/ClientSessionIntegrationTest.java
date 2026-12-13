@@ -141,7 +141,8 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         flow.assertRejected(second.accessToken());
         flow.assertRefreshRefused(second.refreshToken());
         Long reuseEvents = jdbc.queryForObject(
-                "SELECT count(*) FROM auth_event WHERE event_type = 'JWT_REVOKED' AND failure_reason = 'client_refresh_reuse'",
+                "SELECT count(*) FROM auth_event WHERE event_type = 'JWT_REVOKED' AND failure_reason ="
+                        + " 'client_refresh_reuse'",
                 Long.class);
         assertThat(reuseEvents).isPositive();
     }
@@ -359,6 +360,41 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .getResponseHeaders()
                 .getLocation();
         assertThat(Objects.requireNonNull(federated).toString()).endsWith("/auth/error?code=client_not_registered");
+    }
+
+    // Case: a client session (extension) and a cookie session read the same account-scoped answer.
+    @Test
+    void shouldAnswerTheWorkReadAlikeForAClientSessionAndABrowserSession() {
+        ClientSignInFlow.Tokens tokens = flow.signIn("ext-work");
+        String webCookie = webLogin("ext-work");
+        String workUrl = "https://github.com/octo/app/pull/1";
+
+        String viaClient = webTestClient
+                .get()
+                .uri(builder ->
+                        builder.path("/user/work").queryParam("url", workUrl).build())
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokens.accessToken())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+        String viaCookie = webTestClient
+                .get()
+                .uri(builder ->
+                        builder.path("/user/work").queryParam("url", workUrl).build())
+                .header(HttpHeaders.COOKIE, cookieName + "=" + webCookie)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+
+        assertThat(viaClient)
+                .isEqualTo("{\"workspaces\":[],\"unavailable\":[]}")
+                .isEqualTo(viaCookie);
     }
 
     @Test

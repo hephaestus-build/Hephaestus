@@ -21273,6 +21273,50 @@ export const WithheldScanReportItemSchema = {
 	required: ["item", "itemVersion", "practiceName", "practiceSlug", "reason", "status"],
 } as const;
 
+export const WorkAcrossWorkspacesSchema = {
+	type: "object",
+	description: "The workspaces of the caller that know a piece of work, by workspace name",
+	properties: {
+		unavailable: {
+			type: "array",
+			description:
+				"The workspaces of the caller that could not be asked. Whether they know the work is not known",
+			items: {
+				$ref: "#/components/schemas/WorkspaceRef",
+			},
+		},
+		workspaces: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkInWorkspace",
+			},
+		},
+	},
+	required: ["unavailable", "workspaces"],
+} as const;
+
+export const WorkInWorkspaceSchema = {
+	type: "object",
+	description: "A workspace of the caller that knows a piece of work",
+	properties: {
+		context: {
+			$ref: "#/components/schemas/ReviewContext",
+		},
+		trace: {
+			$ref: "#/components/schemas/OwnItemTrace",
+			description: "The trace of the caller's latest own review, if one exists and could be read",
+		},
+		traceUnavailable: {
+			type: "boolean",
+			description: "The trace could not be read, so its absence does not mean there is no review",
+		},
+		workspace: {
+			$ref: "#/components/schemas/WorkspaceRef",
+		},
+	},
+	required: ["context", "traceUnavailable", "workspace"],
+} as const;
+
 export const WorkItemSchema = {
 	type: "object",
 	description: "A pull request or issue",
@@ -22321,6 +22365,20 @@ export const WorkspaceRangeSchema = {
 		},
 	},
 	required: ["high", "low"],
+} as const;
+
+export const WorkspaceRefSchema = {
+	type: "object",
+	description: "A workspace of the caller",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["displayName", "slug"],
 } as const;
 
 export const WorkspaceReviewScopeSchema = {

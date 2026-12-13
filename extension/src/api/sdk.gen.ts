@@ -1096,6 +1096,9 @@ import type {
 	ResolveReviewContextData,
 	ResolveReviewContextErrors,
 	ResolveReviewContextResponses,
+	ResolveWorkAcrossWorkspacesData,
+	ResolveWorkAcrossWorkspacesErrors,
+	ResolveWorkAcrossWorkspacesResponses,
 	RetryFeedbackData,
 	RetryFeedbackErrors,
 	RetryFeedbackResponses,
@@ -5819,6 +5822,34 @@ export const revokeSupportShare = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/support-shares/{shareId}",
+		...options,
+	});
+
+/**
+ * Find a piece of work in every workspace of the caller
+ *
+ * Reads the address only: nothing is fetched from it. The answer lists, by workspace name, each active workspace of the caller that monitors the work, with the review context and the trace of the caller's latest own review, as that workspace's own routes return them. A workspace that could not be asked is listed as unavailable. A suspended workspace, a workspace that the caller has left, a personal space and a workspace without a GitHub or GitLab connection are never listed. Feedback and results come from the workspace's own routes.
+ */
+export const resolveWorkAcrossWorkspaces = <ThrowOnError extends boolean = false>(
+	options: Options<ResolveWorkAcrossWorkspacesData, ThrowOnError>,
+): RequestResult<
+	ResolveWorkAcrossWorkspacesResponses,
+	ResolveWorkAcrossWorkspacesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ResolveWorkAcrossWorkspacesResponses,
+		ResolveWorkAcrossWorkspacesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/work",
 		...options,
 	});
 

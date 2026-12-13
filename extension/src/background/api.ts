@@ -4,38 +4,29 @@ import {
 	getConsentStatus,
 	getCurrentUser,
 	getOwnDeliveredWorkFeedback,
-	getOwnItemTrace,
 	getWorkspace,
 	listIdentityProviders,
-	listOwnItemReviews,
 	listOwnResults,
 	listWorkspaces,
 	logoutClientSession,
 	refreshClientSession,
 	requestReview,
 	resolveReviewContext,
+	resolveWorkAcrossWorkspaces,
 } from "~/api/sdk.gen";
 import type {
 	ConsentStatus,
 	CurrentUserView,
 	DeliveredWorkFeedback,
 	IdentityProviderView,
-	OwnItemTrace,
 	OffsetPageDtoResultList,
-	ReviewRequestOutcome,
 	ReviewContext as ReviewContextDTO,
+	ReviewRequestOutcome,
+	WorkAcrossWorkspaces,
 	Workspace,
 	WorkspaceListItem,
 } from "~/api/types.gen";
-import {
-	consentRequired,
-	forbidden,
-	network,
-	server,
-	signedOut,
-	stale,
-	WorkerError,
-} from "~/background/errors";
+import { consentRequired, forbidden, network, server, signedOut, stale } from "~/background/errors";
 import {
 	type AccessGrant,
 	type Credentials,
@@ -225,52 +216,32 @@ export class AuthenticatedApi {
 		);
 	}
 
-	/** `undefined` is the server's uniform "not work you can see here". */
+	/**
+	 * The account's workspaces that know the work at `url`, each with its review context and the
+	 * reader's latest trace. The server bounds the answer to the account's active memberships.
+	 * `undefined` on a server that has no such operation.
+	 */
+	async work(url: string): Promise<WorkAcrossWorkspaces | undefined> {
+		return bodyOrMissing(
+			await this.#call(async (client) => resolveWorkAcrossWorkspaces({ client, query: { url } })),
+		);
+	}
+
+	/** What one workspace says about the work at `url`; `undefined` when it has no such work for the reader. */
 	async resolve(workspaceSlug: string, url: string): Promise<ReviewContextDTO | undefined> {
 		const result = await this.#call(async (client) =>
 			resolveReviewContext({ client, path: { workspaceSlug }, query: { url } }),
 		);
 		const status = result.response?.status;
 		// 400 is an unsupported or malformed page; to the reader it is the same "not here".
-		if (status === 404 || status === 400 || status === 403) {
+		if (status === 404 || status === 400) {
 			return undefined;
 		}
+		// A 403 says nothing about the work, so `body` reports it as a failure, never as an absent record.
 		return body(result);
 	}
 
-	/** The trace of the reader's latest own review of the item; missing access says nothing about other reviews. */
-	async trace(workspaceSlug: string, itemId: string): Promise<OwnItemTrace | null> {
-		const reviews = body(
-			await this.#call(async (client) =>
-				listOwnItemReviews({ client, path: { workspaceSlug, itemId }, query: { size: 1 } }),
-			),
-		);
-		const latest = reviews.content[0];
-		if (latest === undefined) {
-			return null;
-		}
-		if (latest.review.item.id !== itemId) {
-			throw differentItem();
-		}
-		const trace = bodyOrMissing(
-			await this.#call(async (client) =>
-				getOwnItemTrace({
-					client,
-					path: { workspaceSlug, itemId },
-					query: { reviewId: latest.review.id },
-				}),
-			),
-		);
-		if (trace !== undefined && (trace.item.id !== itemId || trace.review.id !== latest.review.id)) {
-			throw differentItem();
-		}
-		return trace ?? null;
-	}
-
-	/**
-	 * The reader's own results on one item, most severe first. Does-not-apply results are left out:
-	 * they say the practice had nothing to judge here, which the web app's trace explains.
-	 */
+	/** The reader's own results on the item that a person can read, most actionable first. */
 	async ownResults(
 		workspaceSlug: string,
 		itemId: string,
@@ -287,10 +258,7 @@ export class AuthenticatedApi {
 		);
 	}
 
-	/**
-	 * The comments Hephaestus recorded posting for the signed-in account on the work at `workUrl`, which
-	 * the server resolves in the workspace exactly as it resolves the review context.
-	 */
+	/** The comments Hephaestus recorded posting for the reader on the work. */
 	async workFeedback(workspaceSlug: string, workUrl: string): Promise<DeliveredWorkFeedback> {
 		return body(
 			await this.#call(async (client) =>
@@ -313,11 +281,4 @@ export class AuthenticatedApi {
 		}
 		return body(result);
 	}
-}
-
-function differentItem(): WorkerError {
-	return new WorkerError(
-		"server",
-		"Hephaestus returned records about different work. Open the work in Hephaestus instead.",
-	);
 }

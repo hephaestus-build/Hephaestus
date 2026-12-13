@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabPrefligh
 import de.tum.cit.aet.hephaestus.integration.slack.interactivity.SlackInteractivityController;
 import de.tum.cit.aet.hephaestus.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.review.WorkAcrossWorkspacesController;
 import de.tum.cit.aet.hephaestus.practices.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.productfeedback.MyProductFeedbackController;
@@ -321,6 +322,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // The caller's own editor grants: each read and revoke binds the caller's account, and a grant names its
             // workspace and team only for display (UserHostGrantControllerIntegrationTest).
             UserHostGrantController.class,
+            // The caller's own memberships: the workspaces come from their active membership rows, and each one is
+            // read through its own context and membership check (WorkAcrossWorkspacesIntegrationTest).
+            WorkAcrossWorkspacesController.class,
             // The records that an instance admin delivered for the caller's access request: a delivery answers only
             // the account that its preview froze, across every workspace, and 404 to anyone else
             // (PersonDataDeliveryIntegrationTest).

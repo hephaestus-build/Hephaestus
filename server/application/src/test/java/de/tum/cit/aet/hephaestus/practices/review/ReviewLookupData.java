@@ -40,7 +40,35 @@ public class ReviewLookupData {
 
     @Transactional
     public ItemRef work(Workspace workspace, IdentityProviderType type, boolean pullRequest) {
-        var mirrored = mirror(workspace, type, pullRequest);
+        return register(workspace, mirror(workspace, type, pullRequest), pullRequest);
+    }
+
+    /** The same mirrored work, monitored and indexed by another workspace with its own connection to the provider. */
+    @Transactional
+    public ItemRef monitorToo(Workspace workspace, IdentityProviderType type, Mirrored mirrored, boolean pullRequest) {
+        connect(workspace, type);
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                workspace,
+                mirrored.repository().getNameWithOwner(),
+                mirrored.repository().getNativeId()));
+        return register(workspace, mirrored, pullRequest);
+    }
+
+    /** A workspace whose only active connection is an Outline server, so no source provider answers for it. */
+    @Transactional
+    public void connectOutline(Workspace workspace) {
+        var connection = new Connection(
+                workspace,
+                IntegrationKind.OUTLINE,
+                "https://docs.example.test",
+                new ConnectionConfig.OutlineConfig("https://docs.example.test", null, null, Set.of()));
+        ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
+    }
+
+    /** Indexes mirrored work as the workspace's item, as the events of a sync do. */
+    @Transactional
+    public ItemRef register(Workspace workspace, Mirrored mirrored, boolean pullRequest) {
         var parent = index.upsert(new ItemRegistration(
                 workspace.getId(),
                 ScmItemEvents.REPOSITORY,
@@ -55,10 +83,12 @@ public class ReviewLookupData {
                 null));
     }
 
-    /** Monitored, mirrored work that no event has indexed yet, as a sync leaves work another workspace mirrored. */
-    @Transactional
-    public Mirrored mirror(Workspace workspace, IdentityProviderType type, boolean pullRequest) {
-        String server = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
+    private static String server(IdentityProviderType type) {
+        return type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
+    }
+
+    private void connect(Workspace workspace, IdentityProviderType type) {
+        String server = server(type);
         var kind = IntegrationKind.valueOf(type.name());
         ConnectionConfig config = type == IdentityProviderType.GITHUB
                 ? new ConnectionConfig.GitHubPatConfig(null, server, Set.of())
@@ -66,6 +96,13 @@ public class ReviewLookupData {
         var connection = new Connection(workspace, kind, server, config);
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
+    }
+
+    /** Monitored, mirrored work that no event has indexed yet, as a sync leaves work another workspace mirrored. */
+    @Transactional
+    public Mirrored mirror(Workspace workspace, IdentityProviderType type, boolean pullRequest) {
+        String server = server(type);
+        connect(workspace, type);
         var provider = providers
                 .findByTypeAndServerUrl(type, server)
                 .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, server)));

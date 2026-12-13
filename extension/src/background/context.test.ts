@@ -5,69 +5,27 @@ import type {
 	DeliveredWorkFeedbackCopy,
 	DeliveredWorkFeedbackItem,
 	ItemRef,
-	OwnItemTrace,
 	OffsetPageDtoResultList,
+	OwnItemTrace,
 	ResultList,
 	ReviewContext as ReviewContextDTO,
-	Workspace,
-	WorkspaceListItem,
+	WorkAcrossWorkspaces,
 } from "~/api/types.gen";
 import {
 	type ContextApi,
 	type ContextEnvironment,
 	type DetailsApi,
-	type ReportApi,
-	workFeedback,
-	resultPage,
+	requireReady,
 	resolveContext,
-	WorkspaceDirectory,
+	resultPage,
+	SharedWorkReads,
+	workFeedback,
 } from "~/background/context";
 import { stale } from "~/background/errors";
+import { inWorkspace, workAnswer } from "~/testing/work-answer";
 
 const MR = "https://gitlab.example.test/team/app/-/merge_requests/4";
 const ISSUE = "https://gitlab.example.test/team/app/-/issues/4";
-
-function listItem(
-	slug: string,
-	providerType: WorkspaceListItem["providerType"],
-): WorkspaceListItem {
-	return {
-		accountLogin: slug,
-		createdAt: "2026-01-01T00:00:00Z",
-		displayName: `Workspace ${slug}`,
-		id: slug.length,
-		practicesEnabled: true,
-		providerType,
-		publishesPublicActivity: false,
-		linkHosts: [],
-		status: "ACTIVE",
-		workspaceSlug: slug,
-		workspaceAddress: `https://hephaestus.example.test/w/${slug}`,
-	};
-}
-
-function workspace(slug: string, serverUrl: string | undefined): Workspace {
-	return {
-		accountLogin: slug,
-		createdAt: "2026-01-01T00:00:00Z",
-		displayName: `Workspace ${slug}`,
-		gitlabWebhookRegistered: false,
-		hasPersonalAccessToken: false,
-		hasSlackToken: false,
-		id: slug.length,
-		publicActivityEnabled: false,
-		practiceReviewEventEnabled: true,
-		practiceReviewRequestEnabled: true,
-		teamMentorEnabled: false,
-		practicesEnabled: true,
-		providerType: "GITLAB",
-		serverUrl,
-		status: "ACTIVE",
-		updatedAt: "2026-01-01T00:00:00Z",
-		workspaceSlug: slug,
-		workspaceAddress: `https://hephaestus.example.test/w/${slug}`,
-	};
-}
 
 function itemRef(id: string, kind = "scm.pull_request"): ItemRef {
 	return {
@@ -80,10 +38,10 @@ function itemRef(id: string, kind = "scm.pull_request"): ItemRef {
 	};
 }
 
-function dto(id: string, kind = "scm.pull_request"): ReviewContextDTO {
+function dto(id: string, kind = "scm.pull_request", slug = "team"): ReviewContextDTO {
 	return {
 		workspaceId: "1001",
-		workspaceSlug: "team",
+		workspaceSlug: slug,
 		item: itemRef(id, kind),
 		requestAllowed: true,
 		canInspectReviewDetails: false,
@@ -116,110 +74,64 @@ function ownTrace(itemId: string): OwnItemTrace {
 }
 
 const TRACE = ownTrace("4009");
+const INSTANCE = {
+	origin: "https://hephaestus.example.test",
+	apiBase: "https://hephaestus.example.test/api",
+	webAppOrigin: "https://hephaestus.example.test",
+};
 
-interface Setup {
-	url: string;
-	workspaces?: WorkspaceListItem[];
-	servers?: Record<string, string | undefined>;
-	resolved?: Record<string, ReviewContextDTO | undefined>;
-}
-
-function environment(setup: Setup) {
-	let { url } = setup;
-	const trace = vi.fn<ReportApi["trace"]>().mockResolvedValue(TRACE);
-	const resolve = vi
-		.fn<ContextApi["resolve"]>()
-		.mockImplementation(async (slug) => setup.resolved?.[slug]);
-	const api: ReportApi = {
+function environment(url: string, ...answers: WorkAcrossWorkspaces["workspaces"]) {
+	let current = url;
+	const work = vi.fn<ContextApi["work"]>(async () => workAnswer(...answers));
+	const api = {
 		generation: 1,
-		assertCurrent: async () => undefined,
-		workspaces: async () => setup.workspaces ?? [listItem("team", "GITLAB")],
-		workspace: async (slug) =>
-			workspace(slug, setup.servers?.[slug] ?? "https://gitlab.example.test"),
-		resolve,
-
-		trace,
+		assertCurrent: vi.fn<ContextApi["assertCurrent"]>(async () => undefined),
+		work,
 	};
-	const env: ContextEnvironment<ReportApi> = {
-		instance: {
-			origin: "https://hephaestus.example.test",
-			apiBase: "https://hephaestus.example.test/api",
-			webAppOrigin: "https://hephaestus.example.test",
-		},
+	const env: ContextEnvironment<typeof api> = {
+		instance: INSTANCE,
 		api,
-		tabUrl: async () => url,
-		directory: new WorkspaceDirectory(),
+		tabUrl: async () => current,
+		reads: new SharedWorkReads(),
 		now: () => new Date("2026-09-26T12:00:00Z"),
 	};
 	return {
 		env,
-		trace,
-		resolve,
-
+		work,
 		navigate: (next: string) => {
-			url = next;
+			current = next;
 		},
 	};
 }
 
 describe("resolveContext", () => {
 	it("says so when the tab is not a piece of work", async () => {
-		const { env } = environment({ url: "https://gitlab.example.test/team/app" });
+		const { env, work } = environment("https://gitlab.example.test/team/app");
 		await expect(resolveContext(env, 1)).resolves.toStrictEqual({ status: "unsupported-page" });
+		expect(work).not.toHaveBeenCalled();
 	});
 
-	it("asks only workspaces connected to the page's provider origin", async () => {
-		const { env, resolve } = environment({
-			url: MR,
-			workspaces: [
-				listItem("team", "GITLAB"),
-				listItem("other", "GITLAB"),
-				listItem("gh", "GITHUB"),
-			],
-			servers: { other: "https://gitlab.com" },
-			resolved: { team: dto("4009") },
-		});
-		const context = await resolveContext(env, 1);
-		expect(resolve.mock.calls).toStrictEqual([["team", MR]]);
-		expect(context).toMatchObject({ status: "ready", workspace: { slug: "team" } });
-	});
-
-	it("never asks a suspended workspace, which its admins still find in the list", async () => {
-		const { env, resolve } = environment({
-			url: MR,
-			workspaces: [
-				{ ...listItem("paused", "GITLAB"), status: "SUSPENDED" },
-				listItem("team", "GITLAB"),
-			],
-			resolved: { paused: dto("4009"), team: dto("4009") },
-		});
+	it("asks the server once, with the page's canonical address, however many workspaces there are", async () => {
+		const { env, work } = environment(
+			`${MR}/diffs`,
+			inWorkspace(dto("4009")),
+			inWorkspace(dto("4009", "scm.pull_request", "course")),
+		);
 		await resolveContext(env, 1);
-		expect(resolve.mock.calls).toStrictEqual([["team", MR]]);
+		expect(work.mock.calls).toStrictEqual([[MR]]);
 	});
 
-	it("reports no workspace when none is connected to the site", async () => {
-		const { env } = environment({ url: "https://gitlab.other.test/a/b/-/issues/1" });
-		await expect(resolveContext(env, 1)).resolves.toMatchObject({
-			status: "no-workspace",
-			siteOrigin: "https://gitlab.other.test",
-		});
-	});
-
-	it("reports an answer that names no item as work nobody can see", async () => {
-		const { env, trace } = environment({
-			url: ISSUE,
-			resolved: { team: { ...dto("4"), item: undefined } },
-		});
+	it("reports work that no workspace knows as not found", async () => {
+		const { env } = environment(ISSUE);
 		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
 			status: "not-found",
 			instanceHost: "hephaestus.example.test",
 			workLabel: "team/app #4",
 		});
-		expect(trace).not.toHaveBeenCalled();
 	});
 
-	it("reports work nobody can see without saying why", async () => {
-		const { env } = environment({ url: ISSUE, resolved: {} });
+	it("reports an answer that names no item as work nobody can see", async () => {
+		const { env } = environment(ISSUE, inWorkspace({ ...dto("4"), item: undefined }));
 		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
 			status: "not-found",
 			instanceHost: "hephaestus.example.test",
@@ -228,24 +140,26 @@ describe("resolveContext", () => {
 	});
 
 	it("asks the reader to choose when two workspaces know the work", async () => {
-		const { env, trace } = environment({
-			url: MR,
-			workspaces: [listItem("team", "GITLAB"), listItem("course", "GITLAB")],
-			resolved: { team: dto("4009"), course: dto("4009") },
-		});
+		const { env } = environment(
+			MR,
+			inWorkspace(dto("4009"), { displayName: "Team" }),
+			inWorkspace(dto("4009", "scm.pull_request", "course"), { displayName: "Course" }),
+		);
 		await expect(resolveContext(env, 1)).resolves.toMatchObject({
 			status: "choose-workspace",
-			candidates: [{ slug: "team" }, { slug: "course" }],
+			candidates: [
+				{ slug: "team", displayName: "Team" },
+				{ slug: "course", displayName: "Course" },
+			],
 		});
-		expect(trace).not.toHaveBeenCalled();
 	});
 
 	it("uses the frame’s explicit workspace selection and offers the other", async () => {
-		const { env } = environment({
-			url: MR,
-			workspaces: [listItem("team", "GITLAB"), listItem("course", "GITLAB")],
-			resolved: { team: dto("4009"), course: dto("4009") },
-		});
+		const { env } = environment(
+			MR,
+			inWorkspace(dto("4009")),
+			inWorkspace(dto("4009", "scm.pull_request", "course")),
+		);
 		await expect(resolveContext(env, 1, "course")).resolves.toMatchObject({
 			status: "ready",
 			workspace: { slug: "course" },
@@ -253,11 +167,22 @@ describe("resolveContext", () => {
 		});
 	});
 
-	it("answers with the item, the reader's standing and own trace as the server gave them", async () => {
-		const { env } = environment({
-			url: MR,
-			resolved: { team: { ...dto("4009"), requestAllowed: false } },
+	it("offers a choice again when the selected workspace no longer knows the work", async () => {
+		const { env } = environment(
+			MR,
+			inWorkspace(dto("4009")),
+			inWorkspace(dto("4009", "scm.pull_request", "course")),
+		);
+		await expect(resolveContext(env, 1, "gone")).resolves.toMatchObject({
+			status: "choose-workspace",
 		});
+	});
+
+	it("answers with the item, the reader's standing and own trace as the server gave them", async () => {
+		const { env } = environment(
+			MR,
+			inWorkspace({ ...dto("4009"), requestAllowed: false }, { trace: TRACE }),
+		);
 		await expect(resolveContext(env, 1)).resolves.toMatchObject({
 			status: "ready",
 			item: itemRef("4009"),
@@ -267,8 +192,18 @@ describe("resolveContext", () => {
 		});
 	});
 
+	it("keeps own records readable when the reader has no review trace", async () => {
+		const { env } = environment(MR, inWorkspace(dto("4009")));
+		await expect(resolveContext(env, 1)).resolves.toMatchObject({ status: "ready", trace: null });
+	});
+
+	it("refuses a trace that belongs to other work", async () => {
+		const { env } = environment(MR, inWorkspace(dto("4009"), { trace: ownTrace("999") }));
+		await expect(resolveContext(env, 1)).rejects.toMatchObject({ code: "server" });
+	});
+
 	it("links a developer into the web app, not the API, with no review details", async () => {
-		const { env } = environment({ url: MR, resolved: { team: dto("4009") } });
+		const { env } = environment(MR, inWorkspace(dto("4009")));
 		const context = await resolveContext(env, 1);
 		expect(context).toHaveProperty("canInspectReviewDetails", false);
 		expect(context).toHaveProperty("links", {
@@ -277,10 +212,7 @@ describe("resolveContext", () => {
 	});
 
 	it("uses the server's permission to link to review details", async () => {
-		const { env } = environment({
-			url: MR,
-			resolved: { team: { ...dto("4009"), canInspectReviewDetails: true } },
-		});
+		const { env } = environment(MR, inWorkspace({ ...dto("4009"), canInspectReviewDetails: true }));
 		await expect(resolveContext(env, 1)).resolves.toMatchObject({
 			canInspectReviewDetails: true,
 			links: {
@@ -291,35 +223,109 @@ describe("resolveContext", () => {
 		});
 	});
 
-	it("keeps own records readable when their review trace is unavailable", async () => {
-		const { env, trace } = environment({ url: MR, resolved: { team: dto("4009") } });
-		trace.mockResolvedValue(null);
-		await expect(resolveContext(env, 1)).resolves.toMatchObject({ status: "ready", trace: null });
+	it("says that the server is too old when it has no read across workspaces", async () => {
+		const { env, work } = environment(MR);
+		work.mockResolvedValue(undefined);
+		await expect(resolveContext(env, 1)).resolves.toStrictEqual({
+			status: "server-too-old",
+			instanceHost: "hephaestus.example.test",
+			oldestServer: "1.0.0",
+		});
+		await expect(requireReady(env, 1, "team")).rejects.toMatchObject({ code: "server" });
+	});
+
+	it("never reports work as unknown while a workspace could not be asked", async () => {
+		const { env, work } = environment(MR);
+		work.mockResolvedValue({
+			workspaces: [],
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		});
+		await expect(resolveContext(env, 1)).rejects.toMatchObject({
+			code: "server",
+			message: "We could not ask Course about this work. Try again.",
+		});
+	});
+
+	it("shows the workspace that answered, and names the one that could not be asked", async () => {
+		const { env, work } = environment(MR);
+		work.mockResolvedValue({
+			workspaces: [inWorkspace(dto("4009"))],
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		});
+		await expect(resolveContext(env, 1)).resolves.toMatchObject({
+			status: "ready",
+			workspace: { slug: "team" },
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		});
+	});
+
+	it("offers a choice, and takes no other workspace, when the chosen one could not be asked", async () => {
+		const { env, work } = environment(MR);
+		work.mockResolvedValue({
+			workspaces: [inWorkspace(dto("4009"), { displayName: "Team" })],
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		});
+		await expect(resolveContext(env, 1, "course")).resolves.toMatchObject({
+			status: "choose-workspace",
+			candidates: [{ slug: "team", displayName: "Team" }],
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		});
+		await expect(requireReady(env, 1, "course")).rejects.toMatchObject({
+			code: "server",
+			message: "We could not ask Course about this work. Try again.",
+		});
+	});
+
+	it("shares no read between two sessions", async () => {
+		const first = environment(MR, inWorkspace(dto("4009")));
+		const second = environment(MR, inWorkspace(dto("4009")));
+		const reads = new SharedWorkReads();
+		await Promise.all([
+			resolveContext({ ...first.env, reads }, 1),
+			resolveContext({ ...second.env, api: { ...second.env.api, generation: 2 }, reads }, 1),
+		]);
+		expect(first.work).toHaveBeenCalledOnce();
+		expect(second.work).toHaveBeenCalledOnce();
+	});
+
+	it("leaves the review status unknown, not empty, when the trace could not be read", async () => {
+		const { env } = environment(MR, inWorkspace(dto("4009"), { traceUnavailable: true }));
+		const context = await resolveContext(env, 1);
+		expect(context).toHaveProperty("status", "ready");
+		expect(context).toHaveProperty("trace", undefined);
+	});
+
+	it("asks once for requests that arrive together, and again for the next", async () => {
+		const { env, work } = environment(MR, inWorkspace(dto("4009")));
+		await Promise.all([resolveContext(env, 1), resolveContext(env, 1)]);
+		expect(work).toHaveBeenCalledOnce();
+		await resolveContext(env, 1);
+		expect(work).toHaveBeenCalledTimes(2);
 	});
 
 	it("drops the answer for page A when the tab moved on to page B meanwhile", async () => {
-		const { env, trace, navigate } = environment({ url: MR, resolved: { team: dto("4009") } });
-		const released = Promise.withResolvers<OwnItemTrace | null>();
-		trace.mockReturnValue(released.promise);
+		const { env, work, navigate } = environment(MR, inWorkspace(dto("4009")));
+		const released = Promise.withResolvers<WorkAcrossWorkspaces>();
+		work.mockReturnValue(released.promise);
 		const pending = resolveContext(env, 1);
 		await vi.waitFor(() => {
-			expect(trace).toHaveBeenCalledOnce();
+			expect(work).toHaveBeenCalledOnce();
 		});
 		navigate(ISSUE);
-		released.resolve(TRACE);
+		released.resolve(workAnswer(inWorkspace(dto("4009"))));
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
 	});
 
 	it("keeps the answer when only the sub-page changed", async () => {
-		const { env, trace, navigate } = environment({ url: MR, resolved: { team: dto("4009") } });
-		const released = Promise.withResolvers<OwnItemTrace | null>();
-		trace.mockReturnValue(released.promise);
+		const { env, work, navigate } = environment(MR, inWorkspace(dto("4009")));
+		const released = Promise.withResolvers<WorkAcrossWorkspaces>();
+		work.mockReturnValue(released.promise);
 		const pending = resolveContext(env, 1);
 		await vi.waitFor(() => {
-			expect(trace).toHaveBeenCalledOnce();
+			expect(work).toHaveBeenCalledOnce();
 		});
 		navigate(`${MR}/diffs`);
-		released.resolve(TRACE);
+		released.resolve(workAnswer(inWorkspace(dto("4009"))));
 		await expect(pending).resolves.toMatchObject({ status: "ready" });
 	});
 });
@@ -383,26 +389,21 @@ function detailsEnvironment() {
 	const api = {
 		generation: 1,
 		assertCurrent: vi.fn<ContextApi["assertCurrent"]>(async () => undefined),
-		workspaces: async () => [listItem("team", "GITLAB")],
-		workspace: async (slug: string) => workspace(slug, "https://gitlab.example.test"),
-		resolve: vi.fn<ContextApi["resolve"]>(async (_slug, page) => byPage[page]),
-
-		trace: vi.fn<ReportApi["trace"]>(async (_slug, itemId) => ownTrace(itemId)),
+		work: vi.fn<ContextApi["work"]>(async (page) => {
+			const context = byPage[page];
+			return workAnswer(...(context === undefined ? [] : [inWorkspace(context)]));
+		}),
+		resolve: vi.fn<DetailsApi["resolve"]>(async (slug, page) =>
+			slug === "team" ? byPage[page] : undefined,
+		),
 		ownResults: vi.fn<DetailsApi["ownResults"]>(async () => resultResponse([ownRow()])),
-		workFeedback: vi.fn<DetailsApi["workFeedback"]>(async () => ({
-			item: ITEM,
-			feedback: [],
-		})),
-	} satisfies DetailsApi & ReportApi;
+		workFeedback: vi.fn<DetailsApi["workFeedback"]>(async () => ({ item: ITEM, feedback: [] })),
+	};
 	const env: ContextEnvironment<typeof api> = {
-		instance: {
-			origin: "https://hephaestus.example.test",
-			apiBase: "https://hephaestus.example.test/api",
-			webAppOrigin: "https://hephaestus.example.test",
-		},
+		instance: INSTANCE,
 		api,
 		tabUrl: async () => url,
-		directory: new WorkspaceDirectory(),
+		reads: new SharedWorkReads(),
 		now: () => new Date("2026-09-26T12:00:00Z"),
 	};
 	return {
@@ -417,18 +418,13 @@ function detailsEnvironment() {
 it("drops comments and observations when the session changes while they load", async () => {
 	const { env, api } = detailsEnvironment();
 	const release = Promise.withResolvers<undefined>();
-	api.workFeedback.mockImplementationOnce(async () => {
+	api.resolve.mockImplementation(async () => {
 		await release.promise;
-		return { item: ITEM, feedback: [] };
-	});
-	api.ownResults.mockImplementationOnce(async () => {
-		await release.promise;
-		return resultResponse([ownRow()]);
+		return dto("101");
 	});
 	const pending = Promise.allSettled([workFeedback(env, 10, "team"), resultPage(env, 10, "team")]);
 	await vi.waitFor(() => {
-		expect(api.workFeedback).toHaveBeenCalledOnce();
-		expect(api.ownResults).toHaveBeenCalledOnce();
+		expect(api.resolve).toHaveBeenCalledTimes(2);
 	});
 	api.assertCurrent.mockRejectedValue(stale());
 	release.resolve(undefined);
@@ -440,12 +436,14 @@ it("drops comments and observations when the session changes while they load", a
 
 describe("the reader's own results on the tab's item", () => {
 	it.each([false, true])(
-		"asks only for own results when review inspection is %s",
+		"reads only own results when review inspection is %s",
 		async (canInspectReviewDetails) => {
 			const { env, api } = detailsEnvironment();
 			api.resolve.mockResolvedValue({ ...dto("101"), canInspectReviewDetails });
 			const page = await resultPage(env, 10, "team");
+			expect(api.resolve).toHaveBeenCalledWith("team", MR1);
 			expect(api.ownResults).toHaveBeenCalledWith("team", "101", 25);
+			expect(api.work).not.toHaveBeenCalled();
 			expect(page).toMatchObject({ total: 1 });
 			expect(page.rows[0]).toStrictEqual({
 				id: RESULT,
@@ -493,10 +491,9 @@ describe("the reader's own results on the tab's item", () => {
 		]);
 	});
 
-	it("refuses the results of another workspace before asking any server", async () => {
-		const { env, api } = detailsEnvironment();
+	it("refuses the results of a workspace that does not know the work", async () => {
+		const { env } = detailsEnvironment();
 		await expect(resultPage(env, 10, "other")).rejects.toMatchObject({ code: "stale" });
-		expect(api.ownResults).not.toHaveBeenCalled();
 	});
 
 	it("refuses a list that holds any other item, as a server without the exact filter returns", async () => {
@@ -509,7 +506,7 @@ describe("the reader's own results on the tab's item", () => {
 
 	it("drops a list whose tab moved to another item while it loaded", async () => {
 		const { env, api, navigate } = detailsEnvironment();
-		const answer = Promise.withResolvers<Awaited<ReturnType<DetailsApi["ownResults"]>>>();
+		const answer = Promise.withResolvers<OffsetPageDtoResultList>();
 		api.ownResults.mockReturnValueOnce(answer.promise);
 		const pending = resultPage(env, 10, "team");
 		await vi.waitFor(() => {
@@ -542,7 +539,7 @@ describe("a row of the list the tab shows", () => {
 		navigate(LIST);
 		const context = await resolveContext(env, 10, undefined, listRow(MR1));
 		expect(context).toMatchObject({ status: "ready", pageUrl: MR1, view: "overview" });
-		expect(api.resolve).toHaveBeenCalledWith("team", MR1);
+		expect(api.work).toHaveBeenCalledWith(MR1);
 	});
 
 	it.each([
@@ -557,7 +554,7 @@ describe("a row of the list the tab shows", () => {
 		await expect(resolveContext(env, 10, undefined, listRow(url))).resolves.toStrictEqual({
 			status: "unsupported-page",
 		});
-		expect(api.resolve).not.toHaveBeenCalled();
+		expect(api.work).not.toHaveBeenCalled();
 	});
 
 	it("refuses a row selector when the tab shows a work page, not a list", async () => {
@@ -565,20 +562,20 @@ describe("a row of the list the tab shows", () => {
 		await expect(resolveContext(env, 10, undefined, listRow(MR2))).resolves.toStrictEqual({
 			status: "unsupported-page",
 		});
-		expect(api.resolve).not.toHaveBeenCalled();
+		expect(api.work).not.toHaveBeenCalled();
 	});
 
 	it("drops the answer when the tab left that list while it loaded", async () => {
 		const { env, api, navigate } = detailsEnvironment();
 		navigate(LIST);
-		const trace = Promise.withResolvers<OwnItemTrace | null>();
-		api.trace.mockReturnValueOnce(trace.promise);
+		const answer = Promise.withResolvers<WorkAcrossWorkspaces>();
+		api.work.mockReturnValueOnce(answer.promise);
 		const pending = resolveContext(env, 10, undefined, listRow(MR1));
 		await vi.waitFor(() => {
-			expect(api.trace).toHaveBeenCalledOnce();
+			expect(api.work).toHaveBeenCalledOnce();
 		});
 		navigate("https://gitlab.example.test/team/app/-/issues");
-		trace.resolve(TRACE);
+		answer.resolve(workAnswer(inWorkspace(dto("101"))));
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
 	});
 
@@ -605,14 +602,14 @@ describe("a row of the list the tab shows", () => {
 	it("keeps the answer when only the list's fragment changed", async () => {
 		const { env, api, navigate } = detailsEnvironment();
 		navigate(LIST);
-		const trace = Promise.withResolvers<OwnItemTrace | null>();
-		api.trace.mockReturnValueOnce(trace.promise);
+		const answer = Promise.withResolvers<WorkAcrossWorkspaces>();
+		api.work.mockReturnValueOnce(answer.promise);
 		const pending = resolveContext(env, 10, undefined, listRow(MR1));
 		await vi.waitFor(() => {
-			expect(api.trace).toHaveBeenCalledOnce();
+			expect(api.work).toHaveBeenCalledOnce();
 		});
 		navigate(`${LIST}#top`);
-		trace.resolve(TRACE);
+		answer.resolve(workAnswer(inWorkspace(dto("101"))));
 		await expect(pending).resolves.toMatchObject({ status: "ready" });
 	});
 
@@ -622,6 +619,7 @@ describe("a row of the list the tab shows", () => {
 		await expect(workFeedback(env, 10, "team", listRow(MR1))).resolves.toMatchObject({
 			comments: [],
 		});
+		expect(api.resolve).toHaveBeenCalledWith("team", MR1);
 		expect(api.workFeedback).toHaveBeenCalledWith("team", MR1);
 	});
 });
@@ -652,6 +650,7 @@ describe("the reader's own feedback on the item", () => {
 		const { env, api } = detailsEnvironment();
 		await workFeedback(env, 10, "team");
 		expect(api.workFeedback).toHaveBeenCalledWith("team", MR1);
+		expect(api.work).not.toHaveBeenCalled();
 	});
 
 	it("counts one comment per provider comment, however many copies share it", async () => {
@@ -841,9 +840,9 @@ describe("the reader's own feedback on the item", () => {
 
 	it("accepts GitLab's other address of the same issue", async () => {
 		const { env, api, navigate } = detailsEnvironment();
-		const issue = "https://gitlab.example.test/team/app/-/issues/7";
-		navigate(issue);
-		api.resolve.mockResolvedValue(dto("70", "scm.issue"));
+		navigate("https://gitlab.example.test/team/app/-/issues/7");
+		const context = dto("70", "scm.issue");
+		api.resolve.mockResolvedValue(context);
 		api.workFeedback.mockResolvedValue({
 			item: itemRef("70", "scm.issue"),
 			feedback: [
@@ -882,91 +881,5 @@ describe("the reader's own feedback on the item", () => {
 		navigate(MR2);
 		answer.resolve({ item: ITEM, feedback: [] });
 		await expect(pending).rejects.toMatchObject({ code: "stale" });
-	});
-});
-
-/** An API whose workspace list answers from the queue, one answer for each read. */
-function directoryApi(...lists: WorkspaceListItem[][]) {
-	const list = vi.fn<ContextApi["workspaces"]>();
-	for (const items of lists) {
-		list.mockResolvedValueOnce(items);
-	}
-	const detail = vi.fn<ContextApi["workspace"]>(async (slug) =>
-		workspace(slug, "https://gitlab.example.test"),
-	);
-	const api = {
-		generation: 1,
-		assertCurrent: async () => undefined,
-		workspaces: list,
-		workspace: detail,
-		resolve: async () => undefined,
-	} satisfies ContextApi;
-	return { api, list, detail };
-}
-
-describe("WorkspaceDirectory", () => {
-	it("finds a workspace that resumes on the next read of the same worker", async () => {
-		const { api, list } = directoryApi(
-			[{ ...listItem("team", "GITLAB"), status: "SUSPENDED" }],
-			[listItem("team", "GITLAB")],
-		);
-		const directory = new WorkspaceDirectory();
-
-		await expect(directory.sites(api)).resolves.toStrictEqual([]);
-		await expect(directory.sites(api)).resolves.toMatchObject([{ slug: "team" }]);
-		expect(list).toHaveBeenCalledTimes(2);
-	});
-
-	it("finds a second workspace on the same provider site when it appears", async () => {
-		const { api } = directoryApi(
-			[listItem("team", "GITLAB")],
-			[listItem("team", "GITLAB"), listItem("other", "GITLAB")],
-		);
-		const directory = new WorkspaceDirectory();
-
-		await expect(directory.sites(api)).resolves.toHaveLength(1);
-		const sites = await directory.sites(api);
-		expect(sites.map((site) => site.slug)).toStrictEqual(["team", "other"]);
-		expect(new Set(sites.map((site) => site.siteOrigin))).toStrictEqual(
-			new Set(["https://gitlab.example.test"]),
-		);
-	});
-
-	it("shares one read among callers that overlap, and asks again once it ends", async () => {
-		const { api, list, detail } = directoryApi(
-			[listItem("team", "GITLAB")],
-			[listItem("team", "GITLAB")],
-		);
-		const directory = new WorkspaceDirectory();
-
-		const [first, second] = await Promise.all([directory.sites(api), directory.sites(api)]);
-
-		expect(second).toBe(first);
-		expect(list).toHaveBeenCalledOnce();
-		expect(detail).toHaveBeenCalledOnce();
-		await directory.sites(api);
-		expect(list).toHaveBeenCalledTimes(2);
-	});
-
-	it("never hands a read of an earlier generation to a caller of a later one", async () => {
-		const { api, list } = directoryApi([listItem("team", "GITLAB")], [listItem("team", "GITLAB")]);
-		const directory = new WorkspaceDirectory();
-
-		const earlier = directory.sites(api);
-		api.generation = 2;
-		const later = directory.sites(api);
-		await Promise.all([earlier, later]);
-
-		expect(list).toHaveBeenCalledTimes(2);
-	});
-
-	it("forgets a read that failed", async () => {
-		const { api, list } = directoryApi();
-		list.mockRejectedValueOnce(new Error("offline"));
-		list.mockResolvedValueOnce([listItem("team", "GITLAB")]);
-		const directory = new WorkspaceDirectory();
-
-		await expect(directory.sites(api)).rejects.toThrow("offline");
-		await expect(directory.sites(api)).resolves.toHaveLength(1);
 	});
 });

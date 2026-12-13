@@ -7957,6 +7957,32 @@ export const zWorkspaceRange = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * A workspace of the caller
+ */
+export const zWorkspaceRef = z.object({
+	displayName: z.string(),
+	slug: z.string(),
+});
+
+/**
+ * A workspace of the caller that knows a piece of work
+ */
+export const zWorkInWorkspace = z.object({
+	context: zReviewContext,
+	trace: zOwnItemTrace.optional(),
+	traceUnavailable: z.boolean(),
+	workspace: zWorkspaceRef,
+});
+
+/**
+ * The workspaces of the caller that know a piece of work, by workspace name
+ */
+export const zWorkAcrossWorkspaces = z.object({
+	unavailable: z.array(zWorkspaceRef),
+	workspaces: z.array(zWorkInWorkspace),
+});
+
 export const zWorkspaceReviewScope = z.object({
 	accountIds: z.array(z.string().regex(/[1-9][0-9]*/)),
 	people: zReviewScopeMode,

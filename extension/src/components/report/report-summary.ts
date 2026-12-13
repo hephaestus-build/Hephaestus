@@ -7,6 +7,7 @@ import type {
 	ReviewContext,
 	WorkFeedback,
 	ReadyContext,
+	WorkspaceChoice,
 } from "~/shared/review-context";
 
 /** What the report's one collapsed line says, and how it looks. */
@@ -72,6 +73,10 @@ export function unfinishedReview(context: Pick<ReadyContext, "trace">): string |
 		: undefined;
 }
 
+function couldNotAskShort(workspaces: readonly WorkspaceChoice[]): string {
+	return `Could not ask ${workspaces.map((workspace) => workspace.displayName).join(", ")}`;
+}
+
 // No recorded receipt does not prove that the provider has no comment.
 function feedbackText(feedback: WorkFeedback): string {
 	const comments = feedback.comments.length;
@@ -118,16 +123,18 @@ export function summarizeReport({
 			return { text: "One step left in Hephaestus", tone: "neutral", action: "finish-in-app" };
 		}
 		case "unsupported-page":
-		case "no-workspace":
 		case "not-found": {
 			return { text: "Not available for this work", tone: "neutral" };
 		}
 		case "choose-workspace": {
+			// A list row cannot choose; the work's own page can.
+			const choose = readOnly ? "open it to choose" : "choose";
+			// With a workspace unasked, a count of the others would claim to know how many follow it.
 			return {
-				// A list row cannot choose; the work's own page can.
-				text: readOnly
-					? `Followed in ${state.candidates.length} workspaces · open it to choose one`
-					: `Followed in ${state.candidates.length} workspaces · choose one`,
+				text:
+					state.unavailable.length > 0
+						? `${couldNotAskShort(state.unavailable)} · ${choose} a workspace`
+						: `Followed in ${state.candidates.length} workspaces · ${choose} one`,
 				tone: "neutral",
 			};
 		}
@@ -148,6 +155,10 @@ export function summarizeReport({
 		parts.push(feedbackText(feedback.data));
 	} else if (parts.length === 0) {
 		parts.push("Loading…");
+	}
+	// The collapsed line and a list row have no room for the full sentence, and never leave it out.
+	if (state.unavailable.length > 0) {
+		parts.push(couldNotAskShort(state.unavailable));
 	}
 	const reviewed = reviewedAt(state);
 	const relative = reviewed === undefined ? undefined : formatRelative(reviewed, state.fetchedAt);

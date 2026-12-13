@@ -9889,6 +9889,33 @@ export type WithheldScanReportItem = {
 };
 
 /**
+ * The workspaces of the caller that know a piece of work, by workspace name
+ */
+export type WorkAcrossWorkspaces = {
+	/**
+	 * The workspaces of the caller that could not be asked. Whether they know the work is not known
+	 */
+	unavailable: Array<WorkspaceRef>;
+	workspaces: Array<WorkInWorkspace>;
+};
+
+/**
+ * A workspace of the caller that knows a piece of work
+ */
+export type WorkInWorkspace = {
+	context: ReviewContext;
+	/**
+	 * The trace of the caller's latest own review, if one exists and could be read
+	 */
+	trace?: OwnItemTrace;
+	/**
+	 * The trace could not be read, so its absence does not mean there is no review
+	 */
+	traceUnavailable: boolean;
+	workspace: WorkspaceRef;
+};
+
+/**
  * A pull request or issue
  */
 export type WorkItem = {
@@ -10567,6 +10594,14 @@ export type WorkspaceRange = {
 	 * The 25th percentile
 	 */
 	low: number;
+};
+
+/**
+ * A workspace of the caller
+ */
+export type WorkspaceRef = {
+	displayName: string;
+	slug: string;
 };
 
 export type WorkspaceReviewScope = {
@@ -17153,6 +17188,46 @@ export type RevokeSupportShareResponses = {
 
 export type RevokeSupportShareResponse =
 	RevokeSupportShareResponses[keyof RevokeSupportShareResponses];
+
+export type ResolveWorkAcrossWorkspacesData = {
+	body?: never;
+	path?: never;
+	query: {
+		/**
+		 * The provider page's address, as the browser shows it
+		 */
+		url: string;
+	};
+	url: "/user/work";
+};
+
+export type ResolveWorkAcrossWorkspacesErrors = {
+	/**
+	 * Not an HTTPS address
+	 */
+	400: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ResolveWorkAcrossWorkspacesError =
+	ResolveWorkAcrossWorkspacesErrors[keyof ResolveWorkAcrossWorkspacesErrors];
+
+export type ResolveWorkAcrossWorkspacesResponses = {
+	/**
+	 * The workspaces of the caller that know the work
+	 */
+	200: WorkAcrossWorkspaces;
+};
+
+export type ResolveWorkAcrossWorkspacesResponse =
+	ResolveWorkAcrossWorkspacesResponses[keyof ResolveWorkAcrossWorkspacesResponses];
 
 export type ReportWebVitalsData = {
 	body: WebVitalsReport;
