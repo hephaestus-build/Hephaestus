@@ -47,15 +47,27 @@ public class CredentialMaskingCustomizer implements StructuredLoggingJsonMembers
             "private_key");
 
     // Order matters where formats overlap: "Bearer ghp_…" must lose the whole credential to the first rule.
+    // Every rule must take time linear in the text. A rule that may start a match inside a run of its own
+    // characters scans to the run's end from each start position: quadratic, minutes for one long log value.
+    // The JWT and URL rules therefore start only where such a run starts, skip to its first possible match
+    // possessively, and keep the skipped prefix. They mask exactly what the unanchored forms mask: a later
+    // start in the same run could only reach the same run end.
     private static final List<Mask> VALUE_MASKS = List.of(
             new Mask(Pattern.compile("(?iU)(Bearer|Basic)\\s+[A-Za-z0-9._~+/=-]+"), "$1 " + MASK),
             new Mask(Pattern.compile("glpat-[A-Za-z0-9_-]+"), "glpat-" + MASK),
             new Mask(Pattern.compile("(github_pat_|gh[pousr]_)[A-Za-z0-9_]+"), "$1" + MASK),
             new Mask(Pattern.compile("(xox[abeprs]-|xapp-)[A-Za-z0-9-]+"), "$1" + MASK),
             // A JWT: three base64url segments, the first a JSON header ("eyJ" is "{\"" encoded).
-            new Mask(Pattern.compile("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*"), MASK),
-            // Credentials in a URL's userinfo, as in https://user:secret@host/.
-            new Mask(Pattern.compile("([a-zA-Z][a-zA-Z0-9+.-]*://)[^/\\s:@\"']+:[^/\\s@\"']+@"), "$1" + MASK + "@"),
+            new Mask(
+                    Pattern.compile("(?<![A-Za-z0-9_-])((?:(?!eyJ)[A-Za-z0-9_-])*+)"
+                            + "eyJ[A-Za-z0-9_-]++\\.[A-Za-z0-9_-]++\\.[A-Za-z0-9_-]*+"),
+                    "$1" + MASK),
+            // Credentials in a URL's userinfo, as in https://user:secret@host/. The scheme begins at the
+            // first letter of its run, so "1https://" keeps its "1".
+            new Mask(
+                    Pattern.compile("(?<![a-zA-Z0-9+.-])([0-9+.-]*+[a-zA-Z][a-zA-Z0-9+.-]*+://)"
+                            + "[^/\\s:@\"']++:[^/\\s@\"']++@"),
+                    "$1" + MASK + "@"),
             new Mask(
                     Pattern.compile("(?i)([?&](?:token|access_token|refresh_token|client_secret|api_key"
                             + "|X-Amz-Credential|X-Amz-Signature|X-Amz-Security-Token)=)[^&\\s\"']+"),
