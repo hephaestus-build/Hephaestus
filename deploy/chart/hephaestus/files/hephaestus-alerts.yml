@@ -431,6 +431,13 @@ groups:
         annotations:
           summary: At least three workspace MCP tool calls failed with a server error in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusWorkLookupFailing
+        expr: sum by (part) (increase(practice_work_lookup_failures_total{job="hephaestus"}[1h])) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: "At least three reads of a pull request or issue across workspaces failed in one hour ({{ $labels.part }})"
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorAuthorityBusy
         expr: sum by (guard) (increase(mentor_authority_busy_total{job="hephaestus",outcome="busy"}[15m])) >= 10
         labels:

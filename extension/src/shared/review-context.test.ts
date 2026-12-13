@@ -24,6 +24,7 @@ function ready(status: ReviewRef["status"] | undefined): ReadyContext {
 		instanceHost: "hephaestus.example.test",
 		workspace: { slug: "team", displayName: "Team" },
 		alternatives: [],
+		unavailable: [],
 		item: ITEM,
 		requestAllowed: true,
 		canInspectReviewDetails: true,

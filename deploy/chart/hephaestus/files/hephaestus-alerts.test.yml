@@ -3350,6 +3350,27 @@ tests:
               summary: At least three workspace MCP tool calls failed with a server error in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: three failed work reads of one part in an hour fire, and two do not
+    interval: 1m
+    input_series:
+      - series: 'practice_work_lookup_failures_total{job="hephaestus",instance="server:9090",part="workspace"}'
+        values: "0 0 0 0 1 2 3 4 4x30"
+      - series: 'practice_work_lookup_failures_total{job="hephaestus",instance="server:9090",part="trace"}'
+        values: "0 0 0 0 1 2 2x30"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: HephaestusWorkLookupFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusWorkLookupFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              part: workspace
+            exp_annotations:
+              summary: At least three reads of a pull request or issue across workspaces failed in one hour (workspace)
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: ten busy answers of one mentor authority guard in 15 minutes fire, recoveries, retries and fewer do not
     interval: 1m
     input_series:

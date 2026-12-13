@@ -188,12 +188,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "A trial is never a team review: it records no observation (ADR 0167 decision 1)."),
             Map.entry(
                     W + "/practices/feedback/on-work",
-                    "The seed has no provider address to fill the required url. It returns no bodies, and it drops"
+                    "The team's board has no provider address. The route returns no bodies, and it drops"
                             + " team feedback (TeamAudience.FEEDBACK in DeliveredWorkFeedbackRepository)."),
             Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
             Map.entry(
                     W + "/practices/review-context",
-                    "The seed has no provider address to fill the required url. It returns an item reference and"
+                    "The team's board has no provider address. The route returns an item reference and"
                             + " what the caller may do, never review content."),
             Map.entry(
                     W + "/practices/tiles",
@@ -548,6 +548,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             for (Probe probe : probes) {
                 if (!resolvable(route, probe.values())) continue;
                 var response = get(fill(route, probe.values()), seeded.account(probe.reader()));
+                if (route.path().equals("/user/work")) assertOwnWorkTrace(probe.reader(), response);
                 String body = response.body();
                 answers.computeIfAbsent(route.path(), path -> new ArrayList<>())
                         .add(probe.label() + " " + response.status() + " "
@@ -695,6 +696,25 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         var twin = UUID.fromString(seed.twin().get("resultId"));
         assertThat(results.findReadable(twin, workspaceId, TeamReaders.parameter(readable), "{}"))
                 .isPresent();
+    }
+
+    /** All five readers know the work. Only the plain member owns the review of this pull request. */
+    private void assertOwnWorkTrace(Reader reader, Response response) {
+        assertThat(response.status()).as("work lookup for %s", reader).isEqualTo(200);
+        var matches = json.readTree(response.body()).path("workspaces");
+        assertThat(matches.size()).as("workspaces for %s", reader).isOne();
+        var match = matches.path(0);
+        assertThat(match.get("traceUnavailable").asBoolean())
+                .as("trace read for %s", reader)
+                .isFalse();
+        if (reader == Reader.PLAIN) {
+            assertThat(match.path("trace").path("results").toString()).contains(TWIN);
+        } else {
+            assertThat(match.has("trace"))
+                    .as("another person's trace for %s", reader)
+                    .isFalse();
+            assertThat(response.body()).as("work lookup for %s", reader).doesNotContain(TWIN);
+        }
     }
 
     private static JsonNode row(JsonNode page, UUID review) {
@@ -877,6 +897,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "teamId",
                     "pairingId")) sample.put(name, uuid);
             sample.put("itemId", "1");
+            sample.put("url", "https://github.com/owner/standing/pull/1");
             sample.put("id", "1");
             sample.put("id:UUID", uuid);
             sample.put("kind", "REVIEW");
@@ -989,6 +1010,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         UUID twinReview = Objects.requireNonNull(twin.getReviewId());
         mark(twinResult, TWIN);
         UUID twinFeedback = feedback(twinReview, twinResult, plain, TWIN, "ON_WORK");
+        // The card reads the copy on the work: without a posted copy it states only that approval is required.
+        postedCopy(twinFeedback);
         UUID twinPage = feedback(twinReview, twinResult, plain, TWIN, "PRACTICE_PAGE");
         Map<String, String> twinIds = Map.of(
                 "reviewId", twinReview.toString(),
@@ -1004,7 +1027,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
         // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
         for (long reader : List.of(member, removed)) identity(reader);
-        standing(course, plain, scenario);
+        String workUrl = standing(course, plain, scenario);
         // The asker's own conversation: the plain member's answer is their control, the member's must stay theirs.
         answer(ws, plain, TWIN);
         answer(ws, member, TEAM);
@@ -1025,6 +1048,25 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 discussion,
                 member,
                 TEAM);
+        // The team's decision about the baseline's problem: the decision route's control is the problem that it reads
+        // through, and it reads as unavailable once the version ends. The note is the member's, not the review's.
+        replica(
+                "UPDATE review SET feedback_producer = 'OBSERVATIONS' WHERE id = (SELECT review_id FROM result WHERE id"
+                        + " = ?)",
+                baseResult);
+        jdbc.update("UPDATE problem SET identity = 'key:canary' WHERE result_id = ?", baseResult);
+        UUID decision = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_decision(id, workspace_id, team_id, root_id, version_id, practice_id,"
+                        + " problem_identity, state, note, decided_by, decided_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, 'key:canary', 'OPEN', 'We keep it', ?, now())",
+                decision,
+                ws,
+                team,
+                decision,
+                baseVersion,
+                scenario.practice().getId(),
+                member);
 
         // Removed from the team after the review: the guard refuses them now.
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, removed);
@@ -1071,6 +1113,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("problemId", teams.problemOf(teamResult).toString());
         shared.put("feedbackId", teamFeedback.toString());
         shared.put("itemId", Long.toString(item));
+        shared.put("url", workUrl);
         shared.put("teamProjectId", team.toString());
         shared.put("teamId", team.toString());
         shared.put("practiceSlug", scenario.practice().getSlug());
@@ -1168,6 +1211,25 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
+    /**
+     * The summary of {@code feedback} as posted on the work. The practice-page card of its review states the problems
+     * the feedback rests on, which carry the twin's marker.
+     */
+    private void postedCopy(UUID feedback) {
+        long workspace = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM feedback WHERE id = ?", Long.class, feedback));
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback_copy(id, workspace_id, feedback_id, kind, position, state, external_ref,"
+                        + " write_started_at, posted_at, write_key)"
+                        + " VALUES (?, ?, ?, 'SUMMARY', 0, 'POSTED', ?, now(), now(), ?)",
+                id,
+                workspace,
+                feedback,
+                "canary:" + id,
+                id.toString());
+    }
+
     /** An update that the table's guard trigger refuses: written as a fixture, with the triggers off for it alone. */
     private void replica(String sql, Object... args) {
         transactions.executeWithoutResult(status -> {
@@ -1204,19 +1266,18 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The plain member's standing: their review of a monitored pull request, whose sources a standing checks before it
-     * quotes a result. It also links their identity, which the practice page needs. Its own seed, so the other routes'
-     * fixtures stay as they are.
+     * quotes a result. It also links their identity, which the practice page needs. The work lookup uses the
+     * same pull request's provider URL.
      */
-    private void standing(Workspace course, long plain, ReviewIntegrationData.Scenario base) {
+    private String standing(Workspace course, long plain, ReviewIntegrationData.Scenario base) {
         long ws = Objects.requireNonNull(course.getId());
         var work = monitoredPullRequests.of(new ReviewIntegrationData.Scenario(
                 course, accounts.findById(plain).orElseThrow(), base.practice(), base.item()));
-        String version = productItems
-                .pin(productItems.require(ws, Objects.requireNonNull(work.item().getId())), null)
-                .version()
-                .value();
+        var snapshot = productItems.pin(
+                productItems.require(ws, Objects.requireNonNull(work.item().getId())), null);
         // A standing quotes only an admitted result, so it goes through admission as a sandbox's would.
-        var pending = admissions.pending(work, Instant.now(), plain, version);
+        var pending = admissions.pending(
+                work, Instant.now(), plain, snapshot.version().value());
         admissions.running(pending, 0);
         UUID review = pending.review().getId();
         doReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
@@ -1237,6 +1298,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         UUID id = receipt.resultIds().getFirst();
         mark(id, TWIN);
         feedback(review, id, plain, TWIN, "ON_WORK");
+        return Objects.requireNonNull(snapshot.label().url());
     }
 
     private void identity(long account) {

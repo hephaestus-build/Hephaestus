@@ -13,4 +13,3 @@ de.tum.cit.aet.hephaestus.practices.growth.GrowthPoint | The growth history maps
 de.tum.cit.aet.hephaestus.project.HostGrant | The paired editor checks the stored team grant. No issuer was detected.
 de.tum.cit.aet.hephaestus.project.ProjectTeamPlacement | The placement mapping tracks pending team assignments. No writer was detected.
 de.tum.cit.aet.hephaestus.project.RepositoryMapping | The team audience lookup needs the repository mapping before the mapping writer lands.
-de.tum.cit.aet.hephaestus.project.TeamDecision | The team history maps decisions and their revisions. No writer was detected.

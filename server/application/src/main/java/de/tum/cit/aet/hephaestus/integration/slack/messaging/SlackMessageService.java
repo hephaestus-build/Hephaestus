@@ -8,6 +8,7 @@ import com.slack.api.methods.SlackApiTextResponse;
 import com.slack.api.methods.request.chat.ChatDeleteRequest;
 import com.slack.api.methods.request.chat.ChatPostEphemeralRequest;
 import com.slack.api.methods.request.chat.ChatPostMessageRequest;
+import com.slack.api.methods.request.chat.ChatUpdateRequest;
 import com.slack.api.methods.response.auth.AuthTestResponse;
 import com.slack.api.methods.response.chat.ChatPostMessageResponse;
 import com.slack.api.methods.response.conversations.ConversationsInfoResponse;
@@ -378,6 +379,27 @@ public class SlackMessageService implements AutoCloseable {
         var request = ChatDeleteRequest.builder().channel(channelId).ts(ts).build();
         var admission = new SlackSendFence.Admission(SlackSendFence.Write.DELETE, admitAtSend);
         callWrite(workspaceId, teamId, channelId, () -> true, admission, methods -> methods.chatDelete(request));
+    }
+
+    /**
+     * Replaces the content of one message of the app's bot with {@code chat.update}, admitted and sent like {@link
+     * #deleteOwnMessage}. Slack keeps the message's metadata, because the request names none.
+     */
+    public void updateOwnMessage(
+            long workspaceId,
+            String teamId,
+            String channelId,
+            String ts,
+            EphemeralMessage message,
+            BooleanSupplier admitAtSend) {
+        var request = ChatUpdateRequest.builder()
+                .channel(channelId)
+                .ts(ts)
+                .blocks(message.blocks())
+                .text(message.fallback())
+                .build();
+        var admission = new SlackSendFence.Admission(SlackSendFence.Write.UPDATE, admitAtSend);
+        callWrite(workspaceId, teamId, channelId, () -> true, admission, methods -> methods.chatUpdate(request));
     }
 
     /**

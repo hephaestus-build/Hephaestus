@@ -235,6 +235,20 @@ export const ReviewStatusUnavailable = meta.story({
 	},
 });
 
+/** The server could not read the trace, which says nothing about whether a review exists. */
+export const ReviewStatusNotLoaded = meta.story({
+	args: {
+		expanded: true,
+		state: { ...READY_ON_GITHUB, trace: undefined },
+		feedback: { status: "ready", data: NO_FEEDBACK },
+		results: { status: "ready", data: { ...OWN_PAGE, rows: [], total: 0 } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load your review status.")).toBeVisible();
+		await expect(canvas.queryByText(/No review history/u)).toBeNull();
+	},
+});
+
 /** A newer server can send a value that this build has never heard of. The report still renders. */
 export const ValuesFromANewerServer = meta.story({
 	args: {
@@ -533,12 +547,56 @@ export const ChooseWorkspace = meta.story({
 				{ slug: "intro-course", displayName: "Intro Course 2026" },
 				{ slug: "research", displayName: "Research group" },
 			],
+			unavailable: [],
 		},
 		expanded: true,
 	},
 	play: async ({ canvas, args }) => {
 		await userEvent.click(canvas.getByRole("radio", { name: "Research group" }));
 		await expect(args.onChooseWorkspace).toHaveBeenCalledWith("research");
+	},
+});
+
+/**
+ * A workspace that could not be asked may follow the work too: the line and the opened report both say
+ * so beside the answer of the workspace that was asked.
+ */
+export const WorkspaceNotAsked = meta.story({
+	args: {
+		state: {
+			...READY_ON_GITHUB,
+			unavailable: [{ slug: "research", displayName: "Research group" }],
+		},
+		expanded: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { expanded: true })).toHaveAccessibleName(
+			/Could not ask Research group/u,
+		);
+		await expect(
+			canvas.getByText("We could not ask Research group about this work."),
+		).toBeVisible();
+	},
+});
+
+/** The reader's chosen workspace could not be asked: they choose, and no other is taken for them. */
+export const ChosenWorkspaceNotAsked = meta.story({
+	args: {
+		state: {
+			status: "choose-workspace",
+			instanceHost: "hephaestus.build",
+			workLabel: "octo/app #1",
+			candidates: [{ slug: "intro-course", displayName: "Intro Course 2026" }],
+			unavailable: [{ slug: "research", displayName: "Research group" }],
+		},
+		expanded: true,
+	},
+	play: async ({ canvas, args }) => {
+		await expect(
+			canvas.getByText("We could not ask Research group about this work."),
+		).toBeVisible();
+		await userEvent.click(canvas.getByRole("radio", { name: "Intro Course 2026" }));
+		await expect(args.onChooseWorkspace).toHaveBeenCalledWith("intro-course");
 	},
 });
 

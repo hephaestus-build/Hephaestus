@@ -9,6 +9,7 @@ import { violations } from "./check-changelog-immutability.ts";
 import { NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import {
+	committedOrderProblem,
 	githubRepository,
 	orderProblem,
 	queuedMigrations,
@@ -126,7 +127,9 @@ const env = environmentForGitFixture({
 });
 const script = path.join(import.meta.dirname, "reorder-migrations.ts");
 
-async function fixture(): Promise<{ cwd: string; git: (...args: string[]) => string }> {
+async function fixture(
+	stacked = false,
+): Promise<{ cwd: string; git: (...args: string[]) => string }> {
 	const root = await mkdtemp(path.join(tmpdir(), "reorder-migrations-"));
 	const origin = path.join(root, "origin.git");
 	const cwd = path.join(root, "work");
@@ -147,6 +150,10 @@ async function fixture(): Promise<{ cwd: string; git: (...args: string[]) => str
 	await add("20261101000000-released.xml", "released");
 	git("tag", "v1.0.0");
 	git("push", "--quiet", "origin", "main", "v1.0.0");
+	if (stacked) {
+		git("checkout", "--quiet", "-b", "stack-base");
+		await add("20261101120000-parent.xml", "stack base migration");
+	}
 	git("checkout", "--quiet", "-b", "feature");
 	await add("20261102000000-mine.xml", "mine");
 	git("checkout", "--quiet", "main");
@@ -204,6 +211,97 @@ void test("the command moves the branch's file after main and the merge-queue gu
 	assert.match(reorderIn(cwd).stdout, /nothing to rename/u);
 });
 
+void test("a stacked branch moves only its own migration after the latest on main", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	const base = git("rev-parse", "stack-base");
+	const before = reorderIn(cwd, "--check", "--base", base);
+	const run = reorderIn(cwd, "--base", base);
+	assert.equal(run.status, 0, run.stderr);
+	const [renamed = ""] = git("ls-files", "--", `${NEXT_CHANGELOG_DIRECTORY}/*-mine.xml`).split(
+		"\n",
+	);
+	assert.ok(path.basename(renamed) > "20261103000000-merged.xml", run.stdout);
+	assert.equal(
+		git("diff", "--cached", "--name-status", "-M"),
+		`R100\t${next("20261102000000-mine.xml")}\t${renamed}`,
+	);
+	assert.equal(before.status, 1, before.stdout + before.stderr);
+	assert.match(before.stderr, /20261103000000-merged\.xml/u);
+	assert.match(before.stderr, /20261102000000-mine\.xml/u);
+	assert.doesNotMatch(before.stderr, /parent\.xml/u);
+	assert.equal(reorderIn(cwd, "--check", "--base", base).status, 0);
+});
+
+void test("a stacked branch that merged main treats main's migrations as main's, not its own", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	const base = git("rev-parse", "stack-base");
+	git("merge", "--quiet", "--no-edit", "main");
+	const before = reorderIn(cwd, "--check", "--base", base);
+	assert.equal(before.status, 1, before.stdout + before.stderr);
+	assert.match(before.stderr, /20261102000000-mine\.xml/u);
+	assert.doesNotMatch(before.stderr, /^ {2}20261103000000-merged\.xml$/mu);
+	const run = reorderIn(cwd, "--base", base);
+	assert.equal(run.status, 0, run.stderr);
+	const [renamed = ""] = git("ls-files", "--", `${NEXT_CHANGELOG_DIRECTORY}/*-mine.xml`).split(
+		"\n",
+	);
+	assert.equal(
+		git("diff", "--cached", "--name-status", "-M"),
+		`R100\t${next("20261102000000-mine.xml")}\t${renamed}`,
+	);
+	assert.equal(reorderIn(cwd, "--check", "--base", base).status, 0);
+});
+
+void test("a stacked branch with its own file at a path that main has is refused, not passed as main's", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	const base = git("rev-parse", "stack-base");
+	// Main has 20261103000000-merged.xml; the branch adds a different file at the same path.
+	await writeFile(
+		path.join(cwd, next("20261103000000-merged.xml")),
+		"<databaseChangeLog><!-- mine --></databaseChangeLog>\n",
+	);
+	git("add", "--all");
+	git("commit", "--quiet", "--message", "a colliding migration");
+	const check = reorderIn(cwd, "--check", "--base", base);
+	assert.equal(check.status, 1, check.stdout + check.stderr);
+	// Listed as one of this branch's out-of-order files, not only named as the newest on main.
+	assert.match(check.stderr, /^ {2}20261103000000-merged\.xml$/mu);
+	const run = reorderIn(cwd, "--base", base);
+	assert.notEqual(run.status, 0, run.stdout + run.stderr);
+	assert.match(run.stderr, /Refusing to rename[\s\S]*20261103000000-merged\.xml/u);
+	assert.equal(git("status", "--porcelain"), "");
+});
+
+void test("a working tree that looks like main's does not hide a committed collision", async (t) => {
+	const { cwd, git } = await fixture(true);
+	t.after(async () => {
+		await rm(path.dirname(cwd), { recursive: true, force: true });
+	});
+	const base = git("rev-parse", "stack-base");
+	const colliding = next("20261103000000-merged.xml");
+	await writeFile(
+		path.join(cwd, colliding),
+		"<databaseChangeLog><!-- mine --></databaseChangeLog>\n",
+	);
+	git("add", "--all");
+	git("commit", "--quiet", "--message", "a colliding migration");
+	// Main's content in the working tree, unstaged: the commit that a push sends still collides.
+	await writeFile(path.join(cwd, colliding), `${git("show", `origin/main:${colliding}`)}\n`);
+	const check = reorderIn(cwd, "--check", "--base", base);
+	assert.equal(check.status, 1, check.stdout + check.stderr);
+	// Listed as one of this branch's out-of-order files, not only named as the newest on main.
+	assert.match(check.stderr, /^ {2}20261103000000-merged\.xml$/mu);
+});
+
 void test("the command refuses to rename a file that main or a release has, whatever base it is given", async (t) => {
 	const { cwd, git } = await fixture();
 	t.after(async () => {
@@ -218,8 +316,9 @@ void test("the command refuses to rename a file that main or a release has, what
 	git("commit", "--quiet", "--message", "hotfix");
 	git("tag", "v1.0.1");
 	git("push", "--quiet", "origin", "v1.0.1");
-	// A base without main's history, whose newest file sorts after all of them: from there, the
-	// released file and main's merged file look like the branch's own. Neither may move.
+	// A base without main's history, whose newest file sorts after all of them. Main's released and
+	// merged files are main's, never the branch's own, so they are not candidates; the hotfix, which
+	// only a release tag has, looks like the branch's own and is refused. Nothing moves.
 	git("checkout", "--quiet", "--orphan", "elsewhere");
 	git("rm", "--quiet", "-r", "--cached", ".");
 	await rm(path.join(cwd, NEXT_CHANGELOG_DIRECTORY), { recursive: true });
@@ -235,8 +334,8 @@ void test("the command refuses to rename a file that main or a release has, what
 	const fromRoot = reorderIn(cwd, "--base", "elsewhere");
 	assert.equal(fromRoot.status, 1);
 	assert.match(fromRoot.stderr, /Refusing to rename/u);
-	assert.match(fromRoot.stderr, /20261101000000-released\.xml/u);
-	assert.match(fromRoot.stderr, /20261103000000-merged\.xml/u);
+	assert.doesNotMatch(fromRoot.stderr, /20261101000000-released\.xml/u);
+	assert.doesNotMatch(fromRoot.stderr, /20261103000000-merged\.xml/u);
 	assert.match(fromRoot.stderr, /20261101120000-hotfix\.xml/u);
 	assert.doesNotMatch(fromRoot.stderr, /20261102000000-mine\.xml/u);
 	assert.equal(git("ls-files", "--", `${NEXT_CHANGELOG_DIRECTORY}/`), before);
@@ -281,6 +380,11 @@ void test("with two migration pull requests in the queue, the branch moves after
 
 	// Two pull requests ahead in the queue add migrations; the merge group applies both first.
 	const queued = [next("20261103040000-first-ahead.xml"), next("20261103060000-second-ahead.xml")];
+	assert.equal(committedOrderProblem("origin/main", cwd, { fetchMain: false }), undefined);
+	assert.match(
+		committedOrderProblem("origin/main", cwd, { queued, fetchMain: false }) ?? "",
+		/^New migrations must sort after 20261103060000-second-ahead\.xml/u,
+	);
 	const group = snapshot(git, "origin/main");
 	for (const file of queued) {
 		group.blobs.set(file, `blob of ${file}`);
@@ -322,4 +426,5 @@ void test("with two migration pull requests in the queue, the branch moves after
 	assert.deepEqual(violations(group, withBranch(rename.to)), []);
 	git("commit", "--quiet", "--message", "reorder");
 	assert.equal(orderProblem("origin/main", cwd, queued), undefined);
+	assert.equal(committedOrderProblem("origin/main", cwd, { queued, fetchMain: false }), undefined);
 });

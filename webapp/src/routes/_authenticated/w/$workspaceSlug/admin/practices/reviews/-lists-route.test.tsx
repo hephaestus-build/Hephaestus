@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { ReviewSummary } from "@/api/types.gen";
+import type { ReviewResult, ReviewSummary } from "@/api/types.gen";
 import {
 	resultDetail,
 	reviewDetailCompleted,
@@ -327,6 +327,93 @@ describe("practice review list routes", () => {
 		const requested = resultUrls.at(-1);
 		expect(values(requested, "outcome")).toStrictEqual(["NOT_MET"]);
 		expect(requested?.searchParams.get("markedIncorrect")).toBe("true");
+	});
+
+	it("distinguishes a withheld observation from one with no summary in the list and drawer", async () => {
+		const [first, second] = reviewResults;
+		assert(first);
+		assert(second);
+		vi.stubGlobal("ResizeObserver", ObserverStub);
+		recordRequests();
+		const withoutSummaryRow = {
+			...second,
+			summary: null,
+			withheld: false,
+			outcome: "MET",
+			severity: null,
+			problems: [],
+			problemCount: 0,
+		} satisfies ReviewResult;
+		const details = new Map([
+			[
+				first.id,
+				{
+					...resultDetail(first.id),
+					summary: null,
+					explanation: null,
+					evidenceHidden: true,
+					evidence: null,
+					problems: [],
+					example: null,
+				},
+			],
+			[
+				second.id,
+				{
+					...resultDetail(second.id),
+					summary: null,
+					evidenceHidden: false,
+					evidenceVersion: 0,
+					outcome: withoutSummaryRow.outcome,
+					severity: null,
+					problems: [],
+				},
+			],
+		]);
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviews/results", () =>
+				HttpResponse.json(
+					pageOf([
+						{ ...first, summary: null, withheld: true, problems: [], anchors: [] },
+						withoutSummaryRow,
+					]),
+				),
+			),
+			http.get("*/workspaces/:workspaceSlug/practices/reviews/results/:id", ({ params }) =>
+				HttpResponse.json(details.get(String(params.id))),
+			),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/admin/practices/reviews/results");
+
+		await screen.findAllByText(first.practiceName, {}, ROUTE_RENDER_WAIT);
+		const table = screen.getByRole("table", { name: "Observations" });
+		const withheldText = "This observation is withheld because its sources may not be used here.";
+		const noSummaryText = "This observation has no summary.";
+		const withheld = within(table).getByText(withheldText);
+		const withoutSummary = within(table).getByText(noSummaryText);
+		expect(withheld.closest("tr")?.textContent).toContain(first.practiceName);
+		expect(withoutSummary.closest("tr")?.textContent).toContain(second.practiceName);
+		expect(withoutSummary.closest("tr")?.textContent).not.toContain("withheld");
+
+		async function openObservation(text: string, practice: string) {
+			const link = await screen.findByRole(
+				"link",
+				{ name: (name) => name.startsWith(`Open observation ${text},`) },
+				ROUTE_RENDER_WAIT,
+			);
+			await userEvent.click(link);
+			const drawer = within(await screen.findByRole("dialog", {}, ROUTE_RENDER_WAIT));
+			await drawer.findByText(practice, {}, ROUTE_RENDER_WAIT);
+			const heading = drawer.getByRole("heading", { level: 2 }).textContent;
+			await userEvent.click(drawer.getByRole("button", { name: "Close" }));
+			await waitFor(() => expect(router.state.location.searchStr).not.toContain("detail="));
+			return heading;
+		}
+
+		expect([
+			await openObservation(withheldText, first.practiceName),
+			await openObservation(noSummaryText, second.practiceName),
+		]).toStrictEqual([withheldText, noSummaryText]);
 	});
 
 	it("expands a withholding family to the stop reasons the endpoint filters on", async () => {

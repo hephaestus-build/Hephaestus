@@ -164,6 +164,7 @@ import type {
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
+	ListTeamDecisionsResponse,
 	ListTeamReviewResultsResponse,
 	ListTeamReviewsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
@@ -176,6 +177,7 @@ import type {
 	ReadResponse,
 	ReadSupportShareResponse,
 	RecheckFeedbackDeliveryResponse,
+	RecordTeamDecisionResponse,
 	RefreshClientSessionResponse,
 	RegisterOutlineCollectionResponse,
 	RegisterSlackChannelResponse,
@@ -189,6 +191,7 @@ import type {
 	ResetGroupToCatalogResponse,
 	ResetPracticeToCatalogResponse,
 	ResolveReviewContextResponse,
+	ResolveWorkAcrossWorkspacesResponse,
 	RetryFeedbackResponse,
 	ReusedScanReportItem,
 	RevokeSupportShareResponse,
@@ -1246,6 +1249,79 @@ export const revokeSupportShareResponseTransformer = async (
 	return data;
 };
 
+const itemRefSchemaResponseTransformer = (data: any) => {
+	if (data.removedAt) {
+		data.removedAt = new Date(data.removedAt);
+	}
+	return data;
+};
+
+const reviewContextSchemaResponseTransformer = (data: any) => {
+	if (data.item) {
+		data.item = itemRefSchemaResponseTransformer(data.item);
+	}
+	return data;
+};
+
+const ownItemEventSchemaResponseTransformer = (data: any) => {
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
+const resultListSchemaResponseTransformer = (data: any) => {
+	if (data.acceptedAt) {
+		data.acceptedAt = new Date(data.acceptedAt);
+	}
+	if (data.capturedAt) {
+		data.capturedAt = new Date(data.capturedAt);
+	}
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	if (data.markedIncorrectAt) {
+		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
+	}
+	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
+const reviewRefSchemaResponseTransformer = (data: any) => {
+	if (data.completedAt) {
+		data.completedAt = new Date(data.completedAt);
+	}
+	data.createdAt = new Date(data.createdAt);
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	return data;
+};
+
+const ownItemTraceSchemaResponseTransformer = (data: any) => {
+	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
+	data.review = reviewRefSchemaResponseTransformer(data.review);
+	return data;
+};
+
+const workInWorkspaceSchemaResponseTransformer = (data: any) => {
+	data.context = reviewContextSchemaResponseTransformer(data.context);
+	if (data.trace) {
+		data.trace = ownItemTraceSchemaResponseTransformer(data.trace);
+	}
+	return data;
+};
+
+const workAcrossWorkspacesSchemaResponseTransformer = (data: any) => {
+	data.workspaces = data.workspaces.map((item: any) =>
+		workInWorkspaceSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const resolveWorkAcrossWorkspacesResponseTransformer = async (
+	data: any,
+): Promise<ResolveWorkAcrossWorkspacesResponse> => {
+	data = workAcrossWorkspacesSchemaResponseTransformer(data);
+	return data;
+};
+
 const workspaceListItemSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	return data;
@@ -1726,13 +1802,6 @@ export const getConversationResponseTransformer = async (
 	return data;
 };
 
-const itemRefSchemaResponseTransformer = (data: any) => {
-	if (data.removedAt) {
-		data.removedAt = new Date(data.removedAt);
-	}
-	return data;
-};
-
 const profileChangeSchemaResponseTransformer = (data: any) => {
 	data.at = new Date(data.at);
 	data.evidence = data.evidence.map((item: any) => itemRefSchemaResponseTransformer(item));
@@ -2188,30 +2257,6 @@ const ownFeedbackRefSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const resultListSchemaResponseTransformer = (data: any) => {
-	if (data.acceptedAt) {
-		data.acceptedAt = new Date(data.acceptedAt);
-	}
-	if (data.capturedAt) {
-		data.capturedAt = new Date(data.capturedAt);
-	}
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	if (data.markedIncorrectAt) {
-		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
-	}
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-const reviewRefSchemaResponseTransformer = (data: any) => {
-	if (data.completedAt) {
-		data.completedAt = new Date(data.completedAt);
-	}
-	data.createdAt = new Date(data.createdAt);
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	return data;
-};
-
 const profileReviewSchemaResponseTransformer = (data: any) => {
 	data.feedback = data.feedback.map((item: any) => ownFeedbackRefSchemaResponseTransformer(item));
 	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
@@ -2269,19 +2314,6 @@ export const listOwnReviewsResponseTransformer = async (
 	data: any,
 ): Promise<ListOwnReviewsResponse> => {
 	data = offsetPageDtoProfileReviewSchemaResponseTransformer(data);
-	return data;
-};
-
-const ownItemEventSchemaResponseTransformer = (data: any) => {
-	data.occurredAt = new Date(data.occurredAt);
-	return data;
-};
-
-const ownItemTraceSchemaResponseTransformer = (data: any) => {
-	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
-	data.review = reviewRefSchemaResponseTransformer(data.review);
 	return data;
 };
 
@@ -2608,13 +2640,6 @@ export const updateReviewBatchStatusResponseTransformer = async (
 	data: any,
 ): Promise<UpdateReviewBatchStatusResponse> => {
 	data = reviewBatchSchemaResponseTransformer(data);
-	return data;
-};
-
-const reviewContextSchemaResponseTransformer = (data: any) => {
-	if (data.item) {
-		data.item = itemRefSchemaResponseTransformer(data.item);
-	}
 	return data;
 };
 
@@ -3600,6 +3625,25 @@ export const previewSupportShareResponseTransformer = async (
 	data: any,
 ): Promise<PreviewSupportShareResponse> => {
 	data = supportSharePreviewSchemaResponseTransformer(data);
+	return data;
+};
+
+const teamDecisionSchemaResponseTransformer = (data: any) => {
+	data.decidedAt = new Date(data.decidedAt);
+	return data;
+};
+
+export const listTeamDecisionsResponseTransformer = async (
+	data: any,
+): Promise<ListTeamDecisionsResponse> => {
+	data = data.map((item: any) => teamDecisionSchemaResponseTransformer(item));
+	return data;
+};
+
+export const recordTeamDecisionResponseTransformer = async (
+	data: any,
+): Promise<RecordTeamDecisionResponse> => {
+	data = teamDecisionSchemaResponseTransformer(data);
 	return data;
 };
 

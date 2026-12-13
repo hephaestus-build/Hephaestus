@@ -913,6 +913,9 @@ import type {
 	ListSlackChannelsData,
 	ListSlackChannelsErrors,
 	ListSlackChannelsResponses,
+	ListTeamDecisionsData,
+	ListTeamDecisionsErrors,
+	ListTeamDecisionsResponses,
 	ListTeamProjectsData,
 	ListTeamProjectsErrors,
 	ListTeamProjectsResponses,
@@ -979,6 +982,9 @@ import type {
 	RecordResearchRemovalsData,
 	RecordResearchRemovalsErrors,
 	RecordResearchRemovalsResponses,
+	RecordTeamDecisionData,
+	RecordTeamDecisionErrors,
+	RecordTeamDecisionResponses,
 	RecoverPasskeysData,
 	RecoverPasskeysErrors,
 	RecoverPasskeysResponses,
@@ -1090,6 +1096,9 @@ import type {
 	ResolveReviewContextData,
 	ResolveReviewContextErrors,
 	ResolveReviewContextResponses,
+	ResolveWorkAcrossWorkspacesData,
+	ResolveWorkAcrossWorkspacesErrors,
+	ResolveWorkAcrossWorkspacesResponses,
 	RetryFeedbackData,
 	RetryFeedbackErrors,
 	RetryFeedbackResponses,
@@ -5813,6 +5822,34 @@ export const revokeSupportShare = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/support-shares/{shareId}",
+		...options,
+	});
+
+/**
+ * Find a piece of work in every workspace of the caller
+ *
+ * Reads the address only: nothing is fetched from it. The answer lists, by workspace name, each active workspace of the caller that monitors the work, with the review context and the trace of the caller's latest own review, as that workspace's own routes return them. A workspace that could not be asked is listed as unavailable. A suspended workspace, a workspace that the caller has left, a personal space and a workspace without a GitHub or GitLab connection are never listed. Feedback and results come from the workspace's own routes.
+ */
+export const resolveWorkAcrossWorkspaces = <ThrowOnError extends boolean = false>(
+	options: Options<ResolveWorkAcrossWorkspacesData, ThrowOnError>,
+): RequestResult<
+	ResolveWorkAcrossWorkspacesResponses,
+	ResolveWorkAcrossWorkspacesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ResolveWorkAcrossWorkspacesResponses,
+		ResolveWorkAcrossWorkspacesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/work",
 		...options,
 	});
 
@@ -11384,6 +11421,56 @@ export const leaveTeamProject = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		...options,
+	});
+
+/**
+ * List your team's decisions
+ *
+ * The current decision about each problem, newest first. With a problem id, only the decision about that problem. A decision whose problem you cannot read now has no problem. Reading records nothing.
+ */
+export const listTeamDecisions = <ThrowOnError extends boolean = false>(
+	options: Options<ListTeamDecisionsData, ThrowOnError>,
+): RequestResult<ListTeamDecisionsResponses, ListTeamDecisionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListTeamDecisionsResponses, ListTeamDecisionsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
+			...options,
+		},
+	);
+
+/**
+ * Record your team's decision about a problem
+ *
+ * Records a decision in your own words. A later decision about the same problem names the current one, which it replaces. The earlier decision stays in the team's record.
+ */
+export const recordTeamDecision = <ThrowOnError extends boolean = false>(
+	options: Options<RecordTeamDecisionData, ThrowOnError>,
+): RequestResult<RecordTeamDecisionResponses, RecordTeamDecisionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RecordTeamDecisionResponses,
+		RecordTeamDecisionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

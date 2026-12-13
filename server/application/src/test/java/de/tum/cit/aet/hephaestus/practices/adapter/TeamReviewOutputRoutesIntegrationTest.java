@@ -29,6 +29,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -51,6 +53,9 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -151,6 +156,28 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         var observed = portObservation(fixture);
         assertThat(observed.summary()).isNull();
         assertThat(observed.anchors()).isEmpty();
+    }
+
+    @Test
+    void shouldDistinguishWithheldAndMissingSummariesOnBothResultLists() {
+        var withheld = anchoredObservation(false);
+        var withoutSummary = anchoredObservation(false);
+        var permitted = anchoredObservation(true);
+        // The new-write guard refuses version zero. Only migration creates these history rows.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            assertThat(jdbc.update(
+                            "UPDATE result SET evidence_version = 0, summary = NULL WHERE workspace_id = ? AND id = ?",
+                            id(),
+                            withoutSummary.resultId()))
+                    .isOne();
+        });
+        long staff = account(WorkspaceRole.ADMIN);
+        join(staff, JOINED);
+
+        assertSummaryOnBothResultLists(staff, withheld.reviewId(), withheld.resultId(), true, null);
+        assertSummaryOnBothResultLists(staff, withoutSummary.reviewId(), withoutSummary.resultId(), false, null);
+        assertSummaryOnBothResultLists(staff, permitted.reviewId(), permitted.resultId(), false, "Recorded result");
     }
 
     /**
@@ -591,15 +618,36 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     private JsonNode memberResult(AnchoredObservation fixture) {
-        var page = Objects.requireNonNull(results(a, fixture.reviewId())
+        return resultRow(memberResults(fixture.reviewId()), fixture.resultId());
+    }
+
+    private JsonNode memberResults(UUID reviewId) {
+        return Objects.requireNonNull(results(a, reviewId)
                 .expectStatus()
                 .isOk()
                 .expectBody(JsonNode.class)
                 .returnResult()
                 .getResponseBody());
-        for (var row : page.path("content"))
-            if (row.path("id").asString().equals(fixture.resultId().toString())) return row;
-        throw new AssertionError("Missing observation " + fixture.resultId());
+    }
+
+    private static JsonNode resultRow(JsonNode page, UUID resultId) {
+        for (var row : page.path("content")) if (row.path("id").asString().equals(resultId.toString())) return row;
+        throw new AssertionError("Missing observation " + resultId);
+    }
+
+    private void assertSummaryOnBothResultLists(
+            long staff, UUID reviewId, UUID resultId, boolean withheld, @Nullable String summary) {
+        var memberRow = resultRow(memberResults(reviewId), resultId);
+        var staffRow = resultRow(json.readTree(staffResults(staff, reviewId)), resultId);
+        for (var row : List.of(memberRow, staffRow)) {
+            assertThat(row.path("withheld").isBoolean()).isTrue();
+            assertThat(row.path("withheld").asBoolean()).isEqualTo(withheld);
+            if (summary == null) {
+                assertThat(row.path("summary").isNull()).isTrue();
+            } else {
+                assertThat(row.path("summary").asString()).isEqualTo(summary);
+            }
+        }
     }
 
     private TeamReviewObservations.Observation portObservation(AnchoredObservation fixture) {

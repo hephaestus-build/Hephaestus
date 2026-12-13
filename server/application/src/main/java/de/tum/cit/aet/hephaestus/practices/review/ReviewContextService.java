@@ -3,11 +3,13 @@ package de.tum.cit.aet.hephaestus.practices.review;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContextDTO;
 import de.tum.cit.aet.hephaestus.workspace.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.net.URI;
 import java.util.List;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,7 +25,8 @@ public class ReviewContextService {
     private final WorkspaceQueries workspaces;
     private final WorkspaceAccessService access;
 
-    public ReviewContextDTO resolve(long workspaceId, String url) {
+    /** Refuses an address that is not an absolute HTTPS address with a host and no credentials. */
+    static void requireAddress(String url) {
         URI uri;
         try {
             uri = URI.create(url);
@@ -32,7 +35,19 @@ public class ReviewContextService {
         }
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null)
             throw new IllegalArgumentException(MALFORMED_ADDRESS);
-        var item = items.atUrl(workspaceId, url).orElseThrow(() -> new EntityNotFoundException(NO_WORK_AT_ADDRESS));
+    }
+
+    public ReviewContextDTO resolve(long workspaceId, String url) {
+        return find(workspaceId, url).orElseThrow(() -> new EntityNotFoundException(NO_WORK_AT_ADDRESS));
+    }
+
+    /** Empty when the workspace has no reviewed work at the address; every failure to find that out propagates. */
+    public Optional<ReviewContextDTO> find(long workspaceId, String url) {
+        requireAddress(url);
+        return items.atUrl(workspaceId, url).map(item -> context(workspaceId, item));
+    }
+
+    private ReviewContextDTO context(long workspaceId, ItemRef item) {
         var account = SecurityUtils.getCurrentAccountId().orElseThrow();
         boolean allowed = requests.mayRequest(workspaceId, items.pin(item, null), account);
         return new ReviewContextDTO(

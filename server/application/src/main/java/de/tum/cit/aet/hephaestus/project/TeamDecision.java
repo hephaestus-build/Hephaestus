@@ -44,7 +44,7 @@ import org.jspecify.annotations.Nullable;
 public class TeamDecision {
 
     static final int MAX_PROBLEM_IDENTITY_LENGTH = 512;
-    static final int MAX_NOTE_LENGTH = 2000;
+    public static final int MAX_NOTE_LENGTH = 2000;
 
     @Id
     @Column(name = "id", nullable = false, updatable = false, columnDefinition = "UUID")

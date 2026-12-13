@@ -933,6 +933,10 @@ export {
 	listSlackChannelsQueryKey,
 } from "./react-query/listSlackChannels.gen.js";
 export {
+	listTeamDecisionsOptions,
+	listTeamDecisionsQueryKey,
+} from "./react-query/listTeamDecisions.gen.js";
+export {
 	listTeamProjectsInfiniteOptions,
 	listTeamProjectsInfiniteQueryKey,
 	listTeamProjectsOptions,
@@ -983,6 +987,7 @@ export {
 } from "./react-query/readSupportShare.gen.js";
 export { recheckFeedbackDeliveryMutation } from "./react-query/recheckFeedbackDelivery.gen.js";
 export { recordResearchRemovalsMutation } from "./react-query/recordResearchRemovals.gen.js";
+export { recordTeamDecisionMutation } from "./react-query/recordTeamDecision.gen.js";
 export { recoverPasskeysMutation } from "./react-query/recoverPasskeys.gen.js";
 export { refreshMutation } from "./react-query/refresh.gen.js";
 export { refreshClientSessionMutation } from "./react-query/refreshClientSession.gen.js";
@@ -1023,6 +1028,10 @@ export {
 	resolveReviewContextOptions,
 	resolveReviewContextQueryKey,
 } from "./react-query/resolveReviewContext.gen.js";
+export {
+	resolveWorkAcrossWorkspacesOptions,
+	resolveWorkAcrossWorkspacesQueryKey,
+} from "./react-query/resolveWorkAcrossWorkspaces.gen.js";
 export { retryFeedbackMutation } from "./react-query/retryFeedback.gen.js";
 export { retryProductFeedbackFilingMutation } from "./react-query/retryProductFeedbackFiling.gen.js";
 export { revokeHostGrantMutation } from "./react-query/revokeHostGrant.gen.js";

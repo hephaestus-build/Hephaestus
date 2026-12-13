@@ -6143,6 +6143,54 @@ export const zTeamCitation = z.object({
 });
 
 /**
+ * The member who recorded a team decision
+ */
+export const zTeamDecisionAuthor = z.object({
+	displayName: z.string(),
+	former: z.boolean(),
+	you: z.boolean(),
+});
+
+/**
+ * The problem that a team decision is about, as you can read it now
+ */
+export const zTeamDecisionProblem = z.object({
+	problemId: z.uuid(),
+	summary: z.string(),
+	versionId: z.uuid(),
+});
+
+export const zTeamDecisionState = z.enum(["OPEN", "ACTED_ON", "DISMISSED"]);
+
+/**
+ * A member's decision about one problem of the team's work. The note is the member's own words, and the server stores it as sent. The server reads the version and the practice from the problem
+ */
+export const zRecordTeamDecisionRequest = z.object({
+	note: z
+		.string()
+		.min(0)
+		.max(2000)
+		.regex(/[\s\S]*\S[\s\S]*/)
+		.optional(),
+	problemId: z.uuid(),
+	state: zTeamDecisionState,
+	supersedes: z.uuid().optional(),
+});
+
+/**
+ * The current decision of a team project about one problem of its work. A later decision about the problem replaces it and names its id
+ */
+export const zTeamDecision = z.object({
+	author: zTeamDecisionAuthor.optional(),
+	chainId: z.uuid(),
+	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	note: z.string().optional(),
+	problem: zTeamDecisionProblem.optional(),
+	state: zTeamDecisionState,
+});
+
+/**
  * A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing
  * shows it as anyone's.
  */
@@ -6858,6 +6906,9 @@ export const zReviewComparison = z.object({
 	reviewId: z.uuid(),
 });
 
+/**
+ * An observation on a review list.
+ */
 export const zReviewResult = z.object({
 	acceptedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	anchors: z.array(zReviewAnchor),
@@ -6881,6 +6932,7 @@ export const zReviewResult = z.object({
 	severity: zSeverity.nullable(),
 	summary: z.string().nullable(),
 	unverifiableReason: zUnverifiableReason.nullable(),
+	withheld: z.boolean(),
 });
 
 /**
@@ -7860,6 +7912,7 @@ export const zWorkspaceOnboarding = z.object({
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),
+	workspaceSetupOpen: z.boolean().optional(),
 });
 
 /**
@@ -7902,6 +7955,32 @@ export const zWorkspaceRange = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * A workspace of the caller
+ */
+export const zWorkspaceRef = z.object({
+	displayName: z.string(),
+	slug: z.string(),
+});
+
+/**
+ * A workspace of the caller that knows a piece of work
+ */
+export const zWorkInWorkspace = z.object({
+	context: zReviewContext,
+	trace: zOwnItemTrace.optional(),
+	traceUnavailable: z.boolean(),
+	workspace: zWorkspaceRef,
+});
+
+/**
+ * The workspaces of the caller that know a piece of work, by workspace name
+ */
+export const zWorkAcrossWorkspaces = z.object({
+	unavailable: z.array(zWorkspaceRef),
+	workspaces: z.array(zWorkInWorkspace),
 });
 
 export const zWorkspaceReviewScope = z.object({

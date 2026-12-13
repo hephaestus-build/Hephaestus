@@ -222,11 +222,25 @@ export const FollowedInTwoWorkspaces = meta.story({
 				{ slug: "intro-course", displayName: "Intro Course 2026" },
 				{ slug: "research", displayName: "Research group" },
 			],
+			unavailable: [],
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(/open it to choose one/u);
 		await expect(canvas.queryByRole("radio")).toBeNull();
+	},
+});
+
+/** A row has no report to open, so its one sentence names the workspace that could not be asked. */
+export const WorkspaceNotAsked = meta.story({
+	args: {
+		state: {
+			...READY_ON_GITHUB,
+			unavailable: [{ slug: "research", displayName: "Research group" }],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent(/Could not ask Research group/u);
 	},
 });
 

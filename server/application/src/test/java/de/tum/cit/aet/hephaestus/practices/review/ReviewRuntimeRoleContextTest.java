@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspace.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
@@ -54,6 +55,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
                             OffPracticeMilestones.class,
                             ReviewOutcomeMeters.class,
                             PracticeReviewCoverageService.class,
+                            WorkspaceReviewRepositories.class,
                             ResultAdmissionPolicy.class,
                             ResultViewQuery.class,
                             ResultPresentation.class,
@@ -122,6 +124,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             assertThat(app).hasSingleBean(ResultVisibilityPolicy.class);
             assertThat(app).hasSingleBean(ProductReferenceQuery.class);
             assertThat(app).hasSingleBean(PracticeReviewCoverageService.class);
+            assertThat(app).hasSingleBean(WorkspaceReviewRepositories.class);
             assertThat(app).hasSingleBean(ResultAdmissionPolicy.class);
             assertThat(app).doesNotHaveBean(ReviewServiceImpl.class);
         });

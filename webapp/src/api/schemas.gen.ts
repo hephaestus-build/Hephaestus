@@ -12588,6 +12588,36 @@ export const RecordResearchRemovalsSchema = {
 	required: ["participantKeys"],
 } as const;
 
+export const RecordTeamDecisionRequestSchema = {
+	type: "object",
+	description:
+		"A member's decision about one problem of the team's work. The note is the member's own words, and the server stores it as sent. The server reads the version and the practice from the problem",
+	properties: {
+		note: {
+			type: "string",
+			description: "The member's own words. Leave it out for no note",
+			maxLength: 2000,
+			minLength: 0,
+			pattern: "[\\s\\S]*\\S[\\s\\S]*",
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+			description: "The problem that the decision is about",
+		},
+		state: {
+			$ref: "#/components/schemas/TeamDecisionState",
+		},
+		supersedes: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The current decision about this problem, which this one replaces. Leave it out for the first decision about the problem",
+		},
+	},
+	required: ["problemId", "state"],
+} as const;
+
 export const RecoverPasskeyRequestSchema = {
 	type: "object",
 	properties: {
@@ -15904,6 +15934,7 @@ export const ReviewRequestStatusSchema = {
 
 export const ReviewResultSchema = {
 	type: "object",
+	description: "An observation on a review list.",
 	properties: {
 		acceptedAt: {
 			type: ["string", "null"],
@@ -15995,6 +16026,11 @@ export const ReviewResultSchema = {
 			description:
 				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 		},
+		withheld: {
+			type: "boolean",
+			description:
+				"whether the observation's sources may not be used for this read's purpose. A null summary with\n     <code>withheld == false</code> means the observation has no summary.",
+		},
 	},
 	required: [
 		"acceptedAt",
@@ -16016,6 +16052,7 @@ export const ReviewResultSchema = {
 		"severity",
 		"summary",
 		"unverifiableReason",
+		"withheld",
 	],
 } as const;
 
@@ -19002,6 +19039,90 @@ export const TeamCitationSchema = {
 	required: ["available", "observationId"],
 } as const;
 
+export const TeamDecisionSchema = {
+	type: "object",
+	description:
+		"The current decision of a team project about one problem of its work. A later decision about the problem replaces it and names its id",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/TeamDecisionAuthor",
+			description: "Who recorded the decision. Null when that person's account is erased",
+		},
+		chainId: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The first decision about the problem. Every later decision about it keeps this id",
+		},
+		decidedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+			description: "This decision. A decision that replaces it names this id",
+		},
+		note: {
+			type: "string",
+			description: "The words of the member who recorded the decision. Null when they wrote none",
+		},
+		problem: {
+			$ref: "#/components/schemas/TeamDecisionProblem",
+			description:
+				"The problem that the decision is about. Null when you cannot read it now, for example because its version was withdrawn or ended. The decision itself stays",
+		},
+		state: {
+			$ref: "#/components/schemas/TeamDecisionState",
+		},
+	},
+	required: ["chainId", "decidedAt", "id", "state"],
+} as const;
+
+export const TeamDecisionAuthorSchema = {
+	type: "object",
+	description: "The member who recorded a team decision",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		former: {
+			type: "boolean",
+			description: "Whether that person is no longer a member of the team",
+		},
+		you: {
+			type: "boolean",
+			description: "Whether you recorded it",
+		},
+	},
+	required: ["displayName", "former", "you"],
+} as const;
+
+export const TeamDecisionProblemSchema = {
+	type: "object",
+	description: "The problem that a team decision is about, as you can read it now",
+	properties: {
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+		summary: {
+			type: "string",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+			description: "The submitted version that the problem was found in",
+		},
+	},
+	required: ["problemId", "summary", "versionId"],
+} as const;
+
+export const TeamDecisionStateSchema = {
+	type: "string",
+	enum: ["OPEN", "ACTED_ON", "DISMISSED"],
+} as const;
+
 export const TeamDiscussionSchema = {
 	type: "object",
 	description:
@@ -21152,6 +21273,50 @@ export const WithheldScanReportItemSchema = {
 	required: ["item", "itemVersion", "practiceName", "practiceSlug", "reason", "status"],
 } as const;
 
+export const WorkAcrossWorkspacesSchema = {
+	type: "object",
+	description: "The workspaces of the caller that know a piece of work, by workspace name",
+	properties: {
+		unavailable: {
+			type: "array",
+			description:
+				"The workspaces of the caller that could not be asked. Whether they know the work is not known",
+			items: {
+				$ref: "#/components/schemas/WorkspaceRef",
+			},
+		},
+		workspaces: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkInWorkspace",
+			},
+		},
+	},
+	required: ["unavailable", "workspaces"],
+} as const;
+
+export const WorkInWorkspaceSchema = {
+	type: "object",
+	description: "A workspace of the caller that knows a piece of work",
+	properties: {
+		context: {
+			$ref: "#/components/schemas/ReviewContext",
+		},
+		trace: {
+			$ref: "#/components/schemas/OwnItemTrace",
+			description: "The trace of the caller's latest own review, if one exists and could be read",
+		},
+		traceUnavailable: {
+			type: "boolean",
+			description: "The trace could not be read, so its absence does not mean there is no review",
+		},
+		workspace: {
+			$ref: "#/components/schemas/WorkspaceRef",
+		},
+	},
+	required: ["context", "traceUnavailable", "workspace"],
+} as const;
+
 export const WorkItemSchema = {
 	type: "object",
 	description: "A pull request or issue",
@@ -22025,6 +22190,11 @@ export const WorkspaceOnboardingSchema = {
 		workspaceName: {
 			type: "string",
 		},
+		workspaceSetupOpen: {
+			type: "boolean",
+			description:
+				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
+		},
 	},
 	required: ["aiChoiceRequired", "aiOptions", "enabled", "links", "needsSetup", "workspaceName"],
 } as const;
@@ -22195,6 +22365,20 @@ export const WorkspaceRangeSchema = {
 		},
 	},
 	required: ["high", "low"],
+} as const;
+
+export const WorkspaceRefSchema = {
+	type: "object",
+	description: "A workspace of the caller",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		slug: {
+			type: "string",
+		},
+	},
+	required: ["displayName", "slug"],
 } as const;
 
 export const WorkspaceReviewScopeSchema = {

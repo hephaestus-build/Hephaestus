@@ -578,10 +578,11 @@ Nothing carries it, so a later event reviews the practice again.
 A review whose practices all end withheld for consent is not ready (`READINESS_REFUSED`), and its job completes with no error.
 Each adapter refuses where it checks consent:
 
-- GitHub and GitLab refuse at capture, for each source that holds a contributor's words.
-  For an issue, a pull request or a review, each source also checks the people of the work.
-  These are its author, assignees, review author and merger, and the people that an event review retained.
+- GitHub and GitLab refuse at capture, for each source that holds a person's own work or messages.
+  Each source also checks the people of the work: its author, assignees, review author and merger.
+  The people that an event review retained count too.
   A refusal by one of them withholds every practice.
+  The people of the pull request's commits gate its diff, its tree and its commit records.
 - Slack refuses when it pins the thread.
 - Outline refuses at the capture of the document.
 
@@ -653,7 +654,7 @@ Earlier events have no retained original and are not backfilled from today's wor
 Preparation failures log exception class names and their cause chain once per attempt.
 These diagnostics exclude exception messages, credentials and provider bodies.
 
-Consent checks apply to every person whose work the review reads.
+Consent checks apply to each person whose own work the review reads ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
 The result's developer is not the only source-person dependency.
 A missing required AI choice is a policy refusal, not an evidence gap.
 Preparation records it as `CONSENT_WITHHELD`, never as a preparation failure.

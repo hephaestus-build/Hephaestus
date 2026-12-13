@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
-import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrantRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
@@ -46,9 +45,6 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
 
     @Mock
     private ConversationContextFence contextFence;
-
-    @Mock
-    private SlackParticipantConsentRepository slackParticipantConsentRepository;
 
     @Mock
     private ConversationFeedbackErasure conversationFeedbackErasure;
@@ -88,9 +84,8 @@ class SlackWorkspaceContentEraserTest extends BaseUnitTest {
         // Ingested content.
         verify(slackMessageRepository).deleteByWorkspaceId(42L);
         verify(slackThreadRepository).deleteByWorkspaceId(42L);
-        // Consent registrations (per-channel) + per-person opt-out records — the consent state is cleared.
+        // Consent registrations (per-channel) are cleared. Each person's own choice stays.
         verify(slackMonitoredChannelRepository).deleteByWorkspaceId(42L);
-        verify(slackParticipantConsentRepository).deleteByWorkspaceId(42L);
         // Every Hephaestus entry written in Slack, and the Slack DM identities of Hephaestus conversations.
         verify(conversationEntries).redactSlackEntries(42L);
         verify(conversationEntries).redactCopyingToolResults(42L, null, true);

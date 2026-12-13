@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
+import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackLiveMessage;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState;
@@ -122,6 +123,20 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         return c;
     }
 
+    /** A second channel that comes first in the run and takes one history request of it. */
+    private SlackMonitoredChannel earlierChannel() {
+        SlackMonitoredChannel earlier = channel(ANNOUNCED, null);
+        earlier.setSlackChannelId("C0");
+        when(monitoredChannelRepository.findConsentState(WS, "C0")).thenReturn(Optional.of(ConsentState.ACTIVE));
+        lenient()
+                .when(monitoredChannelRepository.advanceHistoryWatermark(eq(WS), eq("C0"), any(), any()))
+                .thenReturn(1);
+        lenient()
+                .when(slackMessageService.fetchHistoryPage(eq(WS), eq("C0"), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(), null));
+        return earlier;
+    }
+
     private void stubChannels(SlackMonitoredChannel... channels) {
         when(monitoredChannelRepository.findForHistorySync(WS, ConsentState.ACTIVE))
                 .thenReturn(List.of(channels));
@@ -181,7 +196,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void fetchFloor_isTheLatestOfAnnouncementAndWatermark() {
+    void fetchFloor_isTheLatestOfIngestAfterAndWatermark() {
         String watermark = WATERMARK_AFTER_ANNOUNCEMENT;
         stubChannels(channel(ANNOUNCED, watermark));
         when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
@@ -193,8 +208,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void fetchFloor_usesIngestAfterWhenItIsNewerThanAnnouncementAndWatermark() {
-        // A resumed or retried channel's monitoring period starts after its original announcement. The older
+    void fetchFloor_usesIngestAfterWhenItIsNewerThanTheWatermark() {
+        // A resumed channel's monitoring period starts after its original announcement. The older
         // reconciliation watermark must not pull the floor back into the gap in which monitoring was off.
         Instant ingestAfter = NOW.minus(Duration.ofDays(5));
         stubChannels(channel(ANNOUNCED, ingestAfter, WATERMARK_AFTER_ANNOUNCEMENT));
@@ -206,6 +221,20 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         String expectedFloor = SlackTs.ofInstant(ingestAfter);
         verify(slackMessageService)
                 .fetchHistoryPage(eq(WS), eq(CHANNEL), eq(expectedFloor), anyString(), any(), anyInt());
+    }
+
+    @Test
+    void shouldFetchHistoryFromBeforeTheAnnouncementBackToTheRetentionWindow() {
+        Instant activationFloor = NOW.minus(Duration.ofDays(31));
+        stubChannels(channel(NOW.minus(Duration.ofDays(1)), activationFloor, SlackTs.ofInstant(activationFloor)));
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(), null));
+
+        service.syncWorkspace(WS);
+
+        String retentionFloor = SlackTs.ofInstant(NOW.minus(Duration.ofDays(30)));
+        verify(slackMessageService)
+                .fetchHistoryPage(eq(WS), eq(CHANNEL), eq(retentionFloor), anyString(), any(), anyInt());
     }
 
     @Test
@@ -279,16 +308,53 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
     @Test
     void budgetExhaustedMidWindow_doesNotAdvanceTheWatermark() {
-        service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 1, 15, Duration.ZERO, false, 0, true, 10));
-        stubChannels(channel(ANNOUNCED, null));
-        // First page consumed the whole budget and points at a second page.
+        service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 2, 15, Duration.ZERO, false, 0, true, 10));
+        stubChannels(earlierChannel(), channel(ANNOUNCED, null));
+        // This channel gets what the earlier one left, and its first page points at a second page.
         when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(plain("1783000001.000100", "U1", "one")), "cursor-2"));
 
         var summary = service.syncWorkspace(WS);
 
         assertThat(summary.budgetExhausted()).isTrue();
-        verify(monitoredChannelRepository, never()).advanceHistoryWatermark(anyLong(), any(), any(), any());
+        verify(monitoredChannelRepository, never()).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+    }
+
+    @Test
+    void shouldLeaveTheWatermarkAndDeferTheFailedChannelWhenItTookPartOfTheBudget() {
+        service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 2, 15, Duration.ZERO, false, 0, true, 0));
+        stubChannels(earlierChannel(), channel(ANNOUNCED, null));
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq("C0"), anyString(), anyString(), any(), anyInt()))
+                .thenThrow(new IllegalStateException("boom"));
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(plain("1783000001.000100", "U1", "one")), "cursor-2"));
+
+        var summary = service.syncWorkspace(WS);
+
+        assertThat(summary.failed()).isEqualTo(1);
+        verify(monitoredChannelRepository).deferHistorySync(WS, "C0", NOW);
+        verify(monitoredChannelRepository, never()).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+    }
+
+    @Test
+    void shouldAdvanceAndRemoveNothingWhenOneRunCannotReadTheWholeWindow() {
+        service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 1, 15, Duration.ZERO, false, 0, true, 0));
+        stubChannels(channel(ANNOUNCED, null));
+        // A stored message that the unread pages can still hold.
+        lenient()
+                .when(messageRepository.findLiveInThreadRange(eq(WS), eq(CHANNEL), anyString(), anyString()))
+                .thenReturn(List.of(new SlackLiveMessage("1783000001.000050", null)));
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(plain("1783000001.000100", "U1", "one")), "cursor-2"));
+
+        var summary = service.syncWorkspace(WS);
+
+        assertThat(summary.synced()).isEqualTo(1);
+        assertThat(summary.budgetExhausted()).isTrue();
+        verify(monitoredChannelRepository).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq("1783000001.000100"));
+        verify(ingestService, never()).tombstoneMessage(any(), any(), any());
     }
 
     @Test
@@ -351,11 +417,6 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         Message parent = plain("1783000007.000000", "U1", "root");
         parent.setReplyCount(2);
         parent.setLatestReply("1783000009.000000");
-        SlackThread thread = new SlackThread();
-        thread.setLastTs("1783000008.000000"); // behind Slack's latest_reply → gap
-        thread.setMessageCount(2);
-        when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, CHANNEL, "1783000007.000000"))
-                .thenReturn(Optional.of(thread));
         when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(parent), null));
         Message parentEcho = plain("1783000007.000000", "U1", "root");
@@ -373,12 +434,18 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
     @Test
     void repliesBudgetExhaustedMidPagination_doesNotAdvanceChannelWatermark() {
-        service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 1, true, 10));
-        stubChannels(channel(ANNOUNCED, null));
+        service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 2, true, 10));
+        stubChannels(earlierChannel(), channel(ANNOUNCED, null));
+        // The earlier channel takes one of the two replies requests.
+        Message earlierParent = plain("1783000005.000000", "U1", "earlier root");
+        earlierParent.setReplyCount(1);
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq("C0"), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(earlierParent), null));
+        when(slackMessageService.fetchRepliesPage(
+                        eq(WS), eq("C0"), eq(earlierParent.getTs()), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(), null));
         Message parent = plain("1783000007.000000", "U1", "root");
         parent.setReplyCount(2);
-        when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, CHANNEL, parent.getTs()))
-                .thenReturn(Optional.empty());
         when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(parent), null));
         when(slackMessageService.fetchRepliesPage(
@@ -388,13 +455,97 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         var summary = service.syncWorkspace(WS);
 
         assertThat(summary.budgetExhausted()).isTrue();
+        assertThat(summary.failed()).isZero();
         assertThat(summary.skipped()).isEqualTo(1);
-        verify(monitoredChannelRepository, never()).advanceHistoryWatermark(anyLong(), any(), any(), any());
+        verify(monitoredChannelRepository, never()).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+    }
+
+    @Test
+    void shouldAdvanceWhenOneRunCannotReadAllReplies() {
+        service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, true, 1, true, 0));
+        stubChannels(channel(ANNOUNCED, null));
+        Message parent = plain("1783000007.000000", "U1", "root");
+        parent.setReplyCount(2);
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(parent), null));
+        when(slackMessageService.fetchRepliesPage(
+                        eq(WS), eq(CHANNEL), eq(parent.getTs()), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(), "next"));
+
+        var summary = service.syncWorkspace(WS);
+
+        assertThat(summary.synced()).isEqualTo(1);
+        verify(monitoredChannelRepository).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(parent.getTs()));
+    }
+
+    @Test
+    void shouldReadTheRepliesOfEveryRootInTheFirstWindow() {
+        stubChannels(channel(ANNOUNCED, null));
+        // Slack answered the page before the live reply, which now makes the stored counts look whole.
+        Message parent = plain("1783000010.000000", "U1", "root");
+        parent.setReplyCount(1);
+        parent.setLatestReply("1783000011.000000");
+        stubStoredThread(parent, "1783000012.000000", 2);
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(parent), null));
+        when(slackMessageService.fetchRepliesPage(
+                        eq(WS), eq(CHANNEL), eq(parent.getTs()), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(), null));
+
+        service.syncWorkspace(WS);
+
+        verify(slackMessageService)
+                .fetchRepliesPage(eq(WS), eq(CHANNEL), eq(parent.getTs()), anyString(), any(), anyInt());
+    }
+
+    @Test
+    void shouldReadTheRepliesOfALaterWindowWhenTheStoredThreadIsOneReplyShort() {
+        stubChannels(channel(ANNOUNCED, SlackTs.ofInstant(ANNOUNCED)));
+        Message parent = plain("1783000010.000000", "U1", "root");
+        parent.setReplyCount(2);
+        parent.setLatestReply("1783000012.000000");
+        stubStoredThread(parent, "1783000012.000000", 2); // the root and the later reply
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(parent), null));
+        when(slackMessageService.fetchRepliesPage(
+                        eq(WS), eq(CHANNEL), eq(parent.getTs()), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(), null));
+
+        service.syncWorkspace(WS);
+
+        verify(slackMessageService)
+                .fetchRepliesPage(eq(WS), eq(CHANNEL), eq(parent.getTs()), anyString(), any(), anyInt());
+    }
+
+    private void stubStoredThread(Message parent, String lastTs, int messageCount) {
+        SlackThread thread = new SlackThread();
+        thread.setLastTs(lastTs);
+        thread.setMessageCount(messageCount);
+        lenient()
+                .when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, CHANNEL, parent.getTs()))
+                .thenReturn(Optional.of(thread));
+    }
+
+    @Test
+    void shouldRecordAGapWhenTheFirstWindowDoesNotReadReplies() {
+        service = serviceWith(new SlackSyncProperties("0 0 4 * * *", 10, 15, Duration.ZERO, false, 0, true, 0));
+        stubChannels(channel(ANNOUNCED, null));
+        Message parent = plain("1783000010.000000", "U1", "root");
+        parent.setReplyCount(1);
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(parent), null));
+
+        service.syncWorkspace(WS);
+
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(parent.getTs()));
     }
 
     @Test
     void threadWithNoNewReplies_doesNotSpendARepliesRequest() {
-        stubChannels(channel(ANNOUNCED, null));
+        stubChannels(channel(ANNOUNCED, SlackTs.ofInstant(ANNOUNCED)));
         Message parent = plain("1783000010.000000", "U1", "root");
         parent.setReplyCount(1);
         parent.setLatestReply("1783000011.000000");

@@ -38,6 +38,7 @@ const ready: ReadyContext = {
 	instanceHost: "hephaestus.test",
 	workspace: { slug: "team", displayName: "Team" },
 	alternatives: [],
+	unavailable: [],
 	item: ITEM,
 	requestAllowed: true,
 	canInspectReviewDetails: true,
@@ -121,6 +122,29 @@ describe("report summary", () => {
 			text: "We could not load your comments · reviewed 1 hr. ago",
 			tone: "error",
 		});
+	});
+
+	it("names a workspace that could not be asked, however the others answered", () => {
+		const unavailable = [{ slug: "course", displayName: "Course" }];
+		expect(summarize(feedback(1), { unavailable }).text).toBe(
+			"1 comment for you · Could not ask Course · reviewed 1 hr. ago",
+		);
+	});
+
+	it("counts no followers while a workspace could not be asked", () => {
+		const state = {
+			status: "choose-workspace" as const,
+			instanceHost: "hephaestus.test",
+			workLabel: "org/repo #1",
+			candidates: [{ slug: "team", displayName: "Team" }],
+			unavailable: [{ slug: "course", displayName: "Course" }],
+		};
+		expect(summarizeReport({ state, activity: undefined }).text).toBe(
+			"Could not ask Course · choose a workspace",
+		);
+		expect(summarizeReport({ state, activity: undefined, readOnly: true }).text).toBe(
+			"Could not ask Course · open it to choose a workspace",
+		);
 	});
 
 	it("offers no request from a list row's preview", () => {

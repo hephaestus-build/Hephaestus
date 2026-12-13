@@ -183,13 +183,19 @@ public class SlackHistoryReconciler {
             SlackSyncBudget budget,
             BooleanSupplier cancelled) {
         String channelId = channel.getSlackChannelId();
-        Instant announcedAt = channel.getConsentAnnouncedAt();
         String watermark = channel.getLastHistorySyncedTs();
+        Instant announcedAt = channel.getConsentAnnouncedAt();
         if (announcedAt == null || watermark == null) {
             return;
         }
+        // Stored messages go back before the announcement only where activation read the history. Elsewhere the
+        // announcement stays the floor: such a channel was told that earlier history is not read.
         String announced = SlackTs.ofInstant(announcedAt);
-        String oldest = SlackTs.compare(announced, retentionFloor) >= 0 ? announced : retentionFloor;
+        String first = messageRepository.findOldestLiveTs(workspaceId, channelId);
+        if (first == null || SlackTs.compare(announced, first) < 0) {
+            first = announced;
+        }
+        String oldest = SlackTs.compare(first, retentionFloor) >= 0 ? first : retentionFloor;
         String cursor = channel.getHistoryCheckCursorTs();
         NavigableMap<Long, List<SlackLiveMessage>> days = new TreeMap<>(Collections.reverseOrder());
         if (SlackTs.compare(oldest, watermark) < 0) {

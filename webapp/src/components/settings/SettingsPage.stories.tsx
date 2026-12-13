@@ -167,7 +167,7 @@ export const Default = meta.story({
 		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
-			pending: false,
+			retryPending: false,
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),
@@ -179,7 +179,6 @@ export const Default = meta.story({
 		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
-		loading: false,
 	},
 	play: async ({ canvas }) => {
 		// Each link leads to a group that is on the page; no passkeys are passed here, so none is listed.
@@ -230,7 +229,7 @@ export const AllTogglesDisabled = meta.story({
 		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
-			pending: false,
+			retryPending: false,
 			organization: "AET",
 			participateInResearch: false,
 			onToggleResearch: fn(),
@@ -242,7 +241,6 @@ export const AllTogglesDisabled = meta.story({
 		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
-		loading: false,
 	},
 });
 
@@ -251,11 +249,12 @@ export const Loading = meta.story({
 		practiceFeedbackProps: {
 			practiceFeedbackDeliveryEnabled: true,
 			onTogglePracticeFeedback: fn(),
+			loading: true,
 		},
 		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
-			pending: false,
+			retryPending: false,
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),
@@ -267,7 +266,6 @@ export const Loading = meta.story({
 		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
-		loading: true,
 	},
 	play: async ({ canvas }) => {
 		// Only the setting the preferences read holds waits on it: every other section has its read.
@@ -316,7 +314,7 @@ export const ResearchHidden = meta.story({
 		timeZoneProps,
 		showResearchSection: false,
 		researchProps: {
-			pending: false,
+			retryPending: false,
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),
@@ -328,7 +326,6 @@ export const ResearchHidden = meta.story({
 		supportSharesProps,
 		operatorStatementProps,
 		dangerZoneProps,
-		loading: false,
 	},
 	play: async ({ canvas }) => {
 		// No research on this instance: neither the section nor a link to it.

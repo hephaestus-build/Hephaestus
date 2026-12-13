@@ -586,6 +586,13 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /user/work",
+		"access": "public",
+		"callers": [
+			"extension"
+		]
+	},
+	{
 		"operation": "GET /workspaces",
 		"access": "public",
 		"callers": [
@@ -871,17 +878,13 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/own-trace",
-		"access": "public",
-		"callers": [
-			"extension"
-		]
+		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/items/{itemId}/reviews",
 		"access": "public",
 		"callers": [
-			"webapp",
-			"extension"
+			"webapp"
 		]
 	},
 	{
@@ -1124,6 +1127,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
 		"access": "internal"
 	},
 	{
@@ -1768,6 +1775,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
 		"access": "internal"
 	},
 	{

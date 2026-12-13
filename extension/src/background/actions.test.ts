@@ -4,6 +4,7 @@ import type {
 	ItemRef,
 	ReviewContext as ReviewContextDTO,
 	ReviewRequestOutcome,
+	WorkAcrossWorkspaces,
 } from "~/api/types.gen";
 import {
 	type ActionApi,
@@ -18,8 +19,9 @@ import {
 	transitionIntent,
 	type IntentState,
 } from "~/background/actions";
-import { type ContextEnvironment, type ReportApi, WorkspaceDirectory } from "~/background/context";
-import { server, WorkerError } from "~/background/errors";
+import { type ContextEnvironment, SharedWorkReads } from "~/background/context";
+import { WorkerError } from "~/background/errors";
+import { inWorkspace, workAnswer } from "~/testing/work-answer";
 
 const PAGE = "https://github.com/acme/project/pull/1";
 const SOURCE_TAB = 10;
@@ -56,17 +58,11 @@ function harness() {
 	const api = {
 		generation: 7,
 		assertCurrent: async () => undefined,
-		workspaces: async () => [],
-		workspace: async () => undefined,
-		resolve: vi.fn<ActionApi["resolve"]>(async () => answer),
-
-		trace: vi.fn<ReportApi["trace"]>().mockRejectedValue(server(500)),
+		work: vi.fn<ActionApi["work"]>(async () =>
+			workAnswer(inWorkspace(answer, { displayName: "Team" })),
+		),
 		requestReview: vi.fn<ActionApi["requestReview"]>(async () => SUBMITTED),
-	} satisfies ActionApi & ReportApi;
-	const directory = new WorkspaceDirectory();
-	vi.spyOn(directory, "sites").mockResolvedValue([
-		{ slug: "team", displayName: "Team", providerType: "GITHUB", siteOrigin: "https://github.com" },
-	]);
+	} satisfies ActionApi;
 	const env: ContextEnvironment<ActionApi> = {
 		instance: {
 			origin: "https://hephaestus.test",
@@ -75,7 +71,7 @@ function harness() {
 		},
 		api,
 		tabUrl: async () => url,
-		directory,
+		reads: new SharedWorkReads(),
 		now: () => new Date(clock),
 	};
 	let ids = 0;
@@ -194,7 +190,6 @@ describe("one pending action, confirmed once", () => {
 			status: "SUBMITTED",
 		});
 		expect(h.api.requestReview.mock.calls).toStrictEqual([["team", ITEM.id]]);
-		expect(h.api.trace).not.toHaveBeenCalled();
 	});
 
 	it("never sends again after an answer was lost, a reload, or a restarted worker", async () => {
@@ -293,15 +288,15 @@ describe("a replaced intent", () => {
 		const h = harness();
 		const old = await h.launch();
 		const reading = Promise.withResolvers<undefined>();
-		const release = Promise.withResolvers<ReviewContextDTO>();
-		h.api.resolve.mockImplementationOnce(async () => {
+		const release = Promise.withResolvers<WorkAcrossWorkspaces>();
+		h.api.work.mockImplementationOnce(async () => {
 			reading.resolve(undefined);
 			return release.promise;
 		});
 		const confirming = confirmAction(h.env, h.deps, old, WINDOW_TAB);
 		await reading.promise;
 		const newer = await h.launch();
-		release.resolve(ANSWER);
+		release.resolve(workAnswer(inWorkspace(ANSWER)));
 		await expect(confirming).rejects.toMatchObject({ code: "expired" });
 		await discardAction(h.deps, old, WINDOW_TAB);
 		expect(h.stored).toMatchObject({ id: newer });
@@ -328,7 +323,7 @@ describe("a replaced intent", () => {
 		const h = harness();
 		const old = await h.launch();
 		const { reading, release } = held();
-		h.api.resolve.mockImplementationOnce(async () => {
+		h.api.work.mockImplementationOnce(async () => {
 			reading.resolve(undefined);
 			await release.promise;
 			throw new WorkerError("forbidden", "Access removed");
@@ -451,6 +446,24 @@ describe("what an intent is bound to", () => {
 		});
 		expect(h.api.requestReview).not.toHaveBeenCalled();
 		expect(h.stored).toBeUndefined();
+	});
+
+	it("opens nothing for another workspace than the one that knows the work", async () => {
+		const h = harness();
+		await expect(
+			openAction(h.env, h.deps, SOURCE_TAB, "other", { kind: "request-review" }),
+		).rejects.toMatchObject({ code: "stale" });
+		expect(h.stored).toBeUndefined();
+	});
+
+	it("never moves a confirmation to the workspace that now knows the work instead", async () => {
+		const h = harness();
+		const id = await h.launch();
+		h.answer({ workspaceSlug: "other" });
+		await expect(confirmAction(h.env, h.deps, id, WINDOW_TAB)).rejects.toMatchObject({
+			code: "stale",
+		});
+		expect(h.api.requestReview).not.toHaveBeenCalled();
 	});
 
 	it("discards it after the session generation moved", async () => {

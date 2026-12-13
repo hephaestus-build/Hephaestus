@@ -60,11 +60,12 @@ const overviewOf = (
 function listFor(
 	overview: Overview | undefined,
 	onboarding: WorkspaceOnboarding = workspaceOnboarding(),
-	{ isAdmin = false } = {},
+	{ isAdmin = false, workspaceProvider = undefined as string | undefined } = {},
 ) {
 	const state = getStartedState({
 		workspaceName: "Acme",
 		isAdmin,
+		workspaceProvider,
 		onboarding: { state: { status: "ready" }, data: onboarding },
 		review:
 			overview === undefined
@@ -211,15 +212,39 @@ describe("Get started's rows", () => {
 		expect(listFor(undefined, onboarding).setup).toStrictEqual([]);
 	});
 
-	it("gives an admin a way to the setup summary that claims no status, and a member none", () => {
-		const admin = listFor(overviewOf(null), workspaceOnboarding(), { isAdmin: true });
-		const row = admin.learn.find((each) => each.id === "workspace-setup");
-		expect(row?.title).toBe("Check the workspace setup");
-		expect(row?.render.props).toMatchObject({ href: "/admin/settings" });
-		// A way to learn: it is never a setup step and never the next step.
-		expect(admin.setup.map((each) => each.id)).not.toContain("workspace-setup");
-		expect(admin.next?.rowId).not.toBe("workspace-setup");
-		expect(listFor(overviewOf(null)).learn.map((each) => each.id)).not.toContain("workspace-setup");
+	it("gives an admin the workspace setup step while the server says setup is open, with words for the gap", () => {
+		const open = { ...workspaceOnboarding(), workspaceSetupOpen: true };
+		const withoutProvider = listFor(overviewOf(null), open, { isAdmin: true });
+		const row = withoutProvider.setup.find((each) => each.id === "workspace-setup");
+		expect(row?.status).toBe("to-do");
+		expect(words(row?.summary)).toMatch(/^Connect GitHub or GitLab/u);
+		// It comes before the first review, so Continue leads to it.
+		expect(withoutProvider.setup.map((each) => each.id)).toStrictEqual([
+			"workspace-setup",
+			"first-review",
+		]);
+		expect(withoutProvider.next?.render.props).toMatchObject({ href: "/admin/settings" });
+
+		const withProvider = listFor(overviewOf(null), open, {
+			isAdmin: true,
+			workspaceProvider: "GITHUB",
+		});
+		expect(
+			words(withProvider.setup.find((each) => each.id === "workspace-setup")?.summary),
+		).toMatch(/^Add a repository, or include one in Review scope/u);
+	});
+
+	it.each([
+		{ reader: "an admin once setup is done", setupOpen: false, isAdmin: true },
+		{ reader: "a member, who gets no fact", setupOpen: undefined, isAdmin: false },
+	])("leaves out the workspace setup step for $reader", ({ setupOpen, isAdmin }) => {
+		const list = listFor(
+			overviewOf(null),
+			{ ...workspaceOnboarding(), workspaceSetupOpen: setupOpen },
+			{ isAdmin },
+		);
+		expect(list.setup.map((each) => each.id)).not.toContain("workspace-setup");
+		expect(list.learn.map((each) => each.id)).not.toContain("workspace-setup");
 	});
 
 	it("shows one account step for each account the workspace requires and offers", () => {

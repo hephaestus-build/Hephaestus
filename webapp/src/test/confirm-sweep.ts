@@ -254,6 +254,33 @@ export interface SweptRoute {
 }
 
 /**
+ * Opening a section that is a route's search state remounts its panel, so a control that `query`
+ * found there has a new ref, and the step that failed on the old ref left the section open. Acts once
+ * more on the one control on the page with the same component and label, or on none if that is not
+ * one.
+ */
+async function actOnRemounted(
+	agent: Agent,
+	entry: Entry,
+	remembered: ReadonlySet<string>,
+	step: { action: string; args: unknown[] },
+) {
+	const same = agent
+		.snapshot()
+		.filter(
+			(each) =>
+				each.offPage !== true &&
+				!remembered.has(each.ref) &&
+				each.component === entry.component &&
+				each.label === entry.label,
+		);
+	const [only] = same;
+	return same.length === 1 && only !== undefined
+		? agent.act({ steps: [{ ref: only.ref, ...step }] })
+		: undefined;
+}
+
+/**
  * Renders a signed-in route, lists every entry of `query({ closed: true })` and runs each action of
  * each entry through the production `allow` (ADR 0170 § Confirmation). A control that saves on a
  * change and carries no `data-agent-confirm` then sends its write, and the report names it.
@@ -385,7 +412,10 @@ export async function sweepRoute(
 				}
 				current = `${entry.component} "${entry.label ?? entry.ref}"${entry.section === undefined ? "" : ` in ${entry.section}`} ${action}(${args.map((arg) => JSON.stringify(arg)).join(", ")})`;
 				// A refused or failed step changed nothing; the sweep only counts the requests it caused.
-				const result = await agent.act({ steps: [{ ref: entry.ref, action, args }] });
+				let result = await agent.act({ steps: [{ ref: entry.ref, action, args }] });
+				if (result.error?.message.startsWith(`No component "${entry.ref}"`) === true) {
+					result = (await actOnRemounted(agent, entry, remembered, { action, args })) ?? result;
+				}
 				await settle(queryClient, router);
 				const restored = await putBack();
 				// If the section itself appeared, the result also includes what the bridge found

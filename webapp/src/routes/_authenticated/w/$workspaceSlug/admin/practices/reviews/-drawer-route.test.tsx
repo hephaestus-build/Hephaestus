@@ -703,7 +703,7 @@ it("keeps hidden result facts and navigation without restoring its text", async 
 	const { router } = renderRouteAtWithRouter(`${REVIEWS}/results?detail=result:${detail.id}`);
 	const heading = await screen.findByRole(
 		"heading",
-		{ name: "Observation text unavailable", level: 2 },
+		{ name: "This observation is withheld because its sources may not be used here.", level: 2 },
 		ROUTE_RENDER_WAIT,
 	);
 	const dialog = heading.closest<HTMLElement>('[role="dialog"]');

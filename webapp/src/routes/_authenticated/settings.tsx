@@ -154,6 +154,7 @@ function RouteComponent() {
 	const userSettingsQueryKey = getUserSettingsQueryKey();
 	const consentQuery = useQuery(getConsentStatusOptions({}));
 	const accountConsent = consentQuery.data;
+	const consentRetry = readRetry(consentQuery);
 	const navigate = useNavigate();
 	const location = useLocation();
 
@@ -644,7 +645,6 @@ function RouteComponent() {
 				back={<PageBack parent={HOME_BACK_PARENT} />}
 				passkeys={<PasskeySettings {...passkeys} />}
 				emailPreferencesProps={emailPreferencesProps}
-				loading={isLoading}
 				settingsError={settingsError}
 				onRetrySettings={() => {
 					void refetchSettings();
@@ -652,7 +652,8 @@ function RouteComponent() {
 				practiceFeedbackProps={{
 					practiceFeedbackDeliveryEnabled: settings?.practiceFeedbackDeliveryEnabled ?? true,
 					onTogglePracticeFeedback: handlePracticeFeedbackToggle,
-					isLoading: updateSettingsMutation.isPending,
+					loading: isLoading,
+					pending: updateSettingsMutation.isPending,
 				}}
 				timeZoneProps={timeZoneSectionProps(settings, updateSettingsMutation, (timeZone) =>
 					updateSetting({ timeZone }),
@@ -670,10 +671,12 @@ function RouteComponent() {
 					organization: accountConsent?.researchOrganization ?? "",
 					participateInResearch: accountConsent?.participateInResearch ?? false,
 					onToggleResearch: handleResearchToggle,
-					isLoading: consentQuery.isLoading || researchConsentMutation.isPending,
+					loading: consentQuery.isLoading,
+					pending: researchConsentMutation.isPending,
 					isError: consentQuery.isError,
 					error: consentQuery.error,
-					...readRetry(consentQuery),
+					onRetry: consentRetry.onRetry,
+					retryPending: consentRetry.pending,
 				}}
 				aiChoiceProps={{
 					choice: aiChoiceQuery.data?.choice ?? undefined,
