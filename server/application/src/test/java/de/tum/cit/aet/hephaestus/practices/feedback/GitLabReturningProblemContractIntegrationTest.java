@@ -330,11 +330,11 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     private Work mergeRequest() {
         var scenario = data.scenario(DefinitionTestFixtures.definition());
         var workspace = scenario.workspace();
+        // A practice override cannot enable a work copy if the workspace has no default.
         jdbc.update(
-                "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",
+                "UPDATE workspace SET practice_default_feedback_mode=?, work_copy_enabled=true WHERE id=?",
                 FeedbackMode.AUTOMATIC.name(),
-                workspace.getId(),
-                scenario.practice().getId());
+                workspace.getId());
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, ScriptedGitLabNotes.SERVER)
                 .orElseGet(() ->
