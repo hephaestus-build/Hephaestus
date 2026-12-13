@@ -17,8 +17,8 @@ class CredentialMaskingCustomizerTest {
     private static final int LENGTH = 3 * 1024 * 1024;
 
     /**
-     * A mask that rescans a run of its own characters from every start position takes quadratic time: hours for a few
-     * megabytes. Linear masks finish these in well under the limit.
+     * Every mask must take time linear in the text. A mask that rescans a run of its own characters from every start
+     * position takes quadratic time and cannot finish these inputs within the limit.
      */
     @ParameterizedTest
     @CsvSource(

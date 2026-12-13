@@ -48,7 +48,7 @@ public class CredentialMaskingCustomizer implements StructuredLoggingJsonMembers
 
     // Order matters where formats overlap: "Bearer ghp_…" must lose the whole credential to the first rule.
     // Every rule must take time linear in the text. A rule that may start a match inside a run of its own
-    // characters scans to the run's end from each start position: quadratic, minutes for one long log value.
+    // characters scans to the run's end from each start position, which takes quadratic time.
     // The JWT and URL rules therefore start only where such a run starts, skip to its first possible match
     // possessively, and keep the skipped prefix. They mask exactly what the unanchored forms mask: a later
     // start in the same run could only reach the same run end.
