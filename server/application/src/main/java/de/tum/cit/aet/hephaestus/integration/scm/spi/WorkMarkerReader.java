@@ -12,7 +12,8 @@ public interface WorkMarkerReader {
 
     record Target(String repositoryPath, long repositoryId, int number, boolean mergeRequest) {}
 
-    record NativePart(String nativeRef, @Nullable String threadRef, String body, boolean own, boolean draft) {}
+    record NativePart(
+            String nativeRef, @Nullable String threadRef, String body, boolean own, boolean draft, boolean onLine) {}
 
     /** Visits every native part or throws if the read cannot be completed. */
     void read(ActiveScm credential, Target target, Consumer<NativePart> consume);

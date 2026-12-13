@@ -126,9 +126,9 @@ class ScmDeliveryMarkersTest {
         doAnswer(call -> {
                     Consumer<WorkMarkerReader.NativePart> collect = call.getArgument(2);
                     String marker = DeliveryKeys.workMarker(LANE, 12, KEY, "line-1");
-                    collect.accept(
-                            new WorkMarkerReader.NativePart("foreign", "thread", foreignBody.get(), false, false));
-                    collect.accept(new WorkMarkerReader.NativePart("n1", "thread", marker, true, false));
+                    collect.accept(new WorkMarkerReader.NativePart(
+                            "foreign", "thread", foreignBody.get(), false, false, false));
+                    collect.accept(new WorkMarkerReader.NativePart("n1", "thread", marker, true, false, false));
                     return null;
                 })
                 .when(adapter)
@@ -138,8 +138,17 @@ class ScmDeliveryMarkersTest {
         String provider = kind == IntegrationKind.GITHUB ? "github" : "gitlab";
         var target = new DeliveryMarkers.WorkItem(provider + ":123#31");
         assertThat(reader.read(42L, target))
-                .isEqualTo(new DeliveryMarkers.Complete(List.of(
-                        new DeliveryMarkers.Marker(KEY, "n1", "thread", LANE, 12, "line-1", null, List.of(), false))));
+                .isEqualTo(new DeliveryMarkers.Complete(List.of(new DeliveryMarkers.Marker(
+                        KEY,
+                        "n1",
+                        "thread",
+                        LANE,
+                        12,
+                        "line-1",
+                        null,
+                        List.of(),
+                        false,
+                        DeliveryMarkers.NoteForm.FILE))));
         assertThat(reader.read(42L, new DeliveryMarkers.WorkItem(provider + ":124#31")))
                 .isEqualTo(new DeliveryMarkers.Incomplete("no-binding"));
 

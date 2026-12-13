@@ -155,6 +155,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE feedback_copy SET state='POSTED',posted_at=:observedAt,external_ref=:externalRef,thread_ref=COALESCE(thread_ref,:threadRef),
+          kind=CASE WHEN kind='LINE_NOTE' AND :fileNote THEN 'FILE_NOTE' ELSE kind END,
           stop_reason=NULL,last_error=NULL,readback=NULL
         WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
           AND kind IN ('SUMMARY','LINE_NOTE','FILE_NOTE') AND state IN ('PLANNED','WRITE_STARTED')
@@ -166,7 +167,8 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             UUID copyId,
             String externalRef,
             @Nullable String threadRef,
-            Instant observedAt);
+            Instant observedAt,
+            boolean fileNote);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """

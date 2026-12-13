@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -52,12 +53,72 @@ class GitHubWorkMarkerReaderTest {
 
         assertThat(parts)
                 .containsExactly(
-                        new WorkMarkerReader.NativePart("comment-1", null, "foreign", false, false),
-                        new WorkMarkerReader.NativePart("comment-2", null, "own", true, false));
+                        new WorkMarkerReader.NativePart("comment-1", null, "foreign", false, false, false),
+                        new WorkMarkerReader.NativePart("comment-2", null, "own", true, false, false));
         verify(request).variable("after", "next");
         assertThatThrownBy(() -> reader.read(credential, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("unknown-author");
+    }
+
+    @Test
+    void shouldReportWhichReviewCommentsAreOnALine() {
+        var credential = mock(ActiveScm.class);
+        var github = mock(GitHubGraphQlClientProvider.class);
+        var client = mock(HttpGraphQlClient.class);
+        var request = mock(GraphQlClient.RequestSpec.class, RETURNS_SELF);
+        when(github.forRestoreRead(credential)).thenReturn(client);
+        when(client.document(anyString())).thenReturn(request);
+        when(request.execute())
+                .thenReturn(pullRequestPage("comments", List.of()))
+                .thenReturn(pullRequestPage(
+                        "reviews", List.of(Map.of("id", "review", "body", "review body", "viewerDidAuthor", true))))
+                .thenReturn(pullRequestPage(
+                        "reviewThreads",
+                        List.of(
+                                Map.of("id", "line-thread", "subjectType", "LINE"),
+                                Map.of("id", "file-thread", "subjectType", "FILE"))))
+                .thenReturn(threadPage("line-comment"))
+                .thenReturn(threadPage("file-comment"));
+        var parts = new ArrayList<WorkMarkerReader.NativePart>();
+
+        new GitHubWorkMarkerReader(github)
+                .read(credential, new WorkMarkerReader.Target("group/project", 123L, 31, false), parts::add);
+
+        assertThat(parts)
+                .containsExactly(
+                        new WorkMarkerReader.NativePart("review", null, "review body", true, false, false),
+                        new WorkMarkerReader.NativePart("line-comment", "line-thread", "body", true, false, true),
+                        new WorkMarkerReader.NativePart("file-comment", "file-thread", "body", true, false, false));
+    }
+
+    private static Mono<ClientGraphQlResponse> pullRequestPage(String field, List<Map<String, ?>> nodes) {
+        return Mono.just(GraphQlResponses.of(
+                Map.of(
+                        "repository",
+                        Map.of(
+                                "databaseId",
+                                123,
+                                "target",
+                                Map.of(
+                                        "__typename",
+                                        "PullRequest",
+                                        field,
+                                        Map.of("nodes", nodes, "pageInfo", Map.of("hasNextPage", false))))),
+                List.of()));
+    }
+
+    private static Mono<ClientGraphQlResponse> threadPage(String comment) {
+        return Mono.just(GraphQlResponses.of(
+                Map.of(
+                        "node",
+                        Map.of(
+                                "comments",
+                                Map.of(
+                                        "nodes",
+                                                List.of(Map.of("id", comment, "body", "body", "viewerDidAuthor", true)),
+                                        "pageInfo", Map.of("hasNextPage", false)))),
+                List.of()));
     }
 
     private static ClientGraphQlResponse issuePage(Map<String, ?> pageInfo, Map<String, ?> note) {

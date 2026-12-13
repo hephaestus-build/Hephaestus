@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.core.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendStateMachine;
@@ -74,7 +75,13 @@ class FeedbackRestoreWrites {
             }
             if (FeedbackRestoreLookup.awaitsReceipt(copy))
                 changed |= copies.recoverPosted(
-                                workspaceId, row.getId(), copy.getId(), marker.nativeRef(), marker.threadRef(), at)
+                                workspaceId,
+                                row.getId(),
+                                copy.getId(),
+                                marker.nativeRef(),
+                                marker.threadRef(),
+                                at,
+                                marker.noteForm() == DeliveryMarkers.NoteForm.FILE)
                         > 0;
         }
         if (changed) {
