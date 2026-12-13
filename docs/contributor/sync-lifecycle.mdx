@@ -236,6 +236,10 @@ The activity entry of a close or a merge keeps its time key, which is the stored
 That key identifies the same moment on every path, and it matches the entries recorded before source keys existed.
 A sync reports a close or a merge only when it stores one, so a sync that reads a closed issue again adds nothing.
 
+When an issue changes, a pull request or merge request that closes it can get a linked issue event.
+The server checks each workspace separately.
+It records the event only where the workspace monitors both repositories on their provider.
+
 A close, reopen, ready or draft event publishes when the stored state is the payload's state.
 It publishes also when its payload is older than the stored row.
 Thus, a first delivery that arrives after a later change still records its item event, for the current work.

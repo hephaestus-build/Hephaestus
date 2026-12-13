@@ -165,6 +165,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     private ScmItemService sources;
 
     @Autowired
+    private ScmItemSourceQuery sourceQuery;
+
+    @Autowired
     private WorkspaceContextBuilder contexts;
 
     @Autowired
@@ -1854,6 +1857,54 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 ItemSourceObserved.class.getName(),
                 item.workspaceId(),
                 item.itemId());
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldRecordLinkedIssueUpdatesOnlyWhereBothRepositoriesAreMonitored(IdentityProviderType type) {
+        var issueOwner = fixture(type);
+        var pullOwner = fixture(type);
+        var issue = progressIssue(issueOwner, 21, null);
+        var pull = recordedPullRequest(pullOwner);
+        var first = connectedWorkspace(type, issueOwner.provider().getServerUrl(), "first-" + UUID.randomUUID());
+        var second = connectedWorkspace(type, issueOwner.provider().getServerUrl(), "second-" + UUID.randomUUID());
+        for (var workspace : List.of(first, second)) {
+            for (var repository : List.of(issueOwner.repository(), pullOwner.repository())) {
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                        workspace, repository.getNameWithOwner(), repository.getNativeId()));
+            }
+        }
+        transactions.executeWithoutResult(ignored -> {
+            var linked = issues.findById(issue.getId()).orElseThrow();
+            var parent = pulls.findById(Objects.requireNonNull(pull.sourceId())).orElseThrow();
+            parent.replaceClosingIssues(Set.of(linked));
+            pulls.saveAndFlush(parent);
+            publisher.publishEvent(new ScmDomainEvent.IssueUpdated(
+                    ScmEventPayload.IssueData.from(linked), Set.of("title"), progressContext(issueOwner, type)));
+        });
+
+        assertThat(sourceQuery.closingPullRequests(issueOwner.workspace().getId(), issue.getId()))
+                .isEmpty();
+        assertThat(sourceQuery.closingPullRequests(pullOwner.workspace().getId(), issue.getId()))
+                .isEmpty();
+        assertThat(jdbc.queryForList(
+                        """
+                        SELECT e.workspace_id FROM item_event e
+                        JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
+                        WHERE i.kind=? AND i.source_id=? AND e.name=?
+                        """,
+                        Long.class,
+                        ScmItemEvents.PULL_REQUEST.value(),
+                        pull.sourceId(),
+                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED.value()))
+                .containsExactlyInAnyOrder(first.getId(), second.getId());
+        assertThat(writer.findSource(
+                        issueOwner.workspace().getId(),
+                        ScmItemEvents.PULL_REQUEST.value(),
+                        Objects.requireNonNull(pull.sourceId())))
+                .isEmpty();
     }
 
     private ProgressFixture progressFixture(IdentityProviderType type, int number) {
