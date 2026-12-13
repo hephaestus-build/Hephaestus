@@ -154,6 +154,12 @@ function PairRequest({ account, request }: { account: string; request: string })
 	const waiting = isWaiting(progress);
 	const readProgress = () => queryClient.getQueryData<Progress>(progressKey);
 	const canRead = () => !isWaiting(readProgress());
+	const [elapsedAtMount] = useState(() => {
+		const cached = readProgress();
+		if (cached?.kind === "backoff" && cached.phase === "waiting" && cached.retryAt <= new Date()) {
+			return cached;
+		}
+	});
 	const backOff = (error: PairingRequestError, readAgain: boolean, readBackoff?: Progress) => {
 		const { retryAt } = error;
 		if (retryAt === undefined) {
@@ -259,7 +265,11 @@ function PairRequest({ account, request }: { account: string; request: string })
 		queryFn: async ({ signal }) => {
 			const previous = readProgress();
 			// An explicit invalidation can bypass the focus and mount options.
-			if (isWaiting(previous) && (previous.phase === "waiting" || previous.retryAt > new Date())) {
+			if (
+				isWaiting(previous) &&
+				(previous.retryAt > new Date() ||
+					(previous.phase === "waiting" && previous !== elapsedAtMount))
+			) {
 				throw previous.error;
 			}
 			const result = await getHostPairing({ path, signal });
@@ -348,7 +358,7 @@ function PairRequest({ account, request }: { account: string; request: string })
 				timer = setTimeout(releaseAtDeadline, Math.min(remaining, 2_147_483_647));
 				return;
 			}
-			if (progress.phase === "scheduled") {
+			if (progress.phase === "scheduled" || progress === elapsedAtMount) {
 				void refreshAtDeadline();
 			} else {
 				finishBackoff(elapsed);
@@ -360,7 +370,7 @@ function PairRequest({ account, request }: { account: string; request: string })
 			stopWatching?.();
 			clearTimeout(timer);
 		};
-	}, [pending, progress, progressKey, queryClient, readKey, refetch, unavailable]);
+	}, [elapsedAtMount, pending, progress, progressKey, queryClient, readKey, refetch, unavailable]);
 
 	const readFailure = pairing.failureReason ?? pairing.error ?? (waiting ? progress.error : null);
 	const readError = readFailure instanceof PairingRequestError ? readFailure : undefined;

@@ -418,6 +418,28 @@ describe("the editor pairing route", () => {
 		expect(ready).toHaveBeenCalledOnce();
 	});
 
+	it("retries on return when the first-load backoff elapsed while away", async () => {
+		const ready = vi.fn(() => HttpResponse.json(pairingRequest()));
+		server.use(
+			http.get(REQUEST, () => problem(429, undefined, { "Retry-After": "1" }), { once: true }),
+			http.get(REQUEST, ready),
+		);
+		const { router } = renderRouteAtWithRouter(PAIR_URL);
+		const retry = await screen.findByRole<HTMLButtonElement>(
+			"button",
+			{ name: "Retry" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(retry.disabled).toBe(true);
+		await act(async () => router.navigate({ to: "/pair", search: {} }));
+		await screen.findByText("Start from the editor", undefined, ROUTE_RENDER_WAIT);
+		await delay(1100);
+		expect(ready).not.toHaveBeenCalled();
+		await act(async () => router.navigate({ to: "/pair", search: { request: PAIRING_ID } }));
+		await screen.findByRole("button", { name: "Decline" });
+		expect(ready).toHaveBeenCalledOnce();
+	});
+
 	it("keeps the last good read, retries once, and blocks refocus and remount after a second 429", async () => {
 		const read = vi.fn(() => HttpResponse.json(pairingRequest()));
 		server.use(http.get(REQUEST, read));
