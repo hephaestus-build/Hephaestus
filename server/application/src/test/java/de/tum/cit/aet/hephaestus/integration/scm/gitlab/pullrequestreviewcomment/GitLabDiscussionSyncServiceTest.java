@@ -162,15 +162,14 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLogTheStartOfATimestampWhenAVeryLongOneDoesNotParse() {
-        try (var logs = new LogCapture(GitLabDiscussionSyncService.class)) {
-            assertThat(GitLabDiscussionSyncService.parseTimestamp("2026-" + "9".repeat(100_000)))
-                    .isNull();
+    void shouldLogOnlyTheLengthOfATimestampWhenItDoesNotParse() {
+        String value = "2026-01-01 https://bot:synthetic-secret@git.example.test/";
 
-            assertThat(logs.messagesAtLeast(Level.WARN)).singleElement().satisfies(message -> {
-                assertThat(message).startsWith("Could not parse timestamp: value=2026-999");
-                assertThat(message).hasSizeLessThan(200);
-            });
+        try (var logs = new LogCapture(GitLabDiscussionSyncService.class)) {
+            assertThat(GitLabDiscussionSyncService.parseTimestamp(value)).isNull();
+
+            assertThat(logs.messagesAtLeast(Level.WARN))
+                    .containsExactly("Could not parse discussion timestamp: length=" + value.length());
         }
     }
 

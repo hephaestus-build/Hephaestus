@@ -10,15 +10,14 @@ import org.junit.jupiter.api.Test;
 class GitLabMilestoneProcessorTest extends BaseUnitTest {
 
     @Test
-    void shouldLogTheStartOfADateWhenAVeryLongOneDoesNotParse() {
-        try (var logs = new LogCapture(GitLabMilestoneProcessor.class)) {
-            assertThat(GitLabMilestoneProcessor.parseDateToInstant("2026-" + "9".repeat(100_000)))
-                    .isNull();
+    void shouldLogOnlyTheLengthOfADueDateWhenItDoesNotParse() {
+        String value = "2026-01-01 https://bot:synthetic-secret@git.example.test/";
 
-            assertThat(logs.messagesAtLeast(Level.WARN)).singleElement().satisfies(message -> {
-                assertThat(message).startsWith("Could not parse date: value=2026-999");
-                assertThat(message).hasSizeLessThan(200);
-            });
+        try (var logs = new LogCapture(GitLabMilestoneProcessor.class)) {
+            assertThat(GitLabMilestoneProcessor.parseDateToInstant(value)).isNull();
+
+            assertThat(logs.messagesAtLeast(Level.WARN))
+                    .containsExactly("Could not parse milestone due date: length=" + value.length());
         }
     }
 }

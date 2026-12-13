@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-GitLab sync logs keep only the start of a very long error list or date value, so each log line stays short.
+GitLab sync warnings about a milestone due date or a discussion timestamp that does not parse now give the value's length instead of the value.
