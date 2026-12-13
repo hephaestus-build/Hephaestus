@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
@@ -43,8 +43,14 @@ export type ProjectReviewState = PanelState<{
 	comparison: ProjectComparisonState;
 }>;
 
+export type ProjectProblem = ProjectObservation["problems"][number];
+
 export interface ProjectReviewPageProps {
 	state: ProjectReviewState;
+	/** The team's decisions, below the observations. Only a review whose content is shown has them. */
+	decisions?: ReactNode;
+	/** What a member does about one problem, such as opening the form that records a decision on it. */
+	problemDecision?: (problem: ProjectProblem, observation: ProjectObservation) => ReactNode;
 	/** The team project's sealed reviews. */
 	reviews: TeamThreadListState;
 	/** Opens one review, such as a router `Link`. */
@@ -52,12 +58,18 @@ export interface ProjectReviewPageProps {
 }
 
 /** One sealed review of a team's work and its observations, with the team's other reviews beside it. */
-export function ProjectReviewPage({ state, reviews, reviewLink }: ProjectReviewPageProps) {
+export function ProjectReviewPage({
+	state,
+	decisions,
+	problemDecision,
+	reviews,
+	reviewLink,
+}: ProjectReviewPageProps) {
 	return (
 		<StandardPageSurface>
 			<PageLayout className="grid gap-6 space-y-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
 				<div className="flex min-w-0 flex-col gap-6">
-					<ReviewBody state={state} />
+					<ReviewBody state={state} decisions={decisions} problemDecision={problemDecision} />
 				</div>
 				<nav aria-label="Project reviews" className="lg:order-first">
 					<TeamThreadList
@@ -71,7 +83,11 @@ export function ProjectReviewPage({ state, reviews, reviewLink }: ProjectReviewP
 	);
 }
 
-function ReviewBody({ state }: { state: ProjectReviewState }) {
+function ReviewBody({
+	state,
+	decisions,
+	problemDecision,
+}: Pick<ProjectReviewPageProps, "state" | "decisions" | "problemDecision">) {
 	if (state.status === "loading") {
 		return (
 			<div aria-hidden className="flex flex-col gap-4">
@@ -108,8 +124,9 @@ function ReviewBody({ state }: { state: ProjectReviewState }) {
 					</p>
 					<ProjectReviewComparison state={state.comparison} />
 					<Section title="Observations">
-						<Observations state={state.observations} />
+						<Observations state={state.observations} problemDecision={problemDecision} />
 					</Section>
+					{decisions}
 				</>
 			) : (
 				<Alert>
@@ -122,7 +139,13 @@ function ReviewBody({ state }: { state: ProjectReviewState }) {
 	);
 }
 
-function Observations({ state }: { state: ProjectObservationsState }) {
+function Observations({
+	state,
+	problemDecision,
+}: {
+	state: ProjectObservationsState;
+	problemDecision: ProjectReviewPageProps["problemDecision"];
+}) {
 	switch (state.status) {
 		case "loading": {
 			return <Skeleton aria-hidden className="h-24 w-full" />;
@@ -163,8 +186,11 @@ function Observations({ state }: { state: ProjectObservationsState }) {
 							{observation.problems.length > 0 && (
 								<ul className="list-disc ps-5 text-sm">
 									{observation.problems.map((problem) => (
-										<li key={problem.id} dir="auto">
-											{problem.summary}
+										<li key={problem.id}>
+											<span dir="auto">{problem.summary}</span>
+											{problemDecision !== undefined && (
+												<div className="my-2">{problemDecision(problem, observation)}</div>
+											)}
 										</li>
 									))}
 								</ul>

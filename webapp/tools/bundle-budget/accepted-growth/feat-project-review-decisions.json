@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
+			"gzipBytes": 31700,
+			"acceptedBy": "branch feat/project-review-decisions",
+			"reason": "The project review page lists the team's decisions and records one. The record form brings its field, radio group, textarea and date formatting, which load only on this address."
+		}
+	]
+}

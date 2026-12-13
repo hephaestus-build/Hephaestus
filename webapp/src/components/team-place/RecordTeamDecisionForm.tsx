@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import { formatNumber } from "@/lib/numbers";
 
 const STATES: readonly TeamDecisionState[] = ["OPEN", "ACTED_ON", "DISMISSED"];
 
@@ -34,15 +35,21 @@ const NOTE_MAX_LENGTH = 2000;
 
 type NoteProblem = "MISSING" | "TOO_LONG";
 
-const NOTE_PROBLEM_TEXT: Readonly<Record<NoteProblem, string>> = {
-	MISSING: "Write a note: what the team decided and why.",
-	TOO_LONG: `Shorten the note to ${NOTE_MAX_LENGTH.toLocaleString("en")} characters or fewer.`,
-};
+/** The note as the server counts it: the text that Record sends, without the spaces around it. */
+function noteLength(note: string): number {
+	return note.trim().length;
+}
+
+function noteProblemText(problem: NoteProblem, note: string): string {
+	return problem === "MISSING"
+		? "Write a note: what the team decided and why."
+		: `${formatNumber(noteLength(note))} of ${formatNumber(NOTE_MAX_LENGTH)} characters. Shorten the note.`;
+}
 
 /** A note counts only with the member's own words: the template's headings alone are not a note. */
 function noteProblem(note: string): NoteProblem | undefined {
 	const trimmed = note.trim();
-	if (trimmed.length > NOTE_MAX_LENGTH) {
+	if (noteLength(trimmed) > NOTE_MAX_LENGTH) {
 		return "TOO_LONG";
 	}
 	const ownWords = trimmed
@@ -54,14 +61,13 @@ function noteProblem(note: string): NoteProblem | undefined {
 }
 
 /**
- * Why the last Record did not save. `SUPERSEDED`: another member recorded a newer decision first. `UNAVAILABLE`: the
+ * Why the last Record did not save. `SUPERSEDED`: the decision changed since the form opened. `UNAVAILABLE`: the
  * problem, its version or its practice is gone, or the member may no longer read it, and the form does not say which.
  */
 export type RecordDecisionError = "SUPERSEDED" | "UNAVAILABLE" | "FAILED";
 
 const ERROR_TEXT: Readonly<Record<RecordDecisionError, string>> = {
-	SUPERSEDED:
-		"Another member recorded a newer decision on this problem. Read it, then record yours if it still applies.",
+	SUPERSEDED: "The decision changed; reload it.",
 	UNAVAILABLE: "This problem is no longer available, so a decision cannot be recorded on it.",
 	FAILED: "Your decision was not recorded. Try again.",
 };
@@ -88,6 +94,8 @@ export interface RecordTeamDecisionFormProps {
 	 * removes nothing.
 	 */
 	prompt?: boolean;
+	/** The note the form opens with, such as the member's words that a refused Record kept. Later values are ignored. */
+	initialNote?: string;
 	/** The member's explicit Record, the only write. */
 	onRecord: (decision: RecordedDecision) => void;
 	/** The Record request is in flight. */
@@ -105,12 +113,13 @@ export function RecordTeamDecisionForm({
 	currentState = "OPEN",
 	currentRecordId,
 	prompt = false,
+	initialNote = "",
 	onRecord,
 	pending = false,
 	recordError,
 }: RecordTeamDecisionFormProps) {
 	const [state, setState] = useState<TeamDecisionState>(currentState);
-	const [note, setNote] = useState("");
+	const [note, setNote] = useState(initialNote);
 	const [attempted, setAttempted] = useState(false);
 	const problem = attempted ? noteProblem(note) : undefined;
 	// Fixed when the form opens: a record that appears later must make the server refuse this one, never be superseded
@@ -165,7 +174,7 @@ export function RecordTeamDecisionForm({
 					placeholder={prompt ? PROMPT : undefined}
 					rows={4}
 				/>
-				{problem !== undefined && <FieldError match>{NOTE_PROBLEM_TEXT[problem]}</FieldError>}
+				{problem !== undefined && <FieldError match>{noteProblemText(problem, note)}</FieldError>}
 			</Field>
 			{prompt && (
 				<Button type="button" variant="outline" size="sm" className="w-fit" onClick={addTemplate}>
@@ -181,7 +190,12 @@ export function RecordTeamDecisionForm({
 				<p className="text-sm text-muted-foreground">
 					Every current member of Team <bdi>{teamName}</bdi> sees this record and your name on it.
 				</p>
-				<Button type="submit" className="w-fit" pending={pending}>
+				<Button
+					type="submit"
+					className="w-fit"
+					pending={pending}
+					data-agent-confirm="Records this decision with your note. Every current member of the team sees it and your name."
+				>
 					{pending ? "Recording…" : "Record"}
 				</Button>
 			</div>

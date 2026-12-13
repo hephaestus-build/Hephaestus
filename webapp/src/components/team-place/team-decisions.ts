@@ -9,7 +9,8 @@ export interface TeamDecisionData {
 	problemSummary: string;
 	practiceName: string;
 	versionId: string;
-	versionSequence: number;
+	/** The version's number, when the page knows it. */
+	versionSequence?: number;
 	state: TeamDecisionState;
 	/** The note in the recording member's words. */
 	note?: string;

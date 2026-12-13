@@ -1,12 +1,15 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { ACTED_ON_RECORD } from "./decision-fixtures";
 import { LATER_REVIEW_THREAD, REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
+import { ProblemDecisionAction } from "./ProblemDecisionAction";
 import {
 	type ProjectObservation,
 	ProjectReviewPage,
 	type ProjectReviewState,
 } from "./ProjectReviewPage";
+import { TeamDecisionList } from "./TeamDecisionList";
 
 const OBSERVATIONS: ProjectObservation[] = [
 	{
@@ -130,7 +133,7 @@ export const Default = meta.story({
 			canvas.getByRole("heading", { level: 1, name: "Journey map, version 2" }),
 		).toBeVisible();
 		await expect(
-			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li" }),
+			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li > span" }),
 		).toBeVisible();
 		await expect(
 			canvas.getByRole("link", { name: "See what this review covered" }),
@@ -302,5 +305,45 @@ export const SectionError = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Observations could not load")).toBeVisible();
+	},
+});
+
+const DECISION_PROBLEM_ID = "p1000000-0000-4000-8000-000000000001";
+
+/** The team's decisions below the observations, and a button on each problem that opens the form to record one. */
+export const WithDecisions = meta.story({
+	args: {
+		decisions: (
+			<TeamDecisionList
+				state={{
+					status: "ready",
+					records: [{ ...ACTED_ON_RECORD, problemId: DECISION_PROBLEM_ID }],
+				}}
+			/>
+		),
+		problemDecision: (problem) => (
+			<ProblemDecisionAction
+				hasDecision={problem.id === DECISION_PROBLEM_ID}
+				open={false}
+				onOpenChange={fn()}
+			>
+				{null}
+			</ProblemDecisionAction>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Team decisions" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Record a new decision" })).toBeVisible();
+	},
+});
+
+/** A review whose content is gone shows no decisions and no way to record one. */
+export const UnavailableHasNoDecisions = meta.story({
+	args: {
+		state: { ...READY, review: UNAVAILABLE_REVIEW_THREAD },
+		decisions: <TeamDecisionList state={{ status: "ready", records: [ACTED_ON_RECORD] }} />,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("heading", { name: "Team decisions" })).toBeNull();
 	},
 });

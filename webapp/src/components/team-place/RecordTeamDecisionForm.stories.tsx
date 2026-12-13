@@ -39,6 +39,11 @@ export const Default = meta.story({
 			"Every current member of Team Wayfinding sees this record and your name on it.",
 		);
 		await expect(args.onRecord).not.toHaveBeenCalled();
+		// ADR 0170: Record writes, so page tools stop at it and only the member presses it.
+		await expect(canvas.getByRole("button", { name: "Record" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Records this decision with your note. Every current member of the team sees it and your name.",
+		);
 	},
 });
 
@@ -200,9 +205,29 @@ export const NoteTooLong = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
 		await expect(args.onRecord).not.toHaveBeenCalled();
 		await expect(note).toHaveAttribute("aria-invalid", "true");
-		await expect(note).toHaveAccessibleDescription(
-			"Shorten the note to 2,000 characters or fewer.",
-		);
+		await expect(note).toHaveAccessibleDescription("2,031 of 2,000 characters. Shorten the note.");
+	},
+});
+
+/** The limit is 2,000 characters, so a note of exactly 2,000 records. The count is of the text that Record sends. */
+export const NoteAtTheLimit = meta.story({
+	play: async ({ args, canvas }) => {
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		const text = "a".repeat(2000);
+		await userEvent.click(note);
+		await userEvent.paste(text);
+		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
+		await expect(note).not.toHaveAttribute("aria-invalid", "true");
+		await expect(args.onRecord).toHaveBeenCalledWith({ state: "OPEN", note: text });
+	},
+});
+
+/** A form that opens with the words of a refused Record, so the member keeps what they wrote. */
+export const OpensWithKeptNote = meta.story({
+	args: { initialNote: "We walked the route.", currentState: "ACTED_ON" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveValue("We walked the route.");
+		await expect(canvas.getByRole("radio", { name: /^Acted on/u })).toBeChecked();
 	},
 });
 
@@ -214,11 +239,11 @@ export const Recording = meta.story({
 	},
 });
 
-/** Another member recorded first: nothing was overwritten, and the form says what to do. */
+/** The decision changed since the form opened: nothing was overwritten, and the form says what to do. */
 export const SupersededError = meta.story({
 	args: { recordError: "SUPERSEDED" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Another member recorded a newer decision/u)).toBeVisible();
+		await expect(canvas.getByText("The decision changed; reload it.")).toBeVisible();
 	},
 });
 
