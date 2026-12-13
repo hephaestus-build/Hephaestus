@@ -143,6 +143,44 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStopAHeldCompositionAsGoneWhenItsReceiptStopsVouchingWithoutAnErasure() {
+        var bases = mock(ReviewCompositionBasisRepository.class);
+        var receipts = mock(AttemptCopyReceipts.class);
+        var job = RuntimeReviewTestData.job();
+        RuntimeJobTestData.attempt(job, 1);
+        job.setAdmissionAttempt(0);
+        job.setAdmissionDigest("original");
+        var copy = UUID.randomUUID();
+        var custody = mock(ReviewCompositionBasisRepository.Custody.class);
+        when(custody.getCopyId()).thenReturn(copy);
+        when(custody.getAdmissionAttempt()).thenReturn(0);
+        when(custody.getAdmissionDigest()).thenReturn("original");
+        when(custody.getBasisVersion()).thenReturn(ReviewCompositionBasis.VERSION);
+        when(custody.getBasisDigest()).thenReturn("b".repeat(64));
+        when(custody.getExpiresAt()).thenReturn(Instant.now().plusSeconds(60));
+        when(custody.getCopies()).thenReturn("[]");
+        when(bases.findCustody(1, job.getId())).thenReturn(Optional.of(custody));
+        // The receipt no longer vouches, as for an incomplete copied-job lineage, and no erasure took it.
+        when(receipts.vouchesForOriginalCopy(copy, job.getId(), 1, 0)).thenReturn(false);
+        var continuation = new ReviewCompositionContinuation(
+                bases,
+                mock(JobEvidenceFiles.class),
+                receipts,
+                new JsonMapper(),
+                mock(ReviewAssignmentStore.class),
+                mock(FeedbackRepair.class),
+                mock(AgentCapacityProperties.class),
+                mock(ReviewRunKind.class));
+
+        assertThatThrownBy(() -> continuation.requireRetained(job))
+                .isInstanceOfSatisfying(
+                        ReviewCompositionContinuation.InputsUnavailableException.class,
+                        unavailable -> assertThat(unavailable.erased())
+                                .as("the inputs are gone, and nothing was erased")
+                                .isFalse());
+    }
+
+    @Test
     void shouldRefuseInputsWhoseCaptureAnErasureRevokedWhileTheyDecodedOnAReplicaThatHoldsNoAttempt() {
         var mapper = new JsonMapper();
         var snapshot = EvidenceSnapshotFixtures.snapshot(mapper);
