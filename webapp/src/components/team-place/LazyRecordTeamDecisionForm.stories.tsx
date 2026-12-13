@@ -13,6 +13,8 @@ const meta = preview.meta({
 	args: {
 		problemSummary: "The caregiver from the brief has no lane.",
 		teamName: "Wayfinding",
+		draft: { state: "OPEN", note: "" },
+		onDraftChange: fn(),
 		onRecord: fn(),
 	},
 	decorators: [

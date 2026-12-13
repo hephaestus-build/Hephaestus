@@ -8,10 +8,28 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { decisionsByProblem, type TeamDecisionData } from "./team-decisions";
 import { TeamDecisionRecord } from "./TeamDecisionRecord";
 
+/** A read of the decisions that failed. One Retry reads every failed read again. */
+export interface TeamDecisionReadFailure {
+	error: unknown;
+	pending: boolean;
+	onRetry?: () => void;
+}
+
+/**
+ * `loading` and `error`: no read has answered yet. `ready` lists the records that have arrived. Some reads can be
+ * outstanding beside them: `loadingRows` still load, `failure` failed, and `unavailable` means the server will not show
+ * the decisions of a problem. The list claims "no decisions" only when none of the three holds.
+ */
 export type TeamDecisionListState =
 	| { status: "loading"; rows: number }
-	| { status: "error"; error: unknown; pending: boolean; onRetry?: () => void }
-	| { status: "ready"; records: readonly TeamDecisionData[] };
+	| ({ status: "error" } & TeamDecisionReadFailure)
+	| {
+			status: "ready";
+			records: readonly TeamDecisionData[];
+			loadingRows?: number;
+			failure?: TeamDecisionReadFailure;
+			unavailable?: boolean;
+	  };
 
 export interface TeamDecisionListProps {
 	state: TeamDecisionListState;
@@ -42,29 +60,15 @@ export function TeamDecisionList({ state, questionLink }: TeamDecisionListProps)
 function DecisionListBody({ state, questionLink }: TeamDecisionListProps) {
 	switch (state.status) {
 		case "loading": {
-			return (
-				<ul aria-hidden className="flex flex-col gap-3">
-					{Array.from({ length: state.rows }, (_, index) => (
-						<li key={index}>
-							<Skeleton className="h-28 w-full" />
-						</li>
-					))}
-				</ul>
-			);
+			return <LoadingRows rows={state.rows} />;
 		}
 		case "error": {
-			return (
-				<QueryErrorAlert
-					error={state.error}
-					title="Team decisions could not load"
-					pending={state.pending}
-					onRetry={state.onRetry}
-				/>
-			);
+			return <ReadFailureAlert failure={state} />;
 		}
 		case "ready": {
 			const problems = decisionsByProblem(state.records);
-			if (problems.length === 0) {
+			const { loadingRows = 0, failure, unavailable = false } = state;
+			if (problems.length === 0 && loadingRows === 0 && failure === undefined && !unavailable) {
 				return (
 					<EmptyState
 						icon={<ListChecksIcon />}
@@ -75,17 +79,46 @@ function DecisionListBody({ state, questionLink }: TeamDecisionListProps) {
 				);
 			}
 			return (
-				<ul className="flex flex-col gap-3">
-					{problems.map((decisions) => (
-						<li key={decisions.current.problemId}>
-							<TeamDecisionRecord
-								decisions={decisions}
-								questionLink={questionLink?.(decisions.current)}
-							/>
-						</li>
-					))}
-				</ul>
+				<>
+					{problems.length > 0 && (
+						<ul className="flex flex-col gap-3">
+							{problems.map((decisions) => (
+								<li key={decisions.current.problemId}>
+									<TeamDecisionRecord
+										decisions={decisions}
+										questionLink={questionLink?.(decisions.current)}
+									/>
+								</li>
+							))}
+						</ul>
+					)}
+					{loadingRows > 0 && <LoadingRows rows={loadingRows} />}
+					{failure !== undefined && <ReadFailureAlert failure={failure} />}
+				</>
 			);
 		}
 	}
+}
+
+function ReadFailureAlert({ failure }: { failure: TeamDecisionReadFailure }) {
+	return (
+		<QueryErrorAlert
+			error={failure.error}
+			title="Team decisions could not load"
+			pending={failure.pending}
+			onRetry={failure.onRetry}
+		/>
+	);
+}
+
+function LoadingRows({ rows }: { rows: number }) {
+	return (
+		<ul aria-hidden className="flex flex-col gap-3">
+			{Array.from({ length: rows }, (_, index) => (
+				<li key={index}>
+					<Skeleton className="h-28 w-full" />
+				</li>
+			))}
+		</ul>
+	);
 }

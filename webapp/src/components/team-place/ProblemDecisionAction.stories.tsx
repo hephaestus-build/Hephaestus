@@ -16,6 +16,8 @@ const meta = preview.meta({
 			<RecordTeamDecisionForm
 				problemSummary="The caregiver from the brief has no lane."
 				teamName="Wayfinding"
+				draft={{ state: "OPEN", note: "" }}
+				onDraftChange={fn()}
 				onRecord={fn()}
 			/>
 		),

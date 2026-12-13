@@ -17,7 +17,7 @@ import type {
 	Workspace,
 } from "@/api/types.gen";
 import { loadRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTeamDecisionForm";
-import type { Wire } from "@/lib/dates";
+import { formatDateTime, type Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -877,6 +877,65 @@ async function openForm(user: ReturnType<typeof userEvent.setup>, name = "Record
 	return screen.findByRole("form", { name: "Record a team decision" });
 }
 
+const PROBLEM_2 = "0c000000-0000-4000-8000-000000000002";
+const PROBLEM_2_SUMMARY = "The map has no return route.";
+const CHANGED = "Someone recorded a newer decision. Check it, then record yours again.";
+
+/** The decision of the second problem, as the server reads it for that problem. */
+const RECORDED_2 = {
+	...RECORDED,
+	id: "d1000000-0000-4000-8000-000000000011",
+	chainId: "d1000000-0000-4000-8000-000000000011",
+	note: "We will draw the return route.",
+	problem: { problemId: PROBLEM_2, versionId: "v-2", summary: PROBLEM_2_SUMMARY },
+} satisfies Wire<TeamDecision>;
+
+/** The review's observation with a second problem under it. */
+function mockTwoProblems() {
+	server.use(
+		http.get(`${REVIEW}/results`, () =>
+			HttpResponse.json({
+				content: [
+					{
+						...observation,
+						problemCount: 2,
+						problems: [
+							...observation.problems,
+							{ id: PROBLEM_2, severity: "MAJOR", summary: PROBLEM_2_SUMMARY },
+						],
+					},
+				],
+			}),
+		),
+	);
+}
+
+/** The problem's own line of the observation, which holds its Record opener or its form. */
+async function problemItem(problemSummary: string) {
+	const label = await screen.findByText(
+		problemSummary,
+		{ selector: "li li > span" },
+		ROUTE_RENDER_WAIT,
+	);
+	const item = label.closest("li");
+	if (item === null) {
+		throw new Error("A problem is a list item.");
+	}
+	return item;
+}
+
+const serverError = () => HttpResponse.json({ status: 500 }, { status: 500 });
+
+const byText = (a: string, b: string) => a.localeCompare(b);
+
+/** Answers the scoped read of each problem from its own answer, and with no decision for a problem left out. */
+function decisionsOf(answers: ReadonlyMap<string, () => Response | Promise<Response>>) {
+	return http.get(DECISIONS, async ({ request }) => {
+		const answer = answers.get(String(new URL(request.url).searchParams.get("problemId")));
+		return (await answer?.()) ?? HttpResponse.json([]);
+	});
+}
+
 describe("the team's decisions on the project review page", () => {
 	it("lists a decision with its state, its note and who recorded it", async () => {
 		server.use(http.get(DECISIONS, () => HttpResponse.json([RECORDED]), { once: true }));
@@ -906,19 +965,49 @@ describe("the team's decisions on the project review page", () => {
 		expect(screen.queryAllByRole("article")).toStrictEqual([]);
 	});
 
-	it("shows no decision whose problem the reader cannot read", async () => {
+	it("shows a decision that the problem's read returns without its problem, and Record replaces it", async () => {
+		const user = userEvent.setup();
+		const sent: unknown[] = [];
+		// The version of the decision was withdrawn, so the server sends no problem for it.
+		const withdrawn = { ...EARLIER, problem: undefined } satisfies Wire<TeamDecision>;
 		server.use(
-			http.get(DECISIONS, () => HttpResponse.json([{ ...RECORDED, problem: undefined }]), {
-				once: true,
-			}),
+			http.get(DECISIONS, () => HttpResponse.json([withdrawn])),
+			http.post(
+				DECISIONS,
+				async ({ request }) => {
+					sent.push(await request.json());
+					return HttpResponse.json(NEWER, { status: 201 });
+				},
+				{ once: true },
+			),
 		);
-		await openDecisions();
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
 
-		await screen.findByRole(
-			"heading",
-			{ name: "No team decisions on this review yet" },
+		const record = await screen.findByRole(
+			"article",
+			{ name: "Team decision: The caregiver has no lane." },
 			ROUTE_RENDER_WAIT,
 		);
+		within(record).getByText("We will check the route to the return point.");
+		// Only the labels that need the problem's data are left out.
+		expect(within(record).getByText(/^Recorded by /u).textContent).not.toContain("version");
+		expect(
+			screen.queryByRole("heading", { name: "No team decisions on this review yet" }),
+		).toBeNull();
+		const form = await openForm(user, "Record a new decision");
+		within(form).getByText(
+			`Replaces the decision from ${formatDateTime(new Date(withdrawn.decidedAt))}`,
+		);
+		await user.type(within(form).getByRole("textbox", { name: "Note" }), "Version 2 has a lane.");
+		await user.click(within(form).getByRole("button", { name: "Record" }));
+
+		await waitFor(() => expect(sent).toHaveLength(1), ROUTE_RENDER_WAIT);
+		expect(sent[0]).toStrictEqual({
+			problemId: PROBLEM,
+			state: "ACTED_ON",
+			note: "Version 2 has a lane.",
+			supersedes: withdrawn.id,
+		});
 	});
 
 	it("holds the section while the decisions load, then shows them", async () => {
@@ -1024,7 +1113,11 @@ describe("the team's decisions on the project review page", () => {
 		await user.type(within(form).getByRole("textbox", { name: "Note" }), "We walked the route.");
 		await user.click(within(form).getByRole("button", { name: "Record" }));
 
-		await screen.findByText("The decision changed; reload it.", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText(
+			"Someone recorded a newer decision. Check it, then record yours again.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
 		expect(screen.queryByText("Another change is in progress. Try again.")).toBeNull();
 		const article = await screen.findByRole("article", {}, ROUTE_RENDER_WAIT);
 		within(article).getByText("Out of scope for the course.");
@@ -1052,17 +1145,51 @@ describe("the team's decisions on the project review page", () => {
 		expect(document.body.textContent).not.toMatch(/Journey map|caregiver/u);
 	});
 
-	it("keeps the page and offers no Record on a problem that the decisions read does not cite", async () => {
-		server.use(http.get(DECISIONS, notFound));
-		await openDecisions();
+	it("says that the decisions of a refused problem cannot be shown, and claims no empty list", async () => {
+		const user = userEvent.setup();
+		mockTwoProblems();
+		server.use(decisionsOf(new Map([[PROBLEM_2, notFound]])));
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
 
+		const refused = await problemItem(PROBLEM_2_SUMMARY);
+		await within(refused).findByText("Hephaestus cannot show decisions for this problem.");
+		expect(within(refused).queryByRole("button")).toBeNull();
 		screen.getByRole("heading", { level: 1, name: "Journey map, version 2" });
-		await screen.findByRole(
-			"heading",
-			{ name: "No team decisions on this review yet" },
-			ROUTE_RENDER_WAIT,
+		expect(
+			screen.queryByRole("heading", { name: "No team decisions on this review yet" }),
+		).toBeNull();
+		// The other problem still works.
+		const form = await openForm(user);
+		within(form).getByText("First decision for this problem");
+		expect(screen.getAllByRole("button", { name: "Record a decision" })).toHaveLength(1);
+	});
+
+	it("checks the team project again when a read is refused, and shows the not-found view if it answers 404", async () => {
+		mockTwoProblems();
+		server.use(
+			decisionsOf(new Map([[PROBLEM_2, notFound]])),
+			http.get(
+				TEAM_PROJECT,
+				() => {
+					reads.push("team project");
+					return HttpResponse.json({
+						id: TEAM,
+						name: "Wayfinding",
+						members: [],
+					} satisfies TeamProjectView);
+				},
+				{ once: true },
+			),
+			http.get(TEAM_PROJECT, () => {
+				reads.push("team project");
+				return notFound();
+			}),
 		);
-		expect(screen.queryByRole("button", { name: /^Record/u })).toBeNull();
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(reads.filter((read) => read === "team project")).toHaveLength(2);
+		expect(document.body.textContent).not.toMatch(/Journey map|caregiver/u);
 	});
 
 	it("shows the same not-found view at once when Record answers 404, while a read of the list is held", async () => {
@@ -1120,7 +1247,9 @@ describe("the team's decisions on the project review page", () => {
 		await user.click(within(form).getByRole("button", { name: "Record" }));
 
 		await screen.findByText("Another change is in progress. Try again.", {}, ROUTE_RENDER_WAIT);
-		expect(screen.queryByText("The decision changed; reload it.")).toBeNull();
+		expect(
+			screen.queryByText("Someone recorded a newer decision. Check it, then record yours again."),
+		).toBeNull();
 		const again = screen.getByRole("form", { name: "Record a team decision" });
 		expect(within(again).getByRole("textbox", { name: "Note" })).toHaveProperty(
 			"value",
@@ -1137,7 +1266,7 @@ describe("the team's decisions on the project review page", () => {
 		});
 	});
 
-	it("keeps the open form and its note when a decision arrives from a teammate", async () => {
+	it("follows a decision that arrives from a teammate: the form names it and keeps the note", async () => {
 		const user = userEvent.setup();
 		const sent: unknown[] = [];
 		let answer: Wire<TeamDecision>[] = [];
@@ -1147,7 +1276,7 @@ describe("the team's decisions on the project review page", () => {
 				DECISIONS,
 				async ({ request }) => {
 					sent.push(await request.json());
-					return conflict();
+					return HttpResponse.json(RECORDED, { status: 201 });
 				},
 				{ once: true },
 			),
@@ -1155,6 +1284,7 @@ describe("the team's decisions on the project review page", () => {
 		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
 
 		const form = await openForm(user);
+		within(form).getByText("First decision for this problem");
 		await user.type(within(form).getByRole("textbox", { name: "Note" }), "We are still checking.");
 		answer = [NEWER];
 		await queryClient.invalidateQueries({
@@ -1166,22 +1296,239 @@ describe("the team's decisions on the project review page", () => {
 
 		const article = await screen.findByRole("article", {}, ROUTE_RENDER_WAIT);
 		within(article).getByText("Out of scope for the course.");
-		// The same form, not a new one that starts empty.
+		// The same form, not a new one that starts empty, and it names the decision that the member now sees.
 		const same = screen.getByRole("form", { name: "Record a team decision" });
 		expect(same).toBe(form);
+		await within(same).findByText(
+			`Replaces the decision from ${formatDateTime(new Date(NEWER.decidedAt))}`,
+		);
 		expect(within(same).getByRole("textbox", { name: "Note" })).toHaveProperty(
 			"value",
 			"We are still checking.",
 		);
-		// The member never saw the teammate's decision, so Record does not replace it: the server refuses.
 		await user.click(within(same).getByRole("button", { name: "Record" }));
 		await waitFor(() => expect(sent).toHaveLength(1), ROUTE_RENDER_WAIT);
 		expect(sent[0]).toStrictEqual({
 			problemId: PROBLEM,
 			state: "OPEN",
 			note: "We are still checking.",
+			supersedes: NEWER.id,
 		});
-		await screen.findByText("The decision changed; reload it.", {}, ROUTE_RENDER_WAIT);
+	});
+
+	it("keeps what the member types while the page reads the decisions again after a 409", async () => {
+		const user = userEvent.setup();
+		const sent: unknown[] = [];
+		const reload = deferred<Wire<TeamDecision>[]>();
+		server.use(
+			http.get(DECISIONS, () => HttpResponse.json([]), { once: true }),
+			http.get(DECISIONS, async () => {
+				reads.push("reload");
+				return HttpResponse.json(await reload.promise);
+			}),
+			http.post(DECISIONS, conflict, { once: true }),
+			http.post(
+				DECISIONS,
+				async ({ request }) => {
+					sent.push(await request.json());
+					return HttpResponse.json(RECORDED, { status: 201 });
+				},
+				{ once: true },
+			),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const form = await openForm(user);
+		const note = within(form).getByRole("textbox", { name: "Note" });
+		await user.type(note, "We walked the route.");
+		await user.click(within(form).getByRole("button", { name: "Record" }));
+		try {
+			await waitFor(() => expect(reads).toContain("reload"), ROUTE_RENDER_WAIT);
+			// The reload is still running: the member keeps typing.
+			await user.type(note, " It has a lane.");
+		} finally {
+			reload.resolve([NEWER]);
+		}
+
+		await screen.findByText(CHANGED, {}, ROUTE_RENDER_WAIT);
+		await screen.findByRole("article", {}, ROUTE_RENDER_WAIT);
+		const again = screen.getByRole("form", { name: "Record a team decision" });
+		expect(within(again).getByRole("textbox", { name: "Note" })).toHaveProperty(
+			"value",
+			"We walked the route. It has a lane.",
+		);
+		await user.click(within(again).getByRole("button", { name: "Record" }));
+		await waitFor(() => expect(sent).toHaveLength(1), ROUTE_RENDER_WAIT);
+		expect(sent[0]).toStrictEqual({
+			problemId: PROBLEM,
+			state: "OPEN",
+			note: "We walked the route. It has a lane.",
+			supersedes: NEWER.id,
+		});
+	});
+
+	it("keeps the open form and its note when a read fails in the background, and after Retry", async () => {
+		const user = userEvent.setup();
+		server.use(http.get(DECISIONS, () => HttpResponse.json([]), { once: true }));
+		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const form = await openForm(user);
+		await user.type(within(form).getByRole("textbox", { name: "Note" }), "We are still checking.");
+		server.use(
+			http.get(DECISIONS, serverError, { once: true }),
+			http.get(DECISIONS, () => HttpResponse.json([NEWER])),
+		);
+		await queryClient.invalidateQueries({
+			queryKey: listTeamDecisionsQueryKey({ path: { workspaceSlug: "acme", teamProjectId: TEAM } }),
+		});
+
+		await screen.findByText("Team decisions could not load", {}, ROUTE_RENDER_WAIT);
+		const failed = screen.getByRole("form", { name: "Record a team decision" });
+		expect(failed).toBe(form);
+		expect(within(failed).getByRole("textbox", { name: "Note" })).toHaveProperty(
+			"value",
+			"We are still checking.",
+		);
+		await user.click(screen.getByRole("button", { name: "Retry" }));
+
+		await screen.findByRole("article", {}, ROUTE_RENDER_WAIT);
+		const recovered = screen.getByRole("form", { name: "Record a team decision" });
+		expect(recovered).toBe(form);
+		expect(within(recovered).getByRole("textbox", { name: "Note" })).toHaveProperty(
+			"value",
+			"We are still checking.",
+		);
+	});
+
+	it("shows the newer decision after a failed reload and Retry, and Record names it", async () => {
+		const user = userEvent.setup();
+		const sent: unknown[] = [];
+		server.use(
+			http.get(DECISIONS, () => HttpResponse.json([]), { once: true }),
+			http.get(DECISIONS, () => HttpResponse.json({ status: 500 }, { status: 500 }), {
+				once: true,
+			}),
+			http.get(DECISIONS, () => HttpResponse.json([NEWER])),
+			http.post(DECISIONS, conflict, { once: true }),
+			http.post(
+				DECISIONS,
+				async ({ request }) => {
+					sent.push(await request.json());
+					return HttpResponse.json(RECORDED, { status: 201 });
+				},
+				{ once: true },
+			),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const form = await openForm(user);
+		await user.type(within(form).getByRole("textbox", { name: "Note" }), "We walked the route.");
+		await user.click(within(form).getByRole("button", { name: "Record" }));
+
+		// The reload failed: the member still sees no decision to replace, and a Record would repeat the 409.
+		await screen.findByText("Team decisions could not load", {}, ROUTE_RENDER_WAIT);
+		await screen.findByText(CHANGED, {}, ROUTE_RENDER_WAIT);
+		within(screen.getByRole("form", { name: "Record a team decision" })).getByText(
+			"First decision for this problem",
+		);
+		await user.click(screen.getByRole("button", { name: "Retry" }));
+
+		await screen.findByRole("article", {}, ROUTE_RENDER_WAIT);
+		const again = screen.getByRole("form", { name: "Record a team decision" });
+		within(again).getByText(
+			`Replaces the decision from ${formatDateTime(new Date(NEWER.decidedAt))}`,
+		);
+		await user.click(within(again).getByRole("button", { name: "Record" }));
+		await waitFor(() => expect(sent).toHaveLength(1), ROUTE_RENDER_WAIT);
+		expect(sent[0]).toStrictEqual({
+			problemId: PROBLEM,
+			state: "OPEN",
+			note: "We walked the route.",
+			supersedes: NEWER.id,
+		});
+	});
+
+	it("closes only the form of the problem that was recorded, and keeps another form and its note", async () => {
+		const user = userEvent.setup();
+		mockTwoProblems();
+		server.use(
+			http.post(DECISIONS, () => HttpResponse.json(RECORDED, { status: 201 }), { once: true }),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const upper = await problemItem("The caregiver has no lane.");
+		const lower = await problemItem(PROBLEM_2_SUMMARY);
+		await user.click(await within(upper).findByRole("button", { name: "Record a decision" }));
+		await user.click(await within(lower).findByRole("button", { name: "Record a decision" }));
+		await user.type(
+			within(lower).getByRole("textbox", { name: "Note" }),
+			"Still drawing the return route.",
+		);
+		await user.type(within(upper).getByRole("textbox", { name: "Note" }), "We will check.");
+		await user.click(within(upper).getByRole("button", { name: "Record" }));
+
+		await waitFor(() => expect(within(upper).queryByRole("form")).toBeNull(), ROUTE_RENDER_WAIT);
+		expect(within(lower).getByRole("textbox", { name: "Note" })).toHaveProperty(
+			"value",
+			"Still drawing the return route.",
+		);
+	});
+
+	it("holds only the opener of a problem whose read is slow", async () => {
+		mockTwoProblems();
+		const slow = deferred<Wire<TeamDecision>[]>();
+		server.use(
+			decisionsOf(
+				new Map<string, () => Response | Promise<Response>>([
+					[PROBLEM, () => HttpResponse.json([RECORDED])],
+					[PROBLEM_2, async () => HttpResponse.json(await slow.promise)],
+				]),
+			),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		try {
+			const upper = await problemItem("The caregiver has no lane.");
+			await within(upper).findByRole("button", { name: "Record a new decision" });
+			await screen.findByRole("article", {}, ROUTE_RENDER_WAIT);
+			expect(within(await problemItem(PROBLEM_2_SUMMARY)).queryByRole("button")).toBeNull();
+			expect(
+				screen.queryByRole("heading", { name: "No team decisions on this review yet" }),
+			).toBeNull();
+		} finally {
+			slow.resolve([RECORDED_2]);
+		}
+		await within(await problemItem(PROBLEM_2_SUMMARY)).findByRole(
+			"button",
+			{ name: "Record a new decision" },
+			ROUTE_RENDER_WAIT,
+		);
+	});
+
+	it("reads every failed read again with one Retry", async () => {
+		const user = userEvent.setup();
+		mockTwoProblems();
+		server.use(
+			http.get(DECISIONS, serverError, { once: true }),
+			http.get(DECISIONS, serverError, { once: true }),
+			http.get(DECISIONS, ({ request }) => {
+				reads.push(`decisions ${String(new URL(request.url).searchParams.get("problemId"))}`);
+				return HttpResponse.json([RECORDED]);
+			}),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await screen.findByText("Team decisions could not load", {}, ROUTE_RENDER_WAIT);
+		expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+		await user.click(screen.getByRole("button", { name: "Retry" }));
+
+		await waitFor(
+			() =>
+				expect(reads.filter((read) => read.startsWith("decisions ")).sort(byText)).toStrictEqual(
+					[`decisions ${PROBLEM}`, `decisions ${PROBLEM_2}`].sort(byText),
+				),
+			ROUTE_RENDER_WAIT,
+		);
 	});
 
 	it("shows the decision that is current for the problem when it was recorded on version 1", async () => {

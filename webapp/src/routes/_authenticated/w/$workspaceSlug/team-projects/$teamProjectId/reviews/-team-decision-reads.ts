@@ -1,16 +1,36 @@
-import type { UseQueryResult } from "@tanstack/react-query";
+import {
+	type UseQueryResult,
+	useMutation,
+	useQueries,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
-import type { ReviewSummary, TeamDecision, TeamProjectView } from "@/api/types.gen";
+import {
+	getTeamProjectOptions,
+	getTeamProjectQueryKey,
+	listTeamDecisionsOptions,
+	listTeamDecisionsQueryKey,
+	recordTeamDecisionMutation,
+} from "@/api/@tanstack/react-query.gen";
+import type { ReviewSummary, TeamDecision } from "@/api/types.gen";
 import { readRetry } from "@/components/common/panel-state";
-import type { RecordDecisionError } from "@/components/team-place/RecordTeamDecisionForm";
+import type {
+	RecordDecisionError,
+	RecordDraft,
+} from "@/components/team-place/RecordTeamDecisionForm";
 import type { TeamDecisionData } from "@/components/team-place/team-decisions";
 import type { TeamMemberRef } from "@/components/team-place/team-place-entries";
 import type { TeamDecisionListState } from "@/components/team-place/TeamDecisionList";
 import { isProblemType, problemStatusOf } from "@/lib/problem-detail";
+import { isNotFound } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
 
 /** What the page knows of one problem of the review, which the decision wire does not carry. */
 export interface ReviewProblemFacts {
 	practiceName: string;
+	/** The problem as this review states it. */
+	summary: string;
 }
 
 /** The recording member as the list names them. The server sends no author once the person's account is erased. */
@@ -22,37 +42,38 @@ function recordedBy(author: TeamDecision["author"]): TeamMemberRef {
 
 /**
  * The team's decisions about the problems of this review, one for each problem that has one. `current` maps a problem of
- * this review to the decision that the server resolved for it, which can have been recorded on an earlier version of
- * the work, so the record names that version and not this review's. A decision whose problem the reader cannot read has
- * no problem on the wire, so no version can place it, and it is not listed here. The practice's name comes from the
- * review's own observation of the problem, and the version's number from the team's reviews.
+ * this review to the decision that the server read for it, which can have been recorded on an earlier version of the
+ * work, so the record names that version and not this review's. A read that names the problem belongs to it, also when
+ * the reader cannot read the decision's problem now, for example because its version was withdrawn. Such a decision has
+ * no problem on the wire, so it shows the problem as this review states it and names no version. The practice's name
+ * comes from the review's own observation of the problem, and the version's number from the team's reviews.
  */
 export function teamDecisionRecords(
 	current: ReadonlyMap<string, TeamDecision>,
 	problems: ReadonlyMap<string, ReviewProblemFacts>,
 	versionNumbers: ReadonlyMap<string, number>,
 ): TeamDecisionData[] {
-	return [...current].flatMap(
-		([problemId, { id, note, state, decidedAt, author, problem }]): TeamDecisionData[] => {
-			const facts = problems.get(problemId);
-			return problem === undefined || facts === undefined
-				? []
-				: [
-						{
-							id,
-							problemId,
-							problemSummary: problem.summary,
-							practiceName: facts.practiceName,
-							versionId: problem.versionId,
-							versionSequence: versionNumbers.get(problem.versionId),
-							state,
-							note,
-							decidedBy: recordedBy(author),
-							decidedAt,
-						},
-					];
-		},
-	);
+	return [...problems].flatMap(([problemId, facts]): TeamDecisionData[] => {
+		const decision = current.get(problemId);
+		if (decision === undefined) {
+			return [];
+		}
+		const { id, note, state, decidedAt, author, problem } = decision;
+		return [
+			{
+				id,
+				problemId,
+				problemSummary: problem?.summary ?? facts.summary,
+				practiceName: facts.practiceName,
+				versionId: problem?.versionId,
+				versionSequence: problem === undefined ? undefined : versionNumbers.get(problem.versionId),
+				state,
+				note,
+				decidedBy: recordedBy(author),
+				decidedAt,
+			},
+		];
+	});
 }
 
 /** Whether the server refused Record because the decision changed since the member saw it. Reading again helps. */
@@ -82,16 +103,155 @@ export function versionNumbersOf(reviews: readonly ReviewSummary[]): Map<string,
 	return numbers;
 }
 
-/** The list's state from the reads it needs: the decision of each problem, and the team's name for the form beside them. */
+/** How the scoped reads of the team's decisions stand, one for each problem of the review, and the team's own read. */
+export interface DecisionReads {
+	/** A read answered 404: the server will not cite its problem for this reader. */
+	unavailable: boolean;
+	/** The reads that failed another way. */
+	failed: readonly UseQueryResult<unknown, unknown>[];
+	/** The count of reads that have not answered yet. */
+	loading: number;
+}
+
+/**
+ * The list's state from the reads it needs. It claims "no decisions" only when every read answered and none refused:
+ * a refused or failed read says nothing about the problem's decisions. One Retry reads every failed read again.
+ */
 export function teamDecisionListState(
-	reads: readonly UseQueryResult<TeamDecision[] | TeamProjectView, unknown>[],
-	records: () => TeamDecisionData[],
+	{ unavailable, failed, loading }: DecisionReads,
+	records: readonly TeamDecisionData[],
 ): TeamDecisionListState {
-	const failed = reads.find((read) => read.isError);
-	if (failed !== undefined) {
-		return { status: "error", error: failed.error, ...readRetry(failed) };
+	const retries = failed.map((read) => readRetry(read));
+	const failure =
+		failed.length === 0
+			? undefined
+			: {
+					error: failed[0]?.error,
+					pending: retries.some(({ pending }) => pending),
+					onRetry: () => {
+						for (const { onRetry } of retries) {
+							onRetry();
+						}
+					},
+				};
+	if (records.length === 0 && !unavailable) {
+		if (failure !== undefined) {
+			return { status: "error", ...failure };
+		}
+		if (loading > 0) {
+			return { status: "loading", rows: Math.min(loading, 2) };
+		}
 	}
-	return reads.some((read) => read.isPending)
-		? { status: "loading", rows: 2 }
-		: { status: "ready", records: records() };
+	return {
+		status: "ready",
+		records,
+		loadingRows: Math.min(loading, 2),
+		failure,
+		unavailable,
+	};
+}
+
+/**
+ * The team's own read and the scoped read of the decisions of each problem. A decision belongs to the problem across
+ * the team's versions: the server resolves the chain of this problem, also when its decision was recorded on an earlier
+ * version, which a problem's own id cannot match. A read that answers 404 means that the server will not cite the
+ * problem, or that the member lost the team: it says nothing about the decisions, so the team's read is checked again.
+ */
+export function useTeamDecisionReads(
+	workspaceSlug: string,
+	teamProjectId: string,
+	problemIds: readonly string[],
+	enabled: boolean,
+) {
+	const queryClient = useQueryClient();
+	const team = useQuery({
+		...getTeamProjectOptions({ path: { workspaceSlug, teamId: teamProjectId } }),
+		enabled,
+	});
+	const problemReads = useQueries({
+		queries: problemIds.map((problemId) => ({
+			...listTeamDecisionsOptions({
+				path: { workspaceSlug, teamProjectId },
+				query: { problemId },
+			}),
+			enabled,
+		})),
+	});
+	const current = new Map<string, TeamDecision>();
+	const answered = new Set<string>();
+	const unavailable = new Set<string>();
+	const failed: UseQueryResult<unknown, unknown>[] = [];
+	let loading = team.isPending ? 1 : 0;
+	let refusedAt = 0;
+	for (const [index, read] of problemReads.entries()) {
+		const problemId = problemIds[index];
+		if (problemId === undefined) {
+			continue;
+		}
+		if (read.isError && isNotFound(read.error)) {
+			unavailable.add(problemId);
+			refusedAt = Math.max(refusedAt, read.errorUpdatedAt);
+			continue;
+		}
+		if (read.isError) {
+			failed.push(read);
+		}
+		// A read that failed in the background keeps the answer it had, so the decision stays on the page.
+		if (read.data === undefined) {
+			loading += read.isPending ? 1 : 0;
+			continue;
+		}
+		answered.add(problemId);
+		const [decision] = read.data;
+		if (decision !== undefined) {
+			current.set(problemId, decision);
+		}
+	}
+	if (team.isError && !isNotFound(team.error)) {
+		failed.push(team);
+	}
+	useEffect(() => {
+		if (refusedAt > 0) {
+			void queryClient.invalidateQueries({
+				queryKey: getTeamProjectQueryKey({ path: { workspaceSlug, teamId: teamProjectId } }),
+			});
+		}
+	}, [refusedAt, queryClient, workspaceSlug, teamProjectId]);
+	return { team, current, answered, unavailable, reads: { failed, loading } };
+}
+
+/**
+ * What the member typed in each open form, by problem, and the Record request. The page holds the drafts, so no read,
+ * failed or running again, and no refused Record clears one. A form is open exactly while its problem has a draft. A
+ * recorded decision closes only its own problem's form.
+ */
+export function useRecordDecision(workspaceSlug: string, teamProjectId: string) {
+	const queryClient = useQueryClient();
+	const [drafts, setDrafts] = useState<ReadonlyMap<string, RecordDraft>>(() => new Map());
+	const setDraft = (problemId: string, draft: RecordDraft | undefined) =>
+		setDrafts((all) => {
+			const next = new Map(all);
+			if (draft === undefined) {
+				next.delete(problemId);
+			} else {
+				next.set(problemId, draft);
+			}
+			return next;
+		});
+	const record = useMutation({
+		...recordTeamDecisionMutation(),
+		onSettled: async (_decision, error) => {
+			// The page shows its not-found view at once, so no read of the list delays it.
+			if (isNotFound(error)) {
+				return;
+			}
+			// The mutation settles after the list has been read again, so an error shows beside the decision it names,
+			// and each form replaces the decision that the page shows now.
+			await queryClient.invalidateQueries({
+				queryKey: listTeamDecisionsQueryKey({ path: { workspaceSlug, teamProjectId } }),
+			});
+		},
+		onSuccess: (_decision, { body }) => setDraft(body.problemId, undefined),
+	});
+	return { drafts, setDraft, record };
 }

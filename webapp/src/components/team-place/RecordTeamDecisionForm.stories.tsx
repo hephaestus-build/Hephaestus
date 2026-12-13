@@ -1,14 +1,14 @@
-import { useState } from "react";
 import { expect, fn, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow, expectReachableControls } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
+import { daysBefore } from "@/stories/story-clock";
 
-import { Button } from "@/components/ui/button";
-
-import { RecordTeamDecisionForm, type RecordTeamDecisionFormProps } from "./RecordTeamDecisionForm";
+import { RecordTeamDecisionForm } from "./RecordTeamDecisionForm";
 
 const TEMPLATE = "Try:\nWhy:\nLook for in the next version:";
+const SEEN = { id: "d1000000-0000-4000-8000-000000000001", decidedAt: daysBefore(2) };
 
 const meta = preview.meta({
 	component: RecordTeamDecisionForm,
@@ -18,8 +18,25 @@ const meta = preview.meta({
 		problemSummary:
 			"The map assumes a step-free route to the return point, with no evidence for it.",
 		teamName: "Wayfinding",
+		draft: { state: "OPEN", note: "" },
+		onDraftChange: fn(),
 		onRecord: fn(),
 	},
+	// The page holds the draft. The story holds it here and still reports each change to the spy.
+	render: (args) => (
+		<Stateful initial={args.draft}>
+			{(draft, setDraft) => (
+				<RecordTeamDecisionForm
+					{...args}
+					draft={draft}
+					onDraftChange={(next) => {
+						args.onDraftChange(next);
+						setDraft(next);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
 	decorators: [
 		(Story) => (
 			<div className="max-w-xl">
@@ -35,6 +52,7 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("radio", { name: /^Open/u })).toBeChecked();
 		await expect(canvas.getByRole("textbox", { name: "Note" })).not.toHaveAttribute("placeholder");
 		await expect(canvas.queryByRole("button", { name: "Use the template" })).toBeNull();
+		await expect(canvas.getByText("First decision for this problem")).toBeVisible();
 		await expect(canvas.getByText(/sees this record and your name on it/u)).toHaveTextContent(
 			"Every current member of Team Wayfinding sees this record and your name on it.",
 		);
@@ -101,50 +119,18 @@ export const OwnWordsThenTemplate = meta.story({
 	},
 });
 
-/** The form, with a control that changes the current record after it opened, as a refetch would. */
-function NewerRecordArrives(args: RecordTeamDecisionFormProps) {
-	const [seen, setSeen] = useState(args.currentRecordId);
-	return (
-		<>
-			<Button
-				size="sm"
-				variant="outline"
-				onClick={() => setSeen("d1000000-0000-4000-8000-000000000099")}
-			>
-				A newer record arrives
-			</Button>
-			<RecordTeamDecisionForm {...args} currentRecordId={seen} />
-		</>
-	);
-}
-
-/** The record the member saw is fixed when the form opens; a record that arrives later is not taken over silently. */
-export const SupersedesTheRecordSeenAtOpening = meta.story({
-	args: { currentRecordId: "d1000000-0000-4000-8000-000000000001" },
-	render: (args) => <NewerRecordArrives {...args} />,
+/** A decision that the page shows: the form says what it replaces, and Record names it. */
+export const ReplacesTheShownDecision = meta.story({
+	args: { replaces: SEEN, draft: { state: "OPEN", note: "" } },
 	play: async ({ args, canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "A newer record arrives" }));
-		await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), "Still open.");
-		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
-		await expect(args.onRecord).toHaveBeenCalledWith({
-			state: "OPEN",
-			note: "Still open.",
-			supersedesId: "d1000000-0000-4000-8000-000000000001",
-		});
-	},
-});
-
-/** Recording names the record the member saw, so a newer one makes the server refuse instead of overwrite. */
-export const RecordsAgainstTheSeenRecord = meta.story({
-	args: { currentState: "OPEN", currentRecordId: "d1000000-0000-4000-8000-000000000001" },
-	play: async ({ args, canvas }) => {
+		await expect(canvas.getByText(/^Replaces the decision from /u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("radio", { name: /^Acted on/u }));
 		await userEvent.type(canvas.getByRole("textbox", { name: "Note" }), "We walked the route.");
 		await userEvent.click(canvas.getByRole("button", { name: "Record" }));
 		await expect(args.onRecord).toHaveBeenCalledWith({
 			state: "ACTED_ON",
 			note: "We walked the route.",
-			supersedesId: "d1000000-0000-4000-8000-000000000001",
+			supersedesId: SEEN.id,
 		});
 	},
 });
@@ -222,9 +208,9 @@ export const NoteAtTheLimit = meta.story({
 	},
 });
 
-/** A form that opens with the words of a refused Record, so the member keeps what they wrote. */
-export const OpensWithKeptNote = meta.story({
-	args: { initialNote: "We walked the route.", currentState: "ACTED_ON" },
+/** A form that shows the draft that the page holds, so the member keeps what they wrote. */
+export const ShowsTheHeldDraft = meta.story({
+	args: { draft: { state: "ACTED_ON", note: "We walked the route." } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("textbox", { name: "Note" })).toHaveValue("We walked the route.");
 		await expect(canvas.getByRole("radio", { name: /^Acted on/u })).toBeChecked();
@@ -239,11 +225,13 @@ export const Recording = meta.story({
 	},
 });
 
-/** The decision changed since the form opened: nothing was overwritten, and the form says what to do. */
+/** The decision changed before Record: nothing was overwritten, and the form says what to do next. */
 export const SupersededError = meta.story({
 	args: { recordError: "SUPERSEDED" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The decision changed; reload it.")).toBeVisible();
+		await expect(
+			canvas.getByText("Someone recorded a newer decision. Check it, then record yours again."),
+		).toBeVisible();
 	},
 });
 
