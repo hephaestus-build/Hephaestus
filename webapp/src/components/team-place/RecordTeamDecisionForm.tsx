@@ -76,6 +76,19 @@ const ERROR_TEXT: Readonly<Record<RecordDecisionError, string>> = {
 	FAILED: "Your decision was not recorded. Try again.",
 };
 
+/**
+ * Why Record waits, though the form is complete. `ANOTHER_RECORD`: the page records one decision at a time, and another
+ * is in flight. `READING`: the decision that this form replaces is being read again. `READ_FAILED`: that read failed,
+ * so the decision that the page shows may be an old one. In each case a Record would name a decision that may be old.
+ */
+export type RecordHold = "ANOTHER_RECORD" | "READING" | "READ_FAILED";
+
+const HOLD_TEXT: Readonly<Record<RecordHold, string>> = {
+	ANOTHER_RECORD: "Another decision is being recorded. Record this one when that is done.",
+	READING: "Reading the team's latest decision. You can record when it has loaded.",
+	READ_FAILED: "The team's decisions could not load. Retry them, then record yours.",
+};
+
 /** What the member has chosen and typed. The page holds it, so a read that fails or runs again never clears it. */
 export interface RecordDraft {
 	state: TeamDecisionState;
@@ -107,8 +120,10 @@ export interface RecordTeamDecisionFormProps {
 	prompt?: boolean;
 	/** The member's explicit Record, the only write. */
 	onRecord: (decision: RecordedDecision) => void;
-	/** The Record request is in flight. */
+	/** This form's Record request is in flight. Its note and state stay as sent, so no edit is lost when it succeeds. */
 	pending?: boolean;
+	/** Record waits, and the form says why. While another Record is in flight, the fields also stay as they are. */
+	hold?: RecordHold;
 	recordError?: RecordDecisionError;
 }
 
@@ -125,9 +140,12 @@ export function RecordTeamDecisionForm({
 	prompt = false,
 	onRecord,
 	pending = false,
+	hold,
 	recordError,
 }: RecordTeamDecisionFormProps) {
 	const { state, note } = draft;
+	// A Record names the note and state that were shown when it was sent, so they hold still while any Record runs.
+	const readOnly = pending || hold === "ANOTHER_RECORD";
 	const [attempted, setAttempted] = useState(false);
 	const problem = attempted ? noteProblem(note) : undefined;
 	const id = useId();
@@ -139,6 +157,10 @@ export function RecordTeamDecisionForm({
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
+		// A press of Enter in a field submits a form whose button waits, too.
+		if (pending || hold !== undefined) {
+			return;
+		}
 		setAttempted(true);
 		if (noteProblem(note) !== undefined) {
 			return;
@@ -160,6 +182,7 @@ export function RecordTeamDecisionForm({
 				<FieldLegend variant="label">Decision</FieldLegend>
 				<RadioGroup<TeamDecisionState>
 					value={state}
+					readOnly={readOnly}
 					onValueChange={(chosen) => onDraftChange({ ...draft, state: chosen })}
 				>
 					{STATES.map((value) => {
@@ -185,12 +208,20 @@ export function RecordTeamDecisionForm({
 					value={note}
 					onChange={(event) => onDraftChange({ ...draft, note: event.target.value })}
 					placeholder={prompt ? PROMPT : undefined}
+					readOnly={readOnly}
 					rows={4}
 				/>
 				{problem !== undefined && <FieldError match>{noteProblemText(problem, note)}</FieldError>}
 			</Field>
 			{prompt && (
-				<Button type="button" variant="outline" size="sm" className="w-fit" onClick={addTemplate}>
+				<Button
+					type="button"
+					variant="outline"
+					size="sm"
+					className="w-fit"
+					disabled={readOnly}
+					onClick={addTemplate}
+				>
 					Use the template
 				</Button>
 			)}
@@ -203,14 +234,23 @@ export function RecordTeamDecisionForm({
 				<p className="text-sm text-muted-foreground">
 					Every current member of Team <bdi>{teamName}</bdi> sees this record and your name on it.
 				</p>
+				{hold !== undefined && (
+					<p id={`${id}-hold`} className="text-sm text-muted-foreground">
+						{HOLD_TEXT[hold]}
+					</p>
+				)}
 				<Button
 					type="submit"
-					className="w-fit"
+					className="w-fit aria-disabled:opacity-50"
 					pending={pending}
+					disabled={hold !== undefined}
+					focusableWhenDisabled
+					aria-describedby={hold === undefined ? undefined : `${id}-hold`}
 					data-agent-confirm="Records this decision with your note. Every current member of the team sees it and your name."
 				>
 					{pending ? "Recording…" : "Record"}
 				</Button>
+				<p className="text-sm text-muted-foreground">Closing this form discards your note.</p>
 			</div>
 		</form>
 	);

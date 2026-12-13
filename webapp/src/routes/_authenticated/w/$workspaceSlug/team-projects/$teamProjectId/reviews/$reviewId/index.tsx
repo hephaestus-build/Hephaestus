@@ -24,7 +24,6 @@ import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 
 import {
-	recordErrorOf,
 	type ReviewProblemFacts,
 	teamDecisionListState,
 	teamDecisionRecords,
@@ -75,8 +74,7 @@ function ProjectReviewRoute() {
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
 	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
 
-	const decisionsPath = { workspaceSlug, teamProjectId };
-	const { drafts, setDraft, record } = useRecordDecision(workspaceSlug, teamProjectId);
+	const record = useRecordDecision(workspaceSlug, teamProjectId, reviewId);
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
 	const observations: ProjectObservationsState =
 		results.isError && problemStatusOf(results.error) === 410
@@ -104,12 +102,14 @@ function ProjectReviewRoute() {
 		team,
 		current: currentDecisions,
 		answered,
+		holds,
 		unavailable,
 		reads,
 	} = useTeamDecisionReads(workspaceSlug, teamProjectId, problemIds, observationsReady);
 	const refused =
+		record.refused ||
 		(history.status === "error" && isNotFound(history.error)) ||
-		[detail, results, team, record].some((query) => query.isError && isNotFound(query.error));
+		[detail, results, team].some((query) => query.isError && isNotFound(query.error));
 	const hasObservationAnchors = shown && !refused && observations.status === "ready";
 	useEffect(() => {
 		// The router's first scroll can run before the observation's page arrives.
@@ -181,18 +181,18 @@ function ProjectReviewRoute() {
 								return null;
 							}
 							const current = currentDecisions.get(problem.id);
-							const draft = drafts.get(problem.id);
-							const recording = record.variables?.body.problemId === problem.id;
+							const draft = record.draftOf(problem.id);
+							const recording = record.sentFor === problem.id;
 							return (
 								<ProblemDecisionAction
 									hasDecision={current !== undefined}
 									open={draft !== undefined}
 									onOpenChange={(opened) => {
-										setDraft(
+										record.setDraft(
 											problem.id,
 											opened ? { state: current?.state ?? "OPEN", note: "" } : undefined,
 										);
-										if (recording && !record.isPending) {
+										if (recording && !record.busy) {
 											record.reset();
 										}
 									}}
@@ -202,26 +202,24 @@ function ProjectReviewRoute() {
 											problemSummary={problem.summary}
 											teamName={teamName}
 											draft={draft}
-											onDraftChange={(next) => setDraft(problem.id, next)}
+											onDraftChange={(next) => record.setDraft(problem.id, next)}
 											// Whenever the decision that the page shows changes, Record names the new one.
 											replaces={
 												current === undefined
 													? undefined
 													: { id: current.id, decidedAt: current.decidedAt }
 											}
-											pending={record.isPending && recording}
-											recordError={
-												record.isError && recording ? recordErrorOf(record.error) : undefined
-											}
+											pending={record.busy && recording}
+											// One Record runs at a time. A Record names the decision that the page shows, so it waits
+											// for a read that runs again or failed.
+											hold={record.busy && !recording ? "ANOTHER_RECORD" : holds.get(problem.id)}
+											recordError={recording ? record.error : undefined}
 											onRecord={({ state: chosen, note, supersedesId }) =>
-												record.mutate({
-													path: decisionsPath,
-													body: {
-														problemId: problem.id,
-														state: chosen,
-														note,
-														supersedes: supersedesId,
-													},
+												record.send({
+													problemId: problem.id,
+													state: chosen,
+													note,
+													supersedes: supersedesId,
 												})
 											}
 										/>

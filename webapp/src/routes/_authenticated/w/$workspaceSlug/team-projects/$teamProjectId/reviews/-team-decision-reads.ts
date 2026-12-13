@@ -14,11 +14,18 @@ import {
 	listTeamDecisionsQueryKey,
 	recordTeamDecisionMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { ReviewSummary, TeamDecision } from "@/api/types.gen";
+import type {
+	RecordTeamDecisionData,
+	RecordTeamDecisionError,
+	RecordTeamDecisionResponse,
+	ReviewSummary,
+	TeamDecision,
+} from "@/api/types.gen";
 import { readRetry } from "@/components/common/panel-state";
 import type {
 	RecordDecisionError,
 	RecordDraft,
+	RecordHold,
 } from "@/components/team-place/RecordTeamDecisionForm";
 import type { TeamDecisionData } from "@/components/team-place/team-decisions";
 import type { TeamMemberRef } from "@/components/team-place/team-place-entries";
@@ -156,6 +163,7 @@ export function teamDecisionListState(
  * the team's versions: the server resolves the chain of this problem, also when its decision was recorded on an earlier
  * version, which a problem's own id cannot match. A read that answers 404 means that the server will not cite the
  * problem, or that the member lost the team: it says nothing about the decisions, so the team's read is checked again.
+ * `holds` names each problem whose shown decision may be old, because its read runs again or failed.
  */
 export function useTeamDecisionReads(
 	workspaceSlug: string,
@@ -179,6 +187,7 @@ export function useTeamDecisionReads(
 	});
 	const current = new Map<string, TeamDecision>();
 	const answered = new Set<string>();
+	const holds = new Map<string, Extract<RecordHold, "READING" | "READ_FAILED">>();
 	const unavailable = new Set<string>();
 	const failed: UseQueryResult<unknown, unknown>[] = [];
 	let loading = team.isPending ? 1 : 0;
@@ -202,6 +211,13 @@ export function useTeamDecisionReads(
 			continue;
 		}
 		answered.add(problemId);
+		// The decision that the page shows may be an old one while its read runs or after it failed, so a Record that
+		// names it as the one to replace can meet a 409 again.
+		if (read.isFetching) {
+			holds.set(problemId, "READING");
+		} else if (read.isError) {
+			holds.set(problemId, "READ_FAILED");
+		}
 		const [decision] = read.data;
 		if (decision !== undefined) {
 			current.set(problemId, decision);
@@ -217,28 +233,35 @@ export function useTeamDecisionReads(
 			});
 		}
 	}, [refusedAt, queryClient, workspaceSlug, teamProjectId]);
-	return { team, current, answered, unavailable, reads: { failed, loading } };
+	return { team, current, answered, holds, unavailable, reads: { failed, loading } };
 }
 
+/** A Record with the review that it was sent from: its answer belongs to that review and to the problem that it names. */
+export type RecordRequest = Pick<RecordTeamDecisionData, "path" | "body"> & { reviewId: string };
+
+const draftKey = (onReview: string, problemId: string) => `${onReview}/${problemId}`;
+
 /**
- * What the member typed in each open form, by problem, and the Record request. The page holds the drafts, so no read,
- * failed or running again, and no refused Record clears one. A form is open exactly while its problem has a draft. A
- * recorded decision closes only its own problem's form.
+ * What the member typed in each open form, by review and problem, and the Record request. The page holds the drafts,
+ * so no read, failed or running again, and no refused Record clears one. A form is open exactly while its problem has a
+ * draft. A recorded decision closes only the form of the problem and the review that it was sent for. One Record runs
+ * at a time, and what it answered shows only on the review and the problem that it names.
  */
-export function useRecordDecision(workspaceSlug: string, teamProjectId: string) {
+export function useRecordDecision(workspaceSlug: string, teamProjectId: string, reviewId: string) {
 	const queryClient = useQueryClient();
 	const [drafts, setDrafts] = useState<ReadonlyMap<string, RecordDraft>>(() => new Map());
-	const setDraft = (problemId: string, draft: RecordDraft | undefined) =>
+	const setDraftOn = (onReview: string, problemId: string, draft: RecordDraft | undefined) =>
 		setDrafts((all) => {
 			const next = new Map(all);
 			if (draft === undefined) {
-				next.delete(problemId);
+				next.delete(draftKey(onReview, problemId));
 			} else {
-				next.set(problemId, draft);
+				next.set(draftKey(onReview, problemId), draft);
 			}
 			return next;
 		});
-	const record = useMutation({
+	const record = useMutation<RecordTeamDecisionResponse, RecordTeamDecisionError, RecordRequest>({
+		// The request ignores `reviewId`: it only travels with the variables.
 		...recordTeamDecisionMutation(),
 		onSettled: async (_decision, error) => {
 			// The page shows its not-found view at once, so no read of the list delays it.
@@ -251,7 +274,25 @@ export function useRecordDecision(workspaceSlug: string, teamProjectId: string) 
 				queryKey: listTeamDecisionsQueryKey({ path: { workspaceSlug, teamProjectId } }),
 			});
 		},
-		onSuccess: (_decision, { body }) => setDraft(body.problemId, undefined),
+		onSuccess: (_decision, { reviewId: sentFrom, body }) =>
+			setDraftOn(sentFrom, body.problemId, undefined),
 	});
-	return { drafts, setDraft, record };
+	// The variables outlive the request, so a result still names the problem that it was sent for.
+	const sentFor =
+		record.variables?.reviewId === reviewId ? record.variables.body.problemId : undefined;
+	return {
+		draftOf: (problemId: string) => drafts.get(draftKey(reviewId, problemId)),
+		setDraft: (problemId: string, draft: RecordDraft | undefined) =>
+			setDraftOn(reviewId, problemId, draft),
+		send: (body: RecordTeamDecisionData["body"]) =>
+			record.mutate({ reviewId, path: { workspaceSlug, teamProjectId }, body }),
+		/** A Record is in flight, for any problem. */
+		busy: record.isPending,
+		/** The problem of this review that the last Record named. Nothing for a Record sent from another review. */
+		sentFor,
+		error: record.isError && sentFor !== undefined ? recordErrorOf(record.error) : undefined,
+		/** The last Record answered 404, and this review sent it. */
+		refused: record.isError && sentFor !== undefined && isNotFound(record.error),
+		reset: record.reset,
+	};
 }

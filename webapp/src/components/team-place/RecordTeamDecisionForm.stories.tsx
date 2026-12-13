@@ -217,11 +217,81 @@ export const ShowsTheHeldDraft = meta.story({
 	},
 });
 
-/** Recording: the button says so at once. */
+/**
+ * Recording: the button says so at once, and the note and the state hold still. A change after the press would be lost
+ * when the record succeeds and the form closes.
+ */
 export const Recording = meta.story({
-	args: { pending: true },
-	play: async ({ canvas }) => {
+	args: { pending: true, prompt: true, draft: { state: "ACTED_ON", note: "We walked the route." } },
+	play: async ({ args, canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Recording…" })).toBeVisible();
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		await expect(note).toHaveAttribute("readonly");
+		await userEvent.type(note, " More.");
+		await expect(note).toHaveValue("We walked the route.");
+		await userEvent.click(canvas.getByRole("radio", { name: /^Dismissed/u }));
+		await expect(canvas.getByRole("radio", { name: /^Acted on/u })).toBeChecked();
+		await expect(canvas.getByRole("button", { name: "Use the template" })).toBeDisabled();
+		await expect(args.onDraftChange).not.toHaveBeenCalled();
+	},
+});
+
+/**
+ * Another Record is in flight: the page records one decision at a time. The button says why it waits, and the fields
+ * hold still.
+ */
+export const WaitsForAnotherRecord = meta.story({
+	args: { hold: "ANOTHER_RECORD", draft: { state: "OPEN", note: "We walked the route." } },
+	play: async ({ args, canvas }) => {
+		const record = canvas.getByRole("button", { name: "Record" });
+		await expect(record).toHaveAttribute("aria-disabled", "true");
+		await expect(record).toHaveAccessibleDescription(
+			"Another decision is being recorded. Record this one when that is done.",
+		);
+		await userEvent.click(record);
+		await expect(args.onRecord).not.toHaveBeenCalled();
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		await expect(note).toHaveAttribute("readonly");
+		await userEvent.type(note, " More.");
+		await expect(note).toHaveValue("We walked the route.");
+	},
+});
+
+/** The decision that this form replaces is being read again: the member still writes, and Record waits for the read. */
+export const WaitsForTheDecisionRead = meta.story({
+	args: { hold: "READING", replaces: SEEN, draft: { state: "OPEN", note: "We walked the route." } },
+	play: async ({ args, canvas }) => {
+		const record = canvas.getByRole("button", { name: "Record" });
+		await expect(record).toHaveAccessibleDescription(
+			"Reading the team's latest decision. You can record when it has loaded.",
+		);
+		await userEvent.click(record);
+		await expect(args.onRecord).not.toHaveBeenCalled();
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		await userEvent.type(note, " More.");
+		await expect(note).toHaveValue("We walked the route. More.");
+	},
+});
+
+/** The read of the decision failed, so the decision that the form shows may be old: Record waits for a Retry. */
+export const WaitsForTheFailedRead = meta.story({
+	args: {
+		hold: "READ_FAILED",
+		replaces: SEEN,
+		draft: { state: "OPEN", note: "We walked the route." },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Record" })).toHaveAccessibleDescription(
+			"The team's decisions could not load. Retry them, then record yours.",
+		);
+		await expect(canvas.getByRole("textbox", { name: "Note" })).not.toHaveAttribute("readonly");
+	},
+});
+
+/** Closing the form drops the note, and the form says so before the member does it. */
+export const SaysThatClosingDiscards = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Closing this form discards your note.")).toBeVisible();
 	},
 });
 
