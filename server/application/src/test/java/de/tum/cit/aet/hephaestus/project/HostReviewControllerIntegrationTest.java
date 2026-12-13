@@ -67,6 +67,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     private static final Instant JOINED = Instant.parse("2026-10-01T08:00:00Z");
     private static final Instant RECORDED = JOINED.plusSeconds(86_400);
     private static final String LABEL = "Who returns the mugs";
+    private static final String TITLE = "Mugs";
 
     @Autowired
     private WebTestClient http;
@@ -339,6 +340,78 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldListEachItemOfTheTeamWithItsNewestVersion() {
+        var first = submit();
+        var newer = submit(team, first.itemId());
+        var other = submit();
+
+        assertThat(teamRead(team)).isEqualTo(json(detail(List.of(item(other, null), item(newer, null)))));
+    }
+
+    @Test
+    void shouldNameTheLatestReviewOfAnItemOnceOneIsAskedFor() {
+        offer();
+        var first = submit();
+        var second = submit();
+
+        assertThat(teamRead(team)).isEqualTo(json(detail(List.of(item(second, null), item(first, null)))));
+
+        var started = started(first.versionId());
+
+        assertThat(teamRead(team))
+                .isEqualTo(json(detail(
+                        List.of(item(second, null), item(first, summary(started, first, "Review queued", true))))));
+    }
+
+    @Test
+    void shouldAnswerTheTeamReadLikeAnUnknownTeamWithNoItemsWhereTheMemberCannotSubmit() {
+        offer();
+        started(submit().versionId());
+        String outsiderCookie = host.signIn("host-outsider");
+        memberships.createMembership(course, McpAuthorizationFlow.accountId(outsiderCookie), WorkspaceRole.MEMBER);
+        var outsider = host.pair(outsiderCookie);
+        var unknown = stable(problem(host.get(outsider.accessToken(), path(UUID.randomUUID())), HttpStatus.NOT_FOUND));
+
+        var notAMember = problem(host.get(outsider.accessToken(), path(team)), HttpStatus.NOT_FOUND);
+        rows.teamMentoring(workspace(), false);
+        var mentorOff = problem(host.get(session.accessToken(), path(team)), HttpStatus.NOT_FOUND);
+
+        assertThat(unknown).containsEntry("type", ProblemType.UNKNOWN_TEAM.uri().toString());
+        for (var refused : List.of(notAMember, mentorOff)) {
+            assertThat(stable(refused)).isEqualTo(unknown);
+            assertThat(refused).doesNotContainKeys("items", "teamName");
+        }
+    }
+
+    @Test
+    void shouldShowTheReviewOfAnEndedVersionWithoutItsEvidenceAndNoReviewOfAnotherTeam() {
+        offer();
+        var first = submit();
+        var started = started(first.versionId());
+        var newer = submit(team, first.itemId());
+        jdbc.update(
+                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?",
+                workspace(),
+                first.versionId());
+        UUID second = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Second', now())",
+                second,
+                workspace());
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                workspace(),
+                second,
+                member);
+        offer(second);
+        started(second, submit(second, null).versionId());
+
+        assertThat(teamRead(team))
+                .isEqualTo(json(detail(List.of(item(newer, summary(started, first, "Review queued", false))))));
+    }
+
+    @Test
     void shouldRefuseAReviewRequestThatCarriesTheSessionCookie() {
         offer();
         var version = submit();
@@ -400,6 +473,10 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
 
     /** Staff offer the team a review setup with one active team board practice. */
     private void offer() {
+        offer(team);
+    }
+
+    private void offer(UUID teamProjectId) {
         long practice = Objects.requireNonNull(transactions.execute(status -> practiceVersions
                 .create(new PracticeVersionService.NewPractice(
                         workspace(),
@@ -413,11 +490,16 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         null,
                         null))
                 .getId()));
-        setups.offer(workspace(), team, practice, UUID.randomUUID());
+        setups.offer(workspace(), teamProjectId, practice, UUID.randomUUID());
     }
 
     /** A new version of new work, submitted through the host route. */
     private HostSubmittedVersionDTO submit() {
+        return submit(team, null);
+    }
+
+    /** A new version of the team project's item, or of new work, submitted through the host route. */
+    private HostSubmittedVersionDTO submit(UUID teamProjectId, @Nullable Long itemId) {
         // Each version differs, because a submission equal to the head returns the head.
         String document = """
                 {"normalizer":"figma-selection/1","elements":[\
@@ -428,8 +510,10 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
         body.put("normalizer", "figma-selection/1");
         body.put("document", Base64.getEncoder().encodeToString(document.getBytes(StandardCharsets.UTF_8)));
         body.put("requestKey", UUID.randomUUID());
+        body.put("title", TITLE);
+        if (itemId != null) body.put("itemId", itemId);
         return Objects.requireNonNull(http.post()
-                .uri(path(team) + "/submissions")
+                .uri(path(teamProjectId) + "/submissions")
                 .headers(h -> h.setBearerAuth(session.accessToken()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
@@ -442,7 +526,11 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private HostReviewStartedDTO started(UUID versionId) {
-        return Objects.requireNonNull(request(team, versionId)
+        return started(team, versionId);
+    }
+
+    private HostReviewStartedDTO started(UUID teamProjectId, UUID versionId) {
+        return Objects.requireNonNull(request(teamProjectId, versionId)
                 .expectStatus()
                 .isOk()
                 .expectBody(HostReviewStartedDTO.class)
@@ -470,6 +558,64 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(HostReviewDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private JsonNode teamRead(UUID teamProjectId) {
+        return Objects.requireNonNull(host.get(session.accessToken(), path(teamProjectId))
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    /** The value as the wire carries it, so that numbers and times compare as the body holds them. */
+    private JsonNode json(Object value) {
+        return mapper.readTree(mapper.writeValueAsString(value));
+    }
+
+    private Map<String, Object> detail(List<Map<String, Object>> items) {
+        return Map.of(
+                "teamId",
+                team,
+                "teamName",
+                "Cups",
+                "workspaceSlug",
+                course.getWorkspaceSlug(),
+                "workspaceName",
+                course.getDisplayName(),
+                "items",
+                items);
+    }
+
+    /** The item of the version, with that version as its newest one. */
+    private Map<String, Object> item(HostSubmittedVersionDTO newest, @Nullable Map<String, Object> latestReview) {
+        var item = new HashMap<String, Object>(Map.of(
+                "itemId", newest.itemId(),
+                "kind", "team.board",
+                "title", TITLE,
+                "newestVersionId", newest.versionId(),
+                "newestSequence", newest.sequence(),
+                "newestSubmittedAt",
+                        stored("SELECT submitted_at FROM team_item_version WHERE id = ?", newest.versionId())));
+        if (latestReview != null) item.put("latestReview", latestReview);
+        return item;
+    }
+
+    private Map<String, Object> summary(
+            HostReviewStartedDTO review, HostSubmittedVersionDTO version, String statusText, boolean evidence) {
+        return Map.of(
+                "reviewId", review.reviewId(),
+                "versionId", version.versionId(),
+                "sequence", version.sequence(),
+                "statusText", statusText,
+                "evidenceAvailable", evidence,
+                "requestedAt", stored("SELECT created_at FROM review WHERE id = ?", review.reviewId()));
+    }
+
+    private Instant stored(String sql, UUID id) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Timestamp.class, id))
+                .toInstant();
     }
 
     private String path(Object teamProjectId) {

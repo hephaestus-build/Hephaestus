@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.project.dto.HostSessionDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDTO;
+import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -232,8 +233,9 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
         host.get(session.accessToken(), teamPath(course, team))
                 .expectStatus()
                 .isOk()
-                .expectBody(HostTeamDTO.class)
-                .isEqualTo(new HostTeamDTO(team, "Cup return", course.getWorkspaceSlug(), course.getDisplayName()));
+                .expectBody(HostTeamDetailDTO.class)
+                .isEqualTo(new HostTeamDetailDTO(
+                        team, "Cup return", course.getWorkspaceSlug(), course.getDisplayName(), List.of()));
     }
 
     // B3: a team the member is not in, of another workspace, a removed team, an unknown id and a non-id: one body
@@ -633,6 +635,8 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
     private Workspace workspace(long... accounts) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "host-" + UUID.randomUUID().toString().substring(0, 8)));
+        // A team's read lists its items, which a workspace without the team mentor refuses as an unknown team.
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", workspace.getId());
         for (long account : accounts) {
             memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         }

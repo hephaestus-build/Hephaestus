@@ -232,9 +232,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "/product-feedback/mine",
                     "MyProductFeedbackDTO: the person's own reports about the product, tied to no review."),
             Map.entry("/product-feedback/sharing", "ProductFeedbackSharingDTO: consent flags and a repository name."),
-            Map.entry(
-                    W + "/host/teams/{teamId}",
-                    "HostTeamDTO: one team's and workspace's names; the host chain refuses account readers."),
             Map.entry(W + "/team-projects/mine", "TeamProjectRefDTO: the reader's own team projects, by id and name."),
             Map.entry(
                     W + "/team-projects/{teamId}",
@@ -325,7 +322,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                             W + "/reviews/{reviewId}",
                             W + "/reviews/{reviewId}/results",
                             W + "/reviews/{reviewId}/compare",
-                            W + "/host/teams/{teamProjectId}/reviews/{reviewId}"),
+                            W + "/host/teams/{teamProjectId}/reviews/{reviewId}",
+                            W + "/host/teams/{teamId}"),
             Reader.ADMIN_MEMBER,
                     Set.of(W + "/practices/reviews/results/{resultId}", W + "/practices/reviews/problems/{problemId}"));
 

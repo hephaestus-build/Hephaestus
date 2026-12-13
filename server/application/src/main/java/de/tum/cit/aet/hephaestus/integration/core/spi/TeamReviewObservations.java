@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.core.spi;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -40,6 +41,30 @@ public interface TeamReviewObservations {
      * @param size the most observations on the page, from 1 to {@link #MAX_PAGE_SIZE}
      */
     Optional<Page> read(long workspaceId, UUID reviewId, long accountId, @Nullable String cursor, int size);
+
+    /**
+     * The newest review of each item of the team, by when it was asked for, as {@link #read} admits it to the account:
+     * empty for an account that may not read the team's reviews. An item with no review is absent. The summary holds
+     * no observation: a caller reads them with {@link #read}.
+     *
+     * @return the newest review of each item, by the team item
+     */
+    Map<Long, Newest> newest(long workspaceId, UUID teamId, long accountId);
+
+    /**
+     * @param versionId the submitted version that the review read
+     * @param sequence the number of that version in its item
+     * @param status the review's status, one of {@link #STATUSES}
+     * @param evidenceAvailable false once that version has ended
+     * @param requestedAt when the review was asked for
+     */
+    record Newest(
+            UUID reviewId,
+            UUID versionId,
+            int sequence,
+            String status,
+            boolean evidenceAvailable,
+            Instant requestedAt) {}
 
     /**
      * @param teamId the team project that the review belongs to; a caller that acts for one team compares it

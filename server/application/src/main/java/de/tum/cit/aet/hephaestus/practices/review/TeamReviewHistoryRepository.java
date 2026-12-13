@@ -40,6 +40,27 @@ interface TeamReviewHistoryRepository extends Repository<Review, UUID> {
         Instant getOrderedBy();
     }
 
+    /** The newest review of one submitted version, by when it was asked for. */
+    interface VersionReviewRow {
+        UUID getReviewId();
+
+        String getItemVersion();
+
+        Instant getRequestedAt();
+    }
+
+    /** The newest of the team's reviews of each version that its reviews read. */
+    @Query(value = """
+                SELECT DISTINCT ON (q.item_version)
+                  q.id AS "reviewId", q.item_version AS "itemVersion", q.created_at AS "requestedAt"
+                FROM review q
+                WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.audience_team_id = :teamId
+                  AND q.item_version IS NOT NULL
+                ORDER BY q.item_version, q.created_at DESC, q.id DESC
+                """, nativeQuery = true)
+    List<VersionReviewRow> findNewestOfEachVersion(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
     @Query(value = ROWS + ORDER, nativeQuery = true)
     List<HistoryRow> findFirst(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("limit") int limit);
