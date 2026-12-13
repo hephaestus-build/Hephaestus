@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackDeliveryException;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
@@ -50,6 +51,24 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
     @AfterEach
     void tearDown() throws IOException {
         gitlab.close();
+    }
+
+    @Test
+    void shouldCaptureTheNewestMatchingVersionWithoutFetchingItsFileContents() {
+        answer("[" + entry(9, OTHER) + "," + entry(8, HEAD) + "," + entry(7, HEAD) + "]");
+        var version = reader.capture(1L, "group/project", 42, BASE, HEAD);
+        assertThat(version.id()).isEqualTo(8);
+        assertThat(version.base()).isEqualTo(BASE);
+        assertThat(version.start()).isEqualTo(START);
+        assertThat(version.head()).isEqualTo(HEAD);
+        assertThat(gitlab.getRequestCount()).isOne();
+    }
+
+    @Test
+    void shouldRefuseAnIncompleteStartShaAtCapture() {
+        answer("[" + entry(7, HEAD).replace(START, "incomplete") + "]");
+        assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
+                .isInstanceOf(ItemCaptureException.class);
     }
 
     @Test

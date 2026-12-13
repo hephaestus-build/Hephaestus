@@ -217,7 +217,7 @@ public class PullRequestContentSource {
                         gitRepositoryManager.changedPaths(prepared.key(), prepared.target(), prepared.head());
                 var texts = ScmCitableTexts.changed(gitRepositoryManager, prepared, files);
                 citable.addAll(texts.texts());
-                storeChange(files, prepared, changedPaths, texts.leftOut());
+                storeChange(files, prepared, request.preparation().diffVersion(), changedPaths, texts.leftOut());
                 completeness.put(
                         DIFF, texts.leftOut().isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
                 if (!texts.leftOut().isEmpty())
@@ -274,11 +274,19 @@ public class PullRequestContentSource {
     private void storeChange(
             Map<String, byte[]> files,
             ReviewRepositoryPreparer.PreparedReview prepared,
+            ScmDiffVersionSource.@Nullable Version version,
             Set<String> changedPaths,
             Set<String> leftOut) {
         ObjectNode change = objectMapper.createObjectNode();
         change.put("base_sha", prepared.target());
         change.put("head_sha", prepared.head());
+        if (version != null) {
+            if (!version.base().equals(prepared.target()) || !version.head().equals(prepared.head()))
+                throw new ItemCaptureException(
+                        ItemCaptureCode.VERSION_UNAVAILABLE, "Diff version differs from the reviewed range");
+            change.put("start_sha", version.start());
+            change.put("diff_version_id", version.id());
+        }
         change.set(
                 "changed_paths",
                 objectMapper.valueToTree(changedPaths.stream().sorted().toList()));

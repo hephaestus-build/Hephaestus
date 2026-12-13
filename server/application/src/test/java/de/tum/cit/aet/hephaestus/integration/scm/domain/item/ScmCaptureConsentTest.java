@@ -308,10 +308,10 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                 linked,
                 tree,
                 consent,
-                mock(GitRepositoryManager.class),
                 preparer,
                 lookup,
                 mock(ScmRetainedOccasionEvidence.class),
+                List.of(),
                 Clock.systemUTC());
         var service = new ScmItemService(
                 items,
