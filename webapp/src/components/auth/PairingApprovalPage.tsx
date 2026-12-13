@@ -24,6 +24,7 @@ export type PairingRequestView = HostPairingRequest;
  * that the server no longer has, with a wrong pick among the causes, is the `unavailable` step instead.
  */
 export type PairingAnswerRefusal =
+	| "ACCOUNT_CHANGED"
 	| "ACCOUNT_NOT_ACTIVE"
 	| "ATTEMPT_LIMIT"
 	| "RATE_LIMITED"
@@ -50,7 +51,7 @@ export type PairingApprovalState =
 			request: PairingRequestView;
 			pending?: "approve" | "refuse";
 			answerDisabled?: boolean;
-			refusal?: { reason: PairingAnswerRefusal; retryAt?: Date };
+			refusal?: { reason: Exclude<PairingAnswerRefusal, "ACCOUNT_CHANGED">; retryAt?: Date };
 			onApprove: (userCode: string) => void;
 			onRefuse: () => void;
 	  }
@@ -59,6 +60,7 @@ export type PairingApprovalState =
 
 export interface PairingApprovalPageProps {
 	state: PairingApprovalState;
+	account?: { name: string; refusal?: Extract<PairingAnswerRefusal, "ACCOUNT_CHANGED"> };
 }
 
 /** The editor shows its code as two groups of four, so the page shows the choices the same way. */
@@ -71,7 +73,7 @@ function formatCode(code: string): string {
  * The editor opens this page for its own request. The member picks the code that the editor shows
  * from three: a link that someone else sends names their request, whose code the member's editor does not show.
  */
-export function PairingApprovalPage({ state }: PairingApprovalPageProps) {
+export function PairingApprovalPage({ state, account }: PairingApprovalPageProps) {
 	const id = useId();
 	return (
 		<PageLayout className="max-w-xl py-10">
@@ -84,6 +86,20 @@ export function PairingApprovalPage({ state }: PairingApprovalPageProps) {
 				<h1 id={`${id}-heading`} className="text-2xl font-semibold">
 					Connect an editor
 				</h1>
+				{account?.refusal === "ACCOUNT_CHANGED" ? (
+					<Alert variant="warning" urgent>
+						<AlertTitle>Your signed-in account changed</AlertTitle>
+						<AlertDescription>
+							Signed in as <bdi>{account.name}</bdi>.
+						</AlertDescription>
+					</Alert>
+				) : (
+					account !== undefined && (
+						<p className="text-sm text-muted-foreground">
+							Signed in as <bdi>{account.name}</bdi>.
+						</p>
+					)
+				)}
 				<Step state={state} />
 			</section>
 		</PageLayout>

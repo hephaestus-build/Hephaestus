@@ -1,4 +1,5 @@
 import {
+	type QueryClient,
 	skipToken,
 	useMutation,
 	useMutationState,
@@ -12,10 +13,10 @@ import { z } from "zod";
 
 import { getHostPairingQueryKey } from "@/api/@tanstack/react-query.gen";
 import { approveHostPairing, getHostPairing, refuseHostPairing } from "@/api/sdk.gen";
-import type { InstalledClientKind } from "@/api/types.gen";
+import type { CurrentUserView, InstalledClientKind } from "@/api/types.gen";
 import {
-	type PairingAnswerRefusal,
 	PairingApprovalPage,
+	type PairingApprovalPageProps,
 	type PairingApprovalState,
 } from "@/components/auth/PairingApprovalPage";
 import { isRecord } from "@/lib/is-record";
@@ -52,14 +53,75 @@ export const Route = createFileRoute("/_authenticated/pair")({
 
 function PairRoute() {
 	const { request } = Route.useSearch();
-	const account = useAuth().getUserId();
 	if (request === undefined) {
 		return <PairingApprovalPage state={{ step: "no-request" }} />;
 	}
-	if (account === undefined) {
+	return <PairAccount key={request} request={request} />;
+}
+
+async function readFreshIdentity(queryClient: QueryClient, returnTo: string) {
+	const options = currentUserQueryOptions();
+	// A request already in flight could have left under the previous browser session.
+	await queryClient.cancelQueries({ queryKey: options.queryKey, exact: true });
+	try {
+		return await queryClient.query({ ...options, staleTime: 0 });
+	} catch (error) {
+		if (error instanceof Error && error.cause instanceof Response && error.cause.status === 401) {
+			redirectToLogin(returnTo);
+			return null;
+		}
+		throw error;
+	}
+}
+
+function PairAccount({ request }: { request: string }) {
+	const { userProfile } = useAuth();
+	const queryClient = useQueryClient();
+	const returnTo = useLocation({ select: (location) => location.href });
+	const readIdentity = async () => readFreshIdentity(queryClient, returnTo);
+	const refresh = useMutation({
+		mutationFn: async () => {
+			const identity = await readIdentity();
+			if (identity === null) {
+				return null;
+			}
+			const account = String(identity.id);
+			const readKey = pairingReadKey(request, account);
+			queryClient.removeQueries({ queryKey: pairingProgressKey(readKey), exact: true });
+			await queryClient.resetQueries({ queryKey: readKey, exact: true });
+			return account;
+		},
+		retry: false,
+	});
+
+	if (refresh.isPending || refresh.data === null || userProfile === undefined) {
 		return <PairingApprovalPage state={{ step: "loading" }} />;
 	}
-	return <PairRequest key={`${account}:${request}`} account={account} request={request} />;
+	if (refresh.isError) {
+		return (
+			<PairingApprovalPage
+				state={{
+					step: "error",
+					error: refresh.error,
+					pending: false,
+					onRetry: () => refresh.mutate(),
+				}}
+			/>
+		);
+	}
+	return (
+		<PairRequest
+			key={`${userProfile.id}:${refresh.submittedAt}`}
+			account={userProfile.id}
+			accountView={{
+				name: userProfile.username || userProfile.name || userProfile.email || userProfile.id,
+				refusal: refresh.data === userProfile.id ? "ACCOUNT_CHANGED" : undefined,
+			}}
+			request={request}
+			readIdentity={readIdentity}
+			onAccountChanged={refresh.mutateAsync}
+		/>
+	);
 }
 
 class PairingRequestError extends Error {
@@ -84,13 +146,22 @@ class PairingRequestError extends Error {
 	isUnavailable(): boolean {
 		return this.status === 404 && isProblemType(this.cause, "pairing-unavailable");
 	}
+
+	isAccountChanged(): boolean {
+		return this.status === 409 && isProblemType(this.cause, "account-changed");
+	}
 }
 
-function refusalOf(error: unknown): { reason: PairingAnswerRefusal; retryAt?: Date } | undefined {
+type RequestRefusal = Extract<PairingApprovalState, { step: "request" }>["refusal"];
+
+function refusalOf(error: unknown): RequestRefusal {
 	if (error === null) {
 		return undefined;
 	}
 	if (error instanceof PairingRequestError) {
+		if (error.isAccountChanged()) {
+			return undefined;
+		}
 		if (isProblemType(error.cause, "account-not-active")) {
 			return { reason: "ACCOUNT_NOT_ACTIVE" };
 		}
@@ -134,13 +205,28 @@ function pairingReadKey(request: string, account: string) {
 	return [...getHostPairingQueryKey({ path: { pairingId: request } }), account] as const;
 }
 
-function PairRequest({ account, request }: { account: string; request: string }) {
+function pairingProgressKey(readKey: ReturnType<typeof pairingReadKey>) {
+	return [...readKey, "progress"] as const;
+}
+
+function PairRequest({
+	account,
+	accountView,
+	request,
+	readIdentity,
+	onAccountChanged,
+}: {
+	account: string;
+	accountView: NonNullable<PairingApprovalPageProps["account"]>;
+	request: string;
+	readIdentity: () => Promise<CurrentUserView | null>;
+	onAccountChanged: () => Promise<unknown>;
+}) {
 	const queryClient = useQueryClient();
-	const returnTo = useLocation({ select: (location) => location.href });
 	const path = { pairingId: request };
 	const { readKey, progressKey } = useMemo(() => {
 		const key = pairingReadKey(request, account);
-		return { readKey: key, progressKey: [...key, "progress"] as const };
+		return { readKey: key, progressKey: pairingProgressKey(key) };
 	}, [account, request]);
 	const answerKey = [...readKey, "answer"] as const;
 	const [selection, setSelection] = useState(0);
@@ -159,6 +245,7 @@ function PairRequest({ account, request }: { account: string; request: string })
 		if (cached?.kind === "backoff" && cached.phase === "waiting" && cached.retryAt <= new Date()) {
 			return cached;
 		}
+		return null;
 	});
 	const backOff = (error: PairingRequestError, readAgain: boolean, readBackoff?: Progress) => {
 		const { retryAt } = error;
@@ -187,22 +274,7 @@ function PairRequest({ account, request }: { account: string; request: string })
 		mutationKey: answerKey,
 		mutationFn: async (choice: Answer) => {
 			const expectedAccountId = Number(account);
-			const identityOptions = currentUserQueryOptions();
-			// A request already in flight could have left under the previous browser session.
-			await queryClient.cancelQueries({ queryKey: identityOptions.queryKey, exact: true });
-			const identity = await queryClient
-				.query({ ...identityOptions, staleTime: 0 })
-				.catch((error: unknown) => {
-					if (
-						error instanceof Error &&
-						error.cause instanceof Response &&
-						error.cause.status === 401
-					) {
-						redirectToLogin(returnTo);
-						return null;
-					}
-					throw error;
-				});
+			const identity = await readIdentity();
 			if (identity === null) {
 				return false;
 			}
@@ -238,8 +310,16 @@ function PairRequest({ account, request }: { account: string; request: string })
 				});
 			}
 		},
-		onError: (error) => {
+		onError: async (error) => {
 			if (!(error instanceof PairingRequestError)) {
+				return;
+			}
+			if (error.isAccountChanged()) {
+				try {
+					await onAccountChanged();
+				} catch {
+					// The account refresh shows its own error and Retry action.
+				}
 				return;
 			}
 			if (error.isUnavailable()) {
@@ -343,7 +423,7 @@ function PairRequest({ account, request }: { account: string; request: string })
 				if (event.type !== "updated" || event.query !== read || !isCurrentBackoff()) {
 					return;
 				}
-				if (event.action.type === "success" && !event.action.manual) {
+				if (event.action.type === "success" && event.action.manual !== true) {
 					finishBackoff(null);
 				} else if (event.action.type === "error") {
 					finishBackoff(elapsed);
@@ -429,5 +509,11 @@ function PairRequest({ account, request }: { account: string; request: string })
 			},
 		};
 	}
-	return <PairingApprovalPage key={selection} state={state} />;
+	return (
+		<PairingApprovalPage
+			key={selection}
+			state={state}
+			account={outcome === undefined ? accountView : undefined}
+		/>
+	);
 }

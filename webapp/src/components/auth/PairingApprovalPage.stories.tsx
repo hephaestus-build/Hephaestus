@@ -184,6 +184,7 @@ export const RateLimited = meta.story({
 
 const approveChangedRequest = fn();
 
+/** A conflict clears the code, so approval needs a new pick from the refreshed request. */
 export const RequestChanged = meta.story({
 	args: {
 		state: { ...ready, refusal: { reason: "REQUEST_CHANGED" }, onApprove: approveChangedRequest },
@@ -196,6 +197,16 @@ export const RequestChanged = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
 		await userEvent.click(approve);
 		await expect(approveChangedRequest).toHaveBeenCalledWith("LMNPQRST");
+	},
+});
+
+/** The page names the account that will answer next. Approval needs a new pick. */
+export const AccountChanged = meta.story({
+	args: { account: { name: "maple", refusal: "ACCOUNT_CHANGED" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Your signed-in account changed")).toBeVisible();
+		await expect(canvas.getByText("maple")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
 	},
 });
 

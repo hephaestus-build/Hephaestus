@@ -31,6 +31,7 @@ describe("the generated problem contract", () => {
 
 describe("the problem types the SPA branches on", () => {
 	it.each([
+		"account-changed",
 		"account-not-active",
 		"attempt-limit",
 		"concurrent-modification",

@@ -1,5 +1,5 @@
 import { focusManager } from "@tanstack/react-query";
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, delay, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -346,25 +346,23 @@ describe("the editor pairing route", () => {
 		const decline = screen.getByRole<HTMLButtonElement>("button", { name: "Decline" });
 		const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
 		const held = deferred();
+		const signals: AbortSignal[] = [];
 		const read = vi.fn(async ({ request }: { request: Request }) => {
+			signals.push(request.signal);
 			await held.promise;
 			return HttpResponse.json({ ...pairingRequest(), deviceLabel: "Maple’s rechecked editor" });
 		});
 		server.use(http.get(REQUEST, read));
 		try {
 			await userEvent.click(decline);
-			await waitFor(() => expect(read).toHaveBeenCalledTimes(1), ROUTE_RENDER_WAIT);
+			await waitFor(() => expect(read).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
 			for (const readCount of [2, 3]) {
 				await act(async () => {
 					void queryClient.invalidateQueries({ queryKey: READ_KEY });
 				});
 				await waitFor(() => expect(read).toHaveBeenCalledTimes(readCount), ROUTE_RENDER_WAIT);
 			}
-			expect(read.mock.calls.map(([{ request }]) => request.signal.aborted)).toEqual([
-				true,
-				true,
-				false,
-			]);
+			expect(signals.map((signal) => signal.aborted)).toStrictEqual([true, true, false]);
 			expect(approve.disabled).toBe(true);
 			expect(decline.disabled).toBe(true);
 			await act(async () => held.resolve());
@@ -539,6 +537,77 @@ describe("the editor pairing route", () => {
 			expect(screen.getAllByRole("radio", { checked: false })).toHaveLength(3);
 			expect(read).toHaveBeenCalledOnce();
 			expect(approve).toHaveBeenCalledOnce();
+		},
+	);
+
+	it.each([
+		[
+			"Approve",
+			APPROVAL,
+			{ expectedAccountId: currentUser.id, userCode: "LMNPQRST" },
+			() => HttpResponse.json({ ...pairingRequest(), deviceLabel: "Maple’s updated editor" }),
+			"Maple’s updated editor",
+			3,
+		],
+		[
+			"Decline",
+			REFUSAL,
+			{ expectedAccountId: currentUser.id },
+			() => problem(404, "pairing-unavailable"),
+			UNAVAILABLE,
+			0,
+		],
+	] as const)(
+		"refreshes the identity and pairing after %s returns account-changed",
+		async (action, endpoint, expectedBody, readResponse, nextRequestLabel, codeCount) => {
+			const nextAccount = {
+				...currentUser,
+				id: 4242,
+				username: "maple",
+				displayName: "Maple",
+			};
+			let signedIn = currentUser;
+			const identity = vi.fn(() => HttpResponse.json(signedIn));
+			const read = vi.fn(readResponse);
+			let body: unknown;
+			const answer = vi.fn(async ({ request }: { request: Request }) => {
+				body = await request.json();
+				signedIn = nextAccount;
+				return problem(409, "account-changed");
+			});
+			const queryClient = testQueryClient({ staleTime: 30_000 });
+			renderRouteAt(PAIR_URL, queryClient);
+			await userEvent.click(
+				await screen.findByRole("radio", { name: "LMNP-QRST" }, ROUTE_RENDER_WAIT),
+			);
+			const cached = pairingRequest();
+			queryClient.setQueryData([...READ_KEY, "4242"], {
+				step: "request",
+				request: {
+					...cached,
+					deviceLabel: "Maple’s cached editor",
+					createdAt: new Date(cached.createdAt),
+					expiresAt: new Date(cached.expiresAt),
+				},
+			});
+			server.use(
+				http.get("*/user", identity),
+				http.get(REQUEST, read),
+				http.post(endpoint, answer),
+			);
+			expect(screen.getByText("octocat").parentElement?.textContent).toBe("Signed in as octocat.");
+			await userEvent.click(screen.getByRole("button", { name: action }));
+			await screen.findByText("Your signed-in account changed");
+			const page = screen.getByRole("region", { name: "Connect an editor" });
+			expect(within(page).getByRole("alert").textContent).toContain("Signed in as maple.");
+			expect(screen.queryByText("This request changed")).toBeNull();
+			await screen.findByText(nextRequestLabel, undefined, ROUTE_RENDER_WAIT);
+			expect(screen.queryAllByRole("radio", { checked: false })).toHaveLength(codeCount);
+			expect(screen.queryByText("Maple’s cached editor")).toBeNull();
+			expect(identity).toHaveBeenCalledTimes(2);
+			expect(read).toHaveBeenCalledOnce();
+			expect(answer).toHaveBeenCalledOnce();
+			expect(body).toStrictEqual(expectedBody);
 		},
 	);
 
