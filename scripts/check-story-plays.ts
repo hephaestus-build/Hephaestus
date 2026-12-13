@@ -17,8 +17,16 @@ import { once } from "node:events";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
+import {
+	type Browser,
+	type BrowserContext,
+	chromium,
+	type Page,
+	type Request,
+	type Response,
+} from "playwright";
 
 import { asRecord, asString, isRecord, readJsonFileSync } from "./lib/json.ts";
 
@@ -155,51 +163,174 @@ async function serve(root: string): Promise<{ server: Server; origin: string }> 
 	return { server, origin: `http://127.0.0.1:${address.port}` };
 }
 
-interface FrameState {
-	outcome: Outcome | "";
+/** What the frame saw of one Storybook channel event, reduced to what the check needs. */
+export interface LifecycleEvent {
+	type: string;
+	/** The story an event names: the argument of `storyRendered`, the `storyId` of a phase change. */
+	storyId?: string | undefined;
+	/** The `newPhase` of `storyRenderPhaseChanged`. */
+	phase?: string | undefined;
+	/** The message of an error event. */
+	message?: string | undefined;
+}
+
+type FailureOutcome = Exclude<Outcome, "passed" | "timeout" | "unknown-viewport">;
+
+/**
+ * The events that fail a story, most telling first. They carry no story ID: a frame renders one
+ * story, the one in its URL. `storyMissing` also reports a story that exists but did not load, such
+ * as one whose module request failed; `configError` reports a preview or index that did not load.
+ */
+const FAILURE_EVENTS: readonly (readonly [event: string, outcome: FailureOutcome])[] = [
+	["configError", "render-failed"],
+	["storyThrewException", "render-failed"],
+	["storyErrored", "render-failed"],
+	["playFunctionThrewException", "play-failed"],
+	// A rejected promise or a thrown timer callback during the play. Storybook still announces the
+	// story as rendered afterwards, so this event must outrank `storyRendered`.
+	["unhandledErrorsWhilePlaying", "play-failed"],
+	["storyMissing", "missing"],
+];
+/** Storybook announces a rendered story after its play function finished. */
+const RENDERED_EVENT = "storyRendered";
+const PHASE_EVENT = "storyRenderPhaseChanged";
+const WATCHED_EVENTS: readonly string[] = [
+	...FAILURE_EVENTS.map(([event]) => event),
+	RENDERED_EVENT,
+	PHASE_EVENT,
+];
+
+/** How long a story may take to finish its play. */
+const STORY_TIMEOUT_MS = 30_000;
+
+export interface Resolution {
+	outcome: Outcome;
 	detail: string;
+}
+
+/**
+ * What the events decide about story `id`, or `undefined` while they decide nothing yet. Any failure
+ * event outranks a render; a render counts only for the requested story.
+ */
+export function resolveOutcome(
+	events: readonly LifecycleEvent[],
+	id: string,
+): Resolution | undefined {
+	for (const [type, outcome] of FAILURE_EVENTS) {
+		const failure = events.find((event) => event.type === type);
+		if (failure !== undefined) {
+			return { outcome, detail: failure.message ?? "" };
+		}
+	}
+	return events.some((event) => event.type === RENDERED_EVENT && event.storyId === id)
+		? { outcome: "passed", detail: "" }
+		: undefined;
+}
+
+/** The last phase Storybook reported for story `id`, to show where a story that never finished stopped. */
+export function lastPhase(events: readonly LifecycleEvent[], id: string): string | undefined {
+	return events.findLast((event) => event.type === PHASE_EVENT && event.storyId === id)?.phase;
+}
+
+/** Polls the frame's events until they decide the story, or `timeoutMs` pass. */
+export async function awaitOutcome(
+	read: () => Promise<readonly LifecycleEvent[]>,
+	id: string,
+	timeoutMs: number,
+	pollMs = 50,
+): Promise<Resolution & { events: readonly LifecycleEvent[] }> {
+	const deadline = Date.now() + timeoutMs;
+	for (;;) {
+		const events = await read();
+		const resolution = resolveOutcome(events, id);
+		if (resolution !== undefined) {
+			return { ...resolution, events };
+		}
+		if (Date.now() >= deadline) {
+			return { outcome: "timeout", detail: "", events };
+		}
+		await sleep(pollMs);
+	}
+}
+
+/** A request without its query or fragment, which can carry a token, with how it ended. */
+export function describeRequest(method: string, url: string, ending: number | string): string {
+	// Show nothing of a text that is no URL, such as `data:` content.
+	if (!URL.canParse(url)) {
+		return `${method} (not a URL) → ${ending}`;
+	}
+	const { origin, pathname } = new URL(url);
+	const address = `${origin}${pathname}`;
+	return `${method} ${address} → ${ending}`;
+}
+
+/** The one-line detail of a failed story: Storybook's message, then where it stopped. */
+export function describeFailure(
+	message: string,
+	phase: string | undefined,
+	request: string | undefined,
+): string {
+	return [
+		message.replaceAll(/\s+/gu, " ").trim().slice(0, 400),
+		`last phase: ${phase ?? "none"}`,
+		request === undefined ? "" : `first failed request: ${request}`,
+	]
+		.filter((part) => part !== "")
+		.join("; ");
 }
 
 declare global {
 	interface Window {
-		__storyPlays?: FrameState;
+		__storyPlays?: { events: LifecycleEvent[] };
 	}
 }
 
-/** Listens on Storybook's channel in the frame. Runs in the page, so it closes over nothing. */
-function listenToStorybook() {
-	const state: FrameState = { outcome: "", detail: "" };
-	window.__storyPlays = state;
-	const fail = (outcome: Outcome) => (payload?: unknown) => {
+/**
+ * Records the events of Storybook's channel in the frame. Runs in the page, so it closes over
+ * nothing. The channel appears while the preview loads, and Storybook may announce events before
+ * this script finds it. `channel.last(event)` keeps the arguments of the latest such event, so the
+ * script subscribes and, in the same turn of the event loop, reads what it missed.
+ */
+export function listenToStorybook(names: readonly string[]) {
+	const events: LifecycleEvent[] = [];
+	window.__storyPlays = { events };
+	// The page runs this function on its own, without the module around it.
+	// oxlint-disable-next-line unicorn/consistent-function-scoping
+	const read = (value: unknown, key: string): unknown =>
+		typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
+	// oxlint-disable-next-line unicorn/consistent-function-scoping
+	const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+	const record = (type: string, args: unknown) => {
+		const first: unknown = Array.isArray(args) ? args[0] : undefined;
 		// `unhandledErrorsWhilePlaying` sends a list of errors, the other events send one.
-		const error: unknown = Array.isArray(payload) ? Reflect.get(payload, 0) : payload;
-		const message: unknown =
-			typeof error === "object" && error !== null ? Reflect.get(error, "message") : undefined;
-		state.detail ||= typeof message === "string" ? message.slice(0, 400) : "";
-		state.outcome ||= outcome;
+		const head: unknown = Array.isArray(first) ? first[0] : first;
+		events.push({
+			type,
+			storyId: text(head) ?? text(read(head, "storyId")),
+			phase: text(read(head, "newPhase")),
+			message: text(read(head, "message")) ?? text(read(head, "title")),
+		});
 	};
 	const hook = () => {
 		const channel: unknown = Reflect.get(window, "__STORYBOOK_ADDONS_CHANNEL__");
-		const on: unknown =
-			typeof channel === "object" && channel !== null ? Reflect.get(channel, "on") : undefined;
-		if (typeof on !== "function") {
+		const on = read(channel, "on");
+		const last = read(channel, "last");
+		if (typeof on !== "function" || typeof last !== "function") {
 			setTimeout(hook, 10);
 			return;
 		}
-		const listen = (event: string, listener: (payload?: unknown) => void) => {
-			Reflect.apply(on, channel, [event, listener]);
-		};
-		// Storybook announces a rendered story after its play function finished.
-		listen("storyRendered", () => {
-			state.outcome ||= "passed";
-		});
-		listen("playFunctionThrewException", fail("play-failed"));
-		// A rejected promise or a thrown timer callback during the play. Storybook still announces the
-		// story as rendered afterwards, so this event must decide the outcome first.
-		listen("unhandledErrorsWhilePlaying", fail("play-failed"));
-		listen("storyThrewException", fail("render-failed"));
-		listen("storyErrored", fail("render-failed"));
-		listen("storyMissing", fail("missing"));
+		for (const name of names) {
+			Reflect.apply(on, channel, [
+				name,
+				(...args: unknown[]) => {
+					record(name, args);
+				},
+			]);
+			const missed: unknown = Reflect.apply(last, channel, [name]);
+			if (missed !== undefined) {
+				record(name, missed);
+			}
+		}
 	};
 	hook();
 }
@@ -242,7 +373,7 @@ class Frames {
 			locale: "en-US",
 			reducedMotion: "reduce",
 		});
-		await context.addInitScript(listenToStorybook);
+		await context.addInitScript(listenToStorybook, WATCHED_EVENTS);
 		return new Frames(context);
 	}
 
@@ -270,27 +401,49 @@ async function openStory(
 	size: Size,
 ): Promise<Result & { request: ViewportRequest }> {
 	const page = await frames.page(size);
-	await page.goto(`${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`, {
-		waitUntil: "load",
-	});
-	const finished = await page
-		.waitForFunction(() => window.__storyPlays?.outcome, undefined, {
-			timeout: 30_000,
-			polling: 50,
-		})
-		.then(
-			() => true,
-			() => false,
+	// The first request that failed, to tell a story whose files did not load from one that threw.
+	let failedRequest: string | undefined;
+	const onResponse = (response: Response) => {
+		if (response.status() >= 400) {
+			const sent = response.request();
+			failedRequest ??= describeRequest(sent.method(), sent.url(), response.status());
+		}
+	};
+	const onRequestFailed = (failed: Request) => {
+		const reason = failed.failure()?.errorText ?? "failed";
+		// A request that the browser cancelled is not a failure of the server.
+		if (!reason.includes("ERR_ABORTED")) {
+			failedRequest ??= describeRequest(failed.method(), failed.url(), reason);
+		}
+	};
+	page.on("response", onResponse);
+	page.on("requestfailed", onRequestFailed);
+	try {
+		await page.goto(`${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`, {
+			waitUntil: "load",
+		});
+		const { outcome, detail, events } = await awaitOutcome(
+			async () => (await page.evaluate(() => window.__storyPlays?.events)) ?? [],
+			id,
+			STORY_TIMEOUT_MS,
 		);
-	const state = await page.evaluate(() => window.__storyPlays);
-	const request = await page.evaluate(requestedViewport);
-	await page.evaluate(() => {
-		localStorage.clear();
-		sessionStorage.clear();
-	});
-	const outcome =
-		finished && state !== undefined && state.outcome !== "" ? state.outcome : "timeout";
-	return { id, size, outcome, detail: state?.detail ?? "", request };
+		const request = await page.evaluate(requestedViewport);
+		await page.evaluate(() => {
+			localStorage.clear();
+			sessionStorage.clear();
+		});
+		return {
+			id,
+			size,
+			outcome,
+			detail:
+				outcome === "passed" ? "" : describeFailure(detail, lastPhase(events, id), failedRequest),
+			request,
+		};
+	} finally {
+		page.off("response", onResponse);
+		page.off("requestfailed", onRequestFailed);
+	}
 }
 
 /** Opens a story, and again at its own viewport when it names one. */
