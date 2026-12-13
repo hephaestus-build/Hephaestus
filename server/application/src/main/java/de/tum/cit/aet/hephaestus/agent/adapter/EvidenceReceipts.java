@@ -311,6 +311,34 @@ public class EvidenceReceipts {
         return vouchingReceipt(jdbc, copyId, jobId, workspaceId, attempt) != null;
     }
 
+    /**
+     * Whether an erasure took the original receipt: an erasure or a purge marked it erased, or an erased identity is
+     * among the people it names. A receipt that stops vouching for another reason, such as an incomplete copied-job
+     * lineage, was not erased.
+     */
+    public boolean erasedOriginalCopy(UUID copyId, UUID jobId, long workspaceId) {
+        var rows = jdbc.query(
+                """
+                SELECT state, payload::text FROM person_evidence_copy
+                WHERE id=CAST(? AS uuid) AND job_id=? AND workspace_id=?
+                """,
+                (rs, row) -> Map.entry(
+                        Objects.requireNonNull(rs.getString(1)),
+                        mapper.readTree(Objects.requireNonNull(rs.getString(2)))),
+                copyId.toString(),
+                jobId,
+                workspaceId);
+        if (rows.size() != 1) return false;
+        if (rows.getFirst().getKey().equals("ERASED")) return true;
+        var identities = rows.getFirst().getValue().path("identities");
+        if (!identities.isArray()) return false;
+        try {
+            return isSuppressed(List.of(mapper.convertValue(identities, PersonCopyIdentity[].class)), jdbc);
+        } catch (RuntimeException malformedIdentities) {
+            return false;
+        }
+    }
+
     /** The original receipt's payload, only while it still vouches for its attempt's retained inputs. */
     @Nullable
     JsonNode vouchingReceipt(JdbcOperations controls, UUID copyId, UUID jobId, long workspaceId, int attempt) {

@@ -89,6 +89,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         when(bases.findByWorkspaceIdAndJobId(1, job.getId())).thenReturn(Optional.of(basis));
         when(receipts.vouchesForOriginalCopy(basis.getCopyId(), job.getId(), 1, 0))
                 .thenReturn(false);
+        when(receipts.erasedOriginalCopy(basis.getCopyId(), job.getId(), 1)).thenReturn(true);
         var continuation = new ReviewCompositionContinuation(
                 bases,
                 files,
@@ -125,6 +126,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         when(custody.getCopies()).thenReturn("[]");
         when(bases.findCustody(1, job.getId())).thenReturn(Optional.of(custody));
         when(receipts.vouchesForOriginalCopy(copy, job.getId(), 1, 0)).thenReturn(false);
+        when(receipts.erasedOriginalCopy(copy, job.getId(), 1)).thenReturn(true);
         var continuation = new ReviewCompositionContinuation(
                 bases,
                 mock(JobEvidenceFiles.class),
@@ -216,6 +218,7 @@ class ReviewCompositionContinuationTest extends BaseUnitTest {
         // The receipt vouches when the read starts; an erasure commits while the files decode.
         when(receipts.vouchesForOriginalCopy(basis.getCopyId(), job.getId(), 1, 0))
                 .thenReturn(true, false);
+        when(receipts.erasedOriginalCopy(basis.getCopyId(), job.getId(), 1)).thenReturn(true);
         var continuation = new ReviewCompositionContinuation(
                 bases,
                 mock(JobEvidenceFiles.class),

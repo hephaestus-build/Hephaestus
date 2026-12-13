@@ -464,6 +464,47 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReportAnErasureOnlyForAReceiptThatAnErasureTook() {
+        databaseTestUtils.cleanDatabase();
+        var receipts = evidence(root, new ExactPersonDataCopyRecorder()).receipts();
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("receipt-erasure"));
+        var provider =
+                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://erased.example"));
+        var person = Map.of("providerType", "GITLAB", "providerOrigin", "https://erased.example", "subject", "9");
+
+        var incompleteJob = jobIn(workspace);
+        UUID incomplete = receipt(
+                incompleteJob, "READY", Map.of("attempt", 0, "dependencies", "UNKNOWN", "identities", List.of(person)));
+        assertThat(receipts.vouchesForOriginalCopy(incomplete, incompleteJob.getId(), workspace.getId(), 0))
+                .isFalse();
+        assertThat(receipts.erasedOriginalCopy(incomplete, incompleteJob.getId(), workspace.getId()))
+                .as("an incomplete copied-job lineage stops the receipt from vouching, and nothing was erased")
+                .isFalse();
+
+        var erasedJob = jobIn(workspace);
+        UUID erased = receipt(erasedJob, "ERASED", Map.of());
+        assertThat(receipts.erasedOriginalCopy(erased, erasedJob.getId(), workspace.getId()))
+                .isTrue();
+
+        var restrictedJob = jobIn(workspace);
+        UUID restricted = receipt(
+                restrictedJob,
+                "READY",
+                Map.of("attempt", 0, "dependencies", "COMPLETE", "identities", List.of(person)));
+        assertThat(receipts.vouchesForOriginalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))
+                .isTrue();
+        jdbc.update(
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                        + " VALUES (gen_random_uuid(), ?, '9', '', 'ERASED')",
+                provider.getId());
+        assertThat(receipts.vouchesForOriginalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))
+                .isFalse();
+        assertThat(receipts.erasedOriginalCopy(restricted, restrictedJob.getId(), workspace.getId()))
+                .as("an erasure that has not marked the receipt yet already restricts the person it names")
+                .isTrue();
+    }
+
+    @Test
     void shouldReuseTheOuterReadFenceWhenErasureQueuesBeforeHistoricalAuthorization() throws Exception {
         databaseTestUtils.cleanDatabase();
         var recorder = new ExactPersonDataCopyRecorder();

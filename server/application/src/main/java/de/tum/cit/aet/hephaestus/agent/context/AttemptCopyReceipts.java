@@ -132,6 +132,11 @@ public class AttemptCopyReceipts {
         return receipts.vouchesForOriginalCopy(copyId, jobId, workspaceId, attempt);
     }
 
+    /** See {@link EvidenceReceipts#erasedOriginalCopy}. */
+    public boolean erasedOriginalCopy(UUID copyId, UUID jobId, long workspaceId) {
+        return receipts.erasedOriginalCopy(copyId, jobId, workspaceId);
+    }
+
     /** See {@link EvidenceReceipts#holdVouchingReceipt}. */
     public boolean holdVouchingReceipt(ResultAdmissionService.AdmissionIdentity identity, UUID copyId) {
         return receipts.holdVouchingReceipt(copyId, identity.jobId(), identity.workspaceId(), identity.attempt());

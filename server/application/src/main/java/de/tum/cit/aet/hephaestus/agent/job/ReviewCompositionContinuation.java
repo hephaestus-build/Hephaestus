@@ -190,7 +190,7 @@ public class ReviewCompositionContinuation {
     void requireCustody(ReviewJob job, Custody basis) {
         if (!receipts.vouchesForOriginalCopy(
                 basis.copyId(), job.getId(), job.getWorkspaceId(), basis.admissionAttempt()))
-            throw new InputsUnavailableException("The original capture was erased", true);
+            throw unvouched(job, basis.copyId(), "The original capture");
         String admitted = basis.admissionDigest();
         if (!ResultAdmissionService.isAdmitted(job)
                 || admitted == null
@@ -206,7 +206,14 @@ public class ReviewCompositionContinuation {
                     job.getId(),
                     job.getWorkspaceId(),
                     copy.path("attempt").asInt()))
-                throw new InputsUnavailableException("A staged capture was erased", true);
+                throw unvouched(job, UUID.fromString(copy.path("copyId").asString()), "A staged capture");
+    }
+
+    /** A receipt that no longer vouches reports an erasure only when an erasure took it. */
+    private InputsUnavailableException unvouched(ReviewJob job, UUID copyId, String capture) {
+        return receipts.erasedOriginalCopy(copyId, job.getId(), job.getWorkspaceId())
+                ? new InputsUnavailableException(capture + " was erased", true)
+                : gone(capture + " no longer vouches for the retained inputs");
     }
 
     /**
