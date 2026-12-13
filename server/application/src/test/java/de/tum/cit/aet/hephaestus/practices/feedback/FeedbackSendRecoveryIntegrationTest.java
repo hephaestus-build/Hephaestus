@@ -131,11 +131,100 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
             names = {"GITLAB", "GITHUB"})
     void shouldSettleARecheckWhenTheFeedbackHasARetractedCopyFromAnEarlierWrite(IntegrationKind kind) {
         long workspaceId = workspace.getId();
+        var uncertain = leaveRestoredNoteUncertain(kind);
+        var first = children();
+        provider.physical.put(restoredNote(), "Name the failure in the test.");
+
+        store.recheck(workspaceId, feedbackId, developerId);
+        var reconciling = reconcilingOf(uncertain);
+        sender.send(workspaceId, feedbackId);
+
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(jdbc.queryForObject("SELECT state FROM agent_action WHERE id = ?", String.class, reconciling))
+                .isEqualTo("DONE");
+        assertThat(children())
+                .extracting(FeedbackCopy::getState, FeedbackCopy::getExternalRef)
+                .containsExactly(
+                        tuple(FeedbackCopyState.POSTED, first.get(0).getExternalRef()),
+                        tuple(FeedbackCopyState.RETRACTED, first.get(1).getExternalRef()),
+                        tuple(FeedbackCopyState.POSTED, restoredNote().toString()));
+        assertLaneReleased();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IntegrationKind.class,
+            names = {"GITLAB", "GITHUB"})
+    void shouldRecordTheWriteAbsentWhenItsOwnNoteIsAbsentBesideAnEarlierWritesReceipts(IntegrationKind kind) {
+        long workspaceId = workspace.getId();
+        var uncertain = leaveRestoredNoteUncertain(kind);
+        // The restored note never reached the provider, and its write was sent before the settle window.
+        jdbc.update(
+                "UPDATE feedback_copy SET write_sent_at = now() - interval '2 hours' WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                restoredNote());
+
+        store.recheck(workspaceId, feedbackId, developerId);
+        var reconciling = reconcilingOf(uncertain);
+        sender.send(workspaceId, feedbackId);
+
+        // The summary and the retracted note keep the earlier write's receipts, which prove nothing about this one.
+        assertThat(resolution(uncertain)).isEqualTo("ABSENT");
+        assertThat(jdbc.queryForObject("SELECT state FROM agent_action WHERE id = ?", String.class, reconciling))
+                .isEqualTo("DONE");
+        assertThat(copies.findById(restoredNote()).orElseThrow()).satisfies(note -> {
+            assertThat(note.getExternalRef()).isNull();
+            assertThat(note.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        });
+        assertLaneReleased();
+    }
+
+    @Test
+    void shouldHoldTheLaneWhileTheWritesOwnNoteIsUnknownBesideAnEarlierWritesReceipts() {
+        long workspaceId = workspace.getId();
+        var uncertain = leaveRestoredNoteUncertain(IntegrationKind.GITHUB);
+        // The restored note is not on the provider yet, but its write was sent just now and may still land.
+        jdbc.update(
+                "UPDATE feedback_copy SET write_sent_at = now() WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                restoredNote());
+
+        store.recheck(workspaceId, feedbackId, developerId);
+        sender.send(workspaceId, feedbackId);
+
+        assertThat(resolution(uncertain)).isNull();
+        assertThat(copies.findById(restoredNote()).orElseThrow().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        assertThat(blockedLanes()).isZero();
+        queueLaterWrite();
+        assertThat(blockedLanes()).isEqualTo(1);
+    }
+
+    /** The second note, which a mark withheld from the first write and its removal restored. */
+    private UUID restoredNote() {
+        return FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 2);
+    }
+
+    /** The send that a recheck queued to reconcile {@code uncertain}. */
+    private UUID reconcilingOf(UUID uncertain) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE workspace_id = ? AND payload->>'reconciles' = ?",
+                UUID.class,
+                workspace.getId(),
+                uncertain.toString()));
+    }
+
+    /**
+     * Posts the summary and a note on {@code kind}, then retracts that note with its receipt. A second note, withheld
+     * from that post, is restored and written at a new generation, and that write ends uncertain. The provider does
+     * not have the second note: a caller puts it there.
+     */
+    private UUID leaveRestoredNoteUncertain(IntegrationKind kind) {
+        long workspaceId = workspace.getId();
         provider.kind = kind;
         target = new FeedbackTarget(
                 target.item(), new IntegrationRef(kind, workspaceId, "https://example.test"), target.version());
         sender = newSender();
-        UUID withheld = FeedbackIds.copy(feedbackId, FeedbackCopyKind.LINE_NOTE, 2);
+        UUID withheld = restoredNote();
         var base = draft(true);
         var planned = new ArrayList<>(base.copies());
         planned.add(new FeedbackCopyInput(
@@ -160,12 +249,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(first)
                 .extracting(FeedbackCopy::getState)
                 .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD);
-        var retracted = first.get(1);
-        var tx = new TransactionTemplate(transactionManager);
-        tx.executeWithoutResult(status -> {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             // A mark on the first note's result retracts it; the copy keeps its receipt.
             assertThat(copies.confirmCorrection(
-                            workspaceId, feedbackId, retracted.getId(), FeedbackCopyState.RETRACTED.name()))
+                            workspaceId, feedbackId, first.get(1).getId(), FeedbackCopyState.RETRACTED.name()))
                     .isOne();
             // The second note's mark is removed: its copy is restored and queued at a new generation.
             assertThat(copies.restoreUnsent(workspaceId, feedbackId)).isOne();
@@ -179,29 +266,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         .beginWrite(
                                 () -> transactions.fence(workspaceId, feedbackId, owner, List.of(withheld), List.of())))
                 .isTrue();
-        provider.physical.put(withheld, "Name the failure in the test.");
         finishSend(feedbackId, owner, true);
-        var uncertain = owner.id();
-        assertThat(resolution(uncertain)).isNull();
-
-        store.recheck(workspaceId, feedbackId, developerId);
-        UUID reconciling = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM agent_action WHERE workspace_id = ? AND payload->>'reconciles' = ?",
-                UUID.class,
-                workspaceId,
-                uncertain.toString()));
-        sender.send(workspaceId, feedbackId);
-
-        assertThat(resolution(uncertain)).isEqualTo("FOUND");
-        assertThat(jdbc.queryForObject("SELECT state FROM agent_action WHERE id = ?", String.class, reconciling))
-                .isEqualTo("DONE");
-        assertThat(children())
-                .extracting(FeedbackCopy::getState, FeedbackCopy::getExternalRef)
-                .containsExactly(
-                        tuple(FeedbackCopyState.POSTED, first.getFirst().getExternalRef()),
-                        tuple(FeedbackCopyState.RETRACTED, retracted.getExternalRef()),
-                        tuple(FeedbackCopyState.POSTED, withheld.toString()));
-        assertLaneReleased();
+        assertThat(resolution(owner.id())).isNull();
+        return owner.id();
     }
 
     @Test
