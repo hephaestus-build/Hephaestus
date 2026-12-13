@@ -57,7 +57,9 @@ export const Error = meta.story({
 export const Empty = meta.story({
 	args: { state: { status: "ready", records: [] } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { name: "No team decisions yet" })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { name: "No team decisions on this review yet" }),
+		).toBeVisible();
 		await expect(canvas.getByText(/only a member records it/u)).toBeVisible();
 	},
 });

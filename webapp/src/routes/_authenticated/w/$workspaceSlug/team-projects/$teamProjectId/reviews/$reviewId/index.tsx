@@ -1,4 +1,10 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+	useInfiniteQuery,
+	useMutation,
+	useQueries,
+	useQuery,
+	useQueryClient,
+} from "@tanstack/react-query";
 import { createFileRoute, Link, useLocation } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
@@ -11,16 +17,16 @@ import {
 	listTeamReviewResultsInfiniteOptions,
 	recordTeamDecisionMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { TeamDecisionState } from "@/api/types.gen";
+import type { TeamDecision, TeamDecisionState } from "@/api/types.gen";
 import { PageError } from "@/components/common/PageError";
 import { panelState } from "@/components/common/panel-state";
+import { LazyRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTeamDecisionForm";
 import { ProblemDecisionAction } from "@/components/team-place/ProblemDecisionAction";
 import {
 	ProjectReviewPage,
 	type ProjectObservationsState,
 	type ProjectReviewState,
 } from "@/components/team-place/ProjectReviewPage";
-import { RecordTeamDecisionForm } from "@/components/team-place/RecordTeamDecisionForm";
 import { TeamDecisionList } from "@/components/team-place/TeamDecisionList";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
@@ -28,6 +34,7 @@ import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
 
 import {
+	isChangedSinceShown,
 	recordErrorOf,
 	type ReviewProblemFacts,
 	teamDecisionListState,
@@ -79,24 +86,36 @@ function ProjectReviewRoute() {
 
 	const queryClient = useQueryClient();
 	const decisionsPath = { workspaceSlug, teamProjectId };
-	const decisions = useQuery({
-		...listTeamDecisionsOptions({ path: decisionsPath }),
-		enabled: shown,
-	});
 	const team = useQuery({
 		...getTeamProjectOptions({ path: { workspaceSlug, teamId: teamProjectId } }),
 		enabled: shown,
 	});
-	// The problem whose form is open, and what its member typed, which a refused Record leaves in the form.
-	const [recording, setRecording] = useState<string>();
+	// The problem whose form is open and the decision its member saw, and what they typed, which a refused Record
+	// leaves in the form.
+	const [recording, setRecording] = useState<{ problemId: string; seenId?: string }>();
 	const [kept, setKept] = useState<{ problemId: string; state: TeamDecisionState; note: string }>();
 	const record = useMutation({
 		...recordTeamDecisionMutation(),
-		// A refused Record means the decision changed, so every answer reads the list again.
-		onSettled: async () => {
+		onSettled: async (_decision, error, { body }) => {
+			// The page shows its not-found view at once, so no read of the list delays it.
+			if (isNotFound(error)) {
+				return;
+			}
+			// The mutation settles after the list has been read again, so an error shows beside the decision it names.
 			await queryClient.invalidateQueries({
 				queryKey: listTeamDecisionsQueryKey({ path: decisionsPath }),
 			});
+			if (isChangedSinceShown(error)) {
+				// The member sees the new decision now, so their next Record names it.
+				const [seen] =
+					queryClient.getQueryData(
+						listTeamDecisionsOptions({ path: decisionsPath, query: { problemId: body.problemId } })
+							.queryKey,
+					) ?? [];
+				setRecording((open) =>
+					open?.problemId === body.problemId ? { ...open, seenId: seen?.id } : open,
+				);
+			}
 		},
 		onSuccess: () => {
 			setRecording(undefined);
@@ -106,9 +125,7 @@ function ProjectReviewRoute() {
 
 	const refused =
 		(history.status === "error" && isNotFound(history.error)) ||
-		[detail, results, decisions, team, record].some(
-			(query) => query.isError && isNotFound(query.error),
-		);
+		[detail, results, team, record].some((query) => query.isError && isNotFound(query.error));
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
 	const observations: ProjectObservationsState =
 		results.isError && problemStatusOf(results.error) === 410
@@ -123,6 +140,24 @@ function ProjectReviewRoute() {
 								),
 							},
 				);
+	const observationsReady = shown && observations.status === "ready";
+	// A decision belongs to the problem across the team's versions: the server resolves the chain of this problem,
+	// also when its decision was recorded on an earlier version, which a problem's own id cannot match. Thus each
+	// problem of the review reads its own current decision.
+	const problemIds =
+		observations.status === "ready"
+			? [
+					...new Set(
+						observations.observations.flatMap(({ problems }) => problems.map(({ id }) => id)),
+					),
+				]
+			: [];
+	const problemReads = useQueries({
+		queries: problemIds.map((problemId) => ({
+			...listTeamDecisionsOptions({ path: decisionsPath, query: { problemId } }),
+			enabled: observationsReady,
+		})),
+	});
 	const hasObservationAnchors = shown && !refused && observations.status === "ready";
 	useEffect(() => {
 		// The router's first scroll can run before the observation's page arrives.
@@ -139,14 +174,28 @@ function ProjectReviewRoute() {
 			}
 		}
 	}
-	const currentDecisions = new Map(
-		(decisions.data ?? []).flatMap((decision) =>
-			decision.problem === undefined ? [] : [[decision.problem.problemId, decision] as const],
-		),
-	);
-	const decisionsState = teamDecisionListState([decisions, team], () =>
+	// A problem's current decision, as the server resolved it for this problem. A problem that the server will not
+	// cite answers 404, so it has no decision here and no form.
+	const currentDecisions = new Map<string, TeamDecision>();
+	const unavailable = new Set<string>();
+	const decisionReads = problemReads.flatMap((read, index) => {
+		const problemId = problemIds[index];
+		if (problemId === undefined) {
+			return [];
+		}
+		if (read.isError && isNotFound(read.error)) {
+			unavailable.add(problemId);
+			return [];
+		}
+		const [decision] = read.data ?? [];
+		if (decision !== undefined) {
+			currentDecisions.set(problemId, decision);
+		}
+		return [read];
+	});
+	const decisionsState = teamDecisionListState([...decisionReads, team], () =>
 		teamDecisionRecords(
-			decisions.data ?? [],
+			currentDecisions,
 			problemFacts,
 			versionNumbersOf([
 				...(history.status === "ready" ? history.reviews : []),
@@ -190,31 +239,36 @@ function ProjectReviewRoute() {
 				teamName === undefined
 					? undefined
 					: (problem) => {
+							if (unavailable.has(problem.id)) {
+								return null;
+							}
 							const current = currentDecisions.get(problem.id);
 							const mine = kept?.problemId === problem.id ? kept : undefined;
+							const open = recording?.problemId === problem.id ? recording : undefined;
 							return (
 								<ProblemDecisionAction
 									hasDecision={current !== undefined}
-									open={recording === problem.id}
-									onOpenChange={(open) => {
-										setRecording(open ? problem.id : undefined);
+									open={open !== undefined}
+									onOpenChange={(opened) => {
+										setRecording(
+											opened ? { problemId: problem.id, seenId: current?.id } : undefined,
+										);
 										setKept(undefined);
 										record.reset();
 									}}
 								>
-									<RecordTeamDecisionForm
-										// A decision that arrives while the form is open starts a form that records against it.
-										key={`${problem.id}:${current?.id ?? "none"}`}
+									<LazyRecordTeamDecisionForm
+										// Only a refused Record that read a newer decision starts a form that records against it.
+										// A decision that arrives otherwise leaves the form, and the note typed in it, as it is.
+										key={`${problem.id}:${open?.seenId ?? "none"}`}
 										problemSummary={problem.summary}
 										teamName={teamName}
 										currentState={mine?.state ?? current?.state}
-										currentRecordId={current?.id}
+										currentRecordId={open?.seenId}
 										initialNote={mine?.note}
 										pending={record.isPending}
 										recordError={
-											record.isError && recording === problem.id
-												? recordErrorOf(record.error)
-												: undefined
+											record.isError && open !== undefined ? recordErrorOf(record.error) : undefined
 										}
 										onRecord={({ state: chosen, note, supersedesId }) => {
 											setKept({ problemId: problem.id, state: chosen, note });

@@ -68,7 +68,7 @@ function DecisionListBody({ state, questionLink }: TeamDecisionListProps) {
 				return (
 					<EmptyState
 						icon={<ListChecksIcon />}
-						title="No team decisions yet"
+						title="No team decisions on this review yet"
 						headingLevel={3}
 						description="A member records a decision on a problem from a review. Hephaestus can propose one, but only a member records it."
 					/>

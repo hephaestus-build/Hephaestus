@@ -6,7 +6,7 @@ import type { RecordDecisionError } from "@/components/team-place/RecordTeamDeci
 import type { TeamDecisionData } from "@/components/team-place/team-decisions";
 import type { TeamMemberRef } from "@/components/team-place/team-place-entries";
 import type { TeamDecisionListState } from "@/components/team-place/TeamDecisionList";
-import { problemStatusOf } from "@/lib/problem-detail";
+import { isProblemType, problemStatusOf } from "@/lib/problem-detail";
 
 /** What the page knows of one problem of the review, which the decision wire does not carry. */
 export interface ReviewProblemFacts {
@@ -21,24 +21,26 @@ function recordedBy(author: TeamDecision["author"]): TeamMemberRef {
 }
 
 /**
- * The team's decisions about the problems of this review. A decision whose problem the reader cannot read has no
- * problem on the wire, so no review can place it, and it is not listed here. The practice's name comes from the
+ * The team's decisions about the problems of this review, one for each problem that has one. `current` maps a problem of
+ * this review to the decision that the server resolved for it, which can have been recorded on an earlier version of
+ * the work, so the record names that version and not this review's. A decision whose problem the reader cannot read has
+ * no problem on the wire, so no version can place it, and it is not listed here. The practice's name comes from the
  * review's own observation of the problem, and the version's number from the team's reviews.
  */
 export function teamDecisionRecords(
-	decisions: readonly TeamDecision[],
+	current: ReadonlyMap<string, TeamDecision>,
 	problems: ReadonlyMap<string, ReviewProblemFacts>,
 	versionNumbers: ReadonlyMap<string, number>,
 ): TeamDecisionData[] {
-	return decisions.flatMap(
-		({ id, note, state, decidedAt, author, problem }): TeamDecisionData[] => {
-			const facts = problem === undefined ? undefined : problems.get(problem.problemId);
+	return [...current].flatMap(
+		([problemId, { id, note, state, decidedAt, author, problem }]): TeamDecisionData[] => {
+			const facts = problems.get(problemId);
 			return problem === undefined || facts === undefined
 				? []
 				: [
 						{
 							id,
-							problemId: problem.problemId,
+							problemId,
 							problemSummary: problem.summary,
 							practiceName: facts.practiceName,
 							versionId: problem.versionId,
@@ -53,9 +55,20 @@ export function teamDecisionRecords(
 	);
 }
 
-/** Why Record did not save. A 409 means the decision changed, and the page has read it again. */
+/** Whether the server refused Record because the decision changed since the member saw it. Reading again helps. */
+export function isChangedSinceShown(error: unknown): boolean {
+	return problemStatusOf(error) === 409 && isProblemType(error, "changed-since-shown");
+}
+
+/**
+ * Why Record did not save. Another 409 means that the request met another change in progress, and sending it again
+ * can succeed. A 404 never reaches the form: the page shows its not-found view.
+ */
 export function recordErrorOf(error: unknown): RecordDecisionError {
-	return problemStatusOf(error) === 409 ? "SUPERSEDED" : "FAILED";
+	if (isChangedSinceShown(error)) {
+		return "SUPERSEDED";
+	}
+	return problemStatusOf(error) === 409 ? "BUSY" : "FAILED";
 }
 
 /** The number of each version that the team's reviews read, so a decision names the version it was recorded on. */
@@ -69,12 +82,9 @@ export function versionNumbersOf(reviews: readonly ReviewSummary[]): Map<string,
 	return numbers;
 }
 
-/** The list's state from the two reads it needs: the decisions, and the team's name for the form beside them. */
+/** The list's state from the reads it needs: the decision of each problem, and the team's name for the form beside them. */
 export function teamDecisionListState(
-	reads: readonly [
-		UseQueryResult<TeamDecision[], unknown>,
-		UseQueryResult<TeamProjectView, unknown>,
-	],
+	reads: readonly UseQueryResult<TeamDecision[] | TeamProjectView, unknown>[],
 	records: () => TeamDecisionData[],
 ): TeamDecisionListState {
 	const failed = reads.find((read) => read.isError);

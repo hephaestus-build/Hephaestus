@@ -61,13 +61,15 @@ function noteProblem(note: string): NoteProblem | undefined {
 }
 
 /**
- * Why the last Record did not save. `SUPERSEDED`: the decision changed since the form opened. `UNAVAILABLE`: the
- * problem, its version or its practice is gone, or the member may no longer read it, and the form does not say which.
+ * Why the last Record did not save. `SUPERSEDED`: the decision changed since the form opened. `BUSY`: another change
+ * to the team's decisions was in progress, and the same Record can succeed now. `UNAVAILABLE`: the problem, its
+ * version or its practice is gone, or the member may no longer read it, and the form does not say which.
  */
-export type RecordDecisionError = "SUPERSEDED" | "UNAVAILABLE" | "FAILED";
+export type RecordDecisionError = "SUPERSEDED" | "BUSY" | "UNAVAILABLE" | "FAILED";
 
 const ERROR_TEXT: Readonly<Record<RecordDecisionError, string>> = {
 	SUPERSEDED: "The decision changed; reload it.",
+	BUSY: "Another change is in progress. Try again.",
 	UNAVAILABLE: "This problem is no longer available, so a decision cannot be recorded on it.",
 	FAILED: "Your decision was not recorded. Try again.",
 };

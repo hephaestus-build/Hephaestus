@@ -247,6 +247,14 @@ export const SupersededError = meta.story({
 	},
 });
 
+/** Another change was in progress: nothing was recorded, the note stays, and the same Record can succeed now. */
+export const BusyError = meta.story({
+	args: { recordError: "BUSY" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Another change is in progress. Try again.")).toBeVisible();
+	},
+});
+
 /** The problem went before the member recorded, with its version or its practice: nothing can be recorded on it. */
 export const UnavailableError = meta.story({
 	args: { recordError: "UNAVAILABLE" },

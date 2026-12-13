@@ -1,10 +1,16 @@
 {
 	"accepted": [
 		{
-			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
-			"gzipBytes": 31700,
+			"load": "src/components/team-place/RecordTeamDecisionForm.tsx",
+			"gzipBytes": 14666,
 			"acceptedBy": "branch feat/project-review-decisions",
-			"reason": "The project review page lists the team's decisions and records one. The record form brings its field, radio group, textarea and date formatting, which load only on this address."
+			"reason": "The record form brings its field, radio group, textarea and number formatting. It loads when a member opens the first form, not with the project review page."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
+			"gzipBytes": 23048,
+			"acceptedBy": "branch feat/project-review-decisions",
+			"reason": "The project review page lists the team's decisions and opens the record form under each problem. The form itself loads on first use."
 		}
 	]
 }
