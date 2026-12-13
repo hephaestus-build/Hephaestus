@@ -580,14 +580,15 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(memberships(stranger)).hasSize(joinAdmits ? 1 : 0);
     }
 
+    /** A malformed token is refused as an unknown one is, so the answer says nothing about the slug. */
     @Test
-    void shouldRefuseATokenThatIsNoToken() {
+    void shouldRefuseATokenThatIsNoTokenAsAnUnknownOne() {
         madeLink();
         for (String token : List.of("", "A".repeat(42), "A".repeat(44), "A".repeat(42) + "+")) {
-            join(student, token).expectStatus().isBadRequest().expectBody(Void.class);
+            join(student, token).expectStatus().isNotFound().expectBody(Void.class);
             preview(student, course.getWorkspaceSlug(), token)
                     .expectStatus()
-                    .isBadRequest()
+                    .isNotFound()
                     .expectBody(Void.class);
         }
         assertThat(rows.members(team)).isEmpty();
