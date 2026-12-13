@@ -2,7 +2,7 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
-			"gzipBytes": 21291,
+			"gzipBytes": 22421,
 			"acceptedBy": "branch feat/project-review-discussion",
 			"reason": "The project review page now renders the review's discussion, so its chunk loads the message and markdown renderer that the conversation page already uses."
 		}
