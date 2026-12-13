@@ -191,12 +191,20 @@ const FAILURE_EVENTS: readonly (readonly [event: string, outcome: FailureOutcome
 	["unhandledErrorsWhilePlaying", "play-failed"],
 	["storyMissing", "missing"],
 ];
-/** Storybook announces a rendered story after its play function finished. */
+/** Storybook announces a rendered story after its play function finished, but before `afterEach`. */
 const RENDERED_EVENT = "storyRendered";
+/**
+ * Storybook announces a finished story after `afterEach`, which can still throw. Its payload is
+ * `{ storyId, status, reporters }` (`storybook/dist/preview/_chunks/runtime-D0rb_m3B.js`, around
+ * line 2772). Only `storyId` matters here: `status` is also `error` for a failed accessibility
+ * report, which the story tests own.
+ */
+const FINISHED_EVENT = "storyFinished";
 const PHASE_EVENT = "storyRenderPhaseChanged";
-const WATCHED_EVENTS: readonly string[] = [
+export const WATCHED_EVENTS: readonly string[] = [
 	...FAILURE_EVENTS.map(([event]) => event),
 	RENDERED_EVENT,
+	FINISHED_EVENT,
 	PHASE_EVENT,
 ];
 
@@ -210,7 +218,9 @@ export interface Resolution {
 
 /**
  * What the events decide about story `id`, or `undefined` while they decide nothing yet. Any failure
- * event outranks a render; a render counts only for the requested story.
+ * event outranks a pass. A story passes once Storybook has announced both its render and its finish,
+ * for the requested story only. The detail is the event's name and its message, unredacted: print
+ * it through `describeFailure`.
  */
 export function resolveOutcome(
 	events: readonly LifecycleEvent[],
@@ -219,10 +229,15 @@ export function resolveOutcome(
 	for (const [type, outcome] of FAILURE_EVENTS) {
 		const failure = events.find((event) => event.type === type);
 		if (failure !== undefined) {
-			return { outcome, detail: failure.message ?? "" };
+			return {
+				outcome,
+				detail: failure.message === undefined ? type : `${type}: ${failure.message}`,
+			};
 		}
 	}
-	return events.some((event) => event.type === RENDERED_EVENT && event.storyId === id)
+	const announced = (type: string) =>
+		events.some((event) => event.type === type && event.storyId === id);
+	return announced(RENDERED_EVENT) && announced(FINISHED_EVENT)
 		? { outcome: "passed", detail: "" }
 		: undefined;
 }
@@ -232,46 +247,82 @@ export function lastPhase(events: readonly LifecycleEvent[], id: string): string
 	return events.findLast((event) => event.type === PHASE_EVENT && event.storyId === id)?.phase;
 }
 
-/** Polls the frame's events until they decide the story, or `timeoutMs` pass. */
+const TIMED_OUT = Symbol("timed out");
+
+/** The result of `pending`, or `TIMED_OUT` when it does not settle within `ms`. */
+async function within<T>(pending: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+	const timer = new AbortController();
+	try {
+		return await Promise.race([
+			pending,
+			sleep(Math.max(ms, 0), TIMED_OUT, { signal: timer.signal }),
+		]);
+	} finally {
+		timer.abort();
+	}
+}
+
+/**
+ * Polls the frame's events until they decide the story, or `timeoutMs` pass. A read of the frame
+ * that does not settle in time ends the wait, and one that settles after the deadline counts for
+ * nothing, because Playwright's `evaluate` has no timeout of its own. `responsive` is `false` when
+ * a read was still pending at the end: do not send the frame more requests.
+ */
 export async function awaitOutcome(
 	read: () => Promise<readonly LifecycleEvent[]>,
 	id: string,
 	timeoutMs: number,
 	pollMs = 50,
-): Promise<Resolution & { events: readonly LifecycleEvent[] }> {
+): Promise<Resolution & { events: readonly LifecycleEvent[]; responsive: boolean }> {
 	const deadline = Date.now() + timeoutMs;
+	let events: readonly LifecycleEvent[] = [];
 	for (;;) {
-		const events = await read();
+		const remaining = deadline - Date.now();
+		if (remaining <= 0) {
+			return { outcome: "timeout", detail: "", events, responsive: true };
+		}
+		const snapshot = await within(read(), remaining);
+		if (snapshot === TIMED_OUT || Date.now() > deadline) {
+			return { outcome: "timeout", detail: "the frame did not answer", events, responsive: false };
+		}
+		events = snapshot;
 		const resolution = resolveOutcome(events, id);
 		if (resolution !== undefined) {
-			return { ...resolution, events };
+			return { ...resolution, events, responsive: true };
 		}
-		if (Date.now() >= deadline) {
-			return { outcome: "timeout", detail: "", events };
-		}
-		await sleep(pollMs);
+		await sleep(Math.min(pollMs, Math.max(deadline - Date.now(), 0)));
 	}
 }
 
 /** A request without its query or fragment, which can carry a token, with how it ended. */
 export function describeRequest(method: string, url: string, ending: number | string): string {
-	// Show nothing of a text that is no URL, such as `data:` content.
-	if (!URL.canParse(url)) {
-		return `${method} (not a URL) → ${ending}`;
-	}
-	const { origin, pathname } = new URL(url);
-	const address = `${origin}${pathname}`;
-	return `${method} ${address} → ${ending}`;
+	return `${method} ${withoutQuery(url)} → ${ending}`;
 }
 
-/** The one-line detail of a failed story: Storybook's message, then where it stopped. */
+/** `url` without its query or fragment, or a marker for a text that is no URL. */
+function withoutQuery(url: string): string {
+	if (!URL.canParse(url)) {
+		return "(not a URL)";
+	}
+	const { origin, pathname } = new URL(url);
+	return `${origin}${pathname}`;
+}
+
+/**
+ * The one-line detail of a failed story: the first line of what Storybook said, with each URL in it
+ * cut to its path, then where the story stopped. The rest of a message can carry a response body.
+ */
 export function describeFailure(
 	message: string,
 	phase: string | undefined,
 	request: string | undefined,
 ): string {
+	const summary = (message.split("\n")[0] ?? "")
+		.replaceAll(/\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>)]+/giu, withoutQuery)
+		.trim()
+		.slice(0, 400);
 	return [
-		message.replaceAll(/\s+/gu, " ").trim().slice(0, 400),
+		summary,
 		`last phase: ${phase ?? "none"}`,
 		request === undefined ? "" : `first failed request: ${request}`,
 	]
@@ -422,16 +473,21 @@ async function openStory(
 		await page.goto(`${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`, {
 			waitUntil: "load",
 		});
-		const { outcome, detail, events } = await awaitOutcome(
+		const { outcome, detail, events, responsive } = await awaitOutcome(
 			async () => (await page.evaluate(() => window.__storyPlays?.events)) ?? [],
 			id,
 			STORY_TIMEOUT_MS,
 		);
-		const request = await page.evaluate(requestedViewport);
-		await page.evaluate(() => {
-			localStorage.clear();
-			sessionStorage.clear();
-		});
+		// A frame that stopped answering would hold these requests for ever: leave it as it is.
+		const request = responsive
+			? await page.evaluate(requestedViewport)
+			: { key: undefined, options: undefined };
+		if (responsive) {
+			await page.evaluate(() => {
+				localStorage.clear();
+				sessionStorage.clear();
+			});
+		}
 		return {
 			id,
 			size,
@@ -489,7 +545,7 @@ async function checkAll(
 	return results.toSorted((a, b) => a.id.localeCompare(b.id));
 }
 
-const describeResult = (result: Failure) =>
+export const describeResult = (result: Failure) =>
 	`  ${result.id} (${result.size.width} × ${result.size.height}): ${result.outcome}, ${result.repeat}${result.detail === "" ? "" : ` — ${result.detail.split("\n")[0] ?? ""}`}`;
 
 async function main(args: readonly string[]): Promise<number> {

@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+// The deadline of a read is the behavior under test here, so these tests wait for elapsed time.
+// oxlint-disable-next-line no-restricted-imports
+import { setTimeout as sleep } from "node:timers/promises";
 
 import {
 	awaitOutcome,
 	DEFAULT_SIZE,
 	describeFailure,
+	describeResult,
 	describeRequest,
 	failures,
 	lastPhase,
@@ -15,6 +19,7 @@ import {
 	shardOf,
 	storyIds,
 	viewportSize,
+	WATCHED_EVENTS,
 } from "./check-story-plays.ts";
 
 const OPTIONS = {
@@ -80,16 +85,6 @@ await test("shards split the catalog between them, each story in one shard", () 
 });
 
 const STORY = "button--default";
-const WATCHED = [
-	"configError",
-	"storyThrewException",
-	"storyErrored",
-	"playFunctionThrewException",
-	"unhandledErrorsWhilePlaying",
-	"storyMissing",
-	"storyRendered",
-	"storyRenderPhaseChanged",
-];
 
 /** Keeps what Storybook's `Channel` keeps (`storybook/dist/_browser-chunks/chunk-OEVTBAPY.js`): listeners run first, then `last` holds the arguments of the latest event of that type. */
 class FakeChannel {
@@ -110,13 +105,20 @@ class FakeChannel {
 	last(event: string) {
 		return this.#data.get(event);
 	}
+
+	/** What Storybook sends when a story's play and `afterEach` end without an error. */
+	finish(id: string) {
+		this.emit("storyRenderPhaseChanged", { newPhase: "completed", storyId: id });
+		this.emit("storyRendered", id);
+		this.emit("storyFinished", { storyId: id, status: "success", reporters: [] });
+	}
 }
 
-/** Runs the in-page script in a stand-in frame and returns the events it recorded. */
+/** Runs the in-page script, with the event list the check hands to the page, in a stand-in frame. */
 const listen = (channel: FakeChannel | undefined) => {
 	Reflect.set(globalThis, "window", globalThis);
 	Reflect.set(globalThis, "__STORYBOOK_ADDONS_CHANNEL__", channel);
-	listenToStorybook(WATCHED);
+	listenToStorybook(WATCHED_EVENTS);
 	return (): readonly LifecycleEvent[] => window.__storyPlays?.events ?? [];
 };
 
@@ -126,10 +128,20 @@ const leaveFrame = () => {
 	}
 };
 
+const event = (type: string, fields: Partial<LifecycleEvent> = {}): LifecycleEvent => ({
+	type,
+	...fields,
+});
+// A read that no answer ever settles, as `page.evaluate` does on a frame that hangs.
+const never = async (): Promise<never> => {
+	await sleep(60_000, undefined, { signal: AbortSignal.timeout(5000) });
+	throw new Error("unreachable");
+};
+const later = async <T>(ms: number, value: T) => sleep(ms, value);
+
 await test("an event sent before the check subscribes still decides the story", () => {
 	const channel = new FakeChannel();
-	channel.emit("storyRenderPhaseChanged", { newPhase: "completed", storyId: STORY });
-	channel.emit("storyRendered", STORY);
+	channel.finish(STORY);
 	try {
 		const events = listen(channel);
 		assert.deepEqual(resolveOutcome(events(), STORY), { outcome: "passed", detail: "" });
@@ -147,10 +159,36 @@ await test("an event sent after the check subscribes decides the story too", () 
 		channel.emit("playFunctionThrewException", { message: "expected 1 to be 2" });
 		assert.deepEqual(resolveOutcome(events(), STORY), {
 			outcome: "play-failed",
-			detail: "expected 1 to be 2",
+			detail: "playFunctionThrewException: expected 1 to be 2",
 		});
 	} finally {
 		leaveFrame();
+	}
+});
+
+await test("every event the check decides on reaches the page, early or late", () => {
+	for (const early of [true, false]) {
+		const channel = new FakeChannel();
+		const emitAll = () => {
+			for (const name of WATCHED_EVENTS) {
+				channel.emit(name, { message: name, storyId: STORY });
+			}
+		};
+		if (early) {
+			emitAll();
+		}
+		try {
+			const events = listen(channel);
+			if (!early) {
+				emitAll();
+			}
+			assert.deepEqual(
+				events().map(({ type }) => type),
+				[...WATCHED_EVENTS],
+			);
+		} finally {
+			leaveFrame();
+		}
 	}
 });
 
@@ -163,46 +201,119 @@ await test("a channel that appears after the script starts is found", async () =
 		const settled = await awaitOutcome(async () => events(), STORY, 1000, 5);
 		assert.deepEqual(
 			{ outcome: settled.outcome, detail: settled.detail },
-			{ outcome: "render-failed", detail: "No renderer" },
+			{ outcome: "render-failed", detail: "storyErrored: No renderer" },
 		);
 	} finally {
 		leaveFrame();
 	}
 });
 
-const error = (type: string, message: string): LifecycleEvent => ({ type, message });
+const rendered = event("storyRendered", { storyId: STORY });
+const finished = event("storyFinished", { storyId: STORY });
 
-await test("an error beats a render, whatever the order they arrived in", () => {
-	const rendered: LifecycleEvent = { type: "storyRendered", storyId: STORY };
+await test("an error beats a pass, whatever the order they arrived in", () => {
+	const boom = event("unhandledErrorsWhilePlaying", { message: "boom" });
 	for (const events of [
-		[error("unhandledErrorsWhilePlaying", "boom"), rendered],
-		[rendered, error("unhandledErrorsWhilePlaying", "boom")],
+		[boom, rendered, finished],
+		[rendered, finished, boom],
 	]) {
-		assert.deepEqual(resolveOutcome(events, STORY), { outcome: "play-failed", detail: "boom" });
+		assert.deepEqual(resolveOutcome(events, STORY), {
+			outcome: "play-failed",
+			detail: "unhandledErrorsWhilePlaying: boom",
+		});
 	}
 	assert.equal(
-		resolveOutcome([error("configError", "no index"), rendered], STORY)?.outcome,
+		resolveOutcome([event("configError", { message: "no index" }), rendered, finished], STORY)
+			?.outcome,
 		"render-failed",
 	);
-	assert.equal(resolveOutcome([error("storyMissing", ""), rendered], STORY)?.outcome, "missing");
+	assert.deepEqual(resolveOutcome([event("storyMissing"), rendered, finished], STORY), {
+		outcome: "missing",
+		detail: "storyMissing",
+	});
 });
 
-await test("a render of another story does not decide this one", () => {
-	const events: LifecycleEvent[] = [
-		{ type: "storyRendered", storyId: "button--other" },
-		{ type: "storyRenderPhaseChanged", storyId: "button--other", phase: "completed" },
+await test("a render alone is not a pass: afterEach can still throw, in a later snapshot", async () => {
+	const channel = new FakeChannel();
+	try {
+		const events = listen(channel);
+		channel.emit("storyRendered", STORY);
+		const first = events();
+		assert.equal(resolveOutcome(first, STORY), undefined);
+		channel.emit("storyThrewException", { message: "React reported a key error" });
+		channel.emit("storyFinished", { storyId: STORY, status: "error", reporters: [] });
+		assert.equal(resolveOutcome(events(), STORY)?.outcome, "render-failed");
+		// The same poll sequence through `awaitOutcome`.
+		let reads = 0;
+		const settled = await awaitOutcome(
+			async () => {
+				reads += 1;
+				return reads === 1 ? first : events();
+			},
+			STORY,
+			1000,
+			1,
+		);
+		assert.equal(settled.outcome, "render-failed");
+	} finally {
+		leaveFrame();
+	}
+});
+
+await test("a finished story passes whatever status its reports have", () => {
+	const channel = new FakeChannel();
+	channel.emit("storyRendered", STORY);
+	channel.emit("storyFinished", {
+		storyId: STORY,
+		status: "error",
+		reporters: [{ status: "failed" }],
+	});
+	try {
+		assert.equal(resolveOutcome(listen(channel)(), STORY)?.outcome, "passed");
+	} finally {
+		leaveFrame();
+	}
+});
+
+await test("a render or a finish of another story does not decide this one", () => {
+	const other = [
+		event("storyRendered", { storyId: "button--other" }),
+		event("storyFinished", { storyId: "button--other" }),
+		event("storyRenderPhaseChanged", { storyId: "button--other", phase: "completed" }),
 	];
-	assert.equal(resolveOutcome(events, STORY), undefined);
-	assert.equal(lastPhase(events, STORY), undefined);
+	assert.equal(resolveOutcome(other, STORY), undefined);
+	assert.equal(
+		resolveOutcome([rendered, event("storyFinished", { storyId: "button--other" })], STORY),
+		undefined,
+	);
+	assert.equal(lastPhase(other, STORY), undefined);
 });
 
 await test("a play that never finishes times out and stays red", async () => {
-	const stalled: LifecycleEvent[] = [
-		{ type: "storyRenderPhaseChanged", storyId: STORY, phase: "playing" },
-	];
+	const stalled = [event("storyRenderPhaseChanged", { storyId: STORY, phase: "playing" })];
 	const settled = await awaitOutcome(async () => stalled, STORY, 30, 5);
 	assert.equal(settled.outcome, "timeout");
+	assert.equal(settled.responsive, true);
 	assert.equal(lastPhase(settled.events, STORY), "playing");
+});
+
+await test("a pass that arrives after the deadline stays red", async () => {
+	const settled = await awaitOutcome(
+		async () => later(80, [rendered, finished] as readonly LifecycleEvent[]),
+		STORY,
+		20,
+		5,
+	);
+	assert.equal(settled.outcome, "timeout");
+	assert.equal(settled.responsive, false);
+});
+
+await test("a read that never settles ends the wait on time", async () => {
+	const started = Date.now();
+	const settled = await awaitOutcome(never, STORY, 40, 5);
+	assert.equal(settled.outcome, "timeout");
+	assert.equal(settled.responsive, false);
+	assert.ok(Date.now() - started < 400);
 });
 
 await test("a failed story reports where it stopped and its first failed request, without a query", () => {
@@ -214,9 +325,32 @@ await test("a failed story reports where it stopped and its first failed request
 		),
 		"GET http://127.0.0.1:4000/assets/Button.stories-abc.js → 404",
 	);
-	assert.equal(
-		describeFailure("line one\n  line two", "preparing", "GET http://127.0.0.1:4000/a.js → 404"),
-		"line one line two; last phase: preparing; first failed request: GET http://127.0.0.1:4000/a.js → 404",
-	);
 	assert.equal(describeFailure("", undefined, undefined), "last phase: none");
+});
+
+await test("the report keeps the first line of a message, with its URLs cut to their paths", async () => {
+	const message =
+		"Failed to fetch http://example.invalid/a?token=CANARY#frag (404)\nBody: BODY_CANARY\n  at x";
+	const settled = await awaitOutcome(
+		async () => [event("configError", { message })],
+		STORY,
+		100,
+		5,
+	);
+	const detail = describeFailure(
+		settled.detail,
+		lastPhase(settled.events, STORY),
+		describeRequest("GET", "http://example.invalid/a?token=CANARY", 404),
+	);
+	const [failure] = failures(
+		[{ id: STORY, size: DEFAULT_SIZE, outcome: settled.outcome, detail }],
+		[],
+	);
+	assert.ok(failure);
+	const report = describeResult(failure);
+	assert.equal(
+		report,
+		"  button--default (1440 × 900): render-failed, consistent — configError: Failed to fetch http://example.invalid/a (404); last phase: none; first failed request: GET http://example.invalid/a → 404",
+	);
+	assert.doesNotMatch(report, /CANARY|token|frag/u);
 });
