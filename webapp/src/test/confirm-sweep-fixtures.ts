@@ -476,6 +476,7 @@ const teamReviewObservation = {
 	severity: null,
 	summary: "The map names who takes each step.",
 	unverifiableReason: null,
+	withheld: false,
 } satisfies Wire<ReviewResult>;
 
 const teamReviewCoverage = {

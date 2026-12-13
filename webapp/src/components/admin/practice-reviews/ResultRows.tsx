@@ -7,6 +7,7 @@ import { useNow } from "@/components/common/use-now";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { ReviewItemCell } from "@/components/practice-trace/ReviewDayTable";
 import { ClaimCurrentnessBadge } from "@/components/practice-vocabulary/ClaimCurrentness";
+import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import { OUTCOME_DEFS, problemCount } from "@/components/practice-vocabulary/outcome-defs";
 import { PracticeTableRow } from "@/components/practice-vocabulary/PracticeTable";
 import {
@@ -20,8 +21,6 @@ import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
 import { formatDayTime } from "@/lib/dates";
-
-import { resultSummary } from "./result-words";
 
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";
 import { RecordRowActions, ROW_OPEN_COLUMN, rowActionsColumn } from "./RecordRowActions";
@@ -167,7 +166,7 @@ export function ResultRow({ result, withDay = false }: ResultRowProps) {
 	const today = new Date(useNow());
 	const tracked = useTracked({ kind: "result", id: result.id });
 	const severity = costlySeverity(result);
-	const summary = resultSummary({ summary: result.summary ?? undefined });
+	const summary = observationSummaryText(result);
 	return (
 		<PracticeTableRow
 			link={{

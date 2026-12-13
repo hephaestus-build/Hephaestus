@@ -237,15 +237,31 @@ export const Tracked = meta.story({
 	},
 });
 
-export const TextUnavailable = meta.story({
-	args: { state: { status: "ready", results: [{ ...firstResult, summary: null }] } },
+const withoutSummary = { ...firstResult, summary: null, withheld: false };
+
+export const WithheldObservation = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			results: [{ ...withoutSummary, withheld: true, problems: [], anchors: [] }],
+		},
+	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Observation text unavailable");
+		await expect(
+			canvas.getByText("This observation is withheld because its sources may not be used here."),
+		).toBeVisible();
 		const link = canvas.getByRole("link", {
-			name: /Open observation Observation text unavailable/u,
+			name: /Open observation This observation is withheld/u,
 		});
 		await expect(levelsOpenedBy(link)).toEqual([`result:${firstResult.id}`]);
-		await expect(canvas.queryByText("undefined")).not.toBeInTheDocument();
+	},
+});
+
+export const ObservationWithoutSummary = meta.story({
+	args: { state: { status: "ready", results: [withoutSummary] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This observation has no summary.")).toBeVisible();
+		await expect(canvas.queryByText(/withheld/u)).toBeNull();
 	},
 });
 

@@ -7304,6 +7304,9 @@ export type ReviewRequestReason = string;
  */
 export type ReviewRequestStatus = string;
 
+/**
+ * An observation on a review list.
+ */
 export type ReviewResult = {
 	acceptedAt: Date | null;
 	anchors: Array<ReviewAnchor>;
@@ -7330,6 +7333,11 @@ export type ReviewResult = {
 	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason: UnverifiableReason | null;
+	/**
+	 * whether the observation's sources may not be used for this read's purpose. A null summary with
+	 * <code>withheld == false</code> means the observation has no summary.
+	 */
+	withheld: boolean;
 };
 
 export type ReviewResultCounts = {
