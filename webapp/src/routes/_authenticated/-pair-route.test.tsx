@@ -120,7 +120,7 @@ describe("the editor pairing route", () => {
 		expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 	});
 
-	it("sends only the chosen code to the account approval endpoint", async () => {
+	it("sends the shown account and only the chosen code when approving", async () => {
 		let body: unknown;
 		server.use(
 			http.post(APPROVAL, async ({ request }) => {
@@ -131,7 +131,7 @@ describe("the editor pairing route", () => {
 		const { router } = renderRouteAtWithRouter(PAIR_URL);
 		await pickAndApprove();
 		await screen.findByText("Request approved", undefined, ROUTE_RENDER_WAIT);
-		expect(body).toStrictEqual({ userCode: "LMNPQRST" });
+		expect(body).toStrictEqual({ expectedAccountId: currentUser.id, userCode: "LMNPQRST" });
 
 		const read = vi.fn(() => problem(404, "pairing-unavailable"));
 		server.use(http.get(REQUEST, read));
@@ -141,11 +141,11 @@ describe("the editor pairing route", () => {
 		expect(read).not.toHaveBeenCalled();
 	});
 
-	it("declines the request without selecting or sending a code", async () => {
-		let body: string | undefined;
+	it("sends the shown account and no code when declining", async () => {
+		let body: unknown;
 		server.use(
 			http.post(REFUSAL, async ({ request }) => {
-				body = await request.text();
+				body = await request.json().catch(() => undefined);
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
@@ -154,7 +154,7 @@ describe("the editor pairing route", () => {
 			await screen.findByRole("button", { name: "Decline" }, ROUTE_RENDER_WAIT),
 		);
 		await screen.findByText("Request declined", undefined, ROUTE_RENDER_WAIT);
-		expect(body).toBe("");
+		expect(body).toStrictEqual({ expectedAccountId: currentUser.id });
 	});
 
 	it("ends the request after a wrong pick and gives the same guidance as an expired request", async () => {

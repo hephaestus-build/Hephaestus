@@ -186,6 +186,7 @@ function PairRequest({ account, request }: { account: string; request: string })
 	const answer = useMutation({
 		mutationKey: answerKey,
 		mutationFn: async (choice: Answer) => {
+			const expectedAccountId = Number(account);
 			const identityOptions = currentUserQueryOptions();
 			// A request already in flight could have left under the previous browser session.
 			await queryClient.cancelQueries({ queryKey: identityOptions.queryKey, exact: true });
@@ -218,8 +219,11 @@ function PairRequest({ account, request }: { account: string; request: string })
 			}
 			const { error, response } =
 				choice.kind === "approve"
-					? await approveHostPairing({ path, body: { userCode: choice.userCode } })
-					: await refuseHostPairing({ path });
+					? await approveHostPairing({
+							path,
+							body: { expectedAccountId, userCode: choice.userCode },
+						})
+					: await refuseHostPairing({ path, body: { expectedAccountId } });
 			if (response?.ok !== true) {
 				throw new PairingRequestError(error, response);
 			}
