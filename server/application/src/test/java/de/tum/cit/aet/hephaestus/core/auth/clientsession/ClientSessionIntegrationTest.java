@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.project.HostSessionClient;
+import de.tum.cit.aet.hephaestus.project.dto.HostSessionDTO;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.net.URI;
 import java.sql.Timestamp;
@@ -761,6 +763,41 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         flow.assertRejected(tokens.accessToken());
     }
 
+    // Case table A3, A4 and C12: an editor host and an extension are two kinds of installed client. Each kind's token
+    // and refresh secret is refused at the other's doors, and the refusal ends nothing.
+    @Test
+    void shouldRefuseEachKindsTokenAndSecretAtTheOtherKindsDoors() {
+        ClientSignInFlow.Tokens extension = flow.signIn("ext-apart");
+        UUID extensionSid = sidOf(extension.accessToken());
+        var hostClient = new HostSessionClient(webTestClient, cookieName);
+        HostSessionDTO editor = hostClient.pair(webLogin("host-apart"));
+        UUID editorSid = sidOf(editor.accessToken());
+
+        hostClient
+                .get(extension.accessToken(), "/host/teams")
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+        flow.assertRejected(editor.accessToken());
+        flow.assertRefreshRefused(editor.refreshToken());
+        hostClient
+                .refresh(extension.refreshToken())
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+
+        assertThat(session(editorSid).getRevokedAt()).isNull();
+        assertThat(session(extensionSid).getRevokedAt()).isNull();
+        hostClient
+                .get(editor.accessToken(), "/host/teams")
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        flow.assertAccepted(extension.accessToken());
+        flow.rotate(extension.refreshToken());
+        hostClient.refresh(editor.refreshToken()).expectStatus().isOk().expectBody(Void.class);
+    }
+
     private String webLogin(String username) {
         ResponseCookie cookie = webTestClient
                 .post()
@@ -787,5 +824,22 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .getResponseCookies()
                 .getFirst("__Host-XSRF-TOKEN");
         return Objects.requireNonNull(cookie).getValue();
+    }
+    // ADR 0175 case table C12: an extension's refresh secret is nothing at the editor host's logout
+    @Test
+    void shouldKeepTheSessionWhenAnExtensionSecretComesToTheHostLogout() {
+        ClientSignInFlow.Tokens tokens = flow.signIn("host-door-extension");
+
+        webTestClient
+                .post()
+                .uri("/host/session/logout")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("refreshToken", tokens.refreshToken()))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+
+        flow.rotate(tokens.refreshToken());
     }
 }

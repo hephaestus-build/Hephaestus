@@ -18,7 +18,6 @@ import {
 	hasEmailPreferences,
 	type EmailPreferencesSectionProps,
 } from "./EmailPreferencesSection";
-import { HostGrantsSection, type HostGrantsSectionProps } from "./HostGrantsSection";
 import { LeaveWorkspaceSection, type LeaveWorkspaceSectionProps } from "./LeaveWorkspaceSection";
 import { LinkedAccountsSection, type LinkedAccountsSectionProps } from "./LinkedAccountsSection";
 import {
@@ -65,7 +64,6 @@ export interface SettingsPageProps {
 	slackPreferencesProps: SlackPreferencesSectionProps;
 	showSlackPreferencesSection?: boolean;
 	sessionsProps: SessionsSectionProps;
-	hostGrantsProps: HostGrantsSectionProps;
 	leaveWorkspaceProps: LeaveWorkspaceSectionProps;
 	supportSharesProps: SupportSharesSectionProps;
 	operatorStatementProps: OperatorStatementSectionProps;
@@ -90,7 +88,6 @@ export function SettingsPage({
 	slackPreferencesProps,
 	showSlackPreferencesSection = true,
 	sessionsProps,
-	hostGrantsProps,
 	leaveWorkspaceProps,
 	supportSharesProps,
 	operatorStatementProps,
@@ -149,10 +146,6 @@ export function SettingsPage({
 					)}
 					<Separator />
 					<SessionsSection {...sessionsProps} />
-					<Separator />
-					<div id="connected-editors" className="scroll-mt-20">
-						<HostGrantsSection {...hostGrantsProps} />
-					</div>
 				</div>
 
 				<Separator />

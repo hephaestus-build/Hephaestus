@@ -615,7 +615,7 @@ final class PersonErasureAllStoresFixture {
         seedTeamGuidance(person, practice, now);
         seedProjectTeam(person, now, later);
         seedGrowthPoint(person);
-        seedHostGrant(person);
+        seedHostPairing(person);
         seedMentor(person);
         seedMentorCheckIn(person);
         seedMentorContactSettings(person);
@@ -1064,36 +1064,9 @@ final class PersonErasureAllStoresFixture {
                 false);
     }
 
-    /** A team grant of the person's editor host, and a pairing request that the person approved (ADR 0166). */
-    private void seedHostGrant(Subject person) {
-        UUID team = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Host', now())",
-                team,
-                person.workspace());
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                person.workspace(),
-                team,
-                person.account());
+    /** A pairing request that the person approved for their editor host (ADR 0175). */
+    private void seedHostPairing(Subject person) {
         Timestamp now = Timestamp.from(Instant.now());
-        row(
-                "host_grant",
-                "workspace_id",
-                person.workspace(),
-                "team_id",
-                team,
-                "account_id",
-                person.account(),
-                "host_kind",
-                "FIGJAM",
-                "token_hash",
-                CANARY + "-grant-" + person.account(),
-                "created_at",
-                now,
-                "expires_at",
-                now);
         row(
                 "host_pairing",
                 "code_hash",
@@ -1102,16 +1075,14 @@ final class PersonErasureAllStoresFixture {
                 "BCDFGHJK,LMNPQRST,VWXZBCDF",
                 "code_challenge",
                 "challenge",
-                "host_kind",
-                "FIGJAM",
+                "client_kind",
+                "FIGMA_PLUGIN",
+                "device_label",
+                CANARY + " Figma",
                 "status",
                 "APPROVED",
                 "approved_account_id",
                 person.account(),
-                "workspace_id",
-                person.workspace(),
-                "team_id",
-                team,
                 "created_at",
                 now,
                 "expires_at",

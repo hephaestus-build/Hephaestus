@@ -213,6 +213,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "The public provenance key set (ProvenanceKeys.publicJwkSet)."),
             Map.entry("/.well-known/jwks.json", "The public JWT signing key set."),
             Map.entry("/contributors", "ContributorDTO: the project's GitHub contributors and their counts."),
+            Map.entry(
+                    "/host/teams",
+                    "HostTeamDTO: the person's team and workspace names; the host chain refuses account readers."),
             Map.entry("/identity-providers", "IdentityProviderViewDTO: sign-in providers by name, type and base URL."),
             Map.entry("/mcp/oauth/authorize", "A redirect with no body."),
             Map.entry("/operator", "OperatorStatementDTO: the operator's statement and support links."),
@@ -220,6 +223,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "/product-feedback/mine",
                     "MyProductFeedbackDTO: the person's own reports about the product, tied to no review."),
             Map.entry("/product-feedback/sharing", "ProductFeedbackSharingDTO: consent flags and a repository name."),
+            Map.entry(
+                    W + "/host/teams/{teamId}",
+                    "HostTeamDTO: one team's and workspace's names; the host chain refuses account readers."),
             Map.entry(W + "/team-projects/mine", "TeamProjectRefDTO: the reader's own team projects, by id and name."),
             Map.entry(
                     W + "/team-projects/{teamId}",
@@ -242,11 +248,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "/user/first-agreement",
                     "FirstAgreementDTO: when the person answered their own first agreement; no review content."),
             Map.entry(
-                    "/user/host-grants",
-                    "HostGrantDTO: the account's open editor grants, with team and workspace names."),
-            Map.entry(
                     "/user/host-pairings/{pairingId}",
-                    "HostPairingRequestDTO: the host kind, the times, three codes and the caller's team names."),
+                    "HostPairingRequestDTO: the host kind, the device label, the times and three codes."),
             Map.entry("/user/identities", "IdentityViewDTO: the account's provider identities."),
             Map.entry(
                     "/user/person-data-deliveries",
@@ -1098,8 +1101,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         // A pending pairing request, so every reader probes the request read with an id that exists.
         UUID pairing = UUID.randomUUID();
         jdbc.update(
-                "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, host_kind, status, created_at,"
-                        + " expires_at) VALUES (?, ?, 'BCDFGHJK,LMNPQRST,VWXZBCDF', 'challenge', 'FIGJAM', 'PENDING',"
+                "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, client_kind, device_label, status, created_at,"
+                        + " expires_at) VALUES (?, ?, 'BCDFGHJK,LMNPQRST,VWXZBCDF', 'challenge', 'FIGMA_PLUGIN', 'Figma', 'PENDING',"
                         + " now(), now() + interval '5 minutes')",
                 pairing,
                 (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", ""));

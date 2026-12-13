@@ -1,30 +1,29 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.ControlledClock;
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitProperties.Limit;
 import de.tum.cit.aet.hephaestus.core.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.project.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostPairingRequestDTO;
-import de.tum.cit.aet.hephaestus.project.dto.HostPairingTeamDTO;
-import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
-import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import io.github.bucket4j.Bucket;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,9 +32,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Pairing an editor host (ADR 0175 rules 2, 3 and 8). The host asks for a request with its S256 challenge and gets a
- * code. The host opens the request in the browser, where a signed-in member sees three codes, picks the one the host
- * shows and one of their team projects, and approves; or refuses. A wrong pick ends the request and counts against the
+ * Pairing an editor host (ADR 0175 rules 2, 3 and 8). The host asks for a request with its S256 challenge, its kind and
+ * a device label, and gets a code. The host opens the request in the browser, where a signed-in member sees three
+ * codes, picks the one the host shows and approves; or refuses. The approval names no team: redemption opens a session
+ * for the member's account, and each host call names its team. A wrong pick ends the request and counts against the
  * member's attempt limit.
  */
 @Service
@@ -65,12 +65,7 @@ public class HostPairingService {
     private static final Pattern SEPARATORS = Pattern.compile("[\\s\\p{Z}-]", Pattern.UNICODE_CHARACTER_CLASS);
 
     private final HostPairingRepository pairings;
-    private final ProjectTeamMemberRepository members;
-    private final ProjectTeams teams;
     private final AccountIssuanceHolds accounts;
-    private final WorkspaceLocks workspaceLocks;
-    private final WorkspaceMemberships workspaceMembers;
-    private final WorkspaceSummaryQuery workspaces;
     private final BucketResolver buckets;
     private final TransactionTemplate transactions;
     private final Clock clock;
@@ -80,15 +75,17 @@ public class HostPairingService {
      * order. A code that another request holds, live or expired, is drawn again; a full code space is not plausible.
      */
     @Transactional
-    public HostPairingDTO create(HostKind hostKind, String codeChallenge) {
+    public HostPairingDTO create(InstalledClientKind clientKind, String deviceLabel, String codeChallenge) {
         Instant createdAt = now();
         Instant expiresAt = createdAt.plus(LIFETIME);
         for (int draw = 0; draw < MAX_DRAWS; draw++) {
             UUID id = UUID.randomUUID();
             String code = newCode();
-            String hash = HostGrantAuthenticator.hash(code);
+            String hash = hash(code);
             String shown = String.join(",", choicesWith(code));
-            if (pairings.insertIfAbsent(id, hash, shown, codeChallenge, hostKind.name(), createdAt, expiresAt) == 1) {
+            if (pairings.insertIfAbsent(
+                            id, hash, shown, codeChallenge, clientKind.name(), deviceLabel, createdAt, expiresAt)
+                    == 1) {
                 return new HostPairingDTO(id, code, expiresAt);
             }
         }
@@ -96,19 +93,19 @@ public class HostPairingService {
     }
 
     /**
-     * The pending request for the approval page: its three codes and the caller's current team projects. A read is no
-     * guess, so it spends no attempt; it shows nothing that approves the request.
+     * The pending request for the approval page: its three codes. A read is no guess, so it spends no attempt; it shows
+     * nothing that approves the request.
      */
     @Transactional(readOnly = true)
-    public HostPairingRequestDTO read(long accountId, UUID pairingId) {
+    public HostPairingRequestDTO read(UUID pairingId) {
         var pairing = pairings.findPending(pairingId, now()).orElseThrow(HostPairingRefusedException::unavailable);
         return new HostPairingRequestDTO(
                 pairing.getId(),
-                pairing.getHostKind(),
+                pairing.getClientKind(),
+                pairing.getDeviceLabel(),
                 pairing.getCreatedAt(),
                 pairing.getExpiresAt(),
-                List.of(pairing.getCodeChoices().split(",")),
-                currentTeams(accountId));
+                List.of(pairing.getCodeChoices().split(",")));
     }
 
     /** What one approval did, decided inside its transaction. */
@@ -121,24 +118,20 @@ public class HostPairingService {
     }
 
     /**
-     * Approves the pending request for one team project of the caller. The locks follow the order of every membership
-     * writer: the workspace first, then the account without waiting, then the team membership, then the request row
-     * (H1c I8). Only a caller who passes every hold can end the request: a wrong pick then deletes it, in the same
-     * transaction, so a request allows one pick. A refusal before the code is read gives the attempt back.
+     * Approves the pending request for the caller's account. The locks follow the order of redemption and of every
+     * account writer: the account without waiting, then the request row (H1c I8). Only a caller who passes the hold can
+     * end the request: a wrong pick then deletes it, in the same transaction, so a request allows one pick. A refusal
+     * before the code is read gives the attempt back.
      */
-    public void approve(long workspaceId, UUID pairingId, String userCode, UUID teamId, long accountId, UUID jti) {
+    public void approve(UUID pairingId, String userCode, long accountId, UUID jti) {
         takeAttempt(accountId);
         String hash = codeHash(userCode);
         Pick pick;
         try {
             pick = Objects.requireNonNull(transactions.execute(status -> {
-                if (!workspaceLocks.holdActive(workspaceId)) throw HostPairingRefusedException.unavailable();
                 holdAccount(accountId, jti);
-                if (!teams.lockCurrentMember(workspaceId, teamId, accountId)) {
-                    throw HostPairingRefusedException.unavailable();
-                }
                 Instant now = now();
-                if (pairings.approve(pairingId, hash, now, accountId, workspaceId, teamId) == 1) return Pick.APPROVED;
+                if (pairings.approve(pairingId, hash, now, accountId) == 1) return Pick.APPROVED;
                 if (pairings.isApprovedBy(pairingId, hash, accountId)) return Pick.REPEATED;
                 // The update matched no row, so a request that is still pending got a wrong code: the pick ends it.
                 pairings.refuse(pairingId, now);
@@ -169,30 +162,6 @@ public class HostPairingService {
             case SESSION_ENDED -> throw HostPairingRefusedException.unavailable();
             case HELD -> {}
         }
-    }
-
-    /** Teams of active workspaces where the account is still a member, and not removed. */
-    private List<HostPairingTeamDTO> currentTeams(long accountId) {
-        var standing = members.findStandingTeamsOfAccount(accountId).stream()
-                .filter(team -> workspaceMembers
-                                .activeRole(team.workspaceId(), accountId)
-                                .isPresent()
-                        && workspaces
-                                .findState(team.workspaceId())
-                                .filter(WorkspaceSummaryQuery.WorkspaceState::active)
-                                .isPresent())
-                .toList();
-        var names = workspaces.findAllByIds(standing.stream()
-                .map(ProjectTeamMemberRepository.AccountTeam::workspaceId)
-                .collect(Collectors.toSet()));
-        return standing.stream()
-                .filter(team -> names.containsKey(team.workspaceId()))
-                .map(team -> {
-                    var workspace = Objects.requireNonNull(names.get(team.workspaceId()));
-                    return new HostPairingTeamDTO(
-                            workspace.slug(), workspace.displayName(), team.teamId(), team.teamName());
-                })
-                .toList();
     }
 
     /**
@@ -237,8 +206,20 @@ public class HostPairingService {
 
     /** The picked code, read in any case and with or without white space and the dash that the editor shows. */
     static String codeHash(String userCode) {
-        return HostGrantAuthenticator.hash(
-                SEPARATORS.matcher(userCode).replaceAll("").toUpperCase(Locale.ROOT));
+        return hash(SEPARATORS.matcher(userCode).replaceAll("").toUpperCase(Locale.ROOT));
+    }
+
+    /** The stored form of a user code: the lowercase hex SHA-256 of its UTF-8 bytes. Only hashes are kept. */
+    static String hash(String secret) {
+        return HexFormat.of().formatHex(sha256(secret));
+    }
+
+    static byte[] sha256(String secret) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.UTF_8));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java runtime provides SHA-256", e);
+        }
     }
 
     private static String newCode() {

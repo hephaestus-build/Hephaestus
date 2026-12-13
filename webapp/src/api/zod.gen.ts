@@ -1597,36 +1597,6 @@ export const zGroupRef = z.object({
 
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
 
-export const zHostGrantTeam = z.object({
-	id: z.uuid(),
-	name: z.string(),
-});
-
-export const zHostGrantWorkspace = z.object({
-	name: z.string(),
-	slug: z.string(),
-});
-
-export const zHostKind = z.enum(["FIGJAM", "FIGMA_DESIGN", "APOLLON"]);
-
-/**
- * An editor host's request to pair with a member's team project
- */
-export const zCreateHostPairingRequest = z.object({
-	codeChallenge: z.string().regex(/[A-Za-z0-9_-]{43}/),
-	codeChallengeMethod: z.enum(["S256"]),
-	hostKind: zHostKind,
-});
-
-export const zHostGrant = z.object({
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	grantId: z.uuid(),
-	hostKind: zHostKind,
-	issuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	team: zHostGrantTeam,
-	workspace: zHostGrantWorkspace,
-});
-
 /**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
  */
@@ -1637,30 +1607,49 @@ export const zHostPairing = z.object({
 });
 
 /**
- * The code that the member picked, and the one team project the editor may act for
+ * The code that the member picked, and the account that the page showed
  */
 export const zHostPairingApprovalRequest = z.object({
-	teamId: z.uuid(),
+	expectedAccountId: z.int(),
 	userCode: z.string().min(0).max(32),
 });
 
-export const zHostPairingTeam = z.object({
+/**
+ * The account that the approval page showed
+ */
+export const zHostPairingRefusalRequest = z.object({
+	expectedAccountId: z.int(),
+});
+
+/**
+ * The session of a paired editor host. The tokens travel only in this body.
+ */
+export const zHostSession = z.object({
+	accessToken: z.string(),
+	accessTokenExpiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	refreshToken: z.string(),
+	sessionExpiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * What a host holds after a refresh. <code>refreshToken</code> is absent when the previous secret came again within the
+ * rotation grace: the secret is unchanged, and the host keeps the newest one that it has stored.
+ */
+export const zHostSessionRefresh = z.object({
+	accessToken: z.string(),
+	accessTokenExpiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	refreshToken: z.string().optional(),
+	sessionExpiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
+/**
+ * A team project that an editor host's session may act for, with the workspace that owns it
+ */
+export const zHostTeam = z.object({
 	teamId: z.uuid(),
 	teamName: z.string(),
 	workspaceName: z.string(),
 	workspaceSlug: z.string(),
-});
-
-/**
- * A pending pairing request, as the approval page shows it
- */
-export const zHostPairingRequest = z.object({
-	codeChoices: z.array(z.string()),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	hostKind: zHostKind,
-	pairingId: z.uuid(),
-	teams: z.array(zHostPairingTeam),
 });
 
 export const zIdentity = z.object({
@@ -1735,6 +1724,30 @@ export const zInitiateConnectionResponse = z.object({
 	connectionId: z.int().optional(),
 	type: zInitiateConnectionResponseType,
 	vendorUrl: z.url().optional(),
+});
+
+export const zInstalledClientKind = z.enum(["BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
+
+/**
+ * An editor host's request to pair with a member's account
+ */
+export const zCreateHostPairingRequest = z.object({
+	clientKind: zInstalledClientKind,
+	codeChallenge: z.string().regex(/[A-Za-z0-9_-]{43}/),
+	codeChallengeMethod: z.enum(["S256"]),
+	deviceLabel: z.string().regex(/(?=.*[^ ])[\p{L}\p{N} ._()',-]{1,64}/u),
+});
+
+/**
+ * A pending pairing request, as the approval page shows it
+ */
+export const zHostPairingRequest = z.object({
+	clientKind: zInstalledClientKind,
+	codeChoices: z.array(z.string()),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	deviceLabel: z.string(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	pairingId: z.uuid(),
 });
 
 /**
@@ -3857,6 +3870,17 @@ export const zRecoverPasskeyRequest = z.object({
 });
 
 /**
+ * The editor's proof that it created the pairing request
+ */
+export const zRedeemHostPairingRequest = z.object({
+	codeVerifier: z
+		.string()
+		.min(43)
+		.max(128)
+		.regex(/^[A-Za-z0-9._~-]{43,128}$/),
+});
+
+/**
  * When an accepted weekly reflection comes.
  */
 export const zReflectionSchedule = z.object({
@@ -5517,14 +5541,16 @@ export const zResultEvidence = z.object({
 	search: zSearchWarrant.nullable(),
 });
 
-export const zSessionClient = z.enum(["WEB", "BROWSER_EXTENSION", "MCP_CLIENT"]);
+export const zSessionClient = z.enum(["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
 
 export const zSessionView = z.object({
 	client: zSessionClient,
 	current: z.boolean(),
+	deviceLabel: z.string().optional(),
 	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	ip: z.string().optional(),
 	issuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	scopes: z.array(z.string()),
 	sessionId: z.uuid(),
 	userAgent: z.string().optional(),
 });

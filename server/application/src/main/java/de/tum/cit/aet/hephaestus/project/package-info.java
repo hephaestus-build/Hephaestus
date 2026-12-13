@@ -13,6 +13,7 @@
             "core::config-audit-spi",
             "core::current-account",
             "core::exception",
+            "core::installed-client-kinds",
             "core::person-data",
             "core::runtime",
             "core::web",

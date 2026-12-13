@@ -14,6 +14,7 @@ import org.springframework.http.ProblemDetail;
  * keeps {@code about:blank}, so its status is its kind. Renaming a slug breaks clients.
  */
 public enum ProblemType {
+    ACCOUNT_CHANGED,
     ACCOUNT_ERASURE_ACCEPTED,
     ACCOUNT_NOT_ACTIVE,
     ATTEMPT_LIMIT,
@@ -23,7 +24,6 @@ public enum ProblemType {
     CSRF_TOKEN_REJECTED,
     FEEDBACK_WITHHELD,
     GRANT_INVALID,
-    GRANT_UNAVAILABLE,
     JOURNAL_PENDING,
     LLM_CALL_POOL_IN_USE,
     LLM_CALL_POOL_SLUG_CONFLICT,
@@ -40,9 +40,11 @@ public enum ProblemType {
     TURNED_OFF,
     NO_MODEL,
     CHECK_IN_REJECTED,
+    NOTICE_REQUIRED,
     OAUTH_CALLBACK_FAILED,
     OUTLINE_RATE_LIMITED,
     OUTLINE_UNREACHABLE,
+    PAIRING_PENDING,
     PAIRING_UNAVAILABLE,
     PASSKEY_REQUIRED,
     RESEARCH_TOO_FEW_PARTICIPANTS,

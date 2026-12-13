@@ -3392,6 +3392,27 @@ tests:
               summary: At least three reads of a pull request or issue across workspaces failed in one hour (workspace)
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: thirty uses of the editor host refresh grace in one hour fire, fewer do not
+    interval: 1m
+    input_series:
+      - series: 'auth_client_session_rotation_grace_total{job="hephaestus",instance="server:9090",client_kind="FIGMA_PLUGIN"}'
+        values: "0 0 0 0 0 0+1x70"
+      - series: 'auth_client_session_rotation_grace_total{job="hephaestus",instance="server:9090",client_kind="MCP_CLIENT"}'
+        values: "0+0x70"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusClientSessionRotationGraceHigh
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: HephaestusClientSessionRotationGraceHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              client_kind: FIGMA_PLUGIN
+            exp_annotations:
+              summary: An editor host used the grace of its refresh rotation at least 30 times in one hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: ten busy answers of one mentor authority guard in 15 minutes fire, recoveries, retries and fewer do not
     interval: 1m
     input_series:

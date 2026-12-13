@@ -228,7 +228,7 @@ public class CorePrivacyPersonDataCatalog implements PersonDataCatalog {
                         "client_session",
                         "client_session",
                         "t.account_id = :account",
-                        "id,account_id,client_kind,client_id,session_expires_at,auth_time,created_at,revoked_at,revoked_reason",
+                        "id,account_id,client_kind,client_id,device_label,session_expires_at,auth_time,created_at,rotated_at,revoked_at,revoked_reason",
                         "id",
                         "",
                         910),

@@ -52,8 +52,8 @@ tags:
   name: Feedback Card
 - description: Recipient responses to delivered practice feedback
   name: Feedback Response
-- description: "An editor host's calls for one team project, with its team grant (ADR\
-    \ 0166). They accept no account session."
+- description: "An editor host's calls, with its session token (ADR 0175). The routes\
+    \ of one team are under its workspace. They accept no account session."
   name: Host
 - description: Instance-wide email transport verification
   name: Instance Email
@@ -141,9 +141,6 @@ tags:
   name: git-hub-installation-claim
 - description: GitLab-specific REST endpoints used during the workspace creation wizard.
   name: git-lab-preflight
-- description: A member approves an editor's pairing request for one of their team
-    projects in this workspace (ADR 0166 rule 3).
-  name: host-pairing-approval
 - description: |-
     Lists only installation events that no workspace owns yet. The records of a workspace have their own
      workspace-scoped API.
@@ -4297,35 +4294,11 @@ paths:
       summary: Confirm the installation that the signed-in person set up on GitHub
       tags:
       - git-hub-installation-claim
-  /host/grant:
-    delete:
-      description: Ends the team grant that the request carries. Every later request
-        with it is refused.
-      operationId: disconnectHostGrant
-      responses:
-        "204":
-          description: No Content
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      security:
-      - hostGrant: []
-      summary: Disconnect this host
-      tags:
-      - Host
   /host/pairings:
     post:
-      description: Answers a code that lives 5 minutes. The host shows it and opens
-        the pairing page of Hephaestus without it. The member types the code there.
+      description: "Answers a request that lives 5 minutes and the code the host shows.\
+        \ The host opens the pairing page of Hephaestus with the request id, never\
+        \ the code. There the member picks that code among three."
       operationId: createHostPairing
       requestBody:
         content:
@@ -4345,7 +4318,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The host kind, the code challenge or its method is not valid"
+          description: "The kind is not an editor host, or the label, the code challenge\
+            \ or its method is not valid"
         "429":
           content:
             application/problem+json:
@@ -4367,6 +4341,186 @@ paths:
           description: A problem. Its type names the kind.
       security: []
       summary: Ask a member to pair this host
+      tags:
+      - Host
+  /host/pairings/{pairingId}/session:
+    post:
+      description: "Redeems the request once. The session covers every team of the\
+        \ member who approved it. With the right verifier, ask again after 5 seconds\
+        \ while approval is pending or the account is changing."
+      operationId: redeemHostPairing
+      parameters:
+      - in: path
+        name: pairingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedeemHostPairingRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostSession"
+          description: The pairing was redeemed for a session
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The pairing is unavailable (pairing-unavailable)
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Approval is pending (pairing-pending) or the account is changing
+            (concurrent-modification)
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Too many requests from this address (rate-limited). Retry-After
+            tells when to try again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security: []
+      summary: Redeem an approved pairing for a host session
+      tags:
+      - Host
+  /host/session/logout:
+    post:
+      description: "Takes the current secret or one that a refresh replaced. A secret\
+        \ of another kind of client and an unknown secret end nothing, and answer\
+        \ the same."
+      operationId: logoutHostSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientRefreshRequest"
+        required: true
+      responses:
+        "204":
+          description: "Signed out, or the secret was unknown"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This address sent too many editor-host session requests (rate-limited)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security: []
+      summary: End the host session its refresh secret belongs to
+      tags:
+      - Host
+  /host/session/refresh:
+    post:
+      description: "The session ends 30 days after its last refresh and 90 days after\
+        \ pairing. A refresh secret that an earlier refresh replaced ends the session,\
+        \ except the one that the last refresh replaced, for 60 seconds: that answers\
+        \ a new access token and no refresh secret, and the secret does not rotate.\
+        \ The host then keeps the newest secret that it has stored."
+      operationId: refreshHostSession
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientRefreshRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostSessionRefresh"
+          description: "Rotated, or an access token only: without refreshToken, the\
+            \ secret is unchanged"
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The session has ended, or the secret is unknown. Pair again."
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This address sent too many editor-host session requests (rate-limited)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security: []
+      summary: Rotate the host session's access token and refresh secret
+      tags:
+      - Host
+  /host/teams:
+    get:
+      description: "The teams of the session's account that are not removed, in active\
+        \ workspaces where the account is still a member, in name order."
+      operationId: listHostTeams
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/HostTeam"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: List the team projects this session may act for
       tags:
       - Host
   /identity-providers:
@@ -5917,71 +6071,10 @@ paths:
       summary: Save or decline the choices
       tags:
       - Account
-  /user/host-grants:
-    get:
-      operationId: listHostGrants
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/HostGrant"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List your connected editor hosts
-      tags:
-      - Account
-  /user/host-grants/{grantId}:
-    delete:
-      operationId: revokeHostGrant
-      parameters:
-      - in: path
-        name: grantId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "204":
-          description: Editor disconnected
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The grant is not available to the account
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Disconnect an editor host from your account
-      tags:
-      - Account
   /user/host-pairings/{pairingId}:
     get:
-      description: "Answers the host kind, when the request was made, the three codes\
-        \ to pick from, and the caller's current team projects. A read spends no attempt."
+      description: "Answers the host kind and label, when the request was made and\
+        \ the three codes to pick from. A read spends no attempt."
       operationId: getHostPairing
       parameters:
       - in: path
@@ -5996,8 +6089,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HostPairingRequest"
-          description: "The pending request, its three codes and the caller's current\
-            \ team projects"
+          description: The pending request and its three codes
         "404":
           content:
             application/problem+json:
@@ -6025,6 +6117,71 @@ paths:
       summary: Read an editor's pending pairing request
       tags:
       - Account
+  /user/host-pairings/{pairingId}/approval:
+    post:
+      description: The editor can then redeem the request once for a session of the
+        caller's account. A wrong pick ends the request and counts against the caller's
+        attempt limit.
+      operationId: approveHostPairing
+      parameters:
+      - in: path
+        name: pairingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostPairingApprovalRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The caller's account is not active (account-not-active)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: No pending request has this id and code (pairing-unavailable).
+            A wrong pick also ends the request.
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The signed-in account is not the one the page showed (account-changed),\
+            \ or another change of the caller's account was in progress (concurrent-modification);\
+            \ try again"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "Too many wrong picks (attempt-limit), or too many requests;\
+            \ Retry-After says when to try again"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Approve an editor's pairing request by picking its code
+      tags:
+      - Account
   /user/host-pairings/{pairingId}/refusal:
     post:
       description: "Deletes the pending request, so the editor gets no grant. It needs\
@@ -6037,6 +6194,12 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostPairingRefusalRequest"
+        required: true
       responses:
         "204":
           description: No Content
@@ -6058,8 +6221,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The caller's account is busy (concurrent-modification). Try
-            again.
+          description: "The signed-in account is not the one the page showed (account-changed),\
+            \ or the caller's account is busy (concurrent-modification). Try again."
         "429":
           content:
             application/problem+json:
@@ -10480,11 +10643,12 @@ paths:
       summary: Update workspace feature flags
       tags:
       - workspace
-  /workspaces/{workspaceSlug}/host-pairings/{pairingId}/approval:
-    post:
-      description: The editor can then redeem the request once for a team grant. A
-        wrong pick ends the request and counts against the caller's attempt limit.
-      operationId: approveHostPairing
+  /workspaces/{workspaceSlug}/host/teams/{teamId}:
+    get:
+      description: "Answers like an unknown team when the session's account is not\
+        \ a current member of the team and of its workspace, the team is removed,\
+        \ or the path names another slug than the current one of the team's workspace."
+      operationId: getHostTeam
       parameters:
       - description: Workspace slug
         in: path
@@ -10496,48 +10660,18 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: path
-        name: pairingId
+        name: teamId
         required: true
         schema:
           type: string
           format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/HostPairingApprovalRequest"
-        required: true
       responses:
-        "204":
-          description: No Content
-        "401":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The caller's account is not active (account-not-active)
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "No pending request has this id and code, the workspace is\
-            \ not active, or the caller is not a current member of the team (pairing-unavailable).\
-            \ A wrong pick also ends the request."
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Another change of the caller's account was in progress (concurrent-modification);
-            try again
-        "429":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: "Too many wrong picks (attempt-limit), or too many requests;\
-            \ Retry-After says when to try again"
+          description: No such team for this account (unknown-team)
         "4XX":
           content:
             application/problem+json:
@@ -10550,9 +10684,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Approve an editor's pairing request for one team project
+      security:
+      - hostSession: []
+      summary: Read one team project of this session
       tags:
-      - host-pairing-approval
+      - Host
   /workspaces/{workspaceSlug}/integrations/dead-letters:
     get:
       operationId: listConsumerDeadLetters
@@ -23010,8 +23146,13 @@ components:
       - action
     CreateHostPairingRequest:
       type: object
-      description: An editor host's request to pair with a member's team project
+      description: An editor host's request to pair with a member's account
       properties:
+        clientKind:
+          $ref: "#/components/schemas/InstalledClientKind"
+          description: What the host is. A kind that is not an editor host is refused.
+          enum:
+          - FIGMA_PLUGIN
         codeChallenge:
           type: string
           description: "The base64url SHA-256 of the host's code verifier, without\
@@ -23023,12 +23164,17 @@ components:
           enum:
           - S256
           pattern: S256
-        hostKind:
-          $ref: "#/components/schemas/HostKind"
+        deviceLabel:
+          type: string
+          description: "What the member calls this install, such as the editor and\
+            \ the device. The Settings list of sessions shows it. Letters, digits,\
+            \ spaces and . _ ( ) ' , - only; at most 64. Not only spaces."
+          pattern: "(?=.*[^ ])[\\p{L}\\p{N} ._()',-]{1,64}"
       required:
+      - clientKind
       - codeChallenge
       - codeChallengeMethod
-      - hostKind
+      - deviceLabel
     CreateLlmConnectionRequest:
       type: object
       description: Create an instance LLM provider connection
@@ -25261,58 +25407,6 @@ components:
           truncatedReads:
             type: integer
             format: int32
-    HostGrant:
-      type: object
-      properties:
-        expiresAt:
-          type: string
-          format: date-time
-        grantId:
-          type: string
-          format: uuid
-        hostKind:
-          $ref: "#/components/schemas/HostKind"
-        issuedAt:
-          type: string
-          format: date-time
-        team:
-          $ref: "#/components/schemas/HostGrantTeam"
-        workspace:
-          $ref: "#/components/schemas/HostGrantWorkspace"
-      required:
-      - expiresAt
-      - grantId
-      - hostKind
-      - issuedAt
-      - team
-      - workspace
-    HostGrantTeam:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-      required:
-      - id
-      - name
-    HostGrantWorkspace:
-      type: object
-      properties:
-        name:
-          type: string
-        slug:
-          type: string
-      required:
-      - name
-      - slug
-    HostKind:
-      type: string
-      enum:
-      - FIGJAM
-      - FIGMA_DESIGN
-      - APOLLON
     HostPairing:
       type: object
       description: A new pairing request. The host shows the code; a member types
@@ -25333,24 +25427,41 @@ components:
       - userCode
     HostPairingApprovalRequest:
       type: object
-      description: "The code that the member picked, and the one team project the\
-        \ editor may act for"
+      description: "The code that the member picked, and the account that the page\
+        \ showed"
       properties:
-        teamId:
-          type: string
-          format: uuid
+        expectedAccountId:
+          type: integer
+          format: int64
+          description: The account that the approval page showed when the member picked
+            the code. The approval changes nothing when the signed-in account is another
+            one (account-changed).
         userCode:
           type: string
           description: One of the request's three codes
           maxLength: 32
           minLength: 0
       required:
-      - teamId
+      - expectedAccountId
       - userCode
+    HostPairingRefusalRequest:
+      type: object
+      description: The account that the approval page showed
+      properties:
+        expectedAccountId:
+          type: integer
+          format: int64
+          description: The account that the approval page showed when the member refused.
+            The refusal changes nothing when the signed-in account is another one
+            (account-changed).
+      required:
+      - expectedAccountId
     HostPairingRequest:
       type: object
       description: "A pending pairing request, as the approval page shows it"
       properties:
+        clientKind:
+          $ref: "#/components/schemas/InstalledClientKind"
         codeChoices:
           type: array
           description: "Three codes in display order: the one that the editor shows\
@@ -25360,28 +25471,70 @@ components:
         createdAt:
           type: string
           format: date-time
+        deviceLabel:
+          type: string
+          description: What the host calls this install
         expiresAt:
           type: string
           format: date-time
-        hostKind:
-          $ref: "#/components/schemas/HostKind"
         pairingId:
           type: string
           format: uuid
-        teams:
-          type: array
-          description: "The member's current team projects, in active workspaces"
-          items:
-            $ref: "#/components/schemas/HostPairingTeam"
       required:
+      - clientKind
       - codeChoices
       - createdAt
+      - deviceLabel
       - expiresAt
-      - hostKind
       - pairingId
-      - teams
-    HostPairingTeam:
+    HostSession:
       type: object
+      description: The session of a paired editor host. The tokens travel only in
+        this body.
+      properties:
+        accessToken:
+          type: string
+          description: "Sent as Authorization: Bearer on every host call"
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+          description: Rotates at each refresh; keep only the newest
+        sessionExpiresAt:
+          type: string
+          format: date-time
+          description: When the session ends unless it is refreshed; never later than
+            90 days after pairing
+      required:
+      - accessToken
+      - accessTokenExpiresAt
+      - refreshToken
+      - sessionExpiresAt
+    HostSessionRefresh:
+      type: object
+      description: |-
+        What a host holds after a refresh. <code>refreshToken</code> is absent when the previous secret came again within the
+         rotation grace: the secret is unchanged, and the host keeps the newest one that it has stored.
+      properties:
+        accessToken:
+          type: string
+        accessTokenExpiresAt:
+          type: string
+          format: date-time
+        refreshToken:
+          type: string
+        sessionExpiresAt:
+          type: string
+          format: date-time
+      required:
+      - accessToken
+      - accessTokenExpiresAt
+      - sessionExpiresAt
+    HostTeam:
+      type: object
+      description: "A team project that an editor host's session may act for, with\
+        \ the workspace that owns it"
       properties:
         teamId:
           type: string
@@ -25535,6 +25688,12 @@ components:
       examples:
       - REDIRECT
       - LINKED
+    InstalledClientKind:
+      type: string
+      enum:
+      - BROWSER_EXTENSION
+      - MCP_CLIENT
+      - FIGMA_PLUGIN
     InstanceLlmSettings:
       type: object
       description: Instance-wide LLM governance settings
@@ -29786,6 +29945,7 @@ components:
         \ kind."
       examples:
       - about:blank
+      - https://docs.hephaestus.build/contributor/api-error-handling#account-changed
       - https://docs.hephaestus.build/contributor/api-error-handling#account-erasure-accepted
       - https://docs.hephaestus.build/contributor/api-error-handling#account-not-active
       - https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit
@@ -29795,7 +29955,6 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected
       - https://docs.hephaestus.build/contributor/api-error-handling#feedback-withheld
       - https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid
-      - https://docs.hephaestus.build/contributor/api-error-handling#grant-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#journal-pending
       - https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-in-use
       - https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-slug-conflict
@@ -29812,9 +29971,11 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#turned-off
       - https://docs.hephaestus.build/contributor/api-error-handling#no-model
       - https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected
+      - https://docs.hephaestus.build/contributor/api-error-handling#notice-required
       - https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited
       - https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable
+      - https://docs.hephaestus.build/contributor/api-error-handling#pairing-pending
       - https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
       - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants
@@ -30830,6 +30991,19 @@ components:
           minLength: 0
       required:
       - code
+    RedeemHostPairingRequest:
+      type: object
+      description: The editor's proof that it created the pairing request
+      properties:
+        codeVerifier:
+          type: string
+          description: The code verifier that the host used for the S256 challenge
+            (RFC 7636)
+          maxLength: 128
+          minLength: 43
+          pattern: "^[A-Za-z0-9._~-]{43,128}$"
+      required:
+      - codeVerifier
     ReflectionSchedule:
       type: object
       description: When an accepted weekly reflection comes.
@@ -35090,6 +35264,7 @@ components:
       - WEB
       - BROWSER_EXTENSION
       - MCP_CLIENT
+      - FIGMA_PLUGIN
     SessionView:
       type: object
       properties:
@@ -35098,6 +35273,10 @@ components:
           description: what signed in
         current:
           type: boolean
+        deviceLabel:
+          type: string
+          description: what the person calls an editor-host install; absent for the
+            other clients
         expiresAt:
           type: string
           format: date-time
@@ -35108,6 +35287,12 @@ components:
         issuedAt:
           type: string
           format: date-time
+        scopes:
+          type: array
+          description: "what an editor-host session may do, fixed by its kind; empty\
+            \ for the other clients"
+          items:
+            type: string
         sessionId:
           type: string
           format: uuid
@@ -35119,6 +35304,7 @@ components:
       - client
       - current
       - expiresAt
+      - scopes
       - sessionId
     SetCatalogStatusRequest:
       type: object
@@ -39058,9 +39244,9 @@ components:
         equivalent bearer token.
       scheme: bearer
       type: http
-    hostGrant:
-      description: "The team grant of a paired editor host (ADR 0166), sent only as\
-        \ `Authorization: Bearer`. The host API refuses an account session, and no\
-        \ other route authenticates with a team grant."
+    hostSession:
+      description: "The access token of a paired editor host's session (ADR 0175),\
+        \ sent only as `Authorization: Bearer`. The host API refuses an account session,\
+        \ and no other route accepts a host session."
       scheme: bearer
       type: http

@@ -223,7 +223,6 @@ de/tum/cit/aet/hephaestus/practices/spi/FeedbackLocation.java GITHUB x1
 de/tum/cit/aet/hephaestus/practices/spi/FeedbackLocation.java GITLAB x1
 de/tum/cit/aet/hephaestus/practices/usage/UsageReleaseRepository.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/productfeedback/GitHubLogins.java GITHUB x1
-de/tum/cit/aet/hephaestus/project/HostKind.java APOLLON x1
 de/tum/cit/aet/hephaestus/workspace/SyncTargetFactory.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspace/SyncTargetFactory.java GITLAB x1
 de/tum/cit/aet/hephaestus/workspace/WorkspaceActivationService.java GITHUB x3

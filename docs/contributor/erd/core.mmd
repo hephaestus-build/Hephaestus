@@ -112,6 +112,9 @@ erDiagram
         TIMESTAMPTZ revoked_at
         VARCHAR(32) revoked_reason
         TIMESTAMPTZ session_expires_at "NOT NULL"
+        VARCHAR(64) device_label
+        VARCHAR(64) previous_refresh_hash
+        TIMESTAMPTZ rotated_at
     }
 
     ClientSignInHandoff {

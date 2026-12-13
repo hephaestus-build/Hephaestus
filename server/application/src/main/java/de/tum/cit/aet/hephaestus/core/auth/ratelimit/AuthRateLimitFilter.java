@@ -73,6 +73,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         REFRESH("refresh", true, true),
         // Installed-client token, refresh and logout: body-authenticated by design, so keyed by IP.
         CLIENT_SESSION("client-session", false, true),
+        // An editor host's redemption, refresh and logout, in its own bucket: a host polls its redemption, which must
+        // not spend the budget of the other clients. Like the pairing limits, it refuses when the store cannot answer.
+        HOST_SESSION("host-session", false, false, true, true),
         DELETE_USER("delete-user", true, true),
         // GDPR Art. 20 export: cap POST /user/exports (the async assembly). Account-scoped (JWT sub)
         // with IP fallback — the route requires isAuthenticated(), so sub is normally present.
@@ -213,6 +216,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                         || path.equals("/auth/client/logout"))) {
             return Endpoint.CLIENT_SESSION;
         }
+        if ("POST".equals(method)
+                && (path.matches("/host/pairings/[^/]+/session")
+                        || path.equals("/host/session/refresh")
+                        || path.equals("/host/session/logout"))) {
+            return Endpoint.HOST_SESSION;
+        }
         if ("DELETE".equals(method) && path.equals("/user")) {
             return Endpoint.DELETE_USER;
         }
@@ -250,7 +259,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ((("GET".equals(method) || "HEAD".equals(method)) && path.matches("/user/host-pairings/[^/]+"))
                 || ("POST".equals(method)
                         && (path.matches("/user/host-pairings/[^/]+/refusal")
-                                || path.matches("/workspaces/[^/]+/host-pairings/[^/]+/approval")))) {
+                                || path.matches("/user/host-pairings/[^/]+/approval")))) {
             return Endpoint.HOST_CODE_ENTRY;
         }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {
@@ -277,6 +286,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case BROWSER_REPORTS -> properties.browserReports();
             case HOST_PAIRING -> properties.hostPairing();
             case HOST_CODE_ENTRY -> properties.hostCodeEntry();
+            case HOST_SESSION -> properties.hostSession();
         };
     }
 
