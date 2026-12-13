@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
@@ -28,7 +29,8 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ItemSource source = mock(ItemSource.class);
     private final FeedbackTargetResolver resolver =
-            new FeedbackTargetResolver(basis, reviews, new ItemSourceRegistry(List.of(source)));
+            new FeedbackTargetResolver(
+                    basis, reviews, new ItemSourceRegistry(List.of(source)), new ItemDescriptorRegistry(List.of()));
     private final UUID reviewId = UUID.randomUUID();
     private final Feedback feedback = Feedback.builder()
             .id(UUID.randomUUID())
