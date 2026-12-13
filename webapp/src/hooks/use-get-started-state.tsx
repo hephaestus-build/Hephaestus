@@ -51,6 +51,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 		workspaceName,
 		exampleFollowed,
 		isAdmin,
+		workspaceProvider: workspace?.providerType,
 		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },
 		review: practicesEnabled
 			? {

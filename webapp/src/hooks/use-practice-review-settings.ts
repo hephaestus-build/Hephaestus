@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
 	getFeedbackModeRollupQueryKey,
+	getMemberOnboardingQueryKey,
 	getPracticeReviewSettingsQueryKey,
 	listPracticeGroupsQueryKey,
 	listPracticesQueryKey,
@@ -85,6 +86,10 @@ export function usePracticeReviewSettingsMutation(
 			});
 			void queryClient.invalidateQueries({
 				queryKey: listPracticeGroupsQueryKey({ path: { workspaceSlug } }),
+			});
+			// Review scope decides whether Get started still asks an admin to set up the workspace.
+			void queryClient.invalidateQueries({
+				queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug } }),
 			});
 		},
 	});

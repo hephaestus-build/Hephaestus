@@ -64,6 +64,10 @@ spec:
             - ssl_cert_file=/etc/postgresql/tls/tls.crt
             - -c
             - ssl_key_file=/etc/postgresql/tls/tls.key
+            # Hybrid post-quantum key exchange first, for a client that offers it. The classical groups stay for
+            # a client that does not.
+            - -c
+            - ssl_groups=X25519MLKEM768:X25519:prime256v1
             {{- if $backup }}
             - -c
             - archive_mode=on
@@ -104,7 +108,7 @@ spec:
               command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']
             periodSeconds: 5
             timeoutSeconds: 10
-            failureThreshold: 120
+            failureThreshold: {{ mul .Values.postgresql.startupMinutes 12 }}
           livenessProbe:
             exec:
               command: ["sh", "-c", 'pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"']

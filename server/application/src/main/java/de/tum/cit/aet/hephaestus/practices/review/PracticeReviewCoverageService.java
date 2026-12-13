@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewScopeRepositoryDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.WorkspaceReviewScopeDTO;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewRepositoryTarget;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspace.settings.WorkspaceReviewScope;
@@ -11,7 +12,6 @@ import de.tum.cit.aet.hephaestus.workspace.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceCommands;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries.ReviewWorkspace;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +35,7 @@ public class PracticeReviewCoverageService {
     private final ProductItemRepository items;
     private final MonitoredRepositoryQuery monitored;
     private final MembershipReviewSelection selections;
+    private final WorkspaceReviewRepositories reviewRepositories;
 
     public Map<String, List<String>> generatedPaths(ReviewWorkspace workspace) {
         var indexed = monitored.repositories(workspace.id()).values().stream()
@@ -77,14 +78,7 @@ public class PracticeReviewCoverageService {
     }
 
     public WorkspaceReviewScope scope(ReviewWorkspace workspace) {
-        var indexed = monitored.repositories(workspace.id()).values().stream()
-                .collect(Collectors.toMap(ref -> ref.monitorId(), ref -> ref.repositoryItemId()));
-        var repositories = workspaceQueries.reviewRepositoryTargets(workspace.id()).stream()
-                .filter(t -> indexed.containsKey(t.repositoryMonitorId()))
-                .map(t -> new ReviewRepositoryTarget(
-                        Objects.requireNonNull(indexed.get(t.repositoryMonitorId())), t.baseBranches()))
-                .sorted(Comparator.comparingLong(ReviewRepositoryTarget::repositoryItemId))
-                .toList();
+        var repositories = reviewRepositories.selected(workspace.id());
         List<Long> selected = selections.selectedAccountIds(workspace.id());
         var s = workspace.reviewSettings();
         return new WorkspaceReviewScope(s.reviewScopeRepositories(), s.reviewScopePeople(), repositories, selected);
@@ -133,9 +127,10 @@ public class PracticeReviewCoverageService {
         int monitored = workspaceQueries.repositorySettings(workspace.id()).size();
         var eligible = eligibleAccountIds(workspace.id());
         return new PracticeReviewScopeSummaryDTO(
-                scope.repositoryMode() == ReviewScopeMode.ALL
-                        ? monitored
-                        : scope.repositories().size(),
+                WorkspaceReviewRepositories.countInScope(
+                        scope.repositoryMode(),
+                        () -> monitored,
+                        () -> scope.repositories().size()),
                 monitored,
                 // The people Members marks as in scope: a selected person who is no longer eligible is not counted.
                 (int) eligible.stream().filter(scope::admitsPerson).count(),

@@ -141,6 +141,7 @@ const observation = {
 	severity: "MAJOR",
 	summary: "The map names one persona of two.",
 	unverifiableReason: null,
+	withheld: false,
 } satisfies Wire<ReviewResult>;
 
 const laterObservation = {
@@ -419,6 +420,32 @@ describe("the project review page", () => {
 		expect(
 			within(main).getByRole("link", { name: "See what this review covered" }).getAttribute("href"),
 		).toBe(COVERAGE_PAGE);
+	});
+
+	it("distinguishes a withheld observation from one with no summary", async () => {
+		server.use(
+			http.get(`${REVIEW}/results`, () =>
+				HttpResponse.json({
+					content: [
+						{ ...observation, summary: null, withheld: true, problems: [] },
+						{ ...laterObservation, summary: null, withheld: false },
+					],
+				}),
+			),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const withheld = await screen.findByRole(
+			"heading",
+			{ name: observation.practiceName },
+			ROUTE_RENDER_WAIT,
+		);
+		const withoutSummary = screen.getByRole("heading", { name: laterObservation.practiceName });
+		expect(withheld.closest("li")?.textContent).toContain(
+			"This observation is withheld because its sources may not be used here.",
+		);
+		expect(withoutSummary.closest("li")?.textContent).toContain("This observation has no summary.");
+		expect(withoutSummary.closest("li")?.textContent).not.toContain("withheld");
 	});
 
 	it("opens the linked observation on the next results page", async ({ onTestFinished }) => {

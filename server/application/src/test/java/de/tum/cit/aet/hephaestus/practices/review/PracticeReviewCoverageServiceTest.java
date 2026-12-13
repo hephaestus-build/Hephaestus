@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceReviewRepositories;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceCommandsAdapter;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceQueriesAdapter;
 import de.tum.cit.aet.hephaestus.workspace.settings.ReviewRepositoryTarget;
@@ -34,13 +35,15 @@ class PracticeReviewCoverageServiceTest extends BaseUnitTest {
     final ReviewScopeRepositoryRepository targets = mock(ReviewScopeRepositoryRepository.class);
     final MonitoredRepositoryQuery indexed = mock(MonitoredRepositoryQuery.class);
     final ProductItemRepository items = mock(ProductItemRepository.class);
+    final WorkspaceQueriesAdapter queries = new WorkspaceQueriesAdapter(
+            mock(WorkspaceRepository.class), monitors, targets, mock(WorkspaceQueryService.class));
     final PracticeReviewCoverageService service = new PracticeReviewCoverageService(
-            new WorkspaceQueriesAdapter(
-                    mock(WorkspaceRepository.class), monitors, targets, mock(WorkspaceQueryService.class)),
+            queries,
             new WorkspaceCommandsAdapter(mock(WorkspaceRepository.class), monitors, targets),
             items,
             indexed,
-            mock(MembershipReviewSelection.class));
+            mock(MembershipReviewSelection.class),
+            new WorkspaceReviewRepositories(queries, indexed));
     Workspace workspace;
 
     @BeforeEach

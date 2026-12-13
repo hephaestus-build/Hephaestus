@@ -263,6 +263,8 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
         verifyNoInteractions(slackMessageService);
         assertThat(c.getConsentAnnouncedAt()).isEqualTo(originalAnnouncedAt);
         assertThat(c.getConsentState()).isEqualTo(ConsentState.ACTIVE);
+        // Nothing reads the pause, so a thread from before the resume does not count as whole.
+        assertThat(c.getHistoryGapTs()).isEqualTo(c.getLastHistorySyncedTs()).isNotNull();
         verify(consentEventRepository).save(any());
     }
 

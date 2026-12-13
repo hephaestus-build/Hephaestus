@@ -724,6 +724,117 @@ Before you start, rehearse this procedure on an isolated staging installation.
    After the rename succeeds, return to step 3 of [Restore the final logical archive](#restore-the-final-logical-archive).
    The catalog check in that step requires the selected name to be free before it creates the database.
 
+## Index rebuild after a PostgreSQL image change [#index-rebuild]
+
+glibc sorts text.
+An index that another glibc version built can miss rows or admit a duplicate.
+The bundled PostgreSQL image corrects this when it starts.
+Before it opens its port, it rebuilds the indexes of each database that records another collation version.
+It records the new versions of a database only after the rebuild of that database succeeds.
+It does not check a database that refuses connections, and it does not change an external PostgreSQL.
+
+The rebuild covers indexes only.
+Hephaestus stores no other data that depends on the sort order.
+If you added your own objects that sort text or change its case, [check them](https://wiki.postgresql.org/wiki/Locale_data_changes) yourself.
+Examples are check constraints, materialized views, generated columns and range partitions.
+
+The migration entry of such a release starts with **Stop every role**, so use a [stopped upgrade](#stopped-schema-upgrades).
+Run it outside the busy hours.
+The rebuild runs in phase 2, when PostgreSQL restarts with the target image.
+Until it ends, PostgreSQL is not ready, and the migration Job waits.
+A restore of a backup that the earlier image wrote gets the same rebuild at its first start.
+
+The time grows with the size of the database.
+In a test with 2 CPUs and 2 GiB of memory, a database of 6 GB with 3 GB of indexes took 81 seconds.
+A slower disk takes longer.
+
+The chart gives a starting PostgreSQL 1 hour (`postgresql.startupMinutes`).
+For a longer rebuild, raise it before phase 2.
+A restart at the end of that time begins the rebuild of the unfinished database again.
+For a database that needs more than 30 minutes, set a longer `--timeout` for phase 2.
+The volume needs free space for a second copy of the indexes of the largest table.
+It also needs space for the sort files and the write-ahead log of the rebuild.
+
+A scheduled backup that starts during the rebuild fails, and the next one runs as usual.
+
+Set `release` to the Helm release name.
+Set `namespace` to the release namespace.
+Each step of the rebuild writes a log line that starts with `collation:`:
+
+```bash
+kubectl --namespace "$namespace" logs "statefulset/$release-postgresql" -c postgresql | grep '^collation:'
+```
+
+The last of these lines is `collation: reindexed 3 databases in <seconds> s`, with the number of databases that differed.
+If PostgreSQL does not become ready, follow [PostgreSQL does not become ready after an image upgrade](./troubleshooting#postgresql-does-not-become-ready-after-an-image-upgrade).
+
+### Check that the indexes are current
+
+Read the recorded and the actual collation version of each database:
+
+```bash
+kubectl --namespace "$namespace" exec "statefulset/$release-postgresql" -c postgresql -- \
+  sh -c 'psql -X -U "$POSTGRES_USER" -d postgres -c "SELECT datname, datcollversion AS recorded, pg_database_collation_actual_version(oid) AS actual FROM pg_database WHERE datallowconn ORDER BY datname"'
+```
+
+Each row shows the same value in `recorded` and `actual`.
+
+An external PostgreSQL needs the same work after you upgrade the operating system of its host.
+The query above does not show a changed named collation, so rebuild every database that accepts connections.
+Stop its clients, then run this for each such database.
+Replace `<database>` with its name, and add the connection options of your server.
+`ON_ERROR_STOP` keeps a failed rebuild from recording the new versions.
+
+```bash
+psql -X -v ON_ERROR_STOP=1 -d '<database>' -f - <<'SQL'
+REINDEX DATABASE;
+SELECT format('ALTER COLLATION %s REFRESH VERSION', oid::regcollation) FROM pg_collation
+WHERE collprovider <> 'd' AND collversion IS DISTINCT FROM pg_collation_actual_version(oid)
+  AND collencoding IN (-1, pg_char_to_encoding(getdatabaseencoding())) \gexec
+ALTER DATABASE :"DBNAME" REFRESH COLLATION VERSION;
+SQL
+```
+
+Do not refresh a version before the `REINDEX` of that database.
+A refresh removes the warning, and it does not rebuild an index.
+
+### If the index rebuild fails
+
+The target PostgreSQL then accepted no connection, and no migration ran.
+Since the final restore point, only indexes changed.
+The checks of [If migration fails](#if-migration-fails) need a database that answers, so use this order.
+Set `migration_job` and `previous_revision` as that procedure describes.
+
+1. Keep the server stopped, and save the PostgreSQL log with `--previous` and the Job log.
+2. Delete the migration Job, which still waits for PostgreSQL.
+   `--cascade=foreground` removes its Pod before the command returns.
+
+   ```bash
+   kubectl --namespace "$namespace" delete job "$migration_job" --cascade=foreground
+   kubectl --namespace "$namespace" get pods -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=migration"
+   ```
+
+   Continue only when the second command shows no Pod.
+
+3. Roll back to the phase-1 revision, and delete the PostgreSQL Pod.
+   Kubernetes does not replace a [StatefulSet Pod that never became ready](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#forced-rollback).
+
+   ```bash
+   helm rollback "$release" "$previous_revision" --namespace "$namespace"
+   kubectl --namespace "$namespace" delete pod -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=postgresql"
+   ```
+
+4. The previous PostgreSQL starts on the volume. Wait until it is ready:
+
+   ```bash
+   kubectl --namespace "$namespace" rollout status statefulset --timeout=10m -l "app.kubernetes.io/instance=$release,app.kubernetes.io/component=postgresql"
+   ```
+
+   Use it only to check and to restore.
+   Do not start the server or a migration before the restore passes.
+5. [Check for erasures before recovery](#check-for-erasures-before-recovery).
+6. Restore the data as step 7 of [If migration fails](#if-migration-fails) describes, and continue with that procedure.
+
 ## Change a volume size
 
 A StatefulSet does not allow a change of its `volumeClaimTemplates`.
@@ -819,6 +930,8 @@ Removal of a stale lock does not repair a failed migration.
 
 On a pull-based one-host install, follow [Recover a stopped cutover](./pull-based-deployment#recover-a-stopped-cutover) instead.
 It adds the steps of the reconciler to this procedure.
+
+If PostgreSQL did not become ready because of an index rebuild, follow [If the index rebuild fails](#if-the-index-rebuild-fails) instead.
 
 Set `release` to the affected Helm release.
 Set `namespace` to its namespace.

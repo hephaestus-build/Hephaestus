@@ -23,7 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
-// Ingest only after active source consent and the announcement boundary; person opt-outs still apply.
+// Ingest only after active source consent, from the monitoring floor on; person opt-outs still apply.
 @Service
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
@@ -130,7 +130,7 @@ public class SlackIngestService {
         if (!DeliveryInbox.claim("slack.message.ingest")) return;
         Long authorAccountId = null;
         if (authorSlackUserId != null && !authorSlackUserId.isBlank()) {
-            if (!participantConsentGate.admitIngestionWrite(workspaceId, authorSlackUserId)) return;
+            if (!participantConsentGate.admitIngestionWrite(workspaceId, authorSlackUserId, ts)) return;
             authorAccountId = identityResolver
                     .humanAccountId(workspaceId, teamId, authorSlackUserId, Objects.requireNonNull(authorName))
                     .orElse(null);
@@ -183,11 +183,6 @@ public class SlackIngestService {
         return workspaceId;
     }
 
-    /** Forward-only comparison: only a message strictly after the announcement enters. Unparseable fails closed. */
-    private static boolean isAfterAnnouncement(String ts, Instant announcedAt) {
-        return SlackTs.isAfter(ts, announcedAt);
-    }
-
     /**
      * Slack {@code message_deleted}: tombstone the stored message (stamp {@code deleted_at}, null its text). Keyed
      * on the deleted message's {@code ts} (the caller passes {@code deleted_ts}, falling back to
@@ -204,14 +199,13 @@ public class SlackIngestService {
         }
         long workspaceId = workspaceOpt.get();
         // Deliberately NOT gated on ACTIVE consent: a message stored while the channel was ACTIVE still exists
-        // during PAUSED, and the author's deletion must erase our copy in every state. The forward-only window
-        // below still applies (a pre-announcement message was never stored), and the durable upsert both
-        // tombstones an ingested row AND blocks a later out-of-order base insert from resurrecting the content.
+        // during PAUSED, and the author's deletion must erase our copy in every state. A channel that was never
+        // announced holds no message. No age bound: history reaches back before the announcement. The durable upsert
+        // both tombstones an ingested row AND blocks a later insert from resurrecting the content.
         // No participant-firewall check: a tombstone is contentless (text NULL).
-        Instant announcedAt = monitoredChannelRepository
+        if (monitoredChannelRepository
                 .findConsentAnnouncedAt(workspaceId, channelId)
-                .orElse(null);
-        if (announcedAt == null || !isAfterAnnouncement(deletedTs, announcedAt)) {
+                .isEmpty()) {
             return;
         }
         if (DeliveryInbox.claim("slack.message.delete")) {
@@ -256,7 +250,7 @@ public class SlackIngestService {
      * Slack {@code message_changed}: replace the stored text with the edited body ({@code event.message}) and
      * stamp {@code edited_at}. Durable against out-of-order delivery, at parity with the tombstone: when the base
      * insert has not yet arrived (a NAK-redelivered reorder), the edited body is routed back through the fully-gated
-     * {@link #ingestChannelMessage} so it is stored durably AND consent-safely (consent + forward-only watermark +
+     * {@link #ingestChannelMessage} so it is stored durably AND consent-safely (consent + monitoring period +
      * participant firewall + identity stamp), rather than lost. A no-op when the row is tombstoned (never
      * resurrected) or holds a later edit. Honors the channel-ingest kill switch, like ingest and tombstone.
      */

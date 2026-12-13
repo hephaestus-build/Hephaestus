@@ -8,10 +8,12 @@ import {
 	getGitLabRepositorySelectionOptions,
 	getGitLabRepositorySelectionQueryKey,
 	getIntegrationCatalogOptions,
+	getMemberOnboardingQueryKey,
 	getRepositoriesToMonitorOptions,
 	getStoppedGitLabProjectsOptions,
 	getWorkspaceOptions,
 	initiateMutation,
+	listWorkspacesQueryKey,
 	removeRepositoryToMonitorMutation,
 	removeStoppedGitLabProjectMutation,
 	readOptions,
@@ -131,10 +133,14 @@ export function useScmIntegration(
 	const stoppedRetained = refreshRetryable(stoppedQuery);
 	const stoppedFailed = stoppedQuery.isError && !stoppedRetained;
 
+	// Whether Get started still asks an admin to set up the workspace follows the connection and its repositories.
+	const onboardingQueryKey = getMemberOnboardingQueryKey({ path: { workspaceSlug } });
+
 	// A Stop, an Add and a removal each move a project between the two lists.
 	const invalidateRepositorySet = () => {
 		void queryClient.invalidateQueries({ queryKey: repositoriesQueryOptions.queryKey });
 		void queryClient.invalidateQueries({ queryKey: stoppedQueryOptions.queryKey });
+		void queryClient.invalidateQueries({ queryKey: onboardingQueryKey });
 		sync.invalidateSyncActivity();
 	};
 
@@ -209,6 +215,9 @@ export function useScmIntegration(
 			queryClient.invalidateQueries({ queryKey: workspaceQueryOptions.queryKey }),
 			queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey }),
 			queryClient.invalidateQueries({ queryKey: connectionQueryOptions.queryKey }),
+			queryClient.invalidateQueries({ queryKey: onboardingQueryKey }),
+			// The list carries the workspace's provider, which names the missing part in Get started.
+			queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() }),
 		]);
 
 	const replaceToken = useMutation({

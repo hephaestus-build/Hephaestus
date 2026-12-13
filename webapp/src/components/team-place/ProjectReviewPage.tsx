@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
 import { StandardPageSurface } from "@/components/layout/StandardPageSurface";
+import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -28,6 +29,7 @@ export interface ProjectObservation {
 	id: string;
 	practiceName: string;
 	summary: string | null;
+	withheld: boolean;
 	problems: readonly { id: string; summary: string }[];
 	/** The places in the work that the observation cites. */
 	citations: readonly TeamCitation[];
@@ -219,11 +221,9 @@ function Observations({ state }: { state: ProjectObservationsState }) {
 							<h3 className="font-medium" dir="auto">
 								{observation.practiceName}
 							</h3>
-							{observation.summary !== null && (
-								<p className="text-sm whitespace-pre-line" dir="auto">
-									{observation.summary}
-								</p>
-							)}
+							<p className="text-sm whitespace-pre-line" dir="auto">
+								{observationSummaryText(observation)}
+							</p>
 							{observation.problems.length > 0 && (
 								<ul className="list-disc ps-5 text-sm">
 									{observation.problems.map((problem) => (

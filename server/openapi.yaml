@@ -33335,6 +33335,7 @@ components:
       - REFUSED
     ReviewResult:
       type: object
+      description: An observation on a review list.
       properties:
         acceptedAt:
           type:
@@ -33404,6 +33405,11 @@ components:
           - type: "null"
           description: Why an unverifiable observation cannot be checked against the
             work; null unless currentness is UNVERIFIABLE.
+        withheld:
+          type: boolean
+          description: |-
+            whether the observation's sources may not be used for this read's purpose. A null summary with
+                 <code>withheld == false</code> means the observation has no summary.
       required:
       - acceptedAt
       - anchors
@@ -33424,6 +33430,7 @@ components:
       - severity
       - summary
       - unverifiableReason
+      - withheld
     ReviewResultCounts:
       type: object
       properties:
@@ -38410,6 +38417,11 @@ components:
           type: boolean
         workspaceName:
           type: string
+        workspaceSetupOpen:
+          type: boolean
+          description: Whether the workspace lacks an active GitHub or GitLab connection
+            or a repository in review scope. Present only for workspace admins and
+            owners.
       required:
       - aiChoiceRequired
       - aiOptions

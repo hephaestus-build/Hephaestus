@@ -211,6 +211,7 @@ export function projectObservation(result: ReviewResult): ProjectObservation {
 		id: result.id,
 		practiceName: result.practiceName,
 		summary: result.summary,
+		withheld: result.withheld,
 		problems: result.problems.map(({ id, summary }) => ({ id, summary })),
 		citations: result.anchors.map((anchor) => citation(result.id, anchor)),
 	};

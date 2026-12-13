@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -35,9 +36,7 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
 
     /**
      * The consent-announcement timestamp of one allow-listed channel, if the row exists and was ever activated
-     * (null before the first {@code PENDING → ACTIVE} transition stamps it). Read by the ingest write-path to
-     * enforce the forward-only invariant: on an {@code ACTIVE} channel, only messages whose {@code ts} is strictly
-     * after this timestamp are ever stored (pre-announcement history never enters).
+     * (null before the first {@code PENDING → ACTIVE} transition stamps it). A channel without it holds no message.
      */
     @Query("SELECT c.consentAnnouncedAt FROM SlackMonitoredChannel c "
             + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
@@ -118,6 +117,45 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
     @Query("UPDATE SlackMonitoredChannel c SET c.historyCheckedAt = :deferredAt "
             + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
     int deferHistoryCheck(
+            @Param("workspaceId") Long workspaceId,
+            @Param("slackChannelId") String slackChannelId,
+            @Param("deferredAt") Instant deferredAt);
+
+    /** Widen the part of this channel's history that may be incomplete; it never narrows. */
+    @Modifying
+    @Transactional
+    @Query(
+            value = "UPDATE slack_monitored_channel SET history_gap_ts = GREATEST(history_gap_ts, :gapTs) "
+                    + "WHERE workspace_id = :workspaceId AND slack_channel_id = :slackChannelId",
+            nativeQuery = true)
+    int recordHistoryGap(
+            @Param("workspaceId") long workspaceId,
+            @Param("slackChannelId") String slackChannelId,
+            @Param("gapTs") String gapTs);
+
+    /**
+     * Replaces the pending gap of an activation with what its first completed window left unread. A resume moves the
+     * watermark, so its own gap stays.
+     */
+    @Modifying
+    @Transactional
+    @Query(
+            value = "UPDATE slack_monitored_channel SET history_gap_ts = CAST(:gapTs AS varchar) "
+                    + "WHERE workspace_id = :workspaceId AND slack_channel_id = :slackChannelId "
+                    + "AND last_history_synced_ts = :watermark",
+            nativeQuery = true)
+    int closeFirstHistoryWindow(
+            @Param("workspaceId") long workspaceId,
+            @Param("slackChannelId") String slackChannelId,
+            @Param("watermark") String watermark,
+            @Param("gapTs") @Nullable String gapTs);
+
+    /** Put a channel whose history sync failed behind the others; its watermark stays, so its next turn retries. */
+    @Modifying
+    @Transactional
+    @Query("UPDATE SlackMonitoredChannel c SET c.historySyncedAt = :deferredAt "
+            + "WHERE c.workspaceId = :workspaceId AND c.slackChannelId = :slackChannelId")
+    int deferHistorySync(
             @Param("workspaceId") Long workspaceId,
             @Param("slackChannelId") String slackChannelId,
             @Param("deferredAt") Instant deferredAt);

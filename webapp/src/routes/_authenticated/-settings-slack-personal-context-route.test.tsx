@@ -176,7 +176,7 @@ describe("the personal context in Slack DMs on the settings page", () => {
 		renderRouteAt("/settings");
 		const control = await personalContextSwitch();
 		screen.getByText("Slack is paused");
-		expect(screen.queryByRole("switch", { name: "Use your new channel messages" })).toBeNull();
+		expect(screen.queryByRole("switch", { name: "Use your channel messages" })).toBeNull();
 
 		await userEvent.click(control);
 

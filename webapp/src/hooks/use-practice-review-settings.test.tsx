@@ -3,7 +3,10 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { getPracticeReviewSettingsQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getMemberOnboardingQueryKey,
+	getPracticeReviewSettingsQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type { PracticeReviewSettings } from "@/api/types.gen";
 import { reviewSettings } from "@/components/admin/practices/review/fixtures";
 import { server } from "@/mocks/server";
@@ -105,6 +108,37 @@ describe("usePracticeReviewSettingsMutation", () => {
 
 		expect(client.getQueryData<PracticeReviewSettings>(queryKey)?.deliveryStatus).toBe("ACTIVE");
 		expect(invalidate).toHaveBeenCalledWith({ queryKey });
+	});
+
+	it("has Get started read the workspace setup again after a saved review scope", async () => {
+		const client = createClient();
+		client.setQueryData(queryKey, settings);
+		const invalidate = vi.spyOn(client, "invalidateQueries");
+		server.use(
+			http.patch("*/workspaces/:workspaceSlug/practices/review-settings", () =>
+				HttpResponse.json(settings),
+			),
+		);
+		const { result } = renderMutation(client);
+
+		act(() => {
+			result.current.mutate({
+				path: { workspaceSlug },
+				body: {
+					reviewScope: {
+						people: "ALL",
+						repositories: "SELECTED",
+						accountIds: [],
+						selectedRepositories: [],
+					},
+				},
+			});
+		});
+		await waitFor(() => expect(result.current.isSuccess).toBe(true));
+
+		expect(invalidate).toHaveBeenCalledWith({
+			queryKey: getMemberOnboardingQueryKey({ path: { workspaceSlug } }),
+		});
 	});
 
 	it("does not start a second update until the first one settles", async () => {

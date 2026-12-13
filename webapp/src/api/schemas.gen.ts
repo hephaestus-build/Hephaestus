@@ -15904,6 +15904,7 @@ export const ReviewRequestStatusSchema = {
 
 export const ReviewResultSchema = {
 	type: "object",
+	description: "An observation on a review list.",
 	properties: {
 		acceptedAt: {
 			type: ["string", "null"],
@@ -15995,6 +15996,11 @@ export const ReviewResultSchema = {
 			description:
 				"Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.",
 		},
+		withheld: {
+			type: "boolean",
+			description:
+				"whether the observation's sources may not be used for this read's purpose. A null summary with\n     <code>withheld == false</code> means the observation has no summary.",
+		},
 	},
 	required: [
 		"acceptedAt",
@@ -16016,6 +16022,7 @@ export const ReviewResultSchema = {
 		"severity",
 		"summary",
 		"unverifiableReason",
+		"withheld",
 	],
 } as const;
 
@@ -22024,6 +22031,11 @@ export const WorkspaceOnboardingSchema = {
 		},
 		workspaceName: {
 			type: "string",
+		},
+		workspaceSetupOpen: {
+			type: "boolean",
+			description:
+				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
 		},
 	},
 	required: ["aiChoiceRequired", "aiOptions", "enabled", "links", "needsSetup", "workspaceName"],

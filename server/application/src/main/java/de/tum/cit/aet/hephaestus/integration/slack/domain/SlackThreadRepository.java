@@ -289,4 +289,12 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
             value = "SELECT EXISTS(SELECT 1 FROM slack_thread WHERE :accountId=ANY(participant_account_ids))",
             nativeQuery = true)
     boolean containsAccount(@Param("accountId") long accountId);
+
+    /** Whether a backfill may have left messages of the thread that started at {@code threadTs} unread. */
+    @Query("SELECT COUNT(c) > 0 FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId "
+            + "AND c.slackChannelId = :slackChannelId AND c.historyGapTs >= :threadTs")
+    boolean isAtOrBeforeHistoryGap(
+            @Param("workspaceId") long workspaceId,
+            @Param("slackChannelId") String slackChannelId,
+            @Param("threadTs") String threadTs);
 }

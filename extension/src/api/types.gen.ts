@@ -7304,6 +7304,9 @@ export type ReviewRequestReason = string;
  */
 export type ReviewRequestStatus = string;
 
+/**
+ * An observation on a review list.
+ */
 export type ReviewResult = {
 	acceptedAt: string | null;
 	anchors: Array<ReviewAnchor>;
@@ -7330,6 +7333,11 @@ export type ReviewResult = {
 	 * Why an unverifiable observation cannot be checked against the work; null unless currentness is UNVERIFIABLE.
 	 */
 	unverifiableReason: UnverifiableReason | null;
+	/**
+	 * whether the observation's sources may not be used for this read's purpose. A null summary with
+	 * <code>withheld == false</code> means the observation has no summary.
+	 */
+	withheld: boolean;
 };
 
 export type ReviewResultCounts = {
@@ -10391,6 +10399,10 @@ export type WorkspaceOnboarding = {
 	links: Array<WorkspaceOnboardingLink>;
 	needsSetup: boolean;
 	workspaceName: string;
+	/**
+	 * Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.
+	 */
+	workspaceSetupOpen?: boolean;
 };
 
 export type WorkspaceOnboardingLink = {

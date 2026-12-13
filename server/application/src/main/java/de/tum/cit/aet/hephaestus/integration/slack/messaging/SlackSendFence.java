@@ -48,7 +48,8 @@ final class SlackSendFence implements Interceptor {
     /** A Slack method that this client sends only under an admission for that method. */
     enum Write {
         POST("chat.postMessage"),
-        DELETE("chat.delete");
+        DELETE("chat.delete"),
+        UPDATE("chat.update");
 
         private final String method;
 

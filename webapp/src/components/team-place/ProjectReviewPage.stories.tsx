@@ -18,6 +18,7 @@ const OBSERVATIONS: ProjectObservation[] = [
 		id: "o1000000-0000-4000-8000-000000000001",
 		practiceName: "Name the people the journey serves",
 		summary: "The map names its persona but not the second user group from the brief.",
+		withheld: false,
 		problems: [
 			{
 				id: "p1000000-0000-4000-8000-000000000001",
@@ -54,6 +55,7 @@ const OBSERVATIONS: ProjectObservation[] = [
 		id: "o1000000-0000-4000-8000-000000000002",
 		practiceName: "Back each pain point with evidence",
 		summary: "Every pain point cites an interview note.",
+		withheld: false,
 		problems: [],
 		citations: [
 			{
@@ -73,10 +75,20 @@ const OBSERVATIONS: ProjectObservation[] = [
 		id: "o1000000-0000-4000-8000-000000000003",
 		practiceName: "Keep the journey map readable",
 		summary: "The map has no places to cite.",
+		withheld: false,
 		problems: [],
 		citations: [],
 	},
 ];
+
+const WITHOUT_SUMMARY = {
+	id: "o1000000-0000-4000-8000-000000000005",
+	practiceName: "Keep the journey map readable",
+	summary: null,
+	withheld: false,
+	problems: [],
+	citations: [],
+};
 
 const READY: ProjectReviewState = {
 	status: "ready",
@@ -199,6 +211,33 @@ export const DiscussionError = meta.story({
 	},
 });
 
+export const WithheldObservation = meta.story({
+	args: {
+		state: {
+			...READY,
+			observations: {
+				status: "ready",
+				observations: [{ ...WITHOUT_SUMMARY, withheld: true }],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("This observation is withheld because its sources may not be used here."),
+		).toBeVisible();
+	},
+});
+
+export const ObservationWithoutSummary = meta.story({
+	args: {
+		state: { ...READY, observations: { status: "ready", observations: [WITHOUT_SUMMARY] } },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("This observation has no summary.")).toBeVisible();
+		await expect(canvas.queryByText(/withheld/u)).toBeNull();
+	},
+});
+
 /** An observation names the places it cites, one for each version, and one with no places shows none. */
 export const CitedPlaces = meta.story({
 	play: async ({ canvas }) => {
@@ -230,6 +269,7 @@ export const CitedPlaceUnavailable = meta.story({
 						id: "o1000000-0000-4000-8000-000000000004",
 						practiceName: "Back each pain point with evidence",
 						summary: "Every pain point cites an interview note.",
+						withheld: false,
 						problems: [],
 						citations: [
 							{ observationId: "o1000000-0000-4000-8000-000000000004", available: false },

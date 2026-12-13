@@ -866,7 +866,7 @@ hephaestus:
                 # conversation-feedback subsystem). The capability is AVAILABLE by default so each workspace can
                 # self-serve, but availability alone reads nothing: actual ingestion still requires a workspace
                 # admin to activate a channel (consent_state=ACTIVE) AND is gated per-person by the opt-out
-                # firewall, and is forward-only (never pre-announcement history). Nothing is read until a channel
+                # firewall. Nothing is read until a channel
                 # is deliberately activated. Set to false to hard-disable the whole subsystem fleet-wide.
                 enabled: ${HEPHAESTUS_INTEGRATION_SLACK_CONVERSATION_INGEST_ENABLED:true}
                 # Slack Events API ingest rides the core /webhooks/slack receiver and the provider event inbox

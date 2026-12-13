@@ -85,14 +85,22 @@ public class SlackMonitoredChannel {
     private @Nullable Instant ingestAfter;
 
     /**
-     * Reconciliation floor: activation and resume exclude the preceding unmonitored period, then each completed
+     * Reconciliation floor: activation starts it one retention window back and resume at the resume instant, then each completed
      * history-sync window advances it. Kept as the exact Slack ts string so it composes with the lexicographic
      * comparisons used by the forward-only gate and the retention sweep.
      */
     @Column(name = "last_history_synced_ts", length = 32)
     private @Nullable String lastHistorySyncedTs;
 
-    /** When the last history-sync window completed; drives staleness-first ordering under a request budget. */
+    /**
+     * The stored history up to this Slack ts may be incomplete: the first read after activation has not completed, a
+     * backfill needed more than one run's request budget, or monitoring was paused. A thread that started at or before
+     * it is captured as partial, never as a whole conversation.
+     */
+    @Column(name = "history_gap_ts", length = 32)
+    private @Nullable String historyGapTs;
+
+    /** When the last history-sync window completed or failed; drives staleness-first ordering under a request budget. */
     @Column(name = "history_synced_at")
     private @Nullable Instant historySyncedAt;
 

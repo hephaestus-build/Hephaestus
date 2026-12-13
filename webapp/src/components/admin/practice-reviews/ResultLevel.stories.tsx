@@ -671,7 +671,7 @@ export const DoesNotApplyByPathCheck = meta.story({
 });
 
 // Source denial must not imply that no evidence was captured.
-export const TextUnavailable = meta.story({
+export const WithheldObservation = meta.story({
 	args: {
 		result: ready({
 			...reviewResultDetail,
@@ -685,11 +685,35 @@ export const TextUnavailable = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(
-			panel.getByRole("heading", { name: "Observation text unavailable", level: 2 }),
+			panel.getByRole("heading", {
+				name: "This observation is withheld because its sources may not be used here.",
+				level: 2,
+			}),
 		).toBeVisible();
 		await expect(panel.getByText(RESULT_WORDS_UNAVAILABLE)).toBeVisible();
 		await expect(panel.queryByText(/Nothing was quoted/u)).not.toBeInTheDocument();
 		panel.getByText(reviewResultDetail.practiceName);
+	},
+});
+
+export const ObservationWithoutSummary = meta.story({
+	args: {
+		result: ready({
+			...reviewResultDetail,
+			outcome: "MET",
+			severity: null,
+			summary: null,
+			explanation: null,
+			evidenceHidden: false,
+			evidenceVersion: 0,
+			problems: [],
+		}),
+	},
+	play: async () => {
+		await settledDrawerPanel();
+		await expect(
+			screen.getByRole("heading", { name: "This observation has no summary.", level: 2 }),
+		).toBeVisible();
 	},
 });
 

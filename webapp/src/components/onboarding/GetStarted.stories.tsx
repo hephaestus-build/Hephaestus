@@ -88,11 +88,13 @@ function derived({
 	latestStatus,
 	onboarding = workspaceOnboarding(),
 	isAdmin = false,
+	workspaceProvider,
 }: {
 	blocker?: MemberReviewReadiness["blocker"];
 	latestStatus?: string;
 	onboarding?: WorkspaceOnboarding;
 	isAdmin?: boolean;
+	workspaceProvider?: string;
 }): GetStartedState {
 	const readiness = { ...READY_REVIEW_READINESS, blocker };
 	const overview = {
@@ -103,6 +105,7 @@ function derived({
 	return getStartedState({
 		workspaceName: "Acme",
 		isAdmin,
+		workspaceProvider,
 		onboarding: { state: { status: "ready" }, data: onboarding },
 		review: {
 			state: { status: "ready" },
@@ -305,6 +308,28 @@ export const AdminSetupGap = meta.story({
 		await expect(opened.getByText("No practice here reviews your work yet")).toBeVisible();
 		await expect(
 			opened.getByRole("link", { name: "Continue: Your first practice review" }),
+		).toHaveAttribute("href", "#admin-settings");
+	},
+});
+
+/**
+ * New workspace: an admin whose workspace has no GitHub or GitLab connection yet, by the server's
+ * own fact. The step comes first, so Continue leads to the setup summary.
+ */
+export const AdminWorkspaceSetup = meta.story({
+	args: {
+		state: derived({
+			isAdmin: true,
+			onboarding: { ...workspaceOnboarding(), workspaceSetupOpen: true },
+		}),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
+		const opened = await card();
+		const setup = within(opened.getByRole("list", { name: "Set up" }));
+		await expect(setup.getByText(/^Connect GitHub or GitLab/u)).toBeVisible();
+		await expect(
+			opened.getByRole("link", { name: "Continue: Set up the workspace" }),
 		).toHaveAttribute("href", "#admin-settings");
 	},
 });

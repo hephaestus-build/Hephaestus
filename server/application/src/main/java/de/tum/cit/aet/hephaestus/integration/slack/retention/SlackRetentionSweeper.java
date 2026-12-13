@@ -80,8 +80,7 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
         long totalDeleted = 0;
         Instant now = Instant.now();
         for (Long workspaceId : workspaceIds) {
-            int window = retentionWindowDays(workspaceId);
-            Instant cutoff = now.minus(Duration.ofDays(window));
+            Instant cutoff = now.minus(retentionWindow(workspaceId));
             try {
                 totalDeleted += retentionPurger.purgeWorkspaceBefore(workspaceId, cutoff);
             } catch (RuntimeException e) {
@@ -106,16 +105,16 @@ public class SlackRetentionSweeper implements CopyingSourceRetention {
         workspaceIds.addAll(connectionService.findWorkspaceIdsWithConnection(
                 IntegrationKind.SLACK, IntegrationState.ACTIVE, IntegrationState.SUSPENDED));
         Map<Long, Duration> retention = new TreeMap<>();
-        workspaceIds.forEach(
-                workspaceId -> retention.put(workspaceId, Duration.ofDays(retentionWindowDays(workspaceId))));
+        workspaceIds.forEach(workspaceId -> retention.put(workspaceId, retentionWindow(workspaceId)));
         return retention;
     }
 
-    private int retentionWindowDays(long workspaceId) {
+    /** How long this workspace keeps its channel messages. */
+    public Duration retentionWindow(long workspaceId) {
         int configured = connectionService
                 .findSlackConfig(workspaceId)
                 .map(ConnectionConfig.SlackConfig::retentionDaysOrDefault)
                 .orElse(ConnectionConfig.SlackConfig.DEFAULT_RETENTION_DAYS);
-        return Math.min(configured, MAX_RETENTION_DAYS);
+        return Duration.ofDays(Math.min(configured, MAX_RETENTION_DAYS));
     }
 }

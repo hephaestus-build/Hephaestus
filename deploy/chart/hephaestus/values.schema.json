@@ -639,6 +639,7 @@
 						}
 					}
 				},
+				"startupMinutes": { "type": "integer", "minimum": 10 },
 				"persistence": {
 					"$ref": "#/definitions/volume"
 				},
