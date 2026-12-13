@@ -571,6 +571,29 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .isZero();
     }
 
+    // The list and the team's read agree: a workspace without the team mentor answers its team like an unknown team
+    @Test
+    void shouldAnswerTheReadOfATeamOfAWorkspaceWithoutTheTeamMentorLikeAnUnknownTeam() {
+        var unknown = unknownTeam();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = FALSE WHERE id = ?", course.getId());
+
+        var refused = problem(host.get(session.accessToken(), teamPath(course, team)), HttpStatus.NOT_FOUND);
+
+        assertThat(stable(refused)).isEqualTo(unknown);
+    }
+
+    // ... and leaves that team out of the list, beside a team of a workspace with the team mentor on
+    @Test
+    void shouldLeaveATeamOfAWorkspaceWithoutTheTeamMentorOutOfTheList() {
+        Workspace off = workspace(member);
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = FALSE WHERE id = ?", off.getId());
+        team(off, "Mentor off", member);
+
+        assertThat(list(session))
+                .containsExactly(
+                        new HostTeamDTO(team, "Cup return", course.getWorkspaceSlug(), course.getDisplayName()));
+    }
+
     // E1: the session list shows the host session with its kind, label and scopes; a web session has no scopes
     @Test
     void shouldListTheHostSessionWithItsDeviceLabelAndScopesInTheSettings() {

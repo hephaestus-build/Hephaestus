@@ -26,6 +26,13 @@ public interface TeamSubmissions {
 
     int MAX_NOTE_LENGTH = 10_000;
 
+    /**
+     * Whether each method admits the sender now: the workspace is active with the team mentor on, the sender's account
+     * is active, and the sender is a current member of the team. A host lists only the teams that it admits, so a
+     * listed team never answers its read as an unknown team.
+     */
+    boolean admits(Sender sender);
+
     /** The team's items that have a version to read, the item with the newest submission first. */
     List<Item> items(Sender sender);
 

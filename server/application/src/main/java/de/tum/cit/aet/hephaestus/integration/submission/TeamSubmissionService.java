@@ -96,6 +96,12 @@ class TeamSubmissionService implements TeamSubmissions {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean admits(Sender sender) {
+        return currentMember(sender);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Item> items(Sender sender) {
         requireCurrentMember(sender);
         return store.findItems(sender.workspaceId(), sender.teamId()).stream()
@@ -218,12 +224,15 @@ class TeamSubmissionService implements TeamSubmissions {
 
     /** The receiving-team authority and the settings, for a read. */
     private void requireCurrentMember(Sender sender) {
-        if (!teamMentorOn(sender.workspaceId())
-                || accounts.find(sender.accountId())
+        if (!currentMember(sender)) throw new TeamSubmissionRefusedException(UNAVAILABLE);
+    }
+
+    private boolean currentMember(Sender sender) {
+        return teamMentorOn(sender.workspaceId())
+                && accounts.find(sender.accountId())
                         .filter(AccountDirectory.AccountView::active)
-                        .isEmpty()
-                || !teams.isCurrentMember(sender.workspaceId(), sender.teamId(), sender.accountId()))
-            throw new TeamSubmissionRefusedException(UNAVAILABLE);
+                        .isPresent()
+                && teams.isCurrentMember(sender.workspaceId(), sender.teamId(), sender.accountId());
     }
 
     /**
