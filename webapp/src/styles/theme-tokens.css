@@ -56,6 +56,9 @@
 
 	/* The one brand blue: the Hephaestus mark's #315FDC, in both color modes. */
 	--brand: oklch(0.53 0.198 264.9);
+	--brand-foreground: oklch(0.985 0 0);
+	/* The offset shadow of the mentor's speech bubble, in the brand colour. */
+	--shadow-speech: 0.3rem 0.35rem 0 var(--brand);
 	--highlight: var(--brand);
 	--highlight-foreground: oklch(0.97 0.014 254.604);
 
@@ -164,6 +167,7 @@
 	--code-header: oklch(0.21 0.004 286);
 
 	--brand: oklch(0.53 0.198 264.9);
+	--brand-foreground: oklch(0.985 0 0);
 	/* The brand blue is too dark for text on a dark ground (3.6:1), so the accent takes a lighter step of it. */
 	--highlight: oklch(0.707 0.165 254.624);
 	--highlight-foreground: oklch(0.21 0.006 285.885);
@@ -240,6 +244,7 @@
 	--color-accent: var(--accent);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-brand: var(--brand);
+	--color-brand-foreground: var(--brand-foreground);
 	--color-destructive: var(--destructive);
 	--color-destructive-foreground: var(--destructive-foreground);
 	--color-success: var(--success);
@@ -250,6 +255,8 @@
 	--color-input: var(--input);
 	--color-control-edge: var(--control-edge);
 	--color-ring: var(--ring);
+	/* Resolved where it is used: the halo follows the ring of the element, and `on-brand` sets it outright. */
+	--color-focus-halo: var(--focus-halo, color-mix(in oklab, var(--ring) 50%, transparent));
 	--color-chart-1: var(--chart-1);
 	--color-chart-2: var(--chart-2);
 	--color-chart-3: var(--chart-3);

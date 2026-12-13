@@ -41,7 +41,7 @@ function TimelineItem({
 	return (
 		<TimelineItemPrimitive
 			className={cn(
-				"relative min-w-0 rounded-lg focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring",
+				"relative min-w-0 rounded-lg focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring",
 				className,
 			)}
 			{...props}
