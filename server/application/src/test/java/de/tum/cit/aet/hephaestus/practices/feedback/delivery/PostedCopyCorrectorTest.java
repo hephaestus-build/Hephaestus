@@ -54,7 +54,7 @@ class PostedCopyCorrectorTest {
     void shouldUpdateOnlyTheRecordedSummaryHandleAndRetainItsMarker() {
         var visibility = mock(FeedbackVisibilityService.class);
         var writer = mock(SummaryWriter.class);
-        var transactions = mock(FeedbackSendTransactions.class);
+        var transactions = mock(CopyCorrectionTransactions.class);
         var target = mock(FeedbackTarget.class);
         var integration = mock(IntegrationRef.class);
         when(target.integration()).thenReturn(integration);
@@ -100,7 +100,7 @@ class PostedCopyCorrectorTest {
     void shouldRequireCurrentPolicyBeforeRestoringAnExistingSummary() {
         var visibility = mock(FeedbackVisibilityService.class);
         var writer = mock(SummaryWriter.class);
-        var tx = mock(FeedbackSendTransactions.class);
+        var tx = mock(CopyCorrectionTransactions.class);
         UUID id = UUID.randomUUID();
         var parent = Feedback.builder().id(id).workspaceId(1).build();
         new PostedCopyCorrector(mock(FeedbackCopyRepository.class), visibility, List.of(writer), List.of(), tx)

@@ -81,6 +81,8 @@ class FeedbackSendTransactionsTest {
             mock(FeedbackPublicationContext.class),
             parents,
             mock(WorkCopyGenerationRepository.class));
+    final CopyCorrectionTransactions corrections =
+            new CopyCorrectionTransactions(store, copies, actions, visibility, privacy, parents);
 
     @BeforeEach
     void setup() {
@@ -252,15 +254,15 @@ class FeedbackSendTransactionsTest {
     @Test
     void shouldWithholdACorrectionWhenItCannotHoldTheRecipient() {
         when(privacy.holdForAccountWrite(2)).thenReturn(false);
-        assertThat(transactions.admitCorrection(1, id, owner)).isFalse();
+        assertThat(corrections.admitCorrection(1, id, owner)).isFalse();
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
     }
 
     @Test
     void shouldAdmitACorrectionOnlyForTheCurrentLeaseHolder() {
         when(privacy.holdForAccountWrite(2)).thenReturn(true);
-        assertThat(transactions.admitCorrection(1, id, owner)).isTrue();
-        assertThat(transactions.admitCorrection(1, id, expired)).isFalse();
+        assertThat(corrections.admitCorrection(1, id, owner)).isTrue();
+        assertThat(corrections.admitCorrection(1, id, expired)).isFalse();
         verify(store, never()).withhold(any(), any());
     }
 }

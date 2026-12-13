@@ -33,7 +33,7 @@ public class PostedCopyCorrector {
     private final FeedbackVisibilityService visibility;
     private final List<SummaryWriter> summaries;
     private final List<LineNoteWriter> notes;
-    private final FeedbackSendTransactions transactions;
+    private final CopyCorrectionTransactions transactions;
 
     /** Brings each posted copy to what its marks and the piece's withdrawal now ask. Other copies stay untouched. */
     public void correct(FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner) {

@@ -556,53 +556,6 @@ public class FeedbackSendTransactions {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void correction(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, String state) {
-        store.lock(workspaceId, feedbackId);
-        if (owns(owner)) copies.confirmCorrection(workspaceId, feedbackId, copyId, state);
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void correctionError(
-            long workspaceId,
-            UUID feedbackId,
-            ActionAttempt owner,
-            UUID copyId,
-            @Nullable FeedbackCopyReadback readback,
-            String error) {
-        store.lock(workspaceId, feedbackId);
-        if (owns(owner))
-            copies.recordError(workspaceId, feedbackId, copyId, null, readback == null ? null : readback.name(), error);
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean mayRestore(long workspaceId, UUID feedbackId, ActionAttempt owner) {
-        var row = store.lock(workspaceId, feedbackId);
-        return owns(owner)
-                && !visibility.withdrawn(workspaceId, feedbackId)
-                && store.check(row, true).allowed();
-    }
-
-    /**
-     * Admits one provider correction: holds the developer's person-data write fence in this transaction, which commits
-     * before the provider call. A refused hold withholds the feedback with {@code PERSON_SUPPRESSED}.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean admitCorrection(long workspaceId, UUID feedbackId, ActionAttempt owner) {
-        var recipient = feedback.developerOf(feedbackId, workspaceId);
-        if (recipient.isEmpty()) return false;
-        boolean admitted = privacy.holdForAccountWrite(recipient.get());
-        var row = store.lock(workspaceId, feedbackId);
-        if (row.getDeveloperId() != recipient.get())
-            throw new IllegalStateException("The feedback changed its developer.");
-        if (!owns(owner)) return false;
-        if (!admitted) {
-            store.withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
-            return false;
-        }
-        return true;
-    }
-
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void refuseTarget(long workspaceId, UUID feedbackId, ActionAttempt owner, FeedbackStopReason reason) {
         var row = store.lock(workspaceId, feedbackId);
         if (owns(owner) && !owner.payload().hasNonNull("reconciles")) store.withhold(row, reason);

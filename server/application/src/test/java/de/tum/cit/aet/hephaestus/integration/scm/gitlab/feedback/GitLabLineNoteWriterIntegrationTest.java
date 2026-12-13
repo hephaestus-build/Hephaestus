@@ -105,7 +105,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         when(resolution.resolve(any())).thenReturn(target);
         when(resolution.resolveExisting(any())).thenReturn(target);
         var corrector =
-                new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), transactions);
+                new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections);
         sender = sender(new FeedbackSendService(
                 transactions,
                 resolution,
