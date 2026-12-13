@@ -573,6 +573,10 @@
 		]
 	},
 	{
+		"operation": "GET /user/restore-notice",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /user/sessions",
 		"access": "internal"
 	},
@@ -1977,6 +1981,10 @@
 	},
 	{
 		"operation": "PUT /user/public-activity/workspaces/{slug}/onboarding",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /user/restore-notice",
 		"access": "internal"
 	},
 	{
