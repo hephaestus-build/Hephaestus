@@ -78,8 +78,14 @@ vp run format:java
 vp run format:java:check
 ```
 
-`vp run format` runs `format:java` only when the change touches a Java source, a Gradle build script, `server/gradle/libs.versions.toml`, or `server/buildscript-gradle.lockfile`.
-If it cannot find the change's merge base with `origin/main`, it runs `format:java`.
+If `vp run format` cannot find the merge base of your change with `origin/main`, it runs `format:java`.
+Otherwise, it runs `format:java` only when your change touches one of these files:
+
+- a Java source
+- a Gradle build script (`*.gradle.kts`)
+- `server/gradle/libs.versions.toml`
+- `server/buildscript-gradle.lockfile`
+
 To format Java outside your change, run `vp run format:java`.
 
 The repository commands are the source of truth. Optional editor integrations:

@@ -93,6 +93,8 @@ void test("a Java file whose name Git would quote is still selected", async () =
 		});
 	try {
 		git("init", "--quiet", "--initial-branch=main");
+		// In the repository, so the Git processes that changedPaths starts read it too, whatever the global config says.
+		git("config", "core.quotePath", "true");
 		await writeFile(path.join(directory, "README.md"), "fixture\n");
 		git("add", ".");
 		git("-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "base");
