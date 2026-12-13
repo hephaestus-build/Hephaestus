@@ -47,8 +47,8 @@ See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
    Your Practice profile shows recurring feedback and what is going well.
 
 <div align="center">
-  <img alt="One change through a project: an issue, a pull request, a review and the merge, each with example feedback from Hephaestus." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
-  <img alt="One change through a project: an issue, a pull request, a review and the merge, each with example feedback from Hephaestus." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
+  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
+  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
 </div>
 
 <div align="center">

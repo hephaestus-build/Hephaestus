@@ -45,6 +45,8 @@ export const Phone = meta.story({
 		const header = within(canvas.getByRole("banner"));
 		const signIn = header.getByRole("button", { name: "Sign in" });
 		await expect(header.queryByRole("link", { name: /Code on GitHub/u })).toBeNull();
+		const hero = within(canvas.getByRole("region", { name: "Your personal AI mentor." }));
+		await expect(hero.getAllByText("Illustration · example work and feedback")).toHaveLength(1);
 		for (const element of [
 			canvas.getByRole("heading", { level: 1 }),
 			canvas.getByRole("link", { name: "See a worked example" }),

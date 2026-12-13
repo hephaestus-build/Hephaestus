@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ArrowRight, CircleDot, Lightbulb } from "lucide-react";
-import type { ReactNode } from "react";
 import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
 import { DocLink } from "@/components/common/DocLink";
 import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
@@ -39,34 +38,24 @@ function CodeLine({ line, text }: { line: number; text: string }) {
 	);
 }
 
-const ILLUSTRATION_LABEL = "Illustration · example work and feedback";
-
-function IllustrationLabel({ children }: { children?: ReactNode }) {
-	return (
-		<figcaption className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-			<span className="size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
-			{ILLUSTRATION_LABEL}
-			{children}
-		</figcaption>
-	);
-}
-
 /**
  * The reader's work with the mentor's note on it: one pull request, the lines Hephaestus looked at
  * ringed in the brand blue, and the note with its next step. Neutral work, blue mentor.
  */
-function WorkedChange() {
+export function LandingWorkIllustration() {
 	const GroupIcon = testing.Icon;
 	return (
 		<figure className={styles.work}>
-			<IllustrationLabel>
+			<figcaption className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
+				<span className="size-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+				Illustration · example work and feedback
 				<span className="sr-only">
 					: an open pull request, #34, “Fix rounding of discounts in the cart total”. Hephaestus
 					rings lines 41 and 42 of src/cart/total.ts and notes: no test covers a discounted total.
 					The bug report’s case, 15% off 9.99, appears in no test. Next step: add a test that takes
 					15% off 9.99 and expects 8.49.
 				</span>
-			</IllustrationLabel>
+			</figcaption>
 
 			<div aria-hidden="true">
 				<Card flush>
@@ -140,25 +129,17 @@ function WorkedChange() {
  */
 function PhoneMentorLine() {
 	return (
-		<figure className="mt-6 lg:hidden">
-			<IllustrationLabel>
-				<span className="sr-only">
-					: Hephaestus says, about a pull request that fixes discount rounding: no test covers a
-					discounted total.
-				</span>
-			</IllustrationLabel>
-			<Bubble variant="speech" className="w-full max-w-full" aria-hidden="true">
-				<BubbleContent className="w-full">
-					<div className="flex items-start gap-3">
-						<HephaestusLogoMark className="size-9" />
-						<p className="text-base leading-snug">
-							<span className="font-semibold">No test covers a discounted total.</span>{" "}
-							<span className="text-muted-foreground">Add one that takes 15% off 9.99.</span>
-						</p>
-					</div>
-				</BubbleContent>
-			</Bubble>
-		</figure>
+		<Bubble variant="speech" className="mt-6 w-full max-w-full lg:hidden" aria-hidden="true">
+			<BubbleContent className="w-full">
+				<div className="flex items-start gap-3">
+					<HephaestusLogoMark className="size-9" />
+					<p className="text-base leading-snug">
+						<span className="font-semibold">No test covers a discounted total.</span>{" "}
+						<span className="text-muted-foreground">Add one that takes 15% off 9.99.</span>
+					</p>
+				</div>
+			</BubbleContent>
+		</Bubble>
 	);
 }
 
@@ -220,7 +201,7 @@ export function LandingHeroSection() {
 						</div>
 					</div>
 
-					<WorkedChange />
+					<LandingWorkIllustration />
 				</div>
 			</div>
 		</section>

@@ -44,14 +44,68 @@ const TEST = [
 	{ line: 60, text: "});" },
 ];
 
-const met = OUTCOME_DEFS.MET;
-
 const OTHER_READERS = [
 	{ ask: "Teaching a course?", link: "Use Hephaestus in a course", doc: "useInACourse" },
 	{ ask: "Running it for a team?", link: "What you need", doc: "teamRequirements" },
 ] satisfies { ask: string; link: string; doc: DocKey }[];
+export function LandingRevisionIllustration({ className }: { className?: string }) {
+	const MetIcon = OUTCOME_DEFS.MET.icon;
+	return (
+		<figure className={className}>
+			<figcaption className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
+				<span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />
+				Illustration · example work and feedback
+				<span className="sr-only">
+					: a new commit adds a test that takes 15% off 9.99 and expects 8.49. Hephaestus looks
+					again: a test now checks the discounted total from the bug report.
+				</span>
+			</figcaption>
+			<div className={styles.flow} aria-hidden="true">
+				<Card flush>
+					<p className="flex items-center gap-2 border-b border-border px-4 py-3 text-base font-semibold">
+						<GitCommitHorizontal className="size-4 shrink-0 text-muted-foreground" />
+						You add the test
+					</p>
+					<p className="border-b border-border bg-muted/50 px-4 py-1.5 font-mono text-sm text-muted-foreground">
+						test/cart/total.test.ts
+					</p>
+					<div className={cn(styles.code, "py-2 font-mono")}>
+						{TEST.map(({ line, text }) => (
+							<p key={line} className="flex gap-3 bg-success-wash px-4">
+								<span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">
+									{line}
+								</span>
+								<span className={styles.codeText}>{text}</span>
+							</p>
+						))}
+					</div>
+				</Card>
+
+				<ArrowRight className={cn(styles.arrow, "size-7")} />
+
+				<div className={styles.followUp}>
+					<div className="flex items-center gap-2.5">
+						<HephaestusLogoMark className="size-9" />
+						<p className="flex flex-col">
+							<span className="text-base leading-tight font-semibold">Hephaestus</span>
+							<span className="text-sm text-muted-foreground">Looked again</span>
+						</p>
+					</div>
+					<p className="mt-3 flex items-start gap-2 text-lg leading-snug font-bold">
+						<MetIcon className="mt-1 size-4.5 shrink-0 text-success" />A test now checks the
+						discounted total from the bug report
+					</p>
+					<p className="mt-1 text-base leading-relaxed text-muted-foreground">
+						The new commit adds a test that takes 15% off 9.99 and expects 8.49. With the old
+						rounding, it fails.
+					</p>
+				</div>
+			</div>
+		</figure>
+	);
+}
+
 export function LandingExampleSection() {
-	const MetIcon = met.icon;
 	return (
 		<section
 			aria-labelledby="landing-example-heading"
@@ -68,57 +122,7 @@ export function LandingExampleSection() {
 					The feedback is yours to act on. When you change the work, Hephaestus can look again.
 				</p>
 
-				<figure className="mt-10">
-					<figcaption className="mb-4 flex items-center gap-2 text-sm text-muted-foreground">
-						<span className="size-1.5 rounded-full bg-brand" aria-hidden="true" />
-						Illustration · example work and feedback
-						<span className="sr-only">
-							: a new commit adds a test that takes 15% off 9.99 and expects 8.49. Hephaestus looks
-							again: a test now checks the discounted total from the bug report.
-						</span>
-					</figcaption>
-					<div className={styles.flow} aria-hidden="true">
-						<Card flush>
-							<p className="flex items-center gap-2 border-b border-border px-4 py-3 text-base font-semibold">
-								<GitCommitHorizontal className="size-4 shrink-0 text-muted-foreground" />
-								You add the test
-							</p>
-							<p className="border-b border-border bg-muted/50 px-4 py-1.5 font-mono text-sm text-muted-foreground">
-								test/cart/total.test.ts
-							</p>
-							<div className={cn(styles.code, "py-2 font-mono")}>
-								{TEST.map(({ line, text }) => (
-									<p key={line} className="flex gap-3 bg-success-wash px-4">
-										<span className="w-6 shrink-0 text-right text-muted-foreground tabular-nums">
-											{line}
-										</span>
-										<span className={styles.codeText}>{text}</span>
-									</p>
-								))}
-							</div>
-						</Card>
-
-						<ArrowRight className={cn(styles.arrow, "size-7")} />
-
-						<div className={styles.followUp}>
-							<div className="flex items-center gap-2.5">
-								<HephaestusLogoMark className="size-9" />
-								<p className="flex flex-col">
-									<span className="text-base leading-tight font-semibold">Hephaestus</span>
-									<span className="text-sm text-muted-foreground">Looked again</span>
-								</p>
-							</div>
-							<p className="mt-3 flex items-start gap-2 text-lg leading-snug font-bold">
-								<MetIcon className="mt-1 size-4.5 shrink-0 text-success" />A test now checks the
-								discounted total from the bug report
-							</p>
-							<p className="mt-1 text-base leading-relaxed text-muted-foreground">
-								The new commit adds a test that takes 15% off 9.99 and expects 8.49. With the old
-								rounding, it fails.
-							</p>
-						</div>
-					</div>
-				</figure>
+				<LandingRevisionIllustration className="mt-10" />
 
 				<ul className="mt-16 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
 					{POINTS.map(({ Icon, title, body }) => (

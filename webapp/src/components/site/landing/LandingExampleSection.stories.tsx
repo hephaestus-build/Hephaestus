@@ -1,6 +1,6 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
-import { LandingExampleSection } from "./LandingExampleSection";
+import { LandingExampleSection, LandingRevisionIllustration } from "./LandingExampleSection";
 
 const meta = preview.meta({
 	component: LandingExampleSection,
@@ -32,5 +32,20 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvasElement }) => {
 		await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(320);
+	},
+});
+
+export const SceneExport = meta.story({
+	render: () => (
+		<div
+			data-readme-export="feedback-scene"
+			className="mx-auto w-224 bg-background p-8 text-foreground"
+		>
+			<LandingRevisionIllustration />
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("You add the test")).toBeVisible();
+		await expect(canvas.getByText("Looked again")).toBeVisible();
 	},
 });

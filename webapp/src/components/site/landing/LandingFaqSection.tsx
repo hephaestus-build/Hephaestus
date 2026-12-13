@@ -14,7 +14,7 @@ const faqItems = [
 	{
 		key: "audiences",
 		q: "Who is Hephaestus for?",
-		a: "Developers who want feedback on their own work and someone to ask why. Team leads, mentors and educators can use a workspace where a workspace admin chooses the practices and approves comments before they post by default. Operators can run Hephaestus on one Linux host or a Kubernetes cluster with the Helm chart.",
+		a: "Developers who want feedback on their own work and someone to ask why. Team leads, mentors and educators can use a workspace where a workspace admin chooses the practices. Operators can run Hephaestus on one Linux host or a Kubernetes cluster with the Helm chart.",
 	},
 	{
 		key: "practice-feedback",

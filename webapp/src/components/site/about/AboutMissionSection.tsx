@@ -19,8 +19,8 @@ export function AboutMissionSection() {
 				<ul className="list-disc space-y-3 ps-5 text-muted-foreground">
 					<li>
 						<strong className="text-foreground">Feedback while the work is open.</strong> Feedback
-						can appear on the work itself. By default, it waits for approval and stops at merge or
-						close.
+						can appear on open work when a workspace admin turns on Post on the work. After a merge
+						or close, it can post only if the workspace turns on Post feedback after merge.
 					</li>
 					<li>
 						<strong className="text-foreground">Evidence you can check.</strong> Each finding cites
