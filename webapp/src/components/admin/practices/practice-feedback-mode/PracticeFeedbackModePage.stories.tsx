@@ -340,7 +340,7 @@ export const PostOnTheWorkSavesTheChange = meta.story({
 			expect.objectContaining({ slug: "pull-request-hygiene" }),
 			false,
 		);
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		const practice = await canvas.findByRole("switch", {
 			name: "Post on the work for States the motivation",
 		});
@@ -395,7 +395,7 @@ export const WorkspaceAutomaticCanBeCancelled = meta.story({
 export const PracticeAutomaticRequiresConfirmation = meta.story({
 	args: from(smallOff),
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		const row = canvas.getByText("States the motivation").closest("li");
 		if (!(row instanceof HTMLElement)) {
 			throw new Error("Practice row not rendered");
@@ -413,7 +413,7 @@ export const PracticeAutomaticRequiresConfirmation = meta.story({
 
 export const PracticeSetByHandWithReset = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		const row = canvas.getByText("Links the issue it closes").closest("li");
 		if (!(row instanceof HTMLElement)) {
 			throw new Error("Practice row not rendered");
@@ -514,7 +514,7 @@ export const SetByHandOnlyEmpty = meta.story({
 export const BulkSet = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		await userEvent.click(
 			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
 		);
@@ -541,7 +541,7 @@ const SELECTED_HYGIENE = [
 export const BulkReviewedByNobody = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		await userEvent.click(
 			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
 		);
@@ -554,7 +554,7 @@ export const BulkReviewedByNobody = meta.story({
 
 export const BulkReviewedByPeopleAsksForAReason = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		await userEvent.click(
 			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
 		);
@@ -581,7 +581,7 @@ export const BulkReviewedByPeopleAsksForAReason = meta.story({
 export const BulkReviewedByPeopleCancelled = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		await userEvent.click(
 			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
 		);
@@ -596,7 +596,7 @@ export const BulkReviewedByPeopleCancelled = meta.story({
 
 export const BulkAutomaticRequiresConfirmation = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		await userEvent.click(
 			canvas.getByRole("button", { name: /Select all 2 practices in Pull request hygiene/u }),
 		);
@@ -624,7 +624,7 @@ export const BulkAutomaticRequiresConfirmation = meta.story({
 export const BulkClearToInherited = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: /Pull request hygiene/u }));
+		await userEvent.click(canvas.getByRole("button", { name: /^Pull request hygiene/u }));
 		await userEvent.click(
 			canvas.getByRole("checkbox", { name: "Select Links the issue it closes" }),
 		);
