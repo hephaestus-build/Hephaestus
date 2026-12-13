@@ -202,11 +202,11 @@ Checklist for a new read path:
   Test two workspaces on different instances of the same provider kind.
   Give both monitors the same name and native id.
   Include the unconnected inverse and verify that removal preserves the other instance's repository.
-- **`@WorkspaceAgnostic` repository?** The SQL statement inspector is **off** for it.
+- **`@WorkspaceAgnostic` method?** The SQL statement inspector skips its statements.
   Thus, the integration test is the only automated guard.
   Do not skip it.
 
-The `hephaestus.tenancy.enforcement: throw` setting in `application-test.yml` fails tests that read a `workspace_id`-bearing table without a `workspace_id` predicate.
+The Hibernate inspector rejects statements that fail the SQL checks in ADR 0084.
 This safety net cannot see `@WorkspaceAgnostic` queries or string-keyed scopes.
 Thus, HTTP-level assertions remain necessary.
 

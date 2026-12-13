@@ -240,11 +240,13 @@ public class WorkspaceScopedTables {
         Map<String, Set<String>> ownedCollectionKeys = new HashMap<>();
         metamodel.forEachCollectionDescriptor(collection -> {
             addIfScoped(tables, collection.getTableName());
-            // Only a workspace-owned parent pins its collection to one workspace: a user or a provider mirror row is
-            // shared, so its collections span workspaces.
+            // A mirror parent can scope its own mirror collections only. A shared user or repository
+            // cannot scope workspace rows that refer to it.
             String owner = normalize(
                     collection.getOwnerEntityPersister().getMappedTableDetails().getTableName());
-            if (!GLOBAL_TABLES.contains(owner) && !MIRROR_TABLES.contains(owner)) {
+            if (!GLOBAL_TABLES.contains(owner)
+                    && (!MIRROR_TABLES.contains(owner)
+                            || MIRROR_TABLES.contains(normalize(collection.getTableName())))) {
                 var key = collection.getAttributeMapping().getKeyDescriptor();
                 recordCollectionKey(collectionKeys, key);
                 // Hibernate clears a collection by its key only from the owning side.
@@ -342,7 +344,7 @@ public class WorkspaceScopedTables {
 
     /**
      * True iff a single {@code column = ?} pins {@code tableName} to rows its caller already held: the column is the
-     * table's whole primary key, or the key by which a workspace-owned parent loads ({@code write} false) or clears
+     * table's whole primary key, or the key by which a parent in the same scope loads ({@code write} false) or clears
      * ({@code write} true) a mapped collection. Any other foreign key, such as the one a derived
      * {@code findByDeveloperId} reads, is not a key here.
      */

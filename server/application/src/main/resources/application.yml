@@ -475,18 +475,6 @@ hephaestus:
         server:
             enabled: ${HEPHAESTUS_RUNTIME_SERVER_ENABLED:true}
 
-    # ═══════════════════════════════════════════════════════════════════════════
-    # TENANCY ENFORCEMENT (WorkspaceStatementInspector)
-    # ═══════════════════════════════════════════════════════════════════════════
-    # SQL-shape defect detection for workspace-scoped tables. This complements, but does
-    # not replace, workspace authorization. See core/tenancy/* and ADR 0004.
-    #
-    #   throw — TenancyViolationException on violations (default)
-    #   log   — log + Micrometer counter, query passes (diagnostics only)
-    #   off   — disable inspection entirely (diagnostics only)
-    tenancy:
-        enforcement: ${HEPHAESTUS_TENANCY_ENFORCEMENT:throw}
-
     # Provider-agnostic sync scheduler (SyncSchedulerProperties). The GitHub-specific sync
     # tuning (GraphQL timeouts, incremental buffer, backfill page size) lives under
     # hephaestus.integration.github.sync (GitHubSyncProperties); per-field rationale is on each
