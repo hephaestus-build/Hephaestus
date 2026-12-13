@@ -28,9 +28,8 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
     private final FeedbackBasisRepository basis = mock(FeedbackBasisRepository.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final ItemSource source = mock(ItemSource.class);
-    private final FeedbackTargetResolver resolver =
-            new FeedbackTargetResolver(
-                    basis, reviews, new ItemSourceRegistry(List.of(source)), new ItemDescriptorRegistry(List.of()));
+    private final FeedbackTargetResolver resolver = new FeedbackTargetResolver(
+            basis, reviews, new ItemSourceRegistry(List.of(source)), new ItemDescriptorRegistry(List.of()));
     private final UUID reviewId = UUID.randomUUID();
     private final Feedback feedback = Feedback.builder()
             .id(UUID.randomUUID())
