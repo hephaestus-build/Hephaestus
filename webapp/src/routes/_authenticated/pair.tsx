@@ -5,6 +5,7 @@ import {
 	useMutationState,
 	useQuery,
 	useQueryClient,
+	type QueryFilters,
 } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
 // oxlint-disable-next-line no-restricted-imports -- The deadline effect depends on a stable cache key.
@@ -22,6 +23,7 @@ import {
 import { isRecord } from "@/lib/is-record";
 import { pageTitle } from "@/lib/page-title";
 import { isProblemType, problemIsRetryable } from "@/lib/problem-detail";
+import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { currentUserQueryOptions } from "@/runtime/auth/guard";
 import { redirectToLogin } from "@/runtime/auth/session-expiry";
@@ -109,12 +111,14 @@ function PairAccount({ request }: { request: string }) {
 			/>
 		);
 	}
+	const name = userProfile.username || userProfile.name || userProfile.email || userProfile.id;
+	const provider = getProviderLabel(userProfile.identityProvider, "");
 	return (
 		<PairRequest
 			key={`${userProfile.id}:${refresh.submittedAt}`}
 			account={userProfile.id}
 			accountView={{
-				name: userProfile.username || userProfile.name || userProfile.email || userProfile.id,
+				name: provider === "" ? name : `${name} on ${provider}`,
 				refusal: refresh.data === userProfile.id ? "ACCOUNT_CHANGED" : undefined,
 			}}
 			request={request}
@@ -224,11 +228,12 @@ function PairRequest({
 }) {
 	const queryClient = useQueryClient();
 	const path = { pairingId: request };
+	const pairingKey = getHostPairingQueryKey({ path });
 	const { readKey, progressKey } = useMemo(() => {
 		const key = pairingReadKey(request, account);
 		return { readKey: key, progressKey: pairingProgressKey(key) };
 	}, [account, request]);
-	const answerKey = [...readKey, "answer"] as const;
+	const answerKey = [...pairingKey, "answer"] as const;
 	const [selection, setSelection] = useState(0);
 	// An answer or a backoff outlasts the route and belongs to this account and request.
 	const { data: progress } = useQuery<Progress>({
@@ -270,8 +275,19 @@ function PairRequest({
 		queryClient.setQueryData<Progress>(progressKey, () => ({ kind: "outcome", outcome: settled }));
 		queryClient.removeQueries({ queryKey: readKey, exact: true });
 	};
+	// An account switch can leave a read from before the answer. Recheck it while answers are blocked.
+	const recheckOtherAccounts = async () => {
+		const otherReads: QueryFilters = {
+			queryKey: pairingKey,
+			predicate: ({ queryKey }) =>
+				queryKey.length === readKey.length && queryKey.at(-1) !== account,
+		};
+		await queryClient.cancelQueries(otherReads);
+		await queryClient.invalidateQueries(otherReads);
+	};
 	const answer = useMutation({
 		mutationKey: answerKey,
+		meta: { account },
 		mutationFn: async (choice: Answer) => {
 			const expectedAccountId = Number(account);
 			const identity = await readIdentity();
@@ -302,12 +318,13 @@ function PairRequest({
 			return true;
 		},
 		retry: false,
-		onSuccess: (sent, choice) => {
+		onSuccess: async (sent, choice) => {
 			if (sent) {
 				settle({
 					step: choice.kind === "approve" ? "approved" : "refused",
 					clientKind: choice.clientKind,
 				});
+				await recheckOtherAccounts();
 			}
 		},
 		onError: async (error) => {
@@ -325,6 +342,7 @@ function PairRequest({
 			if (error.isUnavailable()) {
 				// A wrong pick and a request that closed before the answer have the same server reply.
 				settle(UNAVAILABLE);
+				await recheckOtherAccounts();
 			} else if (error.status === 429) {
 				backOff(error, true);
 			} else if (error.status === 409) {
@@ -333,16 +351,20 @@ function PairRequest({
 			} else if (error.status === undefined || error.status >= 500) {
 				// The answer may have arrived even though the browser did not get confirmation.
 				void queryClient.resetQueries({ queryKey: readKey, exact: true });
+				await recheckOtherAccounts();
 			}
 		},
 	});
-	const [pending] = useMutationState({
+	const [pendingAnswer] = useMutationState({
 		filters: { mutationKey: answerKey, exact: true, status: "pending" },
-		select: ({ state }) =>
-			isRecord(state.variables) && state.variables.kind === "refuse"
-				? ("refuse" as const)
-				: ("approve" as const),
+		select: ({ meta, state }): "other" | Answer["kind"] => {
+			if (meta?.account !== account) {
+				return "other";
+			}
+			return isRecord(state.variables) && state.variables.kind === "refuse" ? "refuse" : "approve";
+		},
 	});
+	const pending = pendingAnswer === "other" ? undefined : pendingAnswer;
 	const pairing = useQuery({
 		queryKey: readKey,
 		// The generated query function throws only the problem body. The SDK keeps Retry-After.
@@ -488,7 +510,8 @@ function PairRequest({
 			step: "request",
 			request: pairing.data.request,
 			pending,
-			answerDisabled: waiting || (rateLimit !== undefined && pairing.isFetching),
+			answerDisabled:
+				pendingAnswer === "other" || waiting || (rateLimit !== undefined && pairing.isFetching),
 			refusal: refusalOf(refusal),
 			onApprove: (userCode) => send({ kind: "approve", userCode, clientKind }),
 			onRefuse: () => send({ kind: "refuse", clientKind }),

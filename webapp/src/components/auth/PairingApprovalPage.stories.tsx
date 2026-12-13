@@ -202,15 +202,15 @@ export const RequestChanged = meta.story({
 
 /** The page names the account that will answer next. Approval needs a new pick. */
 export const AccountChanged = meta.story({
-	args: { account: { name: "maple", refusal: "ACCOUNT_CHANGED" } },
+	args: { account: { name: "maple on GitLab", refusal: "ACCOUNT_CHANGED" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Your signed-in account changed")).toBeVisible();
-		await expect(canvas.getByText("maple")).toBeVisible();
+		await expect(canvas.getByText("maple on GitLab")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Approve" })).toBeDisabled();
 	},
 });
 
-/** Error after an answer: it did not arrive, so the member can send it again. */
+/** The page could not confirm the answer. */
 export const AnswerFailed = meta.story({
 	args: { state: { ...ready, refusal: { reason: "FAILED" } } },
 	play: async ({ canvas }) => {

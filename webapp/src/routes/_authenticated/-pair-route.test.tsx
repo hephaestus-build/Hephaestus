@@ -560,13 +560,13 @@ describe("the editor pairing route", () => {
 	] as const)(
 		"refreshes the identity and pairing after %s returns account-changed",
 		async (action, endpoint, expectedBody, readResponse, nextRequestLabel, codeCount) => {
+			const previousAccount = { ...currentUser, username: "maple", displayName: "Maple" };
 			const nextAccount = {
-				...currentUser,
+				...previousAccount,
 				id: 4242,
-				username: "maple",
-				displayName: "Maple",
+				identityProvider: "GITLAB",
 			};
-			let signedIn = currentUser;
+			let signedIn = previousAccount;
 			const identity = vi.fn(() => HttpResponse.json(signedIn));
 			const read = vi.fn(readResponse);
 			let body: unknown;
@@ -576,6 +576,7 @@ describe("the editor pairing route", () => {
 				return problem(409, "account-changed");
 			});
 			const queryClient = testQueryClient({ staleTime: 30_000 });
+			server.use(http.get("*/user", () => HttpResponse.json(previousAccount)));
 			renderRouteAt(PAIR_URL, queryClient);
 			await userEvent.click(
 				await screen.findByRole("radio", { name: "LMNP-QRST" }, ROUTE_RENDER_WAIT),
@@ -595,11 +596,15 @@ describe("the editor pairing route", () => {
 				http.get(REQUEST, read),
 				http.post(endpoint, answer),
 			);
-			expect(screen.getByText("octocat").parentElement?.textContent).toBe("Signed in as octocat.");
+			expect(screen.getByText("maple on GitHub").parentElement?.textContent).toBe(
+				"Signed in as maple on GitHub.",
+			);
 			await userEvent.click(screen.getByRole("button", { name: action }));
 			await screen.findByText("Your signed-in account changed");
 			const page = screen.getByRole("region", { name: "Connect an editor" });
-			expect(within(page).getByRole("alert").textContent).toContain("Signed in as maple.");
+			expect(within(page).getByRole("alert").textContent).toContain(
+				"Signed in as maple on GitLab.",
+			);
 			expect(screen.queryByText("This request changed")).toBeNull();
 			await screen.findByText(nextRequestLabel, undefined, ROUTE_RENDER_WAIT);
 			expect(screen.queryAllByRole("radio", { checked: false })).toHaveLength(codeCount);
@@ -751,5 +756,48 @@ describe("the editor pairing route", () => {
 		await act(async () => held.resolve());
 		await screen.findByText("Request approved", undefined, ROUTE_RENDER_WAIT);
 		expect(approve).toHaveBeenCalledOnce();
+	});
+
+	it("blocks a second answer after an account switch while approval is pending", async () => {
+		const held = deferred();
+		const nextAccount = { ...currentUser, id: 4242, username: "maple" };
+		let signedIn = currentUser;
+		const approve = vi.fn(async () => {
+			await held.promise;
+			server.use(http.get(REQUEST, () => problem(404, "pairing-unavailable")));
+			return new HttpResponse(null, { status: 204 });
+		});
+		const decline = vi.fn(() => new HttpResponse(null, { status: 204 }));
+		server.use(
+			http.get("*/user", () => HttpResponse.json(signedIn)),
+			http.post(APPROVAL, approve),
+			http.post(REFUSAL, decline),
+		);
+		const queryClient = testQueryClient({ staleTime: 30_000 });
+		const identityKey = currentUserQueryOptions().queryKey;
+		renderRouteAt(PAIR_URL, queryClient);
+		try {
+			await pickAndApprove();
+			await waitFor(() => expect(approve).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
+
+			signedIn = nextAccount;
+			await act(async () => queryClient.invalidateQueries({ queryKey: identityKey }));
+			await screen.findByText(/^maple\b/u, undefined, ROUTE_RENDER_WAIT);
+			await userEvent.click(
+				await screen.findByRole("button", { name: "Decline" }, ROUTE_RENDER_WAIT),
+			);
+			await waitFor(() => expect(queryClient.isMutating()).toBe(1), ROUTE_RENDER_WAIT);
+			expect(decline).not.toHaveBeenCalled();
+
+			await act(async () => held.resolve());
+			await screen.findByText(UNAVAILABLE, { exact: false }, ROUTE_RENDER_WAIT);
+			expect(screen.queryByText("Request approved")).toBeNull();
+
+			signedIn = currentUser;
+			await act(async () => queryClient.invalidateQueries({ queryKey: identityKey }));
+			await screen.findByText("Request approved", undefined, ROUTE_RENDER_WAIT);
+		} finally {
+			held.resolve();
+		}
 	});
 });
