@@ -21,24 +21,24 @@ Once your account joins the workspace, ask the workspace owner to [give you the 
 
 As a workspace admin, [choose practices](./practices#add-practices-from-the-catalog) that fit what students are learning.
 Before you turn on reviews, set the workspace [feedback mode](./practice-reviews#feedback-mode) to **Off**.
-Reviews then record observations and send no feedback, so you can watch the practices before they affect anyone's standing.
-Then [turn on practice reviews](./practice-reviews#turn-on-practice-reviews) for the course repositories.
-For the pilot, choose only **Start requested reviews**, so that reviews run only on the work you pick.
+Check that no practice group or practice of the pilot has its own mode, because its own mode takes precedence.
+With **Off**, reviews record observations and send no feedback.
+In **Review scope**, choose only the repositories and people of the pilot.
+Then [turn on practice reviews](./practice-reviews#turn-on-practice-reviews), which describes what each start setting controls.
 
 Students need a [ready review model](./ai-models#data-handling-and-ai-choices) that fits their AI choice to get reviews.
 For **Ask Hephaestus**, they need a ready conversation model that also fits their AI choice.
 
 ## Try a review
 
-1. Open a test pull request or merge request in a course repository.
-2. [Request a review](./practice-reviews#request-a-review) of it.
-3. Use the [**Setup summary**](./workspace#check-the-setup-summary) to check that the first repository sync and review have finished.
-4. When the results look right, set the feedback mode to **Automatic**.
+1. [Request a review](./practice-reviews#request-a-review) of a test pull request or merge request.
+2. Open the review under **Practice reviews → Reviews**, and check its observation.
+3. When the results look right, set the feedback mode to **Automatic**.
    Students can then get feedback on their Practice profile and in a conversation.
-5. To also post copies on the work, turn on **Post on the work** for the workspace.
+4. To also post copies on the work, turn on **Post on the work** for the workspace.
    A practice group or a practice cannot turn on what the workspace turned off.
-6. A new instance starts in silent mode, which withholds feedback on the work.
-   Ask your operator to [turn off silent mode](/admin/silent-deployment#turn-off-silent-mode) and to do its check with a new test review.
+5. A new instance starts in silent mode, which withholds feedback on the work.
+   Ask your operator to follow [Silent deployment](/admin/silent-deployment#prove-silence) from **Prove silence** to **Check that it worked**.
 
 ## Help students get started
 
