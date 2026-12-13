@@ -36,6 +36,11 @@ The author adds the test, and the next review finds it.
 Other practices cover writing an issue someone can act on, reviewing a change, or handling failure.
 Hephaestus ships a catalog of practices, and a team can write its own.
 
+<div align="center">
+  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-dark.png#gh-dark-mode-only" width="1280">
+  <img alt="Illustration: a pull request that changes two lines of a cart total, and the note from Hephaestus that no test covers a discounted total, with its next step." src="./docs/images/readme/landing-hero-light.png#gh-light-mode-only" width="1280">
+</div>
+
 ## How it works
 
 1. **It reads your work.**
@@ -51,8 +56,15 @@ Hephaestus ships a catalog of practices, and a team can write its own.
 
 Feedback is about your work, without scores, grades or ranks.
 AI writes it and can make mistakes, so check it against the evidence it cites.
-Each member chooses which AI may handle their work: only models that their organization runs (**In-house**), those or a provider's models (**Cloud**), or **No AI**.
+
+Each member chooses which AI may handle their work.
+**In-house** allows only models that their organization declares it runs. **Cloud** also allows models that a provider runs. **No AI** allows none.
 See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
+
+<div align="center">
+  <img alt="Practice profile: four practices in three groups, and one feedback card that says reviewers cannot see how to check a change." src="./docs/public/img/user/practice-profile/overview.dark.webp#gh-dark-mode-only" width="1024">
+  <img alt="Practice profile: four practices in three groups, and one feedback card that says reviewers cannot see how to check a change." src="./docs/public/img/user/practice-profile/overview.light.webp#gh-light-mode-only" width="1024">
+</div>
 
 ## Ways to use it
 
