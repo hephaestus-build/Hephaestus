@@ -3,17 +3,19 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
-import type { GetHostTeamData, GetHostTeamErrors } from "../types.gen.js";
+import { getHostTeamResponseTransformer } from "../transformers.gen.js";
+import type { GetHostTeamData, GetHostTeamErrors, GetHostTeamResponses } from "../types.gen.js";
 
 /**
- * Read one team project of this session
+ * Read one team project of this session, with its items
  *
- * Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
+ * Each item has its newest version and its latest review that the member may read. Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
  */
 export const getHostTeam = <ThrowOnError extends boolean = false>(
 	options: Options<GetHostTeamData, ThrowOnError>,
-): RequestResult<unknown, GetHostTeamErrors, ThrowOnError> =>
-	(options.client ?? client).get<unknown, GetHostTeamErrors, ThrowOnError>({
+): RequestResult<GetHostTeamResponses, GetHostTeamErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetHostTeamResponses, GetHostTeamErrors, ThrowOnError>({
+		responseTransformer: getHostTeamResponseTransformer,
 		security: [
 			{
 				key: "hostSession",

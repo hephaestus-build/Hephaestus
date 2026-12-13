@@ -4495,7 +4495,8 @@ paths:
   /host/teams:
     get:
       description: "The teams of the session's account that are not removed, in active\
-        \ workspaces where the account is still a member, in name order."
+        \ workspaces with the team mentor on where the account is still a member,\
+        \ in name order: each team that the team's own read answers."
       operationId: listHostTeams
       responses:
         "200":
@@ -10635,8 +10636,9 @@ paths:
       - workspace
   /workspaces/{workspaceSlug}/host/teams/{teamId}:
     get:
-      description: "Answers like an unknown team when the session's account is not\
-        \ a current member of the team and of its workspace, the team is removed,\
+      description: "Each item has its newest version and its latest review that the\
+        \ member may read. Answers like an unknown team when the session's account\
+        \ is not a current member of the team and of its workspace, the team is removed,\
         \ or the path names another slug than the current one of the team's workspace."
       operationId: getHostTeam
       parameters:
@@ -10656,12 +10658,31 @@ paths:
           type: string
           format: uuid
       responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostTeamDetail"
+          description: The team project and its items
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: No such team for this account (unknown-team)
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account read its teams and reviews too often. Retry-After
+            says when to read again.
         "4XX":
           content:
             application/problem+json:
@@ -10676,7 +10697,7 @@ paths:
           description: A problem. Its type names the kind.
       security:
       - hostSession: []
-      summary: Read one team project of this session
+      summary: "Read one team project of this session, with its items"
       tags:
       - Host
   /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews:
@@ -10761,6 +10782,167 @@ paths:
       security:
       - hostSession: []
       summary: Preview work captured in an editor
+      tags:
+      - Host
+  /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews:
+    post:
+      description: "Asks for the review of a version that the team project submitted,\
+        \ under the review setup that staff offered the team now. Each version has\
+        \ one review for each setup and set of practice versions: a repeat, or another\
+        \ member's request, returns that review. A refusal answers as it does on the\
+        \ team's review page."
+      operationId: requestHostReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostReviewRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostReviewStarted"
+          description: The review of the version
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No such team project for this session (unknown-team), or no\
+            \ version of it that the member can ask a review for, or no review setup\
+            \ for the team"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The team or the version changed while the request ran, so\
+            \ no review was started"
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The version was withdrawn or has expired, or the workspace\
+            \ reviews no such work now"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The member's review requests or the workspace's AI budget are
+            used up. Retry-After says when to ask again where the member's requests
+            are used up.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Ask for the review of your team project's version
+      tags:
+      - Host
+  /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}:
+    get:
+      description: "The review and its newest observations, under the same guard as\
+        \ the team's review page."
+      operationId: getHostReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostReview"
+          description: The review and its newest observations
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The session is not valid (grant-invalid)
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No such team project for this session (unknown-team), or no\
+            \ review of it that the member can read"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: This account read its teams and reviews too often. Retry-After
+            says when to read again.
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      security:
+      - hostSession: []
+      summary: Read a review of your team project
       tags:
       - Host
   /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions:
@@ -25582,6 +25764,28 @@ components:
           truncatedReads:
             type: integer
             format: int32
+    HostObservationCitation:
+      type: object
+      description: |-
+        An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
+         by the node that the editor holds now, which may have changed or gone.
+      properties:
+        elementId:
+          type: string
+        label:
+          type: string
+          description: The element as the reviewed version's index named it; absent
+            when the version has ended or its index holds no such element.
+        snapshotId:
+          type: string
+          format: uuid
+          description: Absent once the version's snapshot is gone.
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - elementId
+      - versionId
     HostPairing:
       type: object
       description: A new pairing request. The host shows the code; a member types
@@ -25662,6 +25866,150 @@ components:
       - deviceLabel
       - expiresAt
       - pairingId
+    HostReview:
+      type: object
+      description: |-
+        A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
+         no status, outcome or severity name.
+      properties:
+        audienceText:
+          type: string
+        evidenceAvailable:
+          type: boolean
+          description: "False once the reviewed version has ended: the review shows\
+            \ no observation."
+        evidenceText:
+          type: string
+          description: What a host shows in place of the observations once the reviewed
+            version has ended; absent while the evidence is available.
+        itemId:
+          type: integer
+          format: int64
+          description: The team item of the reviewed version
+        observations:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostReviewObservation"
+        reviewId:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int32
+          description: The number of the reviewed version in its item
+        statusText:
+          type: string
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - audienceText
+      - evidenceAvailable
+      - itemId
+      - observations
+      - reviewId
+      - sequence
+      - statusText
+      - versionId
+    HostReviewObservation:
+      type: object
+      description: |-
+        One observation. The summaries are absent where its sources may not be used for delivered feedback, and so are
+         its citations.
+      properties:
+        citations:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostObservationCitation"
+        observationId:
+          type: string
+          format: uuid
+        outcomeText:
+          type: string
+        practiceName:
+          type: string
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/HostReviewProblem"
+        recordedAt:
+          type: string
+          format: date-time
+        summary:
+          type: string
+      required:
+      - citations
+      - observationId
+      - outcomeText
+      - practiceName
+      - problems
+      - recordedAt
+    HostReviewProblem:
+      type: object
+      properties:
+        problemId:
+          type: string
+          format: uuid
+        severityText:
+          type: string
+        summary:
+          type: string
+      required:
+      - problemId
+      - severityText
+    HostReviewRequest:
+      type: object
+      description: |-
+        An editor host asks for the review of a version that its team project submitted, under the review setup that staff
+         offered the team now. It needs no request key: each version has one review for each setup and set of practice
+         versions, so a repeat returns the same review.
+      properties:
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - versionId
+    HostReviewStarted:
+      type: object
+      description: "The team's review of the version: the one this request started,\
+        \ or the one the version already had."
+      properties:
+        reviewId:
+          type: string
+          format: uuid
+      required:
+      - reviewId
+    HostReviewSummary:
+      type: object
+      description: A review as a host lists it. A host reads its observations with
+        the review read.
+      properties:
+        evidenceAvailable:
+          type: boolean
+          description: "False once the reviewed version has ended: the review read\
+            \ shows no observation."
+        requestedAt:
+          type: string
+          format: date-time
+        reviewId:
+          type: string
+          format: uuid
+        sequence:
+          type: integer
+          format: int32
+          description: The number of the reviewed version in its item
+        statusText:
+          type: string
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - evidenceAvailable
+      - requestedAt
+      - reviewId
+      - sequence
+      - statusText
+      - versionId
     HostSession:
       type: object
       description: The session of a paired editor host. The tokens travel only in
@@ -25887,6 +26235,64 @@ components:
       - teamName
       - workspaceName
       - workspaceSlug
+    HostTeamDetail:
+      type: object
+      description: "A team project that an editor host's session acts for, with the\
+        \ team's items"
+      properties:
+        items:
+          type: array
+          description: "The team's items that have a version to read, the item with\
+            \ the newest submission first"
+          items:
+            $ref: "#/components/schemas/HostTeamItem"
+        teamId:
+          type: string
+          format: uuid
+        teamName:
+          type: string
+        workspaceName:
+          type: string
+        workspaceSlug:
+          type: string
+      required:
+      - items
+      - teamId
+      - teamName
+      - workspaceName
+      - workspaceSlug
+    HostTeamItem:
+      type: object
+      description: "A team item, with its newest version that can still be read."
+      properties:
+        itemId:
+          type: integer
+          format: int64
+        kind:
+          type: string
+        latestReview:
+          $ref: "#/components/schemas/HostReviewSummary"
+          description: "The review asked for last on the highest version of the item\
+            \ that has a review that the member may read. A later review of a lower\
+            \ version does not replace it. Absent while the item has no such review,\
+            \ and on each item after the first 50."
+        newestSequence:
+          type: integer
+          format: int32
+        newestSubmittedAt:
+          type: string
+          format: date-time
+        newestVersionId:
+          type: string
+          format: uuid
+        title:
+          type: string
+      required:
+      - itemId
+      - kind
+      - newestSequence
+      - newestSubmittedAt
+      - newestVersionId
     Identity:
       type: object
       properties:

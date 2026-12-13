@@ -1599,6 +1599,17 @@ export const zGroupRef = z.object({
 export const zGuidanceSource = z.enum(["RULE_BASED"]);
 
 /**
+ * An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
+ * by the node that the editor holds now, which may have changed or gone.
+ */
+export const zHostObservationCitation = z.object({
+	elementId: z.string(),
+	label: z.string().optional(),
+	snapshotId: z.uuid().optional(),
+	versionId: z.uuid(),
+});
+
+/**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
  */
 export const zHostPairing = z.object({
@@ -1620,6 +1631,76 @@ export const zHostPairingApprovalRequest = z.object({
  */
 export const zHostPairingRefusalRequest = z.object({
 	expectedAccountId: z.int(),
+});
+
+export const zHostReviewProblem = z.object({
+	problemId: z.uuid(),
+	severityText: z.string(),
+	summary: z.string().optional(),
+});
+
+/**
+ * One observation. The summaries are absent where its sources may not be used for delivered feedback, and so are
+ * its citations.
+ */
+export const zHostReviewObservation = z.object({
+	citations: z.array(zHostObservationCitation),
+	observationId: z.uuid(),
+	outcomeText: z.string(),
+	practiceName: z.string(),
+	problems: z.array(zHostReviewProblem),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	summary: z.string().optional(),
+});
+
+/**
+ * A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
+ * no status, outcome or severity name.
+ */
+export const zHostReview = z.object({
+	audienceText: z.string(),
+	evidenceAvailable: z.boolean(),
+	evidenceText: z.string().optional(),
+	itemId: z.int(),
+	observations: z.array(zHostReviewObservation),
+	reviewId: z.uuid(),
+	sequence: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	statusText: z.string(),
+	versionId: z.uuid(),
+});
+
+/**
+ * An editor host asks for the review of a version that its team project submitted, under the review setup that staff
+ * offered the team now. It needs no request key: each version has one review for each setup and set of practice
+ * versions, so a repeat returns the same review.
+ */
+export const zHostReviewRequest = z.object({
+	versionId: z.uuid(),
+});
+
+/**
+ * The team's review of the version: the one this request started, or the one the version already had.
+ */
+export const zHostReviewStarted = z.object({
+	reviewId: z.uuid(),
+});
+
+/**
+ * A review as a host lists it. A host reads its observations with the review read.
+ */
+export const zHostReviewSummary = z.object({
+	evidenceAvailable: z.boolean(),
+	requestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+	sequence: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	statusText: z.string(),
+	versionId: z.uuid(),
 });
 
 /**
@@ -1726,6 +1807,33 @@ export const zHostSubmittedVersion = z.object({
  * A team project that an editor host's session may act for, with the workspace that owns it
  */
 export const zHostTeam = z.object({
+	teamId: z.uuid(),
+	teamName: z.string(),
+	workspaceName: z.string(),
+	workspaceSlug: z.string(),
+});
+
+/**
+ * A team item, with its newest version that can still be read.
+ */
+export const zHostTeamItem = z.object({
+	itemId: z.int(),
+	kind: z.string(),
+	latestReview: zHostReviewSummary.optional(),
+	newestSequence: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	newestSubmittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	newestVersionId: z.uuid(),
+	title: z.string().optional(),
+});
+
+/**
+ * A team project that an editor host's session acts for, with the team's items
+ */
+export const zHostTeamDetail = z.object({
+	items: z.array(zHostTeamItem),
 	teamId: z.uuid(),
 	teamName: z.string(),
 	workspaceName: z.string(),
