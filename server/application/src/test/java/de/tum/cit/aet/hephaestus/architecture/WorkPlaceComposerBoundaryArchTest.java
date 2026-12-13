@@ -15,8 +15,11 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
@@ -59,7 +62,8 @@ import org.junit.jupiter.api.Test;
  * <p>Practice review admits results with their evidence. It does not compose or send learner feedback itself (ADR 0160).
  * Only the Mentor's decision and the delivery path behind the gate call a door that composes or sends learner feedback.
  * A legacy path may still call a door until its removal checkpoint. Each such path is an entry in {@link
- * #LEGACY_SENDERS} or {@link #LEGACY_SURFACES}. The work-place producer has no entry: it goes through the Mentor's inbox.
+ * #LEGACY_SENDERS}. A caller that sends only fixed product text is an entry in {@link #STATUS_TEXT}, for the doors it
+ * names only. The work-place producer has no entry: it goes through the Mentor's inbox.
  * Only the owners in {@link #LEARNER_ACTIONS} name an outbox action that posts learner-visible text on Slack.
  */
 class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
@@ -148,12 +152,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             new Door(
                     DELIVERY + "FeedbackSendQueue", Set.of("queue", "queueBySeal", "follow"), Set.of(DELIVERY, MENTOR)),
             new Door(HANDLER + "FeedbackCompositionService", Set.of("prepare", "repair"), Set.of()),
-            new Door(BASE_PACKAGE + ".practices.weeklydigest.WeeklyDigestFacts", Set.of("compose"), Set.of()),
             new Door(
                     INTEGRATION + "core.spi.LineNoteWriter",
                     Set.of("postPackage", "restore", "editOwn"),
                     Set.of(DELIVERY)),
-            new Door(INTEGRATION + "core.spi.SummaryWriter", Set.of("postSummary", "updateSummary"), Set.of(DELIVERY)),
+            new Door(INTEGRATION + "core.spi.SummaryWriter", Set.of("updateSummary"), Set.of(DELIVERY)),
             new Door(INTEGRATION + "core.spi.ScmCommentReplySink", Set.of("reply"), Set.of()),
             new Door(INTEGRATION + "slack.conversation.SlackNoticeActions", Set.of("reply"), Set.of()),
             new Door(
@@ -191,8 +194,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     private static final String LEGACY_DRAIN = "ADR 0121 step 4 drains and deletes REVIEW_COMPOSE (ADR 0160 d6 step 5)";
 
-    private static final String DIGEST_RETIRED = "retired with D1";
-
     static final List<Exemption> LEGACY_SENDERS = List.of(
             new Exemption(
                     HANDLER + "ResultAdmissionService",
@@ -205,36 +206,34 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             new Exemption(
                     BASE_PACKAGE + ".agent.conversation.host.ConversationTurnContexts",
                     "the legacy conversation turn shows ready feedback",
-                    "ADR 0158 decision 11 moves each conversation route to the Mentor, and the legacy consumer drains"),
-            new Exemption(
-                    BASE_PACKAGE + ".agent.conversation.weeklydigest.DigestSchedule",
-                    "the weekly digest composes its recap",
-                    DIGEST_RETIRED),
-            new Exemption(
-                    BASE_PACKAGE + ".agent.conversation.weeklydigest.DigestAdmission",
-                    "the weekly digest checks its recap before delivery",
-                    DIGEST_RETIRED));
+                    "ADR 0158 decision 11 moves each conversation route to the Mentor, and the legacy consumer drains"));
 
-    /** An item kind outside the work place that still declares a copy on the work. */
-    static final List<Exemption> LEGACY_SURFACES = List.of(new Exemption(
-            INTEGRATION + "scm.domain.item.IssueItemDescriptor", "the issue summary on the work", "removed by #6286"));
-
-    /** A caller that sends fixed product text, with no practice content. It is not learner feedback. */
-    record StatusText(String caller, String text) {}
+    /**
+     * A caller that sends fixed product text, with no practice content, through the doors it names. It is not learner
+     * feedback. A call to any other door counts as for any caller.
+     */
+    record StatusText(String caller, Set<String> doors, String text) {}
 
     static final List<StatusText> STATUS_TEXT = List.of(
             new StatusText(
                     BASE_PACKAGE + ".practices.review.ReviewCommandListener",
+                    Set.of("ScmCommentReplySink.reply"),
                     "the answer to a review command that judged nothing"),
             new StatusText(
                     INTEGRATION + "slack.events.SlackConversationService",
-                    "the refusals of a Slack direct message and the account-link notice"),
+                    Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace", "SlackNoticeActions.reply"),
+                    "the input guard's refusals and replies in a Slack direct message, the account-link notice and the"
+                            + " membership notices"),
             new StatusText(
                     INTEGRATION + "slack.events.SlackChannelJoinNoticeHandler",
+                    Set.of("SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
                     "the consent notice to a person who joins a read channel"),
             new StatusText(
                     INTEGRATION + "slack.interactivity.SlackInteractivityHandler",
-                    "the confirmations of a Slack opt-out and of a weekly digest turned off"));
+                    Set.of(
+                            "SlackInteractiveReplyAdapter.sendEphemeralForTeam",
+                            "SlackInteractiveReplyAdapter.sendEphemeralForWorkspace"),
+                    "the confirmation of a Slack opt-out and the answer that the weekly digest ended"));
 
     /** The item kinds of the work place: their copy on the work is the Mentor's to decide after the cutover. */
     private static final Set<String> WORK_PLACE_SURFACES = Set.of(
@@ -284,7 +283,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     @Test
     void shouldLetOnlyTheMentorAndTheDeliveryPathComposeOrSendLearnerFeedback() {
-        assertThat(unlisted(doorCallers(classes), listedSenders()))
+        assertThat(unlisted(withoutStatusText(doorCallers(classes), STATUS_TEXT), listedSenders()))
                 .as("a caller of a learner-feedback door outside the Mentor and the delivery path."
                         + " Send through the Mentor; do not add a parallel path")
                 .isEmpty();
@@ -295,25 +294,22 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         var listed = listedSenders();
         AllowlistEntries.assertEachNamesAClass(
                 "The learner-feedback exemptions",
-                Stream.concat(listed.stream(), LEGACY_SURFACES.stream().map(Exemption::caller))
+                Stream.concat(listed.stream(), STATUS_TEXT.stream().map(StatusText::caller))
                         .toList(),
                 classes);
         assertThat(stale(doorCallers(classes).keySet(), listed))
                 .as("exemptions that call no learner-feedback door any more; remove them")
                 .isEmpty();
-        assertThat(withoutCheckpoint(Stream.concat(LEGACY_SENDERS.stream(), LEGACY_SURFACES.stream())
-                        .toList()))
+        assertThat(withoutCheckpoint(LEGACY_SENDERS))
                 .as("legacy paths without a removal checkpoint")
                 .isEmpty();
     }
 
     @Test
     void shouldGiveACopyOnTheWorkOnlyToTheWorkPlace() {
-        var expected = new TreeSet<>(WORK_PLACE_SURFACES);
-        LEGACY_SURFACES.forEach(surface -> expected.add(surface.caller()));
         assertThat(onWorkSurfaces(classes))
                 .as("item kinds that declare a copy on the work")
-                .containsExactlyElementsOf(expected);
+                .containsExactlyElementsOf(new TreeSet<>(WORK_PLACE_SURFACES));
     }
 
     @Test
@@ -345,7 +341,19 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                         WorkPlaceShortcut.class.getName(),
                         SendsThroughAnImplementation.class.getName(),
                         PassesAMethodReference.class.getName(),
-                        FindingsToSlack.class.getName());
+                        FindingsToSlack.class.getName(),
+                        StatusTextWithinItsDoor.class.getName(),
+                        StatusTextBeyondItsDoor.class.getName());
+    }
+
+    @Test
+    void flagsAStatusTextCallerOnlyForADoorItsEntryDoesNotName() {
+        var statusText = List.of(
+                new StatusText(StatusTextWithinItsDoor.class.getName(), Set.of("SlackNoticeActions.reply"), "fixed"),
+                new StatusText(StatusTextBeyondItsDoor.class.getName(), Set.of("SlackNoticeActions.reply"), "fixed"));
+        assertThat(withoutStatusText(doorCallers(FIXTURES), statusText))
+                .doesNotContainKey(StatusTextWithinItsDoor.class.getName())
+                .containsEntry(StatusTextBeyondItsDoor.class.getName(), Set.of("ConversationEntryService.append"));
     }
 
     @Test
@@ -386,7 +394,6 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static Set<String> listedSenders() {
         var listed = new TreeSet<String>();
         LEGACY_SENDERS.forEach(exemption -> listed.add(exemption.caller()));
-        STATUS_TEXT.forEach(status -> listed.add(status.caller()));
         return listed;
     }
 
@@ -403,6 +410,19 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             }
         }
         return callers;
+    }
+
+    /** The callers' door calls without those that a status-text entry names for its own caller. */
+    static Map<String, Set<String>> withoutStatusText(Map<String, Set<String>> callers, List<StatusText> statusText) {
+        var remaining = new TreeMap<String, Set<String>>();
+        callers.forEach((caller, doors) -> {
+            var left = new TreeSet<>(doors);
+            statusText.stream()
+                    .filter(status -> covers(Set.of(status.caller()), caller))
+                    .forEach(status -> left.removeAll(status.doors()));
+            if (!left.isEmpty()) remaining.put(caller, left);
+        });
+        return remaining;
     }
 
     static Map<String, Set<String>> unlisted(Map<String, Set<String>> callers, Set<String> listed) {
@@ -543,15 +563,18 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     SendsThroughAnImplementation.class,
                     PassesAMethodReference.class,
                     FindingsToSlack.class,
-                    QueuesASlackNotice.class);
+                    QueuesASlackNotice.class,
+                    StatusTextWithinItsDoor.class,
+                    StatusTextBeyondItsDoor.class);
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     abstract static class FixtureWriter implements SummaryWriter {}
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class SendsThroughAnImplementation {
-        SummaryHandle post(FixtureWriter writer, FeedbackTarget target, SummaryContent content) {
-            return writer.postSummary(target, content);
+        CopyUpdateReceipt update(
+                FixtureWriter writer, FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
+            return writer.updateSummary(target, existing, content);
         }
     }
 
@@ -572,6 +595,23 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     "learner",
                     null,
                     new SlackNotice("direct", null, "1", "the review's findings", false));
+        }
+    }
+
+    /** Sends fixed text through the one door that its status-text entry names. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class StatusTextWithinItsDoor {
+        void notice(SlackNoticeActions notices) {
+            notices.reply(1L, "team", "learner", null, new SlackNotice("direct", null, "1", "fixed text", false));
+        }
+    }
+
+    /** Sends fixed text through its door, and also appends to a conversation, which its entry does not name. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class StatusTextBeyondItsDoor {
+        void notice(SlackNoticeActions notices, ConversationEntryService entries, ConversationEntryDraft draft) {
+            notices.reply(1L, "team", "learner", null, new SlackNotice("direct", null, "1", "fixed text", false));
+            entries.append(1L, UUID.randomUUID(), draft);
         }
     }
 
