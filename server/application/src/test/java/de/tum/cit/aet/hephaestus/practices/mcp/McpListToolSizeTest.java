@@ -172,6 +172,29 @@ class McpListToolSizeTest {
         assertThat(past.hasMore()).isFalse();
     }
 
+    @Test
+    void shouldFitAPageOfDraftsInTheBudgetAndPageThem() {
+        var rows = IntStream.range(0, ListPracticeDraftsTool.PAGE_SIZE + 3)
+                .mapToObj(index -> new ListPracticeDraftsTool.Draft(
+                        SLUG + index,
+                        "A practice name that is as long as the longest catalog name gets",
+                        "ITEM",
+                        "a-group-slug-of-some-length",
+                        12,
+                        "1234567"))
+                .toList();
+
+        var first = ListPracticeDraftsTool.page(rows, 0);
+        var last = ListPracticeDraftsTool.page(rows, 1);
+
+        assertThat(first.drafts()).hasSize(ListPracticeDraftsTool.PAGE_SIZE);
+        assertThat(first.hasMore()).isTrue();
+        assertThat(McpResultSize.bytes(first)).isLessThan(McpResultSize.BUDGET_BYTES);
+        assertThat(last.drafts()).hasSize(3);
+        assertThat(last.hasMore()).isFalse();
+        assertThat(ListPracticeDraftsTool.page(rows, 7).drafts()).isEmpty();
+    }
+
     private static List<ListPracticesTool.Practice> practiceRows(int count) {
         return IntStream.range(0, count)
                 .mapToObj(index -> new ListPracticesTool.Practice(

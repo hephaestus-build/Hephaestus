@@ -11,7 +11,13 @@ The client signs in with OAuth through Hephaestus, and the admin approves it onc
 The client reads practice settings, review settings, the members' provider logins, and review status and timing.
 With the scope to change, it also adds, changes and removes practices, sets feedback modes, chooses the repositories and people that Hephaestus reviews, and pauses feedback.
 It can also export a practice as [practice files](/user/practice-files), check a practice folder, read the practice repository with its last sync report, and sync practices from it.
-It never reads source code, observations, feedback, conversations or secrets.
+It can save a practice folder as a draft practice, list the drafts of the workspace, and put a draft in use.
+It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
+A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
+Reviews still run it, and each run uses your AI budget.
+To stop it, set it to reviewed by nobody. It stays in use.
+A practice in use cannot become a draft again.
+The client never reads source code, observations, feedback, conversations or secrets.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue and timing tools.
 
@@ -86,7 +92,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, review status, the review queue, and review timing. |
-| `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also try a practice on a pull request, merge request, issue or team board, and read what the trial found. |
+| `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or team board, and read what the trial found. |
 
 The client asks for its scopes, and the consent page lists each one.
 A client that you allowed only to read asks again when it first tries a change.
@@ -128,7 +134,7 @@ A demotion or removal from the workspace takes effect on the client's next call,
 Calls to a workspace MCP endpoint share one budget for each account: 120 calls a minute.
 The sign-in endpoints share the budgets of web sign-in and of installed clients.
 Each replica keeps its own budget, so the real limit is the replica count times this number.
-These budgets are fixed and have no chart value. They stop a runaway client. An agent that configures practices stays far below them.
+These budgets are fixed and have no chart value. They stop a runaway client. An MCP client that configures practices stays far below them.
 
 ## Check that it worked
 
