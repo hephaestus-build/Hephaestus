@@ -187,7 +187,7 @@ A Slack channel that shows **Activation failed** has no confirmed announcement, 
 Check `action_ended_total{kind="SLACK_CONSENT"}` and the stop reason of the action.
 Restore the Slack connection, the bot membership and the history permissions, then select **Retry activation**.
 If the retry still cannot confirm the announcement, remove the channel and add it again, as [Monitor a Slack channel](/user/integrations#monitor-a-slack-channel) describes.
-Messages from the time that monitoring was off stay unread.
+A successful retry also reads the channel's earlier messages, back to the message retention period.
 
 ### Models and budgets
 

@@ -34,29 +34,31 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * Replays {@code conversations.history} (and, gap-driven, {@code conversations.replies}) for every ACTIVE monitored
+ * Replays {@code conversations.history} and {@code conversations.replies} (every thread's in the first window after
+ * activation, then only where the stored thread is short) for every ACTIVE monitored
  * channel through the SAME consent-gated ingest stack the event path uses — Slack's Events API drops an event after
  * three failed retries within ~6 minutes, so an outage longer than that would otherwise lose messages permanently.
  *
  * <p><strong>Consent invariants:</strong>
  * <ul>
- *   <li>The fetch floor is {@code max(consent_announced_at, retention cutoff, last watermark)} — pre-announcement
- *       history and content older than the retention window are never even requested. An ACTIVE channel with no
- *       announcement stamp is skipped (fail closed).</li>
+ *   <li>The fetch floor is {@code max(ingest_after, retention cutoff, last watermark)}. A first activation reads the
+ *       channel's history from before its announcement; content older than the retention window is never even
+ *       requested. An ACTIVE channel with no announcement stamp is skipped (fail closed).</li>
  *   <li>Every message flows through {@link SlackIngestService#ingestChannelMessage}/{@code editMessage}, which
- *       re-check channel consent, the forward-only boundary, and the per-person opt-out firewall per message; the
+ *       re-check channel consent, the monitoring period, and the per-person opt-out firewall per message; the
  *       insert is idempotent ({@code ON CONFLICT DO NOTHING}), so overlap with delivered events is free.</li>
  *   <li>Channel consent is re-read before every API request, so a channel revoked mid-sync stops consuming budget
  *       immediately.</li>
- *   <li>Paused gaps are never backfilled: resuming a channel stamps the watermark to the resume instant
+ *   <li>A resume never reads the pause: resuming a channel stamps the watermark to the resume instant
  *       (see {@code SlackChannelConsentService}), and PAUSED/PENDING/REVOKED channels are not in the sync set.</li>
  *   <li>A message that Slack no longer holds is removed only through {@link SlackHistoryReconciler}, which owns what
  *       proves an absence. Paused and revoked channels are not read, so only the {@code message_deleted} event covers
  *       them while they stay that way.</li>
  * </ul>
  *
- * <p>The watermark advances only when a channel's window completed cleanly (cursor exhausted, no errors); a partial
- * window is simply re-fetched next night.
+ * <p>The watermark advances when a channel's window completed cleanly (cursor exhausted, no errors); a partial window
+ * is re-fetched next night. A window that one run's whole budget cannot read keeps what was read (the newest messages
+ * first) and advances too. Otherwise it would repeat forever and hold every channel behind it.
  */
 @Component
 @ConditionalOnServerRole
@@ -164,6 +166,8 @@ public class SlackChannelHistorySyncService {
                 skipped++;
                 failed++;
                 failedChannels.add(channel.getSlackChannelId());
+                // It goes behind the others, so a channel that keeps failing takes no run's whole budget from them.
+                monitoredChannelRepository.deferHistorySync(workspaceId, channel.getSlackChannelId(), now);
                 String reason = reasonOf(e);
                 monitoredChannelRepository.recordHistorySyncError(
                         workspaceId, channel.getSlackChannelId(), "History sync failed (" + reason + ")");
@@ -203,7 +207,7 @@ public class SlackChannelHistorySyncService {
     }
 
     /**
-     * Sync one channel's window. Returns the number of messages routed through ingest on clean completion, or
+     * Sync one channel's window. Returns the number of messages routed through ingest when the watermark advanced, or
      * {@code null} when the channel was skipped (no announcement stamp, consent flipped mid-sync, budget out).
      */
     private @Nullable Long syncChannel(
@@ -223,9 +227,7 @@ public class SlackChannelHistorySyncService {
             return null;
         }
         String floor = SlackTs.max(
-                SlackTs.max(
-                        SlackTs.max(SlackTs.ofInstant(announcedAt), SlackTs.ofInstant(ingestAfter)), retentionFloor),
-                channel.getLastHistorySyncedTs());
+                SlackTs.max(SlackTs.ofInstant(ingestAfter), retentionFloor), channel.getLastHistorySyncedTs());
         String latest = SlackTs.ofInstant(windowEnd);
         if (floor == null || SlackTs.compare(floor, latest) >= 0) {
             return null;
@@ -234,6 +236,14 @@ public class SlackChannelHistorySyncService {
         List<SlackLiveMessage> stored = reconciler.stored(workspaceId, channelId, floor, latest);
         Map<String, Message> returned = new HashMap<>();
         long ingested = 0;
+        // Only a window that gets a whole budget and still does not fit is passed; with less, it waits for its turn.
+        boolean wholeHistoryBudget = historyBudget.used() == 0;
+        boolean wholeRepliesBudget = repliesBudget.used() == 0;
+        boolean readToTheEnd = true;
+        // The window that activation opened ends after the announcement. Until one run completes it, its whole range
+        // counts as a history gap.
+        boolean firstWindow = SlackTs.compare(channel.getLastHistorySyncedTs(), SlackTs.ofInstant(announcedAt)) < 0;
+        String gap = null;
         String cursor = null;
         do {
             // Re-check consent before every request: a channel revoked mid-sync must stop consuming budget, and its
@@ -245,30 +255,63 @@ public class SlackChannelHistorySyncService {
                 return null;
             }
             if (!historyBudget.acquire(cancelled)) {
-                return null; // budget exhausted mid-window: no watermark advance, re-fetched next night
+                if (!wholeHistoryBudget || historyBudget.available() || cancelled.getAsBoolean()) {
+                    return null; // no watermark advance, re-fetched next night
+                }
+                readToTheEnd = false;
+                // Pages come newest first, so everything older than the oldest message read here stays unread.
+                gap = SlackTs.max(
+                        gap, returned.keySet().stream().min(SlackTs::compare).orElse(latest));
+                break;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
                     workspaceId, channelId, floor, latest, cursor, properties.historyPageLimit());
             for (Message message : page.messages()) {
                 returned.put(message.getTs(), message);
                 ingested += routeThroughIngest(channel, message) ? 1 : 0;
-                if (properties.repliesEnabled() && hasReplyGap(workspaceId, channelId, message)) {
+                // In the first window the stored thread proves nothing: a live reply that arrives after Slack answered
+                // this page can make the counts match while an older reply is still unread.
+                if (firstWindow && !properties.repliesEnabled() && hasReplies(message)) {
+                    // Nothing sent these replies live and no run reads them: the thread is not whole.
+                    gap = SlackTs.max(gap, message.getTs());
+                }
+                if (properties.repliesEnabled()
+                        && hasReplies(message)
+                        && (firstWindow || hasReplyGap(workspaceId, channelId, message))) {
                     ReplySync replySync = syncReplies(
                             workspaceId, channel, message, floor, repliesBudget, repliesBudgetExhausted, cancelled);
                     ingested += replySync.ingested();
                     if (!replySync.complete()) {
-                        return null;
+                        if (!wholeRepliesBudget || repliesBudget.available() || cancelled.getAsBoolean()) {
+                            return null;
+                        }
+                        gap = SlackTs.max(gap, message.getTs());
                     }
                 }
             }
             cursor = page.nextCursor();
         } while (cursor != null);
 
-        // A reply the budget leaves unread here is compared later, by the pass over older messages.
-        reconciler.removeAbsent(workspaceId, channel, stored, returned, repliesBudget, cancelled);
-        return monitoredChannelRepository.advanceHistoryWatermark(workspaceId, channelId, latest, clock.instant()) == 1
-                ? ingested
-                : null;
+        if (readToTheEnd) {
+            // A reply the budget leaves unread here is compared later, by the pass over older messages.
+            reconciler.removeAbsent(workspaceId, channel, stored, returned, repliesBudget, cancelled);
+        } else {
+            // A message that was not read proves no deletion.
+            log.warn(
+                    "slack.sync: window of workspaceId={} channelId={} needs more than one run's history budget",
+                    workspaceId,
+                    channelId);
+        }
+        if (!firstWindow && gap != null) {
+            monitoredChannelRepository.recordHistoryGap(workspaceId, channelId, gap);
+        }
+        if (monitoredChannelRepository.advanceHistoryWatermark(workspaceId, channelId, latest, clock.instant()) != 1) {
+            return null;
+        }
+        if (firstWindow) {
+            monitoredChannelRepository.closeFirstHistoryWindow(workspaceId, channelId, latest, gap);
+        }
+        return ingested;
     }
 
     /**
@@ -307,13 +350,16 @@ public class SlackChannelHistorySyncService {
         return true;
     }
 
+    private static boolean hasReplies(Message parent) {
+        String latestReply = parent.getLatestReply();
+        Integer replyCount = parent.getReplyCount();
+        return (latestReply != null && !latestReply.isBlank()) || (replyCount != null && replyCount > 0);
+    }
+
     /** Reply-gap detector: the parent claims more/nearer replies than our thread aggregate has seen. */
     private boolean hasReplyGap(long workspaceId, String channelId, Message parent) {
         String latestReply = parent.getLatestReply();
         Integer replyCount = parent.getReplyCount();
-        if ((latestReply == null || latestReply.isBlank()) && (replyCount == null || replyCount == 0)) {
-            return false;
-        }
         SlackThread thread = threadRepository
                 .findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(workspaceId, channelId, parent.getTs())
                 .orElse(null);
@@ -323,7 +369,8 @@ public class SlackChannelHistorySyncService {
         if (latestReply != null && !latestReply.isBlank() && SlackTs.compare(latestReply, thread.getLastTs()) > 0) {
             return true;
         }
-        return replyCount != null && replyCount > thread.getMessageCount();
+        // The stored count includes the root and Slack's reply count does not, so an equal count is one reply short.
+        return replyCount != null && replyCount > 0 && replyCount >= thread.getMessageCount();
     }
 
     /** Fetch a gapped thread's replies (bounded by the replies budget) through the same ingest stack. */

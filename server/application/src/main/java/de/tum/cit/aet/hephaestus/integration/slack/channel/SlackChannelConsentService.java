@@ -30,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Only messages after the consent announcement may be ingested. Resume preserves that boundary.
+ * Nothing is ingested before the consent announcement is confirmed; the channel's recent history is then read too.
+ * Resume starts at the resume instant, so a pause stays unread.
  * Revocation erases raw and derived content; registration starts a new consent setup.
  */
 @Service
@@ -238,6 +239,8 @@ public class SlackChannelConsentService {
                 Instant resumedAt = Instant.now();
                 channel.setIngestAfter(resumedAt);
                 channel.setLastHistorySyncedTs(SlackTs.ofInstant(resumedAt));
+                // Nothing reads the pause, or what was still unread before it.
+                channel.setHistoryGapTs(SlackTs.ofInstant(resumedAt));
                 channel.setConsentState(ConsentState.ACTIVE);
                 monitoredChannelRepository.save(channel);
                 eventPublisher.publishEvent(new SlackChannelActivatedEvent(workspaceId, channelId));

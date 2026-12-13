@@ -14,16 +14,19 @@ import de.tum.cit.aet.hephaestus.integration.core.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.sync.status.SlackIntegrationSyncRunner;
+import jakarta.annotation.PreDestroy;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -55,23 +58,56 @@ public class SlackDataSyncScheduler {
     private final ConnectionService connectionService;
     private final SyncJobService syncJobService;
     private final SlackSyncProperties properties;
-    private final AsyncTaskExecutor taskExecutor;
+    private final Executor activationSyncs;
 
+    /**
+     * A first history read sleeps between its requests for as long as hours, so it must not take a thread of the shared
+     * pool. One thread, because Slack limits the history requests of the whole app.
+     */
+    @Autowired
     public SlackDataSyncScheduler(
             SlackMonitoredChannelRepository monitoredChannelRepository,
             SlackChannelMetadataRefresher metadataRefresher,
             SlackChannelHistorySyncService historySyncService,
             ConnectionService connectionService,
             SyncJobService syncJobService,
+            SlackSyncProperties properties) {
+        this(
+                monitoredChannelRepository,
+                metadataRefresher,
+                historySyncService,
+                connectionService,
+                syncJobService,
+                properties,
+                Executors.newSingleThreadExecutor(Thread.ofPlatform()
+                        .name("slack-activation-sync")
+                        .daemon()
+                        .factory()));
+    }
+
+    SlackDataSyncScheduler(
+            SlackMonitoredChannelRepository monitoredChannelRepository,
+            SlackChannelMetadataRefresher metadataRefresher,
+            SlackChannelHistorySyncService historySyncService,
+            ConnectionService connectionService,
+            SyncJobService syncJobService,
             SlackSyncProperties properties,
-            @Qualifier("applicationTaskExecutor") AsyncTaskExecutor taskExecutor) {
+            Executor activationSyncs) {
         this.monitoredChannelRepository = monitoredChannelRepository;
         this.metadataRefresher = metadataRefresher;
         this.historySyncService = historySyncService;
         this.connectionService = connectionService;
         this.syncJobService = syncJobService;
         this.properties = properties;
-        this.taskExecutor = taskExecutor;
+        this.activationSyncs = activationSyncs;
+    }
+
+    /** The nightly pass reads what a stopped or still queued first read left. */
+    @PreDestroy
+    void stopActivationSyncs() {
+        if (activationSyncs instanceof ExecutorService service) {
+            service.shutdownNow();
+        }
     }
 
     @Scheduled(cron = "${hephaestus.sync.slack.cron}")
@@ -156,7 +192,7 @@ public class SlackDataSyncScheduler {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onChannelConsentActivated(SlackChannelConsentService.SlackChannelActivatedEvent event) {
-        taskExecutor.execute(() -> {
+        activationSyncs.execute(() -> {
             try {
                 syncChannelNow(event.workspaceId(), event.slackChannelId());
             } catch (RuntimeException e) {

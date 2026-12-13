@@ -27,7 +27,7 @@ import tools.jackson.databind.JsonNode;
  * non-allow-listed channel discloses nothing because nothing is being read, and the bot's own self-join (the app
  * being added to a channel) never posts a notice — it registers the channel as {@code PENDING} instead.
  * Best-effort throughout: a Slack-side failure is logged and swallowed — a dropped notice blocks nothing and
- * forward-only ingestion is unaffected.
+ * ingestion is unaffected.
  */
 @Service
 @ConditionalOnServerRole

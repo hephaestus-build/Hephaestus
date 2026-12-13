@@ -164,11 +164,11 @@ export function WorkspaceSlackChannelsSettings({
 						Slack channel monitoring
 					</WorkspaceIntegrationCardHeading>
 					<CardDescription>
-						Hephaestus reads the <strong>new</strong> messages in monitored channels and uses AI to
-						write practice feedback. The feedback goes to each author’s Practice profile and
-						conversation with Hephaestus, <strong>never into the channel</strong>. It reads{" "}
-						<strong>forward only</strong> and never reads past history. Each monitored channel gets
-						a <strong>visible announcement</strong> in the channel, and any member can{" "}
+						Hephaestus reads the messages in monitored channels, including{" "}
+						<strong>recent ones from before activation</strong>, and uses AI to write practice
+						feedback. The feedback goes to each author’s Practice profile and conversation with
+						Hephaestus, <strong>never into the channel</strong>. Each monitored channel gets a{" "}
+						<strong>visible announcement</strong> in the channel, and any member can{" "}
 						<strong>opt out</strong> from the app’s Home tab. Removing a channel{" "}
 						<strong>permanently erases</strong> everything collected from it.
 					</CardDescription>

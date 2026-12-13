@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.interactivity.SlackInteractiv
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.onboarding.SlackAppHomeService;
+import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
@@ -73,8 +74,8 @@ import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -281,11 +282,14 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 new SlackChannelJoinActions(actions, consentEventRepository, mapper),
                 new SlackConsentActions(actions, consentEventRepository, mapper),
                 workspaceResolver);
+        SlackRetentionSweeper retention = mock(SlackRetentionSweeper.class);
+        when(retention.retentionWindow(workspaceId)).thenReturn(Duration.ofDays(30));
         consentExecutor = ActionTestSupport.withAdapter(
                 context,
                 SlackConsentTestSupport.adapter(
                         slackMessageService,
-                        new SlackChannelActivation(monitoredChannelRepository, consentEventRepository, event -> {}),
+                        new SlackChannelActivation(
+                                monitoredChannelRepository, consentEventRepository, event -> {}, retention),
                         mapper));
         when(identityResolver.nativeSubject(any(), any()))
                 .thenAnswer(invocation ->
@@ -314,7 +318,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    @DisplayName("register → activate → forward-only ingest → review → person opt-out → revoke, asserted at every hop")
+    @DisplayName("register → activate → ingest with history → review → person opt-out → revoke, asserted at every hop")
     void fullConsentLifecycleComposes() {
 
         SlackMonitoredChannelDTO registered =
@@ -333,8 +337,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(currentChannel(C1).getConsentState()).isEqualTo(ConsentState.ACTIVE);
         Instant announcedAt = currentChannel(C1).getConsentAnnouncedAt();
         assertThat(announcedAt).isNotNull();
-        // Activation opens the monitoring period at the later of the post and the request: never before the post.
-        assertThat(currentChannel(C1).getIngestAfter()).isNotNull().isAfterOrEqualTo(announcedAt);
+        // Activation opens the monitoring period one retention window before the post.
+        assertThat(currentChannel(C1).getIngestAfter()).isEqualTo(announcedAt.minus(Duration.ofDays(30)));
 
         var announcement = ArgumentCaptor.forClass(SlackMessageService.Outgoing.class);
         verify(slackMessageService).postAdmitted(eq(workspaceId), announcement.capture(), any());
@@ -342,7 +346,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(announcement.getValue().threadTs()).isNull();
         assertThat(announcement.getValue().text())
                 .contains("Hephaestus is now active in this channel")
-                .contains("does not read earlier history");
+                .contains("including recent ones from before this notice");
         assertThat(auditToStates(C1))
                 .containsExactly(ConsentState.PENDING, ConsentState.ACTIVATING, ConsentState.ACTIVE);
 
@@ -350,11 +354,11 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         String tsAfter = (announcedEpoch + 30) + ".000100";
         String tsBefore = (announcedEpoch - 300) + ".000100";
         ingestService.ingestChannelMessage(TEAM, C1, tsAfter, null, "U1", "after announcement");
-        ingestService.ingestChannelMessage(TEAM, C1, tsBefore, null, "U1", "pre-announcement backlog");
+        ingestService.ingestChannelMessage(TEAM, C1, tsBefore, null, "U1", "earlier history");
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, tsAfter))
                 .isTrue();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, C1, tsBefore))
-                .isFalse();
+                .isTrue();
 
         long baseSecond = Instant.now().getEpochSecond() - 1200; // 20 min ago → past quiescence
         String rootTs = baseSecond + ".000000";
@@ -418,7 +422,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void retryConfirmsAnEarlierPostWithoutReadingTheOffPeriod() {
+    void retryConfirmsAnEarlierPostAndReadsTheHistory() {
         Instant postedAt = Instant.ofEpochSecond(Instant.now().getEpochSecond() - 3600);
         String postedTs = SlackTs.ofInstant(postedAt);
         var marker = UUID.randomUUID();
@@ -452,33 +456,20 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(new SlackMessageService.Matches(List.of(postedTs), false));
 
         consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "retry after bot re-invited");
-        var request =
-                consentEventRepository
-                        .findByWorkspaceIdAndSlackChannelIdOrderByCreatedAtAscIdAsc(workspaceId, C1)
-                        .stream()
-                        .filter(event -> event.getToState() == ConsentState.ACTIVATING)
-                        .max(Comparator.comparing(event -> Objects.requireNonNull(event.getId())))
-                        .orElseThrow();
-        Instant requestedAt = Objects.requireNonNull(request.getCreatedAt());
         ActionTestSupport.drain(consentExecutor, jdbcTemplate);
 
         var active = currentChannel(C1);
         assertThat(active.getConsentState()).isEqualTo(ConsentState.ACTIVE);
         assertThat(active.getConsentAnnouncedAt()).isEqualTo(postedAt);
-        // The earlier post confirms disclosure; the monitoring period still starts at the retry request.
-        assertThat(active.getIngestAfter()).isEqualTo(requestedAt);
-        assertThat(active.getLastHistorySyncedTs()).isEqualTo(SlackTs.ofInstant(requestedAt));
+        Instant historyFrom = postedAt.minus(Duration.ofDays(30));
+        assertThat(active.getIngestAfter()).isEqualTo(historyFrom);
+        assertThat(active.getLastHistorySyncedTs()).isEqualTo(SlackTs.ofInstant(historyFrom));
         verify(slackMessageService, never()).postAdmitted(eq(workspaceId), any(), any());
-        // A history window fetched before the retry cannot reopen the failed interval when it finishes late.
-        assertThat(monitoredChannelRepository.advanceHistoryWatermark(
-                        workspaceId, C1, SlackTs.ofInstant(postedAt.plusSeconds(1800)), requestedAt.plusSeconds(1)))
-                .isZero();
-        assertThat(currentChannel(C1).getLastHistorySyncedTs()).isEqualTo(SlackTs.ofInstant(requestedAt));
         ingestService.ingestChannelMessage(
-                TEAM, C1, SlackTs.ofInstant(postedAt.plusSeconds(1800)), null, "U1", "off-period message");
+                TEAM, C1, SlackTs.ofInstant(historyFrom.minusSeconds(1)), null, "U1", "older than retention");
         assertThat(messageCount(C1)).isZero();
         ingestService.ingestChannelMessage(
-                TEAM, C1, SlackTs.ofInstant(requestedAt.plusSeconds(30)), null, "U1", "after retry");
+                TEAM, C1, SlackTs.ofInstant(postedAt.minusSeconds(1800)), null, "U1", "before the notice");
         assertThat(messageCount(C1)).isEqualTo(1);
     }
 

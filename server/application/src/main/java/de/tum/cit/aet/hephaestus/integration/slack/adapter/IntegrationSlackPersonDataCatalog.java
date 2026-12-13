@@ -83,7 +83,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog {
                         "slack_monitored_channel",
                         "slack_monitored_channel",
                         "FALSE",
-                        "id,workspace_id,slack_team_id,slack_channel_id,channel_name,consent_state,consent_announced_at,created_at,last_history_synced_ts,history_synced_at,last_sync_error",
+                        "id,workspace_id,slack_team_id,slack_channel_id,channel_name,consent_state,consent_announced_at,created_at,last_history_synced_ts,history_synced_at,history_gap_ts,last_sync_error",
                         "id",
                         "",
                         0));
