@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
@@ -180,9 +182,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** A sender like {@link #newSender(LineNoteWriter)} that reads Silent Mode from {@code silentMode}. */
     protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode) {
-        var targets = mock(FeedbackTargetResolver.class);
-        when(targets.resolve(any())).thenReturn(target);
-        when(targets.resolveExisting(any())).thenReturn(target);
+        var targets = spy(context.getBean(FeedbackTargetResolver.class));
+        doReturn(target).when(targets).resolve(any());
+        doReturn(target).when(targets).resolveExisting(any());
         var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections);
         return sender(new FeedbackSendService(
                 transactions,

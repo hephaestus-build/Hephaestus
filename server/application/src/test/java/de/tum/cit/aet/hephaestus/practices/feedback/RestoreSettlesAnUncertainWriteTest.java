@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -19,51 +18,48 @@ import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.core.action.RestoreCheckStore;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections;
-import de.tum.cit.aet.hephaestus.integration.core.connection.ActiveScmConnections.ActiveScm;
+import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkRestoreTarget;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import java.time.Instant;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.graphql.client.ClientGraphQlResponse;
-import org.springframework.graphql.client.GraphQlClient;
-import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
-import reactor.core.publisher.Mono;
 
 /**
  * A send that reconciles an uncertain write can end in its restore check. The copies that check recovers must then
@@ -78,17 +74,23 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
     @Autowired
     private List<DeliveryMarkers> markerReaders;
 
-    @MockitoSpyBean
-    private ActiveScmConnections connections;
+    @Autowired
+    private ConnectionRepository connections;
 
-    @MockitoSpyBean
+    @Autowired
+    private CredentialBundleConverter credentials;
+
+    @Autowired
     private RepositoryRepository repositories;
 
-    @MockitoBean
-    private GitHubGraphQlClientProvider github;
+    @Autowired
+    private RepositoryToMonitorRepository monitors;
 
-    @MockitoBean
-    private GitLabGraphQlClientProvider gitlab;
+    @Autowired
+    private ScriptedGitHub github;
+
+    @Autowired
+    private ScriptedGitLabNotes gitlab;
 
     @ParameterizedTest(name = "every copy found: {0}")
     @ValueSource(booleans = {true, false})
@@ -152,7 +154,10 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
             value = IntegrationKind.class,
             names = {"GITLAB", "GITHUB"})
     void shouldShowAFileNoteWhenRestoreFindsTheStartedLineMarkerOnTheOverview(IntegrationKind kind) {
-        String providerTarget = kind == IntegrationKind.GITLAB ? "gitlab:123!31" : TARGET;
+        int number = ThreadLocalRandom.current().nextInt(1_000_000, Integer.MAX_VALUE);
+        String project = monitorRestoreProject(kind, number);
+        String providerTarget =
+                kind == IntegrationKind.GITLAB ? "gitlab:" + number + "!" + number : "github:" + number + "#" + number;
         long workspaceId = workspace.getId();
         doReturn(Optional.of(providerTarget)).when(deliveryTargets).find(workspaceId, itemId);
         doReturn(Optional.of(new WorkRestoreTarget.Target(providerTarget, itemId, null, AT)))
@@ -167,7 +172,8 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         assertThat(note.getExternalRef()).isNull();
         String noteMarker = Objects.requireNonNull(note.getWriteMarker());
         assertThat(noteMarker).contains("part=line-1");
-        String externalRef = providerOverview(kind, Objects.requireNonNull(summary.getWriteMarker()), noteMarker);
+        String externalRef =
+                postOverview(kind, project, number, Objects.requireNonNull(summary.getWriteMarker()), noteMarker);
         var reconciling = reconcilingSend(uncertain);
         var reader = DeliveryMarkers.readerOf(DeliveryMarkers.WorkItem.class, markerReaders)
                 .orElseThrow();
@@ -177,16 +183,19 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         assertThat(action(reconciling)).containsEntry("restore_outcome", "FOUND");
         assertThat(resolution(uncertain)).isEqualTo("FOUND");
         assertThat(children().getFirst().getKind()).isEqualTo(FeedbackCopyKind.SUMMARY);
-        assertThat(copies.findById(note.getId()).orElseThrow()).satisfies(recovered -> {
-            assertThat(recovered.getState()).isEqualTo(FeedbackCopyState.POSTED);
-            assertThat(recovered.getExternalRef()).isEqualTo(externalRef);
-            assertThat(recovered.getWriteMarker()).isEqualTo(noteMarker);
-            assertThat(recovered.getKind()).isEqualTo(FeedbackCopyKind.FILE_NOTE);
-        });
+        var recovered = copies.findById(note.getId()).orElseThrow();
+        assertThat(recovered.getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(recovered.getExternalRef()).isEqualTo(externalRef);
+        assertThat(recovered.getWriteMarker()).isEqualTo(noteMarker);
+        assertAll(
+                () -> assertThat(recovered.getKind()).isEqualTo(FeedbackCopyKind.FILE_NOTE),
+                () -> assertFileNoteCard(note.getId()));
+    }
 
+    private void assertFileNoteCard(UUID noteId) {
         UUID page = feedback.saveAndFlush(Feedback.builder()
                         .id(UUID.randomUUID())
-                        .workspaceId(workspaceId)
+                        .workspaceId(workspace.getId())
                         .reviewId(reviewId)
                         .developerId(developerId)
                         .destination(FeedbackDestination.PRACTICE_PAGE)
@@ -205,105 +214,67 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                 .jsonPath("$.copyState")
                 .isEqualTo("POSTED")
                 .jsonPath("$.copies[1].id")
-                .isEqualTo(note.getId().toString())
+                .isEqualTo(noteId.toString())
                 .jsonPath("$.copies[1].kind")
                 .isEqualTo("FILE_NOTE");
     }
 
-    private String providerOverview(IntegrationKind kind, String summaryMarker, String noteMarker) {
-        long workspaceId = workspace.getId();
-        boolean gitLab = kind == IntegrationKind.GITLAB;
-        String origin = gitLab ? ScriptedGitLabNotes.SERVER : "https://github.com";
-        var provider = gitLab
+    private String monitorRestoreProject(IntegrationKind kind, int number) {
+        boolean isGitLab = kind == IntegrationKind.GITLAB;
+        String origin = isGitLab ? ScriptedGitLabNotes.SERVER : "https://github.com";
+        var provider = isGitLab
                 ? gitProviderRepository
                         .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
                         .orElseGet(() ->
                                 gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, origin)))
                 : ensureGitHubProvider();
-        ConnectionConfig config = gitLab
-                ? new ConnectionConfig.GitLabConfig(origin, 123L, null, Set.of(), null)
-                : new ConnectionConfig.GitHubAppConfig(1L, "group", origin, Set.of());
-        var credential = new ActiveScm(1L, 0L, kind, config, new BearerToken("synthetic-token", null));
-        doReturn(Optional.of(credential)).when(connections).withReadOnlyToken(workspaceId);
-        doReturn(true).when(connections).isCurrent(workspaceId, credential);
-        doReturn(List.of("group/project"))
-                .when(repositories)
-                .findMonitoredPaths(workspaceId, 123L, Objects.requireNonNull(provider.getId()));
+        String owner = workspace.getAccountLogin();
+        ConnectionConfig config = isGitLab
+                ? new ConnectionConfig.GitLabConfig(origin, (long) number, null, Set.of(), null)
+                : new ConnectionConfig.GitHubPatConfig(owner, origin, Set.of());
+        var connection = new Connection(workspace, kind, null, config);
+        connection.setCredentials(new BearerToken("restore-test-token", null), credentials);
+        ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
+        connections.saveAndFlush(connection);
 
-        var gql = mock(HttpGraphQlClient.class);
-        var request = mock(GraphQlClient.RequestSpec.class, RETURNS_SELF);
-        when(gql.document(anyString())).thenReturn(request);
-        if (gitLab) {
-            when(gitlab.forRestoreRead(credential)).thenReturn(gql);
-            String author = "gid://gitlab/User/17";
-            String noteRef = "gid://gitlab/DiscussionNote/2";
-            var summary = gitLabNote("gid://gitlab/Note/1", author, "Review summary\n\n" + summaryMarker);
-            var note = gitLabNote(
-                    noteRef,
-                    author,
-                    "[src/A.java:10–12](/group/project/-/blob/base/src/A.java#L10-12)\n\n" + noteMarker);
-            note.put("discussion", Map.of("id", "gid://gitlab/Discussion/d2"));
-            when(request.execute())
-                    .thenReturn(Mono.just(GraphQlResponses.of(
-                            Map.of(
-                                    "currentUser",
-                                    Map.of("id", author),
-                                    "project",
-                                    Map.of(
-                                            "id",
-                                            "gid://gitlab/Project/123",
-                                            "target",
-                                            Map.of(
-                                                    "notes",
-                                                    Map.of(
-                                                            "nodes",
-                                                            List.of(summary, note),
-                                                            "pageInfo",
-                                                            Map.of("hasPreviousPage", false))))),
-                            List.of())));
-            return noteRef;
+        String name = "restore-" + number;
+        String project = owner + "/" + name;
+        var repository = new Repository();
+        repository.setNativeId((long) number);
+        repository.setProvider(provider);
+        repository.setName(name);
+        repository.setNameWithOwner(project);
+        repository.setHtmlUrl(origin + "/" + project);
+        repository.setDefaultBranch("main");
+        repository.setVisibility(Repository.Visibility.PUBLIC);
+        repository.setPushedAt(AT);
+        repositories.saveAndFlush(repository);
+        monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, project, number));
+        return project;
+    }
+
+    private String postOverview(
+            IntegrationKind kind, String project, int number, String summaryMarker, String noteMarker) {
+        String summary = "Review summary\n\n" + summaryMarker;
+        if (kind == IntegrationKind.GITLAB) {
+            gitlab.restoreProject(project, number, number);
+            String thread = ScriptedGitLabNotes.mergeRequest(number);
+            gitlab.threads().append(thread, "gid://gitlab/Note/", summary);
+            return gitlab.threads()
+                    .append(
+                            thread,
+                            "gid://gitlab/DiscussionNote/",
+                            "[src/A.java:10–12](/" + project + "/-/blob/base/src/A.java#L10-12)\n\n" + noteMarker);
         }
 
-        when(github.forRestoreRead(credential)).thenReturn(gql);
-        String noteRef = "issue-comment-2";
-        var note = Map.of(
-                "id",
-                noteRef,
-                "body",
-                "[src/A.java:10–12](/group/project/blob/base/src/A.java#L10-L12)\n\n" + noteMarker,
-                "viewerDidAuthor",
-                true);
-        var summary = Map.of("id", "review-1", "body", "Review summary\n\n" + summaryMarker, "viewerDidAuthor", true);
-        when(request.execute())
-                .thenReturn(gitHubPage("comments", List.of(note)))
-                .thenReturn(gitHubPage("reviews", List.of(summary)))
-                .thenReturn(gitHubPage("reviewThreads", List.of()));
-        return noteRef;
-    }
-
-    private static Map<String, @Nullable Object> gitLabNote(String ref, String author, String body) {
-        var note = new HashMap<String, @Nullable Object>();
-        note.put("id", ref);
-        note.put("author", Map.of("id", author));
-        note.put("body", body);
-        note.put("position", null);
-        return note;
-    }
-
-    private static Mono<ClientGraphQlResponse> gitHubPage(String connection, List<Map<String, ?>> nodes) {
-        return Mono.just(GraphQlResponses.of(
-                Map.of(
-                        "repository",
-                        Map.of(
-                                "databaseId",
-                                123,
-                                "target",
-                                Map.of(
-                                        "__typename",
-                                        "PullRequest",
-                                        connection,
-                                        Map.of("nodes", nodes, "pageInfo", Map.of("hasNextPage", false))))),
-                List.of()));
+        github.restoreRepository(project, number);
+        String thread = ScriptedGitHub.pullRequest(project, number);
+        github.threads().append(thread, "IC_", summary);
+        return github.threads()
+                .append(
+                        thread,
+                        "IC_",
+                        "[src/A.java:10–12](/" + project + "/blob/base/src/A.java#L10-L12)\n\n" + noteMarker);
     }
 
     @ParameterizedTest(name = "legacy lane receipt stored: {0}")
@@ -324,14 +295,15 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         if (legacyReceipt) {
             // Reproduce the receipt that a check could have stored from the later note before this fix.
             new TransactionTemplate(transactionManager)
-                    .executeWithoutResult(status -> assertThat(copies.recoverPosted(
+                    .executeWithoutResult(status -> assertThat(copies.confirmPosted(
                                     workspaceId,
                                     feedbackId,
                                     note.getId(),
-                                    later.nativeRef(),
-                                    later.threadRef(),
                                     Instant.now(),
-                                    false))
+                                    later.nativeRef(),
+                                    null,
+                                    FeedbackCopyKind.LINE_NOTE.name(),
+                                    later.threadRef()))
                             .isOne());
         }
         assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();

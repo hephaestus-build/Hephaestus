@@ -98,6 +98,11 @@ public class ScmItemService implements ItemSource {
         return ScmItemEvents.ALL.contains(item.kind());
     }
 
+    @Override
+    public boolean hasLegacySummaryCopies(ItemRef item) {
+        return ScmItemEvents.ISSUE.equals(item.kind());
+    }
+
     @Transactional(readOnly = true)
     @Override
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> refs) {

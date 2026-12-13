@@ -19,6 +19,11 @@ import tools.jackson.databind.ObjectMapper;
 public interface ItemSource {
     boolean supports(ItemRef item);
 
+    /** Whether an older release posted summaries here and the current adapter no longer reads them back. */
+    default boolean hasLegacySummaryCopies(ItemRef item) {
+        return false;
+    }
+
     Map<Long, ItemLabel> labels(long workspaceId, Collection<ItemRef> items);
 
     /**

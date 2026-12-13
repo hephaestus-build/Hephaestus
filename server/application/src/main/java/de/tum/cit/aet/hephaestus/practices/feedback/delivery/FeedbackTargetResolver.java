@@ -32,6 +32,12 @@ public class FeedbackTargetResolver {
         return resolve(feedback, true);
     }
 
+    boolean hasLegacySummaryCopies(ItemRef item) {
+        return sources.findSource(item)
+                .filter(source -> source.hasLegacySummaryCopies(item))
+                .isPresent();
+    }
+
     private FeedbackTarget resolve(Feedback feedback, boolean existing) {
         long itemId = Objects.requireNonNull(feedback.getItemId());
         var rows = basis.findItems(feedback.getWorkspaceId(), List.of(itemId));

@@ -164,7 +164,7 @@ public class FeedbackSendService {
                         owner,
                         List.of(copy.getId()),
                         FeedbackStopReason.RECIPIENT_UNAVAILABLE);
-            else if (target.item().kind().value().equals("scm.issue")) {
+            else if (targets.hasLegacySummaryCopies(target.item())) {
                 // An issue had only a summary. Its writer could record a receipt before the recheck ended.
                 String externalRef = copy.getExternalRef();
                 if (copy.getWriteStartedAt() != null && externalRef != null)
