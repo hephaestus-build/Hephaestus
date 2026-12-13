@@ -6,18 +6,22 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import {
 	awaitOutcome,
+	checkAll,
 	DEFAULT_SIZE,
 	describeFailure,
 	describeResult,
 	describeRequest,
 	failures,
+	type FramePage,
 	lastPhase,
 	type LifecycleEvent,
 	listenToStorybook,
+	type OpenContext,
 	resolveOutcome,
 	type Result,
 	shardOf,
 	storyIds,
+	type ViewportRequest,
 	viewportSize,
 	WATCHED_EVENTS,
 } from "./check-story-plays.ts";
@@ -238,7 +242,7 @@ await test("a render alone is not a pass: afterEach can still throw, in a later 
 	try {
 		const events = listen(channel);
 		channel.emit("storyRendered", STORY);
-		const first = events();
+		const first = [...events()];
 		assert.equal(resolveOutcome(first, STORY), undefined);
 		channel.emit("storyThrewException", { message: "React reported a key error" });
 		channel.emit("storyFinished", { storyId: STORY, status: "error", reporters: [] });
@@ -330,7 +334,7 @@ await test("a failed story reports where it stopped and its first failed request
 
 await test("the report keeps the first line of a message, with its URLs cut to their paths", async () => {
 	const message =
-		"Failed to fetch http://example.invalid/a?token=CANARY#frag (404)\nBody: BODY_CANARY\n  at x";
+		"Failed to fetch http://example.invalid/a?token=CANARY#frag and https://example.invalid/file(1).js?token=CANARY#frag (404)\nBody: BODY_CANARY\n  at x";
 	const settled = await awaitOutcome(
 		async () => [event("configError", { message })],
 		STORY,
@@ -350,7 +354,69 @@ await test("the report keeps the first line of a message, with its URLs cut to t
 	const report = describeResult(failure);
 	assert.equal(
 		report,
-		"  button--default (1440 × 900): render-failed, consistent — configError: Failed to fetch http://example.invalid/a (404); last phase: none; first failed request: GET http://example.invalid/a → 404",
+		"  button--default (1440 × 900): render-failed, consistent — configError: Failed to fetch http://example.invalid/a and https://example.invalid/file(1).js (404); last phase: none; first failed request: GET http://example.invalid/a → 404",
 	);
 	assert.doesNotMatch(report, /CANARY|token|frag/u);
+});
+
+const NO_VIEWPORT: ViewportRequest = { key: undefined, options: undefined };
+const DONE = [event("storyRendered", { storyId: "b" }), event("storyFinished", { storyId: "b" })];
+const BUDGETS = { timeoutMs: 40, pollMs: 5, callMs: 40 };
+
+/** Browser contexts that keep storage between pages, as a real one does, and a script per story. */
+const fakeBrowser = (
+	scripts: Record<string, (storage: ReadonlySet<string>) => Promise<readonly LifecycleEvent[]>>,
+	viewport: (id: string) => Promise<ViewportRequest> = async () => NO_VIEWPORT,
+) => {
+	const started: { id: string; at: number }[] = [];
+	const openContext: OpenContext = async () => {
+		const storage = new Set<string>();
+		let current = "";
+		const page: FramePage = {
+			open: async (url) => {
+				current = new URL(url).searchParams.get("id") ?? "";
+				started.push({ id: current, at: Date.now() });
+				storage.add(`written by ${current}`);
+			},
+			events: async () => (await scripts[current]?.(storage)) ?? [],
+			viewport: async () => viewport(current),
+			clearStorage: async () => {
+				storage.clear();
+			},
+			watchRequests: () => () => undefined,
+		};
+		return { page: async () => page, close: async () => undefined };
+	};
+	return { openContext, started };
+};
+
+await test("a frame that stops answering after the last poll does not hold the worker", async () => {
+	const { openContext, started } = fakeBrowser(
+		{ a: async () => [], b: async () => DONE },
+		async (id) => (id === "a" ? never() : NO_VIEWPORT),
+	);
+	const began = Date.now();
+	const results = await checkAll(openContext, "http://x", ["a", "b"], 1, BUDGETS);
+	assert.deepEqual(
+		results.map(({ id, outcome }) => [id, outcome]),
+		[
+			["a", "timeout"],
+			["b", "passed"],
+		],
+	);
+	const b = started.find(({ id }) => id === "b");
+	assert.ok(b && b.at - began < BUDGETS.timeoutMs + BUDGETS.callMs + 400);
+});
+
+await test("a story whose frame stops answering leaves its storage behind a retired context", async () => {
+	const seen: string[][] = [];
+	const { openContext } = fakeBrowser({
+		a: async () => never(),
+		b: async (storage) => {
+			seen.push([...storage]);
+			return DONE;
+		},
+	});
+	await checkAll(openContext, "http://x", ["a", "b"], 1, BUDGETS);
+	assert.deepEqual(seen[0], ["written by b"]);
 });

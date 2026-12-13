@@ -208,8 +208,15 @@ export const WATCHED_EVENTS: readonly string[] = [
 	PHASE_EVENT,
 ];
 
-/** How long a story may take to finish its play. */
-const STORY_TIMEOUT_MS = 30_000;
+/** How long a story may take to finish its play, and how long each other call to the frame may take. */
+export interface Budgets {
+	timeoutMs: number;
+	pollMs: number;
+	/** For each call to a frame after its story decided, and for closing a context. */
+	callMs: number;
+}
+
+const BUDGETS: Budgets = { timeoutMs: 30_000, pollMs: 50, callMs: 5000 };
 
 export interface Resolution {
 	outcome: Outcome;
@@ -299,10 +306,10 @@ export function describeRequest(method: string, url: string, ending: number | st
 	return `${method} ${withoutQuery(url)} → ${ending}`;
 }
 
-/** `url` without its query or fragment, or a marker for a text that is no URL. */
+/** `url` without its query or fragment, or `[url]` for a text that does not parse as one. */
 function withoutQuery(url: string): string {
 	if (!URL.canParse(url)) {
-		return "(not a URL)";
+		return "[url]";
 	}
 	const { origin, pathname } = new URL(url);
 	return `${origin}${pathname}`;
@@ -318,7 +325,7 @@ export function describeFailure(
 	request: string | undefined,
 ): string {
 	const summary = (message.split("\n")[0] ?? "")
-		.replaceAll(/\b[a-z][a-z0-9+.-]*:\/\/[^\s'"<>)]+/giu, withoutQuery)
+		.replaceAll(/\b[a-z][a-z0-9+.-]*:\/\/\S+/giu, withoutQuery)
 		.trim()
 		.slice(0, 400);
 	return [
@@ -404,45 +411,163 @@ function requestedViewport(): ViewportRequest {
 	return { key: typeof key === "string" ? key : undefined, options: read(parameter, "options") };
 }
 
+/** What the check asks of one page. `pageOf` adapts a Playwright page; the tests stand in for it. */
+export interface FramePage {
+	/** Loads the story's document. */
+	open: (url: string) => Promise<void>;
+	events: () => Promise<readonly LifecycleEvent[]>;
+	viewport: () => Promise<ViewportRequest>;
+	clearStorage: () => Promise<void>;
+	/** Reports the first failed request of the page, as text, until the returned function stops it. */
+	watchRequests: (onFailure: (request: string) => void) => () => void;
+}
+
+/** A browser context with one page per viewport size. */
+export interface FrameContext {
+	page: (size: Size) => Promise<FramePage>;
+	close: () => Promise<void>;
+}
+
+export type OpenContext = () => Promise<FrameContext>;
+
+function pageOf(page: Page): FramePage {
+	return {
+		open: async (url) => {
+			await page.goto(url, { waitUntil: "load" });
+		},
+		events: async () => (await page.evaluate(() => window.__storyPlays?.events)) ?? [],
+		viewport: async () => page.evaluate(requestedViewport),
+		clearStorage: async () => {
+			await page.evaluate(() => {
+				localStorage.clear();
+				sessionStorage.clear();
+			});
+		},
+		watchRequests: (onFailure) => {
+			const onResponse = (response: Response) => {
+				if (response.status() >= 400) {
+					const sent = response.request();
+					onFailure(describeRequest(sent.method(), sent.url(), response.status()));
+				}
+			};
+			const onRequestFailed = (failed: Request) => {
+				const reason = failed.failure()?.errorText ?? "failed";
+				// A request that the browser cancelled is not a failure of the server.
+				if (!reason.includes("ERR_ABORTED")) {
+					onFailure(describeRequest(failed.method(), failed.url(), reason));
+				}
+			};
+			page.on("response", onResponse);
+			page.on("requestfailed", onRequestFailed);
+			return () => {
+				page.off("response", onResponse);
+				page.off("requestfailed", onRequestFailed);
+			};
+		},
+	};
+}
+
 /**
- * A browser context per worker, with one page per viewport size. Every story loads a new document,
- * so no script state carries over; the context keeps only the HTTP cache, which saves loading the
- * preview's bundle again for each story. Storage is cleared after each story.
+ * Opens a browser context per worker. Every story loads a new document, so no script state carries
+ * over; the context keeps only the HTTP cache, which saves loading the preview's bundle again for
+ * each story. Storage is cleared after each story.
  */
-class Frames {
-	readonly #pages = new Map<string, Page>();
-	readonly #context: BrowserContext;
-
-	constructor(context: BrowserContext) {
-		this.#context = context;
-	}
-
-	static async open(browser: Browser): Promise<Frames> {
+export function playwrightContexts(browser: Browser): OpenContext {
+	return async () => {
 		// Reduced motion, as the story tests run (the `storybook` project in `webapp/vite.config.ts`).
-		const context = await browser.newContext({
+		const context: BrowserContext = await browser.newContext({
 			deviceScaleFactor: 1,
 			locale: "en-US",
 			reducedMotion: "reduce",
 		});
 		await context.addInitScript(listenToStorybook, WATCHED_EVENTS);
-		return new Frames(context);
+		const pages = new Map<string, FramePage>();
+		return {
+			page: async (size) => {
+				const key = `${size.width}x${size.height}`;
+				const existing = pages.get(key);
+				if (existing !== undefined) {
+					return existing;
+				}
+				const page = await context.newPage();
+				await page.setViewportSize(size);
+				const framePage = pageOf(page);
+				pages.set(key, framePage);
+				return framePage;
+			},
+			close: async () => context.close(),
+		};
+	};
+}
+
+/**
+ * A worker's frames: one context with its pages, opened when a story first needs one. A context
+ * whose frame stopped answering is retired, because a new page in it would share its storage.
+ */
+class Frames {
+	readonly #open: OpenContext;
+	readonly #closeMs: number;
+	#context: FrameContext | undefined;
+
+	constructor(open: OpenContext, closeMs: number) {
+		this.#open = open;
+		this.#closeMs = closeMs;
 	}
 
-	async page(size: Size): Promise<Page> {
-		const key = `${size.width}x${size.height}`;
-		const existing = this.#pages.get(key);
-		if (existing !== undefined) {
-			return existing;
-		}
-		const page = await this.#context.newPage();
-		await page.setViewportSize(size);
-		this.#pages.set(key, page);
-		return page;
+	async page(size: Size): Promise<FramePage> {
+		this.#context ??= await this.#open();
+		return this.#context.page(size);
 	}
 
+	/** Closes the context, without waiting longer than the budget for a context that hangs. */
 	async close(): Promise<void> {
-		await this.#context.close();
+		const context = this.#context;
+		this.#context = undefined;
+		if (context !== undefined) {
+			// Nothing in a retired context matters, so a failure to close it is no failure of the check.
+			await within(
+				context.close().catch(() => undefined),
+				this.#closeMs,
+			);
+		}
 	}
+}
+
+export interface Settled extends Resolution {
+	events: readonly LifecycleEvent[];
+	request: ViewportRequest;
+	/** `false` when the frame stopped answering: close its context before using another page. */
+	responsive: boolean;
+}
+
+/**
+ * Waits for the story to decide, then reads the viewport it asks for and clears the frame's
+ * storage. No call waits longer than its budget: Playwright's `evaluate` has no timeout of its own.
+ */
+export async function settleStory(
+	page: FramePage,
+	id: string,
+	{ timeoutMs, pollMs, callMs }: Budgets,
+): Promise<Settled> {
+	const waited = await awaitOutcome(async () => page.events(), id, timeoutMs, pollMs);
+	const none: ViewportRequest = { key: undefined, options: undefined };
+	if (!waited.responsive) {
+		return { ...waited, request: none };
+	}
+	const request = await within(page.viewport(), callMs);
+	const cleared = request === TIMED_OUT ? TIMED_OUT : await within(page.clearStorage(), callMs);
+	if (request === TIMED_OUT || cleared === TIMED_OUT) {
+		// A story that decided and then hung its frame is not a pass the next story can build on.
+		const stalled = waited.outcome === "passed";
+		return {
+			...waited,
+			outcome: stalled ? "timeout" : waited.outcome,
+			detail: stalled ? "the frame did not answer" : waited.detail,
+			request: none,
+			responsive: false,
+		};
+	}
+	return { ...waited, request };
 }
 
 async function openStory(
@@ -450,43 +575,19 @@ async function openStory(
 	origin: string,
 	id: string,
 	size: Size,
+	budgets: Budgets,
 ): Promise<Result & { request: ViewportRequest }> {
 	const page = await frames.page(size);
 	// The first request that failed, to tell a story whose files did not load from one that threw.
 	let failedRequest: string | undefined;
-	const onResponse = (response: Response) => {
-		if (response.status() >= 400) {
-			const sent = response.request();
-			failedRequest ??= describeRequest(sent.method(), sent.url(), response.status());
-		}
-	};
-	const onRequestFailed = (failed: Request) => {
-		const reason = failed.failure()?.errorText ?? "failed";
-		// A request that the browser cancelled is not a failure of the server.
-		if (!reason.includes("ERR_ABORTED")) {
-			failedRequest ??= describeRequest(failed.method(), failed.url(), reason);
-		}
-	};
-	page.on("response", onResponse);
-	page.on("requestfailed", onRequestFailed);
+	const stopWatching = page.watchRequests((request) => {
+		failedRequest ??= request;
+	});
 	try {
-		await page.goto(`${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`, {
-			waitUntil: "load",
-		});
-		const { outcome, detail, events, responsive } = await awaitOutcome(
-			async () => (await page.evaluate(() => window.__storyPlays?.events)) ?? [],
-			id,
-			STORY_TIMEOUT_MS,
-		);
-		// A frame that stopped answering would hold these requests for ever: leave it as it is.
-		const request = responsive
-			? await page.evaluate(requestedViewport)
-			: { key: undefined, options: undefined };
-		if (responsive) {
-			await page.evaluate(() => {
-				localStorage.clear();
-				sessionStorage.clear();
-			});
+		await page.open(`${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`);
+		const { outcome, detail, events, request, responsive } = await settleStory(page, id, budgets);
+		if (!responsive) {
+			await frames.close();
 		}
 		return {
 			id,
@@ -497,14 +598,18 @@ async function openStory(
 			request,
 		};
 	} finally {
-		page.off("response", onResponse);
-		page.off("requestfailed", onRequestFailed);
+		stopWatching();
 	}
 }
 
 /** Opens a story, and again at its own viewport when it names one. */
-async function check(frames: Frames, origin: string, id: string): Promise<Result> {
-	const first = await openStory(frames, origin, id, DEFAULT_SIZE);
+async function check(
+	frames: Frames,
+	origin: string,
+	id: string,
+	budgets: Budgets,
+): Promise<Result> {
+	const first = await openStory(frames, origin, id, DEFAULT_SIZE, budgets);
 	let size: Size | undefined;
 	try {
 		size = viewportSize(first.request);
@@ -519,23 +624,24 @@ async function check(frames: Frames, origin: string, id: string): Promise<Result
 	) {
 		return { id, size: first.size, outcome: first.outcome, detail: first.detail };
 	}
-	const own = await openStory(frames, origin, id, size);
+	const own = await openStory(frames, origin, id, size, budgets);
 	return { id, size, outcome: own.outcome, detail: own.detail };
 }
 
-async function checkAll(
-	browser: Browser,
+export async function checkAll(
+	openContext: OpenContext,
 	origin: string,
 	ids: readonly string[],
 	concurrency: number,
+	budgets: Budgets = BUDGETS,
 ): Promise<Result[]> {
 	const results: Result[] = [];
 	const queue = [...ids];
 	const worker = async () => {
-		const frames = await Frames.open(browser);
+		const frames = new Frames(openContext, budgets.callMs);
 		try {
 			for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
-				results.push(await check(frames, origin, id));
+				results.push(await check(frames, origin, id, budgets));
 			}
 		} finally {
 			await frames.close();
@@ -574,9 +680,10 @@ async function main(args: readonly string[]): Promise<number> {
 	const browser = await chromium.launch();
 	try {
 		const started = Date.now();
-		const firstPass = await checkAll(browser, origin, ids, concurrency);
+		const openContext = playwrightContexts(browser);
+		const firstPass = await checkAll(openContext, origin, ids, concurrency);
 		const failedFirst = firstPass.filter((r) => r.outcome !== "passed").map((r) => r.id);
-		const rerun = await checkAll(browser, origin, failedFirst, 1);
+		const rerun = await checkAll(openContext, origin, failedFirst, 1);
 		const failed = failures(firstPass, rerun);
 		console.log(
 			`Opened ${ids.length} stories in ${Math.round((Date.now() - started) / 1000)} s: ${failedFirst.length} failed.`,
