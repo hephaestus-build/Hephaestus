@@ -5,7 +5,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
 	getTeamProjectOptions,
@@ -30,7 +30,7 @@ import type {
 import type { TeamDecisionData } from "@/components/team-place/team-decisions";
 import type { TeamMemberRef } from "@/components/team-place/team-place-entries";
 import type { TeamDecisionListState } from "@/components/team-place/TeamDecisionList";
-import { isProblemType, problemStatusOf } from "@/lib/problem-detail";
+import { isProblemType, problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { isNotFound } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
 
 /** What the page knows of one problem of the review, which the decision wire does not carry. */
@@ -129,11 +129,13 @@ export function teamDecisionListState(
 	records: readonly TeamDecisionData[],
 ): TeamDecisionListState {
 	const retries = failed.map((read) => readRetry(read));
+	// The list shows the first read that Retry can help, so a refused read never hides Retry from a failed one.
+	const shown = failed.find((read) => problemIsRetryable(read.error)) ?? failed[0];
 	const failure =
-		failed.length === 0
+		shown === undefined
 			? undefined
 			: {
-					error: failed[0]?.error,
+					error: shown.error,
 					pending: retries.some(({ pending }) => pending),
 					onRetry: () => {
 						for (const { onRetry } of retries) {
@@ -260,19 +262,22 @@ export function useRecordDecision(workspaceSlug: string, teamProjectId: string, 
 			}
 			return next;
 		});
+	// Set before a request starts and cleared when it settles, after the reload of the list. Two activations that run
+	// before the pending render would both start a request, and the second one would meet the first one's change.
+	const sending = useRef(false);
 	const record = useMutation<RecordTeamDecisionResponse, RecordTeamDecisionError, RecordRequest>({
 		// The request ignores `reviewId`: it only travels with the variables.
 		...recordTeamDecisionMutation(),
 		onSettled: async (_decision, error) => {
 			// The page shows its not-found view at once, so no read of the list delays it.
-			if (isNotFound(error)) {
-				return;
+			if (!isNotFound(error)) {
+				// The mutation settles after the list has been read again, so an error shows beside the decision it
+				// names, and each form replaces the decision that the page shows now.
+				await queryClient.invalidateQueries({
+					queryKey: listTeamDecisionsQueryKey({ path: { workspaceSlug, teamProjectId } }),
+				});
 			}
-			// The mutation settles after the list has been read again, so an error shows beside the decision it names,
-			// and each form replaces the decision that the page shows now.
-			await queryClient.invalidateQueries({
-				queryKey: listTeamDecisionsQueryKey({ path: { workspaceSlug, teamProjectId } }),
-			});
+			sending.current = false;
 		},
 		onSuccess: (_decision, { reviewId: sentFrom, body }) =>
 			setDraftOn(sentFrom, body.problemId, undefined),
@@ -284,8 +289,13 @@ export function useRecordDecision(workspaceSlug: string, teamProjectId: string, 
 		draftOf: (problemId: string) => drafts.get(draftKey(reviewId, problemId)),
 		setDraft: (problemId: string, draft: RecordDraft | undefined) =>
 			setDraftOn(reviewId, problemId, draft),
-		send: (body: RecordTeamDecisionData["body"]) =>
-			record.mutate({ reviewId, path: { workspaceSlug, teamProjectId }, body }),
+		send: (body: RecordTeamDecisionData["body"]) => {
+			if (sending.current) {
+				return;
+			}
+			sending.current = true;
+			record.mutate({ reviewId, path: { workspaceSlug, teamProjectId }, body });
+		},
 		/** A Record is in flight, for any problem. */
 		busy: record.isPending,
 		/** The problem of this review that the last Record named. Nothing for a Record sent from another review. */

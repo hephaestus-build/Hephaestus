@@ -85,8 +85,8 @@ export type RecordHold = "ANOTHER_RECORD" | "READING" | "READ_FAILED";
 
 const HOLD_TEXT: Readonly<Record<RecordHold, string>> = {
 	ANOTHER_RECORD: "Another decision is being recorded. Record this one when that is done.",
-	READING: "Reading the team's latest decision. You can record when it has loaded.",
-	READ_FAILED: "The team's decisions could not load. Retry them, then record yours.",
+	READING: "Reading the team’s latest decision. You can record when it has loaded.",
+	READ_FAILED: "The team’s decisions could not load. Retry them, then record yours.",
 };
 
 /** What the member has chosen and typed. The page holds it, so a read that fails or runs again never clears it. */

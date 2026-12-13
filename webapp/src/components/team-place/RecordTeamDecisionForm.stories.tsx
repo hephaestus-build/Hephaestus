@@ -263,7 +263,7 @@ export const WaitsForTheDecisionRead = meta.story({
 	play: async ({ args, canvas }) => {
 		const record = canvas.getByRole("button", { name: "Record" });
 		await expect(record).toHaveAccessibleDescription(
-			"Reading the team's latest decision. You can record when it has loaded.",
+			"Reading the team’s latest decision. You can record when it has loaded.",
 		);
 		await userEvent.click(record);
 		await expect(args.onRecord).not.toHaveBeenCalled();
@@ -282,7 +282,7 @@ export const WaitsForTheFailedRead = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Record" })).toHaveAccessibleDescription(
-			"The team's decisions could not load. Retry them, then record yours.",
+			"The team’s decisions could not load. Retry them, then record yours.",
 		);
 		await expect(canvas.getByRole("textbox", { name: "Note" })).not.toHaveAttribute("readonly");
 	},

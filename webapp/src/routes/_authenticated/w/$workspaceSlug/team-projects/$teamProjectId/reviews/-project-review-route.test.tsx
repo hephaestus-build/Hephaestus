@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,7 @@ import { loadRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTe
 import { formatDateTime, type Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
-import { deferred, nextFrame } from "@/test/async";
+import { type Deferred, deferred, nextFrame } from "@/test/async";
 import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const TEAM = "7a000000-0000-4000-8000-000000000001";
@@ -1639,6 +1639,43 @@ function waitReason(button: HTMLElement) {
 
 const ANOTHER_RECORD = "Another decision is being recorded. Record this one when that is done.";
 
+/** The first Record answers when `answer` settles. Any later one meets that change, as the server answers it. */
+function recordOnce(sent: unknown[], answer: Deferred<void>) {
+	server.use(
+		http.post(
+			DECISIONS,
+			async ({ request }) => {
+				sent.push(await request.json());
+				await answer.promise;
+				return HttpResponse.json(RECORDED, { status: 201 });
+			},
+			{ once: true },
+		),
+		http.post(DECISIONS, async ({ request }) => {
+			sent.push(await request.json());
+			return conflict();
+		}),
+	);
+}
+
+const noDecisions = () => HttpResponse.json([]);
+
+const forbidden = () =>
+	HttpResponse.json(
+		{ type: "about:blank", title: "Forbidden", status: 403 },
+		{ status: 403, headers: { "Content-Type": "application/problem+json" } },
+	);
+
+/** Answers each call from the next of `answers`, and the last one from then on. */
+function inSequence(...answers: (() => Response)[]) {
+	let calls = 0;
+	return () => {
+		const answer = answers[Math.min(calls, answers.length - 1)];
+		calls += 1;
+		return answer?.() ?? HttpResponse.json([]);
+	};
+}
+
 describe("one Record at a time on the project review page", () => {
 	it("makes the second Record wait while the first runs, and keeps the first one's error", async () => {
 		const user = userEvent.setup();
@@ -1792,7 +1829,7 @@ describe("one Record at a time on the project review page", () => {
 		);
 		expect(stale.getAttribute("aria-disabled")).toBe("true");
 		expect(waitReason(stale)).toBe(
-			"The team's decisions could not load. Retry them, then record yours.",
+			"The team’s decisions could not load. Retry them, then record yours.",
 		);
 		await user.click(stale);
 		await nextFrame();
@@ -1851,5 +1888,138 @@ describe("one Record at a time on the project review page", () => {
 		expect(sent).toStrictEqual([
 			{ problemId: PROBLEM, state: "OPEN", note: "We walked the route." },
 		]);
+	});
+
+	// Two activations that run before the pending render both reach the same handler.
+	describe("a Record activated twice before the page renders it pending", () => {
+		it("sends one request for a double activation of one form, and never says that someone else decided", async () => {
+			const user = userEvent.setup();
+			const sent: unknown[] = [];
+			const answer = deferred();
+			recordOnce(sent, answer);
+			renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+			const form = await openForm(user);
+			await user.type(within(form).getByRole("textbox", { name: "Note" }), "We walked the route.");
+			const record = within(form).getByRole("button", { name: "Record" });
+			try {
+				act(() => {
+					record.click();
+					record.click();
+				});
+				await within(form).findByRole("button", { name: "Recording…" });
+			} finally {
+				answer.resolve();
+			}
+
+			await waitFor(
+				() => expect(screen.queryByRole("form", { name: "Record a team decision" })).toBeNull(),
+				ROUTE_RENDER_WAIT,
+			);
+			await nextFrame();
+			expect(sent).toHaveLength(1);
+			expect(screen.queryByText(CHANGED)).toBeNull();
+		});
+
+		it("sends one request for back-to-back activations of two forms, and never says that someone else decided", async () => {
+			const user = userEvent.setup();
+			mockTwoProblems();
+			const sent: unknown[] = [];
+			const answer = deferred();
+			recordOnce(sent, answer);
+			renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+			const upper = await problemItem("The caregiver has no lane.");
+			const lower = await problemItem(PROBLEM_2_SUMMARY);
+			await user.click(await within(upper).findByRole("button", { name: "Record a decision" }));
+			await user.click(await within(lower).findByRole("button", { name: "Record a decision" }));
+			await user.type(within(upper).getByRole("textbox", { name: "Note" }), "We will check.");
+			await user.type(within(lower).getByRole("textbox", { name: "Note" }), "We will draw it.");
+			const upperRecord = within(upper).getByRole("button", { name: "Record" });
+			const lowerRecord = within(lower).getByRole("button", { name: "Record" });
+			try {
+				act(() => {
+					upperRecord.click();
+					lowerRecord.click();
+				});
+				await within(upper).findByRole("button", { name: "Recording…" });
+			} finally {
+				answer.resolve();
+			}
+
+			await waitFor(
+				() =>
+					expect(within(upper).queryByRole("form", { name: "Record a team decision" })).toBeNull(),
+				ROUTE_RENDER_WAIT,
+			);
+			await nextFrame();
+			expect(sent).toHaveLength(1);
+			expect(screen.queryByText(CHANGED)).toBeNull();
+			// The second form keeps its note and can record next.
+			expect(within(lower).getByRole("textbox", { name: "Note" })).toHaveProperty(
+				"value",
+				"We will draw it.",
+			);
+		});
+	});
+
+	it("shows Retry when one failed read is refused and another can be read again", async () => {
+		const user = userEvent.setup();
+		mockTwoProblems();
+		const sent: unknown[] = [];
+		// The first read of each problem answers. After the 409, the reload is refused for one and fails for the other.
+		server.use(
+			decisionsOf(
+				new Map([
+					[PROBLEM, inSequence(noDecisions, forbidden)],
+					[PROBLEM_2, inSequence(noDecisions, serverError, () => HttpResponse.json([RECORDED_2]))],
+				]),
+			),
+			http.post(
+				DECISIONS,
+				async ({ request }) => {
+					sent.push(await request.json());
+					return conflict();
+				},
+				{ once: true },
+			),
+			http.post(DECISIONS, async ({ request }) => {
+				sent.push(await request.json());
+				return HttpResponse.json(RECORDED_2, { status: 201 });
+			}),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		const upper = await problemItem("The caregiver has no lane.");
+		const lower = await problemItem(PROBLEM_2_SUMMARY);
+		await user.click(await within(upper).findByRole("button", { name: "Record a decision" }));
+		await user.click(await within(lower).findByRole("button", { name: "Record a decision" }));
+		await user.type(within(upper).getByRole("textbox", { name: "Note" }), "We will check.");
+		await user.type(within(lower).getByRole("textbox", { name: "Note" }), "We will draw it.");
+		await user.click(within(upper).getByRole("button", { name: "Record" }));
+
+		await screen.findByText("Team decisions could not load", {}, ROUTE_RENDER_WAIT);
+		const waiting = within(lower).getByRole("button", { name: "Record" });
+		await waitFor(() => expect(waiting.getAttribute("aria-disabled")).toBe("true"));
+		expect(waitReason(waiting)).toBe(
+			"The team’s decisions could not load. Retry them, then record yours.",
+		);
+		await user.click(await screen.findByRole("button", { name: "Retry" }));
+
+		await waitFor(
+			() =>
+				expect(
+					within(lower).getByRole("button", { name: "Record" }).getAttribute("aria-disabled"),
+				).not.toBe("true"),
+			ROUTE_RENDER_WAIT,
+		);
+		await user.click(within(lower).getByRole("button", { name: "Record" }));
+		await waitFor(() => expect(sent).toHaveLength(2), ROUTE_RENDER_WAIT);
+		expect(sent[1]).toStrictEqual({
+			problemId: PROBLEM_2,
+			state: "OPEN",
+			note: "We will draw it.",
+			supersedes: RECORDED_2.id,
+		});
 	});
 });
