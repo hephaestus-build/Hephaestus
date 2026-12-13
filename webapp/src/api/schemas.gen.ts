@@ -22032,6 +22032,11 @@ export const WorkspaceOnboardingSchema = {
 		workspaceName: {
 			type: "string",
 		},
+		workspaceSetupOpen: {
+			type: "boolean",
+			description:
+				"Whether the workspace lacks an active GitHub or GitLab connection or a repository in review scope. Present only for workspace admins and owners.",
+		},
 	},
 	required: ["aiChoiceRequired", "aiOptions", "enabled", "links", "needsSetup", "workspaceName"],
 } as const;

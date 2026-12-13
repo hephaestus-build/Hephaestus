@@ -32,6 +32,8 @@ export interface GetStartedFacts {
 	exampleFollowed?: boolean;
 	/** The reader administers the workspace, by their own membership: setup gaps are then theirs. */
 	isAdmin?: boolean;
+	/** The workspace's source-control provider, from the workspace list; absent without a connection. */
+	workspaceProvider?: string;
 }
 
 /** The controls the rows lead to. Each is a `render` slot, so the words stay with the row. */
@@ -62,6 +64,7 @@ export function getStartedRows(
 		...aiChoiceRow(facts, links.setup),
 		...accountRows(facts, links.setup),
 		...integrationRows(facts, links.adminIntegration),
+		...workspaceSetupRow(facts, links.adminSetup),
 		...reviewRow(facts, links),
 	];
 	const example: GetStartedLearnRow[] =
@@ -87,24 +90,7 @@ export function getStartedRows(
 				},
 			]
 		: [];
-	// No read tells Get started whether the workspace itself still needs setup (#5964), so an admin
-	// gets a way to the setup summary that claims no status and never holds the list open.
-	const workspaceSetup: GetStartedLearnRow[] =
-		facts.isAdmin === true && links.adminSetup !== undefined
-			? [
-					{
-						id: "workspace-setup",
-						title: "Check the workspace setup",
-						summary: "The setup summary shows what this workspace still needs.",
-						render: links.adminSetup,
-					},
-				]
-			: [];
-	return {
-		setup,
-		learn: [...example, ...conversation, ...workspaceSetup],
-		next: nextStep(setup, example),
-	};
+	return { setup, learn: [...example, ...conversation], next: nextStep(setup, example) };
 }
 
 /**
@@ -213,6 +199,33 @@ function integrationRows(
 		});
 }
 
+/**
+ * The workspace's own setup, for a reader who administers it: open while it has no active GitHub or
+ * GitLab connection or no repository in review scope. The server sends the fact only to an admin,
+ * and only it decides whether the row shows; the provider only chooses the words.
+ */
+function workspaceSetupRow(
+	{ onboarding, workspaceProvider }: GetStartedFacts,
+	adminSetup: GetStartedLinks["adminSetup"],
+): GetStartedSetupRow[] {
+	if (onboarding.workspaceSetupOpen !== true || adminSetup === undefined) {
+		return [];
+	}
+	return [
+		{
+			id: "workspace-setup",
+			title: "Set up the workspace",
+			status: "to-do",
+			summary:
+				workspaceProvider === undefined
+					? "Connect GitHub or GitLab, so that Hephaestus can review the work in this workspace."
+					: "Add a repository, or include one in Review scope, so that Hephaestus has work to review.",
+			action: <InlineLink render={adminSetup}>Open the setup summary</InlineLink>,
+			continueTo: adminSetup,
+		},
+	];
+}
+
 const LATEST_REVIEW_DONE: Record<"complete" | "partial" | "unknown", string> = {
 	complete:
 		"Hephaestus has reviewed your work. The review is beside the title of your Practice profile.",
@@ -303,6 +316,7 @@ export interface GetStartedInputs {
 	links: GetStartedLinks;
 	exampleFollowed?: boolean;
 	isAdmin?: boolean;
+	workspaceProvider?: string;
 }
 
 /**

@@ -7864,6 +7864,7 @@ export const zWorkspaceOnboarding = z.object({
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),
+	workspaceSetupOpen: z.boolean().optional(),
 });
 
 /**
