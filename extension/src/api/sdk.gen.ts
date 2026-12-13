@@ -913,6 +913,9 @@ import type {
 	ListSlackChannelsData,
 	ListSlackChannelsErrors,
 	ListSlackChannelsResponses,
+	ListTeamDecisionsData,
+	ListTeamDecisionsErrors,
+	ListTeamDecisionsResponses,
 	ListTeamProjectsData,
 	ListTeamProjectsErrors,
 	ListTeamProjectsResponses,
@@ -979,6 +982,9 @@ import type {
 	RecordResearchRemovalsData,
 	RecordResearchRemovalsErrors,
 	RecordResearchRemovalsResponses,
+	RecordTeamDecisionData,
+	RecordTeamDecisionErrors,
+	RecordTeamDecisionResponses,
 	RecoverPasskeysData,
 	RecoverPasskeysErrors,
 	RecoverPasskeysResponses,
@@ -11384,6 +11390,56 @@ export const leaveTeamProject = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
 		...options,
+	});
+
+/**
+ * List your team's decisions
+ *
+ * The current decision about each problem, newest first. With a problem id, only the decision about that problem. A decision whose problem you cannot read now has no problem. Reading records nothing.
+ */
+export const listTeamDecisions = <ThrowOnError extends boolean = false>(
+	options: Options<ListTeamDecisionsData, ThrowOnError>,
+): RequestResult<ListTeamDecisionsResponses, ListTeamDecisionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListTeamDecisionsResponses, ListTeamDecisionsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
+			...options,
+		},
+	);
+
+/**
+ * Record your team's decision about a problem
+ *
+ * Records a decision in your own words. A later decision about the same problem names the current one, which it replaces. The earlier decision stays in the team's record.
+ */
+export const recordTeamDecision = <ThrowOnError extends boolean = false>(
+	options: Options<RecordTeamDecisionData, ThrowOnError>,
+): RequestResult<RecordTeamDecisionResponses, RecordTeamDecisionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RecordTeamDecisionResponses,
+		RecordTeamDecisionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

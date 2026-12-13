@@ -6143,6 +6143,54 @@ export const zTeamCitation = z.object({
 });
 
 /**
+ * The member who recorded a team decision
+ */
+export const zTeamDecisionAuthor = z.object({
+	displayName: z.string(),
+	former: z.boolean(),
+	you: z.boolean(),
+});
+
+/**
+ * The problem that a team decision is about, as you can read it now
+ */
+export const zTeamDecisionProblem = z.object({
+	problemId: z.uuid(),
+	summary: z.string(),
+	versionId: z.uuid(),
+});
+
+export const zTeamDecisionState = z.enum(["OPEN", "ACTED_ON", "DISMISSED"]);
+
+/**
+ * A member's decision about one problem of the team's work. The note is the member's own words, and the server stores it as sent. The server reads the version and the practice from the problem
+ */
+export const zRecordTeamDecisionRequest = z.object({
+	note: z
+		.string()
+		.min(0)
+		.max(2000)
+		.regex(/[\s\S]*\S[\s\S]*/)
+		.optional(),
+	problemId: z.uuid(),
+	state: zTeamDecisionState,
+	supersedes: z.uuid().optional(),
+});
+
+/**
+ * The current decision of a team project about one problem of its work. A later decision about the problem replaces it and names its id
+ */
+export const zTeamDecision = z.object({
+	author: zTeamDecisionAuthor.optional(),
+	chainId: z.uuid(),
+	decidedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.uuid(),
+	note: z.string().optional(),
+	problem: zTeamDecisionProblem.optional(),
+	state: zTeamDecisionState,
+});
+
+/**
  * A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing
  * shows it as anyone's.
  */

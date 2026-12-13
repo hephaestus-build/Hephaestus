@@ -1127,6 +1127,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		"access": "internal"
 	},
@@ -1768,6 +1772,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
 		"access": "internal"
 	},
 	{

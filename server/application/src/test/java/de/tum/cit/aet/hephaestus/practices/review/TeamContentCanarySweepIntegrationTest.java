@@ -1027,6 +1027,25 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                 discussion,
                 member,
                 TEAM);
+        // The team's decision about the baseline's problem: the decision route's control is the problem that it reads
+        // through, and it reads as unavailable once the version ends. The note is the member's, not the review's.
+        replica(
+                "UPDATE review SET feedback_producer = 'OBSERVATIONS' WHERE id = (SELECT review_id FROM result WHERE id"
+                        + " = ?)",
+                baseResult);
+        jdbc.update("UPDATE problem SET identity = 'key:canary' WHERE result_id = ?", baseResult);
+        UUID decision = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_decision(id, workspace_id, team_id, root_id, version_id, practice_id,"
+                        + " problem_identity, state, note, decided_by, decided_at)"
+                        + " VALUES (?, ?, ?, ?, ?, ?, 'key:canary', 'OPEN', 'We keep it', ?, now())",
+                decision,
+                ws,
+                team,
+                decision,
+                baseVersion,
+                scenario.practice().getId(),
+                member);
 
         // Removed from the team after the review: the guard refuses them now.
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, removed);

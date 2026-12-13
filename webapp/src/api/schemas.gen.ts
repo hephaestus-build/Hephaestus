@@ -12588,6 +12588,36 @@ export const RecordResearchRemovalsSchema = {
 	required: ["participantKeys"],
 } as const;
 
+export const RecordTeamDecisionRequestSchema = {
+	type: "object",
+	description:
+		"A member's decision about one problem of the team's work. The note is the member's own words, and the server stores it as sent. The server reads the version and the practice from the problem",
+	properties: {
+		note: {
+			type: "string",
+			description: "The member's own words. Leave it out for no note",
+			maxLength: 2000,
+			minLength: 0,
+			pattern: "[\\s\\S]*\\S[\\s\\S]*",
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+			description: "The problem that the decision is about",
+		},
+		state: {
+			$ref: "#/components/schemas/TeamDecisionState",
+		},
+		supersedes: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The current decision about this problem, which this one replaces. Leave it out for the first decision about the problem",
+		},
+	},
+	required: ["problemId", "state"],
+} as const;
+
 export const RecoverPasskeyRequestSchema = {
 	type: "object",
 	properties: {
@@ -19007,6 +19037,90 @@ export const TeamCitationSchema = {
 		},
 	},
 	required: ["available", "observationId"],
+} as const;
+
+export const TeamDecisionSchema = {
+	type: "object",
+	description:
+		"The current decision of a team project about one problem of its work. A later decision about the problem replaces it and names its id",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/TeamDecisionAuthor",
+			description: "Who recorded the decision. Null when that person's account is erased",
+		},
+		chainId: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The first decision about the problem. Every later decision about it keeps this id",
+		},
+		decidedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+			description: "This decision. A decision that replaces it names this id",
+		},
+		note: {
+			type: "string",
+			description: "The words of the member who recorded the decision. Null when they wrote none",
+		},
+		problem: {
+			$ref: "#/components/schemas/TeamDecisionProblem",
+			description:
+				"The problem that the decision is about. Null when you cannot read it now, for example because its version was withdrawn or ended. The decision itself stays",
+		},
+		state: {
+			$ref: "#/components/schemas/TeamDecisionState",
+		},
+	},
+	required: ["chainId", "decidedAt", "id", "state"],
+} as const;
+
+export const TeamDecisionAuthorSchema = {
+	type: "object",
+	description: "The member who recorded a team decision",
+	properties: {
+		displayName: {
+			type: "string",
+		},
+		former: {
+			type: "boolean",
+			description: "Whether that person is no longer a member of the team",
+		},
+		you: {
+			type: "boolean",
+			description: "Whether you recorded it",
+		},
+	},
+	required: ["displayName", "former", "you"],
+} as const;
+
+export const TeamDecisionProblemSchema = {
+	type: "object",
+	description: "The problem that a team decision is about, as you can read it now",
+	properties: {
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+		summary: {
+			type: "string",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+			description: "The submitted version that the problem was found in",
+		},
+	},
+	required: ["problemId", "summary", "versionId"],
+} as const;
+
+export const TeamDecisionStateSchema = {
+	type: "string",
+	enum: ["OPEN", "ACTED_ON", "DISMISSED"],
 } as const;
 
 export const TeamDiscussionSchema = {

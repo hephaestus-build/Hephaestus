@@ -6203,6 +6203,25 @@ export type RecordResearchRemovals = {
 	participantKeys: Array<string>;
 };
 
+/**
+ * A member's decision about one problem of the team's work. The note is the member's own words, and the server stores it as sent. The server reads the version and the practice from the problem
+ */
+export type RecordTeamDecisionRequest = {
+	/**
+	 * The member's own words. Leave it out for no note
+	 */
+	note?: string;
+	/**
+	 * The problem that the decision is about
+	 */
+	problemId: string;
+	state: TeamDecisionState;
+	/**
+	 * The current decision about this problem, which this one replaces. Leave it out for the first decision about the problem
+	 */
+	supersedes?: string;
+};
+
 export type RecoverPasskeyRequest = {
 	code: string;
 };
@@ -8541,6 +8560,63 @@ export type TeamCitation = {
 	available: boolean;
 	observationId: string;
 };
+
+/**
+ * The current decision of a team project about one problem of its work. A later decision about the problem replaces it and names its id
+ */
+export type TeamDecision = {
+	/**
+	 * Who recorded the decision. Null when that person's account is erased
+	 */
+	author?: TeamDecisionAuthor;
+	/**
+	 * The first decision about the problem. Every later decision about it keeps this id
+	 */
+	chainId: string;
+	decidedAt: string;
+	/**
+	 * This decision. A decision that replaces it names this id
+	 */
+	id: string;
+	/**
+	 * The words of the member who recorded the decision. Null when they wrote none
+	 */
+	note?: string;
+	/**
+	 * The problem that the decision is about. Null when you cannot read it now, for example because its version was withdrawn or ended. The decision itself stays
+	 */
+	problem?: TeamDecisionProblem;
+	state: TeamDecisionState;
+};
+
+/**
+ * The member who recorded a team decision
+ */
+export type TeamDecisionAuthor = {
+	displayName: string;
+	/**
+	 * Whether that person is no longer a member of the team
+	 */
+	former: boolean;
+	/**
+	 * Whether you recorded it
+	 */
+	you: boolean;
+};
+
+/**
+ * The problem that a team decision is about, as you can read it now
+ */
+export type TeamDecisionProblem = {
+	problemId: string;
+	summary: string;
+	/**
+	 * The submitted version that the problem was found in
+	 */
+	versionId: string;
+};
+
+export type TeamDecisionState = "OPEN" | "ACTED_ON" | "DISMISSED";
 
 /**
  * The discussion of one team review, as a reader reads it. It names no person but a message's author, and it is read
@@ -26831,6 +26907,96 @@ export type LeaveTeamProjectResponses = {
 };
 
 export type LeaveTeamProjectResponse = LeaveTeamProjectResponses[keyof LeaveTeamProjectResponses];
+
+export type ListTeamDecisionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: {
+		problemId?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions";
+};
+
+export type ListTeamDecisionsErrors = {
+	/**
+	 * No team project, or no problem, that you may read
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListTeamDecisionsError = ListTeamDecisionsErrors[keyof ListTeamDecisionsErrors];
+
+export type ListTeamDecisionsResponses = {
+	/**
+	 * The team's current decisions
+	 */
+	200: Array<TeamDecision>;
+};
+
+export type ListTeamDecisionsResponse =
+	ListTeamDecisionsResponses[keyof ListTeamDecisionsResponses];
+
+export type RecordTeamDecisionData = {
+	body: RecordTeamDecisionRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions";
+};
+
+export type RecordTeamDecisionErrors = {
+	/**
+	 * The state or the note is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * No team project, problem or decision that you may act on: the team mentor is off, your account is not active, you are not a current member, or the problem or decision is not your team's
+	 */
+	404: ProblemDetail;
+	/**
+	 * The decision about this problem changed since you saw it (problem type changed-since-shown), or another change is in progress. Read the decisions again
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RecordTeamDecisionError = RecordTeamDecisionErrors[keyof RecordTeamDecisionErrors];
+
+export type RecordTeamDecisionResponses = {
+	/**
+	 * The decision, as the team reads it now
+	 */
+	201: TeamDecision;
+};
+
+export type RecordTeamDecisionResponse =
+	RecordTeamDecisionResponses[keyof RecordTeamDecisionResponses];
 
 export type ListTeamReviewsData = {
 	body?: never;
