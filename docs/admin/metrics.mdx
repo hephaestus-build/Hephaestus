@@ -646,11 +646,11 @@ It does not include the WAL, temporary files or the space of the filesystem.
 
 ## HTTP route metrics
 
-`http.server.requests` uses route templates, not individual workspace slugs, message IDs, or query
-strings. Its URI-tag budget is 384: enough for the supported route inventory and the framework's
-bounded unmatched-request and management tags. A new URI beyond the budget is refused rather than
-creating unbounded time series. A limit warning therefore means metrics are incomplete and needs
-investigation, not a logging-level change.
+`http.server.requests` uses route templates for its `uri` tag.
+It excludes individual workspace slugs, message IDs and query strings.
+The limit of 448 distinct values includes the framework's tags for unmatched requests and management endpoints.
+After the server reaches the limit, it stops recording metrics for new URI tags.
+If you see a limit warning, investigate the missing metrics.
 
 Concrete IDs or URLs in `uri` tags indicate a tagging defect.
 
