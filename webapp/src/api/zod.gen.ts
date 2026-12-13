@@ -1643,6 +1643,85 @@ export const zHostSessionRefresh = z.object({
 	sessionExpiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zHostSubmissionElement = z.object({
+	id: z.string(),
+	kind: z.string(),
+	label: z.string(),
+	parentId: z.string().optional(),
+	text: z.array(z.string()),
+});
+
+export const zHostSubmissionLimitation = z.object({
+	code: z.string(),
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zHostSubmissionNote = z.object({
+	sharedWithReview: z.boolean(),
+	text: z.string().min(0).max(20000),
+});
+
+/**
+ * Work that an editor host captured, as it sends it for a preview or a submission. The path names the team project;
+ * <code>itemId</code> names an item of that team that this is the next version of, or is absent for new work.
+ *
+ * <p>The title and the note are bounded in UTF-16 units, at twice their limit in code points, so no code point limit
+ * that the port applies refuses less than this does.
+ */
+export const zHostSubmissionDraft = z.object({
+	document: z.string(),
+	itemId: z.int().optional(),
+	kind: z.string(),
+	liveLink: z.url().optional(),
+	normalizer: z.string(),
+	note: zHostSubmissionNote.optional(),
+	title: z.string().min(0).max(400).optional(),
+});
+
+/**
+ * What a submission of the draft would store, read by the same indexer; a preview stores nothing.
+ */
+export const zHostSubmissionPreview = z.object({
+	elements: z.array(zHostSubmissionElement),
+	limitations: z.array(zHostSubmissionLimitation),
+	liveLink: z.url().optional(),
+	note: zHostSubmissionNote.optional(),
+	title: z.string().optional(),
+});
+
+/**
+ * A draft and the key that the host made for this one submission. A retry with the same key and draft answers the
+ * version that the first attempt stored; the same key with another draft is refused.
+ */
+export const zHostSubmitRequest = z.object({
+	document: z.string(),
+	itemId: z.int().optional(),
+	kind: z.string(),
+	liveLink: z.url().optional(),
+	normalizer: z.string(),
+	note: zHostSubmissionNote.optional(),
+	requestKey: z.uuid(),
+	title: z.string().optional(),
+});
+
+/**
+ * The version that holds a submission: the new one, or the one that already held the same draft.
+ */
+export const zHostSubmittedVersion = z.object({
+	created: z.boolean(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	itemId: z.int(),
+	sequence: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	versionId: z.uuid(),
+});
+
 /**
  * A team project that an editor host's session may act for, with the workspace that owns it
  */
@@ -3179,6 +3258,8 @@ export const zProblemDetail = z.object({
 	maxAgeSeconds: z.int().optional(),
 	minPeople: z.int().optional(),
 	problems: z.array(zPracticeFileProblem).optional(),
+	reason: z.string().optional(),
+	refusal: z.string().optional(),
 	requestId: z
 		.string()
 		.regex(/^[0-9a-f]{32}$/)

@@ -957,6 +957,9 @@ import type {
 	PreviewGroupAdoptionData,
 	PreviewGroupAdoptionErrors,
 	PreviewGroupAdoptionResponses,
+	PreviewHostSubmissionData,
+	PreviewHostSubmissionErrors,
+	PreviewHostSubmissionResponses,
 	PreviewPracticeAdoptionData,
 	PreviewPracticeAdoptionErrors,
 	PreviewPracticeAdoptionResponses,
@@ -1173,6 +1176,9 @@ import type {
 	SubmitConversationTurnData,
 	SubmitConversationTurnErrors,
 	SubmitConversationTurnResponses,
+	SubmitHostVersionData,
+	SubmitHostVersionErrors,
+	SubmitHostVersionResponses,
 	SubmitInstanceProductFeedbackData,
 	SubmitInstanceProductFeedbackErrors,
 	SubmitInstanceProductFeedbackResponses,
@@ -7289,6 +7295,62 @@ export const getHostTeam = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}",
 		...options,
+	});
+
+/**
+ * Preview work captured in an editor
+ *
+ * Reads the draft as a submission would and stores nothing.
+ */
+export const previewHostSubmission = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewHostSubmissionData, ThrowOnError>,
+): RequestResult<PreviewHostSubmissionResponses, PreviewHostSubmissionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewHostSubmissionResponses,
+		PreviewHostSubmissionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Submit a version of work captured in an editor
+ *
+ * Stores the draft as a version of the team project's item. The same requestKey with the same draft answers the version it stored, with created false. The same requestKey with another draft is refused (request-key-reused).
+ */
+export const submitHostVersion = <ThrowOnError extends boolean = false>(
+	options: Options<SubmitHostVersionData, ThrowOnError>,
+): RequestResult<SubmitHostVersionResponses, SubmitHostVersionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		SubmitHostVersionResponses,
+		SubmitHostVersionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

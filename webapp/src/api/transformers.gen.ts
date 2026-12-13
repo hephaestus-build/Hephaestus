@@ -206,6 +206,7 @@ import type {
 	StartPracticeTrialResponse,
 	StartScanResponse,
 	SubmitConversationTurnResponse,
+	SubmitHostVersionResponse,
 	SubmitInstanceProductFeedbackResponse,
 	SubmitWorkspaceProductFeedbackResponse,
 	SyncPracticeRepositoryResponse,
@@ -1932,6 +1933,19 @@ export const updateFeaturesResponseTransformer = async (
 	data: any,
 ): Promise<UpdateFeaturesResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostSubmittedVersionSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	data.submittedAt = new Date(data.submittedAt);
+	return data;
+};
+
+export const submitHostVersionResponseTransformer = async (
+	data: any,
+): Promise<SubmitHostVersionResponse> => {
+	data = hostSubmittedVersionSchemaResponseTransformer(data);
 	return data;
 };
 
