@@ -398,6 +398,9 @@ Set `namespace` to its namespace.
 
 1. Stop the timer: `sudo systemctl stop hephaestus-reconcile.timer`.
 2. Wait for the active reconciler service to finish.
+   If an [index rebuild](./upgrade#index-rebuild) failed, replace steps 3 to 5.
+   Do steps 1 to 5 of [If the index rebuild fails](./upgrade#if-the-index-rebuild-fails) with the phase-1 revision.
+   Then continue with step 6 here.
 3. Do steps 2 to 5 of [If migration fails](./upgrade#if-migration-fails): wait until the migration Job stops, and save its evidence.
 4. [Check for erasures before recovery](./upgrade#check-for-erasures-before-recovery).
    Keep reconciliation paused and access closed.

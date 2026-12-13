@@ -120,6 +120,26 @@ await test("every role verifies the bundled PostgreSQL at its Service name with 
 	);
 });
 
+/** How long the startup probe waits for the bundled PostgreSQL, in seconds. */
+function postgresStartupBudget(layers: Parameters<typeof rendered>[0]): number {
+	const probe = get(container(workload(rendered(layers), "postgresql")), "startupProbe");
+	return Number(get(probe, "periodSeconds")) * Number(get(probe, "failureThreshold"));
+}
+
+await test("an operator can give a starting PostgreSQL longer than the default hour", () => {
+	assert.equal(postgresStartupBudget(layersFor("small")), 3600);
+	const longer = { postgresql: { startupMinutes: 240 } };
+	assert.equal(postgresStartupBudget([...layersFor("small"), longer]), 14_400);
+});
+
+await test("the bundled PostgreSQL offers the hybrid post-quantum group first", () => {
+	const resources = rendered([...layersFor("small"), sandboxLayer]);
+	const settings = list(get(container(workload(resources, "postgresql")), "args"))
+		.map(String)
+		.filter((argument) => argument.startsWith("ssl_groups="));
+	assert.deepEqual(settings, ["ssl_groups=X25519MLKEM768:X25519:prime256v1"]);
+});
+
 await test("every exec probe outlasts the command it runs", () => {
 	// A probe that times out kills only its shell. The orphaned pg_isready then exits under
 	// PostgreSQL's PID 1 init. pg_isready gives up after 3 s, so 10 s lets it answer on its own.
@@ -549,6 +569,11 @@ await test("PostgreSQL containers reserve their full memory limits in bundled pr
 			(resource) => kindOf(resource) === "Job" && nameOf(resource).includes("-restore-"),
 		);
 		assert.ok(stanza && scheduled && restore, name);
+		// PostgreSQL can answer long after the upgrade starts, while it rebuilds its indexes.
+		assert.match(
+			String(list(get(container(stanza), "command"))[2]),
+			/^until pg_isready .*; do sleep 5; done; pgbackrest /u,
+		);
 		const specs = [
 			podSpec(workload(resources, "postgresql")),
 			podSpec(stanza),
