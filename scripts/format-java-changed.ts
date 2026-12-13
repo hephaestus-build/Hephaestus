@@ -1,5 +1,5 @@
 // `vp run format` formats Java and the Gradle build scripts only when the change touches one: Spotless
-// runs in Gradle, and starting Gradle for a change that holds no Java costs a daemon and a minute.
+// runs in Gradle, so a change that holds no Java would otherwise start Gradle for nothing.
 
 import { spawnSync } from "node:child_process";
 import process from "node:process";
@@ -8,15 +8,17 @@ import { changedPaths, parseBase } from "./check-affected.ts";
 import { repositoryCli } from "./lib/process.ts";
 
 /**
- * Whether Spotless could rewrite a file for these paths: a Java source, a Gradle build script, or the
- * version catalog that pins the formatters (server/build.gradle.kts, server/application/build.gradle.kts).
+ * Whether Spotless could rewrite a file for these paths: a Java source, a Gradle build script, the version
+ * catalog that pins the formatters, or the buildscript lock that pins Spotless's resolved classpath
+ * (server/build.gradle.kts, server/application/build.gradle.kts).
  */
 export function touchesJavaFormat(paths: readonly string[]): boolean {
 	return paths.some(
 		(file) =>
 			file.endsWith(".java") ||
 			file.endsWith(".gradle.kts") ||
-			file === "server/gradle/libs.versions.toml",
+			file === "server/gradle/libs.versions.toml" ||
+			file === "server/buildscript-gradle.lockfile",
 	);
 }
 
