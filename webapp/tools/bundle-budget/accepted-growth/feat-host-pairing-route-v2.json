@@ -2,9 +2,9 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/pair.tsx?tsr-split=component",
-			"gzipBytes": 19855,
+			"gzipBytes": 21512,
 			"acceptedBy": "branch feat/host-pairing-route-v2",
-			"reason": "The editor pairing page and its account requests load when an editor opens /pair"
+			"reason": "The editor pairing page, its account checks and its one-answer guard load when an editor opens /pair"
 		}
 	]
 }
