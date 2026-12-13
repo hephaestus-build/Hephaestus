@@ -66,12 +66,12 @@ public class ProductItemQuery {
         return find(workspaceId, itemId).orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(itemId)));
     }
 
-    /** The item kind's checks source and what it says for this review, or empty when the kind has no checks. */
     /** Whether a scan reviews an item of this kind as a whole, such as a repository. */
     public boolean isScanScope(ItemKind kind) {
         return scanScopes.contains(kind);
     }
 
+    /** The item kind's checks source and what it says for this review, or empty when the kind has no checks. */
     public Optional<ItemChecksSource> checks(ItemKind kind) {
         return checks.stream().filter(source -> source.kind().equals(kind)).findFirst();
     }
