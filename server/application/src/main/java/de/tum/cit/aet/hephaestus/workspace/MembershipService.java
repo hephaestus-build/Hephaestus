@@ -169,7 +169,8 @@ public class MembershipService {
 
     /**
      * Applies one person's provider role, or their departure for a {@code null} role. A departure never creates an
-     * account. An erased person departs too; a disabled identity is skipped and keeps its grant (#6185).
+     * account. An erased person departs too, and so does the owner of a disabled identity. A role for a disabled
+     * identity is skipped and keeps its grant (#6185).
      */
     public void applyProviderGrant(Workspace workspace, Long scmUserId, Membership.@Nullable WorkspaceRole role) {
         lockForMembershipChange(workspace.getId());

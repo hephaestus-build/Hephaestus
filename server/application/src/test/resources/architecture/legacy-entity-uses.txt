@@ -204,7 +204,7 @@ de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceTeamScopeResolver -
 de.tum.cit.aet.hephaestus.integration.scm.workspace.WorkspaceTeamScopeResolver -> de.tum.cit.aet.hephaestus.workspace.Workspace x5
 de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x1
 de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x6
-de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.workspace.Workspace x17
+de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.WorkspaceOrganizationMembershipAdapter -> de.tum.cit.aet.hephaestus.workspace.Workspace x15
 de.tum.cit.aet.hephaestus.integration.scm.workspace.adapter.WorkspaceTeamMembershipAdapter -> de.tum.cit.aet.hephaestus.workspace.Workspace x6
 de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabManualRepositoryMonitor -> de.tum.cit.aet.hephaestus.integration.core.connection.Connection x2
 de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabManualRepositoryMonitor -> de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor x1

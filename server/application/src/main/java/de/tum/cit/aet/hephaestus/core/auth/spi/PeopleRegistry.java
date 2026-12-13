@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.spi;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import java.util.List;
 import java.util.Optional;
 
 public interface PeopleRegistry {
@@ -9,9 +10,15 @@ public interface PeopleRegistry {
 
     /**
      * The account that owns the identity now, without creating one or waiting for a lock. A disabled identity answers
-     * none: its grants stay as they are, also when the provider stops listing it (#6185).
+     * its owner too, so a provider departure ends the grant of a person who disconnected the link.
      */
     Optional<Long> findHuman(PersonIdentity identity);
+
+    /**
+     * The subjects of every link without a team that the identity's owner holds at the identity's provider,
+     * disconnected ones and the identity itself included. An identity without an owner has none.
+     */
+    List<String> linkedSubjects(PersonIdentity identity);
 
     long claim(PersonIdentity identity);
 }
