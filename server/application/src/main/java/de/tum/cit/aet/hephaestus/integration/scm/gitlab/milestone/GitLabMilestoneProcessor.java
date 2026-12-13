@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.milestone;
 
+import static de.tum.cit.aet.hephaestus.core.LoggingUtils.truncate;
+
 import de.tum.cit.aet.hephaestus.integration.core.ProviderStateVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
@@ -305,7 +307,7 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             try {
                 return Instant.parse(dateStr);
             } catch (DateTimeParseException e2) {
-                log.warn("Could not parse date: value={}", dateStr);
+                log.warn("Could not parse date: value={}", truncate(dateStr, 64));
                 return null;
             }
         }

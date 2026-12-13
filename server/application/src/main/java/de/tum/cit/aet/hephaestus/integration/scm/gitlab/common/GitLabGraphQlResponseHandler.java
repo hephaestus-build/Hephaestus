@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
 
+import static de.tum.cit.aet.hephaestus.core.LoggingUtils.truncate;
+
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier.ClassificationResult;
 import java.util.List;
@@ -104,7 +106,11 @@ public class GitLabGraphQlResponseHandler {
         var errors = response == null
                 ? "null response"
                 : Objects.requireNonNull(response).getErrors();
-        log.warn("GraphQL request failed (unclassified): context={}, errors={}", context, errors);
+        // The GitLab server writes these errors and their length has no bound, so the record keeps only their start.
+        log.warn(
+                "GraphQL request failed (unclassified): context={}, errors={}",
+                context,
+                truncate(String.valueOf(errors), 1024));
         return new HandleResult(HandleResult.Action.ABORT, null);
     }
 
