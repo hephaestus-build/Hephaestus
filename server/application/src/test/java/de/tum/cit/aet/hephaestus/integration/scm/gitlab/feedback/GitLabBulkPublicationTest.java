@@ -9,6 +9,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -333,8 +336,69 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNeverFallBackToPublicDiscussionsAfterARejectedDiffPosition() {
+    void shouldKeepTheOtherLineInPlaceWhenOneAnchorIsOutsideTheDiff() {
+        var retained = note("retained", new FeedbackAnchor("new.java", null, 21, CitationSide.NEW));
+        var absent = note("absent", new FeedbackAnchor("old.java", 78, 80, CitationSide.OLD));
+        var publication = new OnWorkPackage(null, List.of(absent, retained));
+        var result = writer.postPackage(TARGET, publication, (ids, done) -> true);
+        assertThat(result.receipts())
+                .extracting(CopyReceipt::actualKind)
+                .containsExactly(CopyForm.FILE_NOTE, CopyForm.LINE_NOTE);
+        assertThat(result.receipts().getFirst().disposition()).isEqualTo(CopyDisposition.FELL_BACK);
+        assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
+                .anySatisfy(comment ->
+                        assertThat(comment.body()).contains("/-/blob/" + "a".repeat(40) + "/old.java#L78-80"));
+        assertThat(provider.bulkPublications()).isOne();
+    }
+
+    @Test
+    void shouldStageTheLinkedNoteAfterAnExplicitPositionRefusalAndPublishOnce() {
         provider.rejectPositions(true);
+        var publication = publication();
+        var result = writer.postPackage(TARGET, publication, (ids, done) -> true);
+        assertThat(result.receipts()).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(result.receipts())
+                .filteredOn(receipt -> receipt.disposition() == CopyDisposition.FELL_BACK)
+                .singleElement()
+                .satisfies(receipt -> assertThat(receipt.actualKind()).isEqualTo(CopyForm.FILE_NOTE));
+        assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42)))
+                .anySatisfy(
+                        comment -> assertThat(comment.body()).contains("/-/blob/" + "c".repeat(40) + "/new.java#L21"));
+        assertThat(writer.findPosted(TARGET, publication)).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(provider.bulkPublications()).isOne();
+        assertThat(provider.pendingDrafts()).isZero();
+    }
+
+    @Test
+    void shouldAdoptOnlyTheExactLinkedDraftAfterItLostItsAnswer() {
+        provider.rejectPositions(true);
+        provider.loseDraftAnswer(2);
+        var publication = publication();
+        var first = writer.postPackage(TARGET, publication, (ids, done) -> true);
+        assertThat(first.receipts()).allMatch(CopyReceipt::unconfirmed);
+        assertThat(provider.pendingDrafts()).isOne();
+        assertThat(provider.bulkPublications()).isZero();
+
+        var retry = writer.postPackage(TARGET, publication, (ids, done) -> true);
+        assertThat(retry.receipts()).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        assertThat(provider.pendingDrafts()).isZero();
+        assertThat(provider.bulkPublications()).isOne();
+        assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42))).hasSize(3);
+    }
+
+    @Test
+    void shouldRespectARevokedFenceBeforeTheAlternativeDraft() {
+        provider.rejectPositions(true);
+        var checks = new AtomicInteger();
+        writer.postPackage(TARGET, publication(), (ids, done) -> checks.incrementAndGet() < 3);
+        assertThat(checks.get()).isEqualTo(3);
+        assertThat(provider.bulkPublications()).isZero();
+        assertThat(provider.pendingDrafts()).isZero();
+    }
+
+    @Test
+    void shouldNotChangePlacementOnRateLimit() {
+        provider.failDraft(1);
         writer.postPackage(TARGET, publication(), (ids, done) -> true);
         assertThat(provider.bulkPublications()).isZero();
         assertThat(provider.threads().on(ScriptedGitLabNotes.mergeRequest(42))).isEmpty();

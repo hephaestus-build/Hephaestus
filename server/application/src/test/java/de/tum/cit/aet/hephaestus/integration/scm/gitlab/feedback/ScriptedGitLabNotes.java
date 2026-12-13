@@ -339,8 +339,10 @@ public final class ScriptedGitLabNotes {
         var fields = call.json();
         if (endpoint.equals("draft_notes")) {
             draftCalls++;
-            if (draftCalls == failDraft || (rejectPositions && fields.get("position") != null))
+            if (draftCalls == failDraft)
                 return ScriptedGitLabRest.respond(429, Map.of("message", "Draft creation refused"));
+            if (rejectPositions && fields.get("position") != null)
+                return ScriptedGitLabRest.respond(400, Map.of("message", Map.of("position", List.of("is invalid"))));
             var draft = new LinkedHashMap<String, Object>();
             draft.put("id", (long) draftCalls);
             draft.put("author_id", 1);

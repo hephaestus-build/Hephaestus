@@ -8,12 +8,15 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabDiffPosit
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabDiffPositions.Position;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.feedback.GitLabDiffPositions.Range;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class GitLabDiffPositionsTest extends BaseUnitTest {
@@ -30,6 +33,20 @@ class GitLabDiffPositionsTest extends BaseUnitTest {
 
     // SHA-1 of "new.java": GitLab's line code names the file by its path after the change.
     static final String NEW_JAVA = "04c17068b0db8d1fec098d431ea10510ca732524";
+
+    @Test
+    void shouldMatchTheGoldenPositionsOnBothSidesOfARename() throws IOException {
+        var mapper = new JsonMapper();
+        var golden = new ClassPathResource("feedback/anchors/gitlab-rename.json");
+        var cases = mapper.readTree(golden.getContentAsByteArray());
+        assertThat(cases.size()).isEqualTo(3);
+        for (var entry : cases) {
+            var anchor = mapper.treeToValue(entry.path("anchor"), FeedbackAnchor.class);
+            var position = GitLabDiffPositions.build(VERSION, anchor);
+            JsonNode actual = mapper.valueToTree(position == null ? null : position.request());
+            assertThat(actual).isEqualTo(entry.path("position"));
+        }
+    }
 
     @Test
     void shouldReadProviderDiffsWithExtraFieldsAndOmittedOptionalFlags() {

@@ -197,25 +197,28 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                             ? diffVersions.read(workspace, mr, target.version())
                             : null;
             var expected = new LinkedHashMap<String, Map<String, Object>>();
+            var alternatives = new HashMap<String, Map<String, Object>>();
             for (var note : publication.notes()) {
+                if (note.anchor().endLine() != null
+                        && (version == null || note.anchor().side() == null)) return publication.notSent();
                 var position = version == null ? null : GitLabDiffPositions.build(version, note.anchor());
-                if (note.anchor().endLine() != null && position == null) return publication.notSent();
                 String anchorVersion = note.anchor().side() == CitationSide.OLD
                         ? target.version().baseVersion()
                         : revision;
                 if (anchorVersion == null) return publication.notSent();
-                var fields = new LinkedHashMap<String, Object>();
-                fields.put(
-                        "note",
-                        position == null
-                                ? locationBody(footer, project, anchorVersion, note.anchor(), note)
-                                : lineBody(footer, note));
-                if (position != null) fields.put("position", position.request());
-                expected.put(note.writeKey(), fields);
+                var linked = Map.<String, Object>of(
+                        "note", locationBody(footer, project, anchorVersion, note.anchor(), note));
+                if (position == null) {
+                    expected.put(note.writeKey(), linked);
+                } else {
+                    expected.put(
+                            note.writeKey(), Map.of("note", lineBody(footer, note), "position", position.request()));
+                    alternatives.put(note.writeKey(), linked);
+                }
             }
             String api = GitLabDiffVersionReader.mergeRequestApi(tokenService.resolveServerUrl(workspace), mr);
             var staging = Staging.of(api, publication);
-            var pending = ownDrafts(workspace, api, scan.author(), expected);
+            var pending = ownDrafts(workspace, api, scan.author(), expected, alternatives);
             egressGuard.requireDeliveryAllowed("gitlab.publish-feedback-package");
             // A refused fence started nothing: the copies stay as they were.
             if (!fence.beforeCreate(publication.copyIds(), List.of())) return CopyWriteResult.of(List.of());
@@ -229,6 +232,17 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                         HttpMethod.POST,
                         http.authorized(workspace, URI.create(api + "/draft_notes")),
                         entry.getValue());
+                var linked = alternatives.get(entry.getKey());
+                if (linked != null && created.refusedPosition()) {
+                    if (gitLabProvider.isRateLimitCritical(workspace)) return publication.attempted();
+                    if (!fence.beforeCreate(List.of(), List.of())) return discarded(workspace, staging, publication);
+                    entry.setValue(linked);
+                    created = http.exchange(
+                            workspace,
+                            HttpMethod.POST,
+                            http.authorized(workspace, URI.create(api + "/draft_notes")),
+                            linked);
+                }
                 int status = created.status();
                 // Only a client error proves GitLab refused the draft. A server error or a timeout, such as a proxy's
                 // 504, can answer while GitLab still saves it: that draft is settled by a later readback.
@@ -236,7 +250,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                 if (status < 200 || status >= 300) return publication.attempted();
             }
             // Bulk publish includes every draft of this token. Refuse drafts outside this exact checked package.
-            if (ownDrafts(workspace, api, scan.author(), expected).size() != expected.size())
+            if (ownDrafts(workspace, api, scan.author(), expected, Map.of()).size() != expected.size())
                 return publication.attempted();
             egressGuard.requireDeliveryAllowed("gitlab.submit-feedback-package");
             if (!fence.beforeNotify()) return discarded(workspace, staging, publication);
@@ -272,12 +286,25 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     }
 
     /** Reads all this token's drafts, adopting only exact bodies and positions from this package. */
-    private Set<String> ownDrafts(long workspace, String api, long author, Map<String, Map<String, Object>> expected) {
+    private Set<String> ownDrafts(
+            long workspace,
+            String api,
+            long author,
+            Map<String, Map<String, Object>> expected,
+            Map<String, Map<String, Object>> alternatives) {
         var found = new HashSet<String>();
         for (var draft : drafts(workspace, api)) {
             String body = draft.path("note").asString("");
             String key = ScmFeedbackFormatter.lastDeliveryKey(body);
             var fields = key == null ? null : expected.get(key);
+            // A lost response can leave the linked draft in place. The final check accepts only the chosen form.
+            var linked = key == null ? null : alternatives.get(key);
+            if (linked != null
+                    && linked.get("note") instanceof String text
+                    && ScmFeedbackFormatter.sameCopy(body, text)) {
+                fields = linked;
+                expected.put(Objects.requireNonNull(key), linked);
+            }
             if (fields == null
                     || !(fields.get("note") instanceof String note)
                     || !ScmFeedbackFormatter.sameCopy(body, note)
@@ -603,8 +630,10 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             @Nullable CopyForm copyForm,
             boolean rangePending) {
         CopyReceipt preserved(LineNote item) {
-            return new CopyReceipt(
-                    item.copyId(), CopyDisposition.PRESERVED_EXISTING, noteId, url, null, copyForm, discussionId);
+            var disposition = copyForm == CopyForm.FILE_NOTE && item.anchor().endLine() != null
+                    ? CopyDisposition.FELL_BACK
+                    : CopyDisposition.PRESERVED_EXISTING;
+            return new CopyReceipt(item.copyId(), disposition, noteId, url, null, copyForm, discussionId);
         }
 
         Copy confirmed(boolean range) {

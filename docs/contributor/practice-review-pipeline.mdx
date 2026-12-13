@@ -1554,6 +1554,10 @@ If that version is missing or the read fails, delivery does not write line notes
 A file note is a merge request overview discussion that links to the reviewed code.
 It is permitted for an anchor that identifies only a file.
 It is also permitted if the reviewed diff lacks the line, or GitLab rejects the position.
+Only that note changes placement.
+The adapter stages the linked note in the same review and checks the permission again before it publishes.
+
+A rate limit or a validation error that does not name the position cannot change placement.
 An uncertain write retains its attempted receipt and cannot start the fallback.
 The receipt records the physical copy kind.
 
