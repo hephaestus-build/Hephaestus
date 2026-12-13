@@ -306,6 +306,7 @@ function PairRequest({ account, request }: { account: string; request: string })
 			return;
 		}
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		let stopWatching: (() => void) | undefined;
 		const lifetime = new AbortController();
 		const isCurrentBackoff = () =>
 			!lifetime.signal.aborted && queryClient.getQueryData(progressKey) === progress;
@@ -321,18 +322,20 @@ function PairRequest({ account, request }: { account: string; request: string })
 			if (!isCurrentBackoff()) {
 				return;
 			}
-			const { dataUpdateCount = 0, errorUpdateCount = 0 } =
-				queryClient.getQueryState(readKey) ?? {};
-			const result = await refetch({ cancelRefetch: true });
-			const after = queryClient.getQueryState(readKey);
-			// Cancellation can resolve with the reverted data. Only a settled read advances backoff.
-			if (
-				isCurrentBackoff() &&
-				after !== undefined &&
-				(after.dataUpdateCount !== dataUpdateCount || after.errorUpdateCount !== errorUpdateCount)
-			) {
-				finishBackoff(result.isSuccess ? null : elapsed);
-			}
+			const cache = queryClient.getQueryCache();
+			const read = cache.find({ queryKey: readKey, exact: true });
+			// A later invalidation can replace this fetch. Follow the query until a read settles.
+			stopWatching = cache.subscribe((event) => {
+				if (event.type !== "updated" || event.query !== read || !isCurrentBackoff()) {
+					return;
+				}
+				if (event.action.type === "success" && !event.action.manual) {
+					finishBackoff(null);
+				} else if (event.action.type === "error") {
+					finishBackoff(elapsed);
+				}
+			});
+			void refetch({ cancelRefetch: true });
 		};
 		const releaseAtDeadline = () => {
 			if (!isCurrentBackoff()) {
@@ -354,6 +357,7 @@ function PairRequest({ account, request }: { account: string; request: string })
 		releaseAtDeadline();
 		return () => {
 			lifetime.abort();
+			stopWatching?.();
 			clearTimeout(timer);
 		};
 	}, [pending, progress, progressKey, queryClient, readKey, refetch, unavailable]);

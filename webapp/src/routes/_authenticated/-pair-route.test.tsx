@@ -336,6 +336,48 @@ describe("the editor pairing route", () => {
 		}
 	});
 
+	it("enables both answers when the final replacement of the deadline read succeeds", async () => {
+		server.use(http.post(REFUSAL, () => problem(429, undefined, { "Retry-After": "1" })));
+		const queryClient = testQueryClient();
+		renderRouteAt(PAIR_URL, queryClient);
+		await userEvent.click(
+			await screen.findByRole("radio", { name: "LMNP-QRST" }, ROUTE_RENDER_WAIT),
+		);
+		const decline = screen.getByRole<HTMLButtonElement>("button", { name: "Decline" });
+		const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+		const held = deferred();
+		const read = vi.fn(async ({ request }: { request: Request }) => {
+			await held.promise;
+			return HttpResponse.json({ ...pairingRequest(), deviceLabel: "Maple’s rechecked editor" });
+		});
+		server.use(http.get(REQUEST, read));
+		try {
+			await userEvent.click(decline);
+			await waitFor(() => expect(read).toHaveBeenCalledTimes(1), ROUTE_RENDER_WAIT);
+			for (const readCount of [2, 3]) {
+				await act(async () => {
+					void queryClient.invalidateQueries({ queryKey: READ_KEY });
+				});
+				await waitFor(() => expect(read).toHaveBeenCalledTimes(readCount), ROUTE_RENDER_WAIT);
+			}
+			expect(read.mock.calls.map(([{ request }]) => request.signal.aborted)).toEqual([
+				true,
+				true,
+				false,
+			]);
+			expect(approve.disabled).toBe(true);
+			expect(decline.disabled).toBe(true);
+			await act(async () => held.resolve());
+			await screen.findByText("Maple’s rechecked editor", undefined, ROUTE_RENDER_WAIT);
+			await waitFor(() => {
+				expect(approve.disabled).toBe(false);
+				expect(decline.disabled).toBe(false);
+			});
+		} finally {
+			held.resolve();
+		}
+	});
+
 	it("shows Retry disabled without a spinner after a first-load 429 and enables it at Retry-After", async () => {
 		const limited = vi.fn(() => problem(429, undefined, { "Retry-After": "1" }));
 		const ready = vi.fn(() => HttpResponse.json(pairingRequest()));
