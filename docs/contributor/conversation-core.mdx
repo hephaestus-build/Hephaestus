@@ -132,53 +132,55 @@ A scoped projection binds the workspace, the audience, the place kind and the pl
 - **One delivery key.** The `delivery_key` comes from source facts. Replay, readback and restore use the same key, so a write happens once.
 - **Typed commands.** The conversation agent can offer a command, such as "Leave this problem out", on the item card. Only the person issues it, after a preview. The composer gets the command and its IDs, never the person's reason.
 
-The copy deadline is 2 hours after the seal. No template comment exists: a copy whose first write has not started by then is withheld.
+The copy deadline is 2 hours after the seal. No template comment exists: an uncomposed copy is withheld, and the item card offers "Request a new copy" at once.
 ADR 0122 decision 8 says when a withheld copy leads to a private message.
 
 ## Lifecycles
 
 ### A copy on the work
 
-This state machine shows the delivery of the copy on the work, with the states of `feedback.state` that main reaches. Look at `WITHHELD`: each cause has its own guard and stop reason.
+This diagram includes states and transitions that main does not reach yet. Issue [#6477](https://github.com/hephaestus-build/Hephaestus/issues/6477) tracks a rewrite against the code.
+
+This state machine shows the delivery of the copy on the work, with the states of `feedback.state`. Look at `WITHHELD`: each cause has its own guard, and "Request a new copy" starts the copy again.
 
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of a copy on the work
-    accDescr: A sealed review's composer package makes the copy. If a check refuses it, the copy is WITHHELD with that reason. Otherwise it is READY, and its send has a deadline two hours after the seal. Before the first write, the gate checks again. A refusal withholds the copy, and so does a merged or closed item while Post feedback after merge is off, with ITEM_MERGED or ITEM_CLOSED. A first write that has not started by the deadline withholds it with DEADLINE_PASSED. A restore check can replace it. The first-write transaction makes it UNCONFIRMED, and readback makes it DELIVERED, or the provider refusal makes it FAILED. An edit that posts replaces a DELIVERED copy. An admin retry restarts a FAILED copy. No copy waits for approval.
+    accDescr: The seal inserts a PENDING copy with a deadline two hours later, or a silent draw withholds it at the seal with STUDY_SILENCE. A composer commit before the deadline makes it READY. The deadline withholds a PENDING copy and a READY Automatic copy. No copy waits for approval. A merge or close withholds it, and a newer version replaces it, before a write starts. The first-write transaction then makes it DELIVERED, UNCONFIRMED or FAILED. Request a new copy and Post these exact words restart a withheld copy.
     direction LR
-    [*] --> READY : package admitted [checks allow] / send with deadline = seal + 2 hours
-    [*] --> WITHHELD : package admitted [a check refuses] / refusal reason
-    READY --> WITHHELD : gate refuses before the first write / refusal reason
-    READY --> WITHHELD : item merged [Post feedback after merge off] / ITEM_MERGED
-    READY --> WITHHELD : item closed [Post feedback after merge off] / ITEM_CLOSED
-    READY --> WITHHELD : first write not started by deadline / DEADLINE_PASSED
-    READY --> REPLACED : restore finds a lost post and an edit takes over
-    READY --> UNCONFIRMED : first-write transaction marks the write started
-    UNCONFIRMED --> DELIVERED : readback confirms
-    UNCONFIRMED --> FAILED : provider refuses
-    DELIVERED --> REPLACED : an edit of the copy posts
-    FAILED --> READY : admin retry [a copy proved absent, gate allows]
-    FAILED --> UNCONFIRMED : admin retry [a part was delivered]
-    WITHHELD --> [*]
+    [*] --> PENDING : seal / deadline_at = seal + 2 hours
+    [*] --> WITHHELD : seal [silent draw] / STUDY_SILENCE
+    state "No write started" as Open {
+        PENDING --> READY : composer commit [Automatic, before deadline_at]
+    }
+    PENDING --> WITHHELD : deadline_at passes, or second refusal
+    READY --> WITHHELD : deadline_at passes [Automatic]
+    Open --> WITHHELD : item merged or closed / ITEM_CLOSED
+    Open --> REPLACED : newer version sealed
+    READY --> DELIVERED : first-write transaction, write, readback confirms
+    READY --> UNCONFIRMED : first-write transaction, write, readback cannot confirm
+    READY --> FAILED : first-write transaction, provider refuses
+    WITHHELD --> PENDING : Request a new copy / next generation, new deadline
+    WITHHELD --> READY : Post these exact words [Automatic]
+    DELIVERED --> PENDING : Request a new copy [every copy RETRACTED]
     REPLACED --> [*]
-    DELIVERED --> [*]
+    FAILED --> [*]
+    UNCONFIRMED --> [*]
 ```
 
-A sealed review's composer package makes the copy. The composition check and the automatic check run first. A refusal withholds the copy with its reason. Otherwise the copy is `READY`, and its send has a deadline of 2 hours after the seal (`OnWorkCopyDeadline`).
+The design adds the `PENDING` state to `feedback.state`, and the stop reasons `DEADLINE_PASSED` and `STUDY_SILENCE`.
 
-Before its first write, the send runs the gate again under the feedback lock. A refusal withholds the copy with the refusal reason, such as `WORKSPACE_DELIVERY_PAUSED` or `WORK_COPY_OFF`.
-A merged or closed item withholds the copy only while **Post feedback after merge** is off. The reason is `ITEM_MERGED` for a merge and `ITEM_CLOSED` for a close. With the setting on, neither state refuses.
-
-If the first write has not started by the deadline, the outbox ends the send as expired, and the copy is withheld with `DEADLINE_PASSED`. A restore check can hold it instead, with `RESTORE_HELD`.
-Only a send that a review's seal makes on its own has this deadline. A repair and a retry have none.
+At the deadline, the server withholds every `PENDING` copy that the composer did not stage. The stop reason is `DEADLINE_PASSED`.
+The deadline also withholds a `READY` Automatic copy whose write did not start (ADR 0122 decision 4).
 
 Approve first ended at the cutover (C8), and no copy waits for approval.
 The cutover migration closed each draft that waited, and its planned copy, as `WITHHELD` with the stop reason `APPROVAL_RETIRED`.
 The `AWAITING_APPROVAL` and `REJECTED` states stay in the enum until D1 removes them, so the diagram does not show them.
+
 `WORK_COPY_OFF` is the stop reason when the feedback mode would post on the work and **Post on the work** is off.
 The gate checks the mode first, so a practice in Off reports `FEEDBACK_OFF`, and a practice in On request reports `FEEDBACK_ON_REQUEST`.
-
-Not built yet: a `PENDING` state before the composer commit and the stop reason `STUDY_SILENCE` for a silent draw. The actions "Request a new copy" and "Post these exact words" are not built either (ADR 0122 decisions 1 and 9, ADR 0149 decision 7). The diagram does not show them.
+A second refusal of the composer's guardrails withholds with the refusal reason.
+A merge, a close or a newer version acts on each of the two states in "No write started". A write that started ends that state.
 
 Before the provider call, the first-write transaction checks the create predicate again. It marks the action and each of its native parts started (ADR 0151 decision 2).
 Each operation names its readback proof: the marker for a create, the expected revision for an edit, and authorized absence for a delete.
@@ -187,6 +189,8 @@ A result that no readback can prove ends in reconciliation, never in a retry (AD
 After a restore, egress stays held until restore reads the markers at each provider with readback.
 An effect whose identity or absence it cannot prove is suppressed and listed (ADR 0151 decision 4).
 
+A silent draw of a delivery experiment withholds the copy at the seal with `STUDY_SILENCE`, and no composer turn starts. ADR 0149 decision 7 owns that disposition.
+"Request a new copy" also takes the next generation, and the composer writes a fresh copy.
 Withdraw retracts the copy at the provider: its `feedback_copy` rows end `RETRACTED`, and the `feedback` row stays `DELIVERED`.
 The review stays Complete in every case. A withheld copy is a delivery fact, never missing evidence.
 
@@ -215,7 +219,7 @@ These rules always hold. Each one has the ADR decision that states it and the te
 | --- | --- | --- |
 | A composer turn reads no private row, and a foreign ID resolves to nothing. | ADR 0121 decisions 4 and 5 | The composer isolation tests, `PackagedIsolationTest` |
 | A stale or repeated confirmation writes nothing. | ADR 0121 decision 8 | `PreviewDriftTest`, `RepeatedConfirmationTest` |
-| A copy that a review's seal sends on its own, and whose first write has not started 2 hours after the seal, is withheld with `DEADLINE_PASSED`. | ADR 0122 decision 4 | `CopyDeadlineIntegrationTest` |
+| At its deadline, the server withholds every unstaged `PENDING` copy and every Automatic `READY` copy whose write did not start. This also holds while the executor is stopped. | ADR 0122 decision 4 | `ExpiredReadyWithStoppedExecutorTest` |
 | A Slack turn never uses an app-only entry. At every level it reads language and answer length. It reads other personal records only under the Slack grant, from a closed list. | ADR 0123 decisions 4 and 5 | `AppCanaryNotInSlackTest`, `SlackGrantReadsTest` |
 | Only readback decides a started write. Its ordering key moves past an uncertain write after a proof or an explicit reconciliation. A proof shows presence or non-acceptance. | ADR 0151 decision 2 | `UncertainLaneWaitsForProofTest`, `CrashBetweenStartAndCopyFenceTest` |
 | An item card changes without a turn. A message says "posted" only for a delivered copy. | ADR 0150 decisions 1 and 5 | `CardWithoutModelTest`, `PostedClaimTest` |
@@ -228,7 +232,7 @@ These counters fence stale work.
 | --- | --- | --- | --- |
 | Lease epoch | `agent_run` ([Agent runs](./agent-runs.mdx)) | Each lease of the run | Each write and each model call of an attempt that lost its lease. ADR 0158 decision 9 fences the commit of the mentor runtime, and [Agent runs](./agent-runs.mdx) fences the rest. |
 | Request version | One request of the mentor runtime (ADR 0158 decision 4) | An edit of the question of an open request | Work on an older version, at its next commit (ADR 0158 decision 9) |
-| Copy generation | The copy on the work of one target | A new send, or a restore check. "Request a new copy" (ADR 0122 decision 9) is not built yet. | A preview receipt, a staged copy or a delivery key of an older generation. ADR 0121 decision 8, ADR 0122 decision 2 and ADR 0151 decision 1 state these fences. |
+| Copy generation | The copy on the work of one target | Request a new copy (ADR 0122 decision 9) | A preview receipt, a staged copy or a delivery key of an older generation. ADR 0121 decision 8, ADR 0122 decision 2 and ADR 0151 decision 1 state these fences. |
 | Person authorization generation | The account, `account.authority_generation` (ADR 0134 decision 1) | The account leaving active or losing an identity link. A narrowing of one of its memberships, or of the person, such as "Keep out of this space" on a record. | A context read, a model request or a send of a run or action with an older stamp |
 | Workspace authorization generation | The workspace (ADR 0134 decision 1) | A membership change, or the workspace leaving active | The same three boundaries, for every run and action of the workspace |
 | Slack binding generation | The guard row of one Slack connection, `slack_binding_guard` | A reconnect, a reinstall, a disconnect, another team, or its workspace leaving active. A key rotation does not. | A mentor request admitted through that connection, at each recheck. Its own row keeps the recheck off the connection, which a Slack receive transaction holds. A Slack request carries no workspace generation: the person generation and a current membership refuse one person, and this generation refuses the whole connection. |
@@ -259,7 +263,7 @@ It reports only a failed retry, so this counter is the only signal of the busy p
 
 ## Trade-offs
 
-- **No fallback comment.** A template comment at the deadline would put text on the work that no composer checked. The copy is withheld. A later design gives the person "Request a new copy" (ADR 0122 decision 9), which is not built yet.
+- **No fallback comment.** A template comment at the deadline would put text on the work that no composer checked. The design withholds the copy and gives the person "Request a new copy".
 - **A composer for each shared place.** One agent for the person and the work could read private rows while it writes in public. A separate composer with scoped projections makes that boundary a SQL fact that isolation tests check.
 - **Two writers for one review.** The composer writes for the team, and the mentor runtime writes for the person. Citation tokens keep the outcomes equal, but not the emphasis.
 
