@@ -129,7 +129,7 @@ function Body({ state }: TeamProjectJoinPageProps) {
 				<Alert>
 					<AlertTitle>Open the link again</AlertTitle>
 					<AlertDescription>
-						This page no longer holds the join link. Open the link that you got once more.
+						This page does not hold the join link. Open the link that you got once more.
 					</AlertDescription>
 				</Alert>
 			);
