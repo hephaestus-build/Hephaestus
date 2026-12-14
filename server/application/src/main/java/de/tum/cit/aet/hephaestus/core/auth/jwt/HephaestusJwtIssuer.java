@@ -127,13 +127,14 @@ public class HephaestusJwtIssuer {
 
     /**
      * Mint an installed-client session's access token, recording its {@code sid} and the hash of the
-     * refresh secret issued with it on the same {@code issued_jwt} row.
+     * refresh secret issued with it on the same {@code issued_jwt} row. A token that is issued without a
+     * secret (the rotation grace of ADR 0175) records no hash.
      */
     @Transactional
     public Token issueForClientSession(
             Long accountId,
             TokenConstraints constraints,
-            String refreshTokenHash,
+            @Nullable String refreshTokenHash,
             @Nullable HttpServletRequest request) {
         Objects.requireNonNull(constraints.sessionId(), "a client-session token carries its sid");
         return mint(accountId, constraints, refreshTokenHash, null, request);
@@ -175,13 +176,13 @@ public class HephaestusJwtIssuer {
                 .id(jti.toString())
                 .issuedAt(now)
                 .expiresAt(expiresAt);
-        TokenConstraints.McpAudience mcp = constraints.mcp();
-        if (mcp == null) {
+        TokenConstraints.ScopedAudience scoped = constraints.scoped();
+        if (scoped == null) {
             claims.audience(List.of(properties.audience())).claim("roles", List.copyOf(principal.roles()));
         } else {
-            // An MCP token reaches one workspace endpoint and nothing else: a scope claim and no web-app audience,
+            // An MCP or editor-host token reaches one resource and nothing else: a scope claim and no web-app audience,
             // so the REST decoder refuses it, and no roles, so instance-admin elevation cannot happen on its path.
-            claims.audience(List.of(mcp.resource())).claim("scope", mcp.scope());
+            claims.audience(List.of(scoped.resource())).claim("scope", scoped.scope());
         }
         if (sessionExpiresAt != null) {
             // Absolute session ceiling (epoch seconds), constant across refreshes (OWASP absolute timeout).

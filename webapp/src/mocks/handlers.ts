@@ -201,10 +201,6 @@ export const handlers = [
 	// more specific match wins for single-session revocation.
 	http.delete("*/user/sessions", () => new HttpResponse(null, { status: 204 })),
 
-	// No editor is connected unless a test says so.
-	http.get("*/user/host-grants", () => HttpResponse.json([])),
-	http.delete("*/user/host-grants/:grantId", () => new HttpResponse(null, { status: 204 })),
-
 	http.post("*/user/exports", () => {
 		exportPolls.delete(String(exportPending.id));
 		return HttpResponse.json({ id: exportPending.id, status: "PENDING" }, { status: 202 });

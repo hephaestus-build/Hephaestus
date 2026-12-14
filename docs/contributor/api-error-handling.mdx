@@ -117,6 +117,11 @@ The advice handles this exception and returns the same `errors` map shape as bod
 
 Each heading is the slug at the end of a problem `type`.
 
+### account-changed
+
+The signed-in account is not the one that the page showed when the person acted. The server changed nothing and counted no attempt.
+Show the page again for the account that is signed in now.
+
 ### account-erasure-accepted
 
 The self-service erasure put the account on hold and revoked its sessions.
@@ -132,9 +137,9 @@ The account that sent the request is not active, so it cannot approve an editor'
 
 The account picked too many wrong pairing codes. `Retry-After` tells when it can try again.
 
-### grant-unavailable
+### pairing-pending
 
-The account cannot disconnect this editor grant. Refresh the list of connected editors.
+The member has not approved this pairing request yet. The editor asks again after 5 seconds.
 
 ### journal-pending
 
@@ -166,7 +171,10 @@ The publication context does not permit approval. `withholdingReason` names the 
 
 ### grant-invalid
 
-An editor host's team grant is missing, unknown, ended, or belongs to an account that is not active. The host drops its grant and pairs again.
+An editor host's sign-in is missing, unknown or ended, or its account is not active.
+A host that gets this answer on any call refreshes its session first.
+It drops its session and pairs again only when the refresh also answers `401`.
+A server failure answers `5xx`, and the host keeps its session.
 
 ### llm-call-pool-in-use
 
@@ -232,6 +240,11 @@ The check-in's state refused the change, and nothing changed. The `label` code n
 - `check-in.rejected.stopped`: the check-in is stopped, and a stopped check-in does not change.
 - `check-in.rejected.no-goal`: the check-in follows up the goal, and the account keeps no goal.
 
+### notice-required
+
+The account has not completed the current transparency notice, so the route is closed. The answer is 428.
+Show the notice, then send the request again. Pairing, refresh and logout of an editor host are not gated.
+
 ### oauth-callback-failed
 
 An OAuth callback failed. `callbackError` names the failure with the same value as the browser redirect's `reason`.
@@ -270,7 +283,7 @@ The request conflicts with the current review schedule.
 
 ### session-refused
 
-A request to the editor host API carries the Hephaestus session cookie. The host API takes a team grant only.
+A request to the editor host API carries the Hephaestus session cookie. The host API takes a host session token only.
 
 ### step-up-required
 

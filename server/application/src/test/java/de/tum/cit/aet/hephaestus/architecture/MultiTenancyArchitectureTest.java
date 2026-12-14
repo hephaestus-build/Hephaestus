@@ -47,10 +47,9 @@ import de.tum.cit.aet.hephaestus.practices.review.WorkAcrossWorkspacesController
 import de.tum.cit.aet.hephaestus.practices.usage.PublicUsageController;
 import de.tum.cit.aet.hephaestus.productfeedback.InstanceFeedbackController;
 import de.tum.cit.aet.hephaestus.productfeedback.MyProductFeedbackController;
-import de.tum.cit.aet.hephaestus.project.HostGrantController;
 import de.tum.cit.aet.hephaestus.project.HostPairingController;
+import de.tum.cit.aet.hephaestus.project.HostTeamController;
 import de.tum.cit.aet.hephaestus.project.TeamProjectJoinController;
-import de.tum.cit.aet.hephaestus.project.UserHostGrantController;
 import de.tum.cit.aet.hephaestus.project.UserHostPairingController;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRegistryController;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
@@ -319,9 +318,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // The caller's own support shares: each read binds the caller's account, and a share names its workspace
             // only for display (SupportShareIntegrationTest).
             OwnSupportShareController.class,
-            // The caller's own editor grants: each read and revoke binds the caller's account, and a grant names its
-            // workspace and team only for display (UserHostGrantControllerIntegrationTest).
-            UserHostGrantController.class,
             // The caller's own memberships: the workspaces come from their active membership rows, and each one is
             // read through its own context and membership check (WorkAcrossWorkspacesIntegrationTest).
             WorkAcrossWorkspacesController.class,
@@ -355,12 +351,12 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             ReviewSandboxController.class,
             ConversationTurnController.class,
             TurnContextController.class,
-            // The team grant (ADR 0166): the grant names its workspace and team. A host handler takes its scope from
-            // the HostGrantPrincipal alone, after rule 5 held at this request (HostGrantAuthenticationIntegrationTest).
-            HostGrantController.class,
-            // A pairing request precedes any workspace, and the caller's own read and refusal name none. The read
-            // lists only the caller's own teams in workspaces where they are an active member; approval is
-            // workspace-scoped (HostPairingIntegrationTest).
+            // The editor host session (ADR 0175): the account's own team projects across workspaces, so the host can
+            // choose one. A route of one team is under its workspace (WorkspaceHostTeamController;
+            // HostClientSessionIntegrationTest).
+            HostTeamController.class,
+            // A pairing request precedes any account, team and workspace; the caller's own read, approval and refusal
+            // name none (HostPairingIntegrationTest).
             HostPairingController.class,
             UserHostPairingController.class,
             // A team project's join link: the token names its team and workspace, and the service finds it only in

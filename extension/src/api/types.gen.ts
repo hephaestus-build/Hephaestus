@@ -1683,9 +1683,13 @@ export type CreateFeedbackDecisionRequest = {
 };
 
 /**
- * An editor host's request to pair with a member's team project
+ * An editor host's request to pair with a member's account
  */
 export type CreateHostPairingRequest = {
+	/**
+	 * What the host is. A kind that is not an editor host is refused.
+	 */
+	clientKind: InstalledClientKind;
 	/**
 	 * The base64url SHA-256 of the host's code verifier, without padding (RFC 7636)
 	 */
@@ -1694,7 +1698,10 @@ export type CreateHostPairingRequest = {
 	 * Only S256
 	 */
 	codeChallengeMethod: "S256";
-	hostKind: HostKind;
+	/**
+	 * What the member calls this install, such as the editor and the device. The Settings list of sessions shows it. Letters, digits, spaces and . _ ( ) ' , - only; at most 64. Not only spaces.
+	 */
+	deviceLabel: string;
 };
 
 /**
@@ -3051,27 +3058,6 @@ export type HostCoverage = Omit<ResultCoverage, "source"> & {
 	source: "HostCoverage";
 };
 
-export type HostGrant = {
-	expiresAt: string;
-	grantId: string;
-	hostKind: HostKind;
-	issuedAt: string;
-	team: HostGrantTeam;
-	workspace: HostGrantWorkspace;
-};
-
-export type HostGrantTeam = {
-	id: string;
-	name: string;
-};
-
-export type HostGrantWorkspace = {
-	name: string;
-	slug: string;
-};
-
-export type HostKind = "FIGJAM" | "FIGMA_DESIGN" | "APOLLON";
-
 /**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
  */
@@ -3085,10 +3071,13 @@ export type HostPairing = {
 };
 
 /**
- * The code that the member picked, and the one team project the editor may act for
+ * The code that the member picked, and the account that the page showed
  */
 export type HostPairingApprovalRequest = {
-	teamId: string;
+	/**
+	 * The account that the approval page showed when the member picked the code. The approval changes nothing when the signed-in account is another one (account-changed).
+	 */
+	expectedAccountId: number;
 	/**
 	 * One of the request's three codes
 	 */
@@ -3096,24 +3085,67 @@ export type HostPairingApprovalRequest = {
 };
 
 /**
+ * The account that the approval page showed
+ */
+export type HostPairingRefusalRequest = {
+	/**
+	 * The account that the approval page showed when the member refused. The refusal changes nothing when the signed-in account is another one (account-changed).
+	 */
+	expectedAccountId: number;
+};
+
+/**
  * A pending pairing request, as the approval page shows it
  */
 export type HostPairingRequest = {
+	clientKind: InstalledClientKind;
 	/**
 	 * Three codes in display order: the one that the editor shows and two others. The member picks the one that their editor shows.
 	 */
 	codeChoices: Array<string>;
 	createdAt: string;
-	expiresAt: string;
-	hostKind: HostKind;
-	pairingId: string;
 	/**
-	 * The member's current team projects, in active workspaces
+	 * What the host calls this install
 	 */
-	teams: Array<HostPairingTeam>;
+	deviceLabel: string;
+	expiresAt: string;
+	pairingId: string;
 };
 
-export type HostPairingTeam = {
+/**
+ * The session of a paired editor host. The tokens travel only in this body.
+ */
+export type HostSession = {
+	/**
+	 * Sent as Authorization: Bearer on every host call
+	 */
+	accessToken: string;
+	accessTokenExpiresAt: string;
+	/**
+	 * Rotates at each refresh; keep only the newest
+	 */
+	refreshToken: string;
+	/**
+	 * When the session ends unless it is refreshed; never later than 90 days after pairing
+	 */
+	sessionExpiresAt: string;
+};
+
+/**
+ * What a host holds after a refresh. <code>refreshToken</code> is absent when the previous secret came again within the
+ * rotation grace: the secret is unchanged, and the host keeps the newest one that it has stored.
+ */
+export type HostSessionRefresh = {
+	accessToken: string;
+	accessTokenExpiresAt: string;
+	refreshToken?: string;
+	sessionExpiresAt: string;
+};
+
+/**
+ * A team project that an editor host's session may act for, with the workspace that owns it
+ */
+export type HostTeam = {
 	teamId: string;
 	teamName: string;
 	workspaceName: string;
@@ -3207,6 +3239,8 @@ export type InitiateConnectionResponse = {
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type InitiateConnectionResponseType = string;
+
+export type InstalledClientKind = "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
 
 /**
  * Instance-wide LLM governance settings
@@ -6231,6 +6265,16 @@ export type RecoverPasskeyRequest = {
 };
 
 /**
+ * The editor's proof that it created the pairing request
+ */
+export type RedeemHostPairingRequest = {
+	/**
+	 * The code verifier that the host used for the S256 challenge (RFC 7636)
+	 */
+	codeVerifier: string;
+};
+
+/**
  * When an accepted weekly reflection comes.
  */
 export type ReflectionSchedule = {
@@ -7904,7 +7948,7 @@ export type SearchWarrant = {
 	lookedFor?: string;
 };
 
-export type SessionClient = "WEB" | "BROWSER_EXTENSION" | "MCP_CLIENT";
+export type SessionClient = "WEB" | "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
 
 export type SessionView = {
 	/**
@@ -7913,11 +7957,19 @@ export type SessionView = {
 	client: SessionClient;
 	current: boolean;
 	/**
+	 * what the person calls an editor-host install; absent for the other clients
+	 */
+	deviceLabel?: string;
+	/**
 	 * when the token expires; for an installed client, the session's own deadline
 	 */
 	expiresAt: string;
 	ip?: string;
 	issuedAt?: string;
+	/**
+	 * what an editor-host session may do, fixed by its kind; empty for the other clients
+	 */
+	scopes: Array<string>;
 	/**
 	 * the session, unchanged while its tokens rotate; signing out takes it
 	 */
@@ -14506,36 +14558,6 @@ export type ClaimGitHubInstallationResponses = {
 export type ClaimGitHubInstallationResponse =
 	ClaimGitHubInstallationResponses[keyof ClaimGitHubInstallationResponses];
 
-export type DisconnectHostGrantData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/host/grant";
-};
-
-export type DisconnectHostGrantErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DisconnectHostGrantError = DisconnectHostGrantErrors[keyof DisconnectHostGrantErrors];
-
-export type DisconnectHostGrantResponses = {
-	/**
-	 * No Content
-	 */
-	204: void;
-};
-
-export type DisconnectHostGrantResponse =
-	DisconnectHostGrantResponses[keyof DisconnectHostGrantResponses];
-
 export type CreateHostPairingData = {
 	body: CreateHostPairingRequest;
 	path?: never;
@@ -14545,7 +14567,7 @@ export type CreateHostPairingData = {
 
 export type CreateHostPairingErrors = {
 	/**
-	 * The host kind, the code challenge or its method is not valid
+	 * The kind is not an editor host, or the label, the code challenge or its method is not valid
 	 */
 	400: ProblemDetail;
 	/**
@@ -14573,6 +14595,151 @@ export type CreateHostPairingResponses = {
 
 export type CreateHostPairingResponse =
 	CreateHostPairingResponses[keyof CreateHostPairingResponses];
+
+export type RedeemHostPairingData = {
+	body: RedeemHostPairingRequest;
+	path: {
+		pairingId: string;
+	};
+	query?: never;
+	url: "/host/pairings/{pairingId}/session";
+};
+
+export type RedeemHostPairingErrors = {
+	/**
+	 * The pairing is unavailable (pairing-unavailable)
+	 */
+	404: ProblemDetail;
+	/**
+	 * Approval is pending (pairing-pending) or the account is changing (concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * Too many requests from this address (rate-limited). Retry-After tells when to try again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RedeemHostPairingError = RedeemHostPairingErrors[keyof RedeemHostPairingErrors];
+
+export type RedeemHostPairingResponses = {
+	/**
+	 * The pairing was redeemed for a session
+	 */
+	200: HostSession;
+};
+
+export type RedeemHostPairingResponse =
+	RedeemHostPairingResponses[keyof RedeemHostPairingResponses];
+
+export type LogoutHostSessionData = {
+	body: ClientRefreshRequest;
+	path?: never;
+	query?: never;
+	url: "/host/session/logout";
+};
+
+export type LogoutHostSessionErrors = {
+	/**
+	 * This address sent too many editor-host session requests (rate-limited)
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type LogoutHostSessionError = LogoutHostSessionErrors[keyof LogoutHostSessionErrors];
+
+export type LogoutHostSessionResponses = {
+	/**
+	 * Signed out, or the secret was unknown
+	 */
+	204: void;
+};
+
+export type LogoutHostSessionResponse =
+	LogoutHostSessionResponses[keyof LogoutHostSessionResponses];
+
+export type RefreshHostSessionData = {
+	body: ClientRefreshRequest;
+	path?: never;
+	query?: never;
+	url: "/host/session/refresh";
+};
+
+export type RefreshHostSessionErrors = {
+	/**
+	 * The session has ended, or the secret is unknown. Pair again.
+	 */
+	401: ProblemDetail;
+	/**
+	 * This address sent too many editor-host session requests (rate-limited)
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RefreshHostSessionError = RefreshHostSessionErrors[keyof RefreshHostSessionErrors];
+
+export type RefreshHostSessionResponses = {
+	/**
+	 * Rotated, or an access token only: without refreshToken, the secret is unchanged
+	 */
+	200: HostSessionRefresh;
+};
+
+export type RefreshHostSessionResponse =
+	RefreshHostSessionResponses[keyof RefreshHostSessionResponses];
+
+export type ListHostTeamsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/host/teams";
+};
+
+export type ListHostTeamsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListHostTeamsError = ListHostTeamsErrors[keyof ListHostTeamsErrors];
+
+export type ListHostTeamsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<HostTeam>;
+};
+
+export type ListHostTeamsResponse = ListHostTeamsResponses[keyof ListHostTeamsResponses];
 
 export type ListIdentityProvidersData = {
 	body?: never;
@@ -15970,70 +16137,6 @@ export type AnswerFirstAgreementResponses = {
 export type AnswerFirstAgreementResponse =
 	AnswerFirstAgreementResponses[keyof AnswerFirstAgreementResponses];
 
-export type ListHostGrantsData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/host-grants";
-};
-
-export type ListHostGrantsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListHostGrantsError = ListHostGrantsErrors[keyof ListHostGrantsErrors];
-
-export type ListHostGrantsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<HostGrant>;
-};
-
-export type ListHostGrantsResponse = ListHostGrantsResponses[keyof ListHostGrantsResponses];
-
-export type RevokeHostGrantData = {
-	body?: never;
-	path: {
-		grantId: string;
-	};
-	query?: never;
-	url: "/user/host-grants/{grantId}";
-};
-
-export type RevokeHostGrantErrors = {
-	/**
-	 * The grant is not available to the account
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RevokeHostGrantError = RevokeHostGrantErrors[keyof RevokeHostGrantErrors];
-
-export type RevokeHostGrantResponses = {
-	/**
-	 * Editor disconnected
-	 */
-	204: void;
-};
-
-export type RevokeHostGrantResponse = RevokeHostGrantResponses[keyof RevokeHostGrantResponses];
-
 export type GetHostPairingData = {
 	body?: never;
 	path: {
@@ -16066,15 +16169,63 @@ export type GetHostPairingError = GetHostPairingErrors[keyof GetHostPairingError
 
 export type GetHostPairingResponses = {
 	/**
-	 * The pending request, its three codes and the caller's current team projects
+	 * The pending request and its three codes
 	 */
 	200: HostPairingRequest;
 };
 
 export type GetHostPairingResponse = GetHostPairingResponses[keyof GetHostPairingResponses];
 
+export type ApproveHostPairingData = {
+	body: HostPairingApprovalRequest;
+	path: {
+		pairingId: string;
+	};
+	query?: never;
+	url: "/user/host-pairings/{pairingId}/approval";
+};
+
+export type ApproveHostPairingErrors = {
+	/**
+	 * The caller's account is not active (account-not-active)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No pending request has this id and code (pairing-unavailable). A wrong pick also ends the request.
+	 */
+	404: ProblemDetail;
+	/**
+	 * The signed-in account is not the one the page showed (account-changed), or another change of the caller's account was in progress (concurrent-modification); try again
+	 */
+	409: ProblemDetail;
+	/**
+	 * Too many wrong picks (attempt-limit), or too many requests; Retry-After says when to try again
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ApproveHostPairingError = ApproveHostPairingErrors[keyof ApproveHostPairingErrors];
+
+export type ApproveHostPairingResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type ApproveHostPairingResponse =
+	ApproveHostPairingResponses[keyof ApproveHostPairingResponses];
+
 export type RefuseHostPairingData = {
-	body?: never;
+	body: HostPairingRefusalRequest;
 	path: {
 		pairingId: string;
 	};
@@ -16092,7 +16243,7 @@ export type RefuseHostPairingErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * The caller's account is busy (concurrent-modification). Try again.
+	 * The signed-in account is not the one the page showed (account-changed), or the caller's account is busy (concurrent-modification). Try again.
 	 */
 	409: ProblemDetail;
 	/**
@@ -19751,36 +19902,24 @@ export type UpdateFeaturesResponses = {
 
 export type UpdateFeaturesResponse = UpdateFeaturesResponses[keyof UpdateFeaturesResponses];
 
-export type ApproveHostPairingData = {
-	body: HostPairingApprovalRequest;
+export type GetHostTeamData = {
+	body?: never;
 	path: {
 		/**
 		 * Workspace slug
 		 */
 		workspaceSlug: string;
-		pairingId: string;
+		teamId: string;
 	};
 	query?: never;
-	url: "/workspaces/{workspaceSlug}/host-pairings/{pairingId}/approval";
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamId}";
 };
 
-export type ApproveHostPairingErrors = {
+export type GetHostTeamErrors = {
 	/**
-	 * The caller's account is not active (account-not-active)
-	 */
-	401: ProblemDetail;
-	/**
-	 * No pending request has this id and code, the workspace is not active, or the caller is not a current member of the team (pairing-unavailable). A wrong pick also ends the request.
+	 * No such team for this account (unknown-team)
 	 */
 	404: ProblemDetail;
-	/**
-	 * Another change of the caller's account was in progress (concurrent-modification); try again
-	 */
-	409: ProblemDetail;
-	/**
-	 * Too many wrong picks (attempt-limit), or too many requests; Retry-After says when to try again
-	 */
-	429: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -19791,17 +19930,7 @@ export type ApproveHostPairingErrors = {
 	"5XX": ProblemDetail;
 };
 
-export type ApproveHostPairingError = ApproveHostPairingErrors[keyof ApproveHostPairingErrors];
-
-export type ApproveHostPairingResponses = {
-	/**
-	 * No Content
-	 */
-	204: void;
-};
-
-export type ApproveHostPairingResponse =
-	ApproveHostPairingResponses[keyof ApproveHostPairingResponses];
+export type GetHostTeamError = GetHostTeamErrors[keyof GetHostTeamErrors];
 
 export type ListConsumerDeadLettersData = {
 	body?: never;

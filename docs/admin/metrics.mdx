@@ -853,6 +853,12 @@ A failed sample keeps the last values.
 | `action_work_copy_blocked_lanes` | Gauge | none | Work targets with a due post or edit held by an uncertain write |
 | `action_work_copy_oldest_blocked_seconds` | Gauge | none | Seconds since the oldest uncertain write that holds a due post or edit. Zero when no post or edit waits for proof |
 
+## Editor session metrics
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `auth_client_session_rotation_grace_total` | Counter | `client_kind` | Refreshes that presented the just-replaced refresh secret inside the grace of an editor host, and received an access token only. Two open files of one editor cause this. A steady high rate without that use can mean a copied secret. Each such token works for up to one access-token lifetime: revoke the session in Settings to end it. |
+
 ## MCP client metrics
 
 These meters exist while the [workspace MCP endpoint](./mcp-clients.mdx) is on.

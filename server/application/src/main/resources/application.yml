@@ -461,6 +461,11 @@ hephaestus:
             host-code-entry:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_CODE_ENTRY_CAPACITY:30}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_CODE_ENTRY_PERIOD:1m}
+            # An editor host's redemption, refresh and logout — keyed by client IP, IPv6 by its /64 (ADR 0175).
+            # A host polls its redemption every 5 seconds, so the default carries ten hosts that pair at once.
+            host-session:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_CAPACITY:120}
+                period: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_PERIOD:1m}
 
     host-url: ${APPLICATION_HOST_URL:http://localhost:${WEBAPP_PORT:4200}}
 

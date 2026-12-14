@@ -3,7 +3,7 @@
 The Hephaestus host for FigJam and Figma Design.
 It shows what a selection holds and, on **Preview**, exactly what a review request would send.
 It sends nothing yet.
-Later units show the team's authorized feedback, or link to it, through the host team grant (#5442).
+Later units show the team's authorized feedback, or link to it, through the host session (#5442).
 The plugin keeps no review, chat or state of its own.
 It is not published.
 

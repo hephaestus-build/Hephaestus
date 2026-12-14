@@ -12,9 +12,20 @@ import type {
 	CreateHostPairingData,
 	CreateHostPairingErrors,
 	CreateHostPairingResponses,
-	DisconnectHostGrantData,
-	DisconnectHostGrantErrors,
-	DisconnectHostGrantResponses,
+	GetHostTeamData,
+	GetHostTeamErrors,
+	ListHostTeamsData,
+	ListHostTeamsErrors,
+	ListHostTeamsResponses,
+	LogoutHostSessionData,
+	LogoutHostSessionErrors,
+	LogoutHostSessionResponses,
+	RedeemHostPairingData,
+	RedeemHostPairingErrors,
+	RedeemHostPairingResponses,
+	RefreshHostSessionData,
+	RefreshHostSessionErrors,
+	RefreshHostSessionResponses,
 } from "./types.gen.js";
 
 export type Options<
@@ -36,33 +47,9 @@ export type Options<
 };
 
 /**
- * Disconnect this host
- *
- * Ends the team grant that the request carries. Every later request with it is refused.
- */
-export const disconnectHostGrant = <ThrowOnError extends boolean = false>(
-	options?: Options<DisconnectHostGrantData, ThrowOnError>,
-): RequestResult<DisconnectHostGrantResponses, DisconnectHostGrantErrors, ThrowOnError> =>
-	(options?.client ?? client).delete<
-		DisconnectHostGrantResponses,
-		DisconnectHostGrantErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostGrant",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/host/grant",
-		...options,
-	});
-
-/**
  * Ask a member to pair this host
  *
- * Answers a code that lives 5 minutes. The host shows it and opens the pairing page of Hephaestus without it. The member types the code there.
+ * Answers a request that lives 5 minutes and the code the host shows. The host opens the pairing page of Hephaestus with the request id, never the code. There the member picks that code among three.
  */
 export const createHostPairing = <ThrowOnError extends boolean = false>(
 	options: Options<CreateHostPairingData, ThrowOnError>,
@@ -78,4 +65,107 @@ export const createHostPairing = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Redeem an approved pairing for a host session
+ *
+ * Redeems the request once. The session covers every team of the member who approved it. With the right verifier, ask again after 5 seconds while approval is pending or the account is changing.
+ */
+export const redeemHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<RedeemHostPairingData, ThrowOnError>,
+): RequestResult<RedeemHostPairingResponses, RedeemHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RedeemHostPairingResponses,
+		RedeemHostPairingErrors,
+		ThrowOnError
+	>({
+		url: "/host/pairings/{pairingId}/session",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * End the host session its refresh secret belongs to
+ *
+ * Takes the current secret or one that a refresh replaced. A secret of another kind of client and an unknown secret end nothing, and answer the same.
+ */
+export const logoutHostSession = <ThrowOnError extends boolean = false>(
+	options: Options<LogoutHostSessionData, ThrowOnError>,
+): RequestResult<LogoutHostSessionResponses, LogoutHostSessionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		LogoutHostSessionResponses,
+		LogoutHostSessionErrors,
+		ThrowOnError
+	>({
+		url: "/host/session/logout",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Rotate the host session's access token and refresh secret
+ *
+ * The session ends 30 days after its last refresh and 90 days after pairing. A refresh secret that an earlier refresh replaced ends the session, except the one that the last refresh replaced, for 60 seconds: that answers a new access token and no refresh secret, and the secret does not rotate. The host then keeps the newest secret that it has stored.
+ */
+export const refreshHostSession = <ThrowOnError extends boolean = false>(
+	options: Options<RefreshHostSessionData, ThrowOnError>,
+): RequestResult<RefreshHostSessionResponses, RefreshHostSessionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RefreshHostSessionResponses,
+		RefreshHostSessionErrors,
+		ThrowOnError
+	>({
+		url: "/host/session/refresh",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the team projects this session may act for
+ *
+ * The teams of the session's account that are not removed, in active workspaces where the account is still a member, in name order.
+ */
+export const listHostTeams = <ThrowOnError extends boolean = false>(
+	options?: Options<ListHostTeamsData, ThrowOnError>,
+): RequestResult<ListHostTeamsResponses, ListHostTeamsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<ListHostTeamsResponses, ListHostTeamsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/host/teams",
+		...options,
+	});
+
+/**
+ * Read one team project of this session
+ *
+ * Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
+ */
+export const getHostTeam = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostTeamData, ThrowOnError>,
+): RequestResult<unknown, GetHostTeamErrors, ThrowOnError> =>
+	(options.client ?? client).get<unknown, GetHostTeamErrors, ThrowOnError>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}",
+		...options,
 	});

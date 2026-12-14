@@ -135,3 +135,10 @@ The rolling rule needed an erasure that waits for a newer replica, and [#5819](h
 ## Update — 2026-12-02: the host API prefix has no version segment
 
 Rule 7 named the prefix `/api/host/v1/`. It is `/api/host/`. [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) keeps one version axis and rejected a path version, so a `v1` segment would contradict it. The rename costs nothing before the first host route ships. The host routes stay `internal` in the operation registry until a 1.0 caller is named for them.
+
+## Update — 2026-12-09: the team grant no longer exists
+
+The team grant of this ADR, with its table, its store and its Settings section, is gone.
+A paired editor host holds a client session of ADR 0048 instead: one person on one install, for every team project of the person.
+[ADR 0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md) states the rules in its update of this date.
+Reason: a grant for one team project and one hour made a person pair again for each project and each hour.

@@ -157,6 +157,19 @@ public class AuthMetrics {
     }
 
     /**
+     * Count one refresh that a client answered with the previous secret within its rotation grace (ADR 0175). The kind
+     * is a fixed enum, so cardinality stays bounded, and the meter names no person. A rise means that instances of a
+     * host refresh at once, or that someone else holds a secret.
+     */
+    public void recordClientRotationGrace(String clientKind) {
+        Counter.builder(CoreMetrics.AUTH_CLIENT_ROTATION_GRACE)
+                .description("Installed-client refreshes answered in the rotation grace, tagged by client kind.")
+                .tag("client_kind", clientKind)
+                .register(registry)
+                .increment();
+    }
+
+    /**
      * Count one fail-closed revocation lookup ({@code RevocationAwareJwtDecoder} could not reach the
      * DB and surfaced a 401). Makes a DB-outage mass-401 observable instead of only logged.
      */

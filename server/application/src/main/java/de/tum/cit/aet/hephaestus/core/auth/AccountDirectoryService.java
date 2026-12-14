@@ -94,17 +94,29 @@ public class AccountDirectoryService
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public IssuanceHold tryHoldForIssuance(long accountId) {
+        return holdAccount(accountId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public IssuanceHold tryHoldForIssuance(long accountId, UUID sessionTokenId) {
-        var status = accounts.tryLockStatusForShare(accountId);
-        if (status.isEmpty())
-            return accounts.existsById(accountId) ? IssuanceHold.BUSY : IssuanceHold.ACCOUNT_NOT_ACTIVE;
-        if (!Account.Status.ACTIVE.name().equals(status.get())) return IssuanceHold.ACCOUNT_NOT_ACTIVE;
+        var hold = holdAccount(accountId);
+        if (hold != IssuanceHold.HELD) return hold;
         return tokens.findActive(
                                 sessionTokenId,
                                 ControlledClock.operationalClock(clock).instant())
                         .isPresent()
                 ? IssuanceHold.HELD
                 : IssuanceHold.SESSION_ENDED;
+    }
+
+    /** The share lock of every issuance, without waiting; both holds run it in the caller's transaction. */
+    private IssuanceHold holdAccount(long accountId) {
+        var status = accounts.tryLockStatusForShare(accountId);
+        if (status.isEmpty())
+            return accounts.existsById(accountId) ? IssuanceHold.BUSY : IssuanceHold.ACCOUNT_NOT_ACTIVE;
+        return Account.Status.ACTIVE.name().equals(status.get()) ? IssuanceHold.HELD : IssuanceHold.ACCOUNT_NOT_ACTIVE;
     }
 
     @Override

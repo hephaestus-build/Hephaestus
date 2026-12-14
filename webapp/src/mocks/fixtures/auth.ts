@@ -74,6 +74,7 @@ export const sessions: Wire<SessionView>[] = [
 	{
 		sessionId: "sess-current-001",
 		client: "WEB",
+		scopes: [],
 		current: true,
 		userAgent: "Chrome 124 on macOS",
 		ip: "192.0.2.10",
@@ -83,6 +84,7 @@ export const sessions: Wire<SessionView>[] = [
 	{
 		sessionId: "sess-other-002",
 		client: "WEB",
+		scopes: [],
 		current: false,
 		userAgent: "Firefox 126 on Ubuntu",
 		ip: "198.51.100.23",
@@ -92,6 +94,7 @@ export const sessions: Wire<SessionView>[] = [
 	{
 		sessionId: "sess-other-003",
 		client: "WEB",
+		scopes: [],
 		current: false,
 		userAgent: "Mobile Safari on iOS 18",
 		ip: "203.0.113.77",
@@ -101,6 +104,7 @@ export const sessions: Wire<SessionView>[] = [
 	{
 		sessionId: "sess-extension-004",
 		client: "BROWSER_EXTENSION",
+		scopes: [],
 		current: false,
 		userAgent:
 			"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36",

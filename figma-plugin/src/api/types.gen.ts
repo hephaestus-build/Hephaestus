@@ -4,10 +4,18 @@ export type ClientOptions = {
 	baseUrl: `${string}://${string}/api` | (string & {});
 };
 
+export type ClientRefreshRequest = {
+	refreshToken: string;
+};
+
 /**
- * An editor host's request to pair with a member's team project
+ * An editor host's request to pair with a member's account
  */
 export type CreateHostPairingRequest = {
+	/**
+	 * What the host is. A kind that is not an editor host is refused.
+	 */
+	clientKind: InstalledClientKind;
 	/**
 	 * The base64url SHA-256 of the host's code verifier, without padding (RFC 7636)
 	 */
@@ -16,10 +24,11 @@ export type CreateHostPairingRequest = {
 	 * Only S256
 	 */
 	codeChallengeMethod: "S256";
-	hostKind: HostKind;
+	/**
+	 * What the member calls this install, such as the editor and the device. The Settings list of sessions shows it. Letters, digits, spaces and . _ ( ) ' , - only; at most 64. Not only spaces.
+	 */
+	deviceLabel: string;
 };
-
-export type HostKind = "FIGJAM" | "FIGMA_DESIGN" | "APOLLON";
 
 /**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
@@ -32,6 +41,48 @@ export type HostPairing = {
 	 */
 	userCode: string;
 };
+
+/**
+ * The session of a paired editor host. The tokens travel only in this body.
+ */
+export type HostSession = {
+	/**
+	 * Sent as Authorization: Bearer on every host call
+	 */
+	accessToken: string;
+	accessTokenExpiresAt: string;
+	/**
+	 * Rotates at each refresh; keep only the newest
+	 */
+	refreshToken: string;
+	/**
+	 * When the session ends unless it is refreshed; never later than 90 days after pairing
+	 */
+	sessionExpiresAt: string;
+};
+
+/**
+ * What a host holds after a refresh. <code>refreshToken</code> is absent when the previous secret came again within the
+ * rotation grace: the secret is unchanged, and the host keeps the newest one that it has stored.
+ */
+export type HostSessionRefresh = {
+	accessToken: string;
+	accessTokenExpiresAt: string;
+	refreshToken?: string;
+	sessionExpiresAt: string;
+};
+
+/**
+ * A team project that an editor host's session may act for, with the workspace that owns it
+ */
+export type HostTeam = {
+	teamId: string;
+	teamName: string;
+	workspaceName: string;
+	workspaceSlug: string;
+};
+
+export type InstalledClientKind = "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
 
 /**
  * Text that a client can render from a message catalog
@@ -139,35 +190,15 @@ export type ProblemDetail = {
  */
 export type ProblemType = string;
 
-export type DisconnectHostGrantData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/host/grant";
-};
-
-export type DisconnectHostGrantErrors = {
+/**
+ * The editor's proof that it created the pairing request
+ */
+export type RedeemHostPairingRequest = {
 	/**
-	 * A problem. Its type names the kind.
+	 * The code verifier that the host used for the S256 challenge (RFC 7636)
 	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
+	codeVerifier: string;
 };
-
-export type DisconnectHostGrantError = DisconnectHostGrantErrors[keyof DisconnectHostGrantErrors];
-
-export type DisconnectHostGrantResponses = {
-	/**
-	 * No Content
-	 */
-	204: void;
-};
-
-export type DisconnectHostGrantResponse =
-	DisconnectHostGrantResponses[keyof DisconnectHostGrantResponses];
 
 export type CreateHostPairingData = {
 	body: CreateHostPairingRequest;
@@ -178,7 +209,7 @@ export type CreateHostPairingData = {
 
 export type CreateHostPairingErrors = {
 	/**
-	 * The host kind, the code challenge or its method is not valid
+	 * The kind is not an editor host, or the label, the code challenge or its method is not valid
 	 */
 	400: ProblemDetail;
 	/**
@@ -206,3 +237,178 @@ export type CreateHostPairingResponses = {
 
 export type CreateHostPairingResponse =
 	CreateHostPairingResponses[keyof CreateHostPairingResponses];
+
+export type RedeemHostPairingData = {
+	body: RedeemHostPairingRequest;
+	path: {
+		pairingId: string;
+	};
+	query?: never;
+	url: "/host/pairings/{pairingId}/session";
+};
+
+export type RedeemHostPairingErrors = {
+	/**
+	 * The pairing is unavailable (pairing-unavailable)
+	 */
+	404: ProblemDetail;
+	/**
+	 * Approval is pending (pairing-pending) or the account is changing (concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * Too many requests from this address (rate-limited). Retry-After tells when to try again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RedeemHostPairingError = RedeemHostPairingErrors[keyof RedeemHostPairingErrors];
+
+export type RedeemHostPairingResponses = {
+	/**
+	 * The pairing was redeemed for a session
+	 */
+	200: HostSession;
+};
+
+export type RedeemHostPairingResponse =
+	RedeemHostPairingResponses[keyof RedeemHostPairingResponses];
+
+export type LogoutHostSessionData = {
+	body: ClientRefreshRequest;
+	path?: never;
+	query?: never;
+	url: "/host/session/logout";
+};
+
+export type LogoutHostSessionErrors = {
+	/**
+	 * This address sent too many editor-host session requests (rate-limited)
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type LogoutHostSessionError = LogoutHostSessionErrors[keyof LogoutHostSessionErrors];
+
+export type LogoutHostSessionResponses = {
+	/**
+	 * Signed out, or the secret was unknown
+	 */
+	204: void;
+};
+
+export type LogoutHostSessionResponse =
+	LogoutHostSessionResponses[keyof LogoutHostSessionResponses];
+
+export type RefreshHostSessionData = {
+	body: ClientRefreshRequest;
+	path?: never;
+	query?: never;
+	url: "/host/session/refresh";
+};
+
+export type RefreshHostSessionErrors = {
+	/**
+	 * The session has ended, or the secret is unknown. Pair again.
+	 */
+	401: ProblemDetail;
+	/**
+	 * This address sent too many editor-host session requests (rate-limited)
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RefreshHostSessionError = RefreshHostSessionErrors[keyof RefreshHostSessionErrors];
+
+export type RefreshHostSessionResponses = {
+	/**
+	 * Rotated, or an access token only: without refreshToken, the secret is unchanged
+	 */
+	200: HostSessionRefresh;
+};
+
+export type RefreshHostSessionResponse =
+	RefreshHostSessionResponses[keyof RefreshHostSessionResponses];
+
+export type ListHostTeamsData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/host/teams";
+};
+
+export type ListHostTeamsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListHostTeamsError = ListHostTeamsErrors[keyof ListHostTeamsErrors];
+
+export type ListHostTeamsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<HostTeam>;
+};
+
+export type ListHostTeamsResponse = ListHostTeamsResponses[keyof ListHostTeamsResponses];
+
+export type GetHostTeamData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamId}";
+};
+
+export type GetHostTeamErrors = {
+	/**
+	 * No such team for this account (unknown-team)
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostTeamError = GetHostTeamErrors[keyof GetHostTeamErrors];

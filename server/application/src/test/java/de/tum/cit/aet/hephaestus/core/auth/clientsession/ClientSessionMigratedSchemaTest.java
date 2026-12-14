@@ -220,7 +220,8 @@ class ClientSessionMigratedSchemaTest {
                 InstalledClientKind.BROWSER_EXTENSION,
                 ClientSignInFlow.CLIENT_ID,
                 deadline,
-                Instant.now()));
+                Instant.now(),
+                null));
     }
 
     private UUID token(Long accountId, UUID sessionId, boolean rotatedAway) {

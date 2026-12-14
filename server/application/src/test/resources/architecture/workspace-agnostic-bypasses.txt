@@ -209,6 +209,7 @@ de.tum.cit.aet.hephaestus.core.auth.AuthSessionService
 de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService
 de.tum.cit.aet.hephaestus.core.auth.audit.AuthAuditService
 de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventRepository
+de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientHostSessions
 de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientSessionCleanupJob
 de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientSessionRepository
 de.tum.cit.aet.hephaestus.core.auth.clientsession.ClientSessionService
@@ -623,16 +624,12 @@ de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.countByAccou
 de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.findForAdmin(java.lang.String, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.productfeedback.ProductFeedbackRepository.lockSubmission(long)
 de.tum.cit.aet.hephaestus.productfeedback.RoutingService
-de.tum.cit.aet.hephaestus.project.HostGrantRepository.deleteEndedBefore(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.project.HostGrantRepository.findByTokenHash(java.lang.String)
-de.tum.cit.aet.hephaestus.project.HostGrantRepository.listOpen(long, java.time.Instant)
-de.tum.cit.aet.hephaestus.project.HostGrantRepository.revoke(long, java.util.UUID, java.time.Instant)
-de.tum.cit.aet.hephaestus.project.HostGrantRepository.revokeAllFor(long, java.time.Instant)
 de.tum.cit.aet.hephaestus.project.HostPairingRepository
 de.tum.cit.aet.hephaestus.project.HostPairingSweeper
 de.tum.cit.aet.hephaestus.project.ProjectTeamJoinLinkRepository.deleteAllLinks()
 de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.findStandingTeamsOfAccount(long)
+de.tum.cit.aet.hephaestus.project.ProjectTeamMemberRepository.findStandingWorkspaceOf(long, java.util.UUID)
 de.tum.cit.aet.hephaestus.project.TeamJoinBlockRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.workspace.MembershipRepository.deleteByAccountId(long)
