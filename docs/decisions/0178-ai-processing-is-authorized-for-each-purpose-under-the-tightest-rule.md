@@ -260,20 +260,29 @@ The repository belongs to the team, and an admin connects it.
 
 ## Amendment of 2026-12-09: institutional reviews, no latch, and four rules not to build
 
-**Status of this amendment:** Accepted, a coordinator decision of 2026-12-09 under Felix's instruction of 2026-12-09 to cut privacy machinery that is more cautious than the law and the product need. Felix has not accepted the text himself.
+**Status of this amendment:** Accepted by the coordinator on 2026-12-09.
+On that date Felix directed the coordinator to remove privacy measures that went beyond the needs of the law and the product.
+Felix has not accepted the text himself.
 
-1. **Institutional reviews use the workspace's model.** In a team workspace, a practice review uses the workspace's review binding. A person's ceiling (In-house only, Cloud) and a missing AI choice do not filter that model. Erasure stops a review about that person. An explicit No AI also stops it, and all feedback about them, until a review can leave out the person's own words. Then the team review runs without those words and makes no claim about the person, as the amendment of 2026-12-07 intends.
+1. **Institutional reviews use the workspace's model.** In a team workspace, a practice review uses the workspace's review binding. Neither a person's ceiling (In-house only, Cloud) nor a missing AI choice filters that model. Erasure stops a review about that person. An explicit No AI choice also stops that review and all feedback about the person. This rule applies until a review can leave out the person's own words. Then the team review runs without those words and makes no claim about the person. This follows the intent of the amendment of 2026-12-07.
 2. **No latch.** The "choice required" setting is deleted, as R2 decides. Joining a workspace and getting its reviews need no AI choice.
-3. **Personal scope.** Ask in a workspace and reviews in a personal workspace are the person's own mentoring. They keep the person's ceiling. An account with no choice gets no answer until it chooses. No model serves "no choice".
-4. **Retention terms are a setup field, never a runtime refusal.** The operator records a route's retention terms when they set up the provider. Setup refuses to save a route without them. A saved route is never refused at runtime for its terms. This replaces item 6's sentence "A route with unknown retention is not allowed for processing a person's or a team's work until its terms are recorded" and the confirmation line "A route with unknown retention is refused for every review and personal use".
-5. **A sponsor sees its totals.** For each purpose and period, the sponsor sees the money and the number of calls that it funds, and no figure about one person. The dominance rule and the open-ledger-row rule of the proposed amendment of 2026-12-06 are not adopted.
+3. **Personal scope.** Ask in a workspace and reviews in a personal workspace are the person's own mentoring. Mentor work for one person also belongs to this scope. The person's AI choice limits the models for all three. Without a choice, none of these requests can use a model.
+4. **Retention terms are a setup field, never a runtime refusal.** The operator records a route's retention terms when they set up the provider. Setup refuses to save a route without them. The system never refuses a saved route at runtime because of its terms. This replaces the runtime refusal for unknown retention in item 6 and the corresponding confirmation check.
+5. **A sponsor sees its totals.** For each purpose and period, the sponsor sees how much it spent and how many calls it funded. This report has no figure for an individual. The proposed amendment of 2026-12-06 included dominance and open-row rules in R6. The coordinator did not adopt those rules.
 6. **The Slack DM grant is one toggle** ([ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md), amendment of 2026-12-09).
 
-- **This replaces these clauses:** R3 and R4 for reviews in a team workspace; § Consequences, the row for the "Choice required" latch (done); the amendment of 2026-12-07, item 6 and its confirmation line on unknown retention, and, until a review can leave out a person's words, its confirmation line that No AI does not change the team review; the amendment of 2026-12-06, the dominance and open-row bullets of R6.
+**This amendment replaces the following clauses:**
+
+- R3 and R4 for reviews in a team workspace.
+- The "Choice required" latch row in Consequences.
+- Item 6 of the amendment of 2026-12-07 and its confirmation check on unknown retention.
+- The 2026-12-07 confirmation check that No AI does not change the team review. This exception lasts until a review can leave out the person's words.
+- The dominance and open-row bullets of R6 in the proposed amendment of 2026-12-06.
 
 **Confirmation of this amendment:** `MemberAiRoutingAdapterTest` and the review claim integration test fail in each of these cases:
 
-- A team-workspace review of a person with no choice, or with a ceiling that excludes the workspace's model, does not run on the workspace's model.
+- A team review does not use the workspace's model because a person has no choice.
+- A team review does not use the workspace's model because a person's ceiling excludes it.
 - A person with No AI gets a review.
 - A workspace Ask runs for a person with no choice.
 
@@ -281,7 +290,7 @@ The repository belongs to the team, and an admin connects it.
 
 **Status of this amendment:** Accepted (coordinator, 2026-12-09).
 
-1. An included subject of a run is a person whose own work the run reviews, or whom its feedback is about.
+1. A run includes a person as a subject if it reviews their own work or gives feedback about them.
 2. A person whose words a capture only quotes is not an included subject of that result. Examples are a commenter, a reviewer or a merger on another developer's work.
    - Their later **No AI** choice or account block does not close the stored result.
    - Their erasure, or a processing suppression that covers them, closes it.
