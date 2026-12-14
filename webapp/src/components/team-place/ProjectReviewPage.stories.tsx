@@ -13,8 +13,10 @@ import {
 	type ProjectObservation,
 	ProjectReviewPage,
 	type ProjectReviewState,
+	REVIEW_HEADING_ID,
 } from "./ProjectReviewPage";
 import { TeamDecisionList } from "./TeamDecisionList";
+import { WithdrawTeamVersion } from "./WithdrawTeamVersion";
 
 const OBSERVATIONS: ProjectObservation[] = [
 	{
@@ -120,6 +122,10 @@ const READY: ProjectReviewState = {
 		],
 	},
 };
+
+const WITHDRAW = (
+	<WithdrawTeamVersion versionNumber={2} onWithdraw={fn()} headingId={REVIEW_HEADING_ID} />
+);
 
 const meta = preview.meta({
 	component: ProjectReviewPage,
@@ -307,10 +313,11 @@ export const VersionUnavailable = meta.story({
 
 /** The work that the review read ended after the page loaded the review. */
 export const EvidenceGone = meta.story({
-	args: { state: { ...READY, observations: { status: "gone" } } },
+	args: { state: { ...READY, observations: { status: "gone" } }, withdraw: WITHDRAW },
 	play: async ({ canvas }) => {
 		const observations = canvas.getByRole("region", { name: "Observations" });
 		await expect(observations).toHaveTextContent("Evidence no longer available");
+		await expect(canvas.queryByRole("button", { name: "Withdraw this version" })).toBeNull();
 	},
 });
 
@@ -419,5 +426,29 @@ export const UnavailableHasNoDecisions = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading", { name: "Team decisions" })).toBeNull();
+	},
+});
+
+/** A member can withdraw the version that the review read, for the whole team. */
+export const WithWithdraw = meta.story({
+	args: { withdraw: WITHDRAW },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Withdraw this version" })).toBeVisible();
+	},
+});
+
+/** A version that has ended cannot be withdrawn again. The page claims no observations and no empty review. */
+export const UnavailableHasNoWithdraw = meta.story({
+	args: {
+		state: { ...READY, review: UNAVAILABLE_REVIEW_THREAD },
+		reviews: { status: "ready", threads: [LATER_REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD] },
+		withdraw: WITHDRAW,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Withdraw this version" })).toBeNull();
+		await expect(
+			canvas.getByText(/Evidence no longer available\. The observations/u),
+		).toBeVisible();
+		await expect(canvas.queryByText("This review recorded no observations.")).toBeNull();
 	},
 });
