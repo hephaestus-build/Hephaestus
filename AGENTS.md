@@ -202,7 +202,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 | Workflow | `.github/workflows/*.yml` | `node scripts/check-workflows.ts` | `docs/contributor/ci-cd.mdx` |
 | Agent guide or skill | `AGENTS.md` or `.claude/skills/` | `vp run gate:instructions` | `docs/contributor/ai-agent-workflow.mdx` |
 | Docs page | `docs/**` | `vp run docs:build` and `gate:prose` | `docs/contributor/simplified-technical-english.mdx` |
-| Screen that a user page shows | The route or component | `vp run generate:docs-screenshots`. Commit the images. | `docs/contributor/add-a-user-guide-screenshot.mdx` |
+| Screen that a user page shows | The route or component | The capture in the pinned browser image that the owning doc gives. Commit the images. | `docs/contributor/add-a-user-guide-screenshot.mdx` |
 | Shipped behavior | A changeset too | `vp run gate:changesets` | `.changeset/README.md` |
 | Rebase onto `main` | Nothing by hand | `vp run pr:rebase-generated <n>` | `docs/contributor/local-verification.mdx` § Rebase generated artifacts |
 

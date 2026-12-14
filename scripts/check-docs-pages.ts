@@ -259,7 +259,9 @@ export function screenshotProblems(
 			const image = `${SCREENSHOTS}/${src}.${scheme}.webp`;
 			const size = sizeOf(image);
 			if (size === undefined) {
-				report(`${image} does not exist. Run vp run generate:docs-screenshots.`);
+				report(
+					`${image} does not exist. Capture it as docs/contributor/add-a-user-guide-screenshot.mdx describes.`,
+				);
 			} else if (size > MAX_IMAGE_BYTES) {
 				report(`${image} is ${size} bytes, over the ${MAX_IMAGE_BYTES}-byte budget.`);
 			}
