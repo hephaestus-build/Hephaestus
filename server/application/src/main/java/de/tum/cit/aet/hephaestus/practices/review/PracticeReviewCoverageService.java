@@ -125,7 +125,7 @@ public class PracticeReviewCoverageService {
 
     private PracticeReviewScopeSummaryDTO summary(ReviewWorkspace workspace, WorkspaceReviewScope scope, int volume) {
         int monitored = workspaceQueries.repositorySettings(workspace.id()).size();
-        // Not the people that a review may read now: a count that moves with one person's AI choice would show it.
+        // Every person the scope can hold, as the members list marks them. Their own settings are private.
         var selectable = selections.selectableAccountIds(workspace.id());
         return new PracticeReviewScopeSummaryDTO(
                 WorkspaceReviewRepositories.countInScope(

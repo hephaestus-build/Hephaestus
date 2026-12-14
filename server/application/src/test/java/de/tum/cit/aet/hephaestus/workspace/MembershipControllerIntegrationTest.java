@@ -511,15 +511,16 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(404);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"missingField", "publicActivitySeen", "onboardingSeenRevision", "workspace.id"})
     @WithAdminUser
-    void shouldRejectAnUnknownMemberSortField() {
+    void shouldRejectASortFieldThatTheListDoesNotShow(String field) {
         var owner = persistUser("invalid-sort-owner");
         var workspace = createWorkspace("invalid-member-sort", "Members", "members", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
         webTestClient
                 .get()
-                .uri("/workspaces/{slug}/members?sort=missingField", workspace.getWorkspaceSlug())
+                .uri("/workspaces/{slug}/members?sort={field}", workspace.getWorkspaceSlug(), field)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
