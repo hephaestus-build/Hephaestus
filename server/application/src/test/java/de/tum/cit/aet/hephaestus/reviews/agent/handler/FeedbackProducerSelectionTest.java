@@ -59,6 +59,7 @@ import org.springframework.context.ApplicationEventPublisher;
 @Tag("unit")
 class FeedbackProducerSelectionTest {
     private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
+    private static final ItemRef ISSUE = new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null);
     private static final long AUTHOR = 42;
     private static final ItemRef TEAM_ITEM = new ItemRef(1, 3, new ItemKind("team.board"), 30L, null, null);
     private static final long TEAM_SOURCE = 30L;
@@ -104,28 +105,45 @@ class FeedbackProducerSelectionTest {
     }
 
     @Test
-    void shouldComposeAnIssueReviewOnLegacyAsAThreadOrADocument() {
-        var issue = new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null);
-        var thread = new ItemRef(1, 2, new ItemKind("chat.thread"), 20L, null, null);
+    void shouldKeepAnIssueReviewOnLegacyUntilItsRouteShips() {
         assigned(assignment(AUTHOR, AboutRole.AUTHOR));
 
-        assertThat(choose(review(issue, ReviewOrigin.REQUEST)))
+        assertThat(choose(review(ISSUE, ReviewOrigin.REQUEST)))
                 .as("an issue keeps its private feedback")
-                .isEqualTo(choose(review(thread, ReviewOrigin.REQUEST)))
-                .isEqualTo(choose(review(RuntimeReviewTestData.ITEM, ReviewOrigin.REQUEST)))
                 .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
-        verify(pins, times(3)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
+        verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
         verify(intake, never()).admit(any());
+        verify(teamFeedback, never()).withheld(anyLong(), any(), any());
+    }
+
+    /** ADR 0160, amendment of 2026-12-14: such work gets only its observations, whatever the producer settings say. */
+    @Test
+    void shouldSealOnlyTheObservationsOfWorkThatTakesNoFeedbackEvenWithTheGateClosed() {
+        var closed = selection(new FeedbackProducerProperties());
+        assigned(assignment(AUTHOR, AboutRole.AUTHOR));
+        for (var kind : List.of("scm.file", "scm.repository", "docs.document", "chat.thread")) {
+            var item = new ItemRef(1, 2, new ItemKind(kind), 20L, null, null);
+            assertThat(closed.choose(job, review(item, ReviewOrigin.REQUEST), "d", TeamHold.NONE))
+                    .as(kind)
+                    .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.NO_FEEDBACK_ROUTE));
+        }
+        for (var item : List.of(PULL_REQUEST, ISSUE))
+            assertThat(closed.choose(job, review(item, ReviewOrigin.BACKFILL), "d", TeamHold.NONE))
+                    .as("a backfill of %s", item.kind())
+                    .isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.BACKFILL));
+
+        verify(pins, times(6)).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
+        verify(intake, never()).admit(any());
+        verify(intake, never()).admitWorkPlace(any());
         verify(teamFeedback, never()).withheld(anyLong(), any(), any());
     }
 
     @Test
     void shouldStayLegacyForAnIssueWhenTheGateIsClosedByDefault() {
         var closed = new FeedbackProducerProperties();
-        var issue = new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null);
         assigned(assignment(AUTHOR, AboutRole.AUTHOR));
 
-        var choice = selection(closed).choose(job, review(issue, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
+        var choice = selection(closed).choose(job, review(ISSUE, ReviewOrigin.REQUEST), "d", TeamHold.NONE);
 
         assertThat(choice).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
         verify(pins).pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.LEGACY);
@@ -135,7 +153,7 @@ class FeedbackProducerSelectionTest {
     @Test
     void shouldHoldNoTeamForAnIssueReview() {
         // An issue never has a team audience, so this guards the early return before the workspace lock.
-        facts(new ItemRef(1, 2, new ItemKind("scm.issue"), 20L, null, null), ReviewOrigin.REQUEST, null);
+        facts(ISSUE, ReviewOrigin.REQUEST, null);
 
         assertThat(hold()).isEqualTo(TeamHold.NONE);
         verify(workspaces, never()).holdActive(anyLong());
@@ -178,11 +196,8 @@ class FeedbackProducerSelectionTest {
     @Test
     void shouldKeepEveryRouteWithoutACutoverOnLegacy() {
         assigned(assignment(AUTHOR, AboutRole.AUTHOR));
-        assertThat(choose(review(RuntimeReviewTestData.ITEM, ReviewOrigin.REQUEST)))
-                .as("an item that is no pull request")
-                .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
-        assertThat(choose(review(PULL_REQUEST, ReviewOrigin.BACKFILL)))
-                .as("a backfill")
+        assertThat(choose(review(ISSUE, ReviewOrigin.REQUEST)))
+                .as("an issue")
                 .isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
         assigned(assignment(AUTHOR, AboutRole.AUTHOR), assignment(7L, AboutRole.REVIEWER));
         assertThat(choose(review(PULL_REQUEST, ReviewOrigin.REQUEST)))

@@ -1387,17 +1387,21 @@ Team work takes only `TEAM` or `OBSERVATIONS` ([ADR 0165](https://github.com/hep
 The first seal of an item review chooses it and pins it on the review, under the review's write lock.
 Every later seal of the review takes the pin, and the job that seals copies it with its reason.
 A review that a server before the pin wrote takes `LEGACY`, the column default.
+A scan does not choose. Its seal records `OBSERVATIONS` with the reason `SCAN` on its job and pins nothing on the review, because an operational review composes nothing.
 
 The seal chooses in this order:
 
 1. A pinned review keeps its pin.
 2. For team work, the team rule below. For another item kind that `LEGACY` never composes for, `OBSERVATIONS`.
-3. `LEGACY` while the gate is closed or the workspace does not select the mentor.
-4. `LEGACY` for every route without a cutover.
-5. `WORK_PLACE` when no author practice names one linked person.
-6. `MENTOR` when the author qualifies, else `WORK_PLACE` with the reason.
+3. `OBSERVATIONS` for work that takes no feedback, whatever the gate and the workspace list say.
+   A file, a repository, a chat thread or a document records `NO_FEEDBACK_ROUTE`. A backfill records `BACKFILL`.
+4. `LEGACY` while the gate is closed or the workspace does not select the mentor.
+5. `LEGACY` for every route without a cutover.
+6. `WORK_PLACE` when no author practice names one linked person.
+7. `MENTOR` when the author qualifies, else `WORK_PLACE` with the reason.
 
-A route without a cutover is a backfill, an item other than a pull or merge request, or a practice about another role.
+A route without a cutover is an issue, a pull request review, or a practice about another role.
+[ADR 0160, amendment of 2026-12-14](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-14-the-mentor-is-the-only-producer) gives the route of each kind.
 
 The author qualifies when all of these are true at seal:
 

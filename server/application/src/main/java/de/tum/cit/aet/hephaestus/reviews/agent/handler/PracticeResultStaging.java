@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.agent.handler.ResultAdmissionService.StaleAttemptException;
+import de.tum.cit.aet.hephaestus.reviews.agent.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.reviews.agent.job.ReviewJob;
@@ -19,8 +20,9 @@ import de.tum.cit.aet.hephaestus.reviews.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.reviews.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.AdmissionReceipt;
-import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStagingStore;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStagingStore.StagedPractice;
+import de.tum.cit.aet.hephaestus.reviews.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.practices.spi.ReviewOrigin;
@@ -247,6 +249,11 @@ public class PracticeResultStaging {
             var choice = producers.choose(job, review, digest, team);
             job.setFeedbackProducer(choice.producer());
             job.setFeedbackProducerReason(choice.reason());
+        } else if (review.kind() == ReviewKind.SCAN) {
+            // An operational review composes nothing (ADR 0167 decision 7), so no composition run starts for it. A scan
+            // has no review pin: only its job says so.
+            job.setFeedbackProducer(FeedbackProducer.OBSERVATIONS);
+            job.setFeedbackProducerReason(FeedbackProducerReason.SCAN);
         }
         retainSealBasis(identity, job, digest, staged);
         jobs.saveAndFlush(job);
