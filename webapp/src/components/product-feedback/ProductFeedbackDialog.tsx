@@ -61,10 +61,13 @@ export type ProductFeedbackSharingChoice =
  */
 export type ProductFeedbackComposerView = "open" | "minimized" | "closed";
 
-/** Where a report goes, said before Send, from what the instance does with it. */
+/** True whatever the instance shares: the server saves each report for its admins before anything else. */
+const ADMINS_READ = "Your instance admins can read this report, with your name and email address.";
+
+/** Where else a report goes, said before Send, from what the instance does with it. */
 function destinationCopy(sharing: ProductFeedbackSharingChoice): string {
 	if (sharing.status === "off") {
-		return "This report is saved for your instance admins, with your name and email address. They can later send it to GitHub as a private issue, without your name. An AI model then drafts that issue.";
+		return "They can later send it to GitHub as a private issue, without your name. An AI model then drafts that issue.";
 	}
 	if (sharing.status === "private") {
 		return "An AI model drafts a private GitHub issue for the Hephaestus maintainers. Your name and email address stay on this instance.";
@@ -72,7 +75,7 @@ function destinationCopy(sharing: ProductFeedbackSharingChoice): string {
 	if (sharing.status === "public") {
 		return "An AI model drafts a GitHub issue for the Hephaestus maintainers. It stays private unless you select the public option below.";
 	}
-	return "Your report stays private. Instance admins can read it. An AI model may draft a private GitHub issue for the Hephaestus maintainers.";
+	return "It stays private. An AI model may draft a private GitHub issue for the Hephaestus maintainers.";
 }
 
 export interface ProductFeedbackDialogProps {
@@ -262,7 +265,7 @@ export function ProductFeedbackDialog({
 						</div>
 						<div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
 							<DialogDescription className="text-muted-foreground">
-								{destinationCopy(sharing)}
+								{ADMINS_READ} {destinationCopy(sharing)}
 							</DialogDescription>
 							<FieldSet disabled={pending} className="gap-6">
 								<Field invalid={messageInvalid}>

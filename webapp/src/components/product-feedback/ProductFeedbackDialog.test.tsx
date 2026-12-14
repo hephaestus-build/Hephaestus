@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ProductFeedbackDialog } from "./ProductFeedbackDialog";
+import { ProductFeedbackDialog, type ProductFeedbackSharingChoice } from "./ProductFeedbackDialog";
 
 afterEach(cleanup);
 
@@ -27,7 +27,33 @@ const message = () => screen.getByRole("textbox", { name: "Your feedback" });
 const send = () => screen.getByRole("button", { name: "Send" });
 const publicBox = () => screen.getByRole("checkbox", { name: "Post as a public GitHub issue" });
 
+/** Every state of the sharing choice, with what else the form says of the report's way. */
+const DESTINATIONS = {
+	off: [
+		{ status: "off" },
+		/They can later send it to GitHub as a private issue, without your name\./u,
+	],
+	private: [{ status: "private" }, /drafts a private GitHub issue/u],
+	public: [
+		{ status: "public", remembered: false },
+		/It stays private unless you select the public option below\./u,
+	],
+	loading: [{ status: "loading" }, /It stays private\./u],
+	error: [{ status: "error" }, /It stays private\./u],
+} satisfies Record<ProductFeedbackSharingChoice["status"], [ProductFeedbackSharingChoice, RegExp]>;
+
 describe("product feedback dialog", () => {
+	it.each(Object.entries(DESTINATIONS))(
+		"says before Send that instance admins can read the report: %s",
+		(_status, [sharing, destination]) => {
+			renderDialog({ sharing });
+			const admins =
+				/Your instance admins can read this report, with your name and email address\./u;
+			screen.getByRole("dialog", { name: "Send feedback", description: admins });
+			screen.getByRole("dialog", { name: "Send feedback", description: destination });
+		},
+	);
+
 	it("minimizes a draft on Escape and on Minimize, and closes on Close", async () => {
 		const user = userEvent.setup();
 		const { props } = renderDialog();
