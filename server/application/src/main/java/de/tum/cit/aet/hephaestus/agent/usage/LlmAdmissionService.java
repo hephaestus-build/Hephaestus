@@ -81,9 +81,7 @@ public class LlmAdmissionService {
             }
         } else if (locked.getWorkspaceModel() != null) {
             if (workspaceModelRepository
-                    .findByIdAndWorkspaceIdForUpdate(
-                            locked.getWorkspaceModel().getId(),
-                            locked.getWorkspaceId())
+                    .findByIdAndWorkspaceIdForUpdate(locked.getWorkspaceModel().getId(), locked.getWorkspaceId())
                     .isEmpty()) {
                 throw modelUnavailable();
             }

@@ -42,8 +42,7 @@ public class LlmModelResolver {
     private @Nullable ResolvedLlmModel availableModel(ModelBindingSource config) {
         LlmModel instance = config.getInstanceModel();
         if (instance != null) {
-            if (!isUsable(instance, config.getWorkspaceId())
-                    || !matchesTier(config, instance.getDataHandlingTier())) {
+            if (!isUsable(instance, config.getWorkspaceId()) || !matchesTier(config, instance.getDataHandlingTier())) {
                 return null;
             }
             LlmConnection c = instance.getConnection();
@@ -82,13 +81,10 @@ public class LlmModelResolver {
     public boolean isAvailable(ModelBindingSource config) {
         LlmModel instance = config.getInstanceModel();
         if (instance != null) {
-            return isUsable(instance, config.getWorkspaceId())
-                    && matchesTier(config, instance.getDataHandlingTier());
+            return isUsable(instance, config.getWorkspaceId()) && matchesTier(config, instance.getDataHandlingTier());
         }
         WorkspaceLlmModel byo = config.getWorkspaceModel();
-        return byo != null
-                && isUsable(byo, config.getWorkspaceId())
-                && matchesTier(config, byo.getDataHandlingTier());
+        return byo != null && isUsable(byo, config.getWorkspaceId()) && matchesTier(config, byo.getDataHandlingTier());
     }
 
     /**
@@ -119,9 +115,7 @@ public class LlmModelResolver {
     }
 
     private boolean isUsable(WorkspaceLlmModel model, long workspaceId) {
-        return model.isEnabled()
-                && model.getConnection().isEnabled()
-                && model.getWorkspaceId() == workspaceId;
+        return model.isEnabled() && model.getConnection().isEnabled() && model.getWorkspaceId() == workspaceId;
     }
 
     private static LlmModelUnavailableException unavailable() {
@@ -180,10 +174,7 @@ public class LlmModelResolver {
         WorkspaceLlmModel byo = config.getWorkspaceModel();
         if (byo != null) {
             return new ConnectionRef(
-                    UsageFundingSource.WORKSPACE,
-                    byo.getConnection().getId(),
-                    byo.getId(),
-                    config.getWorkspaceId());
+                    UsageFundingSource.WORKSPACE, byo.getConnection().getId(), byo.getId(), config.getWorkspaceId());
         }
         return ConnectionRef.NONE;
     }

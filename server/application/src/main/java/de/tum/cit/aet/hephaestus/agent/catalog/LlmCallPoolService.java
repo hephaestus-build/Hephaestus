@@ -122,7 +122,8 @@ public class LlmCallPoolService {
                     model.getDisplayName(),
                     model.getConnection().getDisplayName(),
                     host(model.getConnection().getBaseUrl()),
-                    Objects.requireNonNull(workspaces.get(model.getWorkspaceId())).slug(),
+                    Objects.requireNonNull(workspaces.get(model.getWorkspaceId()))
+                            .slug(),
                     model.getCallPoolId()));
         }
         return models;
