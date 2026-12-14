@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
@@ -16,14 +17,20 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.FeedbackReadbackFixtur
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabTokenService;
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.assertj.core.groups.Tuple;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
@@ -110,15 +117,62 @@ class GitLabFeedbackCopyReaderTest {
 
     @Test
     void shouldReadTheOtherCopiesOfAPackageWhenOneNoteIsUnreadable() {
-        var data = data(note());
-        var unreadable = note().put("id", "gid://gitlab/Note/2");
+        var unreadable = note();
         ((ObjectNode) unreadable.path("position")).put("newLine", 0);
-        ((ArrayNode) data.path("project").path("mergeRequest").path("notes").path("nodes")).add(unreadable);
 
-        assertThat(read(data, rest(), false, List.of(request(OTHER_COPY, 2, CITED), request(COPY, 1, CITED))))
-                .extracting(CopyReadback::copyId, CopyReadback::status)
+        assertThat(readTwo(unreadable, request -> Mono.just(answer(rest()))))
                 .containsExactly(
                         tuple(OTHER_COPY, CopyReadback.Status.UNAVAILABLE), tuple(COPY, CopyReadback.Status.FOUND));
+    }
+
+    @Test
+    void shouldReadTheOtherCopiesOfAPackageWhenOneNoteIsGoneAtTheSecondRead() {
+        assertThat(readTwo(
+                        note(),
+                        request -> Mono.just(
+                                request.url().getPath().endsWith("/notes/2")
+                                        ? ClientResponse.create(HttpStatus.NOT_FOUND)
+                                                .build()
+                                        : answer(rest()))))
+                .containsExactly(
+                        tuple(OTHER_COPY, CopyReadback.Status.UNAVAILABLE), tuple(COPY, CopyReadback.Status.FOUND));
+    }
+
+    /** The largest package has 31 copies, and a wait for each of its notes could outlast the lease of the send. */
+    @Test
+    void shouldReadTheLargestPackageUnderOneWaitInsideTheLeaseOfASend() {
+        var waiting = new AtomicInteger();
+        var most = new AtomicInteger();
+
+        assertThat(readLargestPackage(request -> {
+                    most.accumulateAndGet(waiting.incrementAndGet(), Math::max);
+                    return Mono.delay(Duration.ofMillis(50)).map(_ -> {
+                        waiting.decrementAndGet();
+                        return answer(rest());
+                    });
+                }))
+                .hasSize(31)
+                .containsOnly(CopyReadback.Status.FOUND);
+        assertThat(most).hasValue(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS);
+        // At most one wait for each page of notes, then one for all positions. The send's own writes need the rest.
+        assertThat(GitLabMrResolver.GRAPHQL_TIMEOUT.multipliedBy(GitLabFeedbackCopyReader.MAX_PAGES + 1))
+                .isLessThanOrEqualTo(ActionExecutor.LEASE.dividedBy(2));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = HttpStatus.class,
+            names = {"TOO_MANY_REQUESTS", "SERVICE_UNAVAILABLE"})
+    void shouldEndTheReadWhenGitLabItselfFails(HttpStatus failure) {
+        var requests = new AtomicInteger();
+
+        assertThat(readLargestPackage(request -> {
+                    requests.incrementAndGet();
+                    return Mono.just(ClientResponse.create(failure).build());
+                }))
+                .hasSize(31)
+                .containsOnly(CopyReadback.Status.UNAVAILABLE);
+        assertThat(requests).hasValueLessThanOrEqualTo(GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS);
     }
 
     @Test
@@ -182,15 +236,48 @@ class GitLabFeedbackCopyReaderTest {
 
     private static List<CopyReadback> read(
             ObjectNode data, ObjectNode rest, boolean issue, List<CopyReadRequest> copies) {
+        return read(data, request -> Mono.just(answer(rest)), issue, copies);
+    }
+
+    /** Reads a package of two notes, the given one first. */
+    private static List<Tuple> readTwo(ObjectNode first, ExchangeFunction rest) {
+        var data = data(note());
+        ((ArrayNode) data.path("project").path("mergeRequest").path("notes").path("nodes"))
+                .add(first.put("id", "gid://gitlab/Note/2"));
+        return read(data, rest, false, List.of(request(OTHER_COPY, 2, CITED), request(COPY, 1, CITED))).stream()
+                .map(copy -> tuple(copy.copyId(), copy.status()))
+                .toList();
+    }
+
+    private static List<CopyReadback.Status> readLargestPackage(ExchangeFunction rest) {
+        var data = data(note());
+        var notes = (ArrayNode)
+                data.path("project").path("mergeRequest").path("notes").path("nodes");
+        var copies = new ArrayList<CopyReadRequest>();
+        copies.add(request(COPY, 1, CITED));
+        for (int id = 2; id <= 31; id++) {
+            notes.add(note().put("id", "gid://gitlab/Note/" + id));
+            copies.add(request(new UUID(0, id), id, CITED));
+        }
+        return read(data, rest, false, copies).stream()
+                .map(CopyReadback::status)
+                .toList();
+    }
+
+    private static ClientResponse answer(ObjectNode body) {
+        return ClientResponse.create(HttpStatus.OK)
+                .header("Content-Type", "application/json")
+                .body(body.toString())
+                .build();
+    }
+
+    private static List<CopyReadback> read(
+            ObjectNode data, ExchangeFunction rest, boolean issue, List<CopyReadRequest> copies) {
         var provider = mock(GitLabGraphQlClientProvider.class);
         when(provider.forScope(1L)).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
         var tokens = mock(GitLabTokenService.class);
         when(tokens.getAccessToken(1L)).thenReturn("synthetic-test-credential");
-        var client = WebClient.builder()
-                .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
-                        .header("Content-Type", "application/json")
-                        .body(rest.toString())
-                        .build()));
+        var client = WebClient.builder().exchangeFunction(rest);
         var reader =
                 new GitLabFeedbackCopyReader(provider, ScmFeedbackFixtures.resolver(), tokens, () -> client, MAPPER);
         var target = ScmFeedbackFixtures.target(

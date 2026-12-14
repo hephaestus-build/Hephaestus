@@ -23,13 +23,16 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.util.UriComponentsBuilder;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -42,7 +45,11 @@ import tools.jackson.databind.json.JsonMapper;
 public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     private static final JsonMapper PROVIDER_JSON = new JsonMapper();
     private static final int PAGE_SIZE = 100;
-    private static final int MAX_PAGES = 3;
+    static final int MAX_PAGES = 3;
+
+    /** The notes whose positions are read at the same time. */
+    static final int CONCURRENT_POSITION_READS = 8;
+
     private final GitLabGraphQlClientProvider provider;
     private final ScmFeedbackTargetResolver targets;
     private final GitLabTokenService tokens;
@@ -131,13 +138,14 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             if (author == null) throw new UnreadableCopyException("GitLab did not name one reading account");
             String verifiedAuthor = author;
             boolean fullyRead = complete;
+            var positioned = issue ? Map.<Long, JsonNode>of() : positioned(target, item, found);
             return copies.stream()
                     .map(copy -> read(
                             target,
-                            item,
                             issue,
                             copy,
                             found.get(GitLabSyncConstants.extractNumericId(copy.externalRef())),
+                            positioned.get(GitLabSyncConstants.extractNumericId(copy.externalRef())),
                             verifiedAuthor,
                             fullyRead))
                     .toList();
@@ -152,22 +160,22 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     /** One unreadable note leaves the other copies of its package readable. */
-    private CopyReadback read(
+    private static CopyReadback read(
             FeedbackTarget target,
-            MrCoordinates item,
             boolean issue,
             CopyReadRequest copy,
             @Nullable JsonNode note,
+            @Nullable JsonNode positioned,
             String author,
             boolean complete) {
         try {
-            return snapshot(target, item, issue, copy, note, author, complete);
-        } catch (RuntimeException unavailable) {
+            return snapshot(target, issue, copy, note, positioned, author, complete);
+        } catch (UnreadableCopyException unreadable) {
             log.warn(
                     "A GitLab feedback copy could not be read back: workspaceId={}, copyId={}, reason={}",
                     target.item().workspaceId(),
                     copy.copyId(),
-                    reason(unavailable));
+                    unreadable.reason);
             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.UNAVAILABLE);
         }
     }
@@ -185,12 +193,12 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                 .toList();
     }
 
-    private CopyReadback snapshot(
+    private static CopyReadback snapshot(
             FeedbackTarget target,
-            MrCoordinates item,
             boolean issue,
             CopyReadRequest copy,
             @Nullable JsonNode note,
+            @Nullable JsonNode positioned,
             String author,
             boolean complete) {
         if (copy.anchor() != null && copy.threadRef() == null)
@@ -249,17 +257,34 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             String head = text(position.path("diffRefs"), "headSha");
             if (head == null) throw new UnreadableCopyException("The position has no head");
             outdated = !head.equals(ScmVersion.reviewedHead(target.version()));
-            var raw = position(target, item, copy, note);
-            anchor = anchor(raw, copy.anchor());
+            anchor = anchor(position(positioned, note), copy.anchor());
         }
         return new CopyReadback(copy.copyId(), CopyReadback.Status.FOUND, body, rendered, anchor, resolved, outdated);
     }
 
-    /** GraphQL omits range starts; the REST note must describe the same body, update and position to supply one. */
-    private JsonNode position(FeedbackTarget target, MrCoordinates item, CopyReadRequest copy, JsonNode observed) {
+    /**
+     * The REST answers of the notes that have a position, by note. A send holds a lease while it reads, so all notes
+     * share one wait, and a failure of GitLab itself ends it. A note that is gone has no answer.
+     */
+    private Map<Long, JsonNode> positioned(FeedbackTarget target, MrCoordinates item, Map<Long, JsonNode> observed) {
+        var notes = observed.entrySet().stream()
+                .filter(note -> note.getValue().path("position").isObject())
+                .map(Map.Entry::getKey)
+                .toList();
+        if (notes.isEmpty()) return Map.of();
         long workspace = target.item().workspaceId();
-        long id = GitLabSyncConstants.extractNumericId(copy.externalRef());
-        var uri = UriComponentsBuilder.fromUriString(targets.serverUrl(target, kind()))
+        String server = targets.serverUrl(target, kind());
+        String token = tokens.getAccessToken(workspace);
+        return Objects.requireNonNull(Flux.fromIterable(notes)
+                .flatMap(
+                        id -> restNote(workspace, server, token, item, id).map(answer -> Map.entry(id, answer)),
+                        CONCURRENT_POSITION_READS)
+                .collectMap(Map.Entry::getKey, Map.Entry::getValue)
+                .block(GRAPHQL_TIMEOUT));
+    }
+
+    private Mono<JsonNode> restNote(long workspace, String server, String token, MrCoordinates item, long id) {
+        var uri = UriComponentsBuilder.fromUriString(server)
                 .pathSegment(
                         "api",
                         "v4",
@@ -272,17 +297,21 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
                 .build()
                 .encode()
                 .toUri();
-        var raw = rest.get()
+        return rest.get()
                 .uri(uri)
-                .header("Authorization", "Bearer " + tokens.getAccessToken(workspace))
+                .header("Authorization", "Bearer " + token)
                 .attribute(GitLabGraphQlClientProvider.SCOPE_ID_ATTRIBUTE, workspace)
                 .exchangeToMono(response -> {
                     provider.updateRateLimit(workspace, response.headers().asHttpHeaders());
-                    if (!response.statusCode().is2xxSuccessful())
+                    if (response.statusCode().isSameCodeAs(HttpStatus.NOT_FOUND))
                         return response.releaseBody().then(Mono.<JsonNode>empty());
+                    if (!response.statusCode().is2xxSuccessful()) return response.createError();
                     return response.bodyToMono(String.class).map(mapper::readTree);
-                })
-                .block(GRAPHQL_TIMEOUT);
+                });
+    }
+
+    /** GraphQL omits range starts; the REST note must describe the same body, update and position to supply one. */
+    private static JsonNode position(@Nullable JsonNode raw, JsonNode observed) {
         if (raw == null || !raw.isObject()) throw new UnreadableCopyException("GitLab did not return the note");
         if (!raw.path("body").equals(observed.path("body")))
             throw new UnreadableCopyException("The note's body changed between the two reads");
