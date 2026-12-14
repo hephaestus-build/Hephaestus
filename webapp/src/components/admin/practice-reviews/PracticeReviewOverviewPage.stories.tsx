@@ -16,8 +16,10 @@ import {
 	busyReviewQueue,
 	deliveredCounts,
 	feedbackCounts,
+	idleReviewQueue,
 	practiceReviewOverview,
 	practiceReviewTiming,
+	quietPracticeReviewOverview,
 	readyReviewOverview,
 	reviewOverviewScope,
 	withheldByReasonCounts,
@@ -34,7 +36,7 @@ const RANGE = { from: reviewOverviewScope.from, to: reviewOverviewScope.to };
 /**
  * The home of Practice reviews, in the order an admin's questions come: can reviews run, what is in
  * the queue, what did they do, and which practices did it. Each region's own empty,
- * loading and stale states are in its own stories.
+ * loading and stale states are in its own stories; here are the states of the whole page.
  */
 const meta = preview.meta({
 	component: PracticeReviewOverviewPage,
@@ -341,6 +343,96 @@ export const RangeUpdating = meta.story({
 		const practices = within(canvas.getByRole("region", { name: "Practices" }));
 		await expect(practices.getByRole("table")).toHaveAttribute("aria-busy", "true");
 		await expect(await canvas.findByText("Updating…", undefined, { timeout: 3000 })).toBeVisible();
+	},
+});
+
+/**
+ * The first visit, with no read in yet. The title, the range and the four sections stand in their
+ * places, and each region under them is busy in the shape it fills, so nothing jumps.
+ */
+export const Loading = meta.story({
+	args: {
+		overview: { status: "loading" },
+		previous: { status: "loading" },
+		delivery: { delivered: { status: "loading" }, withheld: { status: "loading" } },
+		timing: { status: "loading" },
+		queue: { status: "loading" },
+		practices: undefined,
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+		).toEqual(["Queue", "What the reviews did", "Delivery", "Practices"]);
+		await expect(canvas.getByRole("radio", { name: "30 days" })).toBeEnabled();
+		canvas.getByText("Loading the queue…");
+		canvas.getByText("Loading the review time…");
+		for (const stages of ["Stages", "Delivery"]) {
+			await expect(canvas.getByRole("list", { name: stages })).toHaveAttribute("aria-busy", "true");
+		}
+		await expect(canvas.getByRole("table")).toHaveAttribute("aria-busy", "true");
+		// Nothing is claimed before it is read.
+		await expect(canvas.queryByText(/^Nothing/u)).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByText("No practice was checked in this range"),
+		).not.toBeInTheDocument();
+	},
+});
+
+const NO_TIME = { count: 0, medianSeconds: null, p90Seconds: null };
+
+/** A workspace whose range holds no review yet: every section stands and says that it has nothing. */
+export const Empty = meta.story({
+	args: {
+		overview: readyReviewOverview(quietPracticeReviewOverview),
+		previous: { status: "ready", period: { overview: quietPracticeReviewOverview } },
+		delivery: {
+			delivered: {
+				status: "ready",
+				counts: { byLocation: [], partlyDelivered: 0 },
+				stale: false,
+			},
+			withheld: { status: "ready", counts: [], stale: false },
+		},
+		timing: {
+			status: "ready",
+			timing: {
+				...practiceReviewTiming,
+				asked: NO_TIME,
+				queue: NO_TIME,
+				preparation: NO_TIME,
+				model: NO_TIME,
+				posted: NO_TIME,
+				total: NO_TIME,
+				totalShares: null,
+				finished: NO_TIME,
+				finishedShares: null,
+				read: NO_TIME,
+				finishedAfterMerge: 0,
+			},
+			stale: false,
+		},
+		queue: {
+			status: "ready",
+			queue: {
+				...idleReviewQueue,
+				finishedLastHour: 0,
+				finishedLastDay: 0,
+				finishedPerHourLastDay: 0,
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		for (const said of [
+			"Nothing waits or runs.",
+			"No measured review time in the last 30 days.",
+			"Nothing delivered in the last 30 days",
+			"Nothing withheld in the last 30 days",
+			"No practice was checked in this range",
+		]) {
+			await expect(canvas.getByText(said)).toBeVisible();
+		}
+		await expect(canvas.queryByRole("alert")).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("table")).not.toBeInTheDocument();
 	},
 });
 
