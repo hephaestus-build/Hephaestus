@@ -160,6 +160,22 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
 
     /**
+     * The results that {@code reviewId} recorded for {@code accountId}, when the person's mentor produces that review. A
+     * scan, a trial and a team review never qualify: a person's practice page never shows a team's content.
+     */
+    @Query(value = """
+        SELECT r.* FROM result r
+          JOIN review v ON v.id = r.review_id AND v.workspace_id = r.workspace_id
+        WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.person_account_id = :accountId
+          AND v.feedback_producer = 'MENTOR' AND v.kind = 'ITEM' AND v.origin <> 'TRIAL' AND\s""" + TeamAudience.RESULT + """
+        ORDER BY r.recorded_at, r.id
+        """, nativeQuery = true)
+    List<Result> findOfOwnerReview(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewId") UUID reviewId,
+            @Param("accountId") long accountId);
+
+    /**
      * The results among {@code ids} that a team review of {@code teamId} recorded on version {@code versionId} and
      * linked to the team, with no person. A scan and a trial never qualify. The caller checks the reviewed item.
      */

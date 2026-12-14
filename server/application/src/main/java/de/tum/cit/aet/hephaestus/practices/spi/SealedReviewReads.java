@@ -14,4 +14,11 @@ public interface SealedReviewReads {
      * person erasure froze for deletion returns none.
      */
     List<AdmittedResultSnapshot> forTeam(long workspaceId, UUID teamId, UUID reviewId);
+
+    /**
+     * The admitted results and their problems that a person's review recorded for {@code accountId}, or none. Only a
+     * review that the person's mentor produces counts: never a scan, a trial, or another person's results. A review whose
+     * item is removed, or that has a result an active person erasure froze for deletion, returns none.
+     */
+    List<AdmittedResultSnapshot> forOwner(long workspaceId, UUID reviewId, long accountId);
 }

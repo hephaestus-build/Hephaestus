@@ -51,8 +51,32 @@ public class SealedReviewReadsService implements SealedReviewReads {
         }
         var states = versions.states(workspaceId, refs);
         if (refs.stream().anyMatch(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE)) return List.of();
-        var snapshots = proof.snapshots(workspaceId, linked);
-        return linked.stream()
+        return snapshots(workspaceId, linked);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AdmittedResultSnapshot> forOwner(long workspaceId, UUID reviewId, long accountId) {
+        var owned = results.findOfOwnerReview(workspaceId, reviewId, accountId).stream()
+                .filter(Result::isAdmissibleProof)
+                .toList();
+        if (owned.isEmpty()) return List.of();
+        // As for a team: one result frozen for deletion voids the review until the erasure removes it.
+        if (!suppression
+                .suppressedResults(owned.stream().map(Result::getId).toList())
+                .isEmpty()) return List.of();
+        var itemRows = items.findAllIndexed(
+                workspaceId, owned.stream().map(Result::getItemId).distinct().toList());
+        if (owned.stream().anyMatch(result -> {
+            var item = itemRows.get(result.getItemId());
+            return item == null || item.removed();
+        })) return List.of();
+        return snapshots(workspaceId, owned);
+    }
+
+    private List<AdmittedResultSnapshot> snapshots(long workspaceId, List<Result> rows) {
+        var snapshots = proof.snapshots(workspaceId, rows);
+        return rows.stream()
                 .map(result -> Objects.requireNonNull(snapshots.get(result.getId())))
                 .toList();
     }

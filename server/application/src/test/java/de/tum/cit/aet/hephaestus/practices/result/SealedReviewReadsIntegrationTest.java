@@ -198,6 +198,128 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.forTeam(id(course), team, review)).isEmpty();
     }
 
+    @Test
+    void shouldReturnTheResultsAndProblemsThatTheOwnersMentorReviewRecordedForThem() {
+        Result notMet = owned(ResultOutcome.NOT_MET, "MENTOR");
+
+        assertThat(reads.forOwner(id(course), notMet.getReviewId(), owner()))
+                .singleElement()
+                .satisfies(snapshot -> {
+                    assertThat(snapshot.id()).isEqualTo(notMet.getId());
+                    assertThat(snapshot.problems())
+                            .extracting(AdmittedProblemSnapshot::id)
+                            .containsExactly(problemOf(notMet.getId()));
+                });
+    }
+
+    @Test
+    void shouldReturnNothingForAnotherPersonWorkspaceOrReview() {
+        Result owned = owned(ResultOutcome.MET, "MENTOR");
+
+        assertThat(reads.forOwner(id(course), owned.getReviewId(), student)).isEmpty();
+        assertThat(reads.forOwner(id(data.scenario().workspace()), owned.getReviewId(), owner()))
+                .isEmpty();
+        assertThat(reads.forOwner(id(course), UUID.randomUUID(), owner())).isEmpty();
+    }
+
+    /** Canary: a review that also holds another person's result gives the owner only their own. */
+    @Test
+    void shouldReturnOnlyTheOwnersResultWhenTheReviewAlsoHoldsAnotherPersons() {
+        Result owned = owned(ResultOutcome.MET, "MENTOR");
+        UUID other = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
+                  || jsonb_build_object('id', ?::text, 'person_account_id', ?::bigint))).*
+                FROM result r WHERE r.id = ? AND r.workspace_id = ?
+                """, other.toString(), student, owned.getId(), id(course));
+
+        assertThat(reads.forOwner(id(course), owned.getReviewId(), owner()))
+                .extracting(AdmittedResultSnapshot::id)
+                .containsExactly(owned.getId())
+                .doesNotContain(other);
+    }
+
+    /** Canary: a result of the same review that names no person, such as a team's, never reaches the owner. */
+    @Test
+    void shouldNeverReturnAResultThatNamesNoPerson() {
+        Result owned = owned(ResultOutcome.MET, "MENTOR");
+        UUID nobodys = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
+                  || jsonb_build_object('id', ?::text, 'person_account_id', NULL))).*
+                FROM result r WHERE r.id = ? AND r.workspace_id = ?
+                """, nobodys.toString(), owned.getId(), id(course));
+
+        assertThat(reads.forOwner(id(course), owned.getReviewId(), owner()))
+                .extracting(AdmittedResultSnapshot::id)
+                .containsExactly(owned.getId())
+                .doesNotContain(nobodys);
+    }
+
+    /** Canary: a person's result on a team review stays the team's content, so the person's page never reads it. */
+    @Test
+    void shouldReturnNothingToTheOwnerFromATeamReview() {
+        UUID review = review("MENTOR");
+        result(review, owner(), false, false);
+
+        assertThat(reads.forOwner(id(course), review, owner())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"LEGACY", "WORK_PLACE", "OBSERVATIONS"})
+    void shouldReturnNothingWhenThePersonsMentorDoesNotProduceTheReview(String producer) {
+        Result owned = owned(ResultOutcome.MET, producer);
+
+        assertThat(reads.forOwner(id(course), owned.getReviewId(), owner())).isEmpty();
+    }
+
+    @Test
+    void shouldReturnNothingForTheOwnerWhenTheReviewedItemIsRemoved() {
+        Result owned = owned(ResultOutcome.MET, "MENTOR");
+
+        jdbc.update(
+                "UPDATE item SET removed_at = now() WHERE id = ? AND workspace_id = ?", owned.getItemId(), id(course));
+
+        assertThat(reads.forOwner(id(course), owned.getReviewId(), owner())).isEmpty();
+    }
+
+    @Test
+    void shouldReturnNothingToTheOwnerWhileAnActiveErasureFrozeTheirResult() {
+        Result frozen = owned(ResultOutcome.NOT_MET, "MENTOR");
+        UUID request = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
+                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
+                        + " '{}', '{}')",
+                request,
+                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen.getId() + "\",\"workspace_id\":\""
+                        + id(course) + "\"}}]}}");
+
+        assertThat(reads.forOwner(id(course), frozen.getReviewId(), owner())).isEmpty();
+
+        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+        assertThat(reads.forOwner(id(course), frozen.getReviewId(), owner()))
+                .as("the same review once no erasure holds the result")
+                .singleElement()
+                .extracting(AdmittedResultSnapshot::id)
+                .isEqualTo(frozen.getId());
+    }
+
+    /** A result of the scenario's own pull request review for its developer, whose review has this producer. */
+    private Result owned(ResultOutcome outcome, String producer) {
+        Result result = data.result(scenario, outcome, Instant.now());
+        jdbc.update(
+                "UPDATE review SET feedback_producer = ? WHERE id = ? AND workspace_id = ?",
+                producer,
+                result.getReviewId(),
+                id(course));
+        return result;
+    }
+
+    private long owner() {
+        return Objects.requireNonNull(scenario.account().getId());
+    }
+
     /** A team review of the version, copied from the scenario's personal review, with this producer. */
     private UUID review(String producer) {
         Result base =
