@@ -909,11 +909,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 try (var repeated = again(second)) {
                     reviewedBy(Reader.MENTOR_WORK_CALL, repeated);
                     var reviews = List.of(first, second, repeated);
-                    assertThat(feedbackLeft(second)).isOne();
-                    reviews.forEach(review -> owner.update(
-                            "DELETE FROM review_job WHERE id = ?",
-                            review.identity().jobId()));
-                    evidenceReceipts.retireReceiptsOfDeletedJobs(500);
+                    assertThat(reviews.stream().map(this::feedbackLeft)).containsExactly(1, 1, 1);
+                    reviews.forEach(this::expire);
                     assertThat(reviews.stream().map(review -> receiptNames(review, commenter)))
                             .as("the receipts expired")
                             .containsOnly(false);
@@ -951,6 +948,21 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                     assertThat(resultsLeft(repeated)).isOne();
                     assertThat(receiptNames(repeated, commenter)).isFalse();
                 }
+            }
+        }
+    }
+
+    /** The earlier review's job and receipt expired. The next review still reads the earlier result and stores its own. */
+    @Test
+    void shouldReviewTheSameWorkAgainAfterTheEarlierReceiptExpired() {
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            reviewedBy(Reader.NONE, first);
+            expire(first);
+
+            try (var repeated = again(first)) {
+                reviewedBy(Reader.NONE, repeated);
+
+                assertThat(resultsLeft(repeated)).isOne();
             }
         }
     }
@@ -998,6 +1010,12 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         return new Commenter(
                 Objects.requireNonNull(account.getId()),
                 new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(nativeId), null));
+    }
+
+    /** The job row goes after its retention period, and then its receipt. */
+    private void expire(ClaimedReview review) {
+        owner.update("DELETE FROM review_job WHERE id = ?", review.identity().jobId());
+        evidenceReceipts.retireReceiptsOfDeletedJobs(500);
     }
 
     private void erase(Commenter person, Erasure erasure) {
