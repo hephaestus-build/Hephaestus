@@ -74,11 +74,9 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     }
 
     /**
-     * Whether the workspace has a ready model for {@code purpose}, and the AI choice of a person keeps every one of them
-     * from the review. In a team workspace only No AI does that; in a personal workspace a missing choice, or a tier
-     * ceiling that no ready model is within, does too. It is false when the workspace has no ready model at all, which
-     * no person can change, and when a person is under erasure: that person's choice is not the cause, and the claim
-     * cancels the job with the erasure reason.
+     * Whether a person's choice rules out every ready assignment that could serve this purpose. Only No AI stops a
+     * team review. For a conversation or personal review, a missing choice or a tier ceiling can also stop the call.
+     * Erasure and the absence of a usable assignment are separate reasons.
      */
     @Transactional(readOnly = true)
     public boolean choiceExcludesEveryReadyModel(long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
@@ -94,6 +92,8 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
             throw new IllegalArgumentException("A review must declare its subjects, including nobody");
         boolean institutional = institutional(workspaceId, purpose);
         var candidates = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
+                // Even the probe without a person must exclude assignments that no personal choice permits.
+                .filter(row -> institutional || row.getDataHandlingTier().isWithin(DataHandlingTier.CLOUD))
                 .filter(this::ready)
                 .filter(row -> people.stream()
                         .allMatch(

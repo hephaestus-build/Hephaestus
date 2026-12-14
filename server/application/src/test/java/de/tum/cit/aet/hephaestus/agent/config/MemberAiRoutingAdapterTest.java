@@ -38,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -97,7 +98,11 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
     /** A ready review binding of {@code tier} that the workspace's models resolve. */
     private WorkspaceModelAssignment reviewBinding(DataHandlingTier tier, long connection) {
-        var binding = ready(ModelPurpose.PRACTICE_REVIEW, tier);
+        return resolvedBinding(ModelPurpose.PRACTICE_REVIEW, tier, connection);
+    }
+
+    private WorkspaceModelAssignment resolvedBinding(ModelPurpose purpose, DataHandlingTier tier, long connection) {
+        var binding = ready(purpose, tier);
         var reference = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, connection, connection + 1, 1L);
         lenient().when(models.connectionRef(binding)).thenReturn(reference);
         lenient().when(models.dataHandlingTier(reference)).thenReturn(Optional.of(tier));
@@ -177,6 +182,41 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
         assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
                 .isEmpty();
+
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"IN_HOUSE, true", "CLOUD, true", "UNDECLARED, false"})
+    void shouldAskForAChoiceOnlyWhenAChoiceCanEnableConversation(DataHandlingTier tier, boolean canChoose) {
+        choseNothing();
+        var assignment = resolvedBinding(ModelPurpose.CONVERSATION, tier, 8L);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.CONVERSATION))
+                .thenReturn(List.of(assignment));
+
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.CONVERSATION, List.of(20L)))
+                .isEqualTo(canChoose);
+    }
+
+    @Test
+    void shouldNotBlameAMissingChoiceForAnUndeclaredPersonalReviewAssignment() {
+        workspaceOfKind(WorkspaceKind.PERSONAL);
+        choseNothing();
+        var assignment = reviewBinding(DataHandlingTier.UNDECLARED, 8L);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(assignment));
+
+        assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
+                .isFalse();
+    }
+
+    @Test
+    void shouldStillNameNoAiWhenATeamReviewHasOnlyAnUndeclaredAssignment() {
+        chose(AiChoice.NO_AI);
+        var assignment = reviewBinding(DataHandlingTier.UNDECLARED, 8L);
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(assignment));
 
         assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
                 .isTrue();
