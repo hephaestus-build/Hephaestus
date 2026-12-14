@@ -313,13 +313,15 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         long humanId = Objects.requireNonNull(human.getId());
         long unclaimedId = Objects.requireNonNull(unclaimed.getId());
         var ids = List.of(humanId, unclaimedId);
-        assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, false, provider.getId()))
+        assertThat(memberships.findEligibleAccountIds(
+                        member.getWorkspace().getId(), ids, false, false, provider.getId()))
                 .containsExactly(human.getId());
         assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, false, null))
                 .containsExactlyInAnyOrderElementsOf(ids);
         identity.setDisabledAt(Instant.now());
         identities.saveAndFlush(identity);
-        assertThat(memberships.findEligibleAccountIds(member.getWorkspace().getId(), ids, false, false, provider.getId()))
+        assertThat(memberships.findEligibleAccountIds(
+                        member.getWorkspace().getId(), ids, false, false, provider.getId()))
                 .isEmpty();
     }
 

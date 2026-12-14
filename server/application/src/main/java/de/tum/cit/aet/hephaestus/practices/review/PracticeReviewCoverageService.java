@@ -133,7 +133,8 @@ public class PracticeReviewCoverageService {
                         () -> monitored,
                         () -> scope.repositories().size()),
                 monitored,
-                // The people Members marks as in scope: a selected person whom the scope can no longer hold is not counted.
+                // The people Members marks as in scope: a selected person whom the scope can no longer hold is not
+                // counted.
                 (int) selectable.stream().filter(scope::admitsPerson).count(),
                 selectable.size(),
                 volume,

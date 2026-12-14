@@ -22650,6 +22650,8 @@ export const WorkspaceMembershipSchema = {
 		},
 		eligibleForPracticeReview: {
 			type: "boolean",
+			description:
+				"Whether the people part of the workspace review scope can include this member. It says nothing of the member's own settings, which can still stop a review of their work.",
 		},
 		hidden: {
 			type: "boolean",
@@ -22657,7 +22659,7 @@ export const WorkspaceMembershipSchema = {
 		inReviewScope: {
 			type: "boolean",
 			description:
-				"Whether the people part of the workspace review scope includes this member: the member is eligible, and the people scope is all eligible members or selects them. The repository part of the scope still decides which of their repository work is reviewed.",
+				"Whether the people part of the workspace review scope includes this member: the member is eligible, and the people scope is all eligible members or selects them. The repository part of the scope still decides which of their repository work is reviewed. It says nothing of the member's own settings.",
 		},
 		joinedAt: {
 			type: "string",

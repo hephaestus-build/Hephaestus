@@ -168,8 +168,7 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 accountId(changed));
 
         for (Consumer<HttpHeaders> caller : List.<Consumer<HttpHeaders>>of(
-                TestAuthUtils.withCurrentUser(),
-                headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"))) {
+                TestAuthUtils.withCurrentUser(), headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"))) {
             var listed = listedMembers(workspace, caller);
             assertSameButForTheAccount(listed.get(accountId(usual)), listed.get(accountId(changed)));
         }
@@ -188,7 +187,8 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .returnResult()
                 .getResponseBody());
         Map<Long, WorkspaceMembershipDTO> members = new HashMap<>();
-        for (var member : page.content()) members.put(Long.parseLong(member.account().id()), member);
+        for (var member : page.content())
+            members.put(Long.parseLong(member.account().id()), member);
         return members;
     }
 
