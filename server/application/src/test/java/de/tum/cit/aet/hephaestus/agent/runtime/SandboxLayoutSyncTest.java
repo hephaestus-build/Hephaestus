@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -62,7 +63,7 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
 
         assertThat(readable).contains("return new Set([...declared, DIFF_SOURCE, TREE_SOURCE]);");
         assertThat(Set.of(constant(sources, "DIFF_SOURCE"), constant(sources, "TREE_SOURCE")))
-                .isEqualTo(SandboxLayout.READ_THROUGH_GIT.stream()
+                .isEqualTo(ReviewOutputService.READ_THROUGH_GIT.stream()
                         .map(kind -> "\"" + kind.value() + "\"")
                         .collect(Collectors.toSet()));
     }

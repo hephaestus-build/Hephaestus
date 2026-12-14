@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agent.handler;
 
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.StaleAttemptException;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasis;
@@ -16,6 +15,8 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.StageResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
@@ -44,7 +45,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeResultStaging {
-    private final ReviewOutputService output;
+    private final ReviewJobOutput output;
     private final PracticeStagingStore staging;
     private final ReviewAssignmentStore membership;
     private final ReviewJobAssignments assignments;

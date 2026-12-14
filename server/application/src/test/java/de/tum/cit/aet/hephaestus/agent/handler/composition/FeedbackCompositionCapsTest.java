@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.handler.composition;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import java.util.List;

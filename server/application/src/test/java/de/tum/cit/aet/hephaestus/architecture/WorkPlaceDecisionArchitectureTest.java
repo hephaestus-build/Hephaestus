@@ -39,8 +39,10 @@ class WorkPlaceDecisionArchitectureTest extends HephaestusArchitectureTest {
     private static final String RUNNER = RUNTIME + "MentorReviewRunner";
 
     /** The seal, result admission and the review job's lifecycle. */
-    private static final DescribedPredicate<JavaClass> SEAL_OR_ADMISSION =
-            resideInAnyPackage(BASE_PACKAGE + ".agent.handler..", BASE_PACKAGE + ".agent.job..");
+    private static final DescribedPredicate<JavaClass> SEAL_OR_ADMISSION = resideInAnyPackage(
+            BASE_PACKAGE + ".agent.handler..",
+            BASE_PACKAGE + ".agent.job..",
+            BASE_PACKAGE + ".practices.review.admission..");
 
     @Test
     void shouldLetOnlyTheMentorsDecisionSubmitFeedbackForTheWork() {

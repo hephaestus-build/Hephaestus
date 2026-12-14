@@ -37,6 +37,8 @@
             "conversation",
             "conversation::spi",
             "practices",
+            "practices::admission",
+            "practices::feedback-text",
             "practices::model",
             "practices::review",
             "practices::spi",
