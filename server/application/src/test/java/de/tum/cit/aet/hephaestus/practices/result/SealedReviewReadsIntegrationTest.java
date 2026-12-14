@@ -27,6 +27,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Which sealed rows the team mentor reads for a team review (RV3 § 5.2, RT0). A team review is written with SQL as a
@@ -41,6 +43,9 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -269,6 +274,35 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @ValueSource(strings = {"LEGACY", "WORK_PLACE", "OBSERVATIONS"})
     void shouldReturnNothingWhenThePersonsMentorDoesNotProduceTheReview(String producer) {
         Result owned = owned(ResultOutcome.MET, producer);
+
+        assertThat(reads.forOwner(id(course), owned.getReviewId(), owner())).isEmpty();
+    }
+
+    @Test
+    void shouldReturnNothingToTheOwnerFromATrial() {
+        Result owned = owned(ResultOutcome.MET, "MENTOR");
+
+        jdbc.update(
+                "UPDATE review SET origin = 'TRIAL' WHERE id = ? AND workspace_id = ?",
+                owned.getReviewId(),
+                id(course));
+
+        assertThat(reads.forOwner(id(course), owned.getReviewId(), owner())).isEmpty();
+    }
+
+    @Test
+    void shouldReturnNothingToTheOwnerFromAScan() {
+        Result owned = owned(ResultOutcome.MET, "MENTOR");
+
+        // A review never changes its version kind; only this fixture turns an item review into a scan.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE review SET kind = 'SCAN', version_kind = 'REPOSITORY_COMMIT', budget_usd = 1"
+                            + " WHERE id = ? AND workspace_id = ?",
+                    owned.getReviewId(),
+                    id(course));
+        });
 
         assertThat(reads.forOwner(id(course), owned.getReviewId(), owner())).isEmpty();
     }

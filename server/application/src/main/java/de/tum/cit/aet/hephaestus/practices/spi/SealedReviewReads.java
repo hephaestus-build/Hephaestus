@@ -18,7 +18,11 @@ public interface SealedReviewReads {
     /**
      * The admitted results and their problems that a person's review recorded for {@code accountId}, or none. Only a
      * review that the person's mentor produces counts: never a scan, a trial, or another person's results. A review whose
-     * item is removed, or that has a result an active person erasure froze for deletion, returns none.
+     * item is removed, or that has a result a person erasure froze or deleted, returns none.
+     *
+     * <p>{@code accountId} is the account of the event that the seal wrote; one review can be about several people, and
+     * each reads only their own results. A result that a newer review replaced is still returned: the commit refuses
+     * feedback of a superseded review, and a practice page's support counts current results only.
      */
     List<AdmittedResultSnapshot> forOwner(long workspaceId, UUID reviewId, long accountId);
 }
