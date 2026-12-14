@@ -17,7 +17,12 @@ A practice that you put in use starts with feedback mode **Off**, so nobody rece
 Reviews still run it, and each run uses your AI budget.
 To stop it, set it to reviewed by nobody. It stays in use.
 A practice in use cannot become a draft again.
-The client never reads source code, observations, feedback, conversations or secrets.
+The client never reads observations, feedback, conversations or secrets.
+A practice export can include the practice's own script file.
+For a trial that its admin started, the client reads the status, the reasons and the outcome.
+It also reads the problems, with their cited paths, lines and quoted work, but only when every person to whom the review attributes the work chose **Cloud**.
+For a team's submitted board, a team AI rule must permit it instead.
+A trial records no observation and sends no feedback.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue and timing tools.
 
