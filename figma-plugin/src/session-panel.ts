@@ -1,10 +1,5 @@
 import { isHostFrame } from "./bridge.ts";
-import {
-	createHostSession,
-	PairingExpiredError,
-	RefreshDeferredError,
-	type SessionState,
-} from "./host-session.ts";
+import { createHostSession, PairingExpiredError, type SessionState } from "./host-session.ts";
 import { formatUserCode, pairingLink } from "./pairing.ts";
 import { HEPHAESTUS_ORIGIN, NOTICE_LINK } from "./session-origin.ts";
 import {
@@ -82,6 +77,13 @@ function panelStore(): SessionStore {
 			}
 			return reply.current;
 		},
+		async spend(pairingId, revision) {
+			const reply = await ask({ type: "session-spend", pairingId, revision });
+			if (reply.type !== "session-spent") {
+				throw new Error("Figma could not mark the refresh token as spent.");
+			}
+			return reply.current;
+		},
 		async write(session, expectedRevision) {
 			const reply = await ask({ type: "session-store", session, expectedRevision });
 			if (reply.type !== "session-stored") {
@@ -139,7 +141,7 @@ export function mountSession({ status, action, link, signOut }: SessionControls)
 	});
 	let restoreFailed = false;
 	let checkingConnection = false;
-	let checkFailure: { retryAt?: number } | undefined;
+	let checkFailure = false;
 
 	function render() {
 		action.hidden = false;
@@ -152,11 +154,7 @@ export function mountSession({ status, action, link, signOut }: SessionControls)
 			return;
 		}
 		if (checkFailure && canRetryCheck()) {
-			const { retryAt } = checkFailure;
-			status.textContent =
-				retryAt !== undefined && retryAt > Date.now()
-					? `We could not check your connection. Try again after ${new Date(retryAt).toLocaleTimeString()}.`
-					: "We could not check your connection. Try again.";
+			status.textContent = "We could not check your connection. Try again.";
 			action.textContent = "Try again";
 			signOut.hidden = false;
 			return;
@@ -231,14 +229,12 @@ export function mountSession({ status, action, link, signOut }: SessionControls)
 			status.textContent = "Checking connection…";
 		}
 		action.disabled = true;
-		checkFailure = undefined;
+		checkFailure = false;
 		try {
 			await session.listTeams();
 		} catch (error) {
 			if (canRetryCheck() && !(error instanceof DOMException && error.name === "AbortError")) {
-				checkFailure = {
-					retryAt: error instanceof RefreshDeferredError ? error.retryAt : undefined,
-				};
+				checkFailure = true;
 			}
 		} finally {
 			checkingConnection = false;
@@ -261,7 +257,7 @@ export function mountSession({ status, action, link, signOut }: SessionControls)
 	}
 
 	async function logout() {
-		checkFailure = undefined;
+		checkFailure = false;
 		try {
 			await session.logout();
 		} catch {

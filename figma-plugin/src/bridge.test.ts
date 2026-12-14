@@ -53,6 +53,13 @@ await test("main validates and strips credentials outside the dedicated store co
 		undefined,
 	);
 	assert.equal(parseSessionMessage({ type: "session-store", id: 0, session }), undefined);
+	assert.equal(parseSessionMessage({ type: "session-spend", id: 1, pairingId }), undefined);
+	assert.deepEqual(parseSessionMessage({ type: "session-spend", id: 1, ...session }), {
+		type: "session-spend",
+		id: 1,
+		pairingId,
+		revision: 1,
+	});
 	assert.equal(
 		parseSessionMessage({ type: "session-clear", id: 1, pairingId: "invalid" }),
 		undefined,
@@ -75,6 +82,10 @@ await test("only a valid load reply can deliver a refresh token to the panel", (
 	);
 	assert.equal(
 		parseStorageReply({ type: "session-checked", id: 2, current: true, session }),
+		undefined,
+	);
+	assert.equal(
+		parseStorageReply({ type: "session-spent", id: 2, current: true, session }),
 		undefined,
 	);
 	assert.equal(

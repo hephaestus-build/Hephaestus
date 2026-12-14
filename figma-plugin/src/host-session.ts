@@ -1,4 +1,3 @@
-// oxlint-disable eslint/max-classes-per-file -- Session callers handle pairing expiry and deferred checks separately.
 import { createClient } from "./api/client/index.ts";
 import {
 	createHostPairing,
@@ -43,16 +42,6 @@ interface SessionOptions {
 
 export class PairingExpiredError extends Error {
 	override name = "PairingExpiredError";
-}
-
-export class RefreshDeferredError extends Error {
-	readonly retryAt?: number;
-
-	constructor(retryAt?: number) {
-		super("Hephaestus could not check this connection yet.");
-		this.name = "RefreshDeferredError";
-		this.retryAt = retryAt;
-	}
 }
 
 export const SESSION_REQUEST_TIMEOUT_MS = 15_000;
@@ -126,7 +115,6 @@ export function createHostSession({
 	let phase: SessionState = { kind: "disconnected" };
 	const noticeState: SessionState = { kind: "notice" };
 	let rateLimitedUntil = 0;
-	let refreshRetryAt: number | undefined;
 	let lifetime = new AbortController();
 	let tokens: PanelSession | undefined;
 	let inFlightRefresh: Promise<void> | undefined;
@@ -222,9 +210,12 @@ export function createHostSession({
 		);
 	}
 
-	async function install(saved: SavedSession, accessToken: string, signal: AbortSignal) {
+	async function storeAndRead(saved: SavedSession, expectedRevision?: number) {
 		try {
-			await storage(async () => store.write(saved));
+			const written = await storage(async () => store.write(saved, expectedRevision));
+			if (written && expectedRevision !== undefined) {
+				return saved;
+			}
 		} catch {
 			// A lost acknowledgment can still mean the record was stored.
 		}
@@ -234,23 +225,42 @@ export function createHostSession({
 		} catch {
 			// Without a read-back, ownership is unknown.
 		}
+		return current;
+	}
+
+	async function loseOwnership(
+		held: SavedSession,
+		current: SavedSession | undefined,
+		signal: AbortSignal,
+		pairingChanged?: true,
+	) {
+		tokens = undefined;
+		if (!signal.aborted) {
+			show(pairingChanged === true ? { kind: "reconnect", pairingChanged } : { kind: "reconnect" });
+		}
+		if (current === undefined || current.pairingId === held.pairingId) {
+			return;
+		}
+		try {
+			await endSession(held, signal);
+		} catch {
+			// Reconnect is already visible if the server does not answer.
+		}
+		try {
+			await clear(held.pairingId);
+		} catch {
+			// The next storage command retries the clear.
+		}
+	}
+
+	async function install(saved: SavedSession, accessToken: string, signal: AbortSignal) {
+		const current = await storeAndRead(saved);
 		if (current?.pairingId === saved.pairingId && canRefresh(current)) {
-			refreshRetryAt = undefined;
 			tokens = current.revision === saved.revision ? { ...current, accessToken } : current;
 			show({ kind: tokens.accessToken === undefined ? "checking" : "connected" });
 			return;
 		}
-		try {
-			await endSession(saved, signal);
-		} catch {
-			// The panel still returns to Reconnect if the server does not answer.
-		}
-		try {
-			await clear(saved.pairingId);
-		} catch {
-			// The next storage command retries the clear.
-		}
-		show({ kind: "reconnect", pairingChanged: true });
+		await loseOwnership(saved, current, signal, true);
 	}
 
 	async function connect() {
@@ -346,15 +356,25 @@ export function createHostSession({
 	}
 
 	async function requireCurrent(pairingId: string, signal: AbortSignal) {
-		const current = await storage(async () => store.owns(pairingId));
-		signal.throwIfAborted();
-		if (!current) {
-			if (tokens?.pairingId === pairingId) {
-				tokens = undefined;
-				show({ kind: "reconnect" });
-			}
+		const held = tokens;
+		if (held?.pairingId !== pairingId) {
 			throw accountChanged;
 		}
+		const current = await storage(async () => store.read());
+		signal.throwIfAborted();
+		if (current?.pairingId === pairingId) {
+			if (current.revision > held.revision) {
+				await refresh(held, signal);
+			}
+			return;
+		}
+		if (current === undefined && (await storage(async () => store.owns(pairingId)))) {
+			return;
+		}
+		if (tokens === held) {
+			await loseOwnership(held, current, signal);
+		}
+		throw accountChanged;
 	}
 
 	async function discard(old: SavedSession, signal: AbortSignal) {
@@ -369,23 +389,16 @@ export function createHostSession({
 	}
 
 	async function sendRefresh(old: SavedSession, signal: AbortSignal) {
-		const revision = revisionOf(old);
-		const reply = await sessionDeadline(async (requestSignal) => {
-			spent.add(revision);
-			return refreshHostSession({
-				client,
-				signal: requestSignal,
-				body: { refreshToken: old.refreshToken },
-			});
-		}, signal);
+		const reply = await sessionDeadline(
+			async (requestSignal) =>
+				refreshHostSession({
+					client,
+					signal: requestSignal,
+					body: { refreshToken: old.refreshToken },
+				}),
+			signal,
+		);
 		signal.throwIfAborted();
-		if (reply.response?.status === 429) {
-			spent.delete(revision);
-			const header = reply.response.headers.get("Retry-After");
-			const time = now();
-			refreshRetryAt = header === null ? undefined : time + retryDelay(header, time);
-			throw new RefreshDeferredError(refreshRetryAt);
-		}
 		return checked(
 			reply,
 			(value): value is HostSessionRefresh =>
@@ -400,39 +413,44 @@ export function createHostSession({
 		);
 	}
 
-	async function renew(previous: SavedSession, signal: AbortSignal) {
-		if (refreshRetryAt !== undefined && now() < refreshRetryAt) {
-			throw new RefreshDeferredError(refreshRetryAt);
+	async function spend(old: SavedSession, signal: AbortSignal) {
+		try {
+			if (await storage(async () => store.spend(old.pairingId, old.revision))) {
+				spent.add(revisionOf(old));
+				return true;
+			}
+		} catch {
+			// Without an acknowledgment, the refresh must not be sent.
 		}
+		await loseOwnership(old, undefined, signal);
+		return false;
+	}
+
+	async function renew(previous: SavedSession, signal: AbortSignal, followNewer = true) {
 		const old = await storage(async () => store.read());
 		signal.throwIfAborted();
-		if (
-			old?.pairingId !== previous.pairingId ||
-			old.revision < previous.revision ||
-			!canRefresh(old)
-		) {
+		if (old && old.pairingId !== previous.pairingId) {
+			await loseOwnership(previous, old, signal);
+			return;
+		}
+		if (old === undefined || old.revision < previous.revision || !canRefresh(old)) {
 			await discard(previous, signal);
 			return;
 		}
 		if (old.revision > previous.revision) {
 			tokens = old;
-			throw new RefreshDeferredError();
+		}
+		if (!(await spend(old, signal))) {
+			return;
 		}
 		let refreshed;
 		try {
 			refreshed = await sendRefresh(old, signal);
-		} catch (error) {
-			if (error instanceof RefreshDeferredError) {
-				tokens = { ...old, accessToken: undefined };
-				throw error;
-			}
-			if (spent.has(revisionOf(old))) {
-				await discard(old, signal);
-			}
+		} catch {
+			await discard(old, signal);
 			signal.throwIfAborted();
 			return;
 		}
-		refreshRetryAt = undefined;
 		if (refreshed.refreshToken === undefined) {
 			tokens = { ...old, spent: true, accessToken: refreshed.accessToken };
 			await clear(old.pairingId, old.revision);
@@ -443,16 +461,21 @@ export function createHostSession({
 			revision: old.revision + 1,
 			refreshToken: refreshed.refreshToken,
 		};
-		try {
-			if (await storage(async () => store.write(saved, old.revision))) {
-				tokens = { ...saved, accessToken: refreshed.accessToken };
-				return;
+		const current = await storeAndRead(saved, old.revision);
+		if (current && current.pairingId !== saved.pairingId) {
+			await loseOwnership(saved, current, signal);
+		} else if (current && canRefresh(current) && current.revision >= saved.revision) {
+			if (current.revision === saved.revision && current.refreshToken === saved.refreshToken) {
+				tokens = { ...current, accessToken: refreshed.accessToken };
+			} else if (followNewer) {
+				tokens = current;
+				await renew(current, signal, false);
+			} else {
+				await loseOwnership(saved, current, signal);
 			}
-		} catch (error) {
+		} else {
 			await discard(old, signal);
-			throw error;
 		}
-		await discard(old, signal);
 	}
 
 	async function refresh(used: SavedSession, signal: AbortSignal) {
@@ -482,10 +505,18 @@ export function createHostSession({
 			if (session?.pairingId !== pairingId || session.accessToken === undefined) {
 				return;
 			}
-			const { accessToken } = session;
-			const reply = await request(async () => send(accessToken, signal), signal, {
-				owner: { pairingId },
-			});
+			const reply = await request(
+				async () => {
+					if (tokens?.pairingId !== pairingId || tokens.accessToken === undefined) {
+						throw accountChanged;
+					}
+					return send(tokens.accessToken, signal);
+				},
+				signal,
+				{
+					owner: { pairingId },
+				},
+			);
 			if (reply.response?.status === 428) {
 				show(noticeState);
 				return;

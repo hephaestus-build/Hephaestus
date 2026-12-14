@@ -47,6 +47,9 @@ function acknowledge(command: StorageCommand): StorageResult {
 		case "session-store": {
 			return { type: "session-stored", current: true };
 		}
+		case "session-spend": {
+			return { type: "session-spent", current: true };
+		}
 		case "session-clear": {
 			return { type: "session-cleared" };
 		}
@@ -250,36 +253,21 @@ await test("a dropped load ack times out and Try again restores the panel", asyn
 	assert.deepEqual(paths, [refreshPath, teamList]);
 });
 
-await test("a deferred refresh shows the retry time and waits for Try again", async (t) => {
-	const start = Date.parse("2026-12-10T12:00:00Z");
-	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start });
-	let refreshes = 0;
-	const { action, status, paths, commands } = mount(t, (path) => {
-		if (path !== refreshPath) {
-			return Response.json([]);
-		}
-		refreshes += 1;
-		return refreshes === 1
-			? new Response(null, { status: 429, headers: { "Retry-After": "7" } })
-			: Response.json(refreshed);
-	});
-	await setImmediate();
-	assert.equal(
-		status.textContent,
-		`We could not check your connection. Try again after ${new Date(start + 7000).toLocaleTimeString()}.`,
+await test("a missing spent acknowledgment shows Reconnect without sending refresh", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const { action, status, paths, commands } = mount(
+		t,
+		() => Response.json(refreshed),
+		(command) => (command.type === "session-spend" ? undefined : acknowledge(command)),
 	);
-	assert.equal(action.textContent, "Try again");
-	assert.equal(
-		commands.some(({ type }) => type === "session-clear"),
-		false,
-	);
-	t.mock.timers.tick(7000);
 	await setImmediate();
-	assert.deepEqual(paths, [refreshPath]);
-	action.click();
+	assert.equal(commands.at(-1)?.type, "session-spend");
+	assert.deepEqual(paths, []);
+	t.mock.timers.tick(STORAGE_TIMEOUT_MS);
 	await setImmediate();
-	assert.equal(status.textContent, "Connected to Hephaestus");
-	assert.deepEqual(paths, [refreshPath, refreshPath, teamList]);
+	assert.equal(action.textContent, "Reconnect");
+	assert.match(status.textContent, /Your connection ended/u);
+	assert.deepEqual(paths, []);
 });
 
 await test("Sign out settles when a refresh storage ack never arrives", async (t) => {
