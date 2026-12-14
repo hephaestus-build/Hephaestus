@@ -50,7 +50,7 @@ public final class AdmittedReviewJobFixtures {
                         workspace.getId(), ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED)
                 .orElseThrow();
         var conversation = new WorkspaceModelAssignment();
-        conversation.setWorkspace(workspace);
+        conversation.setWorkspaceId(workspace.getId());
         conversation.setPurpose(ModelPurpose.CONVERSATION);
         conversation.setInstanceModel(review.getInstanceModel());
         conversation.setWorkspaceModel(review.getWorkspaceModel());
