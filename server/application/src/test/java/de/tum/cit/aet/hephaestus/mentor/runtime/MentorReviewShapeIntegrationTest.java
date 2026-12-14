@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -149,6 +150,36 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
         refused(
                 () -> owner.update("UPDATE mentor_request SET end_reason = 'DONE' WHERE id = ?", request),
                 "ck_mentor_request_end_reason");
+    }
+
+    /** The refusing step is one of its codes, and only a work outcome of CHECK_REFUSED carries one. */
+    @Test
+    void shouldStoreTheRefusingStepOnlyBesideACheckRefusedWork() {
+        long workspace = workspace();
+        UUID review = review(workspace);
+        UUID request = reviewRequest(
+                workspace,
+                review,
+                event(workspace, review, member, "PERSONAL", null, "PENDING", null),
+                member,
+                "PERSONAL",
+                null);
+
+        for (CheckRefusal step : CheckRefusal.values()) {
+            owner.update(
+                    "UPDATE mentor_request SET work_outcome = 'CHECK_REFUSED', work_refusal = ? WHERE id = ?",
+                    step.name(),
+                    request);
+        }
+        refused(
+                () -> owner.update("UPDATE mentor_request SET work_refusal = 'SAID' WHERE id = ?", request),
+                "ck_mentor_request_work_refusal");
+        refused(
+                () -> owner.update("UPDATE mentor_request SET work_outcome = 'SUBMITTED' WHERE id = ?", request),
+                "ck_mentor_request_work_refusal_outcome");
+        refused(
+                () -> owner.update("UPDATE mentor_request SET work_outcome = NULL WHERE id = ?", request),
+                "ck_mentor_request_work_refusal_outcome");
     }
 
     @Test

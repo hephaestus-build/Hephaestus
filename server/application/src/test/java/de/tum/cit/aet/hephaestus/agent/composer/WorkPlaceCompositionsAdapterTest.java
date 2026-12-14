@@ -9,8 +9,10 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -21,9 +23,12 @@ import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.agent.job.WorkPlaceHandoffRow;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import java.time.Clock;
@@ -125,5 +130,28 @@ class WorkPlaceCompositionsAdapterTest {
         var candidate = mock(ResultCandidate.class);
         when(candidate.outcome()).thenReturn(outcome);
         return new AdmittedResultSnapshot(UUID.randomUUID(), candidate, List.of());
+    }
+
+    /** Each step of the draft's preparation that refuses the answer gives its own code. */
+    @Test
+    void shouldNameThePreparationStepThatRefusedTheAnswer() {
+        assertThat(WorkPlaceCompositionsAdapter.preparationRefusal(
+                        new FeedbackTextRefusedException(FeedbackDestination.ON_WORK, "rule", "summary")))
+                .isEqualTo(WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED);
+        assertThat(WorkPlaceCompositionsAdapter.preparationRefusal(new AdmissionConflictException()))
+                .isEqualTo(WorkPlaceCompositions.CheckRefusal.ADMISSION_CONFLICT);
+        assertThat(WorkPlaceCompositionsAdapter.preparationRefusal(
+                        new EvidenceReceipts.CopyUnavailableException("gone")))
+                .isEqualTo(WorkPlaceCompositions.CheckRefusal.COPY_UNAVAILABLE);
+    }
+
+    /** An unresolved delivery names the refusal even when another piece's history also changed. */
+    @Test
+    void shouldNameThePublicationStepThatRefusedTheAnswer() {
+        assertThat(WorkPlaceCompositionsAdapter.publicationRefusal(List.of(FeedbackStopReason.PUBLIC_HISTORY_CHANGED)))
+                .isEqualTo(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED);
+        assertThat(WorkPlaceCompositionsAdapter.publicationRefusal(List.of(
+                        FeedbackStopReason.PUBLIC_HISTORY_CHANGED, FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED)))
+                .isEqualTo(WorkPlaceCompositions.CheckRefusal.PUBLIC_DELIVERY_UNRESOLVED);
     }
 }

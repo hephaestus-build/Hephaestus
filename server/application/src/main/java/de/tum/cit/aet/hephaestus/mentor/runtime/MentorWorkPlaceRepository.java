@@ -334,7 +334,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
     @Query(value = """
             UPDATE mentor_request
             SET state = :state, end_reason = :reason, settled_at = CAST(:now AS timestamptz),
-                work_outcome = COALESCE(CAST(:work AS varchar), 'NOT_RUN')
+                work_outcome = COALESCE(CAST(:#{#d?.work()?.name()} AS varchar), 'NOT_RUN'),
+                work_refusal = CAST(:#{#d?.workRefusal()?.name()} AS varchar)
             WHERE workspace_id = :ws AND work_place_id = :wp AND owner_kind = 'WORK_PLACE' AND id = :request
                 AND state IN ('OPEN', 'RUNNING')
             """, nativeQuery = true)
@@ -344,7 +345,7 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("request") UUID request,
             @Param("state") String state,
             @Param("reason") @Nullable String reason,
-            @Param("work") @Nullable String work,
+            @Param("d") @Nullable ReviewDecision decision,
             @Param("now") Instant now);
 
     /**

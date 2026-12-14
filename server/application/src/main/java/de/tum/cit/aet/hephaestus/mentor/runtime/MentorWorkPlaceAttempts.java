@@ -259,9 +259,9 @@ public class MentorWorkPlaceAttempts {
         if (settled != null) {
             MentorRequest.@Nullable EndReason reason = end.reason();
             @Nullable
-            ReviewOutcome work = outcome instanceof Outcome.Reviewed(ReviewDecision decision, var ignored)
+            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision reviewed, var ignored)
                             && end.attempt() == MentorAttempt.EndReason.ANSWERED
-                    ? decision.work()
+                    ? reviewed
                     : null;
             if (rows.settle(
                             place.workspaceId(),
@@ -269,7 +269,7 @@ public class MentorWorkPlaceAttempts {
                             lease.requestId(),
                             settled.name(),
                             reason == null ? null : reason.name(),
-                            work == null ? null : work.name(),
+                            decision,
                             found.now())
                     != 1) throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
             state = settled;

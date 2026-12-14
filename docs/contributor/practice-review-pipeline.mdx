@@ -1342,6 +1342,12 @@ Its `limits_changed` value is the end reason `LIMIT_REACHED`.
 `HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
 The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).
 
+When the work place refuses the mentor's answer, the request ends with the work outcome `CHECK_REFUSED`.
+It also stores the step that refused the answer in `work_refusal`, a closed code and never text.
+The steps are the check of the answer, the preparation of the draft and the publication context of the work.
+`mentor_review_check_refused_total` counts each step, and the `mentor.review.check_refused` record names it.
+What the step said can quote the model's answer, so no log or row keeps it.
+
 ### Team review at seal
 
 A seal of team work takes `TEAM` only when all of these are true. The first that fails gives `OBSERVATIONS` with its reason:
