@@ -2,15 +2,15 @@
 	"accepted": [
 		{
 			"load": "src/components/team-place/RecordTeamDecisionForm.tsx",
-			"gzipBytes": 15257,
+			"gzipBytes": 15261,
 			"acceptedBy": "branch feat/project-review-decisions",
 			"reason": "The record form brings its field, radio group, textarea and number formatting. It loads when a member opens the first form, not with the project review page."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/index.tsx?tsr-split=component",
-			"gzipBytes": 24597,
+			"gzipBytes": 34482,
 			"acceptedBy": "branch feat/project-review-decisions",
-			"reason": "The project review page lists the team's decisions and opens the record form under each problem. The form itself loads on first use."
+			"reason": "The project review page lists the team's decisions and opens the record form under each problem, beside the discussion that it already shows. The form itself loads on first use."
 		}
 	]
 }
