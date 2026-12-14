@@ -2,9 +2,9 @@
 
 The Hephaestus host for FigJam and Figma Design.
 It shows what a selection holds and, on **Preview**, exactly what a review request would send.
-It sends nothing yet.
+Preview stays in Figma. The plugin sends sign-in requests and checks which teams your account can use.
 Later units show the team's authorized feedback, or link to it, through the host session (#5442).
-The plugin keeps no review, chat or state of its own.
+The plugin stores your connection on this device in Figma's client storage.
 It is not published.
 
 ## Build and import for development
@@ -13,7 +13,16 @@ It is not published.
 2. In the Figma desktop app, select **Plugins → Development → Import plugin from manifest…** and choose `figma-plugin/manifest.json`.
 3. Open it from **Actions**: search for "Hephaestus".
 
-The manifest allows only `https://hephaestus.build`, and `https://staging.hephaestus.build` for a development import.
+The plugin connects to `https://hephaestus.build` by default.
+For a development import that uses staging, run `HEPHAESTUS_PLUGIN_ORIGIN=https://staging.hephaestus.build vp run build:figma-plugin`.
+
+## Connect your account
+
+1. Select **Connect to Hephaestus** to open the pairing request in your browser.
+2. In Hephaestus, choose the code shown in Figma. Return to the plugin when it confirms the connection.
+3. Use **Sign out** to end the connection. If it has already ended, use **Reconnect**.
+
+If Hephaestus asks you to review an updated notice, open it from the plugin. Return to Figma after you finish, and the plugin will retry.
 
 ## Rules the code keeps
 
@@ -31,4 +40,4 @@ The manifest allows only `https://hephaestus.build`, and `https://staging.hephae
 `vp run generate:api:client` regenerates it with the webapp's and the extension's clients.
 Never edit it by hand.
 
-Tests run with the tooling suite: `vp run test:tooling`.
+Run the plugin tests with `vp run --filter figma-plugin test`.

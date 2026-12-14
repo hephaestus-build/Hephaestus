@@ -1,6 +1,7 @@
 import type { MainMessage, PreviewRequest } from "./messages.ts";
 import { previewOf, type PreviewRow } from "./preview.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
+import { mountSession } from "./session-panel.ts";
 
 function count(value: number, one: string, many: string): string {
 	return value === 1 ? `1 ${one}` : `${value.toLocaleString("en")} ${many}`;
@@ -56,6 +57,12 @@ const preview = byId("preview", HTMLElement);
 const previewStatus = byId("preview-status", HTMLParagraphElement);
 const previewRows = byId("preview-rows", HTMLUListElement);
 const previewNotes = byId("preview-notes", HTMLUListElement);
+
+mountSession({
+	status: byId("session-status", HTMLParagraphElement),
+	action: byId("session-action", HTMLButtonElement),
+	link: byId("session-link", HTMLAnchorElement),
+});
 
 function fill(list: HTMLUListElement, texts: readonly string[]) {
 	list.replaceChildren(

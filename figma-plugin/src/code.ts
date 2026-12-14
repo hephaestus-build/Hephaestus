@@ -1,7 +1,16 @@
 import { parseUiMessage, type MainMessage } from "./messages.ts";
 import { setReviewRelaunch } from "./node-capabilities.ts";
+import { pairingLink } from "./pairing.ts";
 import { createPreviewer } from "./previewer.ts";
 import { summarizeSelection } from "./selection-summary.ts";
+import { HEPHAESTUS_ORIGIN, NOTICE_LINK } from "./session-origin.ts";
+import {
+	createClientSessionStore,
+	handleStorageCommand,
+	parseSessionMessage,
+	type StorageReply,
+	type StorageCommand,
+} from "./session-storage.ts";
 
 /** Beside the first selected node, in canvas coordinates. The panel does not follow later moves. */
 function panelPosition(): { x: number; y: number } | undefined {
@@ -34,7 +43,35 @@ figma.showUI(__html__, {
 figma.on("selectionchange", sendSelection);
 sendSelection();
 
+const sessionStore = createClientSessionStore(
+	figma.clientStorage,
+	`hephaestus-host-session:${HEPHAESTUS_ORIGIN}`,
+);
+
+async function handleStorage(id: number, command: StorageCommand) {
+	let reply: StorageReply;
+	try {
+		reply = { id, ...(await handleStorageCommand(sessionStore, command)) };
+	} catch {
+		reply = { type: "session-storage-error", id };
+	}
+	figma.ui.postMessage(reply, { origin: "*" });
+}
+
 figma.ui.on("message", (value: unknown) => {
+	const session = parseSessionMessage(value);
+	if (session?.type === "open-pairing") {
+		figma.openExternal(pairingLink(HEPHAESTUS_ORIGIN, session.pairingId));
+		return;
+	}
+	if (session?.type === "open-notice") {
+		figma.openExternal(NOTICE_LINK);
+		return;
+	}
+	if (session) {
+		void handleStorage(session.id, session);
+		return;
+	}
 	const message = parseUiMessage(value);
 	if (message === undefined) {
 		return;
