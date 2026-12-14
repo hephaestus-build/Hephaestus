@@ -539,10 +539,44 @@ public class LoginProviderService implements SystemSecretOwner {
 
     /**
      * Claims that never name a team placement (J5): the subject is the account key and never crosses clients, email is
-     * never a key, and the registered ID token claims describe the token, not the person.
+     * never a key, the registered ID token claims describe the token, not the person, and people can often edit the
+     * profile claims of OpenID Connect Core § 5.1 at the provider. {@code preferred_username} stays allowed, because
+     * some providers carry the identifier there and own it.
      */
     private static final Set<String> RESERVED_IDENTIFIER_CLAIMS = Set.of(
-            "sub", "email", "email_verified", "iss", "aud", "exp", "iat", "auth_time", "nonce", "acr", "amr", "azp");
+            "sub",
+            "email",
+            "email_verified",
+            "iss",
+            "aud",
+            "exp",
+            "nbf",
+            "iat",
+            "jti",
+            "sid",
+            "auth_time",
+            "nonce",
+            "acr",
+            "amr",
+            "azp",
+            "at_hash",
+            "c_hash",
+            "name",
+            "given_name",
+            "family_name",
+            "middle_name",
+            "nickname",
+            "profile",
+            "picture",
+            "website",
+            "gender",
+            "birthdate",
+            "zoneinfo",
+            "locale",
+            "phone_number",
+            "phone_number_verified",
+            "address",
+            "updated_at");
 
     private static @Nullable String validateIdentifierClaim(LoginProvider.ProviderType type, @Nullable String claim) {
         if (claim == null) {
@@ -563,8 +597,8 @@ public class LoginProviderService implements SystemSecretOwner {
         if (RESERVED_IDENTIFIER_CLAIMS.contains(claim)) {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
-                    "Choose a claim that names the person at this provider, such as uid. The subject, the email and the"
-                            + " token's own claims cannot identify a team placement.");
+                    "Choose a claim that only this provider can set, such as uid. The subject, the email, the profile"
+                            + " claims and the token's own claims cannot identify a team placement.");
         }
         return claim;
     }

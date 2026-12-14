@@ -231,6 +231,7 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
         assertThat(result.account().getAppRole()).isEqualTo(Account.AppRole.USER);
         verify(events, never()).publishEvent(any(AccountSecurityChangedEvent.class));
+        verify(identityRepository, never()).updateOidcIdentifier(anyLong(), any(), anyLong(), any());
     }
 
     private static OAuth2User principal() {

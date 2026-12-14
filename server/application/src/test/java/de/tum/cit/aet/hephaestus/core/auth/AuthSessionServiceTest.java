@@ -44,7 +44,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 class AuthSessionServiceTest extends BaseUnitTest {
 
@@ -73,6 +75,7 @@ class AuthSessionServiceTest extends BaseUnitTest {
         jwtIssuer = mock(HephaestusJwtIssuer.class);
         AuthProperties properties = mock(AuthProperties.class);
         authEventWriter = mock(AuthEventWriter.class);
+        lenient().when(authEventWriter.writeInCurrentTransaction(any())).thenReturn(true);
         AuthEventLogger eventLogger = new AuthEventLogger(authEventWriter);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         meterRegistry = new SimpleMeterRegistry();
@@ -137,6 +140,14 @@ class AuthSessionServiceTest extends BaseUnitTest {
         return captor.getValue();
     }
 
+    /** The event that was staged with the sign-out, not written beside it. */
+    private AuthEventData stagedEvent() {
+        ArgumentCaptor<AuthEventData> captor = ArgumentCaptor.forClass(AuthEventData.class);
+        verify(authEventWriter).writeInCurrentTransaction(captor.capture());
+        verify(authEventWriter, never()).write(any());
+        return captor.getValue();
+    }
+
     private static TokenConstraints ctx(@Nullable Instant sessionExpiresAt) {
         return TokenConstraints.session(sessionExpiresAt, AUTH_TIME);
     }
@@ -195,7 +206,7 @@ class AuthSessionServiceTest extends BaseUnitTest {
 
         verify(clientSessionService).endSession(ACCOUNT_ID, sid, IssuedJwt.RevokedReason.SELF_REVOKE);
         verify(issuedJwtRepository, never()).revokeBrowserSession(any(), any(), any(), any());
-        AuthEventData event = capturedEvent();
+        AuthEventData event = stagedEvent();
         assertThat(event.type()).isEqualTo(AuthEvent.EventType.JWT_REVOKED);
         assertThat(event.result()).isEqualTo(AuthEvent.Result.SUCCESS);
         assertThat(event.accountId()).isEqualTo(ACCOUNT_ID);
@@ -226,9 +237,25 @@ class AuthSessionServiceTest extends BaseUnitTest {
                                 "BROWSER_SESSION",
                                 "browserSessionId",
                                 browserSession));
-        AuthEventData event = capturedEvent();
+        AuthEventData event = stagedEvent();
         assertThat(event.type()).isEqualTo(AuthEvent.EventType.JWT_REVOKED);
         assertThat(event.details()).isEqualTo("{\"reason\":\"SELF_REVOKE\"}");
+    }
+
+    @Test
+    void shouldRefuseBothSignOutsWhenTheAuditRowCannotBeStaged() {
+        UUID sid = UUID.randomUUID();
+        when(clientSessionService.isSessionOf(ACCOUNT_ID, sid)).thenReturn(true);
+        when(authEventWriter.writeInCurrentTransaction(any())).thenReturn(false);
+
+        assertThatThrownBy(() -> service.revokeSession(ACCOUNT_ID, sid))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        assertThatThrownBy(() -> service.revokeAllExcept(ACCOUNT_ID, UUID.randomUUID(), null))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
     @Test

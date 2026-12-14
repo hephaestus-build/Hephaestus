@@ -34,8 +34,10 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Owns session rotation, revocation, and access-token cookies. */
 @ConditionalOnServerRole
@@ -272,13 +274,23 @@ public class AuthSessionService {
             throw new EntityNotFoundException("Session", sessionId.toString());
         }
         // Every answered revoke leaves its row: a retry that finds the session already ended says so.
-        authEventLogger
+        auditRevocation(
+                accountId,
+                revoked ? "{\"reason\":\"SELF_REVOKE\"}" : "{\"reason\":\"SELF_REVOKE\",\"alreadyEnded\":true}");
+    }
+
+    /** Stages the audit row in the sign-out's transaction, so a sign-out that cannot be audited ends no session. */
+    private void auditRevocation(Long accountId, String details) {
+        boolean staged = authEventLogger
                 .event(AuthEvent.EventType.JWT_REVOKED, AuthEvent.Result.SUCCESS)
                 .account(accountId)
                 .actingAccount(accountId)
-                .details(
-                        revoked ? "{\"reason\":\"SELF_REVOKE\"}" : "{\"reason\":\"SELF_REVOKE\",\"alreadyEnded\":true}")
-                .record();
+                .details(details)
+                .recordInCurrentTransaction();
+        if (!staged) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
+        }
     }
 
     private int endBrowserSession(Long accountId, UUID browserSessionId, RevokedReason reason) {
@@ -317,12 +329,7 @@ public class AuthSessionService {
                 RevokedReason.SIGN_OUT_EVERYWHERE,
                 currentSessionId == null ? currentJti : null,
                 currentSessionId);
-        authEventLogger
-                .event(AuthEvent.EventType.JWT_REVOKED, AuthEvent.Result.SUCCESS)
-                .account(accountId)
-                .actingAccount(accountId)
-                .details("{\"reason\":\"SIGN_OUT_EVERYWHERE\",\"count\":" + revoked + "}")
-                .record();
+        auditRevocation(accountId, "{\"reason\":\"SIGN_OUT_EVERYWHERE\",\"count\":" + revoked + "}");
     }
 
     /** Ends an owned browser chain, including when a passkey replaces its current token. */

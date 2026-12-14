@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import { storySessions } from "@/stories/sessions-story-mock-data";
 import { Stateful } from "@/stories/stateful";
+import { daysBefore } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 
 import { SessionsSection, type SessionsSectionProps, type SessionsState } from "./SessionsSection";
@@ -286,6 +287,29 @@ export const MixedList = meta.story({
 		);
 		await expect(boxes()).toEqual(before);
 		signOutAnswer.resolve();
+	},
+});
+
+const figmaSessions = storySessions.flatMap((session) =>
+	session.client === "FIGMA_PLUGIN"
+		? [session, { ...session, sessionId: "sess-figma-007", issuedAt: daysBefore(2) }]
+		: [],
+);
+
+/** Two sessions of one product: the sign-in time that each row shows tells its Sign out apart by name. */
+export const TwoFigmaPlugins = meta.story({
+	args: { state: { ...ready, sessions: figmaSessions } },
+	play: async ({ canvas, userEvent }) => {
+		const signOuts = canvas.getAllByRole("button", {
+			name: /^Sign out Figma plugin, signed in \d/u,
+		});
+		const names = signOuts.map((button) => button.getAttribute("aria-label"));
+		await expect(new Set(names).size).toBe(2);
+		// The editor wrote its label, so it tells no row apart by name.
+		await expect(names.join(" ")).not.toContain("Ada");
+		const older = canvas.getByRole("listitem", { name: names[1]?.replace("Sign out ", "") });
+		await userEvent.click(within(older).getByRole("button"));
+		await expect(ready.onRevoke).toHaveBeenCalledWith("sess-figma-007");
 	},
 });
 

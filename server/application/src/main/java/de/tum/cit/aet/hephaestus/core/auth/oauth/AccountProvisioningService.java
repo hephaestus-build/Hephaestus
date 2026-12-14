@@ -127,10 +127,17 @@ public class AccountProvisioningService {
                     providerId,
                     subject,
                     Objects.requireNonNull(result.account().getId()),
-                    IdentifierClaim.normalize(value instanceof String text ? text : null)
-                            .orElse(null));
+                    IdentifierClaim.normalize(identifierText(value)).orElse(null));
         }
         return result;
+    }
+
+    /** A provider can send a personnel number as a JSON number. Only a whole number has one decimal spelling. */
+    private static @Nullable String identifierText(@Nullable Object value) {
+        if (value instanceof String text) {
+            return text;
+        }
+        return value instanceof Long || value instanceof Integer ? value.toString() : null;
     }
 
     private ProvisionResult provision(

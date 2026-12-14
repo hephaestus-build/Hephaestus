@@ -177,12 +177,20 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 	} else if (sessions.length === 0) {
 		body = <p className="text-sm text-muted-foreground">No active sessions found.</p>;
 	} else {
+		const labels = sessions.map(describeSession);
 		body = (
 			<div className="space-y-3" role="list">
-				{sessions.map((session) => {
+				{sessions.map((session, index) => {
 					const issuedAt = asDate(session.issuedAt);
 					const expiresAt = asDate(session.expiresAt);
-					const name = describeSession(session);
+					const signedIn = issuedAt && `signed in ${formatDayTime(issuedAt, today)}`;
+					const label = describeSession(session);
+					// Two sessions can share a label, such as two Figma plugins. Their sign-in times then tell the rows
+					// and their Sign out buttons apart by name too.
+					const name =
+						signedIn !== undefined && labels.some((other, at) => at !== index && other === label)
+							? `${label}, ${signedIn}`
+							: label;
 					// The editor wrote this text, so the row quotes it as a claim. It stays out of every accessible name,
 					// which an agent's page tools read beside the Sign out button.
 					const selfName = hasText(session.deviceLabel) ? session.deviceLabel : undefined;
@@ -205,7 +213,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 											className="truncate text-sm font-medium"
 											title={session.userAgent ?? undefined}
 										>
-											{name}
+											{label}
 										</span>
 										{session.current && <Badge variant="secondary">This device</Badge>}
 									</div>
@@ -221,7 +229,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									<p className="truncate text-xs text-muted-foreground">
 										{[
 											session.ip,
-											issuedAt && `signed in ${formatDayTime(issuedAt, today)}`,
+											signedIn,
 											expiresAt && `expires ${formatDayTime(expiresAt, today)}`,
 										]
 											.filter(Boolean)
