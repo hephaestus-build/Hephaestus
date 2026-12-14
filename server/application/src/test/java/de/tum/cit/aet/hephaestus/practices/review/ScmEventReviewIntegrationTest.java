@@ -1187,7 +1187,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void recordSources(ItemRef item, UUID reviewId, long practiceId, Set<SourceKind> kinds) {
-        var captured = productItems.fingerprints(item, kinds, null);
+        var captured = productItems.read(item, kinds, null, null).fingerprints();
         assertThat(captured.keySet()).containsAll(kinds);
         var facts = new JsonMapper().createObjectNode();
         var fingerprints = facts.putObject("sourceFingerprints");
@@ -1484,7 +1484,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var occasion = event(prepared);
         Set<SourceKind> kinds =
                 Set.of(PullRequestContentSource.CORE, PullRequestChecksRecord.KIND, ReviewThreadContentSource.KIND);
-        var captured = productItems.fingerprints(prepared.item(), kinds, occasion.getId());
+        var captured = productItems
+                .read(prepared.item(), kinds, occasion.getId(), null)
+                .fingerprints();
         assertThat(captured).containsOnlyKeys(kinds);
 
         transactions.executeWithoutResult(ignored -> {
@@ -1495,7 +1497,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         });
         assertThat(source.pin(prepared.item(), null).version()).isEqualTo(prepared.version());
 
-        assertThat(productItems.fingerprints(prepared.item(), kinds, occasion.getId()))
+        assertThat(productItems
+                        .read(prepared.item(), kinds, occasion.getId(), null)
+                        .fingerprints())
                 .isEqualTo(captured);
     }
 
