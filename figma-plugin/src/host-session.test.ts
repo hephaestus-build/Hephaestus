@@ -1584,6 +1584,29 @@ await test("pairing uses S256, polls and stores the grant, then sign-out ends it
 	assert.equal(requests.at(-1)?.path, route.logout);
 });
 
+for (const { description, header } of [
+	{ description: "zero seconds", header: "0" },
+	{ description: "a past HTTP date", header: "Thu, 10 Dec 2026 11:59:59 GMT" },
+]) {
+	await test(`a redeem 429 with Retry-After of ${description} waits one second`, async () => {
+		const redeemPath = `${route.pair}/${pairingId}/session`;
+		let throttled = false;
+		const { session, requests, now } = harness((path) => {
+			if (path === redeemPath && !throttled) {
+				throttled = true;
+				return new Response(null, { status: 429, headers: { "Retry-After": header } });
+			}
+			return pairingResponse(initial, path) ?? new Response(null, { status: 500 });
+		});
+		const start = now();
+		await session.connect();
+		assert.deepEqual(
+			requests.filter(({ path }) => path === redeemPath).map(({ time }) => time - start),
+			[5000, 6000],
+		);
+	});
+}
+
 for (const { status, slug, name } of [
 	{ status: 404, slug: "pairing-unavailable", name: "PairingExpiredError" },
 	{ status: 404, slug: "unrelated", name: "Error" },

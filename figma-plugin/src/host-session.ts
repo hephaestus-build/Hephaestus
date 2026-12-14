@@ -45,6 +45,7 @@ export class PairingExpiredError extends Error {
 }
 
 export const SESSION_REQUEST_TIMEOUT_MS = 15_000;
+const MIN_RETRY_DELAY_MS = 1000;
 const MAX_REFRESH_RETRY_DELAY_MS = 30_000;
 const NOTICE_REQUIRED_TYPE =
 	"https://docs.hephaestus.build/contributor/api-error-handling#notice-required";
@@ -209,7 +210,10 @@ export function createHostSession({
 			const { response } = reply;
 			if (response?.status === 429) {
 				const delay = retryDelay(response.headers.get("Retry-After"), now());
-				rateLimitedUntil = Math.max(rateLimitedUntil, now() + delay);
+				rateLimitedUntil = Math.max(
+					rateLimitedUntil,
+					now() + Math.max(poll ? MIN_RETRY_DELAY_MS : 0, delay),
+				);
 				if (!retry || poll) {
 					retry = true;
 					continue;
@@ -487,7 +491,7 @@ export function createHostSession({
 	) {
 		const delay = Math.min(
 			MAX_REFRESH_RETRY_DELAY_MS,
-			Math.max(1000, retryDelay(response.headers.get("Retry-After"), now())),
+			Math.max(MIN_RETRY_DELAY_MS, retryDelay(response.headers.get("Retry-After"), now())),
 		);
 		// A lost acknowledgment may leave another panel free to spend this revision.
 		const released = await release(old);
