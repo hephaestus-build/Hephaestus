@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
+import java.io.Serial;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -90,21 +90,47 @@ class ReviewKindRules implements MentorRequestKindRules {
     }
 
     /**
-     * Submits the checked feedback for the work when the decision submits it and this commit answered the request.
-     * A refusal throws {@link OnWorkFeedback.Refused}, which rolls the commit back; the runner commits again with the
-     * refusal as the work outcome. Every other decision writes nothing but the request's outcome codes.
+     * Submits the checked feedback for the work, then for the practice page, each when the decision submits it and this
+     * commit answered the request. A refusal of the work's feedback throws {@link OnWorkFeedback.Refused}, and one of
+     * the page's throws {@link PageRefused}; either rolls the commit back, and the runner commits again with the refusal
+     * as that outcome. Every other decision writes nothing but the request's outcome codes.
      */
     @Override
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
-        if (!(outcome instanceof Outcome.Reviewed(ReviewDecision decision, List<FeedbackDraft> work))
-                || work.isEmpty()
-                || !Outcome.Reviewed.submits(decision)
+        if (!(outcome instanceof Outcome.Reviewed(ReviewDecision decision, var work, var page))
+                || (work.isEmpty() && page.isEmpty())
                 || state != MentorRequest.State.ANSWERED
                 // Answered before this commit: another writer settled it, and this attempt was fenced.
                 || request.getState() == MentorRequest.State.ANSWERED) return;
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) throw new IllegalStateException("An answered review request names no sealed review");
-        var _ = onWork.submit(review.workspaceId(), review.reviewId(), work);
+        if (!work.isEmpty() && Outcome.Reviewed.submits(decision.work())) {
+            var _ = onWork.submit(review.workspaceId(), review.reviewId(), work);
+        }
+        if (!page.isEmpty() && Outcome.Reviewed.submits(decision.advice())) {
+            try {
+                var _ = onWork.submit(review.workspaceId(), review.reviewId(), page);
+            } catch (OnWorkFeedback.Refused refused) {
+                throw new PageRefused(refused);
+            }
+        }
+    }
+
+    /** Preparation refused the practice page's feedback; the work's feedback was not refused. */
+    static final class PageRefused extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        private final OnWorkFeedback.Reason reason;
+
+        PageRefused(OnWorkFeedback.Refused refused) {
+            super(refused.getMessage(), refused);
+            this.reason = refused.reason();
+        }
+
+        OnWorkFeedback.Reason reason() {
+            return reason;
+        }
     }
 
     /** A review that settled with no outcome records it as not run, which the settlement writes. */

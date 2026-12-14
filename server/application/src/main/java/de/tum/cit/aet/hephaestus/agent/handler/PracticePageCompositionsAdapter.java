@@ -1,0 +1,451 @@
+package de.tum.cit.aet.hephaestus.agent.handler;
+
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
+import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
+import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace.CopySupport;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace.QuietDecision;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace.Support;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticePageCards;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticePageSupport;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * The mentor's session for a person's practice page (ADR 0160, amendment of 2026-12-14, item 6). It reads the person's
+ * own results of the sealed review, the page's support and the person's earlier private feedback, each read indexed on
+ * the sealed job's receipt, so the mentor's dispatch fence covers it. The work place's session reads none of it.
+ *
+ * <p>An answer decides each practice that the person did not meet once: a card, or a withholding. A card follows the
+ * rules of {@link PracticePageCards}, and the page's support must admit its practice. The drafts that a checked answer
+ * builds are the ones that preparation admits at the mentor's commit.
+ */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class PracticePageCompositionsAdapter implements PracticePageCompositions {
+    static final String TOOL = "write_practice_page";
+
+    private static final String SYSTEM = """
+            You are the person's mentor. You write the private feedback on their practice page after a review of their \
+            own work. Only this person reads it.
+
+            For each practice in `results`, decide once:
+            - NEW: one card about a pattern in their work. Write one only when `practicePageSupport` admits the \
+            practice and shows it on at least %d distinct pieces of work. The card names the pattern, says why it \
+            matters, and gives one concrete next step. Do not quote the current work: describe the pattern.
+            - WITHHOLD: no card, when the support does not admit the practice, when the pattern is not clear, or when \
+            `privateHistory` shows that you already said the same.
+
+            Base each decision only on that practice's results and problems, by their ids. Write in plain, kind, direct \
+            language, in the second person.""".formatted(PracticePageCards.MIN_DISTINCT_ITEMS);
+
+    private static final String DESCRIPTION =
+            "Decide the practice page: one decision for each practice in the results, a card or a withholding.";
+
+    private final ReviewJobRepository jobs;
+    private final ReviewJobAssignments assignments;
+    private final SealedReviewReads sealed;
+    private final AttemptCopyReceipts receipts;
+    private final FeedbackCompositionService composition;
+    private final AdmittedResultProjectionService projection;
+    private final TransactionTemplate transactions;
+    private final ObjectMapper mapper;
+
+    @Override
+    public Optional<Prompt> prompt(SealedReviewRef review, long accountId) {
+        var job = job(review);
+        if (job == null) return Optional.empty();
+        var rows = sealed.forOwner(review.workspaceId(), review.reviewId(), accountId);
+        var slugs = slugs(job);
+        var practices = notMet(rows, slugs);
+        if (practices.isEmpty()) return Optional.empty();
+        FeedbackCompositionService.Read read;
+        try {
+            read = receipts.indexLateRead(
+                    identity(job),
+                    () -> Objects.requireNonNull(transactions.execute(status -> {
+                        receipts.holdCopyAdmission();
+                        return composition.read(job, rows);
+                    })),
+                    found -> new AttemptCopyReceipts.LateCopies(found.copies()));
+        } catch (EvidenceReceipts.CopyUnavailableException unavailable) {
+            return Optional.empty();
+        }
+        var input = mapper.createObjectNode();
+        var results = input.putArray("results");
+        practices.forEach((slug, owned) -> owned.forEach(row -> results.add(result(row, slug))));
+        input.set("practicePageSupport", mapper.valueToTree(FeedbackCompositionService.page(read)));
+        input.set("privateHistory", mapper.valueToTree(FeedbackCompositionService.privateHistory(read)));
+        return Optional.of(new Prompt(SYSTEM, input.toString(), TOOL, DESCRIPTION, parameters(practices.keySet())));
+    }
+
+    @Override
+    public WorkPlaceCompositions.Check call(
+            SealedReviewRef review, long accountId, Prompt prompt, String tool, String arguments) {
+        if (!prompt.toolName().equals(tool)) return refused("The prompt offers no tool " + tool);
+        var job = job(review);
+        if (job == null) return refused("The review's sealed job no longer holds its admission");
+        var rows = sealed.forOwner(review.workspaceId(), review.reviewId(), accountId);
+        var practices = notMet(rows, slugs(job));
+        JsonNode answer;
+        try {
+            answer = mapper.readTree(arguments);
+        } catch (JacksonException malformed) {
+            return refused("The answer is not JSON");
+        }
+        try {
+            return receipts.indexLateRead(
+                            identity(job),
+                            () -> Objects.requireNonNull(transactions.execute(status -> {
+                                receipts.holdCopyAdmission();
+                                var read = composition.readForPreparation(job, rows);
+                                var checked =
+                                        check(answer, practices, read.context().practicePageSupport());
+                                if (checked instanceof Decided(FeedbackPackage request))
+                                    return new Built(
+                                            new WorkPlaceCompositions.Check.Checked(
+                                                    draftId(prompt, tool, arguments),
+                                                    FeedbackDraftBuilder.build(
+                                                            job,
+                                                            request,
+                                                            rows,
+                                                            read.support(),
+                                                            projection.anchors(job, rows))),
+                                            read.copies());
+                                return new Built(
+                                        new WorkPlaceCompositions.Check.Refused(((Rejected) checked).errors()),
+                                        read.copies());
+                            })),
+                            built -> new AttemptCopyReceipts.LateCopies(built.copies()))
+                    .check();
+        } catch (FeedbackTextRefusedException
+                | AdmissionConflictException
+                | EvidenceReceipts.CopyUnavailableException e) {
+            return refused(
+                    Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName()));
+        }
+    }
+
+    /** The answer as one package of the page's decisions, or every rule that it breaks. */
+    private static Verdict check(
+            JsonNode answer,
+            Map<String, List<AdmittedResultSnapshot>> practices,
+            @Nullable PracticePageSupport support) {
+        var errors = new ArrayList<String>();
+        var decided = new LinkedHashMap<String, ComposedFeedback>();
+        if (!answer.path("cards").isArray()) return new Rejected(List.of("The answer needs a cards array"));
+        for (JsonNode card : answer.path("cards")) {
+            String slug = card.path("practiceSlug").asString("");
+            var owned = practices.get(slug);
+            if (owned == null) {
+                errors.add(slug + " is no practice of this person's results");
+                continue;
+            }
+            if (decided.containsKey(slug)) {
+                errors.add(slug + " has more than one decision");
+                continue;
+            }
+            var basis = basis(card.path("basedOn"), practices);
+            if (basis == null || basis.isEmpty()) {
+                errors.add(slug + ": basedOn must name this person's results or problems by id");
+                continue;
+            }
+            if (!PracticePageCards.addressesOnePractice(slug, basis.values())) {
+                errors.add(slug + ": a card addresses one practice, so basedOn names only its results or problems");
+                continue;
+            }
+            var primary = owned.getFirst().id();
+            String action = card.path("action").asString("");
+            if (action.equals("WITHHOLD")) {
+                decided.put(slug, withheld(basis.keySet(), primary));
+                continue;
+            }
+            if (!action.equals("NEW")) {
+                errors.add(slug + ": action is NEW or WITHHOLD");
+                continue;
+            }
+            String refusal = cardRefusal(card, slug, owned, basis.keySet(), support);
+            if (refusal != null) {
+                errors.add(slug + ": " + refusal);
+                continue;
+            }
+            decided.put(
+                    slug,
+                    card(
+                            basis.keySet(),
+                            primary,
+                            new ComposedFeedback.Page(
+                                    card.path("title").asString("").strip(),
+                                    card.path("body").asString("").strip(),
+                                    card.path("nextStep").asString("").strip())));
+        }
+        practices.keySet().stream()
+                .filter(slug -> !decided.containsKey(slug))
+                .forEach(slug -> errors.add(slug + " has no decision"));
+        if (!errors.isEmpty()) return new Rejected(errors);
+        var resultIds = new LinkedHashSet<UUID>();
+        decided.values().forEach(piece -> resultIds.addAll(piece.resultIds()));
+        return new Decided(new FeedbackPackage(List.copyOf(resultIds), List.copyOf(decided.values()), false, null));
+    }
+
+    /** Why a NEW card cannot stand, or null. */
+    private static @Nullable String cardRefusal(
+            JsonNode card,
+            String slug,
+            List<AdmittedResultSnapshot> owned,
+            Set<Support> basis,
+            @Nullable PracticePageSupport support) {
+        var practice = support == null || support.state() != PracticePageSupport.State.COMPLETE
+                ? null
+                : support.practices().stream()
+                        .filter(candidate -> candidate.practiceSlug().equals(slug))
+                        .findFirst()
+                        .orElse(null);
+        if (practice == null || practice.decision() != PracticePageDecision.ADMIT)
+            return "the practice page support does not admit this practice; WITHHOLD it";
+        var pieces = new HashSet<String>();
+        practice.occurrences().forEach(occurrence -> pieces.add(occurrence.itemKind() + ":" + occurrence.itemId()));
+        if (!PracticePageCards.supportsPattern(pieces.size()))
+            return "a card needs a pattern across at least " + PracticePageCards.MIN_DISTINCT_ITEMS
+                    + " pieces of work, and the support shows " + pieces.size() + "; WITHHOLD it";
+        String title = card.path("title").asString("").strip();
+        String body = card.path("body").asString("").strip();
+        String nextStep = card.path("nextStep").asString("").strip();
+        if (title.isEmpty() || body.isEmpty() || nextStep.isEmpty())
+            return "a card needs a title, a body and a nextStep";
+        try {
+            var _ = new ComposedFeedback.Page(title, body, nextStep);
+        } catch (IllegalArgumentException tooLong) {
+            return "the title, body or next step is too long";
+        }
+        if (PracticePageCards.copiesCurrentQuote(body, quotes(owned, basis)))
+            return "a card describes a pattern across items; do not copy a quote of the current work into it";
+        return null;
+    }
+
+    /** The quotes of the current work that the card's basis cites. */
+    private static List<String> quotes(List<AdmittedResultSnapshot> owned, Set<Support> basis) {
+        var cited = new HashSet<UUID>();
+        basis.forEach(support -> cited.add(support.resultId()));
+        var quotes = new ArrayList<String>();
+        for (var row : owned) {
+            if (!cited.contains(row.id())) continue;
+            row.candidate().evidence().citations().stream()
+                    .map(EvidenceCitation::quote)
+                    .forEach(quotes::add);
+            row.problems()
+                    .forEach(problem -> problem.candidate().citations().stream()
+                            .map(EvidenceCitation::quote)
+                            .forEach(quotes::add));
+        }
+        return quotes;
+    }
+
+    /** Each named id as its support, keyed to its practice; null when an id is none of this person's rows. */
+    private static @Nullable Map<Support, String> basis(
+            JsonNode ids, Map<String, List<AdmittedResultSnapshot>> practices) {
+        if (!ids.isArray()) return null;
+        var basis = new LinkedHashMap<Support, String>();
+        for (JsonNode id : ids) {
+            String text = id.asString("");
+            Support found = null;
+            String practice = null;
+            for (var entry : practices.entrySet())
+                for (var row : entry.getValue()) {
+                    if (row.id().toString().equals(text)) {
+                        found = new Support(row.id(), null);
+                        practice = entry.getKey();
+                    }
+                    for (var problem : row.problems())
+                        if (problem.id().toString().equals(text)) {
+                            found = new Support(row.id(), problem.id());
+                            practice = entry.getKey();
+                        }
+                }
+            if (found == null) return null;
+            basis.put(found, Objects.requireNonNull(practice));
+        }
+        return basis;
+    }
+
+    private static ComposedFeedback card(Set<Support> basis, UUID primary, ComposedFeedback.Page page) {
+        return new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                resultIds(basis),
+                null,
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new CopySupport(FeedbackCopyKind.SUMMARY, 0, List.copyOf(basis))),
+                        List.of(),
+                        null,
+                        primary),
+                page);
+    }
+
+    private static ComposedFeedback withheld(Set<Support> basis, UUID primary) {
+        return new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                resultIds(basis),
+                null,
+                List.of(),
+                FeedbackStopReason.COMPOSER_WITHHELD,
+                new FeedbackCompositionTrace(
+                        List.of(),
+                        List.of(new QuietDecision(List.copyOf(basis), "BELOW_BAR", List.of())),
+                        null,
+                        primary),
+                null);
+    }
+
+    private static List<UUID> resultIds(Set<Support> basis) {
+        var ids = new LinkedHashSet<UUID>();
+        basis.forEach(support -> ids.add(support.resultId()));
+        return List.copyOf(ids);
+    }
+
+    /** The person's results that did not meet their practice, by practice slug, in the order the review recorded them. */
+    private static Map<String, List<AdmittedResultSnapshot>> notMet(
+            List<AdmittedResultSnapshot> rows, Map<Long, String> slugs) {
+        var practices = new LinkedHashMap<String, List<AdmittedResultSnapshot>>();
+        for (var row : rows) {
+            if (row.candidate().outcome() != ResultOutcome.NOT_MET) continue;
+            var slug = slugs.get(row.candidate().practiceId());
+            if (slug == null) continue;
+            practices.computeIfAbsent(slug, ignored -> new ArrayList<>()).add(row);
+        }
+        return practices;
+    }
+
+    private Map<Long, String> slugs(ReviewJob job) {
+        var slugs = new HashMap<Long, String>();
+        assignments
+                .load(job)
+                .forEach(
+                        assignment -> slugs.putIfAbsent(assignment.practice().practiceId(), assignment.practiceSlug()));
+        return slugs;
+    }
+
+    private ObjectNode result(AdmittedResultSnapshot row, String slug) {
+        var node = mapper.createObjectNode()
+                .put("resultId", row.id().toString())
+                .put("practiceSlug", slug)
+                .put("summary", row.candidate().summary())
+                .put("explanation", row.candidate().explanation());
+        ArrayNode problems = node.putArray("problems");
+        row.problems()
+                .forEach(problem -> problems.addObject()
+                        .put("problemId", problem.id().toString())
+                        .put("summary", problem.candidate().summary())
+                        .put("explanation", problem.candidate().explanation()));
+        return node;
+    }
+
+    private String parameters(Set<String> practices) {
+        var schema = mapper.createObjectNode().put("type", "object").put("additionalProperties", false);
+        schema.putArray("required").add("cards");
+        var cards = schema.putObject("properties").putObject("cards").put("type", "array");
+        var card = cards.putObject("items").put("type", "object").put("additionalProperties", false);
+        card.putArray("required").add("practiceSlug").add("action").add("basedOn");
+        var properties = card.putObject("properties");
+        var slug = properties.putObject("practiceSlug").put("type", "string");
+        var slugValues = slug.putArray("enum");
+        practices.forEach(slugValues::add);
+        properties
+                .putObject("action")
+                .put("type", "string")
+                .putArray("enum")
+                .add("NEW")
+                .add("WITHHOLD");
+        properties
+                .putObject("basedOn")
+                .put("type", "array")
+                .put("description", "Ids of this practice's results or problems in the input")
+                .putObject("items")
+                .put("type", "string");
+        properties.putObject("title").put("type", "string").put("maxLength", 255);
+        properties.putObject("body").put("type", "string").put("maxLength", 8000);
+        properties.putObject("nextStep").put("type", "string").put("maxLength", 2000);
+        return schema.toString();
+    }
+
+    /** The job that sealed the review, while it still holds the admission that the event names. */
+    private @Nullable ReviewJob job(SealedReviewRef review) {
+        return transactions.execute(status -> jobs.findByIdAndWorkspaceId(review.jobId(), review.workspaceId())
+                .filter(job -> job.getReviewId().equals(review.reviewId()))
+                .filter(job -> review.admissionDigest().equals(job.getAdmissionDigest()))
+                .orElse(null));
+    }
+
+    private static ResultAdmissionService.AdmissionIdentity identity(ReviewJob job) {
+        return new ResultAdmissionService.AdmissionIdentity(
+                job.getId(), job.getWorkspaceId(), ResultAdmissionService.citationAttempt(job), job.getRunId());
+    }
+
+    /** The same tool and arguments on the same prompt name the same draft. */
+    private static String draftId(Prompt prompt, String tool, String arguments) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            for (String part : List.of(prompt.input(), tool, arguments)) {
+                digest.update(part.getBytes(StandardCharsets.UTF_8));
+                digest.update((byte) 0);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException missing) {
+            throw new IllegalStateException("SHA-256 is unavailable", missing);
+        }
+    }
+
+    private static WorkPlaceCompositions.Check refused(String reason) {
+        return new WorkPlaceCompositions.Check.Refused(List.of(reason));
+    }
+
+    private sealed interface Verdict {}
+
+    private record Decided(FeedbackPackage request) implements Verdict {}
+
+    private record Rejected(List<String> errors) implements Verdict {}
+
+    private record Built(WorkPlaceCompositions.Check check, List<HistoryCopy> copies) {}
+}

@@ -313,10 +313,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
         if (settled != null) {
             MentorRequest.@Nullable EndReason reason = end.reason();
             @Nullable
-            ReviewDecision decision = outcome instanceof Outcome.Reviewed(ReviewDecision d, var ignored)
-                            && end.attempt() == MentorAttempt.EndReason.ANSWERED
-                    ? d
-                    : null;
+            ReviewDecision decision =
+                    outcome instanceof Outcome.Reviewed(ReviewDecision d, var ignoredWork, var ignoredPage)
+                                    && end.attempt() == MentorAttempt.EndReason.ANSWERED
+                            ? d
+                            : null;
             if (attempts.settle(
                             account, lease.requestId(), settled.name(), reason == null ? null : reason.name(), decision)
                     != 1) {

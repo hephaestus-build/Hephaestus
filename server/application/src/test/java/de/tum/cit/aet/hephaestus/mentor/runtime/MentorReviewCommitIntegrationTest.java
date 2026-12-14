@@ -722,7 +722,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 review);
         var submitted = new Outcome.Reviewed(
                 new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null),
-                List.of(draft(review)));
+                List.of(draft(review)),
+                List.of());
 
         assertThatThrownBy(() -> commit(lease, submitted))
                 .isInstanceOfSatisfying(
@@ -759,7 +760,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactions).execute(status -> runtime.prepare(lease));
         var submitted = new Outcome.Reviewed(
                 new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null),
-                List.of(draft(review)));
+                List.of(draft(review)),
+                List.of());
 
         assertThatThrownBy(
                         () -> new TransactionTemplate(transactions).execute(status -> runtime.commit(lease, submitted)))
@@ -941,7 +943,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
         return new Outcome.Reviewed(
                 new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null),
-                List.of(draft(review)));
+                List.of(draft(review)),
+                List.of());
     }
 
     private CommitResult commitWith(MentorAttempts runtime, AttemptLease lease, Outcome outcome) {

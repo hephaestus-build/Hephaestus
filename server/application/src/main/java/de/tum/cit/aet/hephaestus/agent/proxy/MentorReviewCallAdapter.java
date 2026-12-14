@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import java.nio.charset.StandardCharsets;
@@ -187,7 +186,7 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
      */
     ObjectNode body(
             LlmApiProtocol protocol,
-            WorkPlaceCompositions.Prompt prompt,
+            ReviewModelCalls.Prompt prompt,
             boolean forced,
             @Nullable ReasoningEffort reasoningEffort) {
         var body = mapper.createObjectNode().put("model", "mentor");

@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -230,6 +231,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 owners,
                 new TransactionTemplate(transactions),
                 workPlaces,
+                mock(PracticePageCompositions.class),
                 gateway.calls(),
                 onWork,
                 new MentorReviewProperties(true),

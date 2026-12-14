@@ -48,8 +48,11 @@ public class ScanCallGuard {
     private final ScanCallLeases leases;
     private final MentorCallSources mentorCalls;
 
-    /** How many model calls a mentor attempt makes in one lease epoch: its runner asks once per claim. */
-    static final int MENTOR_CALLS_PER_EPOCH = 1;
+    /**
+     * How many model calls a mentor attempt makes in one lease epoch: its runner asks once for the work place and once
+     * for the person's practice page per claim.
+     */
+    static final int MENTOR_CALLS_PER_EPOCH = 2;
 
     /** How long a call waits before it asks again for the lease that its attempt's previous call holds. */
     static final Duration LEASE_POLL = Duration.ofMillis(200);
@@ -154,7 +157,7 @@ public class ScanCallGuard {
      * A mentor attempt's call has no review job: it answers the sealed review that its attempt's request names, a
      * person's own review in this workspace. The workspace's budget and usage rules hold it as they hold the review's own
      * calls: the ledger opens its row only under the workspace's cap ({@link ProxyCallLedger}), and the request policy
-     * checks the person's AI choice. This bound holds the runner, which asks once per lease epoch: the epoch's calls,
+     * checks the person's AI choice. This bound holds the runner, which asks twice per lease epoch: the epoch's calls,
      * counted from the same ledger rows, take at most {@link #WORK_MARGIN} times that.
      */
     private void requireWithinMentorWork(ProxyRouting route, long workspace) {

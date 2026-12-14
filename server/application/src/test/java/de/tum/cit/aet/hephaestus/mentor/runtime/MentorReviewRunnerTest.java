@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
@@ -48,8 +50,8 @@ import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The runner's work outcomes (RV3 § 3, V20 and V21 for the work, personal scope): which code each answer commits, that
- * a refused package is committed as its reason, and that a passing refusal commits nothing.
+ * The runner's work and practice-page outcomes (RV3 § 3, V20 and V21, personal scope): which code each answer commits,
+ * that a refused package is committed as its reason, and that a passing refusal commits nothing.
  */
 @Tag("unit")
 class MentorReviewRunnerTest {
@@ -60,11 +62,14 @@ class MentorReviewRunnerTest {
     private static final FrozenRoute ROUTE = FrozenRoute.workspace(WORKSPACE, 11L, 12L);
     private static final WorkPlaceCompositions.Prompt PROMPT = new WorkPlaceCompositions.Prompt(
             "system", "input", "check_package", "Check the draft", "{}", "digest", "[]", null);
+    private static final PracticePageCompositions.Prompt PAGE =
+            new PracticePageCompositions.Prompt("page system", "page input", "write_practice_page", "Decide", "{}");
 
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorReviewRepository reviews = mock(MentorReviewRepository.class);
     private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final WorkPlaceCompositions workPlaces = mock(WorkPlaceCompositions.class);
+    private final PracticePageCompositions pages = mock(PracticePageCompositions.class);
     private final ReviewModelCalls calls = mock(ReviewModelCalls.class);
     private final OnWorkFeedback onWork = mock(OnWorkFeedback.class);
     private final TransactionTemplate transactions = new TransactionTemplate() {
@@ -81,6 +86,7 @@ class MentorReviewRunnerTest {
             mock(OwnerScope.class),
             transactions,
             workPlaces,
+            pages,
             calls,
             onWork,
             new MentorReviewProperties(true),
@@ -198,6 +204,124 @@ class MentorReviewRunnerTest {
     }
 
     /**
+     * ADR 0160 item 6: after the work place's call, the runner asks once more for the person's practice page, in the
+     * person's scope on the same route, and commits both outcomes with their feedback. The work place's call is made
+     * before the page's session is even read, so nothing of the page can reach it.
+     */
+    @Test
+    void shouldAskForThePracticePageAfterTheWorkPlaceAndCommitBoth() {
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(PAGE));
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+        when(pages.call(any(), eq(ACCOUNT), eq(PAGE), eq("write_practice_page"), eq("{}")))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of(page(FeedbackState.READY))));
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        var order = inOrder(calls, workPlaces, pages);
+        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        order.verify(calls).ask(asked.capture());
+        order.verify(workPlaces).call(any(), any(), any(), any(), any());
+        order.verify(pages).prompt(any(), eq(ACCOUNT));
+        order.verify(calls).ask(asked.capture());
+        order.verify(pages).call(any(), eq(ACCOUNT), eq(PAGE), any(), any());
+        assertThat(asked.getAllValues().getFirst().prompt()).isEqualTo(PROMPT);
+        assertThat(asked.getAllValues().getLast().prompt()).isEqualTo(PAGE);
+        assertThat(asked.getAllValues().getLast().scope()).isEqualTo(new ReviewScope.Personal(ACCOUNT));
+        assertThat(asked.getAllValues().getLast().route()).isEqualTo(ROUTE);
+        var outcome = committed();
+        assertThat(outcome.decision())
+                .isEqualTo(new ReviewDecision(
+                        ReviewOutcome.SUBMITTED, ReviewOutcome.SUBMITTED, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(outcome.work())
+                .singleElement()
+                .extracting(FeedbackDraft::model)
+                .isEqualTo("mentor-model");
+        assertThat(outcome.page())
+                .singleElement()
+                .extracting(FeedbackDraft::model)
+                .isEqualTo("mentor-model");
+    }
+
+    /** The page's outcome codes: a withholding answer, a refused check, no tool call, or no session at all. */
+    @Test
+    void shouldCommitEachPageSilenceWithItsReason() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(PAGE));
+        when(pages.call(any(), anyLong(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of(page(FeedbackState.WITHHELD))))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(List.of("no decision")));
+
+        runner.run(ACCOUNT);
+        var quiet = committed();
+        assertThat(quiet.decision().advice()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
+        assertThat(quiet.page())
+                .singleElement()
+                .extracting(FeedbackDraft::state)
+                .isEqualTo(FeedbackState.WITHHELD);
+        runner.run(ACCOUNT);
+        assertThat(committed().decision().advice()).isEqualTo(ReviewOutcome.CHECK_REFUSED);
+        assertThat(committed().page()).isEmpty();
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.NoCall());
+        runner.run(ACCOUNT);
+        assertThat(committed().decision().advice()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.empty());
+        runner.run(ACCOUNT);
+        assertThat(committed().decision().advice()).isNull();
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
+    }
+
+    /** V21 (page): a page package that preparation refused is committed again as its reason; the work keeps its own. */
+    @Test
+    void shouldKeepTheWorkFeedbackWhenThePagePackageIsRefused() {
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(PAGE));
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        var work = draft(null);
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(work)));
+        when(pages.call(any(), anyLong(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of(page(FeedbackState.READY))));
+        when(attempts.commit(any(), any()))
+                .thenThrow(new ReviewKindRules.PageRefused(new OnWorkFeedback.Refused(
+                        OnWorkFeedback.Reason.RECIPIENT_UNAVAILABLE, "refused", new IllegalStateException())))
+                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        var outcomes = ArgumentCaptor.forClass(Outcome.class);
+        verify(attempts, times(2)).commit(eq(lease), outcomes.capture());
+        var last = (Outcome.Reviewed) outcomes.getAllValues().getLast();
+        assertThat(last.decision())
+                .isEqualTo(new ReviewDecision(
+                        ReviewOutcome.SUBMITTED, ReviewOutcome.OWNER_UNAVAILABLE, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(last.work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(work.id());
+        assertThat(last.page()).isEmpty();
+        assertThat(settled(ReviewOutcome.SUBMITTED)).isOne();
+    }
+
+    /** A final refusal of the page's call ends the attempt as a refusal of the work's call does. */
+    @Test
+    void shouldEndTheAttemptWhenThePageCallIsRefusedForGood() {
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(PAGE));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused("AI_CHOICE", true));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+
+        runner.run(ACCOUNT);
+
+        verify(attempts).commit(lease, new Outcome.Failed(Refusal.CONSENT_CHANGED));
+        verify(pages, never()).call(any(), anyLong(), any(), any(), any());
+    }
+
+    /**
      * Each request that the runner settles counts its work outcome once: the decision's code, or not run for a refused
      * prepare or a failed attempt. A commit that a newer holder fenced settled nothing and counts nothing.
      */
@@ -247,7 +371,10 @@ class MentorReviewRunnerTest {
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
     }
 
-    /** V21 (work): an expired handoff, or a refused copy authority, gives no session, and no model is called. */
+    /**
+     * V21 (work): an expired handoff, or a refused copy authority, gives no session, and no model is called when the
+     * person's page has nothing to write either.
+     */
     @Test
     void shouldCommitAnExpiredHandoffWithoutCallingTheModel() {
         when(workPlaces.prompt(any())).thenReturn(Optional.empty());
@@ -256,6 +383,35 @@ class MentorReviewRunnerTest {
 
         verifyNoInteractions(calls);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.HANDOFF_EXPIRED);
+    }
+
+    /**
+     * A review with no handoff, such as one in a workspace whose work copy is off, still writes the person's practice
+     * page: the work stays silent, and only the page's call is made.
+     */
+    @Test
+    void shouldWriteThePracticePageWhenTheWorkHasNoHandoff() {
+        when(workPlaces.prompt(any())).thenReturn(Optional.empty());
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(PAGE));
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        when(pages.call(any(), eq(ACCOUNT), eq(PAGE), eq("write_practice_page"), eq("{}")))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of(page(FeedbackState.READY))));
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls).ask(asked.capture());
+        assertThat(asked.getValue().prompt()).isEqualTo(PAGE);
+        verify(workPlaces, never()).call(any(), any(), any(), any(), any());
+        var outcome = committed();
+        assertThat(outcome.decision())
+                .isEqualTo(new ReviewDecision(
+                        ReviewOutcome.HANDOFF_EXPIRED, ReviewOutcome.SUBMITTED, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(outcome.work()).isEmpty();
+        assertThat(outcome.page())
+                .singleElement()
+                .extracting(FeedbackDraft::model)
+                .isEqualTo("mentor-model");
     }
 
     /**
@@ -402,6 +558,7 @@ class MentorReviewRunnerTest {
                 mock(OwnerScope.class),
                 transactions,
                 workPlaces,
+                pages,
                 calls,
                 onWork,
                 new MentorReviewProperties(false),
@@ -423,6 +580,25 @@ class MentorReviewRunnerTest {
         var outcome = ArgumentCaptor.forClass(Outcome.class);
         verify(attempts, atLeastOnce()).commit(eq(lease), outcome.capture());
         return (Outcome.Reviewed) outcome.getValue();
+    }
+
+    private static FeedbackDraft page(FeedbackState state) {
+        return new FeedbackDraft(
+                UUID.randomUUID(),
+                WORKSPACE,
+                REVIEW,
+                5L,
+                ACCOUNT,
+                FeedbackDestination.PRACTICE_PAGE,
+                state,
+                state == FeedbackState.WITHHELD ? FeedbackStopReason.COMPOSER_WITHHELD : null,
+                null,
+                List.of(),
+                List.of(),
+                Map.of(),
+                null,
+                null,
+                null);
     }
 
     private static FeedbackDraft draft(@Nullable String model) {

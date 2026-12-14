@@ -448,7 +448,7 @@ class ScanCallGuardTest extends BaseUnitTest {
 
     /**
      * A mentor attempt has no review job: its call is budgeted on the review its attempt answers, and is served while
-     * the epoch's calls stay within twice the one call that its runner makes.
+     * the epoch's calls stay within twice the two calls that its runner makes.
      */
     @Test
     void shouldServeAMentorCallOnItsOwnReviewWithoutAReviewJob() {
