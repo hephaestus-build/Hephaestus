@@ -242,7 +242,12 @@ export const RunsFromTheKeyboard = meta.story({
 			["Activity", "\u2066G\u2069 \u2066A\u2069"],
 			["Workspace activity", "\u2066G\u2069 \u2066W\u2069"],
 		]);
-		await userEvent.keyboard("{ArrowDown}{Enter}");
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(screen.getByRole("option", { name: "Workspace activity" })).toHaveAttribute(
+			"aria-selected",
+			"true",
+		);
+		await userEvent.keyboard("{Enter}");
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 		await expect(args.onOpenChange).toHaveBeenLastCalledWith(false);
 		await expect(args.onRun).toHaveBeenCalledOnce();
