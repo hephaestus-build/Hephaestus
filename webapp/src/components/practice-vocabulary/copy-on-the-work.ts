@@ -15,7 +15,6 @@ export type CopyOnTheWork =
 			words: CopyWords;
 			problems: CopyProblem[];
 	  }
-	| { copyState: "AWAITING_APPROVAL"; item: ItemRef; words: CopyWords; problems: CopyProblem[] }
 	| { copyState: "POSTING" | "READBACK_FAILED"; item: ItemRef; startedAt: Date }
 	| {
 			copyState: "POSTED";
@@ -69,7 +68,6 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN">, string> = 
 	NONE: "This review put no copy on the work.",
 	PENDING: "Hephaestus is writing the copy on the work.",
 	STAGED: "The copy is ready. Hephaestus posts it on the work.",
-	AWAITING_APPROVAL: "The copy waits for an admin to approve it.",
 	POSTING: "Hephaestus is posting the copy on the work.",
 	POSTED: "The copy is on the work.",
 	READBACK_FAILED:

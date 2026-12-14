@@ -109,6 +109,12 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 }
                 continue;
             }
+            // The request's input is not final yet, such as a sealed review whose job still runs: its queued attempt
+            // waits one recheck with no lease and no claim, so it leaves the due listings meanwhile.
+            if (rules != null && rules.waiting(request)) {
+                var _ = attempts.postpone(account, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
+                continue;
+            }
             UUID token = UUID.randomUUID();
             var leased =
                     attempts.leaseOrSkip(account, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS);
@@ -397,7 +403,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * attempt's work deadline falls at or before its request's, and a held lease needs a work deadline still ahead, so
      * a held attempt's request has not expired. The control pass expires it once the lease is gone.
      */
-    private static @Nullable End precedence(MentorAttemptRepository.Held held) {
+    static @Nullable End precedence(MentorAttemptRepository.Held held) {
         if (!held.getLive()) return new End(MentorAttempt.EndReason.FENCED, null, null);
         if (!held.getCurrent()) return new End(MentorAttempt.EndReason.VERSION_STALE, null, null);
         return null;
@@ -428,7 +434,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /** How an attempt ends, and how its request settles: a null request state leaves the request as it is. */
-    private record End(
+    record End(
             MentorAttempt.EndReason attempt,
             MentorRequest.@Nullable State request,
             MentorRequest.@Nullable EndReason reason) {
@@ -442,6 +448,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
                 case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
+                case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);
@@ -621,7 +628,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /** The stamp that intake stored with the request, rebuilt for its live recheck. */
-    static ScopeStamp stamp(long account, DispatchTarget request) {
+    static ScopeStamp stamp(long account, ScopeColumns request) {
         AuthorityScope authority = switch (request.getScopeAuthority()) {
             case "PERSONAL" -> new AuthorityScope.Personal();
             case "WORKSPACE" ->

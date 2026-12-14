@@ -87,6 +87,15 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
     Optional<Feedback> findShown(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    /** Whether the quiet-edit lineage of {@code id} began at or before {@code cutoff}; null when the row is gone. */
+    @Query(
+            value = "SELECT (" + FeedbackVisibilitySql.LINEAGE_START + ") <= :cutoff FROM feedback f"
+                    + " WHERE f.workspace_id = :workspaceId AND f.id = :id",
+            nativeQuery = true)
+    @Nullable
+    Boolean lineageStartedBy(
+            @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("cutoff") Instant cutoff);
+
     /** Which of {@code ids} today's readers show: none of a team review, or resting on a team result. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
@@ -137,6 +146,13 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
 
     record OnWorkPiece(UUID id, UUID reviewId) {}
+
+    /** Accounts whose feedback shares a provider target. Only restore uses this list. */
+    @Query("""
+        SELECT DISTINCT f.developerId FROM Feedback f
+        WHERE f.workspaceId = :workspaceId AND f.itemId IN :itemIds
+        """)
+    List<Long> restoreCandidateAccounts(long workspaceId, Collection<Long> itemIds);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT f FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")

@@ -32,8 +32,6 @@ de/tum/cit/aet/hephaestus/agent/handler/FeedbackProducerSelection.java scm.repos
 de/tum/cit/aet/hephaestus/agent/handler/WorkPlaceHandoffEnrolment.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/agent/handler/composition/PinnedInlineAnchors.java scm.pull x2
 de/tum/cit/aet/hephaestus/agent/handler/composition/PinnedInlineAnchors.java scm.repository x2
-de/tum/cit/aet/hephaestus/agent/runtime/SandboxLayout.java scm.pull x1
-de/tum/cit/aet/hephaestus/agent/runtime/SandboxLayout.java scm.repository x1
 de/tum/cit/aet/hephaestus/conversation/ConversationContextPathBuilder.java SLACK x1
 de/tum/cit/aet/hephaestus/conversation/ConversationEntry.java SLACK x1
 de/tum/cit/aet/hephaestus/conversation/ConversationEntryRepository.java SLACK x2
@@ -206,19 +204,11 @@ de/tum/cit/aet/hephaestus/practices/review/ProductItemRepository.java scm.reposi
 de/tum/cit/aet/hephaestus/practices/review/ReviewCommandListener.java GITHUB x2
 de/tum/cit/aet/hephaestus/practices/review/ReviewPlanner.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/practices/review/ReviewPlanner.java scm.pull_request_review x2
-de/tum/cit/aet/hephaestus/practices/review/ReviewPlanner.java scm.repository x2
 de/tum/cit/aet/hephaestus/practices/review/ReviewScanStoreService.java scm.file x2
 de/tum/cit/aet/hephaestus/practices/review/ReviewTimingRepository.java scm.pull_request x1
+de/tum/cit/aet/hephaestus/practices/review/admission/ReviewOutputService.java scm.pull x1 | Admission must accept the checkout diff that the runner can read without a source declaration (ADR 0069).
+de/tum/cit/aet/hephaestus/practices/review/admission/ReviewOutputService.java scm.repository x1 | Admission must accept the checkout tree that the runner can read without a source declaration (ADR 0069).
 de/tum/cit/aet/hephaestus/practices/review/dto/MemberReviewReadinessDTO.java scm.pull_request x2
-de/tum/cit/aet/hephaestus/practices/review/schedule/ReviewBatchDriver.java scm.repository x1
-de/tum/cit/aet/hephaestus/practices/review/schedule/ReviewBatchScopeQuery.java scm.repository x1
-de/tum/cit/aet/hephaestus/practices/review/schedule/ReviewBatchSubmitter.java scm.repository x1
-de/tum/cit/aet/hephaestus/practices/review/schedule/ReviewScheduleBatchOpener.java scm.repository x1
-de/tum/cit/aet/hephaestus/practices/review/schedule/ReviewScheduleService.java scm.repository x1
-de/tum/cit/aet/hephaestus/practices/review/setup/ReviewSetupRepository.java scm.repository x1
-de/tum/cit/aet/hephaestus/practices/review/setup/SetupReviewRequests.java scm.repository x1
-de/tum/cit/aet/hephaestus/practices/review/setup/SetupReviewScheduler.java scm.repository x1
-de/tum/cit/aet/hephaestus/practices/scan/ScanQueryService.java scm.repository x1
 de/tum/cit/aet/hephaestus/practices/spi/FeedbackLocation.java GITHUB x1
 de/tum/cit/aet/hephaestus/practices/spi/FeedbackLocation.java GITLAB x1
 de/tum/cit/aet/hephaestus/practices/usage/UsageReleaseRepository.java scm.pull_request x1

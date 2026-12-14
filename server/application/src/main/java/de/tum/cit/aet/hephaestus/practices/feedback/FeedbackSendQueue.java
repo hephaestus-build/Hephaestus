@@ -167,13 +167,7 @@ public class FeedbackSendQueue {
         String key = delivery.key(action, basis.findProblemIds(workspaceId, feedbackId), generation);
         for (var copy : children) {
             if (copy.getState() != FeedbackCopyState.PLANNED) continue;
-            String part = switch (copy.getKind()) {
-                case SUMMARY -> "summary";
-                case LINE_NOTE -> "line-" + copy.getPosition();
-                case FILE_NOTE -> "file-" + copy.getPosition();
-                case CHAT_TURN -> throw new IllegalStateException("A chat turn has no copy on the work.");
-            };
-            copy.setWriteMarker(DeliveryKeys.workMarker(copyLane, generation, key, part));
+            copy.setWriteMarker(DeliveryKeys.workMarker(copyLane, generation, key, WorkCopyDelivery.part(copy)));
         }
         payload.put("copyLane", copyLane).put("copyGeneration", generation);
         actions.enqueue(new ActionRequest(

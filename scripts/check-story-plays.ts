@@ -17,8 +17,16 @@ import { once } from "node:events";
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
-import { type Browser, type BrowserContext, chromium, type Page } from "playwright";
+import {
+	type Browser,
+	type BrowserContext,
+	chromium,
+	type Page,
+	type Request,
+	type Response,
+} from "playwright";
 
 import { asRecord, asString, isRecord, readJsonFileSync } from "./lib/json.ts";
 
@@ -155,51 +163,232 @@ async function serve(root: string): Promise<{ server: Server; origin: string }> 
 	return { server, origin: `http://127.0.0.1:${address.port}` };
 }
 
-interface FrameState {
-	outcome: Outcome | "";
+/** What the frame saw of one Storybook channel event, reduced to what the check needs. */
+export interface LifecycleEvent {
+	type: string;
+	/** The story an event names: the argument of `storyRendered`, the `storyId` of a phase change. */
+	storyId?: string | undefined;
+	/** The `newPhase` of `storyRenderPhaseChanged`. */
+	phase?: string | undefined;
+	/** The message of an error event. */
+	message?: string | undefined;
+}
+
+type FailureOutcome = Exclude<Outcome, "passed" | "timeout" | "unknown-viewport">;
+
+/**
+ * The events that fail a story, most telling first. They carry no story ID: a frame renders one
+ * story, the one in its URL. `storyMissing` also reports a story that exists but did not load, such
+ * as one whose module request failed; `configError` reports a preview or index that did not load.
+ */
+const FAILURE_EVENTS: readonly (readonly [event: string, outcome: FailureOutcome])[] = [
+	["configError", "render-failed"],
+	["storyThrewException", "render-failed"],
+	["storyErrored", "render-failed"],
+	["playFunctionThrewException", "play-failed"],
+	// A rejected promise or a thrown timer callback during the play. Storybook still announces the
+	// story as rendered afterwards, so this event must outrank `storyRendered`.
+	["unhandledErrorsWhilePlaying", "play-failed"],
+	["storyMissing", "missing"],
+];
+/** Storybook announces a rendered story after its play function finished, but before `afterEach`. */
+const RENDERED_EVENT = "storyRendered";
+/**
+ * Storybook announces a finished story after `afterEach`, which can still throw. Its payload is
+ * `{ storyId, status, reporters }` (`storybook/dist/preview/_chunks/runtime-D0rb_m3B.js`, around
+ * line 2772). Only `storyId` matters here: `status` is also `error` for a failed accessibility
+ * report, which the story tests own.
+ */
+const FINISHED_EVENT = "storyFinished";
+const PHASE_EVENT = "storyRenderPhaseChanged";
+export const WATCHED_EVENTS: readonly string[] = [
+	...FAILURE_EVENTS.map(([event]) => event),
+	RENDERED_EVENT,
+	FINISHED_EVENT,
+	PHASE_EVENT,
+];
+
+/** How long a story may take to finish its play, and how long each other call to the frame may take. */
+export interface Budgets {
+	timeoutMs: number;
+	pollMs: number;
+	/** For each call to a frame after its story decided, and for closing a context. */
+	callMs: number;
+}
+
+const BUDGETS: Budgets = { timeoutMs: 30_000, pollMs: 50, callMs: 5000 };
+
+export interface Resolution {
+	outcome: Outcome;
 	detail: string;
+}
+
+/**
+ * What the events decide about story `id`, or `undefined` while they decide nothing yet. Any failure
+ * event outranks a pass. A story passes once Storybook has announced both its render and its finish,
+ * for the requested story only. The detail is the event's name and its message, unredacted: print
+ * it through `describeFailure`.
+ */
+export function resolveOutcome(
+	events: readonly LifecycleEvent[],
+	id: string,
+): Resolution | undefined {
+	for (const [type, outcome] of FAILURE_EVENTS) {
+		const failure = events.find((event) => event.type === type);
+		if (failure !== undefined) {
+			return {
+				outcome,
+				detail: failure.message === undefined ? type : `${type}: ${failure.message}`,
+			};
+		}
+	}
+	const announced = (type: string) =>
+		events.some((event) => event.type === type && event.storyId === id);
+	return announced(RENDERED_EVENT) && announced(FINISHED_EVENT)
+		? { outcome: "passed", detail: "" }
+		: undefined;
+}
+
+/** The last phase Storybook reported for story `id`, to show where a story that never finished stopped. */
+export function lastPhase(events: readonly LifecycleEvent[], id: string): string | undefined {
+	return events.findLast((event) => event.type === PHASE_EVENT && event.storyId === id)?.phase;
+}
+
+const TIMED_OUT = Symbol("timed out");
+
+/** The result of `pending`, or `TIMED_OUT` when it does not settle within `ms`. */
+async function within<T>(pending: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+	const timer = new AbortController();
+	try {
+		return await Promise.race([
+			pending,
+			sleep(Math.max(ms, 0), TIMED_OUT, { signal: timer.signal }),
+		]);
+	} finally {
+		timer.abort();
+	}
+}
+
+/**
+ * Polls the frame's events until they decide the story, or `timeoutMs` pass. A read of the frame
+ * that does not settle in time ends the wait, and one that settles after the deadline counts for
+ * nothing, because Playwright's `evaluate` has no timeout of its own. `responsive` is `false` when
+ * a read was still pending at the end: do not send the frame more requests.
+ */
+export async function awaitOutcome(
+	read: () => Promise<readonly LifecycleEvent[]>,
+	id: string,
+	timeoutMs: number,
+	pollMs = 50,
+): Promise<Resolution & { events: readonly LifecycleEvent[]; responsive: boolean }> {
+	const deadline = Date.now() + timeoutMs;
+	let events: readonly LifecycleEvent[] = [];
+	for (;;) {
+		const remaining = deadline - Date.now();
+		if (remaining <= 0) {
+			return { outcome: "timeout", detail: "", events, responsive: true };
+		}
+		const snapshot = await within(read(), remaining);
+		if (snapshot === TIMED_OUT || Date.now() > deadline) {
+			return { outcome: "timeout", detail: "the frame did not answer", events, responsive: false };
+		}
+		events = snapshot;
+		const resolution = resolveOutcome(events, id);
+		if (resolution !== undefined) {
+			return { ...resolution, events, responsive: true };
+		}
+		await sleep(Math.min(pollMs, Math.max(deadline - Date.now(), 0)));
+	}
+}
+
+/** A request without its query or fragment, which can carry a token, with how it ended. */
+export function describeRequest(method: string, url: string, ending: number | string): string {
+	return `${method} ${withoutQuery(url)} → ${ending}`;
+}
+
+/** `url` without its query or fragment, or `[url]` for a text that does not parse as one. */
+function withoutQuery(url: string): string {
+	if (!URL.canParse(url)) {
+		return "[url]";
+	}
+	const { origin, pathname } = new URL(url);
+	return `${origin}${pathname}`;
+}
+
+/**
+ * The one-line detail of a failed story: the first line of what Storybook said, with each URL in it
+ * cut to its path, then where the story stopped. The rest of a message can carry a response body.
+ */
+export function describeFailure(
+	message: string,
+	phase: string | undefined,
+	request: string | undefined,
+): string {
+	const summary = (message.split("\n")[0] ?? "")
+		.replaceAll(/\b[a-z][a-z0-9+.-]*:\/\/\S+/giu, withoutQuery)
+		.trim()
+		.slice(0, 400);
+	return [
+		summary,
+		`last phase: ${phase ?? "none"}`,
+		request === undefined ? "" : `first failed request: ${request}`,
+	]
+		.filter((part) => part !== "")
+		.join("; ");
 }
 
 declare global {
 	interface Window {
-		__storyPlays?: FrameState;
+		__storyPlays?: { events: LifecycleEvent[] };
 	}
 }
 
-/** Listens on Storybook's channel in the frame. Runs in the page, so it closes over nothing. */
-function listenToStorybook() {
-	const state: FrameState = { outcome: "", detail: "" };
-	window.__storyPlays = state;
-	const fail = (outcome: Outcome) => (payload?: unknown) => {
+/**
+ * Records the events of Storybook's channel in the frame. Runs in the page, so it closes over
+ * nothing. The channel appears while the preview loads, and Storybook may announce events before
+ * this script finds it. `channel.last(event)` keeps the arguments of the latest such event, so the
+ * script subscribes and, in the same turn of the event loop, reads what it missed.
+ */
+export function listenToStorybook(names: readonly string[]) {
+	const events: LifecycleEvent[] = [];
+	window.__storyPlays = { events };
+	// The page runs this function on its own, without the module around it.
+	// oxlint-disable-next-line unicorn/consistent-function-scoping
+	const read = (value: unknown, key: string): unknown =>
+		typeof value === "object" && value !== null ? Reflect.get(value, key) : undefined;
+	// oxlint-disable-next-line unicorn/consistent-function-scoping
+	const text = (value: unknown) => (typeof value === "string" ? value : undefined);
+	const record = (type: string, args: unknown) => {
+		const first: unknown = Array.isArray(args) ? args[0] : undefined;
 		// `unhandledErrorsWhilePlaying` sends a list of errors, the other events send one.
-		const error: unknown = Array.isArray(payload) ? Reflect.get(payload, 0) : payload;
-		const message: unknown =
-			typeof error === "object" && error !== null ? Reflect.get(error, "message") : undefined;
-		state.detail ||= typeof message === "string" ? message.slice(0, 400) : "";
-		state.outcome ||= outcome;
+		const head: unknown = Array.isArray(first) ? first[0] : first;
+		events.push({
+			type,
+			storyId: text(head) ?? text(read(head, "storyId")),
+			phase: text(read(head, "newPhase")),
+			message: text(read(head, "message")) ?? text(read(head, "title")),
+		});
 	};
 	const hook = () => {
 		const channel: unknown = Reflect.get(window, "__STORYBOOK_ADDONS_CHANNEL__");
-		const on: unknown =
-			typeof channel === "object" && channel !== null ? Reflect.get(channel, "on") : undefined;
-		if (typeof on !== "function") {
+		const on = read(channel, "on");
+		const last = read(channel, "last");
+		if (typeof on !== "function" || typeof last !== "function") {
 			setTimeout(hook, 10);
 			return;
 		}
-		const listen = (event: string, listener: (payload?: unknown) => void) => {
-			Reflect.apply(on, channel, [event, listener]);
-		};
-		// Storybook announces a rendered story after its play function finished.
-		listen("storyRendered", () => {
-			state.outcome ||= "passed";
-		});
-		listen("playFunctionThrewException", fail("play-failed"));
-		// A rejected promise or a thrown timer callback during the play. Storybook still announces the
-		// story as rendered afterwards, so this event must decide the outcome first.
-		listen("unhandledErrorsWhilePlaying", fail("play-failed"));
-		listen("storyThrewException", fail("render-failed"));
-		listen("storyErrored", fail("render-failed"));
-		listen("storyMissing", fail("missing"));
+		for (const name of names) {
+			Reflect.apply(on, channel, [
+				name,
+				(...args: unknown[]) => {
+					record(name, args);
+				},
+			]);
+			const missed: unknown = Reflect.apply(last, channel, [name]);
+			if (missed !== undefined) {
+				record(name, missed);
+			}
+		}
 	};
 	hook();
 }
@@ -222,45 +411,163 @@ function requestedViewport(): ViewportRequest {
 	return { key: typeof key === "string" ? key : undefined, options: read(parameter, "options") };
 }
 
+/** What the check asks of one page. `pageOf` adapts a Playwright page; the tests stand in for it. */
+export interface FramePage {
+	/** Loads the story's document. */
+	open: (url: string) => Promise<void>;
+	events: () => Promise<readonly LifecycleEvent[]>;
+	viewport: () => Promise<ViewportRequest>;
+	clearStorage: () => Promise<void>;
+	/** Reports the first failed request of the page, as text, until the returned function stops it. */
+	watchRequests: (onFailure: (request: string) => void) => () => void;
+}
+
+/** A browser context with one page per viewport size. */
+export interface FrameContext {
+	page: (size: Size) => Promise<FramePage>;
+	close: () => Promise<void>;
+}
+
+export type OpenContext = () => Promise<FrameContext>;
+
+function pageOf(page: Page): FramePage {
+	return {
+		open: async (url) => {
+			await page.goto(url, { waitUntil: "load" });
+		},
+		events: async () => (await page.evaluate(() => window.__storyPlays?.events)) ?? [],
+		viewport: async () => page.evaluate(requestedViewport),
+		clearStorage: async () => {
+			await page.evaluate(() => {
+				localStorage.clear();
+				sessionStorage.clear();
+			});
+		},
+		watchRequests: (onFailure) => {
+			const onResponse = (response: Response) => {
+				if (response.status() >= 400) {
+					const sent = response.request();
+					onFailure(describeRequest(sent.method(), sent.url(), response.status()));
+				}
+			};
+			const onRequestFailed = (failed: Request) => {
+				const reason = failed.failure()?.errorText ?? "failed";
+				// A request that the browser cancelled is not a failure of the server.
+				if (!reason.includes("ERR_ABORTED")) {
+					onFailure(describeRequest(failed.method(), failed.url(), reason));
+				}
+			};
+			page.on("response", onResponse);
+			page.on("requestfailed", onRequestFailed);
+			return () => {
+				page.off("response", onResponse);
+				page.off("requestfailed", onRequestFailed);
+			};
+		},
+	};
+}
+
 /**
- * A browser context per worker, with one page per viewport size. Every story loads a new document,
- * so no script state carries over; the context keeps only the HTTP cache, which saves loading the
- * preview's bundle again for each story. Storage is cleared after each story.
+ * Opens a browser context per worker. Every story loads a new document, so no script state carries
+ * over; the context keeps only the HTTP cache, which saves loading the preview's bundle again for
+ * each story. Storage is cleared after each story.
  */
-class Frames {
-	readonly #pages = new Map<string, Page>();
-	readonly #context: BrowserContext;
-
-	constructor(context: BrowserContext) {
-		this.#context = context;
-	}
-
-	static async open(browser: Browser): Promise<Frames> {
+export function playwrightContexts(browser: Browser): OpenContext {
+	return async () => {
 		// Reduced motion, as the story tests run (the `storybook` project in `webapp/vite.config.ts`).
-		const context = await browser.newContext({
+		const context: BrowserContext = await browser.newContext({
 			deviceScaleFactor: 1,
 			locale: "en-US",
 			reducedMotion: "reduce",
 		});
-		await context.addInitScript(listenToStorybook);
-		return new Frames(context);
+		await context.addInitScript(listenToStorybook, WATCHED_EVENTS);
+		const pages = new Map<string, FramePage>();
+		return {
+			page: async (size) => {
+				const key = `${size.width}x${size.height}`;
+				const existing = pages.get(key);
+				if (existing !== undefined) {
+					return existing;
+				}
+				const page = await context.newPage();
+				await page.setViewportSize(size);
+				const framePage = pageOf(page);
+				pages.set(key, framePage);
+				return framePage;
+			},
+			close: async () => context.close(),
+		};
+	};
+}
+
+/**
+ * A worker's frames: one context with its pages, opened when a story first needs one. A context
+ * whose frame stopped answering is retired, because a new page in it would share its storage.
+ */
+class Frames {
+	readonly #open: OpenContext;
+	readonly #closeMs: number;
+	#context: FrameContext | undefined;
+
+	constructor(open: OpenContext, closeMs: number) {
+		this.#open = open;
+		this.#closeMs = closeMs;
 	}
 
-	async page(size: Size): Promise<Page> {
-		const key = `${size.width}x${size.height}`;
-		const existing = this.#pages.get(key);
-		if (existing !== undefined) {
-			return existing;
-		}
-		const page = await this.#context.newPage();
-		await page.setViewportSize(size);
-		this.#pages.set(key, page);
-		return page;
+	async page(size: Size): Promise<FramePage> {
+		this.#context ??= await this.#open();
+		return this.#context.page(size);
 	}
 
+	/** Closes the context, without waiting longer than the budget for a context that hangs. */
 	async close(): Promise<void> {
-		await this.#context.close();
+		const context = this.#context;
+		this.#context = undefined;
+		if (context !== undefined) {
+			// Nothing in a retired context matters, so a failure to close it is no failure of the check.
+			await within(
+				context.close().catch(() => undefined),
+				this.#closeMs,
+			);
+		}
 	}
+}
+
+export interface Settled extends Resolution {
+	events: readonly LifecycleEvent[];
+	request: ViewportRequest;
+	/** `false` when the frame stopped answering: close its context before using another page. */
+	responsive: boolean;
+}
+
+/**
+ * Waits for the story to decide, then reads the viewport it asks for and clears the frame's
+ * storage. No call waits longer than its budget: Playwright's `evaluate` has no timeout of its own.
+ */
+export async function settleStory(
+	page: FramePage,
+	id: string,
+	{ timeoutMs, pollMs, callMs }: Budgets,
+): Promise<Settled> {
+	const waited = await awaitOutcome(async () => page.events(), id, timeoutMs, pollMs);
+	const none: ViewportRequest = { key: undefined, options: undefined };
+	if (!waited.responsive) {
+		return { ...waited, request: none };
+	}
+	const request = await within(page.viewport(), callMs);
+	const cleared = request === TIMED_OUT ? TIMED_OUT : await within(page.clearStorage(), callMs);
+	if (request === TIMED_OUT || cleared === TIMED_OUT) {
+		// A story that decided and then hung its frame is not a pass the next story can build on.
+		const stalled = waited.outcome === "passed";
+		return {
+			...waited,
+			outcome: stalled ? "timeout" : waited.outcome,
+			detail: stalled ? "the frame did not answer" : waited.detail,
+			request: none,
+			responsive: false,
+		};
+	}
+	return { ...waited, request };
 }
 
 async function openStory(
@@ -268,34 +575,41 @@ async function openStory(
 	origin: string,
 	id: string,
 	size: Size,
+	budgets: Budgets,
 ): Promise<Result & { request: ViewportRequest }> {
 	const page = await frames.page(size);
-	await page.goto(`${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`, {
-		waitUntil: "load",
+	// The first request that failed, to tell a story whose files did not load from one that threw.
+	let failedRequest: string | undefined;
+	const stopWatching = page.watchRequests((request) => {
+		failedRequest ??= request;
 	});
-	const finished = await page
-		.waitForFunction(() => window.__storyPlays?.outcome, undefined, {
-			timeout: 30_000,
-			polling: 50,
-		})
-		.then(
-			() => true,
-			() => false,
-		);
-	const state = await page.evaluate(() => window.__storyPlays);
-	const request = await page.evaluate(requestedViewport);
-	await page.evaluate(() => {
-		localStorage.clear();
-		sessionStorage.clear();
-	});
-	const outcome =
-		finished && state !== undefined && state.outcome !== "" ? state.outcome : "timeout";
-	return { id, size, outcome, detail: state?.detail ?? "", request };
+	try {
+		await page.open(`${origin}/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`);
+		const { outcome, detail, events, request, responsive } = await settleStory(page, id, budgets);
+		if (!responsive) {
+			await frames.close();
+		}
+		return {
+			id,
+			size,
+			outcome,
+			detail:
+				outcome === "passed" ? "" : describeFailure(detail, lastPhase(events, id), failedRequest),
+			request,
+		};
+	} finally {
+		stopWatching();
+	}
 }
 
 /** Opens a story, and again at its own viewport when it names one. */
-async function check(frames: Frames, origin: string, id: string): Promise<Result> {
-	const first = await openStory(frames, origin, id, DEFAULT_SIZE);
+async function check(
+	frames: Frames,
+	origin: string,
+	id: string,
+	budgets: Budgets,
+): Promise<Result> {
+	const first = await openStory(frames, origin, id, DEFAULT_SIZE, budgets);
 	let size: Size | undefined;
 	try {
 		size = viewportSize(first.request);
@@ -310,23 +624,24 @@ async function check(frames: Frames, origin: string, id: string): Promise<Result
 	) {
 		return { id, size: first.size, outcome: first.outcome, detail: first.detail };
 	}
-	const own = await openStory(frames, origin, id, size);
+	const own = await openStory(frames, origin, id, size, budgets);
 	return { id, size, outcome: own.outcome, detail: own.detail };
 }
 
-async function checkAll(
-	browser: Browser,
+export async function checkAll(
+	openContext: OpenContext,
 	origin: string,
 	ids: readonly string[],
 	concurrency: number,
+	budgets: Budgets = BUDGETS,
 ): Promise<Result[]> {
 	const results: Result[] = [];
 	const queue = [...ids];
 	const worker = async () => {
-		const frames = await Frames.open(browser);
+		const frames = new Frames(openContext, budgets.callMs);
 		try {
 			for (let id = queue.shift(); id !== undefined; id = queue.shift()) {
-				results.push(await check(frames, origin, id));
+				results.push(await check(frames, origin, id, budgets));
 			}
 		} finally {
 			await frames.close();
@@ -336,7 +651,7 @@ async function checkAll(
 	return results.toSorted((a, b) => a.id.localeCompare(b.id));
 }
 
-const describeResult = (result: Failure) =>
+export const describeResult = (result: Failure) =>
 	`  ${result.id} (${result.size.width} × ${result.size.height}): ${result.outcome}, ${result.repeat}${result.detail === "" ? "" : ` — ${result.detail.split("\n")[0] ?? ""}`}`;
 
 async function main(args: readonly string[]): Promise<number> {
@@ -365,9 +680,10 @@ async function main(args: readonly string[]): Promise<number> {
 	const browser = await chromium.launch();
 	try {
 		const started = Date.now();
-		const firstPass = await checkAll(browser, origin, ids, concurrency);
+		const openContext = playwrightContexts(browser);
+		const firstPass = await checkAll(openContext, origin, ids, concurrency);
 		const failedFirst = firstPass.filter((r) => r.outcome !== "passed").map((r) => r.id);
-		const rerun = await checkAll(browser, origin, failedFirst, 1);
+		const rerun = await checkAll(openContext, origin, failedFirst, 1);
 		const failed = failures(firstPass, rerun);
 		console.log(
 			`Opened ${ids.length} stories in ${Math.round((Date.now() - started) / 1000)} s: ${failedFirst.length} failed.`,

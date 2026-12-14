@@ -33,6 +33,11 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
     private final List<WorkMarkerReader> readers;
 
     @Override
+    public boolean reads(Class<? extends MarkerTarget> kind) {
+        return kind == WorkItem.class;
+    }
+
+    @Override
     public Lookup find(long workspaceId, MarkerTarget target, String deliveryKey) {
         return lookup(read(workspaceId, target), deliveryKey);
     }

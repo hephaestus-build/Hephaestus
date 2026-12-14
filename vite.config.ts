@@ -328,6 +328,9 @@ export default defineConfig({
 			"gate:api-pagination": run(
 				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
 			),
+			"gate:api-operation-classification": run(
+				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
+			),
 			"gate:architecture-debt": run(
 				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts",
 			),
@@ -463,9 +466,11 @@ export default defineConfig({
 
 			// What each CI job runs.
 			// The package job compiles the tests without the analysis; this leg runs it.
-			// Build → Generated API lints the spec that it generates from the packaged server.
+			// Build → Generated API lints and classifies the spec that it generates from the packaged server.
 			"ci:server": group([
-				...serverGates.filter((gate) => gate !== "gate:openapi-lint"),
+				...serverGates.filter(
+					(gate) => gate !== "gate:openapi-lint" && gate !== "gate:api-operation-classification",
+				),
 				"gate:adr-confirmation",
 				"gate:owned-code",
 				"gate:server-test-analysis",

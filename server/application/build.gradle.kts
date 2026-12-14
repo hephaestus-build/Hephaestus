@@ -687,15 +687,23 @@ tasks.jacocoTestCoverageVerification {
                 minimum = "0.60".toBigDecimal()
             }
         }
-        rule {
-            element = "PACKAGE"
-            includes = listOf("de.tum.cit.aet.hephaestus.agent.handler")
-            limit {
-                counter = "BRANCH"
-                value = "COVEREDRATIO"
-                minimum = "0.73".toBigDecimal()
+        mapOf(
+                "agent.handler" to "0.73",
+                "practices.review.admission" to "0.81",
+                "practices.review.admission.candidate" to "0.83",
+                "practices.feedback.text" to "0.85",
+            )
+            .forEach { (packageName, floor) ->
+                rule {
+                    element = "PACKAGE"
+                    includes = listOf("de.tum.cit.aet.hephaestus.$packageName")
+                    limit {
+                        counter = "BRANCH"
+                        value = "COVEREDRATIO"
+                        minimum = floor.toBigDecimal()
+                    }
+                }
             }
-        }
     }
 }
 

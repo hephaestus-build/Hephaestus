@@ -23,7 +23,6 @@ import {
 	usePracticeReviewQueue,
 	usePracticeReviewTiming,
 	usePreviousReviewPeriod,
-	useReviewAttention,
 	useSettleWhenReviewsFinish,
 } from "@/hooks/use-practice-review-overview";
 import { useReviewReadiness } from "@/hooks/use-review-readiness";
@@ -67,7 +66,6 @@ function PracticeReviewOverviewRoute() {
 	const scope = from === undefined ? {} : rangeScope(from, nowMs);
 	const overview = usePracticeReviewOverview(workspaceSlug, from);
 	const previousPeriod = usePreviousReviewPeriod(workspaceSlug, from, range);
-	const attention = useReviewAttention(workspaceSlug, overview);
 	const delivery = useDeliveryBreakdown(workspaceSlug, scope, overview);
 	const timing = usePracticeReviewTiming(workspaceSlug, from, overview);
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
@@ -109,7 +107,6 @@ function PracticeReviewOverviewRoute() {
 				scope={scope}
 				overview={overview}
 				previous={previousPeriod}
-				attention={attention}
 				delivery={delivery}
 				timing={timing}
 				queue={queue}

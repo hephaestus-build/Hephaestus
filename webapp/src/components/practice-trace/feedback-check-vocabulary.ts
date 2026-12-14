@@ -18,7 +18,7 @@ export const FEEDBACK_CHECK_FACT_LABELS = {
 	inScope: "In review scope",
 	evidenceAllowed: "Evidence may be shown",
 	modelAllowed: "Model may be used",
-	deliveryEnabled: "Feedback turned on",
+	deliveryEnabled: "Delivery to this destination turned on",
 	incorrectBasis: "Rests on an observation marked incorrect",
 	currentVersion: "Reviewed version is current",
 	approvalCurrent: "Approval still current",

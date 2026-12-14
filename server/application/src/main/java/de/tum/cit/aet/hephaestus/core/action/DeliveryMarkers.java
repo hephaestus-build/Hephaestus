@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.action;
 
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -9,6 +10,21 @@ import org.jspecify.annotations.Nullable;
  * targets.
  */
 public interface DeliveryMarkers {
+
+    /** Whether this reader reads targets of {@code kind}. Several providers read markers, each for its own kind. */
+    boolean reads(Class<? extends MarkerTarget> kind);
+
+    /**
+     * The one reader of {@code kind}, or empty when no provider reads it.
+     *
+     * @throws IllegalStateException when two readers claim the kind, so the choice is never silent
+     */
+    static Optional<DeliveryMarkers> readerOf(Class<? extends MarkerTarget> kind, List<DeliveryMarkers> readers) {
+        var claiming = readers.stream().filter(reader -> reader.reads(kind)).toList();
+        if (claiming.size() > 1)
+            throw new IllegalStateException(claiming.size() + " delivery marker readers claim " + kind.getSimpleName());
+        return claiming.stream().findFirst();
+    }
 
     /** Finds the one native write whose marker carries {@code deliveryKey}. */
     Lookup find(long workspaceId, MarkerTarget target, String deliveryKey);

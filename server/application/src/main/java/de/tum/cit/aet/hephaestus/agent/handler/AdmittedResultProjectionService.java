@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.handler;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchorQuery;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchors;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -11,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.ProjectedCitationDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
@@ -113,6 +113,11 @@ public class AdmittedResultProjectionService {
                             publicEligible);
                 })
                 .toList();
+    }
+
+    /** See {@link PublicReviewEligibility#unlinkedAuthorResultIds}. */
+    public Set<UUID> unlinkedAuthorResultIds(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
+        return publicEligibility.unlinkedAuthorResultIds(job, admitted);
     }
 
     public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(ReviewJob job, List<AdmittedResultSnapshot> rows) {

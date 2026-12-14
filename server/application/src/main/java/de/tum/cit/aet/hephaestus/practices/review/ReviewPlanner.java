@@ -100,7 +100,7 @@ class ReviewPlanner {
             if (!coverage.admitsRepositoryItem(workspace, ref.itemId()))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "The repository is outside the review scope.");
-            if (!ref.kind().value().equals("scm.repository"))
+            if (!items.isScanScope(ref.kind()))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "Select a repository for a scan.");
             selected = practices.findByWorkspaceId(request.workspaceId()).stream()
@@ -111,7 +111,7 @@ class ReviewPlanner {
                         // Scans page reviews the files, as before (ADR 0167 decision 5).
                         return d.scan() != null
                                 || (request.setupId() != null
-                                        && p.getKind().value().equals("scm.repository")
+                                        && items.isScanScope(p.getKind())
                                         && request.practiceIds().contains(p.getId()));
                     })
                     .filter(p -> request.practiceIds().isEmpty()

@@ -555,6 +555,7 @@
 			// Options replace rather than merge, so the test files restate the `src/**` globals.
 			"files": ["src/**/*.test.ts", "src/**/*.test.tsx"],
 			"rules": {
+				"hephaestus/no-fetch-mock": "error",
 				"no-restricted-globals": [
 					"error",
 					{

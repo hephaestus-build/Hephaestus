@@ -8,6 +8,15 @@ import java.util.UUID;
 record WorkCopyDelivery(long workspaceId, String providerTarget, long accountId) {
     private static final String OBLIGATION = "package";
 
+    static String part(FeedbackCopy copy) {
+        return switch (copy.getKind()) {
+            case SUMMARY -> "summary";
+            case LINE_NOTE -> "line-" + copy.getPosition();
+            case FILE_NOTE -> "file-" + copy.getPosition();
+            case CHAT_TURN -> throw new IllegalStateException("A chat turn has no copy on the work.");
+        };
+    }
+
     String lane() {
         return DeliveryKeys.copyLane(workspaceId, providerTarget, accountId, OBLIGATION);
     }

@@ -104,6 +104,7 @@ const REASON_FAMILY: Record<WithholdingReason, WithholdingFamily> = {
 	STEP_LIMIT: "HOUSEKEEPING",
 	DEADLINE_PASSED: "HOUSEKEEPING",
 	RESTORE_HELD: "HOUSEKEEPING",
+	LINEAGE_CLOSED: "HOUSEKEEPING",
 };
 
 /**
@@ -144,7 +145,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 		"Approve first ended before this draft was sent, so Hephaestus never posted it. Its results and private feedback stay.",
 	WORK_COPY_OFF: "Posting on the work is off here, so no copy went to the work.",
 	NO_AI: "The developer has not agreed to practice feedback.",
-	DELIVERY_OFF: "The developer turned this kind of delivery off.",
+	DELIVERY_OFF: "The developer turned off Comments on your work.",
 	PERSON_SUPPRESSED: "Feedback to this person is turned off in this workspace.",
 	RECIPIENT_UNAVAILABLE: "The developer could not receive feedback.",
 	REACTED_DISAGREE: "The developer disagreed with feedback like this before.",
@@ -169,6 +170,8 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	DEADLINE_PASSED:
 		"It could not start posting within two hours of the review, so it was never posted.",
 	RESTORE_HELD: "A check after a restore held the copy past its deadline.",
+	LINEAGE_CLOSED:
+		"Its first version is past the retention period, so the edit was not sent. A later review posts new feedback.",
 };
 
 export function withholdingFamily(reason: WithholdingReason): WithholdingFamily {

@@ -24,6 +24,7 @@
             "core::time",
             "core::web",
             "evidence",
+            "evidence::capture",
             "integration.core::events",
             "integration.core::framework",
             "integration.core::items",

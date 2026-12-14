@@ -1,9 +1,14 @@
+import { focusManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getTeamReviewQueryKey, listTeamDecisionsQueryKey } from "@/api/@tanstack/react-query.gen";
+import {
+	getTeamDiscussionInfiniteQueryKey,
+	getTeamReviewQueryKey,
+	listTeamDecisionsQueryKey,
+} from "@/api/@tanstack/react-query.gen";
 import type {
 	ReviewAnchor,
 	ReviewComparison,
@@ -13,6 +18,8 @@ import type {
 	ReviewResult,
 	ReviewSummary,
 	TeamDecision,
+	TeamDiscussion,
+	TeamEntry,
 	TeamProjectView,
 	Workspace,
 } from "@/api/types.gen";
@@ -20,8 +27,14 @@ import { loadRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTe
 import { formatDateTime, type Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
+import { retryQuery } from "@/runtime/tanstack-query/query-defaults";
 import { type Deferred, deferred, nextFrame } from "@/test/async";
-import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAtWithRouter } from "@/test/router-harness";
+import {
+	ROUTE_RENDER_WAIT,
+	loadRouteCode,
+	renderRouteAtWithRouter,
+	testQueryClient,
+} from "@/test/router-harness";
 
 const TEAM = "7a000000-0000-4000-8000-000000000001";
 const OTHER_TEAM = "7a000000-0000-4000-8000-000000000002";
@@ -207,6 +220,57 @@ function comparison(kind: string, problems: Wire<ReviewComparison>["problems"] =
 	};
 }
 
+function discussion(
+	entries: Wire<TeamEntry>[],
+	overrides: Partial<Wire<TeamDiscussion>> & { nextCursor?: string } = {},
+): Wire<TeamDiscussion> {
+	const { nextCursor, ...rest } = overrides;
+	return {
+		entries: { content: entries, ...(nextCursor === undefined ? {} : { nextCursor }) },
+		threadId: "7b000000-0000-4000-8000-000000000001",
+		...rest,
+	};
+}
+
+const AT = (minute: number) => `2026-12-02T10:${String(minute).padStart(2, "0")}:00Z`;
+
+function memberEntry(
+	seq: number,
+	text: string,
+	author: NonNullable<Wire<TeamEntry>["member"]>["author"],
+): Wire<TeamEntry> {
+	return {
+		id: `7c000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+		seq,
+		kind: "MEMBER",
+		createdAt: AT(seq),
+		member: { author, deleted: false, text },
+	};
+}
+
+function mentorEntry(
+	seq: number,
+	kind: "REVIEW_FEEDBACK" | "ANSWER",
+	mentor: Partial<NonNullable<Wire<TeamEntry>["mentor"]>> = {},
+): Wire<TeamEntry> {
+	return {
+		id: `7c000000-0000-4000-8000-${String(seq).padStart(12, "0")}`,
+		seq,
+		kind,
+		createdAt: AT(seq),
+		mentor: {
+			answerUse: { decisions: 0, messages: 0, observations: 0 },
+			body: "Hephaestus wrote this.",
+			citations: [],
+			revisits: [],
+			status: "COMPOSED",
+			...mentor,
+		},
+	};
+}
+
+const TURING = { accountId: 2, displayName: "Alan Turing", former: false, you: false };
+
 const workspace = (teamMentorEnabled: boolean) =>
 	({
 		id: 1,
@@ -241,6 +305,7 @@ const COVERAGE_READ = `/api/workspaces/acme/team-projects/${TEAM}/reviews/${SECO
 const COMPARE = `${REVIEW}/compare`;
 const DECISIONS = "*/workspaces/:workspaceSlug/team-projects/:teamProjectId/decisions";
 const TEAM_PROJECT = "*/workspaces/:workspaceSlug/team-projects/:teamId";
+const DISCUSSION = `${REVIEW}/discussion`;
 
 let reads: string[] = [];
 
@@ -284,6 +349,10 @@ beforeEach(() => {
 				name: "Wayfinding",
 				members: [],
 			} satisfies TeamProjectView);
+		}),
+		http.get(DISCUSSION, ({ params }) => {
+			reads.push(`discussion ${String(params.reviewId)}`);
+			return HttpResponse.json(discussion([]));
 		}),
 	);
 });
@@ -471,6 +540,36 @@ describe("the project review page", () => {
 		await within(observations).findByText("Evidence no longer available");
 	});
 
+	it("shows no evidence-gone line while the discussion read can still answer 404", async () => {
+		const answer = deferred<Response>();
+		server.use(
+			http.get(`${REVIEW}/results`, () =>
+				HttpResponse.json(
+					{ type: "about:blank", title: "Gone", status: 410 },
+					{ status: 410, headers: { "Content-Type": "application/problem+json" } },
+				),
+			),
+			http.get(DISCUSSION, async () => answer.promise),
+		);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		try {
+			await screen.findByRole(
+				"heading",
+				{ level: 1, name: "Journey map, version 2" },
+				ROUTE_RENDER_WAIT,
+			);
+			await waitFor(() =>
+				expect(document.querySelector("[aria-hidden='true'].h-24")).not.toBeNull(),
+			);
+			expect(screen.queryByText("Evidence no longer available")).toBeNull();
+		} finally {
+			answer.resolve(notFound());
+		}
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText("Evidence no longer available")).toBeNull();
+	});
+
 	it("shows the problem changes by what became of each problem", async () => {
 		server.use(
 			http.get(COMPARE, () =>
@@ -580,6 +679,384 @@ describe("the project review page", () => {
 		renderRouteAtWithRouter(PAGE);
 
 		await screen.findByRole("heading", { name: "No reviews yet" }, ROUTE_RENDER_WAIT);
+	});
+});
+
+const gone = () =>
+	HttpResponse.json(
+		{ type: "about:blank", title: "Gone", status: 410 },
+		{ status: 410, headers: { "Content-Type": "application/problem+json" } },
+	);
+
+/** Both panels show their skeleton: the page claims nothing about the evidence or the discussion yet. */
+function expectBothPanelsLoading() {
+	for (const name of ["Observations", "Discussion"]) {
+		const panel = screen.getByRole("region", { name });
+		expect(panel.querySelector('[data-slot="skeleton"]'), name).not.toBeNull();
+	}
+	expect(screen.queryByText("A message that was cached.")).toBeNull();
+	expect(screen.queryByText("Evidence no longer available")).toBeNull();
+}
+
+/** Shows a populated discussion, then makes the observations answer 410 and holds the discussion's next read. */
+async function holdDiscussionRead() {
+	serve([memberEntry(1, "A message that was cached.", TURING)]);
+	const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+	const region = await screen.findByRole("region", { name: "Discussion" }, ROUTE_RENDER_WAIT);
+	await within(region).findByText("A message that was cached.", {}, ROUTE_RENDER_WAIT);
+
+	const answer = deferred<Response>();
+	let observationReads = 0;
+	server.use(
+		http.get(`${REVIEW}/results`, () => {
+			observationReads += 1;
+			return gone();
+		}),
+		http.get(DISCUSSION, async () => answer.promise),
+	);
+	void queryClient.invalidateQueries();
+	await waitFor(() => expect(observationReads).toBeGreaterThan(0), ROUTE_RENDER_WAIT);
+	return answer;
+}
+
+function serve(entries: Wire<TeamEntry>[], overrides?: Parameters<typeof discussion>[1]) {
+	server.use(
+		http.get(DISCUSSION, ({ params }) => {
+			reads.push(`discussion ${String(params.reviewId)}`);
+			return HttpResponse.json(discussion(entries, overrides));
+		}),
+	);
+}
+
+async function openDiscussion() {
+	renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+	const region = await screen.findByRole("region", { name: "Discussion" }, ROUTE_RENDER_WAIT);
+	return region;
+}
+
+describe("the review's discussion", () => {
+	it("shows the members' messages and Hephaestus's, oldest first", async () => {
+		serve([
+			mentorEntry(1, "REVIEW_FEEDBACK", { body: "The review found two open needs." }),
+			memberEntry(2, "Which need do we take first?", TURING),
+			mentorEntry(3, "ANSWER", { body: "Start with the caregiver." }),
+		]);
+
+		const region = await openDiscussion();
+
+		await within(region).findByText("Start with the caregiver.", {}, ROUTE_RENDER_WAIT);
+		const messages = within(region).getAllByRole("listitem");
+		expect(messages.map((message) => message.textContent)).toStrictEqual([
+			expect.stringContaining("The review found two open needs."),
+			expect.stringContaining("Which need do we take first?"),
+			expect.stringContaining("Start with the caregiver."),
+		]);
+		within(region).getByText("Alan Turing");
+		expect(within(region).getAllByText("Hephaestus")).toHaveLength(2);
+		expect(reads).toContain(`discussion ${SECOND}`);
+	});
+
+	const PAGES: Record<string, Wire<TeamDiscussion>> = {
+		next: discussion([memberEntry(2, "Second page message.", TURING)]),
+		null: discussion([memberEntry(1, "First page message.", TURING)], { nextCursor: "next" }),
+	};
+
+	it("reads the next page by its cursor and keeps the order across pages", async () => {
+		server.use(
+			http.get(DISCUSSION, ({ request }) => {
+				const cursor = new URL(request.url).searchParams.get("cursor");
+				reads.push(`discussion cursor ${String(cursor)}`);
+				return HttpResponse.json(PAGES[String(cursor)]);
+			}),
+		);
+
+		const region = await openDiscussion();
+
+		await within(region).findByText("Second page message.", {}, ROUTE_RENDER_WAIT);
+		expect(
+			within(region)
+				.getAllByRole("listitem")
+				.map((message) => message.textContent),
+		).toStrictEqual([
+			expect.stringContaining("First page message."),
+			expect.stringContaining("Second page message."),
+		]);
+		expect(reads).toContain("discussion cursor next");
+	});
+
+	it("shows a deleted message as one fixed line, with no name", async () => {
+		serve([
+			{
+				id: "7c000000-0000-4000-8000-000000000009",
+				seq: 1,
+				kind: "MEMBER",
+				createdAt: AT(1),
+				member: { deleted: true },
+			},
+		]);
+
+		const region = await openDiscussion();
+
+		const line = await within(region).findByText("This message was removed", {}, ROUTE_RENDER_WAIT);
+		const row = line.closest("[role=listitem]");
+		expect(row?.textContent).toBe("This message was removed");
+		expect(row?.querySelector("img, [data-slot='avatar']")).toBeNull();
+		expect(within(region).queryByText("Former member")).toBeNull();
+		expect(within(region).queryByText("This message was deleted.")).toBeNull();
+	});
+
+	it("keeps the name of a member who left", async () => {
+		serve([
+			memberEntry(1, "I wrote this before I left.", {
+				accountId: 3,
+				displayName: "Grace Hopper",
+				former: true,
+				you: false,
+			}),
+		]);
+
+		const region = await openDiscussion();
+
+		await within(region).findByText("Grace Hopper", {}, ROUTE_RENDER_WAIT);
+		within(region).getByText("I wrote this before I left.");
+		expect(within(region).queryByText("Former member")).toBeNull();
+	});
+
+	it("shows a stale message of Hephaestus with no content", async () => {
+		serve([
+			mentorEntry(1, "ANSWER", {
+				status: "STALE",
+				body: "Words that must not show.",
+				citations: [
+					{
+						available: true,
+						observationId: observation.id,
+						anchor: {
+							elementId: "e1",
+							label: "A cited label",
+							snapshotId: "5a000000-0000-4000-8000-000000000001",
+							versionId: "v-2",
+							versionSequence: 2,
+						},
+					},
+				],
+			}),
+		]);
+
+		const region = await openDiscussion();
+
+		await within(region).findByText(
+			"This message is hidden because something it rests on is no longer available.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(within(region).queryByText("Words that must not show.")).toBeNull();
+		expect(within(region).queryByText("A cited label", { exact: false })).toBeNull();
+	});
+
+	it("skips an entry whose kind and field disagree", async () => {
+		const memberWithMentorPart: Wire<TeamEntry> = {
+			...mentorEntry(1, "ANSWER", { body: "Skipped: a member entry with a mentor part." }),
+			kind: "MEMBER",
+		};
+		const answerWithMemberPart: Wire<TeamEntry> = {
+			...memberEntry(2, "Skipped: an answer with a member part.", TURING),
+			kind: "ANSWER",
+		};
+		serve([memberWithMentorPart, answerWithMemberPart, memberEntry(3, "This one shows.", TURING)]);
+
+		const region = await openDiscussion();
+
+		await within(region).findByText("This one shows.", {}, ROUTE_RENDER_WAIT);
+		expect(within(region).getAllByRole("listitem")).toHaveLength(1);
+		expect(within(region).queryByText(/Skipped/u)).toBeNull();
+	});
+
+	it("shows the empty state for a review without a discussion", async () => {
+		server.use(http.get(DISCUSSION, () => HttpResponse.json({ entries: { content: [] } })));
+
+		const region = await openDiscussion();
+
+		await within(region).findByText("No messages in this review yet.", {}, ROUTE_RENDER_WAIT);
+		expect(within(region).queryByRole("alert")).toBeNull();
+	});
+
+	it("shows an error in the discussion alone when its read fails", async () => {
+		server.use(
+			http.get(DISCUSSION, () =>
+				HttpResponse.json(
+					{ type: "about:blank", title: "Server Error", status: 500 },
+					{ status: 500, headers: { "Content-Type": "application/problem+json" } },
+				),
+			),
+		);
+
+		const region = await openDiscussion();
+
+		await within(region).findByText("The discussion could not load", {}, ROUTE_RENDER_WAIT);
+		within(region).getByRole("button", { name: "Retry" });
+		screen.getByRole("heading", { level: 1, name: "Journey map, version 2" });
+		await screen.findByText("The caregiver has no lane.", {}, ROUTE_RENDER_WAIT);
+	});
+
+	it("reads and shows no discussion of a review whose evidence is gone", async () => {
+		const hidden = summary(SECOND, 2, "2026-12-02T10:00:00Z", { contentState: "HIDDEN" });
+		server.use(http.get(REVIEW, () => HttpResponse.json(detail(hidden))));
+		serve([mentorEntry(1, "ANSWER", { status: "STALE" })]);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await screen.findByText(
+			/Evidence no longer available\. The observations/u,
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.queryByRole("region", { name: "Discussion" })).toBeNull();
+		expect(reads.filter((read) => read.startsWith("discussion"))).toStrictEqual([]);
+	});
+
+	describe("when the work ends while the page shows a discussion", () => {
+		it("shows no evidence-gone line and no old messages until the discussion read settles, then not found", async () => {
+			const answer = await holdDiscussionRead();
+
+			try {
+				await waitFor(() => expect(screen.queryByText("A message that was cached.")).toBeNull());
+				expect(screen.queryByText("Evidence no longer available")).toBeNull();
+			} finally {
+				answer.resolve(notFound());
+			}
+			await screen.findByRole(
+				"heading",
+				{ name: "We could not find this page" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(screen.queryByText("Evidence no longer available")).toBeNull();
+		});
+
+		it("shows the evidence-gone line with the discussion once its read answers", async () => {
+			const answer = await holdDiscussionRead();
+
+			try {
+				await waitFor(expectBothPanelsLoading, ROUTE_RENDER_WAIT);
+			} finally {
+				answer.resolve(
+					HttpResponse.json(discussion([memberEntry(1, "A message that came after.", TURING)])),
+				);
+			}
+
+			const observations = await screen.findByRole(
+				"region",
+				{ name: "Observations" },
+				ROUTE_RENDER_WAIT,
+			);
+			await within(observations).findByText("Evidence no longer available", {}, ROUTE_RENDER_WAIT);
+			await screen.findByText("A message that came after.", {}, ROUTE_RENDER_WAIT);
+			expect(screen.queryByText("A message that was cached.")).toBeNull();
+		});
+
+		it("waits through a discussion retry that the hidden tab pauses, then not found", async () => {
+			serve([memberEntry(1, "A message that was cached.", TURING)]);
+			const { queryClient } = renderRouteAtWithRouter(
+				`${PAGE}/${SECOND}`,
+				testQueryClient({ retry: retryQuery }),
+			);
+			const region = await screen.findByRole("region", { name: "Discussion" }, ROUTE_RENDER_WAIT);
+			await within(region).findByText("A message that was cached.", {}, ROUTE_RENDER_WAIT);
+
+			// A retryable 500 first, then the 404 that the ended work gives once the tab is back.
+			let discussionReads = 0;
+			let observationReads = 0;
+			server.use(
+				http.get(`${REVIEW}/results`, () => {
+					observationReads += 1;
+					return gone();
+				}),
+				http.get(DISCUSSION, () => {
+					discussionReads += 1;
+					return notFound();
+				}),
+			);
+			server.use(
+				http.get(
+					DISCUSSION,
+					() => {
+						discussionReads += 1;
+						return HttpResponse.json({ status: 500, detail: "Try again." }, { status: 500 });
+					},
+					{ once: true },
+				),
+			);
+			focusManager.setFocused(false);
+			try {
+				void queryClient.invalidateQueries();
+				await waitFor(() => expect(observationReads).toBeGreaterThan(0), ROUTE_RENDER_WAIT);
+				const discussionKey = getTeamDiscussionInfiniteQueryKey({
+					path: { workspaceSlug: "acme", reviewId: SECOND },
+				});
+				await waitFor(
+					() =>
+						expect(
+							queryClient.getQueryCache().find({ queryKey: discussionKey, exact: false })?.state
+								.fetchStatus,
+						).toBe("paused"),
+					ROUTE_RENDER_WAIT,
+				);
+				expect(discussionReads).toBe(1);
+				await waitFor(expectBothPanelsLoading, ROUTE_RENDER_WAIT);
+			} finally {
+				focusManager.setFocused(undefined);
+			}
+
+			await screen.findByRole(
+				"heading",
+				{ name: "We could not find this page" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(discussionReads).toBe(2);
+			expect(screen.queryByText("Evidence no longer available")).toBeNull();
+		});
+	});
+
+	it("ignores an earlier discussion 404 once the review has become unavailable", async () => {
+		server.use(http.get(DISCUSSION, notFound));
+		const { queryClient } = renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+
+		// The review's work ends while the page is open. The discussion query is now disabled and keeps its 404.
+		const hidden = summary(SECOND, 2, "2026-12-02T10:00:00Z", { contentState: "HIDDEN" });
+		server.use(http.get(REVIEW, () => HttpResponse.json(detail(hidden))));
+		await queryClient.invalidateQueries({
+			queryKey: getTeamReviewQueryKey({ path: { workspaceSlug: "acme", reviewId: SECOND } }),
+		});
+
+		await screen.findByText(
+			/Evidence no longer available\. The observations/u,
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(screen.queryByRole("heading", { name: "We could not find this page" })).toBeNull();
+	});
+
+	it("keeps focus in the discussion when Retry loads it", async () => {
+		serve([memberEntry(1, "It loaded.", TURING)]);
+		server.use(
+			http.get(
+				DISCUSSION,
+				() =>
+					HttpResponse.json(
+						{ type: "about:blank", title: "Server Error", status: 500 },
+						{ status: 500, headers: { "Content-Type": "application/problem+json" } },
+					),
+				{ once: true },
+			),
+		);
+		const region = await openDiscussion();
+		const retry = await within(region).findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		retry.focus();
+
+		retry.click();
+
+		await within(region).findByText("It loaded.", {}, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(document.activeElement?.textContent).toBe("Discussion"));
 	});
 });
 
@@ -736,6 +1213,11 @@ const AFTER_A_READ: NotFoundCase[] = [
 		setup: () => server.use(http.get(REVIEW, notFound)),
 	},
 	{
+		cause: "the reader may not read the discussion",
+		path: `${PAGE}/${SECOND}`,
+		setup: () => server.use(http.get(DISCUSSION, notFound)),
+	},
+	{
 		cause: "the review is of another team project",
 		path: `${PAGE}/${SECOND}`,
 		setup: () => server.use(http.get(REVIEW, () => HttpResponse.json(detail(elsewhere)))),
@@ -763,6 +1245,15 @@ describe("the one not-found view", () => {
 
 		expect(text).not.toMatch(/Journey map|caregiver/u);
 	});
+
+	it.each(AFTER_A_READ.filter(({ cause }) => /open|another team/u.test(cause)))(
+		"sends no discussion read when $cause",
+		async (notFoundCase) => {
+			await openNotFound(notFoundCase);
+
+			expect(reads.filter((read) => read.startsWith("discussion"))).toStrictEqual([]);
+		},
+	);
 
 	it.each([
 		{

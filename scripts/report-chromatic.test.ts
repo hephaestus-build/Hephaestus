@@ -8,6 +8,7 @@ import { test } from "node:test";
 import {
 	commitStatus,
 	coverageSummary,
+	failsJob,
 	verifyTerminalReport,
 	visualVerdict,
 } from "./report-chromatic.ts";
@@ -82,6 +83,12 @@ void test("the preview status is green only when the build holds visual evidence
 			/errors/u,
 		],
 		[
+			"pending change",
+			visualVerdict({ ...tested, CHROMATIC_CODE: "1", CHROMATIC_CHANGES: "2" }),
+			"error",
+			/Visual changes to review in Chromatic/u,
+		],
+		[
 			"skipped",
 			visualVerdict({ CHROMATIC_OUTCOME: "skipped", CHROMATIC_POLICY_SKIP: "true" }),
 			"error",
@@ -110,9 +117,8 @@ void test("classifies account limits independently from service errors", () => {
 		visualVerdict({ ...tested, CHROMATIC_CODE: "201", CHROMATIC_ERRORS: "1" }).state,
 		"unavailable",
 	);
-	for (const code of ["1", "2"]) {
-		assert.equal(visualVerdict({ ...tested, CHROMATIC_CODE: code }).state, "failed");
-	}
+	assert.equal(visualVerdict({ ...tested, CHROMATIC_CODE: "2" }).state, "errors");
+	assert.equal(visualVerdict({ ...tested, CHROMATIC_CODE: "1" }).state, "changes-pending");
 });
 
 void test("missing/malformed evidence and action failures never approve coverage", () => {
@@ -176,12 +182,14 @@ void test("summary links only to a safe Chromatic build URL", () => {
 	}
 });
 
-void test("CLI writes its summary and warns, never fails, when coverage is unverified", () => {
+void test("CLI writes its summary and the job decision, and always exits zero", () => {
 	const dir = mkdtempSync(path.join(tmpdir(), "chromatic-report-"));
 	try {
 		for (const [index, [env, state]] of (
 			[
 				[tested, "tested-build"],
+				[{ ...tested, CHROMATIC_CODE: "2" }, "errors"],
+				[{ ...tested, CHROMATIC_CODE: "1" }, "changes-pending"],
 				[{ ...tested, CHROMATIC_CODE: "11" }, "quota-skipped"],
 				[{ ...tested, CHROMATIC_OUTCOME: "failure", CHROMATIC_CODE: "201" }, "unavailable"],
 				[{}, "unavailable"],
@@ -201,13 +209,17 @@ void test("CLI writes its summary and warns, never fails, when coverage is unver
 			assert.match(
 				readFileSync(output, "utf8"),
 				new RegExp(
-					`^status-state=${state === "tested-build" ? "success" : "error"}\\nstatus-description=.+\\n$`,
+					`^status-state=${state === "tested-build" ? "success" : "error"}\\nstatus-description=.+\\nfails-job=${state === "errors"}\\n$`,
 					"u",
 				),
 			);
 			assert.match(readFileSync(summary, "utf8"), new RegExp(`coverage: ${state}`, "u"));
-			assert.equal(run.stdout.includes("::error::"), false);
-			assert.equal(run.stdout.includes("::warning::"), state !== "tested-build");
+			// Only an error fails the job, and the Evaluate step decides: the script itself exits zero.
+			assert.equal(run.stdout.includes("::error::"), state === "errors");
+			assert.equal(
+				run.stdout.includes("::warning::"),
+				state !== "tested-build" && state !== "errors",
+			);
 		}
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -220,9 +232,54 @@ void test("accepted/reused builds may retain a nonzero change count", () => {
 		"tested-build",
 	);
 	assert.equal(
-		visualVerdict({ ...tested, CHROMATIC_CHANGES: "2", CHROMATIC_CODE: "1" }).pass,
-		false,
+		visualVerdict({ ...tested, CHROMATIC_CHANGES: "2", CHROMATIC_CODE: "1" }).state,
+		"changes-pending",
 	);
+});
+
+void test("only a build with errors fails the job", () => {
+	const inherited = { ...tested, CHROMATIC_CAPTURED: "0" };
+	const cases = [
+		["error by code", { ...tested, CHROMATIC_CODE: "2" }, "errors", true],
+		[
+			"error by code from a failed action",
+			{ ...tested, CHROMATIC_OUTCOME: "failure", CHROMATIC_CODE: "2" },
+			"errors",
+			true,
+		],
+		["story does not load", { ...tested, CHROMATIC_CODE: "23" }, "errors", true],
+		[
+			"changes with errors",
+			{ ...tested, CHROMATIC_CODE: "1", CHROMATIC_CHANGES: "3", CHROMATIC_ERRORS: "1" },
+			"errors",
+			true,
+		],
+		["error by count", { ...tested, CHROMATIC_ERRORS: "2" }, "errors", true],
+		["interaction failure", { ...tested, CHROMATIC_INTERACTIONS: "1" }, "errors", true],
+		[
+			"pending change",
+			{ ...tested, CHROMATIC_CODE: "1", CHROMATIC_CHANGES: "3" },
+			"changes-pending",
+			false,
+		],
+		["account limit", { ...tested, CHROMATIC_CODE: "11" }, "quota-skipped", false],
+		[
+			"policy skip",
+			{ CHROMATIC_OUTCOME: "skipped", CHROMATIC_POLICY_SKIP: "true" },
+			"policy-skipped",
+			false,
+		],
+		["service failure", { ...tested, CHROMATIC_CODE: "3" }, "unavailable", false],
+		["no stories", { ...tested, CHROMATIC_CODE: "4" }, "unavailable", false],
+		["unfinished build", tested, "unavailable", false, terminalReport("IN_PROGRESS")],
+		["tested build", tested, "tested-build", false, terminalReport()],
+		["inherited build", inherited, "inherited", false, terminalReport("ACCEPTED", "PASSED", true)],
+	] as const;
+	for (const [name, env, state, fails, report] of cases) {
+		const verdict = visualVerdict(env, report ?? terminalReport());
+		assert.equal(verdict.state, state, name);
+		assert.equal(failsJob(verdict), fails, name);
+	}
 });
 
 void test("publish-only builds cannot pass from positive counters and exit zero", () => {

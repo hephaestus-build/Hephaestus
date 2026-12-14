@@ -344,7 +344,7 @@ jobs:
               server) digest=$BUILDPACKS_DIGEST outcome=$BUILDPACKS_OUTCOME ;;
               agent) digest=$AGENT_DIGEST outcome=$BAKE_OUTCOME ;;
               postgres) digest=$POSTGRES_DIGEST outcome=$BAKE_OUTCOME ;;
-              *) digest= outcome= ;;
+              *) digest='' outcome='' ;;
             esac
             # A failed bake can still have pushed its other images, so a digest decides first.
             if [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then

@@ -2016,7 +2016,7 @@ void test("pnpm reuses only trusted native verification verdicts and still runs 
 });
 
 void test(
-	"Stories final verdict follows the interaction tests, not visual coverage",
+	"Stories final verdict follows the interaction tests and a Chromatic build with errors",
 	{ skip: !bashRunsRunnerSteps() },
 	async () => {
 		const workflow = parseDocument(
@@ -2026,16 +2026,24 @@ void test(
 		const summary = path.join(await mkdtemp(path.join(tmpdir(), "stories-summary-")), "summary");
 		for (const stories of ["success", "failure", "skipped", "cancelled", ""]) {
 			for (const light of ["false", "true"]) {
-				await writeFile(summary, "");
-				const result = await runStep(command, {
-					LIGHT_TIER: light,
-					STORYBOOK_TESTS: stories,
-					GITHUB_STEP_SUMMARY: summary,
-				});
-				// A layer of a stack never ran the tests, so it neither fails nor passes silently.
-				assert.equal(result.failed, light !== "true" && stories !== "success", result.diagnosis);
-				const written = await readFile(summary, "utf8");
-				assert.equal(written.includes("interaction tests did not run"), light === "true");
+				for (const chromaticFails of ["true", "false", ""]) {
+					await writeFile(summary, "");
+					const result = await runStep(command, {
+						LIGHT_TIER: light,
+						STORYBOOK_TESTS: stories,
+						CHROMATIC_FAILS_JOB: chromaticFails,
+						GITHUB_STEP_SUMMARY: summary,
+					});
+					// A layer of a stack never ran the tests, so it neither fails nor passes silently.
+					// Its job still passes on the build alone.
+					assert.equal(
+						result.failed,
+						light !== "true" && (stories !== "success" || chromaticFails === "true"),
+						result.diagnosis,
+					);
+					const written = await readFile(summary, "utf8");
+					assert.equal(written.includes("interaction tests did not run"), light === "true");
+				}
 			}
 		}
 	},
@@ -2084,6 +2092,25 @@ function stepLabel(item: unknown): string {
 	assert.ok(isMap(item));
 	return String(item.get("name") ?? item.get("uses"));
 }
+
+void test("the Stories verdict reads the Chromatic coverage step's fails-job output", async () => {
+	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	const steps = workflow.getIn(["jobs", "webapp-stories", "steps"]);
+	assert.ok(isSeq(steps));
+	const named = (name: string) => {
+		const item = steps.items.find((entry) => stepLabel(entry) === name);
+		assert.ok(isMap(item), name);
+		return item;
+	};
+	// A renamed step id or output leaves CHROMATIC_FAILS_JOB empty, which passes every build silently.
+	const coverage = named("Report Chromatic visual coverage");
+	assert.equal(coverage.get("id"), "coverage");
+	assert.equal(coverage.get("run"), "node scripts/report-chromatic.ts");
+	assert.equal(
+		named("Evaluate stories checks").getIn(["env", "CHROMATIC_FAILS_JOB"]),
+		`\${{ steps.coverage.outputs.fails-job }}`,
+	);
+});
 
 void test("a layer of a stack publishes its Storybook preview and skips only the interaction tests", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));

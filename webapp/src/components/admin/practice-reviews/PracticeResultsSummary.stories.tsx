@@ -45,7 +45,7 @@ export const Default = meta.story({
 		);
 		await expect(figureOf(canvas, "Observations")).toHaveTextContent("33");
 		await expect(figureOf(canvas, "Marked incorrect")).toHaveTextContent("1 of 33");
-		await expect(figureOf(canvas, "Feedback delivered")).toHaveTextContent("7 of 12");
+		await expect(figureOf(canvas, "Feedback delivered")).toHaveTextContent("7 of 10");
 		await expect(canvas.getByRole("link", { name: "Edit in Practice setup" })).toBeVisible();
 	},
 });

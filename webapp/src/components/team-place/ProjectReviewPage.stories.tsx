@@ -2,7 +2,12 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ACTED_ON_RECORD } from "./decision-fixtures";
-import { LATER_REVIEW_THREAD, REVIEW_THREAD, UNAVAILABLE_REVIEW_THREAD } from "./fixtures";
+import {
+	DISCUSSION,
+	LATER_REVIEW_THREAD,
+	REVIEW_THREAD,
+	UNAVAILABLE_REVIEW_THREAD,
+} from "./fixtures";
 import { ProblemDecisionAction } from "./ProblemDecisionAction";
 import {
 	type ProjectObservation,
@@ -92,6 +97,7 @@ const READY: ProjectReviewState = {
 	status: "ready",
 	review: LATER_REVIEW_THREAD,
 	observations: { status: "ready", observations: OBSERVATIONS },
+	discussion: { status: "ready", entries: DISCUSSION },
 	coverageLink: <a href="#coverage" />,
 	// Version 2 has an earlier review in the history, so the page compares the two.
 	comparison: {
@@ -142,6 +148,72 @@ export const Default = meta.story({
 	},
 });
 
+/**
+ * The discussion lists the members' messages and Hephaestus's, oldest first. A member who left keeps their name, a
+ * deleted message is one fixed line, and a message that rests on something gone shows no content.
+ */
+export const Discussion = meta.story({
+	play: async ({ canvas }) => {
+		const discussion = canvas.getByRole("region", { name: "Discussion" });
+		await expect(
+			// Only the messages: a message's own citations and sources are lists too.
+			[...discussion.querySelectorAll(":scope > [role=list] > [role=listitem]")].map(
+				(item) => item.textContent,
+			),
+		).toStrictEqual([
+			expect.stringContaining("The review found two needs"),
+			expect.stringContaining("Which user need should we take"),
+			expect.stringContaining("The review found two needs"),
+			expect.stringContaining("Grace Hopper"),
+			"This message was removed",
+			expect.stringContaining("This message is hidden because something it rests on"),
+		]);
+		await expect(within(discussion).queryByText("Former member")).toBeNull();
+	},
+});
+
+/** The review has no discussion yet: no thread and no message, which is no error. */
+export const DiscussionEmpty = meta.story({
+	args: { state: { ...READY, discussion: { status: "ready", entries: [] } } },
+	play: async ({ canvas }) => {
+		const discussion = canvas.getByRole("region", { name: "Discussion" });
+		await expect(discussion).toHaveTextContent("No messages in this review yet.");
+		await expect(within(discussion).queryByRole("listitem")).toBeNull();
+	},
+});
+
+/** The review loaded, and its discussion is still loading. */
+export const DiscussionLoading = meta.story({
+	args: { state: { ...READY, discussion: { status: "loading" } } },
+	play: async ({ canvas }) => {
+		const discussion = canvas.getByRole("region", { name: "Discussion" });
+		await expect(within(discussion).queryByRole("listitem")).toBeNull();
+		await expect(
+			canvas.getByText("The caregiver from the brief has no lane.", { selector: "li li > span" }),
+		).toBeVisible();
+	},
+});
+
+/** The discussion failed to load: the observations stay. */
+export const DiscussionError = meta.story({
+	args: {
+		state: {
+			...READY,
+			discussion: {
+				status: "error",
+				error: new globalThis.Error("Network error"),
+				pending: false,
+				onRetry: fn(),
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("The discussion could not load")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Observations" })).toBeVisible();
+	},
+});
+
 export const WithheldObservation = meta.story({
 	args: {
 		state: {
@@ -172,7 +244,8 @@ export const ObservationWithoutSummary = meta.story({
 /** An observation names the places it cites, one for each version, and one with no places shows none. */
 export const CitedPlaces = meta.story({
 	play: async ({ canvas }) => {
-		const groups = canvas.getAllByRole("group", { name: "Cited in the work" });
+		const observations = canvas.getByRole("region", { name: "Observations" });
+		const groups = within(observations).getAllByRole("group", { name: "Cited in the work" });
 		// Each label sits in its own <bdi>, so each place is read from its item, not matched as one text node.
 		await expect(
 			groups.map((group) =>
@@ -210,7 +283,8 @@ export const CitedPlaceUnavailable = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const places = canvas.getByRole("group", { name: "Cited in the work" });
+		const observations = canvas.getByRole("region", { name: "Observations" });
+		const places = within(observations).getByRole("group", { name: "Cited in the work" });
 		await expect(places).toHaveTextContent("No longer available");
 		await expect(within(places).queryByRole("link")).toBeNull();
 	},

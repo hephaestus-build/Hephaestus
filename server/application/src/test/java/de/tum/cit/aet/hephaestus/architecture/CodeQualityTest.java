@@ -112,6 +112,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             Set<String> singleJobExceptions = Set.of(
                     // One handler for each SCM event that is an activity fact, each writing that fact the same way.
                     "ActivityEventListener",
+                    // The one store of the outbox: every claim, lease, write fence and settlement of an agent_action
+                    // goes through it.
+                    "ActionStore",
                     // The one lease model of agent work: every transition a caller makes on agent_run goes through it
                     // (docs/contributor/agent-runs.mdx). Only the reaper writes runs on its own, for expired leases and
                     // overdue runs.
@@ -190,6 +193,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
                     "HostPairingRepository.insertIfAbsent",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
+                    // Each work-place lease and settle statement binds its scope, attempt and the clock's instant
+                    // individually.
+                    "MentorWorkPlaceRepository.leaseLive",
+                    "MentorWorkPlaceRepository.leaseOrSkip",
+                    "MentorWorkPlaceRepository.settle",
                     "ResultRepository.findReuseCandidate");
 
             ArchCondition<JavaClass> haveMethodsWithLimitedParams =
@@ -499,6 +507,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // capturable when disabled.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
+                    "MentorEffectProofs", // MentorEvidenceBasis has no implementation yet; an absent port proves no
+                    // answer
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
                     // agent.config lacks PersonalModelAdmission; an absent port admits no route and commits no answer
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed

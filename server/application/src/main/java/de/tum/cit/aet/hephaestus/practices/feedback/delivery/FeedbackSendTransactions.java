@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.core.action.UncertaintyResolution;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
@@ -153,6 +152,25 @@ public class FeedbackSendTransactions {
                     || previous.getComposition().path("humanControlled").asBoolean()) {
                 store.withhold(row, FeedbackStopReason.DELIVERY_UNCONFIRMED);
                 return false;
+            }
+            // ADR 0184 rule 5: no new write goes into a lineage that closed after the edit was decided, also not a
+            // retry after a write was proven absent. A write that started and was not proven absent may be on the
+            // provider, so its receipt is still recorded.
+            if (visibility.closedToEdits(workspaceId, previous.getId())) {
+                boolean live = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId).stream()
+                        .anyMatch(copy -> copy.getPostedAt() != null
+                                || (copy.getWriteStartedAt() != null
+                                        && copy.getReadback() != FeedbackCopyReadback.ABSENT));
+                if (!attempting.isEmpty() || !live) {
+                    for (UUID id : attempting) {
+                        copies.withholdCopy(workspaceId, feedbackId, id, FeedbackStopReason.LINEAGE_CLOSED.name());
+                        if (evaluation != null)
+                            evaluation.record(new EvaluationObservations.Silence(
+                                    workspaceId, id, FeedbackStopReason.LINEAGE_CLOSED));
+                    }
+                    if (!live) store.withhold(row, FeedbackStopReason.LINEAGE_CLOSED);
+                    return false;
+                }
             }
         }
         var check = store.check(row, true);
@@ -371,27 +389,9 @@ public class FeedbackSendTransactions {
         boolean unresolved = children.stream()
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         || (retract && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
-        if (!unresolved) resolvePriorWrite(workspaceId, owner, children);
+        if (!unresolved) PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
         project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
-    }
-
-    private void resolvePriorWrite(long workspaceId, ActionAttempt owner, List<FeedbackCopy> children) {
-        var prior = owner.payload().path("reconciles");
-        if (!prior.isString()) return;
-        var started = children.stream()
-                .filter(copy -> copy.getWriteStartedAt() != null)
-                .toList();
-        if (started.isEmpty()
-                || started.stream()
-                        .anyMatch(copy ->
-                                copy.getExternalRef() == null && copy.getReadback() != FeedbackCopyReadback.ABSENT))
-            return;
-        boolean found = started.stream().anyMatch(copy -> copy.getExternalRef() != null);
-        actions.resolveUncertainty(
-                workspaceId,
-                UUID.fromString(prior.asString()),
-                found ? UncertaintyResolution.FOUND : UncertaintyResolution.ABSENT);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -457,13 +457,32 @@ public class FeedbackSendTransactions {
     private void project(Feedback row, List<FeedbackCopy> children, boolean unresolved, boolean failPlanned) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
+        boolean withheld = false;
+        // ADR 0184 rule 5: a closed lineage gets no new write, so a copy that no provider holds ends for that reason,
+        // not as a failure that a retry could write again.
+        if (row.getComposition().hasNonNull("editOf") && visibility.closedToEdits(workspaceId, feedbackId)) {
+            var unwritten = children.stream()
+                    .filter(c -> (c.getState() == FeedbackCopyState.PLANNED || c.getState() == FeedbackCopyState.FAILED)
+                            && c.getExternalRef() == null
+                            && c.getPostedAt() == null
+                            && (c.getWriteStartedAt() == null || c.getReadback() == FeedbackCopyReadback.ABSENT))
+                    .map(FeedbackCopy::getId)
+                    .toList();
+            for (UUID id : unwritten) {
+                copies.withholdUnwritten(workspaceId, feedbackId, id, FeedbackStopReason.LINEAGE_CLOSED.name());
+                if (evaluation != null)
+                    evaluation.record(
+                            new EvaluationObservations.Silence(workspaceId, id, FeedbackStopReason.LINEAGE_CLOSED));
+            }
+            withheld = !unwritten.isEmpty();
+        }
         // A finished recheck can hand planned copies to a later send. Other sends settle the copies they owned.
         boolean failed = failPlanned
                 && !unresolved
                 && !visibility.withdrawn(workspaceId, feedbackId)
                 && copies.failUnstarted(workspaceId, feedbackId) > 0;
         var projection = FeedbackSendStateMachine.project(
-                row, failed ? copies.lockByFeedbackId(workspaceId, feedbackId) : children);
+                row, failed || withheld ? copies.lockByFeedbackId(workspaceId, feedbackId) : children);
         outcomes.update(row, projection.state(), projection.stopReason(), projection.deliveredAt());
     }
 

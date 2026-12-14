@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import { MessageStatus } from "@/components/conversation/MessageStatus";
 
-import { FORMER_MEMBER, QUESTION, YOU } from "./fixtures";
+import { DELETED_QUESTION, FORMER_MEMBER, QUESTION, YOU } from "./fixtures";
 import { TeamMemberMessage } from "./TeamMemberMessage";
 
 const meta = preview.meta({
@@ -37,27 +37,24 @@ export const OwnMessage = meta.story({
 	},
 });
 
-/** An erased member's message keeps its place in the thread, with no name and no avatar. */
+/** A member who left the team keeps their name on their message. */
 export const FormerMember = meta.story({
-	args: {
-		message: {
-			...QUESTION,
-			author: { ...FORMER_MEMBER, displayName: "Grace Hopper", avatarUrl: "/avatar.png" },
-		},
-	},
-	play: async ({ canvas, canvasElement }) => {
-		await expect(canvas.getByText("Former member")).toBeVisible();
-		await expect(canvas.queryByText("Grace Hopper")).toBeNull();
-		await expect(canvasElement.querySelector("img")).toBeNull();
+	args: { message: { ...QUESTION, author: FORMER_MEMBER } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Grace Hopper")).toBeVisible();
+		await expect(canvas.queryByText("Former member")).toBeNull();
+		await expect(canvas.getByText(/Which user need/u)).toBeVisible();
 	},
 });
 
-/** A member deleted their message: the empty state of the row. */
+/** A member deleted their message: one fixed line, with no name and no avatar. */
 export const Deleted = meta.story({
-	args: { message: { ...QUESTION, text: undefined, deleted: true } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This message was deleted.")).toBeVisible();
-		await expect(canvas.queryByText(/Which user need/u)).toBeNull();
+	args: { message: DELETED_QUESTION },
+	play: async ({ canvas, canvasElement }) => {
+		await expect(canvas.getByText("This message was removed")).toBeVisible();
+		await expect(canvas.queryByText("Former member")).toBeNull();
+		await expect(canvas.queryByText("Alan Turing")).toBeNull();
+		await expect(canvasElement.querySelector("[data-slot='avatar'], img")).toBeNull();
 	},
 });
 

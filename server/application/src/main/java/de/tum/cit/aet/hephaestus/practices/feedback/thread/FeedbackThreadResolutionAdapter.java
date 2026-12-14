@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.practices.feedback.thread;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Objects;
 import java.util.UUID;
@@ -37,6 +39,13 @@ class FeedbackThreadResolutionAdapter implements ActionAdapter {
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         return service.execute(attempt, mapper.treeToValue(attempt.payload(), FeedbackThreadResolver.Payload.class));
+    }
+
+    @Override
+    public CheckResult check(ActionCheck check) {
+        return service.check(
+                Objects.requireNonNull(check.workspaceId()),
+                mapper.treeToValue(check.payload(), FeedbackThreadResolver.Payload.class));
     }
 
     /** The key is {@code feedback-thread:<resolution>:<generation>:<direction>}; an ended row keeps no payload. */

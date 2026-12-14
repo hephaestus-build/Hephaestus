@@ -509,6 +509,25 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
         assertThat(adapter.execute(attempt(false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
     }
 
+    /**
+     * An effect that ended or is gone, such as an answer that a Stop withdrew, ends its action instead of abandoning it
+     * with the lane held: withdrawn before a write, unconfirmed once a write may have reached Slack.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEndTheActionOfAnEffectThatEndedInsteadOfAbandoningIt(boolean writeStarted) {
+        when(proof.getIfAvailable()).thenReturn(runtime);
+        when(runtime.observationTarget(REF)).thenReturn(Optional.empty());
+
+        var result = adapter().execute(attempt(writeStarted));
+
+        assertThat(result)
+                .isEqualTo(
+                        writeStarted
+                                ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
+                                : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN, ProofRefusal.STOPPED));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldClaimNoCodeWhenTheConnectionIsGone(boolean writeStarted) {

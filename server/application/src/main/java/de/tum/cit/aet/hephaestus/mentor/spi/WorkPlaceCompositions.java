@@ -17,6 +17,13 @@ public interface WorkPlaceCompositions {
     Optional<Prompt> prompt(SealedReviewRef review);
 
     /**
+     * Why the review's work place has no handoff by the seal's own rule: no admitted public result is Not met. Empty when
+     * the seal had a public Not met result to hand off, so the handoff expired or the seal could not build it. It tells
+     * such a review from one whose handoff expired, also after retention deleted it.
+     */
+    Optional<Silence> silence(SealedReviewRef review);
+
+    /**
      * Answers one tool call of a composer turn on a place of kind {@code place}, against the prompt it answered. A tool
      * that the gateway does not bind to that kind, or that the prompt does not offer, is refused, and so is a call whose
      * arguments fail the check. A checked answer is a draft that only a commit admits: nothing is stored.
@@ -47,6 +54,17 @@ public interface WorkPlaceCompositions {
             String handoffDigest,
             String publicHistory,
             @Nullable String publicationContext) {}
+
+    /** Why a work place has nothing to hand off. */
+    enum Silence {
+        /** No admitted result is Not met, as for an obvious pass. */
+        NOTHING_TO_SAY,
+        /**
+         * A Not met result would reach the work, but it names no linked author, so it stays private. A review is
+         * public only about a person whom Hephaestus knows.
+         */
+        NO_LINKED_AUTHOR
+    }
 
     /** What a check found. */
     sealed interface Check {

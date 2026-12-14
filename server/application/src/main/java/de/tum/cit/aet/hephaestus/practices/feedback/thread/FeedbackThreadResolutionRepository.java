@@ -12,6 +12,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface FeedbackThreadResolutionRepository extends JpaRepository<FeedbackThreadResolution, UUID> {
+    Optional<FeedbackThreadResolution> findByIdAndWorkspaceId(UUID id, long workspaceId);
+
     /** One provider thread that a posted note of a developer's feedback on the work starts. */
     interface OwnedThread {
         UUID getCopyId();

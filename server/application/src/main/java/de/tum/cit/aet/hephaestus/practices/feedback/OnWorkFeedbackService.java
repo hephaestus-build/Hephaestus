@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -28,6 +30,11 @@ class OnWorkFeedbackService implements OnWorkFeedback {
     @Override
     public boolean superseded(long workspaceId, UUID reviewId) {
         return store.superseded(workspaceId, reviewId);
+    }
+
+    @Override
+    public Optional<ReviewStatus> status(long workspaceId, UUID reviewId) {
+        return store.status(workspaceId, reviewId);
     }
 
     @Override

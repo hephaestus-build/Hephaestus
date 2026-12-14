@@ -65,6 +65,17 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadOwnedThreadStatesWithoutEnteringTheWritePath() {
+        assertThat(writer.readResolved(TARGET, copy())).isFalse();
+        thread = thread(true, NOTE, true);
+        assertThat(writer.readResolved(TARGET, copy())).isTrue();
+        thread = thread(true, "PRRC_other", true);
+        assertThat(writer.readResolved(TARGET, copy())).isNull();
+        assertThat(mutations).isEmpty();
+        verify(guard, never()).deliveryAllowed(anyString());
+    }
+
+    @Test
     void shouldResolveAnOwnedThreadAndConfirmItsState() {
         assertThat(writer.resolveThread(TARGET, copy(), true, BOT).outcome()).isEqualTo(ThreadChange.Outcome.DONE);
         assertThat(mutations).containsExactly("ResolveFeedbackThread");

@@ -193,15 +193,6 @@ function CopyBody({
 				</>
 			);
 		}
-		case "AWAITING_APPROVAL": {
-			return (
-				<>
-					<Lead text={COPY_STATE_TEXT.AWAITING_APPROVAL} />
-					<Words words={copy.words} />
-					<Problems problems={copy.problems} onChoose={onChoose} />
-				</>
-			);
-		}
 		case "POSTING":
 		case "READBACK_FAILED": {
 			return (

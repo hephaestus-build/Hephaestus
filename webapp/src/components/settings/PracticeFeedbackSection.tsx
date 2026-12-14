@@ -35,7 +35,8 @@ export function PracticeFeedbackSection({
 					<FieldLabel>Comments on your work</FieldLabel>
 					<FieldDescription>
 						Turn this off to stop new comments on pull requests and merge requests you author.
-						Reviews still run, and workspace admins can still see the observations. This choice
+						Reviews still run, and workspace admins can still see the observations. Your Practice
+						profile and your conversation with Hephaestus still get your feedback. This choice
 						applies in every workspace.
 					</FieldDescription>
 				</FieldContent>

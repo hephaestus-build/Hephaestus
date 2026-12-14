@@ -71,6 +71,14 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     Optional<UUID> lockLiveRequestOrSkip(
             @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
 
+    /** Moves a queued attempt's due time on, with no lease and no claim; the claim holds the attempt's request. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET due_at = clock_timestamp() + make_interval(secs => :wait)
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt AND state = 'QUEUED'
+            """, nativeQuery = true)
+    int postpone(@Param("account") long account, @Param("attempt") UUID attempt, @Param("wait") double waitSeconds);
+
     /**
      * Leases a due attempt under a new epoch and token, capped at its work deadline, or nothing when another claim
      * holds it. A lapsed lease is taken again only while its claims last.
@@ -407,6 +415,13 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             """, nativeQuery = true)
     Optional<UUID> lockRequest(@Param("account") long account, @Param("request") UUID request);
 
+    /** The request, whatever its state, held against a settle while the caller checks it. */
+    @Query(value = """
+            SELECT id FROM mentor_request WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request
+            FOR SHARE
+            """, nativeQuery = true)
+    Optional<UUID> shareRequest(@Param("account") long account, @Param("request") UUID request);
+
     /** The attempt, whatever its state; the caller already holds its request. */
     @Query(value = """
             SELECT id FROM mentor_attempt WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt
@@ -548,7 +563,7 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
         Instant getLeasedUntil();
     }
 
-    interface DispatchTarget {
+    interface DispatchTarget extends ScopeColumns {
         UUID getRequest();
 
         int getVersion();
@@ -570,28 +585,5 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
         @Nullable
         String getAudienceThreadRoot();
-
-        long getScopeAccountGeneration();
-
-        long getScopeReaderEpoch();
-
-        long getScopeConsentEpoch();
-
-        String getScopeAuthority();
-
-        @Nullable
-        Long getScopeWorkspaceId();
-
-        @Nullable
-        Long getScopeWorkspaceGeneration();
-
-        @Nullable
-        Long getScopeBindingId();
-
-        @Nullable
-        Long getScopeBindingGeneration();
-
-        @Nullable
-        String getScopeNativeActorId();
     }
 }

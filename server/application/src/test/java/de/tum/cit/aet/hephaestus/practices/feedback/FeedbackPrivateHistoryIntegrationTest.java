@@ -201,7 +201,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
         doReturn(new ProductItemQuery.FingerprintRead(
                         Map.of(new SourceKind("scm.pull-request.core"), "a".repeat(64)), null))
                 .when(productItems)
-                .read(any(), any(), any());
+                .read(any(), any(), any(), isNull());
         scenario = data.scenario();
         jdbc.update(
                 "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE workspace_id=? AND id=?",

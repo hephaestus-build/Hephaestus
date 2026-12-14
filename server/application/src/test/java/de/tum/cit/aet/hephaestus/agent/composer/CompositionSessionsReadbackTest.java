@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionContinuation;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegist
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
@@ -56,6 +56,9 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
     private static final Instant PREPARED_AT = Instant.parse("2026-11-11T12:00:00Z");
     private static final String HISTORY = "history-before-publication";
 
+    /** An earlier review's note whose lineage is past retention; the repair service refuses to edit it. */
+    private static final UUID CLOSED = UUID.fromString("10000000-0000-4000-8000-000000000004");
+
     @Test
     void shouldAcceptARecordedQuietCorrectionWhenReadbackKeepsTheSessionOpen() {
         var fixture = new Fixture(FeedbackRepairStatus.State.READBACK);
@@ -89,6 +92,24 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
 
         assertThat(second.published()).isFalse();
         assertThat(second.text()).contains("This composition already published");
+    }
+
+    /**
+     * A review that has not published yet may target an earlier note whose lineage is past retention (ADR 0184 rule
+     * 5). The edit is refused, and the same composition then publishes a new package.
+     */
+    @Test
+    void shouldPublishANewPackageAfterTheEditOfAClosedLineageIsRefused() {
+        var fixture = new Fixture(FeedbackRepairStatus.State.READBACK);
+        var edit = fixture.call("edit_own", fixture.checked("Corrected guidance.", CLOSED));
+
+        assertThat(edit.published()).isFalse();
+        assertThat(edit.text()).startsWith("Publication refused; nothing was accepted");
+
+        var publication = fixture.call("publish_package", fixture.checked("New guidance.", null));
+
+        assertThat(publication.published()).isTrue();
+        assertThat(receipt(publication).path("feedbackIds").path(0).asString()).isEqualTo(FEEDBACK.toString());
     }
 
     @ParameterizedTest
@@ -137,6 +158,11 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
             when(admission.admittedResponse(job)).thenAnswer(call -> admitted(published.get()));
             when(admission.publishPackage(any(), any())).thenAnswer(call -> {
                 FeedbackPackage proposal = call.getArgument(1);
+                if (CLOSED.equals(proposal.editOf()))
+                    throw new IllegalArgumentException(
+                            "This note's first version is past the retention period or deleted, so it is no longer edited. If this"
+                                    + " composition has not published, publish a new package without editOf;"
+                                    + " otherwise stop.");
                 published.set(true);
                 UUID target = proposal.editOf() == null ? FEEDBACK : proposal.editOf();
                 return new PreparedPackage(

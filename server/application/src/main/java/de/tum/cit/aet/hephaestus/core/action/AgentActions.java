@@ -54,6 +54,12 @@ public class AgentActions {
         store.forgetEnded(workspaceId, keys);
     }
 
+    /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */
+    @Transactional(readOnly = true)
+    public Optional<Long> leaseEpoch(long workspaceId, UUID actionId) {
+        return store.leaseEpoch(workspaceId, actionId);
+    }
+
     /** The actions of a workspace under these keys, by key. */
     @Transactional(readOnly = true)
     public Map<String, LaneAction> byKeys(long workspaceId, Collection<String> idempotencyKeys) {

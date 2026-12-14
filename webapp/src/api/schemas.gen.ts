@@ -5283,6 +5283,7 @@ export const FeedbackStopReasonSchema = {
 		"NOT_SENT_AGAIN",
 		"DEADLINE_PASSED",
 		"RESTORE_HELD",
+		"LINEAGE_CLOSED",
 	],
 } as const;
 
@@ -20626,7 +20627,7 @@ export const UpdateUserSettingsSchema = {
 		practiceFeedbackDeliveryEnabled: {
 			type: "boolean",
 			description:
-				"Whether new practice-feedback comments may be delivered on pull requests and merge requests authored by the user, together with related Slack reminders",
+				"Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Practice profile and in the conversation does not depend on it.",
 		},
 		timeZone: {
 			type: "string",
@@ -20912,7 +20913,7 @@ export const UserSettingsSchema = {
 		practiceFeedbackDeliveryEnabled: {
 			type: "boolean",
 			description:
-				"Whether new practice-feedback comments may be delivered on pull requests and merge requests authored by the user, together with related Slack reminders",
+				"Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Practice profile and in the conversation does not depend on it.",
 		},
 		timeZone: {
 			type: ["string", "null"],

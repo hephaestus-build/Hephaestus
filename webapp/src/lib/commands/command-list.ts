@@ -195,7 +195,6 @@ export function commandList({
 				"Practice reviews",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params }),
-				["approval", "feedback awaiting approval"],
 			);
 			page(
 				"practice-setup",

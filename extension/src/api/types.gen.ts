@@ -2691,7 +2691,8 @@ export type FeedbackStopReason =
 	| "NOT_COMPOSED"
 	| "NOT_SENT_AGAIN"
 	| "DEADLINE_PASSED"
-	| "RESTORE_HELD";
+	| "RESTORE_HELD"
+	| "LINEAGE_CLOSED";
 
 export type FeedbackTriage = {
 	resolved: boolean;
@@ -9479,7 +9480,7 @@ export type UpdateSyncJobRequest = {
  */
 export type UpdateUserSettings = {
 	/**
-	 * Whether new practice-feedback comments may be delivered on pull requests and merge requests authored by the user, together with related Slack reminders
+	 * Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Practice profile and in the conversation does not depend on it.
 	 */
 	practiceFeedbackDeliveryEnabled: boolean;
 	/**
@@ -9702,7 +9703,7 @@ export type UserInfo = {
  */
 export type UserSettings = {
 	/**
-	 * Whether new practice-feedback comments may be delivered on pull requests and merge requests authored by the user, together with related Slack reminders
+	 * Whether new practice-feedback comments may be posted on pull requests and merge requests authored by the user. It controls only comments on the work. Feedback on the Practice profile and in the conversation does not depend on it.
 	 */
 	practiceFeedbackDeliveryEnabled: boolean;
 	/**
@@ -15397,11 +15398,7 @@ export type JoinTeamProjectData = {
 
 export type JoinTeamProjectErrors = {
 	/**
-	 * The body holds no well-formed token
-	 */
-	400: ProblemDetail;
-	/**
-	 * The link leads to no team project that the caller can join
+	 * The link leads to no team project that the caller can join, or the body holds no well-formed token
 	 */
 	404: ProblemDetail;
 	/**
@@ -15440,11 +15437,7 @@ export type PreviewTeamProjectJoinData = {
 
 export type PreviewTeamProjectJoinErrors = {
 	/**
-	 * The body holds no well-formed token
-	 */
-	400: ProblemDetail;
-	/**
-	 * The link leads to no team project that the caller can join
+	 * The link leads to no team project that the caller can join, or the body holds no well-formed token
 	 */
 	404: ProblemDetail;
 	/**

@@ -1392,6 +1392,11 @@ await test("the team proof's row 9 allows Slack reads and fails on any other cal
 		undefined,
 	);
 	assert.equal(
+		slackWriteChecks([slackCall("conversations.history"), slackCall("conversations.members")])[0]
+			?.failure,
+		undefined,
+	);
+	assert.equal(
 		slackWriteChecks([slackCall("users.info"), slackCall("chat.postMessage")])[0]?.failure,
 		"chat.postMessage",
 	);

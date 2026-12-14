@@ -657,6 +657,52 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         assertThat(targetRead(workspaceId, target, heldSince)).isTrue();
     }
 
+    /** A check that returns data its adapter cannot record ends unproven, rather than failing on every check. */
+    @Test
+    void shouldEndACheckUnprovenWhenItsAdapterCannotRecordTheData() {
+        Instant heldSince = raiseAndLift();
+        UUID id = enqueueScoped(null, new RestoreScope.SourceTime(heldSince.minusSeconds(1)), "follow-up");
+        script.put("follow-up", new CheckResult.WithFollowUp(new CheckResult.Absent(), new ReadTarget("work:1")));
+        var scripted = new Scripted(ActionKind.FILE_ISSUE);
+        ActionAdapter recordsNothing = new ActionAdapter() {
+            @Override
+            public ActionKind kind() {
+                return scripted.kind();
+            }
+
+            @Override
+            public ActionVariants variants() {
+                return scripted.variants();
+            }
+
+            @Override
+            public ActionResult execute(ActionAttempt attempt) {
+                return scripted.execute(attempt);
+            }
+
+            @Override
+            public CheckResult check(ActionCheck check) {
+                return scripted.check(check);
+            }
+
+            @Override
+            public void ended(ActionEnded ended) {
+                scripted.ended(ended);
+            }
+        };
+        var adapters = Stream.concat(
+                        adapters().stream().filter(adapter -> adapter.kind() != ActionKind.FILE_ISSUE),
+                        Stream.of(recordsNothing))
+                .toList();
+
+        new RestoreChecks(checks, mapper, adapters, new SimpleMeterRegistry()).run(claimCheck(id));
+
+        assertThat(row(id))
+                .containsEntry("state", "UNCERTAIN")
+                .containsEntry("restore_outcome", "UNPROVEN")
+                .containsEntry("restore_reason", RestoreChecks.FOLLOW_UP_UNSUPPORTED);
+    }
+
     @Test
     void shouldEndAnUnprovableCheckImmediatelyWithItsReason() {
         Instant heldSince = raiseAndLift();

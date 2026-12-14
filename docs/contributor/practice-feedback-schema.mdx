@@ -83,6 +83,7 @@ The admission key is review, practice, item and developer.
 The current claim key is practice, item and developer, with null developers treated as equal.
 The newest ordered claim occupies that key until replacement, work change or removal ends it.
 Ordering uses review order time, result record time and review UUID text.
+Between two submitted versions of the same team item, the later submitted version wins before that order applies.
 An older incoming claim enters history as OUTRANKED.
 
 A current marked result still occupies the key.

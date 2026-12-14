@@ -13,7 +13,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackDraftBuilder;
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
@@ -30,6 +29,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDige
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
@@ -452,6 +452,17 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(replay).isEqualTo(first);
         assertThat(feedback.findById(feedbackId)).isPresent();
         assertThat(children()).hasSize(1);
+    }
+
+    /** The mentor also decides a work place's review, so its seal takes the same package (ADR 0160). */
+    @Test
+    void shouldPrepareThePackageWhenTheSealPinnedTheWorkPlace() {
+        sealForMentor("WORK_PLACE");
+
+        var prepared = inTransaction(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false))));
+
+        assertThat(prepared.pieces()).extracting(PreparedFeedback::feedbackId).containsExactly(feedbackId);
+        assertThat(feedback.findById(feedbackId)).isPresent();
     }
 
     /** A review still running, or one whose seal chose another producer, takes no mentor package. */

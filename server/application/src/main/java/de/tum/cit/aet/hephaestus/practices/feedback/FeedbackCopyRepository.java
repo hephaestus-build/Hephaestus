@@ -95,6 +95,21 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         """, nativeQuery = true)
     boolean hasWriteFence(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
+    /**
+     * The stored write markers of other feedback's copies on these items. Only a restore check reads them: a marker
+     * with one of their keys on the work is another feedback's copy, never this feedback's lost post.
+     */
+    @Query(value = """
+        SELECT c.write_marker FROM feedback_copy c
+          JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
+         WHERE c.workspace_id = :workspaceId AND f.item_id IN (:itemIds) AND c.feedback_id <> :feedbackId
+           AND c.write_marker IS NOT NULL
+        """, nativeQuery = true)
+    List<String> otherWriteMarkers(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemIds") Collection<Long> itemIds,
+            @Param("feedbackId") UUID feedbackId);
+
     /** The pieces among {@code feedbackIds} with a write fence: {@link #hasWriteFence} for many. */
     @Query(value = """
         SELECT DISTINCT feedback_id FROM feedback_copy WHERE workspace_id = :workspaceId
@@ -135,6 +150,23 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("externalUrl") @Nullable String externalUrl,
             @Param("kind") String kind,
             @Param("threadRef") @Nullable String threadRef);
+
+    /** Records a published on-work part that a restore check proved by its marker. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET state='POSTED',posted_at=:observedAt,external_ref=:externalRef,thread_ref=COALESCE(thread_ref,:threadRef),
+          stop_reason=NULL,last_error=NULL,readback=NULL
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
+          AND kind IN ('SUMMARY','LINE_NOTE','FILE_NOTE') AND state IN ('PLANNED','WRITE_STARTED')
+          AND external_ref IS NULL AND posted_at IS NULL
+        """, nativeQuery = true)
+    int recoverPosted(
+            long workspaceId,
+            UUID feedbackId,
+            UUID copyId,
+            String externalRef,
+            @Nullable String threadRef,
+            Instant observedAt);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
@@ -255,6 +287,19 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
           AND id=:copyId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
         """, nativeQuery = true)
     int withholdCopy(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyId") UUID copyId,
+            @Param("reason") String reason);
+
+    /** Withholds a copy that no provider holds: never written, or proven absent, also once it failed. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
+          AND id=:copyId AND state IN ('PLANNED','FAILED') AND external_ref IS NULL AND posted_at IS NULL
+          AND (write_started_at IS NULL OR readback = 'ABSENT')
+        """, nativeQuery = true)
+    int withholdUnwritten(
             @Param("workspaceId") long workspaceId,
             @Param("feedbackId") UUID feedbackId,
             @Param("copyId") UUID copyId,

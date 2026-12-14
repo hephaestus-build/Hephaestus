@@ -67,7 +67,12 @@ public enum FeedbackStopReason {
      */
     DEADLINE_PASSED,
     /** A restore check held the copy past its deadline. */
-    RESTORE_HELD;
+    RESTORE_HELD,
+    /**
+     * The quiet edit was not sent: its lineage's oldest revision passed the retention cutoff after the edit was decided
+     * (ADR 0184 rule 5). The next review posts new feedback instead.
+     */
+    LINEAGE_CLOSED;
 
     /**
      * The withholdings of a copy on the work that its person may learn of, although {@link FeedbackState#WITHHELD} is

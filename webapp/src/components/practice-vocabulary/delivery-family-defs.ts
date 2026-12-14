@@ -1,6 +1,6 @@
 import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
 
-import { DELIVERY_STATE_DEFS, type KnownDeliveryState } from "./delivery-state-defs";
+import { type CountedDeliveryState, DELIVERY_STATE_DEFS } from "./delivery-state-defs";
 
 /**
  * The delivery families a count of feedback uses in place of the stored delivery states. What each
@@ -8,23 +8,16 @@ import { DELIVERY_STATE_DEFS, type KnownDeliveryState } from "./delivery-state-d
  * this registry is its code, and every family opens its list filtered to exactly
  * {@link DELIVERY_FAMILY_STATES}.
  */
-export type DeliveryFamily =
-	| "AWAITING_APPROVAL"
-	| "READY"
-	| "DELIVERED"
-	| "UNCONFIRMED"
-	| "WITHHELD"
-	| "FAILED";
+export type DeliveryFamily = "READY" | "DELIVERED" | "UNCONFIRMED" | "WITHHELD" | "FAILED";
 
 /** The stored states each family stands for. Every state is in exactly one family. */
 export const DELIVERY_FAMILY_STATES = {
-	AWAITING_APPROVAL: ["AWAITING_APPROVAL"],
 	READY: ["READY"],
 	DELIVERED: ["DELIVERED"],
 	UNCONFIRMED: ["UNCONFIRMED"],
 	WITHHELD: ["WITHHELD", "REJECTED", "REPLACED"],
 	FAILED: ["FAILED"],
-} as const satisfies Record<DeliveryFamily, readonly KnownDeliveryState[]>;
+} as const satisfies Record<DeliveryFamily, readonly CountedDeliveryState[]>;
 
 /**
  * Each family wears the words, icon and tone of its first state, so a count and the badge on the
@@ -35,10 +28,6 @@ function familyDef(family: DeliveryFamily, description: string): StatusDef {
 }
 
 export const DELIVERY_FAMILY_DEFS: StatusDefs<DeliveryFamily> = {
-	AWAITING_APPROVAL: familyDef(
-		"AWAITING_APPROVAL",
-		"A workspace admin must approve or reject it before anything is sent.",
-	),
 	READY: familyDef(
 		"READY",
 		"Composed and waiting for the moment that delivers it, which differs by destination.",

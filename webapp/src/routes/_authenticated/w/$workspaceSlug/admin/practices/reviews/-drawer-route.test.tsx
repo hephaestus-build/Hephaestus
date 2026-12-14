@@ -392,30 +392,14 @@ describe("practice review levels", () => {
 		expect(timing?.searchParams.has("to")).toBe(false);
 	});
 
-	/**
-	 * A decision owed does not expire with the range, so the approvals ask for every piece of
-	 * feedback awaiting one, oldest first — the order they are worked through in.
-	 */
-	it("asks for every decision owed, oldest first, whatever the range", async () => {
+	/** Approve first has ended, so the overview owes no decision and asks for none. */
+	it("asks for no feedback awaiting approval", async () => {
 		renderRouteAtWithRouter(OVERVIEW);
-		await screen.findByRole("heading", { name: "Needs you" }, ROUTE_RENDER_WAIT);
-		await waitFor(() =>
-			expect(
-				requestsTo("/practices/reviews/feedback").some(
-					(url) => values(url, "state").join(",") === "AWAITING_APPROVAL",
-				),
-			).toBe(true),
-		);
-
-		const approvals = requestsTo("/practices/reviews/feedback").find(
-			(url) => values(url, "state").join(",") === "AWAITING_APPROVAL",
-		);
-		expect(approvals?.searchParams.get("sort")).toBe("OLDEST");
-		expect(approvals?.searchParams.has("from")).toBe(false);
-		expect(approvals?.searchParams.has("to")).toBe(false);
+		await screen.findByRole("heading", { name: "Queue" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
 		expect(
 			requestsTo("/practices/reviews/feedback").filter((url) =>
-				values(url, "state").includes("FAILED"),
+				values(url, "state").includes("AWAITING_APPROVAL"),
 			),
 		).toHaveLength(0);
 	});

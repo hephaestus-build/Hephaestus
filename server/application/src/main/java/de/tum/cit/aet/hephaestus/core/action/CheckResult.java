@@ -11,7 +11,8 @@ public sealed interface CheckResult {
     /** A decision and the data its adapter applies through {@link RestoreFollowUp} in the settle. */
     record WithFollowUp(Decision decision, RestoreFollowUp.Data data) implements CheckResult {
         public WithFollowUp {
-            if (decision instanceof Unknown) {
+            // Unknown and Unprovable both come from an incomplete read, so they record nothing that it read.
+            if (decision instanceof Unknown || decision instanceof Unprovable) {
                 throw new IllegalArgumentException("An incomplete restore check cannot carry follow-up data");
             }
         }

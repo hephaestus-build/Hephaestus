@@ -39,6 +39,7 @@ import {
 	teamReviewListState,
 	TEAM_REVIEW_PAGE_SIZE,
 	teamThread,
+	useTeamDiscussion,
 	useTeamMentorGate,
 	useTeamReviewHistory,
 } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
@@ -73,22 +74,32 @@ function ProjectReviewRoute() {
 	const { hasNextPage, isFetching, isError, fetchNextPage } = results;
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
 	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
+	// The server answers 404 once the reviewed version has ended, so an unavailable review reads no discussion.
+	const { discussion, fetching: discussionFetching } = useTeamDiscussion(
+		workspaceSlug,
+		reviewId,
+		shown,
+	);
 
 	const record = useRecordDecision(workspaceSlug, teamProjectId, reviewId);
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
-	const observations: ProjectObservationsState =
-		results.isError && problemStatusOf(results.error) === 410
-			? { status: "gone" }
-			: panelState(results, (data): ProjectObservationsState =>
-					hasNextPage
-						? { status: "loading" }
-						: {
-								status: "ready",
-								observations: loadedPages(data).flatMap((page) =>
-									page.content.map(projectObservation),
-								),
-							},
-				);
+	// The version ended: the discussion read answers 404 for it too, and the page then shows not found. A refetch keeps
+	// the cached messages, so the read's own state decides: until it settles, both panels stay loading, and
+	// "Evidence no longer available" never shows beside a discussion that the page is about to replace.
+	const evidenceGone = results.isError && problemStatusOf(results.error) === 410;
+	const settling = evidenceGone && discussionFetching;
+	const observations: ProjectObservationsState = evidenceGone
+		? { status: settling ? "loading" : "gone" }
+		: panelState(results, (data): ProjectObservationsState =>
+				hasNextPage
+					? { status: "loading" }
+					: {
+							status: "ready",
+							observations: loadedPages(data).flatMap((page) =>
+								page.content.map(projectObservation),
+							),
+						},
+			);
 	const observationsReady = shown && observations.status === "ready";
 	const problemIds =
 		observations.status === "ready"
@@ -109,7 +120,9 @@ function ProjectReviewRoute() {
 	const refused =
 		record.refused ||
 		(history.status === "error" && isNotFound(history.error)) ||
-		[detail, results, team].some((query) => query.isError && isNotFound(query.error));
+		[detail, results, team].some((query) => query.isError && isNotFound(query.error)) ||
+		// A disabled query keeps its last error, so a review that has become unavailable ignores an old 404.
+		(shown && discussion.status === "error" && isNotFound(discussion.error));
 	const hasObservationAnchors = shown && !refused && observations.status === "ready";
 	useEffect(() => {
 		// The router's first scroll can run before the observation's page arrives.
@@ -154,6 +167,7 @@ function ProjectReviewRoute() {
 					status: "ready",
 					review: thread,
 					observations,
+					discussion: settling ? { status: "loading" } : discussion,
 					coverageLink: (
 						<Link
 							to="/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/coverage"

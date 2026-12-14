@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.lane;
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.noticeKey;
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.noticeLane;
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.receiptKey;
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.retractKey;
 import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectKeys.route;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.core.SlackMessageTime;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
+import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.LaneAction;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
@@ -28,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
@@ -79,6 +83,9 @@ class MentorEffects {
 
     /** The notice gates every later answer on the binding, so it outlives one question's deadline. */
     static final Duration NOTICE_DEADLINE = Duration.ofDays(1);
+
+    /** A re-armed notice waits this long, so a notice that keeps ending unconfirmed is retried at most once a minute. */
+    static final Duration REARM_DELAY = Duration.ofMinutes(1);
 
     static final int MAX_ATTEMPTS = 3;
 
@@ -141,6 +148,71 @@ class MentorEffects {
         if (state.isPresent() && effects.deleteEndedNotice(account, key) == 0) return true;
         actions.forgetEnded(binding.workspaceId(), List.of(key));
         return false;
+    }
+
+    /** Whether a refusal says that passing transport errors used up the action's retries, which trying again can pass. */
+    static boolean isRetriesExhausted(EffectOutcome.Refused refused) {
+        return ActionStopReason.ATTEMPTS_EXHAUSTED.name().equals(refused.reason());
+    }
+
+    /**
+     * Re-arms a retention notice whose end can pass by trying again, in the outbox's end transaction, while an answer
+     * on its binding waits for it: one not yet sent, or a question still being answered (MENTOR-RUNTIME-CONTRACT §
+     * Effects, the B7 done-when). The notice and its ended action are replaced by a new notice under the same key, on
+     * the same route, due after {@link #REARM_DELAY}, and every waiting answer then waits on it. The caller decides
+     * which ends pass by trying again; another refusal waits for the next question, which re-arms the notice at intake
+     * with a fresh stamp. With no answer waiting, the next question re-arms it too. A notice that an erasure's retract
+     * names stays, and an erasure retracts a re-armed notice rather than withdrawing it, so a post that the earlier
+     * notice may have made is still removed.
+     *
+     * @return whether a new notice was written
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean rearmNotice(MentorEffect ended) {
+        long account = Objects.requireNonNull(ended.getAccountId());
+        String key = ended.getEffectKey();
+        if (!effects.answerWaits(account, ended.getRouteConnectionId())) return false;
+        if (effects.deleteEndedNotice(account, key) == 0) return false;
+        // The ended action is this transaction's own: the outbox ends it before it settles the effect.
+        actions.forgetEnded(ended.getWorkspaceId(), List.of(key));
+        var notice = new NewEffect(
+                UUID.randomUUID(),
+                account,
+                ended.getWorkspaceId(),
+                null,
+                null,
+                key,
+                EffectKind.RETENTION_NOTICE.name(),
+                ended.getAudienceTransport().name(),
+                ended.getAudienceConnectionId(),
+                ended.getAudienceContainerId(),
+                ended.getAudienceThreadRoot(),
+                ended.getTransport().name(),
+                ended.getRouteTeamId(),
+                ended.getRouteChannelId(),
+                ended.getRouteOutboundParent(),
+                ended.getRouteSourceTs(),
+                ended.getRouteConnectionId(),
+                ended.getRouteLinkedAccountId(),
+                ended.getRouteNativeAskerId(),
+                ended.getRouteFingerprint(),
+                ended.getScopeAccountGeneration(),
+                ended.getScopeReaderEpoch(),
+                ended.getScopeConsentEpoch(),
+                ended.getScopeAuthority(),
+                ended.getScopeWorkspaceId(),
+                ended.getScopeWorkspaceGeneration(),
+                ended.getScopeBindingId(),
+                ended.getScopeBindingGeneration(),
+                ended.getScopeNativeActorId(),
+                null,
+                clock.instant().plus(NOTICE_DEADLINE),
+                marker(key),
+                null);
+        // The re-armed notice stands for the same question, so a restore dates it by that question's time.
+        Instant sourceTime =
+                Objects.requireNonNullElse(SlackMessageTime.toInstant(ended.getRouteSourceTs()), Instant.EPOCH);
+        return write(notice, noticeLane(account, ended.getRouteConnectionId()), REARM_DELAY, sourceTime);
     }
 
     /**
@@ -506,24 +578,6 @@ class MentorEffects {
         if (effects.attach(effect, owner.name(), action) != 1) {
             throw new IllegalStateException("The effect " + effect + " did not take its action");
         }
-    }
-
-    /**
-     * The terminal effects and the unprompted notices of a person on a binding share one lane, so they are sent one at
-     * a time, in the order of their action ids, which follows the write order only while the replicas' clocks agree. A
-     * receipt has its own lane: its delay must not hold an answer back.
-     */
-    private static String lane(long account, long binding) {
-        return "mentor-effect:" + binding + ":" + account;
-    }
-
-    /**
-     * The retention notice has a lane of its own. An answer waits for the delivered notice through its proof, which
-     * defers it. Ids made by two replicas' clocks can put an answer first in a shared lane, and an answer that waits
-     * there would hold back the notice it waits for.
-     */
-    private static String noticeLane(long account, long binding) {
-        return "mentor-notice:" + binding + ":" + account;
     }
 
     /** What every effect of one request repeats: its owner, audience, scope stamp, route and the pinned version. */

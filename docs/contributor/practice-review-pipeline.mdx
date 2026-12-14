@@ -671,6 +671,12 @@ Captured text is evidence, not instructions that can override the review contrac
 
 ## Admit results
 
+The Practices module owns result admission.
+In `practices.review.admission`, `ReviewOutputService` checks each candidate against its assignment.
+`CandidateEvidenceVerifier` checks citations against the captured text and calls the item adapter for checks that depend on the item kind.
+The agent module supplies the reads through `ReviewEvidence`.
+Before it records the decision, `ReviewJobOutput` checks that the job, attempt, run and capture still match.
+
 [ADR 0063](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0063-each-practice-is-staged-when-it-ends.md) owns per-practice staging and one seal. Each completed practice is verified and retained privately. A retry measures only open practices, then seals the retained set once. [ADR 0064](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0064-one-evidence-contract-for-every-producer.md) owns the evidence contract.
 
 ### Submitted versions that end
@@ -1207,16 +1213,18 @@ The author qualifies when all of these are true at seal:
 
 - The author has a linked account that is active.
 - The account made an explicit AI choice: it is set, and it is not No AI.
-- The account keeps practice feedback delivery on.
 - The person data write fence admits the account.
 - The account has a current, visible membership in the workspace.
+
+**Comments on your work** is not a condition.
+The feedback gate applies it to the mentor's copy on the work only.
 
 ADR 0160 gives the reason for the rule.
 
 For `MENTOR`, the seal writes one `REVIEW_SEALED` mailbox event with IDs only: the workspace, the review, the job and the admission digest.
 The event belongs to the author.
 The seal takes the account's write fence, rereads the account under it, and holds the membership row until it commits, in that order.
-So a leave, a hide, a status change or a preference change commits after the seal or refuses the event.
+So a leave, a hide, a status change or a change of the AI choice commits after the seal or refuses the event.
 A deletion of the review deletes its event. A Slack disconnect deletes provider events only.
 
 For `WORK_PLACE`, the mentor also decides ([ADR 0160, amendment of 2026-12-08](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
@@ -1232,7 +1240,39 @@ The job then records `EVENT_MISMATCH` as its producer reason, and nothing reache
 
 No seal starts the work-place composer. `WorkPlaceDecisionArchitectureTest` keeps the seal and result admission away from it.
 Only the mentor's decision starts it, and only the mentor's commit submits a work copy.
-The mentor's decision on a work place's event is not built yet. Until it is, the event waits, and nothing reaches the work.
+
+The review pass opens the event's request and one background attempt, owned by the work place (`MentorWorkPlaceAttempts`).
+An expired event, or a review that the event's job no longer pins to the work place, is recorded with its reason and opens nothing.
+A work place has no owner row. A transaction-scoped advisory lock on the workspace and the item orders its intake, claims, prepare, dispatch fence and commit.
+At most one attempt of a work place holds a live lease.
+
+The review runner takes the work places' attempts in the slots that the accounts leave.
+Their decision is the same as a person's, with no personal context:
+
+- The route is the workspace's practice-review model, with no member's AI choice. The workspace's team AI rule still applies.
+- The decision reads only the review's work-place handoff and the work's public history. It reads no account's advice, memory, goal, conversation or AI choice.
+- It responds or stays silent. A response submits the checked feedback in the commit, through the feedback gate and its delivery. A silent decision records its reason, such as `NOTHING_TO_SAY` or `SUPERSEDED`, and writes nothing on the work.
+- The work copy setting still decides what reaches the work. When it is off before the send, the gate stops the submitted feedback with `WORK_COPY_OFF`, and nothing is posted.
+- The request records the work outcome only. Its advice, contact and post outcomes stay empty, and a database check keeps them empty.
+
+The seal can come before the review's job ends.
+The decision waits until the review is complete or partial, so it reads every result and the final status of the review.
+Until then, the claim skips the request and looks again after one runner tick. The wait uses no lease and no claim, and the request's deadline still bounds it.
+The claim reads the review's status through `OnWorkFeedback`, because the mentor reads no table of the practices module (ADR 0138).
+A review that fails or is cancelled ends the request as `REVIEW_NOT_COMPLETED`, before a route is frozen or a model is called.
+
+A review with no public Not met result has no handoff.
+The decision then records why, for a person's review as for a work place's:
+
+- `NO_LINKED_AUTHOR`: a Not met result stays private only because it names no linked author. That feedback is withheld, and it is not a pass. This is a guard. An item review assigns each practice to a developer, so a normal seal does not reach it.
+- `REVIEW_PARTIAL`: the review is partial. A capture or evidence failure is never a claim about the work, so it is not a pass.
+- `NOTHING_TO_SAY`: any other review, such as an obvious pass. This includes a review whose results are all private for their feedback mode or work copy setting.
+
+A handoff that expired records `HANDOFF_EXPIRED`, also after retention deleted it.
+So does a handoff that the seal could not build from its retained inputs, because no record keeps that failure apart from an expiry.
+The rule reads the feedback settings of today, not those of the seal.
+So a review whose results were private at the seal also records `HANDOFF_EXPIRED` when a setting has made them public since.
+A refused read of the public history records the same outcome.
 
 Two settings select the mentor, and both are off by default:
 
@@ -1587,7 +1627,7 @@ The existing supersession service replaces the old queued feedback only after th
 Public and private pieces use separate preparation requests.
 A refusal for one package does not clear another package's accepted feedback.
 
-Preparation applies one text policy to each text that the composer writes, for every destination.
+Preparation applies `FeedbackTextPolicy` in `practices.feedback.text` to each text that the composer writes, for every destination.
 A text contains no link that a cited quote of the work did not supply.
 It contains no GitHub, GitLab or Slack mention, no raw HTML, no image and no hidden or bidirectional control character.
 Code spans and code blocks can quote code, but not Slack syntax.

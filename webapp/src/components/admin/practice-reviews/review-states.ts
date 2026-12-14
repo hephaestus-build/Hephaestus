@@ -1,11 +1,5 @@
-import type { UseQueryResult } from "@tanstack/react-query";
-
 import type { ReviewOverview } from "@/api/types.gen";
-import { panelState, type PanelState } from "@/components/common/panel-state";
-
-export type ReviewSectionState<T> =
-	| PanelState<{ items: T[]; total: number }>
-	| { status: "pending" };
+import type { PanelState } from "@/components/common/panel-state";
 
 /**
  * How many rows a list holds, read without the rows: `stale` while the previous range's count stands
@@ -37,19 +31,3 @@ export type PreviousReviewPeriodState =
 
 /** The overview as a region under the page draws it: the page reports a failure once, for all of them. */
 export type OverviewRegionState = Exclude<ReviewOverviewState, { status: "error" }>;
-
-/**
- * `pending` is the one state a page of results cannot report for itself: an empty answer from a run
- * still in flight means "not yet", and the identical answer from a finished run means "none". The
- * caller knows which, so it passes `stillRunning` in.
- */
-export function toSectionState<T>(
-	query: UseQueryResult<{ content: T[]; totalElements: number }, unknown>,
-	stillRunning = false,
-): ReviewSectionState<T> {
-	return panelState(query, ({ content, totalElements }): ReviewSectionState<T> =>
-		stillRunning && content.length === 0
-			? { status: "pending" }
-			: { status: "ready", items: content, total: totalElements },
-	);
-}

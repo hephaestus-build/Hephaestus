@@ -19,10 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Whether a scope may still act on a sealed review: database only, and it denies by default. The personal scope needs
- * what the seal needed (ADR 0160): the account's write fence, an active account with an explicit AI choice and practice
- * feedback delivery on, a current, visible membership, and the review still pinned to the mentor by this event's own
- * job. It takes the fence, then the membership row, both shared, so a leave, a hide or a preference change commits
- * after the caller or refuses it.
+ * what the seal needed (ADR 0160): the account's write fence, an active account with an explicit AI choice, a current,
+ * visible membership, and the review still pinned to the mentor by this event's own job. Comments on the work do not
+ * count: they govern only the copy on the work, which the feedback gate checks. It takes the fence, then the membership
+ * row, both shared, so a leave, a hide or a change of the AI choice commits after the caller or refuses it.
  */
 @Component
 @ConditionalOnServerRole
@@ -54,7 +54,6 @@ class ReviewAuthority {
         var consent = consents.committedConsent(account).orElse(null);
         if (consent == null
                 || consent.status() != Account.Status.ACTIVE
-                || !consent.feedbackDeliveryEnabled()
                 || consent.aiChoice() == null
                 || consent.aiChoice() == AiChoice.NO_AI) return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
         if (!seals.sealedFor(review, FeedbackProducer.MENTOR)) return Optional.of(Reason.EVENT_MISMATCH);

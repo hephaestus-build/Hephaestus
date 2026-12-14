@@ -26,6 +26,11 @@ import { FEEDBACK_DECISION_DEFS } from "./feedback-decision-defs";
 export type DeliveryState = ReviewFeedback["state"];
 /** A delivery state that this build names; the API can send others. */
 export type KnownDeliveryState = keyof typeof DELIVERY_STATE_DEFS;
+/**
+ * A state the feedback counts and the delivery families hold. Awaiting approval is not one: Approve
+ * first has ended, so a stored row in that state is shown but no count carries it.
+ */
+export type CountedDeliveryState = Exclude<KnownDeliveryState, "AWAITING_APPROVAL">;
 
 export type DeliveryFacts = Pick<
 	ReviewFeedback,
@@ -55,7 +60,8 @@ export const DELIVERY_STATE_DEFS = {
 		label: "Awaiting approval",
 		icon: ClipboardCheckIcon,
 		badgeVariant: "secondary",
-		description: "A workspace admin must approve or reject it before anything is sent.",
+		description:
+			"It waited for a workspace admin’s approval, which Approve first required. That mode has ended, so nothing here can be approved now.",
 	},
 	READY: {
 		label: "Ready",

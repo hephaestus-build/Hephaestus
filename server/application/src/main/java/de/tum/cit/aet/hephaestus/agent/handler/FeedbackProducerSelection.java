@@ -39,8 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
  * review takes the pin. The mentor produces only for a pull or merge request whose practices are all about its author,
  * and only when that author qualifies; another such review goes to its work place, whose mentor inbox gets the review's
  * one reference (ADR 0160, amendment of 2026-12-08). Every other review stays LEGACY.
- * The author qualifies with a linked, active account that made an explicit AI choice and keeps practice feedback
- * delivery on, a current, visible membership, and a write fence that admits them.
+ * The author qualifies with a linked, active account that made an explicit AI choice, a current, visible membership,
+ * and a write fence that admits them. Comments on the work do not count: the feedback gate applies them to the mentor's
+ * copy on the work.
  *
  * <p>Team work never takes a producer of ADR 0160 (ADR 0165). The team mentor produces only for a requested review for
  * the work's own team, in a workspace with the team mentor on whose course rule permits team work to reach a model (ADR

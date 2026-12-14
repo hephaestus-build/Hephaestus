@@ -28,22 +28,37 @@ public class PublicReviewEligibility {
     private final FeedbackModeQuery feedbackModes;
 
     public Set<UUID> publicResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
+        return publishable(job, results).stream()
+                .filter(result -> result.candidate().developerId() != null)
+                .map(AdmittedResultSnapshot::id)
+                .collect(Collectors.toSet());
+    }
+
+    /** The results that would be public if they named a linked author. Each names none, so it stays private. */
+    public Set<UUID> unlinkedAuthorResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
+        return publishable(job, results).stream()
+                .filter(result -> result.candidate().developerId() == null)
+                .map(AdmittedResultSnapshot::id)
+                .collect(Collectors.toSet());
+    }
+
+    /** The results that every rule but the linked author lets reach the work. */
+    private List<AdmittedResultSnapshot> publishable(ReviewJob job, List<AdmittedResultSnapshot> results) {
         var review = reviews.find(job.getWorkspaceId(), job.getReviewId());
-        if (review.isEmpty() || review.get().kind() != ReviewKind.ITEM) return Set.of();
+        if (review.isEmpty() || review.get().kind() != ReviewKind.ITEM) return List.of();
         var snapshot = review.get();
         var descriptor = catalog.descriptorFor(snapshot.item().kind());
         if (descriptor.isEmpty()
                 || descriptor.get().copyCapabilities().stream()
                         .noneMatch(capability ->
                                 capability == CopyCapability.SUMMARY || capability == CopyCapability.LINE_NOTE))
-            return Set.of();
+            return List.of();
         // An Off, On request or work-copy-off practice's result stays recorded; it only cannot reach the work.
         var places = feedbackModes.effectivePlaces(
                 job.getWorkspaceId(),
                 results.stream().map(result -> result.candidate().practiceId()).toList());
         return results.stream()
-                .filter(result -> result.candidate().developerId() != null
-                        && result.candidate().itemId() == snapshot.item().itemId()
+                .filter(result -> result.candidate().itemId() == snapshot.item().itemId()
                         && snapshot.practices().stream()
                                 .anyMatch(practice -> practice.practiceId()
                                                 == result.candidate().practiceId()
@@ -52,7 +67,6 @@ public class PublicReviewEligibility {
                                         && practice.definition().about() == AboutRole.AUTHOR)
                         && places.getOrDefault(result.candidate().practiceId(), FeedbackPlaces.of(FeedbackMode.OFF))
                                 .allowsUnasked(FeedbackDestination.ON_WORK))
-                .map(AdmittedResultSnapshot::id)
-                .collect(Collectors.toSet());
+                .toList();
     }
 }

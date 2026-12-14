@@ -24,7 +24,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -36,6 +39,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The mentor's in-process model call: what it bills, what it sends, and what it reads back. */
@@ -172,6 +176,48 @@ class MentorReviewCallAdapterTest {
         verify(proxy).serve(any(), any(), isNull(), any(), body.capture(), isNull());
         assertThat(mapper.readTree(body.getValue()).at("/reasoning/effort").asString())
                 .isEqualTo("medium");
+    }
+
+    /**
+     * The provider request is the prompt and nothing else: every text in it is one of the prompt's own texts or a word of
+     * the protocol, and the tool's schema is the prompt's. So what the prompt leaves out, such as an account's advice,
+     * memory, goal or conversation, never reaches the provider (ADR 0160).
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = LlmApiProtocol.class,
+            names = {"ANTHROPIC_MESSAGES", "OPENAI_RESPONSES", "OPENAI_COMPLETIONS"})
+    void shouldSendOnlyThePromptsTextToTheProvider(LlmApiProtocol protocol) {
+        var body = mapper.readTree(mapper.writeValueAsBytes(gateway.body(protocol, PROMPT, true, null)));
+        var texts = new ArrayList<String>();
+        var schemas = new ArrayList<JsonNode>();
+        collect(body, texts, schemas);
+
+        assertThat(texts)
+                .isNotEmpty()
+                .allMatch(text -> Set.of(
+                                PROMPT.system(),
+                                PROMPT.input(),
+                                PROMPT.toolName(),
+                                PROMPT.toolDescription(),
+                                "mentor",
+                                "system",
+                                "user",
+                                "tool",
+                                "function")
+                        .contains(text));
+        assertThat(schemas).singleElement().isEqualTo(mapper.readTree(PROMPT.toolParameters()));
+    }
+
+    private static void collect(JsonNode node, List<String> texts, List<JsonNode> schemas) {
+        if (node.isString()) texts.add(node.asString());
+        else if (node.isArray()) for (JsonNode item : node) collect(item, texts, schemas);
+        else if (node.isObject())
+            for (var property : node.properties()) {
+                if (property.getKey().equals("input_schema")
+                        || property.getKey().equals("parameters")) schemas.add(property.getValue());
+                else collect(property.getValue(), texts, schemas);
+            }
     }
 
     /** A refusal names its rule; a conflict or forbidden call ended the attempt's right to call, a busy pool did not. */

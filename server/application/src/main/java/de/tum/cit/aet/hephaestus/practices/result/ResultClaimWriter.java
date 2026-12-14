@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.result;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,6 +40,7 @@ public class ResultClaimWriter {
     private final ResultRepository results;
     private final ResultCurrentness currentness;
     private final ReviewRepository reviews;
+    private final SubmittedVersions submittedVersions;
     private final ProblemRepository problems;
     private final JsonMapper json;
     private final PracticeTrustMeters trust;
@@ -78,9 +81,7 @@ public class ResultClaimWriter {
             var old = results.lockByIdAndWorkspaceId(current.orElseThrow().getId(), ws)
                     .orElseThrow();
             var previous = reviews.findByIdAndWorkspaceId(old.getReviewId(), ws).orElseThrow();
-            if (new ReviewOrder(review.getOrderedAt(), at, reviewId)
-                            .compareTo(new ReviewOrder(previous.getOrderedAt(), old.getRecordedAt(), previous.getId()))
-                    <= 0) result.end(ResultEndReason.OUTRANKED, at);
+            if (compareClaims(ws, review, result, previous, old) <= 0) result.end(ResultEndReason.OUTRANKED, at);
             else {
                 old.end(ResultEndReason.REPLACED, at.isBefore(old.getRecordedAt()) ? old.getRecordedAt() : at);
                 results.flush();
@@ -114,6 +115,26 @@ public class ResultClaimWriter {
         }
         lineage.record(ws, review, result, c, written, captured, at);
         return result;
+    }
+
+    private int compareClaims(long workspaceId, Review review, Result result, Review previous, Result current) {
+        if (review.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION
+                && previous.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION
+                && !Objects.equals(result.getItemVersion(), current.getItemVersion())) {
+            var sourceId = itemLocks
+                    .find(workspaceId, result.getItemId())
+                    .orElseThrow()
+                    .ref()
+                    .sourceId();
+            var incoming = Objects.requireNonNull(SubmittedVersions.Ref.of(sourceId, result.getItemVersion()));
+            var live = Objects.requireNonNull(SubmittedVersions.Ref.of(sourceId, current.getItemVersion()));
+            var sequences = submittedVersions.numbers(workspaceId, List.of(incoming, live));
+            int order = Integer.compare(
+                    Objects.requireNonNull(sequences.get(incoming)), Objects.requireNonNull(sequences.get(live)));
+            if (order != 0) return order;
+        }
+        return new ReviewOrder(review.getOrderedAt(), result.getRecordedAt(), review.getId())
+                .compareTo(new ReviewOrder(previous.getOrderedAt(), current.getRecordedAt(), previous.getId()));
     }
 
     /**

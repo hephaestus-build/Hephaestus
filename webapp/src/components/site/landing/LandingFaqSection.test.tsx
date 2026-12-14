@@ -5,12 +5,14 @@ import { describe, expect, it } from "vitest";
 import { LandingFaqSection } from "./LandingFaqSection";
 
 describe("LandingFaqSection", () => {
-	it("explains private feedback and approval before feedback on the work", async () => {
+	it("explains private feedback before a copy on the work", async () => {
 		const user = userEvent.setup();
 		render(<LandingFaqSection />);
 		await user.click(screen.getByRole("button", { name: "Where does feedback appear?" }));
 		const answer = await screen.findByText(/on your Practice profile/u);
-		expect(answer.textContent).toContain("waits for a workspace admin’s approval by default");
+		expect(answer.textContent).toContain(
+			"A copy on the work appears only while a workspace admin keeps Post on the work on",
+		);
 	});
 
 	it("says what workspace admins see and that feedback carries no grade", async () => {

@@ -38,7 +38,7 @@ function ScrollArea({
 				// Upstream's `outline-none` sets the outline style to `none`, which voids its own
 				// `focus-visible:outline-1`, so the half-transparent ring was the only sign of focus.
 				className={cn(
-					"size-full rounded-[inherit] transition-[color,box-shadow] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring",
+					"size-full rounded-[inherit] transition-[color,box-shadow] focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring",
 					viewportClassName,
 				)}
 			>

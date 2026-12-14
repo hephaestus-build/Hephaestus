@@ -148,8 +148,6 @@ describe("NavAdmin", () => {
 		);
 	});
 
-	// The count beside Practice reviews is feedback awaiting approval, and the overview is the tab
-	// that holds the approval queue.
 	it("opens Practice reviews on the overview", async () => {
 		renderNavigation("/w/acme/admin/settings");
 		fireEvent.click(await screen.findByRole("button", { name: "Practices" }));

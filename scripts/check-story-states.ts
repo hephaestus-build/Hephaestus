@@ -6,8 +6,8 @@
  *
  * The check reads declarations with Oxc, as the sibling gates do. On the component side, it follows a
  * props type through local aliases, interfaces, intersections, unions, generic arguments and relative
- * or `@/` imports. It descends into a member only when the member is named `state` or `status`, so a
- * nested domain object cannot add a signal. Generated wire types (`@/api/`) are not read. On the story
+ * or aliased imports. It descends into a member only when the member is named `state` or `status`, so a
+ * nested domain object cannot add a signal. Generated wire types are not read. On the story
  * side, it reads by the same rules what each exported story passes to the component: its args as
  * Storybook resolves them (the meta's args, then the story's own by top-level prop), and the JSX
  * attributes its `render` gives the component, in CSF 3 objects or in the objects that CSF 4's
@@ -22,7 +22,7 @@ import { parseSync } from "vite-plus";
 import { asRecord, asString, isRecord } from "./lib/json.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
-const COMPONENT_TREE = "webapp/src/components";
+const COMPONENT_TREES = ["webapp/src/components", "extension/src/components"];
 
 export const STATES = ["loading", "error", "empty"] as const;
 export type State = (typeof STATES)[number];
@@ -35,7 +35,7 @@ const PROP_NAMES: Record<State, readonly string[]> = {
 };
 const LITERALS: Record<State, readonly string[]> = {
 	loading: ["loading"],
-	error: ["error"],
+	error: ["error", "failed"],
 	empty: ["empty"],
 };
 /** Utility types whose first argument's members become the props. */
@@ -84,7 +84,13 @@ async function resolveImport(
 	exists: (file: string) => Promise<boolean>,
 ): Promise<string | undefined> {
 	let base: string;
-	if (specifier.startsWith("@/") && !specifier.startsWith("@/api/")) {
+	const extension = from.startsWith("extension/");
+	if (extension && specifier.startsWith("~/") && !specifier.startsWith("~/api/")) {
+		base = path.posix.join("extension/src", specifier.slice(2));
+	} else if (
+		specifier.startsWith("@/") &&
+		(extension ? /^@\/(?:components|lib)\//u.test(specifier) : !specifier.startsWith("@/api/"))
+	) {
 		base = path.posix.join("webapp/src", specifier.slice(2));
 	} else if (specifier.startsWith(".")) {
 		base = path.posix.join(path.posix.dirname(from), specifier);
@@ -658,8 +664,8 @@ async function storyStates(storyFile: string, program: Program): Promise<Readonl
 	return new Set(exportedStoryStates(list(module?.src.body), components).flatMap((s) => [...s]));
 }
 
-async function componentFiles(root: string): Promise<string[]> {
-	const entries = await readdir(path.join(root, COMPONENT_TREE), {
+async function componentFiles(root: string, tree: string): Promise<string[]> {
+	const entries = await readdir(path.join(root, tree), {
 		recursive: true,
 		withFileTypes: true,
 	});
@@ -668,8 +674,7 @@ async function componentFiles(root: string): Promise<string[]> {
 		.map((entry) =>
 			path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
 		)
-		.filter((file) => !file.startsWith(`${COMPONENT_TREE}/ui/`))
-		.toSorted();
+		.filter((file) => !file.startsWith("webapp/src/components/ui/"));
 }
 
 export interface Measurement {
@@ -680,10 +685,11 @@ export interface Measurement {
 }
 
 export async function measure(root: string): Promise<Measurement> {
-	const files = await componentFiles(root);
+	const trees = await Promise.all(COMPONENT_TREES.map(async (tree) => componentFiles(root, tree)));
+	const files = trees.flat().toSorted();
 	if (files.length === 0) {
 		throw new Error(
-			`No component files found under ${COMPONENT_TREE} — this check would pass unchecked.`,
+			`No component files found under ${COMPONENT_TREES.join(", ")} — this check would pass unchecked.`,
 		);
 	}
 	const program = new Program(root);
