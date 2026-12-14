@@ -151,7 +151,7 @@ BEGIN
 END;
 $$;
 CREATE TRIGGER require_gitlab_review_author
-    BEFORE INSERT OR UPDATE OF author_id, native_id, provider_id ON pull_request_review
+    AFTER INSERT OR UPDATE OF author_id, native_id, provider_id ON pull_request_review
     FOR EACH ROW EXECUTE FUNCTION enforce_gitlab_review_author();
         ]]></sql>
         <rollback>
