@@ -81,9 +81,12 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     @Transactional(readOnly = true)
     public boolean choiceExcludesEveryReadyModel(long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
         if (people.stream().anyMatch(person -> person != null && suppression.isAccountSuppressed(person))) return false;
-        return routePeople(workspaceId, purpose, people).isEmpty()
-                && routePeople(workspaceId, purpose, Collections.singletonList(null))
-                        .isPresent();
+        if (routePeople(workspaceId, purpose, people).isPresent()) return false;
+        // A choice can enable Ask only if a personal ceiling reaches an assignment.
+        if (purpose == ModelPurpose.CONVERSATION)
+            return loosestWithin(bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose), DataHandlingTier.CLOUD)
+                    .isPresent();
+        return routePeople(workspaceId, purpose, Collections.singletonList(null)).isPresent();
     }
 
     private Optional<WorkspaceModelAssignment> routePeople(
@@ -91,9 +94,11 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         if (people.isEmpty())
             throw new IllegalArgumentException("A review must declare its subjects, including nobody");
         boolean institutional = institutional(workspaceId, purpose);
+        boolean noPerson = people.stream().allMatch(Objects::isNull);
+        // The conversation assignment without a person identifies the team model, even if Ask cannot use it.
+        boolean teamModel = noPerson && purpose == ModelPurpose.CONVERSATION;
         var candidates = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
-                // Even the probe without a person must exclude assignments that no personal choice permits.
-                .filter(row -> institutional || row.getDataHandlingTier().isWithin(DataHandlingTier.CLOUD))
+                .filter(row -> institutional || teamModel || row.getDataHandlingTier().isWithin(DataHandlingTier.CLOUD))
                 .filter(this::ready)
                 .filter(row -> people.stream()
                         .allMatch(
@@ -108,10 +113,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         // The workspace's own assignment serves every member. Within people's ceilings, the loosest one serves them.
         return ordered.isEmpty()
                 ? Optional.empty()
-                : Optional.of(
-                        institutional || people.stream().allMatch(Objects::isNull)
-                                ? ordered.getFirst()
-                                : ordered.getLast());
+                : Optional.of(institutional || noPerson ? ordered.getFirst() : ordered.getLast());
     }
 
     private boolean institutional(long workspaceId, ModelPurpose purpose) {

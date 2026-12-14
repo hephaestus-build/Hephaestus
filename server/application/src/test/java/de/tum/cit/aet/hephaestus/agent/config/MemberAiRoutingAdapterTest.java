@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -13,6 +14,10 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnection;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationAdmission;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
@@ -26,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspace.spi.LlmConnectionPlatform;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceAiAvailability;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -381,6 +387,40 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
         assertThat(routing.bindingForPeople(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
                 .contains(cloud);
+    }
+
+    private void useUndeclaredTeamModel() {
+        var review = reviewBinding(DataHandlingTier.UNDECLARED, 8L);
+        var conversation = resolvedBinding(ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED, 8L);
+        lenient().when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+                .thenReturn(List.of(review));
+        when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.CONVERSATION))
+                .thenReturn(List.of(conversation));
+    }
+
+    @Test
+    void shouldRecognizeTheSameUndeclaredModelForTeamMentorWork() {
+        useUndeclaredTeamModel();
+        var review = routing.binding(1L, ModelPurpose.PRACTICE_REVIEW, null).orElseThrow();
+
+        assertThat(routing.isTeamModel(1L, review)).isTrue();
+        assertThat(routing.isTeamModel(1L, models.connectionRef(review))).isTrue();
+        assertThat(routing.isTeamModel(1L, LlmModelResolver.ConnectionRef.NONE)).isFalse();
+    }
+
+    @Test
+    void shouldReportAskUnavailableWhenOnlyTheUndeclaredTeamModelIsReady() {
+        useUndeclaredTeamModel();
+        choseNothing();
+        var admission = new ConversationAdmission(
+                routing,
+                preferences,
+                suppression,
+                mock(LlmAdmissionService.class),
+                mock(LlmBudgetService.class),
+                new SimpleMeterRegistry());
+
+        assertThat(admission.refusal(1L, 20L)).contains(ConversationRefusal.UNAVAILABLE);
     }
 
     @Test
