@@ -621,7 +621,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /** The stamp that intake stored with the request, rebuilt for its live recheck. */
-    static ScopeStamp stamp(long account, DispatchTarget request) {
+    static ScopeStamp stamp(long account, ScopeColumns request) {
         AuthorityScope authority = switch (request.getScopeAuthority()) {
             case "PERSONAL" -> new AuthorityScope.Personal();
             case "WORKSPACE" ->

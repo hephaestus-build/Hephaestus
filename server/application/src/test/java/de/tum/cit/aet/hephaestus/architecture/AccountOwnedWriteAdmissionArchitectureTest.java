@@ -88,6 +88,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     private static final String MENTOR_EFFECT_REPOSITORY =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository";
     private static final String MENTOR_EFFECTS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffects";
+    private static final String MENTOR_EFFECT_PROOFS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs";
     private static final String MENTOR_BASIS_RECORDER =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRecorder";
     private static final String ERASURE_REPOSITORY = "de.tum.cit.aet.hephaestus.core.auth.AccountErasureRepository";
@@ -244,6 +245,9 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MentorAttemptRepository.class))
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorAttempts.class))
+                        // The wire proof reads and share-locks the effect's request; it writes no attempt row.
+                        .filter(call -> !(call.getOriginOwner().getName().equals(MENTOR_EFFECT_PROOFS)
+                                && Set.of("shareRequest", "requestOf").contains(call.getName())))
                         .map(call -> call.getDescription()))
                 .as("Lease the mentor's attempts through MentorAttempts")
                 .isEmpty();
@@ -276,11 +280,13 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECT_REPOSITORY))
                         .filter(call -> !call.getOriginOwner().isAssignableTo(MENTOR_EFFECTS))
+                        .filter(call -> !call.getOriginOwner().getName().equals(MENTOR_EFFECT_PROOFS))
                         .map(call -> call.getDescription()))
-                .as("Write the mentor's effects through MentorEffects")
+                .as("Write the mentor's effects through MentorEffects, and their outcomes through the effect proof")
                 .isEmpty();
         // Intake writes a question's receipt and notice, the commit its terminal effect, a person's erasure
-        // retracts, and a coverage restore withdraws an answer that another post makes redundant.
+        // retracts, a coverage restore withdraws an answer that another post makes redundant, and the settlement of a
+        // notice that ended undelivered its re-arm.
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_EFFECTS))
@@ -294,9 +300,11 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                                         .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectErasure")
                                 && !call.getOriginOwner()
                                         .getName()
-                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.ReplyCoverageRestorer"))
+                                        .equals("de.tum.cit.aet.hephaestus.mentor.runtime.ReplyCoverageRestorer")
+                                && !call.getOriginOwner().getName().equals(MENTOR_EFFECT_PROOFS))
                         .map(call -> call.getDescription()))
-                .as("Write effect intents only in intake, the commit, a person's erasure and a coverage restore")
+                .as("Write effect intents only in intake, the commit, a person's erasure, a coverage restore and a"
+                        + " notice's re-arm")
                 .isEmpty();
         var attempts = classes.get(MentorAttempts.class);
         fenced(attempts.getMethod("prepare", AttemptLease.class));
