@@ -48,7 +48,7 @@ function RadioGroupItem({
 			// border is `border-control-edge` whether the radio is checked or not, so one class replaces
 			// upstream's checked and unchecked pair.
 			className={cn(
-				"group/radio-group-item peer relative flex aspect-square size-4 shrink-0 rounded-full border border-control-edge text-primary outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 group-has-[>[data-slot=field]]/field-label:focus-visible:not-aria-invalid:border-control-edge group-has-[>[data-slot=field]]/field-label:focus-visible:not-aria-invalid:ring-0 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-disabled:cursor-not-allowed data-disabled:opacity-50",
+				"group/radio-group-item peer relative flex aspect-square size-4 shrink-0 rounded-full border border-control-edge text-primary outline-none after:absolute after:-inset-x-3 after:-inset-y-2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo group-has-[>[data-slot=field]]/field-label:focus-visible:not-aria-invalid:border-control-edge group-has-[>[data-slot=field]]/field-label:focus-visible:not-aria-invalid:ring-0 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 data-disabled:cursor-not-allowed data-disabled:opacity-50",
 				className,
 			)}
 			{...props}

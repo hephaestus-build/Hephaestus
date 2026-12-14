@@ -277,7 +277,7 @@ const ABOVE_CARD_LINK =
  * link: the focus ring around the whole card, and (see `CardTint`) a light tint.
  */
 const CARD_LINK_STATE =
-	"has-[[data-card-link]:focus-visible]:border-ring has-[[data-card-link]:focus-visible]:ring-3 has-[[data-card-link]:focus-visible]:ring-ring/50";
+	"has-[[data-card-link]:focus-visible]:border-ring has-[[data-card-link]:focus-visible]:ring-3 has-[[data-card-link]:focus-visible]:ring-focus-halo";
 
 /**
  * The card's three section headings, "Why this was raised", "Next step" and "Your last reviewed

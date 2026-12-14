@@ -69,6 +69,22 @@ code {
 	}
 }
 
+/* The mentor's speech bubble: the brand's offset shadow, `--shadow-speech`. */
+@utility speech-shadow {
+	box-shadow: var(--shadow-speech);
+}
+
+/*
+ * A band filled with the brand colour. Text, rings and halos on it take the brand's foreground at full
+ * opacity: the default halo, the ring at 50%, falls below 3:1 against the brand blue. A focused field's
+ * edge on the band takes the same colour.
+ */
+@utility on-brand {
+	--ring: var(--brand-foreground);
+	--focus-halo: var(--brand-foreground);
+	color: var(--brand-foreground);
+}
+
 /*
  * GitHub's palette for the provider colors below. These are the values that GitHub Primer
  * (@primer/primitives 11.10.0, `light.css` and `dark.css`) gives these 37 tokens, copied once:
