@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797273898461-1" author="hephaestus">
+        <comment>Feedback gains its own copy record: the people whose words its composition read. Feedback from before this change has none, so a person's erasure decides it by the job that made its results, as before.</comment>
+        <addColumn tableName="feedback">
+            <column defaultValueBoolean="false" name="copied_identities_recorded" type="BOOLEAN">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1797273898461-2" author="hephaestus">
+        <createTable tableName="feedback_copied_identity">
+            <column autoIncrement="true" name="id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="feedback_copied_identityPK"/>
+            </column>
+            <column name="feedback_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="provider_origin" type="VARCHAR(1024)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="provider_type" type="VARCHAR(16)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="subject" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="team_id" type="VARCHAR(255)"/>
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1797273898461-3" author="hephaestus">
+        <createIndex indexName="idx_feedback_copied_identity_feedback" tableName="feedback_copied_identity">
+            <column name="feedback_id"/>
+            <column name="workspace_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1797273898461-4" author="hephaestus">
+        <createIndex indexName="idx_feedback_copied_identity_person" tableName="feedback_copied_identity">
+            <column name="provider_type"/>
+            <column name="provider_origin"/>
+            <column name="subject"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1797273898461-5" author="hephaestus">
+        <comment>Each copied identity belongs to its feedback and goes with it. Only the four providers that can copy a person's words appear.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.feedback_copied_identity
+    ADD CONSTRAINT sfk_feedback_copied_identity_feedback FOREIGN KEY (feedback_id, workspace_id)
+        REFERENCES public.feedback(id, workspace_id) ON DELETE CASCADE,
+    ADD CONSTRAINT ck_feedback_copied_identity_provider
+        CHECK (provider_type IN ('GITHUB', 'GITLAB', 'SLACK', 'OUTLINE'));
+        ]]></sql>
+        <rollback>
+            <sql>ALTER TABLE public.feedback_copied_identity DROP CONSTRAINT ck_feedback_copied_identity_provider, DROP CONSTRAINT sfk_feedback_copied_identity_feedback</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -10,6 +12,8 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopiedIdentities;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
@@ -18,6 +22,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -56,6 +61,12 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticesPersonDataCatalog practices;
+
+    @Autowired
+    private FeedbackRepository pieces;
+
+    @Autowired
+    private FeedbackCopiedIdentities copies;
 
     private Scenario scenario;
     private IdentityProvider provider;
@@ -178,6 +189,75 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
+    @Test
+    void shouldKeepFeedbackWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThem() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        UUID feedback = feedback();
+        composedFrom(feedback, "another-person");
+
+        erase(person(job));
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(feedback)).isTrue();
+    }
+
+    @Test
+    void shouldDeleteFeedbackWhoseOwnRecordNamesThePersonWhenItsResultStays() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        UUID naming = feedback();
+        composedFrom(naming, "another-person", SUBJECT);
+        UUID other = feedback();
+        composedFrom(other);
+
+        erase(person());
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(naming)).isFalse();
+        assertThat(feedbackIsKept(other)).isTrue();
+        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", naming))
+                .isZero();
+    }
+
+    @Test
+    void shouldDeleteFeedbackWithACompleteRecordWhenItsResultCopiedThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        copied(SUBJECT);
+        UUID feedback = feedback();
+        composedFrom(feedback);
+
+        erase(person());
+
+        assertThat(feedbackIsKept(feedback)).isFalse();
+    }
+
+    /** Feedback written after the erasure froze its selection: its own record still decides. */
+    @Test
+    void shouldDeleteOnlyTheLateFeedbackThatNamesThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        var person = person(job);
+        var frozen = select(person);
+        UUID naming = feedback();
+        composedFrom(naming, SUBJECT);
+        UUID other = feedback();
+        composedFrom(other, "another-person");
+
+        var erased = eraseInOrder(frozen, person);
+
+        assertThat(feedbackIsKept(naming)).isFalse();
+        assertThat(feedbackIsKept(other)).isTrue();
+        assertThat(erased.get("result")).isOne();
+    }
+
+    @Test
+    void shouldRefuseASecondRecordOfTheSameFeedback() {
+        UUID feedback = feedback();
+        composedFrom(feedback, "another-person");
+
+        assertThatThrownBy(() -> composedFrom(feedback)).isInstanceOf(IllegalStateException.class);
+        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", feedback))
+                .isOne();
+    }
+
     /** An upgrade in the middle of an erasure: the previous release froze the result by its job. */
     @Test
     void shouldDeleteEveryFrozenRowWhenThePreviousReleaseSelectedTheResultByItsJob() {
@@ -280,6 +360,19 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 result.getId(),
                 result.getDeveloperId());
         return id;
+    }
+
+    /** The feedback's own copy record, as the preparation writes it. */
+    private void composedFrom(UUID feedback, String... subjects) {
+        transactions.executeWithoutResult(status -> copies.record(
+                pieces.findByIdAndWorkspaceId(feedback, result.getWorkspaceId()).orElseThrow(),
+                Arrays.stream(subjects)
+                        .map(subject -> new PersonCopyIdentity("GITLAB", provider.getServerUrl(), subject, null))
+                        .toList()));
+    }
+
+    private boolean feedbackIsKept(UUID feedback) {
+        return count("SELECT count(*) FROM feedback WHERE id=?", feedback) == 1;
     }
 
     /** Writes rows that only an earlier release or the admission writes, past the triggers that guard them. */

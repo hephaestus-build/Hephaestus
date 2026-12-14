@@ -64,14 +64,16 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<UUID> expiredIds(
             @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
 
-    /** Locks, in id order, the feedback whose basis cites one of these results now. */
+    /** Locks, in id order, the named feedback and the feedback whose basis cites one of these results now. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
-        AND EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id
-            AND b.result_id = ANY(CAST(:resultIds AS uuid[])))
+        AND (f.id = ANY(CAST(:ids AS uuid[]))
+            OR EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id
+                AND b.result_id = ANY(CAST(:resultIds AS uuid[]))))
         ORDER BY f.id FOR UPDATE
         """, nativeQuery = true)
-    List<UUID> lockCitingResults(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
+    List<UUID> lockNamedOrCitingResults(
+            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("resultIds") UUID[] resultIds);
 
     /** Its basis, copies, sends, decisions and responses go with it; a newer feedback that replaced it keeps no link. */
     @Modifying

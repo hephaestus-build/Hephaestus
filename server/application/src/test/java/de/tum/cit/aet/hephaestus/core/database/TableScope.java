@@ -113,6 +113,7 @@ enum TableScope {
                         "connection_provider_repair",
                         "feedback",
                         "feedback_basis",
+                        "feedback_copied_identity",
                         "feedback_copy",
                         "feedback_decision",
                         "feedback_response",

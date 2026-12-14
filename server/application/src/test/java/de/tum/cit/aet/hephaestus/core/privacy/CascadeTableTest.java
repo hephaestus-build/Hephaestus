@@ -725,6 +725,7 @@ class CascadeTableTest extends BaseUnitTest {
             "conversation",
             "event_publication",
             "feedback_basis",
+            "feedback_copied_identity",
             "feedback_copy",
             "feedback_decision",
             "feedback_decision_actor",
