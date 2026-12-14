@@ -5341,18 +5341,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/TeamProjectJoin"
           description: The caller is a member of the team project
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The body holds no well-formed token
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The link leads to no team project that the caller can join
+          description: "The link leads to no team project that the caller can join,\
+            \ or the body holds no well-formed token"
         "409":
           content:
             application/problem+json:
@@ -5398,18 +5393,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/TeamProjectJoinPreview"
           description: Where the link leads
-        "400":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The body holds no well-formed token
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The link leads to no team project that the caller can join
+          description: "The link leads to no team project that the caller can join,\
+            \ or the body holds no well-formed token"
         "4XX":
           content:
             application/problem+json:
