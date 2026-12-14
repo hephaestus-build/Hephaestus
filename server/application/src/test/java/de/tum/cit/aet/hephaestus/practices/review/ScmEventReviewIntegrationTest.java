@@ -955,7 +955,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                             return canonical;
                         })
                         .when(productItems)
-                        .read(eq(item), any(), any());
+                        .read(eq(item), any(), any(), isNull());
             }
             Future<?> sourceWrite;
             Future<AdmissionReceipt> admitted;
@@ -2625,7 +2625,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     return call.callRealMethod();
                 })
                 .when(productItems)
-                .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any());
+                .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
         doAnswer(call -> {
                     fetches.add(fetch(item.workspaceId()));
                     return call.callRealMethod();
@@ -2656,7 +2656,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                     return call.callRealMethod();
                 })
                 .when(productItems)
-                .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any());
+                .read(argThat(ref -> ref != null && ref.itemId() == item.itemId()), any(), any(), isNull());
         return read;
     }
 

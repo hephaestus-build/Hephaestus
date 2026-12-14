@@ -2033,7 +2033,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(removed.removedAt()).isNotNull();
         // A practice start then names why it cannot read the removed work's sources.
         assertThat(productItems
-                        .read(item, Set.of(LinkedWorkItemContentSource.KIND), null)
+                        .read(item, Set.of(LinkedWorkItemContentSource.KIND), null, null)
                         .unreadReason())
                 .isEqualTo("ITEM_NOT_VISIBLE");
 
@@ -2165,7 +2165,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(captured);
             var facts = mapper.createObjectNode();
             facts.set(ReviewCaptureDecision.SOURCE_FINGERPRINTS, mapper.valueToTree(captured));
-            var unchanged = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, facts);
+            var unchanged = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, null, facts);
             assertThat(unchanged.currentness()).isEqualTo(Currentness.CURRENT);
             assertThat(unchanged.changed()).isEmpty();
 
@@ -2180,7 +2180,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                     pull.getId(),
                     Timestamp.from(Instant.parse("2026-10-01T12:00:00Z")),
                     fixture.author().getId());
-            var changed = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, facts);
+            var changed = freshness.check(pullRef.workspaceId(), pullRef.itemId(), occasion, null, facts);
             assertThat(changed.currentness()).isEqualTo(Currentness.STALE);
             assertThat(changed.changed()).containsExactly(GeneralReviewCommentContentSource.KIND.value());
         }

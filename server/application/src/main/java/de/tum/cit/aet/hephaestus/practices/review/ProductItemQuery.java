@@ -135,7 +135,7 @@ public class ProductItemQuery {
      * @param occasion the occasion that the capture being compared read: {@link ReviewSnapshot#occasion()}
      */
     public Map<SourceKind, String> fingerprints(ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion) {
-        return read(item, kinds, occasion).fingerprints();
+        return read(item, kinds, occasion, null).fingerprints();
     }
 
     /**
@@ -147,7 +147,9 @@ public class ProductItemQuery {
     public record FingerprintRead(
             Map<SourceKind, String> fingerprints, @Nullable String unreadReason) {}
 
-    public FingerprintRead read(ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion) {
+    /** A submitted version is the work to read. Other items use the source's current work. */
+    public FingerprintRead read(
+            ItemRef item, Set<SourceKind> kinds, @Nullable UUID occasion, @Nullable ItemVersion submittedVersion) {
         if (kinds.isEmpty()) return new FingerprintRead(Map.of(), null);
         var matching =
                 sources.stream().filter(candidate -> candidate.supports(item)).toList();
@@ -161,7 +163,7 @@ public class ProductItemQuery {
             var source = matching.getFirst();
             ItemSnapshot current;
             try {
-                current = source.pin(item, null);
+                current = source.pin(item, submittedVersion);
             } catch (ItemCaptureException unavailable) {
                 // Work that its source no longer shows, as current() named it; any other code is the read's failure.
                 if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED
@@ -173,6 +175,9 @@ public class ProductItemQuery {
             return new FingerprintRead(
                     ItemSource.recordFingerprints(source::capture, current, kinds, occasion, mapper), null);
         } catch (ItemCaptureException unavailable) {
+            // A submitted version can end between its pin and the source read.
+            if (submittedVersion != null && unavailable.code() == ItemCaptureCode.ITEM_REMOVED)
+                return new FingerprintRead(Map.of(), "NO_CURRENT_WORK");
             // Every source then reads as unverifiable, so the code is the only answer to why. It holds no content.
             log.info(
                     "Current source fingerprints unreadable: itemId={}, captureCode={}",

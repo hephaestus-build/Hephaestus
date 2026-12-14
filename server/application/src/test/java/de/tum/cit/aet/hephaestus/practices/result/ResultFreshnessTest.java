@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemService;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemTransactions;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmSourceFingerprints;
@@ -60,6 +62,50 @@ class ResultFreshnessTest {
     private final ResultFreshness freshness = new ResultFreshness(practices, items);
     private final ItemRef item = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 70L, null, null);
 
+    @Test
+    void shouldReadEachSubmittedVersionWhenResultsOfTheSameBoardShareARead() {
+        var board = new ItemRef(1, 7, new ItemKind("team.board"), 70L, null, null);
+        var elements = new SourceKind("team.work.elements");
+        var first = result();
+        var second = result();
+        var firstVersion = new ItemVersion(UUID.randomUUID().toString(), null);
+        var secondVersion = new ItemVersion(UUID.randomUUID().toString(), null);
+        String secondFingerprint = "b".repeat(64);
+        when(practices.sourceCaptures(eq(1L), any(), any()))
+                .thenReturn(List.of(
+                        new ResultSourceCapture(
+                                first.getReviewId(),
+                                first.getPracticeId(),
+                                first.getItemId(),
+                                ReviewKind.ITEM,
+                                ReviewOrigin.REQUEST,
+                                null,
+                                firstVersion.value(),
+                                decision(CAPTURED_AT, Map.of(elements.value(), FINGERPRINT)),
+                                null),
+                        new ResultSourceCapture(
+                                second.getReviewId(),
+                                second.getPracticeId(),
+                                second.getItemId(),
+                                ReviewKind.ITEM,
+                                ReviewOrigin.REQUEST,
+                                null,
+                                secondVersion.value(),
+                                decision(CAPTURED_AT, Map.of(elements.value(), secondFingerprint)),
+                                null)));
+        when(items.read(board, Set.of(elements), null, firstVersion))
+                .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(elements, FINGERPRINT), null));
+        when(items.read(board, Set.of(elements), null, secondVersion))
+                .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(elements, secondFingerprint), null));
+
+        var states =
+                freshness.asOneRead(1, () -> freshness.freshness(1, facts(List.of(first, second)), Map.of(7L, board)));
+
+        assertThat(states)
+                .containsEntry(first.getId(), Freshness.current(CAPTURED_AT))
+                .containsEntry(second.getId(), Freshness.current(CAPTURED_AT));
+    }
+
     /** An unverifiable check always names why: the capture code of the read that failed, or what was missing. */
     @Test
     void shouldNameWhyAPracticeStartCannotVerifyItsSources() {
@@ -67,28 +113,28 @@ class ResultFreshnessTest {
         var facts = JsonMapper.builder().build().createObjectNode();
         facts.putObject("sourceFingerprints").put(core.value(), FINGERPRINT).put(LINKED.value(), FINGERPRINT);
         when(items.find(1, 7)).thenReturn(Optional.of(item));
-        when(items.read(eq(item), eq(Set.of(core, LINKED)), any()))
+        when(items.read(eq(item), eq(Set.of(core, LINKED)), any(), isNull()))
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(), "OCCASION_EVIDENCE_UNAVAILABLE"));
 
-        var failed = freshness.check(1, 7, null, facts);
+        var failed = freshness.check(1, 7, null, null, facts);
         assertThat(failed.currentness()).isEqualTo(Currentness.UNVERIFIABLE);
         assertThat(failed.unread()).containsExactlyInAnyOrder(core.value(), LINKED.value());
         assertThat(failed.unreadReason()).isEqualTo("OCCASION_EVIDENCE_UNAVAILABLE");
 
-        when(items.read(eq(item), eq(Set.of(core, LINKED)), any()))
+        when(items.read(eq(item), eq(Set.of(core, LINKED)), any(), isNull()))
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(core, FINGERPRINT), null));
-        assertThat(freshness.check(1, 7, null, facts).unreadReason())
+        assertThat(freshness.check(1, 7, null, null, facts).unreadReason())
                 .as("one source read nothing while the read ran")
                 .isEqualTo("SOURCE_UNREAD");
 
         assertThat(freshness
-                        .check(1, 7, null, JsonMapper.builder().build().createObjectNode())
+                        .check(1, 7, null, null, JsonMapper.builder().build().createObjectNode())
                         .unreadReason())
                 .isEqualTo("RECORD_MISSING");
 
-        when(items.read(eq(item), eq(Set.of(core, LINKED)), any()))
+        when(items.read(eq(item), eq(Set.of(core, LINKED)), any(), isNull()))
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(core, FINGERPRINT, LINKED, FINGERPRINT), null));
-        assertThat(freshness.check(1, 7, null, facts).unreadReason()).isNull();
+        assertThat(freshness.check(1, 7, null, null, facts).unreadReason()).isNull();
     }
 
     @Test
@@ -96,7 +142,7 @@ class ResultFreshnessTest {
         var result = result();
         captured(result, decision(CAPTURED_AT, Map.of(LINKED.value(), FINGERPRINT)));
         when(items.findAll(eq(1L), any())).thenReturn(Map.of(7L, item));
-        when(items.read(eq(item), eq(Set.of(LINKED)), any()))
+        when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(), null));
 
         assertThat(freshness.freshness(1, facts(List.of(result)), Map.of(7L, item)))
@@ -105,7 +151,7 @@ class ResultFreshnessTest {
                         new Freshness(Currentness.UNVERIFIABLE, UnverifiableReason.WORK_UNREADABLE, CAPTURED_AT));
         assertThat(freshness.states(1, List.of(result))).containsEntry(result.getId(), Currentness.UNVERIFIABLE);
 
-        when(items.read(eq(item), eq(Set.of(LINKED)), any()))
+        when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(LINKED, FINGERPRINT), null));
 
         assertThat(freshness.freshness(1, facts(List.of(result)), Map.of(7L, item)))
@@ -163,6 +209,7 @@ class ResultFreshnessTest {
                                 ReviewKind.ITEM,
                                 ReviewOrigin.EVENT,
                                 occasion,
+                                null,
                                 decision(
                                         CAPTURED_AT,
                                         Map.of(diff.value(), SourceFingerprint.git(diff, base + ":" + head))),
@@ -174,6 +221,7 @@ class ResultFreshnessTest {
                                 ReviewKind.ITEM,
                                 ReviewOrigin.EVENT,
                                 occasion,
+                                null,
                                 decision(CAPTURED_AT, Map.of(LINKED.value(), FINGERPRINT)),
                                 null)));
 
@@ -189,7 +237,7 @@ class ResultFreshnessTest {
     void shouldKeepTheCaptureTimeOfAResultWhoseWorkChanged() {
         var result = result();
         captured(result, decision(CAPTURED_AT, Map.of(LINKED.value(), FINGERPRINT)));
-        when(items.read(eq(item), eq(Set.of(LINKED)), any()))
+        when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(LINKED, "b".repeat(64)), null));
 
         assertThat(freshness.freshness(1, facts(List.of(result)), Map.of(7L, item)))
@@ -208,7 +256,7 @@ class ResultFreshnessTest {
                         List.of()));
         facts.putObject("sourceFingerprints").put(LINKED.value(), FINGERPRINT);
         captured(result, facts);
-        when(items.read(eq(item), eq(Set.of(LINKED)), any()))
+        when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))
                 .thenReturn(new ProductItemQuery.FingerprintRead(Map.of(), null));
 
         assertThat(freshness
@@ -243,7 +291,7 @@ class ResultFreshnessTest {
         capturedAll(Map.of(
                 coreOnly, decision(CAPTURED_AT, Map.of(core.value(), FINGERPRINT)),
                 both, decision(CAPTURED_AT, Map.of(core.value(), FINGERPRINT, checks.value(), FINGERPRINT))));
-        when(items.read(eq(item), any(), any())).thenAnswer(call -> {
+        when(items.read(eq(item), any(), any(), isNull())).thenAnswer(call -> {
             Set<SourceKind> kinds = call.getArgument(1);
             return new ProductItemQuery.FingerprintRead(
                     kinds.stream().collect(Collectors.toMap(Function.identity(), kind -> FINGERPRINT)), null);
@@ -258,11 +306,11 @@ class ResultFreshnessTest {
                         freshness.freshness(1, facts(List.of(both)), refs).get(both.getId())));
 
         assertThat(states).extracting(Freshness::currentness).containsOnly(Currentness.CURRENT);
-        verify(items).read(item, Set.of(core), null);
-        verify(items).read(item, Set.of(core, checks), null);
-        verify(items, times(2)).read(eq(item), any(), any());
+        verify(items).read(item, Set.of(core), null, null);
+        verify(items).read(item, Set.of(core, checks), null, null);
+        verify(items, times(2)).read(eq(item), any(), any(), isNull());
         freshness.freshness(1, facts(List.of(coreOnly)), refs);
-        verify(items, times(3)).read(eq(item), any(), any());
+        verify(items, times(3)).read(eq(item), any(), any(), isNull());
     }
 
     /**
@@ -277,7 +325,7 @@ class ResultFreshnessTest {
         capturedAll(Map.of(
                 both, decision(CAPTURED_AT, Map.of(core.value(), FINGERPRINT, LINKED.value(), FINGERPRINT)),
                 coreOnly, decision(CAPTURED_AT, Map.of(core.value(), FINGERPRINT))));
-        when(items.read(eq(item), any(), any())).thenAnswer(call -> {
+        when(items.read(eq(item), any(), any(), isNull())).thenAnswer(call -> {
             Set<SourceKind> kinds = call.getArgument(1);
             return kinds.contains(LINKED)
                     ? new ProductItemQuery.FingerprintRead(Map.of(), "OCCASION_EVIDENCE_UNAVAILABLE")
@@ -295,9 +343,9 @@ class ResultFreshnessTest {
         assertThat(states)
                 .extracting(Freshness::currentness)
                 .containsExactly(Currentness.UNVERIFIABLE, Currentness.UNVERIFIABLE, Currentness.CURRENT);
-        verify(items, times(2)).read(item, Set.of(core, LINKED), null);
-        verify(items).read(item, Set.of(core), null);
-        verify(items, times(3)).read(eq(item), any(), any());
+        verify(items, times(2)).read(item, Set.of(core, LINKED), null, null);
+        verify(items).read(item, Set.of(core), null, null);
+        verify(items, times(3)).read(eq(item), any(), any(), isNull());
     }
 
     @Test
@@ -313,7 +361,7 @@ class ResultFreshnessTest {
         var before = Map.of(comments, FINGERPRINT, threads, changed);
         var after = Map.of(comments, changed, threads, FINGERPRINT);
         var mirror = new AtomicReference<>(before);
-        when(items.read(eq(item), any(), any())).thenAnswer(call -> {
+        when(items.read(eq(item), any(), any(), isNull())).thenAnswer(call -> {
             Set<SourceKind> kinds = call.getArgument(1);
             var observed = mirror.get();
             return new ProductItemQuery.FingerprintRead(
@@ -345,6 +393,7 @@ class ResultFreshnessTest {
                                 ReviewKind.ITEM,
                                 ReviewOrigin.REQUEST,
                                 null,
+                                null,
                                 entry.getValue(),
                                 null))
                         .toList());
@@ -370,6 +419,7 @@ class ResultFreshnessTest {
                         result.getItemId(),
                         ReviewKind.ITEM,
                         ReviewOrigin.REQUEST,
+                        null,
                         null,
                         decision,
                         null)));

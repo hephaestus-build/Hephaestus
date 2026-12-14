@@ -88,7 +88,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getId());
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(source, "b".repeat(64)), null))
                 .when(productItems)
-                .read(ref, Set.of(source), null);
+                .read(ref, Set.of(source), null, null);
         jdbc.update(
                 "INSERT INTO item_event (id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,decided_at)"
                         + " VALUES (?,?,?,'scm.pull_request.synchronized','new-head',?,'WEBHOOK','RECORDED',?)",
@@ -239,7 +239,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getId());
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(source, current), null))
                 .when(productItems)
-                .read(ref, Set.of(source), null);
+                .read(ref, Set.of(source), null, null);
     }
 
     private double ended(String status, String reason) {

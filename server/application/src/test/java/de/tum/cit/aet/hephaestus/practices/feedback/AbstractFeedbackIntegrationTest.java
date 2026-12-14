@@ -220,6 +220,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .read(
                         eq(new ItemRef(workspace.getId(), itemId, new ItemKind(itemKind), 42L, null, null)),
                         any(),
+                        any(),
                         any());
         var slots = List.of(new BoundModelSlot(
                 "review",

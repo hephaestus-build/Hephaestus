@@ -1438,7 +1438,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         pinnedPractices.saveAndFlush(capture);
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "a".repeat(64)), null))
                 .when(productItems)
-                .read(eq(ref), anySet(), any());
+                .read(eq(ref), anySet(), any(), isNull());
         var id = new ReviewAssignmentId(
                 pending.review().getId(), scenario.practice().getId(), ref.itemId());
         assertThat(reviewFreshness.start(
@@ -1450,7 +1450,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isTrue();
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "b".repeat(64)), null))
                 .when(productItems)
-                .read(eq(ref), anySet(), any());
+                .read(eq(ref), anySet(), any(), isNull());
         var other = admissions.pending(data.scenario(), Instant.now(), null);
 
         assertThat(reviewFreshness.start(
@@ -1499,7 +1499,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         // The read failed as an expired occasion record does: the start must say so.
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(), "OCCASION_EVIDENCE_UNAVAILABLE"))
                 .when(productItems)
-                .read(eq(ref), anySet(), any());
+                .read(eq(ref), anySet(), any(), isNull());
         var id = new ReviewAssignmentId(
                 pending.review().getId(), scenario.practice().getId(), ref.itemId());
 
@@ -1597,7 +1597,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         doReturn(new ProductItemQuery.FingerprintRead(
                         Map.of(new SourceKind("scm.pull-request.core"), "b".repeat(64)), null))
                 .when(productItems)
-                .read(eq(source), anySet(), any());
+                .read(eq(source), anySet(), any(), isNull());
         var other = data.scenario();
         var untouched = data.result(other, ResultOutcome.MET, at.minusSeconds(30));
         var changed = new ItemEventInput(
@@ -2014,7 +2014,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         pinnedPractices.saveAndFlush(capture);
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "b".repeat(64)), null))
                 .when(productItems)
-                .read(eq(ref), anySet(), any());
+                .read(eq(ref), anySet(), any(), isNull());
         var id = new ReviewAssignmentId(
                 pending.review().getId(), scenario.practice().getId(), ref.itemId());
 
@@ -2296,7 +2296,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         pinnedPractices.saveAndFlush(capture);
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(kind, "b".repeat(64)), null))
                 .when(productItems)
-                .read(eq(ref), anySet(), any());
+                .read(eq(ref), anySet(), any(), isNull());
         // A newer review of the same work reached its deadline before it ran the practice.
         var newer = admissions.pending(scenario, pending.review().getOrderedAt().plusSeconds(60), scenarioAccountId);
         withholdEveryPractice(newer, "NOT_RUN");
