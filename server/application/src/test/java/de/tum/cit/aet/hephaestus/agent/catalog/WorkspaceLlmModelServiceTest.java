@@ -180,6 +180,7 @@ class WorkspaceLlmModelServiceTest extends BaseUnitTest {
 
             WorkspaceLlmModel result = modelService.create(workspaceContext, 50L, unpricedCreateRequest());
 
+            assertThat(result.getWorkspaceId()).isEqualTo(1L);
             assertThat(result.getPricingMode()).isEqualTo(PricingMode.UNPRICED);
 
             ArgumentCaptor<ConfigAuditEntry> entry = ArgumentCaptor.forClass(ConfigAuditEntry.class);

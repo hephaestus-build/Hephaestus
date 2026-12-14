@@ -10,7 +10,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -116,14 +115,16 @@ public class LlmCallPoolService {
         var workspaces = workspaceSummaries.findAllByIds(
                 own.stream().map(WorkspaceLlmModel::getWorkspaceId).collect(Collectors.toSet()));
         for (WorkspaceLlmModel model : own) {
+            // A workspace erased between the two reads takes its models with it.
+            var workspace = workspaces.get(model.getWorkspaceId());
+            if (workspace == null) continue;
             models.add(new LlmCallPoolModelDTO(
                     UsageFundingSource.WORKSPACE,
                     model.getId(),
                     model.getDisplayName(),
                     model.getConnection().getDisplayName(),
                     host(model.getConnection().getBaseUrl()),
-                    Objects.requireNonNull(workspaces.get(model.getWorkspaceId()))
-                            .slug(),
+                    workspace.slug(),
                     model.getCallPoolId()));
         }
         return models;
