@@ -19804,8 +19804,13 @@ export const TeamInfoSchema = {
 export const TeamMemberPartSchema = {
 	type: "object",
 	description:
-		"A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing\n shows it as anyone's.",
+		"A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has\n no author and no text, and nothing shows it as anyone's.",
 	properties: {
+		answerState: {
+			$ref: "#/components/schemas/TeamQuestionAnswerState",
+			description:
+				"WAITING while Hephaestus can still answer the question, NOT_ANSWERED when no answer comes. Absent once the answer is in the discussion",
+		},
 		author: {
 			$ref: "#/components/schemas/TeamAuthor",
 		},
@@ -20088,6 +20093,11 @@ export const TeamProjectViewMemberSchema = {
 		},
 	},
 	required: ["displayName"],
+} as const;
+
+export const TeamQuestionAnswerStateSchema = {
+	type: "string",
+	enum: ["WAITING", "NOT_ANSWERED"],
 } as const;
 
 export const TeamRefSchema = {

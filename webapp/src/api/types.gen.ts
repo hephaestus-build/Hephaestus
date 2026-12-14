@@ -9003,10 +9003,14 @@ export type TeamInfo = {
 };
 
 /**
- * A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing
- * shows it as anyone's.
+ * A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has
+ * no author and no text, and nothing shows it as anyone's.
  */
 export type TeamMemberPart = {
+	/**
+	 * WAITING while Hephaestus can still answer the question, NOT_ANSWERED when no answer comes. Absent once the answer is in the discussion
+	 */
+	answerState?: TeamQuestionAnswerState;
 	author?: TeamAuthor;
 	deleted: boolean;
 	text?: string;
@@ -9156,6 +9160,8 @@ export type TeamProjectView = {
 export type TeamProjectViewMember = {
 	displayName: string;
 };
+
+export type TeamQuestionAnswerState = "WAITING" | "NOT_ANSWERED";
 
 /**
  * A team, by name
@@ -26908,6 +26914,48 @@ export type AskTeamQuestionResponses = {
 };
 
 export type AskTeamQuestionResponse = AskTeamQuestionResponses[keyof AskTeamQuestionResponses];
+
+export type WithdrawTeamQuestionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+		messageId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}";
+};
+
+export type WithdrawTeamQuestionErrors = {
+	/**
+	 * No question of yours in this discussion: you are not a current member of the review's team, someone else asked it, or it is empty already
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type WithdrawTeamQuestionError =
+	WithdrawTeamQuestionErrors[keyof WithdrawTeamQuestionErrors];
+
+export type WithdrawTeamQuestionResponses = {
+	/**
+	 * The question is empty
+	 */
+	204: void;
+};
+
+export type WithdrawTeamQuestionResponse =
+	WithdrawTeamQuestionResponses[keyof WithdrawTeamQuestionResponses];
 
 export type ListTeamReviewResultsData = {
 	body?: never;

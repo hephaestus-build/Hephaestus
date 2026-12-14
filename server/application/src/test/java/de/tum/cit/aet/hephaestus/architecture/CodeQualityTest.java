@@ -511,6 +511,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // answer
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
                     // agent.config lacks PersonalModelAdmission; an absent port admits no route and commits no answer
+                    "TeamDiscussionReader", // The same absent port; a question then shows no answer state.
                     "TeamQuestionService", // TeamQuestionAnswers has no implementation yet; an absent port stores no
                     // question
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed

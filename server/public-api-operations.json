@@ -186,6 +186,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/slack/me/personal-context",
 		"access": "internal"
 	},

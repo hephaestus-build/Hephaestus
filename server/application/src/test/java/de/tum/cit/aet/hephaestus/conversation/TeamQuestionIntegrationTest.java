@@ -3,20 +3,25 @@ package de.tum.cit.aet.hephaestus.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers.AnswerState;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers.Opening;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,13 +110,7 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         accepted(author, UUID.randomUUID(), "First");
         accepted(classmate, UUID.randomUUID(), "Second");
 
-        web.get()
-                .uri("/workspaces/{slug}/reviews/{id}/discussion", slug(), review)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + classmate))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
+        discussion(classmate)
                 .jsonPath("$.entries.content[*].member.text")
                 .value(texts -> assertThat(texts).isEqualTo(List.of("First", "Second")));
     }
@@ -426,6 +425,142 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         assertThat(count("thread_id", discussion)).isOne();
     }
 
+    @Test
+    void shouldShowWhatBecomesOfAQuestionUntilItsAnswerIsThere() {
+        UUID key = UUID.randomUUID();
+        accepted(author, key, TEXT);
+        UUID question = answers.only().messageId();
+
+        ask(author, review, key, TEXT)
+                .expectBody()
+                .jsonPath("$.member.answerState")
+                .isEqualTo("WAITING");
+        discussion(classmate)
+                .jsonPath("$.entries.content[0].member.answerState")
+                .isEqualTo("WAITING");
+
+        answers.tell(question, AnswerState.NOT_ANSWERED);
+        discussion(classmate)
+                .jsonPath("$.entries.content[0].member.answerState")
+                .isEqualTo("NOT_ANSWERED");
+
+        answers.tell(question, null);
+        discussion(classmate)
+                .jsonPath("$.entries.content[0].member.answerState")
+                .doesNotExist();
+    }
+
+    @Test
+    void shouldTakeBackTheAskersQuestionWithTheAnswerAndTheRequest() {
+        UUID key = UUID.randomUUID();
+        accepted(author, key, TEXT);
+        UUID question = answers.only().messageId();
+        UUID answer = answered(question);
+
+        withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(answers.withdrawn()).containsExactly(question);
+        assertThat(row(question))
+                .containsEntry("author_account_id", null)
+                .containsEntry("body", null)
+                .doesNotContainEntry("redacted_at", null);
+        assertThat(row(answer)).containsEntry("body", null).doesNotContainEntry("redacted_at", null);
+        var read = discussion(classmate);
+        read.jsonPath("$.entries.content[0].member.deleted").isEqualTo(true);
+        read.jsonPath("$.entries.content[0].member.author").doesNotExist();
+        read.jsonPath("$.entries.content[0].member.text").doesNotExist();
+        read.jsonPath("$.entries.content[0].member.answerState").doesNotExist();
+        read.jsonPath("$.entries.content[1].mentor.status").isEqualTo("STALE");
+        assertThat(refusal(withdraw(author, review, question))).isEqualTo(unknownWithdrawal(author));
+        assertThat(refusal(ask(author, review, key, TEXT))).isEqualTo(unknown(author));
+    }
+
+    @Test
+    void shouldLetNobodyElseTakeAQuestionBack() {
+        accepted(author, UUID.randomUUID(), TEXT);
+        UUID question = answers.only().messageId();
+        UUID answer = answered(question);
+        UUID otherReview = availableTeamReview(classmate).review();
+        thread(place, team, otherReview);
+        long owner = outsider(place, WorkspaceRole.OWNER);
+
+        assertThat(refusal(withdraw(classmate, review, question))).isEqualTo(unknownWithdrawal(classmate));
+        assertThat(refusal(withdraw(owner, review, question))).isEqualTo(unknownWithdrawal(owner));
+        assertThat(refusal(withdraw(author, otherReview, question))).isEqualTo(unknownWithdrawal(author));
+        assertThat(refusal(withdraw(author, review, answer))).isEqualTo(unknownWithdrawal(author));
+        assertThat(refusal(withdraw(author, review, UUID.randomUUID()))).isEqualTo(unknownWithdrawal(author));
+        leave(author);
+        assertThat(refusal(withdraw(author, review, question))).isEqualTo(unknownWithdrawal(classmate));
+
+        assertThat(answers.withdrawn()).isEmpty();
+        assertThat(row(question)).containsEntry("body", TEXT);
+        assertThat(row(answer)).containsEntry("redacted_at", null);
+    }
+
+    @Test
+    void shouldTakeAQuestionBackAlsoWithoutTeamAiAndAfterTheVersionEnded() {
+        accepted(author, UUID.randomUUID(), TEXT);
+        UUID question = answers.only().messageId();
+        teamAi(false);
+        end(version, "state = 'WITHDRAWN', title = NULL");
+
+        withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(row(question)).containsEntry("body", null);
+    }
+
+    @Test
+    void shouldRedactAnAnswerThatIsPostedWhileItsQuestionIsTakenBack() throws Exception {
+        accepted(author, UUID.randomUUID(), TEXT);
+        UUID question = answers.only().messageId();
+        var answer = new AtomicReference<UUID>();
+        // A writer of an answer holds the thread first and then the redaction lock in shared mode.
+        var posting = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.queryForList("SELECT id FROM team_thread WHERE id = ? FOR NO KEY UPDATE", discussion);
+            jdbc.query("SELECT public.lock_team_redaction_shared()", rs -> {});
+            UUID id = insertRow(with(composed("ANSWER", 2), "thread_id", discussion));
+            insertSource(source(id, 0, "MESSAGE", question));
+            answer.set(id);
+        });
+        var withdrawing = CompletableFuture.runAsync(() ->
+                withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class));
+
+        posting.commitAfter(withdrawing, () -> assertThat(withdrawing).isNotDone());
+        withdrawing.get(20, TimeUnit.SECONDS);
+
+        assertThat(row(question)).containsEntry("body", null);
+        assertThat(row(Objects.requireNonNull(answer.get()))).containsEntry("body", null);
+    }
+
+    private UUID answered(UUID question) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            UUID id = insertRow(with(composed("ANSWER", 2), "thread_id", discussion));
+            insertSource(source(id, 0, "MESSAGE", question));
+            return id;
+        }));
+    }
+
+    private WebTestClient.ResponseSpec withdraw(long asker, UUID reviewId, UUID question) {
+        return web.delete()
+                .uri("/workspaces/{slug}/reviews/{id}/discussion/questions/{question}", slug(), reviewId, question)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + asker))
+                .exchange();
+    }
+
+    private String unknownWithdrawal(long asker) {
+        return refusal(withdraw(asker, UUID.randomUUID(), UUID.randomUUID()));
+    }
+
+    private WebTestClient.BodyContentSpec discussion(long reader) {
+        return web.get()
+                .uri("/workspaces/{slug}/reviews/{id}/discussion", slug(), review)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + reader))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody();
+    }
+
     private void erase(long subject) {
         var administrator = AccountFixtures.withStatus("Operator", Account.Status.ACTIVE);
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
@@ -557,6 +692,8 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     static class RecordedAnswers implements TeamQuestionAnswers {
         private final List<Question> taken = new CopyOnWriteArrayList<>();
         private final List<Boolean> commits = new CopyOnWriteArrayList<>();
+        private final Map<UUID, AnswerState> answerStates = new ConcurrentHashMap<>();
+        private final Set<UUID> withdrawn = ConcurrentHashMap.newKeySet();
         private volatile Opening answer = Opening.OPENED;
 
         @Override
@@ -571,6 +708,7 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
                 }
             });
             taken.add(question);
+            answerStates.put(question.messageId(), AnswerState.WAITING);
             return answer;
         }
 
@@ -579,9 +717,37 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
             return List.copyOf(commits);
         }
 
+        @Override
+        public Map<UUID, AnswerState> states(long workspaceId, UUID teamId, Collection<UUID> messageIds) {
+            var states = new HashMap<>(answerStates);
+            states.keySet().retainAll(messageIds);
+            return states;
+        }
+
+        @Override
+        public void withdraw(long workspaceId, UUID teamId, UUID messageId, long askerId) {
+            assertThat(taken)
+                    .filteredOn(question -> question.messageId().equals(messageId))
+                    .first()
+                    .extracting(Question::workspaceId, Question::teamId, Question::askerId)
+                    .containsExactly(workspaceId, teamId, askerId);
+            withdrawn.add(messageId);
+        }
+
+        void tell(UUID question, @Nullable AnswerState answerState) {
+            if (answerState == null) answerStates.remove(question);
+            else answerStates.put(question, answerState);
+        }
+
+        List<UUID> withdrawn() {
+            return List.copyOf(withdrawn);
+        }
+
         void reset() {
             taken.clear();
             commits.clear();
+            answerStates.clear();
+            withdrawn.clear();
             answer = Opening.OPENED;
         }
 

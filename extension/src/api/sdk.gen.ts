@@ -1336,6 +1336,9 @@ import type {
 	WithdrawPublicUsageData,
 	WithdrawPublicUsageErrors,
 	WithdrawPublicUsageResponses,
+	WithdrawTeamQuestionData,
+	WithdrawTeamQuestionErrors,
+	WithdrawTeamQuestionResponses,
 	WithdrawTeamReviewSetupData,
 	WithdrawTeamReviewSetupErrors,
 	WithdrawTeamReviewSetupResponses,
@@ -11141,6 +11144,30 @@ export const askTeamQuestion = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Take back your question about a team review
+ *
+ * Removes your question's text and your name from the discussion for good, and Hephaestus's answer to it loses its content. The empty message keeps its place.
+ */
+export const withdrawTeamQuestion = <ThrowOnError extends boolean = false>(
+	options: Options<WithdrawTeamQuestionData, ThrowOnError>,
+): RequestResult<WithdrawTeamQuestionResponses, WithdrawTeamQuestionErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		WithdrawTeamQuestionResponses,
+		WithdrawTeamQuestionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}",
+		...options,
 	});
 
 /**

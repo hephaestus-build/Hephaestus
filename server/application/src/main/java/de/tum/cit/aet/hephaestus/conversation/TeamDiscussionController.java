@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.conversation;
 import de.tum.cit.aet.hephaestus.conversation.dto.AskTeamQuestionRequestDTO;
 import de.tum.cit.aet.hephaestus.conversation.dto.TeamDiscussionDTO;
 import de.tum.cit.aet.hephaestus.conversation.dto.TeamEntryDTO;
+import de.tum.cit.aet.hephaestus.core.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
@@ -24,6 +25,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -110,5 +112,31 @@ public class TeamDiscussionController {
             @Valid @RequestBody AskTeamQuestionRequestDTO request) {
         return questions.ask(
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow(), request);
+    }
+
+    @DeleteMapping("/reviews/{reviewId}/discussion/questions/{messageId}")
+    @RecentSignInExempt(reason = "A member takes back one question of their own, as they would in a chat")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(
+            operationId = "withdrawTeamQuestion",
+            summary = "Take back your question about a team review",
+            description = "Removes your question's text and your name from the discussion for good, and Hephaestus's"
+                    + " answer to it loses its content. The empty message keeps its place.")
+    @ApiResponse(responseCode = "204", description = "The question is empty")
+    @ApiResponse(
+            responseCode = "404",
+            description = "No question of yours in this discussion: you are not a current member of the review's team,"
+                    + " someone else asked it, or it is empty already",
+            content =
+                    @Content(
+                            mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                            schema = @Schema(implementation = ProblemDetail.class)))
+    public void withdrawTeamQuestion(
+            WorkspaceContext workspace, @PathVariable UUID reviewId, @PathVariable UUID messageId) {
+        questions.withdraw(
+                workspace.id(),
+                reviewId,
+                messageId,
+                SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

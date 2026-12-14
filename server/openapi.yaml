@@ -19267,6 +19267,59 @@ paths:
       summary: Ask Hephaestus about a team review
       tags:
       - Team discussion
+  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}:
+    delete:
+      description: "Removes your question's text and your name from the discussion\
+        \ for good, and Hephaestus's answer to it loses its content. The empty message\
+        \ keeps its place."
+      operationId: withdrawTeamQuestion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: messageId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The question is empty
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No question of yours in this discussion: you are not a current\
+            \ member of the review's team, someone else asked it, or it is empty already"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Take back your question about a team review
+      tags:
+      - Team discussion
   /workspaces/{workspaceSlug}/reviews/{reviewId}/results:
     get:
       description: Newest first.
@@ -37301,9 +37354,13 @@ components:
     TeamMemberPart:
       type: object
       description: |-
-        A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing
-         shows it as anyone's.
+        A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has
+         no author and no text, and nothing shows it as anyone's.
       properties:
+        answerState:
+          $ref: "#/components/schemas/TeamQuestionAnswerState"
+          description: "WAITING while Hephaestus can still answer the question, NOT_ANSWERED\
+            \ when no answer comes. Absent once the answer is in the discussion"
         author:
           $ref: "#/components/schemas/TeamAuthor"
         deleted:
@@ -37544,6 +37601,11 @@ components:
           type: string
       required:
       - displayName
+    TeamQuestionAnswerState:
+      type: string
+      enum:
+      - WAITING
+      - NOT_ANSWERED
     TeamRef:
       type: object
       description: "A team, by name"

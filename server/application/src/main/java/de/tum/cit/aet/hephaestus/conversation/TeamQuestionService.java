@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers.Opening;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewContentAvailability;
@@ -19,8 +20,10 @@ import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -57,6 +60,7 @@ class TeamQuestionService {
     private final WorkspaceLocks workspaceLocks;
     private final PersonDataWriteFence writes;
     private final AccountDirectory accounts;
+    private final TeamRedactionLock redaction;
 
     /**
      * Stores the question once for each request key, and answers a repeat with the stored one. A key that names another
@@ -105,10 +109,40 @@ class TeamQuestionService {
                         messageId);
             }
         }
-        return stored.filter(message -> Long.valueOf(asker).equals(message.authorAccountId())
-                        && request.text().equals(message.body()))
-                .map(message -> entry(message, asker))
+        var message = stored.filter(found -> Long.valueOf(asker).equals(found.authorAccountId())
+                        && request.text().equals(found.body()))
                 .orElseThrow(() -> notFound(reviewId));
+        var answerState =
+                answers.states(workspaceId, thread.teamId(), List.of(messageId)).get(messageId);
+        return entry(message, asker, answerState);
+    }
+
+    /**
+     * Takes back the asker's own question. Its words and its name go, the answer that rests on it loses its content, and
+     * a request that still answers it ends. This works for a current member also while Hephaestus answers no questions or
+     * the submitted version has ended, because the words are the member's own.
+     *
+     * <p>Locks, in this order: the workspace, the asker's account, what the answering module takes, the team's key, the asker's
+     * member row, the team, the team redaction lock and the message. It takes no thread lock, because a post takes the
+     * thread before the redaction lock.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void withdraw(long workspaceId, UUID reviewId, UUID messageId, long asker) {
+        if (!workspaceLocks.holdActive(workspaceId)
+                || !writes.holdForAccountRecordWrite(asker)
+                || !guard.mayReadReview(workspaceId, reviewId, asker)) throw notFound(reviewId);
+        var thread = discussions.findThread(workspaceId, reviewId).orElseThrow(() -> notFound(reviewId));
+        if (!store.existsMemberMessage(workspaceId, thread.id(), messageId, asker)) throw notFound(reviewId);
+        answering.ifAvailable(answers -> answers.withdraw(workspaceId, thread.teamId(), messageId, asker));
+        if (!teams.lockCurrentMember(workspaceId, thread.teamId(), asker)) throw notFound(reviewId);
+        redaction.take(TeamRedactionLock.Taker.TEAM_QUESTION_WITHDRAWAL);
+        // A second withdrawal beside this one can have emptied the question while this one waited.
+        if (store.emptyMemberMessage(workspaceId, thread.teamId(), messageId, asker) == 0) throw notFound(reviewId);
+        log.info(
+                "team.question: emptied a question that its author took back: workspaceId={}, teamId={}, messageId={}",
+                workspaceId,
+                thread.teamId(),
+                messageId);
     }
 
     /** The same key in the same discussion names the same message, so a repeat finds it and its request. */
@@ -116,7 +150,10 @@ class TeamQuestionService {
         return UUID.nameUUIDFromBytes((threadId + ":" + requestKey).getBytes(StandardCharsets.UTF_8));
     }
 
-    private TeamEntryDTO entry(TeamPlaceRepository.MemberMessage message, long asker) {
+    private TeamEntryDTO entry(
+            TeamPlaceRepository.MemberMessage message,
+            long asker,
+            TeamQuestionAnswers.@Nullable AnswerState answerState) {
         var name = accounts.find(asker)
                 .map(AccountDirectory.AccountView::displayName)
                 .orElse(null);
@@ -125,7 +162,7 @@ class TeamQuestionService {
                 message.seq(),
                 TeamMessageKind.MEMBER,
                 message.createdAt(),
-                new TeamMemberPartDTO(new TeamAuthorDTO(asker, name, true, false), message.body(), false),
+                new TeamMemberPartDTO(new TeamAuthorDTO(asker, name, true, false), message.body(), false, answerState),
                 null);
     }
 
