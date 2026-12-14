@@ -167,7 +167,8 @@ class FeedbackSendServiceTest {
         var result = sender.send(owner);
 
         assertThat(result).isEqualTo(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED));
-        verify(transactions).unconfirmed(1L, id, owner, copyId);
+        verify(transactions)
+                .unconfirmed(1L, id, owner, copyId, "The copy is on an issue and can no longer be read back.");
         verify(transactions, never()).error(anyLong(), any(), any());
         verify(transactions, never()).absent(anyLong(), any(), any(), any(), any());
         verify(transactions, never()).receipt(anyLong(), any(), any(), anyList());
@@ -192,7 +193,7 @@ class FeedbackSendServiceTest {
     void shouldNeverSendAConfirmedIssueCopyAgain() {
         attempt(FeedbackCopyState.POSTED);
         sender.send(owner);
-        verify(transactions, never()).unconfirmed(anyLong(), any(), any(), any());
+        verify(transactions, never()).unconfirmed(anyLong(), any(), any(), any(), any());
         verify(transactions, never()).withholdCopies(anyLong(), any(), any(), anyList(), any());
     }
 

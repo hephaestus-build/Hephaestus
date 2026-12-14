@@ -57,7 +57,8 @@ public record FeedbackSendAdapter(
     public void ended(ActionEnded ended) {
         long workspaceId = Objects.requireNonNull(ended.workspaceId());
         var feedbackId = FeedbackSendQueue.feedbackOf(ended.idempotencyKey());
-        transactions.ended(workspaceId, feedbackId, ended.state(), ended.reason());
+        transactions.ended(
+                workspaceId, feedbackId, ended.state(), ended.reason(), ended.foundDuringRestore());
         // A person's command on the copy settles from what the send left (CARD-COMMANDS § 4.3).
         commands.ended(workspaceId, feedbackId, ended.reason());
     }

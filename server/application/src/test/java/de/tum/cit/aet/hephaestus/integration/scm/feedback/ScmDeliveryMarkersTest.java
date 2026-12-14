@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Tag;
@@ -123,11 +124,17 @@ class ScmDeliveryMarkersTest {
         var adapter = mock(WorkMarkerReader.class);
         when(adapter.kind()).thenReturn(kind);
         var foreignBody = new AtomicReference<>("ordinary foreign comment");
+        var authorKnown = new AtomicBoolean(true);
         doAnswer(call -> {
                     Consumer<WorkMarkerReader.NativePart> collect = call.getArgument(2);
                     String marker = DeliveryKeys.workMarker(LANE, 12, KEY, "line-1");
-                    collect.accept(new WorkMarkerReader.NativePart(
-                            "foreign", "thread", foreignBody.get(), false, false, false));
+                    collect.accept(WorkMarkerReader.NativePart.fromProvider(
+                            "comment",
+                            "thread",
+                            foreignBody.get(),
+                            authorKnown.get() ? Boolean.FALSE : null,
+                            false,
+                            false));
                     collect.accept(new WorkMarkerReader.NativePart("n1", "thread", marker, true, false, false));
                     return null;
                 })
@@ -155,9 +162,13 @@ class ScmDeliveryMarkersTest {
         for (String body :
                 List.of(DeliveryKeys.workMarker(LANE, 12, KEY, "line-1"), "<!-- hephaestus:v1 malformed -->")) {
             foreignBody.set(body);
-            assertThat(reader.read(42L, target)).isEqualTo(new DeliveryMarkers.Incomplete("unverified-marker"));
-            assertThat(reader.find(42L, target, KEY)).isEqualTo(new DeliveryMarkers.Unknown("unverified-marker"));
+            assertThat(reader.read(42L, target)).isEqualTo(new DeliveryMarkers.Incomplete("foreign-marker:comment"));
+            assertThat(reader.find(42L, target, KEY)).isEqualTo(new DeliveryMarkers.Unknown("foreign-marker:comment"));
         }
+
+        authorKnown.set(false);
+        assertThat(reader.read(42L, target)).isEqualTo(new DeliveryMarkers.Incomplete("author-unknown:comment"));
+        assertThat(reader.find(42L, target, KEY)).isEqualTo(new DeliveryMarkers.Unknown("author-unknown:comment"));
     }
 
     private static DeliveryMarkers.Marker marker(String nativeRef, String part) {

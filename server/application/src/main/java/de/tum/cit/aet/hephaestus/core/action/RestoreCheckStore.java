@@ -50,7 +50,7 @@ public class RestoreCheckStore {
     /** Ends one pending action that no provider can prove. {@code onEnd} runs in this transaction. */
     @Transactional
     public Optional<ActionStore.Settled> suppress(UUID id, Consumer<ActionEnded> onEnd) {
-        return ended(barrier.endUnproven(id, "SUPPRESSED", null, null), onEnd);
+        return ended(barrier.endUnproven(id, "SUPPRESSED", null, null), false, onEnd);
     }
 
     /** Records a completed target read for the barrier named by the check, in its settle transaction. */
@@ -90,9 +90,9 @@ public class RestoreCheckStore {
         };
         return switch (decision) {
             case CheckResult.Found found ->
-                ended(barrier.found(claim.id(), claim.token(), found.readbackRef()), finish);
+                ended(barrier.found(claim.id(), claim.token(), found.readbackRef()), true, finish);
             case CheckResult.Unprovable unprovable ->
-                ended(barrier.endUnproven(claim.id(), "UNPROVEN", claim.token(), unprovable.reason()), finish);
+                ended(barrier.endUnproven(claim.id(), "UNPROVEN", claim.token(), unprovable.reason()), false, finish);
             case CheckResult.Located located ->
                 continued(barrier.decided(claim.id(), claim.token(), "LOCATED"), followUp);
             case CheckResult.Absent absent -> continued(barrier.decided(claim.id(), claim.token(), "ABSENT"), followUp);
@@ -112,9 +112,9 @@ public class RestoreCheckStore {
     }
 
     private static Optional<ActionStore.Settled> ended(
-            Optional<AgentActionRepository.SettledRow> row, Consumer<ActionEnded> onEnd) {
+            Optional<AgentActionRepository.SettledRow> row, boolean foundDuringRestore, Consumer<ActionEnded> onEnd) {
         Optional<ActionStore.Settled> settled = row.map(ActionStore::settled);
-        settled.flatMap(ActionStore.Settled::ended).ifPresent(onEnd);
+        settled.flatMap(result -> result.ended(null, foundDuringRestore)).ifPresent(onEnd);
         return settled;
     }
 }
