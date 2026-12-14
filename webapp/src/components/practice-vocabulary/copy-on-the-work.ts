@@ -92,7 +92,6 @@ export const UNKNOWN_COPY_STATE_TEXT =
 
 /** Why a copy was not posted, where the person can act on it or the reason is plain. Others say nothing more. */
 const WITHHELD_REASON_TEXT = new Map([
-	["REJECTED", "An admin did not approve it."],
 	["DELIVERY_FAILED", "Hephaestus checked, and it is not on the work."],
 	["ITEM_MERGED", "The work was merged first."],
 	["ITEM_CLOSED", "The work was closed first."],
