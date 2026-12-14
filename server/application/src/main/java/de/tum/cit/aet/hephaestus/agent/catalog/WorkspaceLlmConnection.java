@@ -129,7 +129,7 @@ public class WorkspaceLlmConnection {
     }
 
     private SecretBinding secretBinding() {
-        return secretBinding(workspace.getId(), slug);
+        return secretBinding(workspaceId, slug);
     }
 
     static SecretBinding secretBinding(long workspaceId, String slug) {
