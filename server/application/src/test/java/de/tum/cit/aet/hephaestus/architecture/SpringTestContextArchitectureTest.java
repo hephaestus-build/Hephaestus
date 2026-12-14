@@ -54,6 +54,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("core.privacy.PersonOutlineCopiesIntegrationTest", "outline-enabled"),
             assignment("core.privacy.LeftoverOutlineErasureIntegrationTest", "outline-enabled"),
             assignment("conversation.OutlineSourceErasureIntegrationTest", "outline-enabled"),
+            assignment("conversation.TeamQuestionIntegrationTest", "team-question-answers"),
             assignment("core.privacy.PrivacyJournalOutageIntegrationTest", "privacy-journal-bucket"),
             assignment("core.privacy.PrivacyJournalReplyIntegrationTest", "privacy-journal-bucket"),
             assignment(
@@ -192,6 +193,10 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry(
                     "erasure-recovery",
                     "real recovery profile, manifest binding and lifecycle ordering before scheduler and consumer startup"),
+            Map.entry(
+                    "team-question-answers",
+                    "real question route, tenancy, locks and erasure with a recording mentor port, which no module"
+                            + " implements yet"),
             Map.entry(
                     "personal-goal-export-race",
                     "real account HTTP and export worker with a pause after assembling the export or reading the goal"),

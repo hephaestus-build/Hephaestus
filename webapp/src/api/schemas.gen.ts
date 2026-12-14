@@ -823,6 +823,28 @@ export const ApprovalRequiredCardSchema = {
 	required: ["copyState", "item"],
 } as const;
 
+export const AskTeamQuestionRequestSchema = {
+	type: "object",
+	description:
+		"A member's question to Hephaestus about a team review. The team reads it under the member's name",
+	properties: {
+		requestKey: {
+			type: "string",
+			format: "uuid",
+			description:
+				"A new id for each question. The same id and text again answers with the stored question, so a retried request never asks twice",
+		},
+		text: {
+			type: "string",
+			description: "The member's own words, stored as sent",
+			maxLength: 4000,
+			minLength: 0,
+			pattern: "[\\s\\S]*\\S[\\s\\S]*",
+		},
+	},
+	required: ["requestKey", "text"],
+} as const;
+
 export const AssignRoleRequestSchema = {
 	type: "object",
 	properties: {

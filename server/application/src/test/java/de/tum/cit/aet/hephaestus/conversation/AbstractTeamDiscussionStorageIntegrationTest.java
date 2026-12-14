@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -445,5 +446,50 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
     long sources(UUID message) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT count(*) FROM team_message_source WHERE message_id = ?", Long.class, message));
+    }
+
+    record Reviewed(UUID review, UUID version) {}
+
+    /**
+     * A team review of an available submitted version of a board of the team, as a sealed team review reads it. The
+     * review routes read a review's content only while its version stands.
+     */
+    Reviewed availableTeamReview(long submitter) {
+        long board = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
+                        + " VALUES (?, ?, 'team.board', now()) RETURNING id",
+                Long.class,
+                place.id(),
+                team));
+        UUID version = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
+                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
+                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
+                version,
+                place.id(),
+                board,
+                submitter);
+        long item = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
+                Long.class,
+                place.id(),
+                board));
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
+                  'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
+                  'item_version', ?::text, 'audience', 'TEAM', 'audience_team_id', ?::text,
+                  'version_kind', 'SUBMITTED_VERSION'))).*
+                FROM review v WHERE v.id = ? AND v.workspace_id = ?
+                """, id.toString(), item, version.toString(), team.toString(), place.baseReview(), place.id());
+        return new Reviewed(id, version);
+    }
+
+    /** The answer body with every id replaced, so that two answers differ only in what they say. */
+    static String shapeOf(byte[] body) {
+        return new String(body, StandardCharsets.UTF_8)
+                .replaceAll("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<id>")
+                .replaceAll("\"requestId\":\"[0-9a-f]+\"", "\"requestId\":\"<request>\"");
     }
 }

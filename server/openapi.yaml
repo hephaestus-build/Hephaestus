@@ -18829,6 +18829,79 @@ paths:
       summary: Read the discussion of a team review
       tags:
       - Team discussion
+  /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions:
+    post:
+      description: "Stores a question in the review's discussion under your name,\
+        \ where every current member of the team reads it. Hephaestus answers later\
+        \ in the same discussion. The same request key and text again answer with\
+        \ the stored question."
+      operationId: askTeamQuestion
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskTeamQuestionRequest"
+        required: true
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamEntry"
+          description: The stored question
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The text or the request key is not valid
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "No review whose discussion you may ask in: you are not a current\
+            \ member of its team, its submitted version has ended, it has no discussion,\
+            \ the request key belongs to another question, or Hephaestus answers no\
+            \ team questions on this server"
+        "429":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Hephaestus has not answered your earlier questions to this
+            team's discussions yet
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Ask Hephaestus about a team review
+      tags:
+      - Team discussion
   /workspaces/{workspaceSlug}/reviews/{reviewId}/results:
     get:
       description: Newest first.
@@ -21038,6 +21111,25 @@ components:
       required:
       - copyState
       - item
+    AskTeamQuestionRequest:
+      type: object
+      description: A member's question to Hephaestus about a team review. The team
+        reads it under the member's name
+      properties:
+        requestKey:
+          type: string
+          format: uuid
+          description: "A new id for each question. The same id and text again answers\
+            \ with the stored question, so a retried request never asks twice"
+        text:
+          type: string
+          description: "The member's own words, stored as sent"
+          maxLength: 4000
+          minLength: 0
+          pattern: "[\\s\\S]*\\S[\\s\\S]*"
+      required:
+      - requestKey
+      - text
     AssignRoleRequest:
       type: object
       properties:
