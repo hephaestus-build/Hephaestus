@@ -283,8 +283,8 @@ export function PracticeFeedbackModePage({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Send feedback automatically?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Set {automaticPromotionLabel(automaticPromotion)} to Automatic. New feedback can then
-							reach practice pages and conversations as soon as all checks pass. A copy appears on
+							Set {automaticPromotionLabel(automaticPromotion)} to Automatic. New feedback that
+							passes all checks can then reach practice pages and conversations. A copy appears on
 							the work only while Post on the work is on.
 						</AlertDialogDescription>
 					</AlertDialogHeader>

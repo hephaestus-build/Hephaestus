@@ -125,7 +125,7 @@ function timeInfo(timing: ReviewTiming | undefined) {
 			text:
 				typical?.until === "end"
 					? "of whole reviews, from what started each to the end of the review, as no time to a comment posted on the work was measured."
-					: "of whole reviews, from what started each to its first comment posted on the work. A comment that an admin approved before approval ended is not timed.",
+					: "of whole reviews, from what started each to its first comment posted on the work. The median excludes comments that an admin approved.",
 		},
 		{
 			term: "Stages",

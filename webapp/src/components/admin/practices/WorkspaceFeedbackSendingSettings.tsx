@@ -51,8 +51,9 @@ export function WorkspaceFeedbackSendingSettings({
 						<AlertCircle />
 						<AlertTitle>Sending is paused</AlertTitle>
 						<AlertDescription>
-							Reviews and in-app feedback continue, but no comments or feedback leave Hephaestus.
-							Automatic feedback is not queued for later delivery.
+							Reviews continue, but no new feedback goes out: not on the work, not on practice
+							pages, and not in conversations. Feedback delivered before stays readable. Feedback
+							that is withheld during the pause is not kept for later.
 						</AlertDescription>
 					</Alert>
 				) : null}

@@ -108,7 +108,7 @@ export const Default = meta.story({
 		const info = await infoOf(canvas);
 		// One short line a term, each term first and bold.
 		await expect(info).toContain(
-			"Median of whole reviews, from what started each to its first comment posted on the work. A comment that an admin approved before approval ended is not timed.",
+			"Median of whole reviews, from what started each to its first comment posted on the work. The median excludes comments that an admin approved.",
 		);
 		await expect(canvas.queryByText(/^No measured/u)).toBeNull();
 		await expect(info).toContain(

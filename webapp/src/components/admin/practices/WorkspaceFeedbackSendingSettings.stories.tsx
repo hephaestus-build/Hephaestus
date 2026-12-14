@@ -65,6 +65,8 @@ export const SendingPausedInDarkMode = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("Sending is paused")).toBeVisible();
+		await expect(canvas.getByText(/no new feedback goes out/u)).toBeVisible();
+		await expect(canvas.getByText(/Feedback delivered before stays readable/u)).toBeVisible();
 		// The name stays "Send feedback" in both states; the badge carries the state.
 		const send = canvas.getByRole("switch", { name: "Send feedback" });
 		await expect(send).not.toBeChecked();
