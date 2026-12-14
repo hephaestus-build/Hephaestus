@@ -2,14 +2,6 @@
 # legacy-entity-uses: main's module-boundary violations before ADR 0138, with the count of their sites. Fix one and remove or lower its line.
 de.tum.cit.aet.hephaestus.activity.ActivityAutomation -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x3
 de.tum.cit.aet.hephaestus.activity.ActivityAutomation -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
-de.tum.cit.aet.hephaestus.activity.ActivityEvent -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x3
-de.tum.cit.aet.hephaestus.activity.ActivityEvent -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x3
-de.tum.cit.aet.hephaestus.activity.ActivityEvent -> de.tum.cit.aet.hephaestus.workspace.Workspace x3
-de.tum.cit.aet.hephaestus.activity.ActivityEvent$ActivityEventBuilder -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x2
-de.tum.cit.aet.hephaestus.activity.ActivityEvent$ActivityEventBuilder -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x2
-de.tum.cit.aet.hephaestus.activity.ActivityEvent$ActivityEventBuilder -> de.tum.cit.aet.hephaestus.workspace.Workspace x2
-de.tum.cit.aet.hephaestus.activity.ActivityEventService -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x4
-de.tum.cit.aet.hephaestus.activity.ActivityEventService -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x5
 de.tum.cit.aet.hephaestus.activity.ActivityPersonWriteAdmission -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x1
 de.tum.cit.aet.hephaestus.activity.ActivityPersonWriteAdmission -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x4
 de.tum.cit.aet.hephaestus.activity.overview.ActivityAutomationService -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
@@ -27,8 +19,6 @@ de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository$ReviewReques
 de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository$StandingReview -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x1
 de.tum.cit.aet.hephaestus.activity.overview.dto.WorkItemDTO -> de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue x12
 de.tum.cit.aet.hephaestus.activity.overview.dto.WorkItemDTO -> de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest x16
-de.tum.cit.aet.hephaestus.activity.spi.ActivityRecorder -> de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository x1
-de.tum.cit.aet.hephaestus.activity.spi.ActivityRecorder -> de.tum.cit.aet.hephaestus.integration.scm.domain.user.User x1
 de.tum.cit.aet.hephaestus.agent.adapter.EvidenceDeliveryAuthorization -> de.tum.cit.aet.hephaestus.practices.model.Result x8
 de.tum.cit.aet.hephaestus.agent.catalog.LlmCallPoolService -> de.tum.cit.aet.hephaestus.workspace.Workspace x1
 de.tum.cit.aet.hephaestus.agent.catalog.LlmModelLimitStartup -> de.tum.cit.aet.hephaestus.workspace.Workspace x1

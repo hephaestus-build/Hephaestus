@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.activity;
 
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -19,7 +17,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ActivityScmFactsAdapter implements ActivityScmFacts {
     private final UserRepository users;
-    private final RepositoryRepository repositories;
     private final ScmMemberRepository members;
     private final TeamRepository teams;
     private final PullRequestReviewThreadRepository threads;
@@ -37,11 +34,6 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     @Override
     public User userReference(long userId) {
         return users.getReferenceById(userId);
-    }
-
-    @Override
-    public Repository repositoryReference(long repositoryId) {
-        return repositories.getReferenceById(repositoryId);
     }
 
     @Override

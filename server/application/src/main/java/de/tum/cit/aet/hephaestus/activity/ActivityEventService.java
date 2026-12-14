@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.activity;
 
 import de.tum.cit.aet.hephaestus.activity.metrics.ActivityMetrics;
 import de.tum.cit.aet.hephaestus.activity.spi.ActivityRecorder;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -91,11 +89,11 @@ public class ActivityEventService implements ActivityRecorder {
             Long workspaceId,
             ActivityEventType eventType,
             Instant occurredAt,
-            @Nullable User actor,
-            @Nullable Repository repository,
+            @Nullable Long actorId,
+            @Nullable Long repositoryId,
             ActivityTargetType targetType,
             Long targetId) {
-        return persist(workspaceId, eventType, occurredAt, actor, repository, targetType, targetId, null);
+        return persist(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId, null);
     }
 
     /**
@@ -109,24 +107,24 @@ public class ActivityEventService implements ActivityRecorder {
             Long workspaceId,
             ActivityEventType eventType,
             Instant occurredAt,
-            @Nullable User actor,
-            @Nullable Repository repository,
+            @Nullable Long actorId,
+            @Nullable Long repositoryId,
             ActivityTargetType targetType,
             Long targetId,
             @Nullable String sourceKey) {
-        return persist(workspaceId, eventType, occurredAt, actor, repository, targetType, targetId, sourceKey);
+        return persist(workspaceId, eventType, occurredAt, actorId, repositoryId, targetType, targetId, sourceKey);
     }
 
     private boolean persist(
             Long workspaceId,
             ActivityEventType eventType,
             Instant occurredAt,
-            @Nullable User actor,
-            @Nullable Repository repository,
+            @Nullable Long actorId,
+            @Nullable Long repositoryId,
             ActivityTargetType targetType,
             Long targetId,
             @Nullable String sourceKey) {
-        if (actor != null && !admission.hold(actor)) return false;
+        if (actorId != null && !admission.holdActor(actorId)) return false;
         if (!workspaceQueries.exists(workspaceId)) {
             eventsFailedCounter.increment();
             log.warn(
@@ -155,9 +153,9 @@ public class ActivityEventService implements ActivityRecorder {
                 eventKey,
                 eventType.name(),
                 occurredAt,
-                actor != null ? actor.getId() : null,
+                actorId,
                 workspaceId,
-                repository != null ? repository.getId() : null,
+                repositoryId,
                 targetType.getValue(),
                 targetId);
         eventTimer.record(System.nanoTime() - startTime, TimeUnit.NANOSECONDS);
@@ -176,7 +174,7 @@ public class ActivityEventService implements ActivityRecorder {
                 eventType,
                 targetId,
                 workspaceId,
-                actor != null ? actor.getId() : null);
+                actorId);
         return true;
     }
 
