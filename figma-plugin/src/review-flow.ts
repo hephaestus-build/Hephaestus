@@ -1,0 +1,565 @@
+import type {
+	HostReview,
+	HostReviewStarted,
+	HostSubmitRequest,
+	HostSubmittedVersion,
+	HostTeam,
+	HostTeamDetail,
+	HostTeamItem,
+} from "./api/types.gen.ts";
+import type { SelectionDocument } from "./capture.ts";
+import type { Answer, Problem } from "./host-session.ts";
+
+export const NEW_WORK = "new";
+const BOARD_KIND = "team.board";
+const FAST_POLL_MS = 5000;
+const SLOW_POLL_MS = 30_000;
+const FAST_POLL_WINDOW_MS = 2 * 60_000;
+const POLL_WINDOW_MS = 30 * 60_000;
+const UNREACHABLE: Problem = { status: 0 };
+
+type TeamRef = Pick<HostTeam, "teamId" | "workspaceSlug">;
+
+/** The four calls of the host session that this flow makes. `undefined` means the session ended. */
+export interface ReviewSession {
+	getTeam(team: TeamRef): Promise<Answer<HostTeamDetail> | undefined>;
+	submitVersion(
+		team: TeamRef,
+		body: HostSubmitRequest,
+	): Promise<Answer<HostSubmittedVersion> | undefined>;
+	requestReview(team: TeamRef, versionId: string): Promise<Answer<HostReviewStarted> | undefined>;
+	readReview(team: TeamRef, reviewId: string): Promise<Answer<HostReview> | undefined>;
+}
+
+export interface Choice {
+	value: string;
+	label: string;
+}
+
+/** One line of the open review: a heading, or a paragraph of the server's own words. */
+export interface Line {
+	tag: "h3" | "p";
+	text: string;
+}
+
+export interface ReviewView {
+	/** The section shows only while the account is connected. */
+	visible: boolean;
+	teams: Choice[];
+	team: string;
+	targets: Choice[];
+	target: string;
+	destination: string;
+	canSubmit: boolean;
+	message: string;
+	/** "Try again" for the review request of a stored version, or for the item read. */
+	retry: boolean;
+	latest: boolean;
+	checkAgain: boolean;
+	result: Line[];
+}
+
+export interface PreviewToSend {
+	document: SelectionDocument;
+	tooLarge: boolean;
+}
+
+interface Options {
+	session: ReviewSession;
+	render: (view: ReviewView) => void;
+	/** Reads the member's teams again, as the panel does after it connects. */
+	reloadTeams: () => void;
+	now: () => number;
+	wait: (delay: number, signal: AbortSignal) => Promise<void>;
+	/** A fresh UUID for one intended submission. */
+	newKey: () => string;
+}
+
+/** A random version 4 UUID from Web Crypto, which the panel has without `crypto.randomUUID`. */
+export function newRequestKey(crypto: Pick<Crypto, "getRandomValues">) {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+	bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+	const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+	return [
+		hex.slice(0, 8),
+		hex.slice(8, 12),
+		hex.slice(12, 16),
+		hex.slice(16, 20),
+		hex.slice(20),
+	].join("-");
+}
+
+const teamValue = ({ workspaceSlug, teamId }: TeamRef) => JSON.stringify([workspaceSlug, teamId]);
+
+/** Base64 of the document's UTF-8 JSON, which is what Hephaestus stores. */
+function encode(document: SelectionDocument) {
+	const bytes = new TextEncoder().encode(JSON.stringify(document));
+	let binary = "";
+	for (let start = 0; start < bytes.length; start += 0x20_00) {
+		binary += String.fromCodePoint(...bytes.subarray(start, start + 0x20_00));
+	}
+	return btoa(binary);
+}
+
+function waitText(problem: Problem) {
+	const seconds =
+		problem.retryAfterMs === undefined ? undefined : Math.ceil(problem.retryAfterMs / 1000);
+	return seconds === undefined
+		? "Hephaestus asks you to wait. Try again in a little while."
+		: `Hephaestus asks you to wait. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
+}
+
+/** The sentence for a refused submission. Raw error text never reaches the panel. */
+function submissionText({ status, slug }: Problem) {
+	switch (slug) {
+		case "request-key-reused": {
+			return "An earlier attempt stored different work under this request. Select Request review to send this preview.";
+		}
+		case "retention-ended": {
+			return "This workspace keeps no new team work, so Hephaestus did not store this preview.";
+		}
+		case "submission-busy": {
+			return "Another change holds this team right now. Select Request review to try again in a moment.";
+		}
+		case "unsupported-kind": {
+			return "Hephaestus cannot read this kind of work from Figma yet.";
+		}
+		case "document-refused": {
+			return "Hephaestus could not read this preview. Select less, choose Preview, and try again.";
+		}
+		default: {
+			return status === 0
+				? "We could not reach Hephaestus. Select Request review to try again."
+				: "Hephaestus could not store this preview. Select Request review to try again.";
+		}
+	}
+}
+
+function reviewRefusalText(problem: Problem) {
+	if (problem.status === 429) {
+		return waitText(problem);
+	}
+	if (problem.status === 0) {
+		return "We could not reach Hephaestus.";
+	}
+	return problem.detail ?? "Hephaestus did not start the review.";
+}
+
+function resultLines(review: HostReview): Line[] {
+	const lines: Line[] = [
+		{ tag: "h3", text: `Review of version ${review.sequence}` },
+		{ tag: "p", text: review.statusText },
+		{ tag: "p", text: review.audienceText },
+	];
+	if (!review.evidenceAvailable) {
+		if (review.evidenceText !== undefined) {
+			lines.push({ tag: "p", text: review.evidenceText });
+		}
+		return lines;
+	}
+	if (review.observations.length === 0) {
+		lines.push({ tag: "p", text: "This review has no observations yet." });
+	}
+	for (const observation of review.observations) {
+		lines.push(
+			{ tag: "h3", text: observation.practiceName },
+			{ tag: "p", text: observation.outcomeText },
+		);
+		if (observation.summary !== undefined) {
+			lines.push({ tag: "p", text: observation.summary });
+		}
+		for (const { severityText, summary } of observation.problems) {
+			lines.push({
+				tag: "p",
+				text: summary === undefined ? severityText : `${severityText}: ${summary}`,
+			});
+		}
+		const cited = observation.citations.flatMap(({ label }) =>
+			label === undefined ? [] : [label],
+		);
+		if (cited.length > 0) {
+			lines.push({ tag: "p", text: `Cited elements: ${cited.join(", ")}` });
+		}
+	}
+	return lines;
+}
+
+const itemLabel = ({ title, newestSequence }: HostTeamItem) =>
+	`New version of ${title ?? "Untitled work"} (newest: version ${newestSequence})`;
+
+export function createReviewFlow({ session, render, reloadTeams, now, wait, newKey }: Options) {
+	let teams: readonly HostTeam[] | undefined;
+	let team: HostTeam | undefined;
+	let items: HostTeamItem[] = [];
+	let target = NEW_WORK;
+	let preview: PreviewToSend | undefined;
+	let message = "";
+	let busy = false;
+	let retry:
+		| { kind: "review"; versionId: string; sequence: number }
+		| { kind: "items" }
+		| undefined;
+	let open: { reviewId: string; lines: Line[] } | undefined;
+	/** One per intended submission. A retry of the same document, team and target keeps it. */
+	let attempt: { key: string; fingerprint: string } | undefined;
+	/** Ends everything started for the current team: requests that answer after it ended are ignored. */
+	let scope = new AbortController();
+	let watching: AbortController | undefined;
+
+	const chosenItem = () => items.find(({ itemId }) => String(itemId) === target);
+
+	function view(): ReviewView {
+		const ready = team !== undefined && preview !== undefined && !preview.tooLarge;
+		const targetKnown = target === NEW_WORK || chosenItem() !== undefined;
+		let destination = "Choose a team to send this preview to.";
+		if (team !== undefined) {
+			destination = `Sends this preview to ${team.teamName}. Only current members of the team can see it.`;
+			if (preview === undefined) {
+				destination += " Choose Preview first.";
+			}
+		}
+		return {
+			visible: teams !== undefined,
+			teams: [
+				...(team === undefined ? [{ value: "", label: "Choose a team" }] : []),
+				...(teams ?? []).map((entry) => ({
+					value: teamValue(entry),
+					label: `${entry.teamName} (${entry.workspaceName})`,
+				})),
+			],
+			team: team === undefined ? "" : teamValue(team),
+			targets: [
+				{ value: NEW_WORK, label: "New work" },
+				...items.map((item) => ({ value: String(item.itemId), label: itemLabel(item) })),
+			],
+			target,
+			destination,
+			canSubmit: ready && targetKnown && !busy,
+			message,
+			retry: retry !== undefined,
+			latest: chosenItem()?.latestReview !== undefined,
+			checkAgain: open !== undefined,
+			result: open?.lines ?? [],
+		};
+	}
+
+	function emit() {
+		render(view());
+	}
+
+	function stopWatching() {
+		watching?.abort();
+		watching = undefined;
+	}
+
+	/** A team change or a sign-out: nothing started for the old team may show again. */
+	function endScope() {
+		scope.abort();
+		scope = new AbortController();
+		stopWatching();
+		items = [];
+		target = NEW_WORK;
+		message = "";
+		busy = false;
+		retry = undefined;
+		open = undefined;
+	}
+
+	/** The answer of a call, or undefined when the scope ended or the session did. Nothing says more then. */
+	async function ask<T>(signal: AbortSignal, call: () => Promise<Answer<T> | undefined>) {
+		let answer: Answer<T> | undefined;
+		try {
+			answer = await call();
+		} catch {
+			answer = { ok: false, problem: UNREACHABLE };
+		}
+		if (signal.aborted) {
+			return undefined;
+		}
+		if (answer === undefined) {
+			busy = false;
+			emit();
+		}
+		return answer;
+	}
+
+	/** Reads the team's items. A quiet read only refreshes them and leaves the message alone. */
+	async function loadItems(quiet = false) {
+		const { signal } = scope;
+		const chosen = team;
+		if (chosen === undefined) {
+			return;
+		}
+		if (!quiet) {
+			retry = undefined;
+			message = "Reading the work of this team…";
+			emit();
+		}
+		const answer = await ask(signal, async () => session.getTeam(chosen));
+		if (answer === undefined) {
+			return;
+		}
+		if (!quiet) {
+			message = "";
+		}
+		if (answer.ok) {
+			items = answer.value.items.filter(({ kind }) => kind === BOARD_KIND);
+			if (target !== NEW_WORK && chosenItem() === undefined) {
+				target = NEW_WORK;
+			}
+		} else if (answer.problem.slug === "unknown-team") {
+			reloadTeams();
+			message = "Hephaestus no longer lists this team for you. We read your teams again.";
+		} else if (!quiet) {
+			retry = { kind: "items" };
+			message = "We could not read the work of this team. Select Try again, or send new work.";
+		}
+		emit();
+	}
+
+	function selectTeam(next: HostTeam) {
+		endScope();
+		team = next;
+		emit();
+		void loadItems();
+	}
+
+	/** One read of the open review, and how long to wait before the next one. `undefined` ends the polling. */
+	async function readOnce(chosen: HostTeam, reviewId: string, signal: AbortSignal) {
+		const answer = await ask(signal, async () => session.readReview(chosen, reviewId));
+		if (answer === undefined) {
+			return undefined;
+		}
+		if (answer.ok) {
+			message = "";
+			if (open?.reviewId === reviewId) {
+				open.lines = resultLines(answer.value);
+			}
+			emit();
+			return 0;
+		}
+		const { problem } = answer;
+		if (problem.status === 429) {
+			message = waitText(problem);
+			emit();
+			return problem.retryAfterMs ?? 0;
+		}
+		if (problem.status === 0 || problem.status >= 500) {
+			message = "We could not read the review just now. We will try again.";
+			emit();
+			return 0;
+		}
+		message =
+			problem.slug === "unknown-team"
+				? "Hephaestus no longer lists this team for you. We read your teams again."
+				: "This review is no longer available here.";
+		if (problem.slug === "unknown-team") {
+			reloadTeams();
+		}
+		emit();
+		return undefined;
+	}
+
+	/** Shows the review at once, then reads it again until the window ends. Resolves after the first read. */
+	async function openReview(chosen: HostTeam, reviewId: string) {
+		stopWatching();
+		const own = new AbortController();
+		watching = own;
+		const signal = AbortSignal.any([scope.signal, own.signal]);
+		const startedAt = now();
+		open = { reviewId, lines: [] };
+		message = "Reading the review…";
+		emit();
+		let extra = await readOnce(chosen, reviewId, signal);
+		if (extra === undefined) {
+			return;
+		}
+		void (async () => {
+			for (;;) {
+				const elapsed = now() - startedAt;
+				if (elapsed >= POLL_WINDOW_MS) {
+					message = "This review may still change. Select Check again to read it again.";
+					emit();
+					return;
+				}
+				const delay = elapsed < FAST_POLL_WINDOW_MS ? FAST_POLL_MS : SLOW_POLL_MS;
+				await wait(Math.max(delay, extra ?? 0), signal);
+				if (signal.aborted) {
+					return;
+				}
+				extra = await readOnce(chosen, reviewId, signal);
+				if (extra === undefined) {
+					return;
+				}
+			}
+		})();
+	}
+
+	async function startReview(chosen: HostTeam, versionId: string, sequence: number) {
+		const { signal } = scope;
+		message = "Asking Hephaestus for the review…";
+		retry = undefined;
+		emit();
+		const answer = await ask(signal, async () => session.requestReview(chosen, versionId));
+		if (answer === undefined) {
+			return;
+		}
+		busy = false;
+		if (answer.ok) {
+			await openReview(chosen, answer.value.reviewId);
+			return;
+		}
+		const stored = `Your work is stored as version ${sequence}.`;
+		if (answer.problem.slug === "unknown-team") {
+			reloadTeams();
+			message = `${stored} Hephaestus no longer lists this team for you. We read your teams again.`;
+		} else {
+			retry = { kind: "review", versionId, sequence };
+			message = `${stored} ${reviewRefusalText(answer.problem)} Select Try again to ask for the review.`;
+		}
+		emit();
+	}
+
+	async function submit() {
+		const chosen = team;
+		const sending = preview;
+		if (!view().canSubmit || chosen === undefined || sending === undefined) {
+			return;
+		}
+		const { signal } = scope;
+		stopWatching();
+		open = undefined;
+		retry = undefined;
+		busy = true;
+		message = "Sending your preview to Hephaestus…";
+		emit();
+		const document = encode(sending.document);
+		const fingerprint = JSON.stringify([teamValue(chosen), target, document]);
+		if (attempt?.fingerprint !== fingerprint) {
+			attempt = { key: newKey(), fingerprint };
+		}
+		const body: HostSubmitRequest = {
+			requestKey: attempt.key,
+			kind: BOARD_KIND,
+			normalizer: sending.document.normalizer,
+			document,
+			...(target === NEW_WORK ? {} : { itemId: Number(target) }),
+		};
+		const answer = await ask(signal, async () => session.submitVersion(chosen, body));
+		if (answer === undefined) {
+			return;
+		}
+		if (!answer.ok) {
+			busy = false;
+			const { problem } = answer;
+			if (problem.slug === "request-key-reused") {
+				attempt = undefined;
+			}
+			if (problem.status === 429) {
+				message = waitText(problem);
+			} else if (problem.slug === "unknown-team") {
+				reloadTeams();
+				message = "Hephaestus no longer lists this team for you. We read your teams again.";
+			} else if (problem.slug === "unknown-item") {
+				await loadItems();
+				if (signal.aborted) {
+					return;
+				}
+				message = "That item is no longer in this team. Choose where the work goes.";
+			} else {
+				message = submissionText(problem);
+			}
+			emit();
+			return;
+		}
+		attempt = undefined;
+		const { versionId, sequence } = answer.value;
+		await startReview(chosen, versionId, sequence);
+		if (!signal.aborted) {
+			// The newest version of each item has moved on.
+			void loadItems(true);
+		}
+	}
+
+	return {
+		view,
+
+		/** The member's teams, or `undefined` once the connection ends. */
+		setTeams(next: readonly HostTeam[] | undefined) {
+			teams = next;
+			if (next === undefined) {
+				endScope();
+				team = undefined;
+				attempt = undefined;
+				emit();
+				return;
+			}
+			const current = next.find(
+				(entry) => team !== undefined && teamValue(entry) === teamValue(team),
+			);
+			if (current !== undefined) {
+				team = current;
+				emit();
+			} else if (next.length === 1 && next[0] !== undefined) {
+				selectTeam(next[0]);
+			} else {
+				endScope();
+				team = undefined;
+				emit();
+			}
+		},
+
+		chooseTeam(value: string) {
+			const next = teams?.find((entry) => teamValue(entry) === value);
+			if (next !== undefined && (team === undefined || teamValue(team) !== value)) {
+				selectTeam(next);
+			}
+		},
+
+		chooseTarget(value: string) {
+			if (
+				target !== value &&
+				(value === NEW_WORK || items.some(({ itemId }) => String(itemId) === value))
+			) {
+				target = value;
+				emit();
+			}
+		},
+
+		/** What the member sees in the preview now, or `undefined` while it is stale or not shown. */
+		setPreview(next: PreviewToSend | undefined) {
+			preview = next;
+			emit();
+		},
+
+		submit,
+
+		/** "Try again": the review request of a stored version, or the read of the team's items. */
+		async retry() {
+			const chosen = team;
+			if (chosen === undefined || retry === undefined) {
+				return;
+			}
+			if (retry.kind === "items") {
+				await loadItems();
+				return;
+			}
+			busy = true;
+			await startReview(chosen, retry.versionId, retry.sequence);
+		},
+
+		async showLatest() {
+			const latest = chosenItem()?.latestReview;
+			if (team !== undefined && latest !== undefined) {
+				await openReview(team, latest.reviewId);
+			}
+		},
+
+		async checkAgain() {
+			if (team !== undefined && open !== undefined) {
+				await openReview(team, open.reviewId);
+			}
+		},
+	};
+}
