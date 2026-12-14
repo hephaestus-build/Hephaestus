@@ -1,0 +1,86 @@
+package de.tum.cit.aet.hephaestus.practices.result;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** An erasure that completes between a read's statements, which an integration test cannot place. */
+class SealedReviewReadsServiceTest extends BaseUnitTest {
+    private static final long WORKSPACE = 7L;
+    private static final long ACCOUNT = 11L;
+    private static final long ITEM = 13L;
+    private static final long TEAM_ITEM = 17L;
+
+    private final UUID review = UUID.randomUUID();
+    private final UUID team = UUID.randomUUID();
+    private final UUID row = UUID.randomUUID();
+    private final UUID version = UUID.randomUUID();
+    private final ResultRepository results = mock(ResultRepository.class);
+    private final ResultProofMapper proof = mock(ResultProofMapper.class);
+    private final ItemIndexService items = mock(ItemIndexService.class);
+    private final SubmittedVersions versions = mock(SubmittedVersions.class);
+    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final SealedReviewReadsService reads =
+            new SealedReviewReadsService(results, proof, items, versions, suppression);
+
+    @BeforeEach
+    void everyOtherCheckPasses() {
+        var result = mock(Result.class);
+        lenient().when(result.getId()).thenReturn(row);
+        lenient().when(result.getItemId()).thenReturn(ITEM);
+        lenient().when(result.getItemVersion()).thenReturn(version.toString());
+        lenient().when(result.isAdmissibleProof()).thenReturn(true);
+        lenient().when(results.findOfOwnerReview(WORKSPACE, review, ACCOUNT)).thenReturn(List.of(result));
+        lenient().when(results.findOfTeamReview(WORKSPACE, team, review)).thenReturn(List.of(result));
+        lenient().when(suppression.suppressedResults(any())).thenReturn(Set.of());
+        var item = new ItemRef(WORKSPACE, ITEM, new ItemKind("team.board"), TEAM_ITEM, null, null);
+        lenient().when(items.findAll(WORKSPACE, List.of(ITEM))).thenReturn(Map.of(ITEM, item));
+        lenient()
+                .when(items.findAllIndexed(WORKSPACE, List.of(ITEM)))
+                .thenReturn(Map.of(ITEM, new ItemIndexService.IndexedItem(item, false)));
+        lenient()
+                .when(versions.states(eq(WORKSPACE), any()))
+                .thenReturn(Map.of(new SubmittedVersions.Ref(TEAM_ITEM, version), SubmittedVersions.State.AVAILABLE));
+        lenient()
+                .when(proof.snapshots(eq(WORKSPACE), any()))
+                .thenReturn(Map.of(row, new AdmittedResultSnapshot(row, mock(ResultCandidate.class), List.of())));
+    }
+
+    @Test
+    void shouldReturnTheRowsThatAreStillStored() {
+        lenient().when(results.findStoredIds(WORKSPACE, List.of(row))).thenReturn(List.of(row));
+
+        assertThat(reads.forOwner(WORKSPACE, review, ACCOUNT))
+                .extracting(AdmittedResultSnapshot::id)
+                .containsExactly(row);
+        assertThat(reads.forTeam(WORKSPACE, team, review))
+                .extracting(AdmittedResultSnapshot::id)
+                .containsExactly(row);
+    }
+
+    @Test
+    void shouldReturnNothingWhenAnErasureDeletedARowAndCompletedAfterTheRowsWereRead() {
+        lenient().when(results.findStoredIds(WORKSPACE, List.of(row))).thenReturn(List.of());
+
+        assertThat(reads.forOwner(WORKSPACE, review, ACCOUNT)).isEmpty();
+        assertThat(reads.forTeam(WORKSPACE, team, review)).isEmpty();
+    }
+}
