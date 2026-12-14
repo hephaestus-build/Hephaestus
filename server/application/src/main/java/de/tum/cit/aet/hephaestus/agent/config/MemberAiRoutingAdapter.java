@@ -86,7 +86,8 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         if (purpose == ModelPurpose.CONVERSATION)
             return loosestWithin(bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose), DataHandlingTier.CLOUD)
                     .isPresent();
-        return routePeople(workspaceId, purpose, Collections.singletonList(null)).isPresent();
+        return routePeople(workspaceId, purpose, Collections.singletonList(null))
+                .isPresent();
     }
 
     private Optional<WorkspaceModelAssignment> routePeople(
@@ -98,7 +99,8 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         // The conversation assignment without a person identifies the team model, even if Ask cannot use it.
         boolean teamModel = noPerson && purpose == ModelPurpose.CONVERSATION;
         var candidates = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
-                .filter(row -> institutional || teamModel || row.getDataHandlingTier().isWithin(DataHandlingTier.CLOUD))
+                .filter(row ->
+                        institutional || teamModel || row.getDataHandlingTier().isWithin(DataHandlingTier.CLOUD))
                 .filter(this::ready)
                 .filter(row -> people.stream()
                         .allMatch(

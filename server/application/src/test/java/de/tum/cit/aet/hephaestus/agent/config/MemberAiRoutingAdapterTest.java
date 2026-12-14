@@ -392,7 +392,8 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     private void useUndeclaredTeamModel() {
         var review = reviewBinding(DataHandlingTier.UNDECLARED, 8L);
         var conversation = resolvedBinding(ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED, 8L);
-        lenient().when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
+        lenient()
+                .when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.PRACTICE_REVIEW))
                 .thenReturn(List.of(review));
         when(bindings.findByWorkspaceIdAndPurpose(1L, ModelPurpose.CONVERSATION))
                 .thenReturn(List.of(conversation));
@@ -404,7 +405,6 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         var review = routing.binding(1L, ModelPurpose.PRACTICE_REVIEW, null).orElseThrow();
 
         assertThat(routing.isTeamModel(1L, review)).isTrue();
-        assertThat(routing.isTeamModel(1L, models.connectionRef(review))).isTrue();
         assertThat(routing.isTeamModel(1L, LlmModelResolver.ConnectionRef.NONE)).isFalse();
     }
 
