@@ -103,6 +103,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -286,6 +287,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private Function<PracticePageCompositions.Prompt, ReviewModelCalls.Answer> pageModel =
             prompt -> new ReviewModelCalls.Answer.NoCall();
 
+    /** What happens between the check of the page's answer and the commit. */
+    private Runnable afterPageCheck = () -> {};
+
     private MentorReviewRunner runner;
     private boolean silencedBefore;
 
@@ -306,7 +310,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 return true;
             }
         };
-        var rules = new ReviewKindRules(reviewRows, authority, routes, onWork, teamAi);
+        var rules = new ReviewKindRules(reviewRows, authority, routes, onWork, teamAi, pages);
         var store = new MentorAttempts(
                 attemptRows,
                 copies,
@@ -335,11 +339,34 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 owners,
                 transactions,
                 workPlaces,
-                pages,
+                checkedPages(),
                 calls,
                 onWork,
                 new MentorReviewProperties(true),
                 meters);
+    }
+
+    /** The server's own page sessions, with {@link #afterPageCheck} after each check. */
+    private PracticePageCompositions checkedPages() {
+        return new PracticePageCompositions() {
+            @Override
+            public Optional<Prompt> prompt(SealedReviewRef review, long accountId) {
+                return pages.prompt(review, accountId);
+            }
+
+            @Override
+            public WorkPlaceCompositions.Check call(
+                    SealedReviewRef review, long accountId, Prompt prompt, String tool, String arguments) {
+                var checked = pages.call(review, accountId, prompt, tool, arguments);
+                afterPageCheck.run();
+                return checked;
+            }
+
+            @Override
+            public boolean vouches(SealedReviewRef review) {
+                return pages.vouches(review);
+            }
+        };
     }
 
     @AfterEach
@@ -559,6 +586,70 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             review.reviewId()))
                     .containsExactly("SUBMITTED CHECK_REFUSED");
             assertThat(feedback(review)).extracting(Feedback::destination).containsExactly("ON_WORK");
+        }
+    }
+
+    /**
+     * An erasure that froze the author's result after the page's prompt read it: the check reads the results again under
+     * the copy fence and refuses the answer, so nothing of the frozen result reaches the page and the attempt still
+     * commits.
+     */
+    @Test
+    void shouldRefuseThePageAnswerWhenAnErasureFrozeItsResultAfterThePrompt() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            sealedWithAFinding(review);
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+            UUID erasure = UUID.randomUUID();
+            model = this::raise;
+            pageModel = prompt -> {
+                owner.update(
+                        "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
+                                + " counts_json, completed_json)"
+                                + " SELECT ?, 'ERASING', now(), now() + interval '1 day', 0, jsonb_build_object('result',"
+                                + " jsonb_build_object('rows', jsonb_agg(jsonb_build_object('columns',"
+                                + " jsonb_build_object('id', r.id, 'workspace_id', r.workspace_id)))))::text, '{}', '{}'"
+                                + " FROM result r WHERE r.review_id = ?",
+                        erasure,
+                        review.reviewId());
+                return withholdThePage(prompt);
+            };
+            try {
+                assertThat(runner.run(review.developerId())).isOne();
+            } finally {
+                owner.update("DELETE FROM person_data_request WHERE id = ?", erasure);
+            }
+
+            assertThat(owner.queryForList(
+                            "SELECT advice_outcome FROM mentor_request WHERE review_id = ?",
+                            String.class,
+                            review.reviewId()))
+                    .containsExactly("CHECK_REFUSED");
+            assertThat(feedback(review)).extracting(Feedback::destination).doesNotContain("PRACTICE_PAGE");
+        }
+    }
+
+    /**
+     * A person whose words the review copied is erased after the page's answer passed its check: the commit finds the
+     * receipt no longer vouches, so it stores no feedback, and the request ends with that reason.
+     */
+    @Test
+    void shouldStoreNoFeedbackWhenAPersonOnTheReceiptIsErasedBeforeTheCommit() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            sealedWithAFinding(review);
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+            model = this::raise;
+            pageModel = this::withholdThePage;
+            afterPageCheck = () -> assertThat(owner.update(
+                            "UPDATE person_evidence_copy SET state = 'ERASED', payload = '{}'::jsonb WHERE job_id = ?",
+                            review.identity().jobId()))
+                    .isPositive();
+
+            assertThat(runner.run(review.developerId())).isOne();
+
+            assertThat(requests(review)).containsExactly("FAILED BASIS_CHANGED NOT_RUN");
+            assertThat(feedback(review)).isEmpty();
+            drain();
+            assertThat(posts(review)).isEmpty();
         }
     }
 

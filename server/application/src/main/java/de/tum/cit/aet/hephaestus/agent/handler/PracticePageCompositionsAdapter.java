@@ -96,22 +96,24 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
     public Optional<Prompt> prompt(SealedReviewRef review, long accountId) {
         var job = job(review);
         if (job == null) return Optional.empty();
-        var rows = sealed.forOwner(review.workspaceId(), review.reviewId(), accountId);
-        var slugs = slugs(job);
-        var practices = notMet(rows, slugs);
-        if (practices.isEmpty()) return Optional.empty();
-        FeedbackCompositionService.Read read;
+        Own own;
         try {
-            read = receipts.indexLateRead(
+            own = receipts.indexLateRead(
                     identity(job),
                     () -> Objects.requireNonNull(transactions.execute(status -> {
+                        // An erasure freezes and deletes under this fence, so every read below sees the same rows.
                         receipts.holdCopyAdmission();
-                        return composition.read(job, rows);
+                        var rows = sealed.forOwner(review.workspaceId(), review.reviewId(), accountId);
+                        var practices = notMet(rows, slugs(job));
+                        return new Own(practices, practices.isEmpty() ? null : composition.read(job, rows));
                     })),
                     found -> new AttemptCopyReceipts.LateCopies(found.copies()));
         } catch (EvidenceReceipts.CopyUnavailableException unavailable) {
             return Optional.empty();
         }
+        var practices = own.practices();
+        var read = own.read();
+        if (read == null) return Optional.empty();
         var input = mapper.createObjectNode();
         var results = input.putArray("results");
         practices.forEach((slug, owned) -> owned.forEach(row -> results.add(result(row, slug))));
@@ -126,8 +128,6 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         if (!prompt.toolName().equals(tool)) return refused("The prompt offers no tool " + tool);
         var job = job(review);
         if (job == null) return refused("The review's sealed job no longer holds its admission");
-        var rows = sealed.forOwner(review.workspaceId(), review.reviewId(), accountId);
-        var practices = notMet(rows, slugs(job));
         JsonNode answer;
         try {
             answer = mapper.readTree(arguments);
@@ -139,6 +139,10 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                             identity(job),
                             () -> Objects.requireNonNull(transactions.execute(status -> {
                                 receipts.holdCopyAdmission();
+                                var rows = sealed.forOwner(review.workspaceId(), review.reviewId(), accountId);
+                                var practices = notMet(rows, slugs(job));
+                                if (practices.isEmpty())
+                                    return new Built(refused("The results of the prompt are gone"), List.of());
                                 var read = composition.readForPreparation(job, rows);
                                 var checked =
                                         check(answer, practices, read.context().practicePageSupport());
@@ -449,6 +453,14 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
 
     private static WorkPlaceCompositions.Check refused(String reason) {
         return new WorkPlaceCompositions.Check.Refused(List.of(reason));
+    }
+
+    /** The person's unmet practices and what the page's session reads for them; no read when there is none. */
+    private record Own(
+            Map<String, List<AdmittedResultSnapshot>> practices, FeedbackCompositionService.@Nullable Read read) {
+        List<HistoryCopy> copies() {
+            return read == null ? List.of() : read.copies();
+        }
     }
 
     private sealed interface Verdict {}

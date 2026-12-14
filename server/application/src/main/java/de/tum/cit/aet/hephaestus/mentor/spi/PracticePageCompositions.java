@@ -25,8 +25,9 @@ public interface PracticePageCompositions {
             SealedReviewRef review, long accountId, Prompt prompt, String tool, String arguments);
 
     /**
-     * Whether a prompt of the review may still be sent: the sealed job's receipt, on which the prompt's read indexed
-     * every copy, is still held and names no person erased since. It needs no work-place handoff, because the session
+     * Whether a prompt of the review may still be sent, and whether feedback composed from it may still be committed:
+     * the sealed job's receipt, on which the prompt's read indexed every copy, is still held and names no person erased
+     * since. It needs no work-place handoff, because the session
      * reads none: a review with no copy on the work still writes the page. It runs in the caller's transaction, which
      * holds the person-data copy fence, so an erasure that starts after it waits for that transaction.
      */

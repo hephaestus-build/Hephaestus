@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -33,6 +34,7 @@ class ReviewKindRules implements MentorRequestKindRules {
     private final ReviewRouteAdmission routes;
     private final OnWorkFeedback onWork;
     private final TeamAiReviewCheck teamAi;
+    private final PracticePageCompositions pages;
 
     @Override
     public MentorRequest.Kind kind() {
@@ -84,11 +86,17 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     /**
      * Each call's answer is checked against what its session read, and preparation admits the feedback of both inside
-     * the commit, so the commit itself has nothing more to recheck.
+     * the commit. The commit rechecks only the sealed job's receipt, on which both sessions indexed every copy they
+     * read: feedback composed from the words of a person erased since is not stored. The commit holds the copy fence, so
+     * an erasure that starts after this check waits for it. A decision that carries no feedback holds no words.
      */
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
-        if (outcome instanceof Outcome.Reviewed) return true;
+        if (outcome instanceof Outcome.Reviewed(var ignoredDecision, var work, var page)) {
+            if (work.isEmpty() && page.isEmpty()) return true;
+            @Nullable SealedReviewRef review = sealed(request);
+            return review != null && pages.vouches(review);
+        }
         throw new IllegalArgumentException("A review request ends with a review decision, not " + outcome);
     }
 

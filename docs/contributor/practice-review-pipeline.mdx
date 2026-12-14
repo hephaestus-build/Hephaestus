@@ -1269,6 +1269,7 @@ A refusal of the page's feedback does not stop the work's feedback.
 The dispatch fence (`MentorDispatchFence`) rechecks, at the send, what that call read.
 For the work call, the work-place handoff must still be there.
 For both calls, the sealed job's receipt must still be held and name no erased person.
+A commit that carries feedback checks the same receipt again. If it no longer holds, the commit stores no feedback and the request ends with `BASIS_CHANGED`.
 
 Each call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
 The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.

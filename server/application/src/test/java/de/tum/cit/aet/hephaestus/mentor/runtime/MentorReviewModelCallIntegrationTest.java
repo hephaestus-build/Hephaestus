@@ -212,7 +212,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                     }
                 },
                 onWork,
-                (workspaceId, reviewId) -> true));
+                (workspaceId, reviewId) -> true,
+                pages));
         var routes = mock(MentorReviewRouteAdapter.class);
         when(routes.current(any(), any(), any()))
                 .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(

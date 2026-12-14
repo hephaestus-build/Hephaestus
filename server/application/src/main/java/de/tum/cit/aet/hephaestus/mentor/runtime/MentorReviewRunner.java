@@ -34,7 +34,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
-import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -197,7 +196,7 @@ class MentorReviewRunner {
                     review,
                     prompt))) {
                 case ReviewModelCalls.Answer.Refused(String reason, boolean ended) -> {
-                    return refused(lease, review, reason, ended);
+                    return refused(lease, review, reason, ended, null);
                 }
                 case ReviewModelCalls.Answer.NoCall ignoredCall -> work = Step.of(ReviewOutcome.ANSWER_INVALID);
                 case ReviewModelCalls.Answer.Called(String arguments, String model) ->
@@ -230,9 +229,8 @@ class MentorReviewRunner {
                 review,
                 pagePrompt))) {
             case ReviewModelCalls.Answer.Refused(String reason, boolean ended) -> {
-                if (prompt == null || !leavesTheWork(reason, ended)) return refused(lease, review, reason, ended);
-                pageRefused(lease, review, reason, ended);
-                return submit(lease, work, null);
+                return refused(
+                        lease, review, reason, ended, prompt != null && leavesTheWork(reason, ended) ? work : null);
             }
             case ReviewModelCalls.Answer.NoCall ignoredCall -> page = Step.of(ReviewOutcome.ANSWER_INVALID);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
@@ -293,22 +291,41 @@ class MentorReviewRunner {
      * A refused call. One that a later claim would meet again ends the attempt now, as R2 § 2.3 maps the refusal, so
      * the request settles with its reason on this claim. A passing one commits nothing, so a later claim calls again.
      * Each refusal is counted by what it became, and its log line names the gateway's reason.
+     *
+     * @param kept the work's checked answer, when only the page's call was refused ({@link #leavesTheWork}): it commits
+     *     alone, whether the refusal is final or passing
      */
-    private @Nullable CommitResult refused(AttemptLease lease, SealedReviewRef review, String reason, boolean ended) {
+    private @Nullable CommitResult refused(
+            AttemptLease lease, SealedReviewRef review, String reason, boolean ended, @Nullable Step kept) {
         @Nullable Refusal refusal = ended ? refusal(reason) : null;
         meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(reason, refusal))
                 .increment();
-        @Nullable CommitResult result = refusal == null ? null : commit(lease, new Outcome.Failed(refusal));
+        @Nullable
+        CommitResult result = kept != null
+                ? submit(lease, kept, null)
+                : refusal == null ? null : commit(lease, new Outcome.Failed(refusal));
         // The line names what the commit stored, not what it was asked to store: a lost lease stores nothing.
         MentorAttempt.@Nullable EndReason end = result instanceof CommitResult.Settled settled ? settled.end() : null;
-        boolean expected = end == null || (EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason));
-        line(expected ? Level.INFO : Level.WARN, lease, review, reason, end)
+        boolean expected = end == null
+                || (kept != null ? !ended : EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason));
+        log.atLevel(expected ? Level.INFO : Level.WARN)
+                .addKeyValue("event.name", "mentor.review.call_refused")
+                .addKeyValue("workspace.id", review.workspaceId())
+                .addKeyValue("review.id", review.reviewId())
+                .addKeyValue("mentor.attempt.id", lease.attemptId())
+                .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
+                .addKeyValue("mentor.call.reason", reason)
+                .addKeyValue("mentor.attempt.end_reason", end == null ? "NONE" : end.name())
                 .log(
-                        refusal == null
+                        refusal == null && kept == null
                                 ? "The mentor's review call was refused for a passing reason; a later claim calls again"
                                 : end == null
                                         ? "The mentor's review call was refused after its lease ended; nothing changed"
-                                        : "The mentor's review call was refused; the attempt and its request ended");
+                                        : kept != null
+                                                ? "The mentor's practice-page call was refused; the attempt ended"
+                                                        + " without practice-page feedback"
+                                                : "The mentor's review call was refused; the attempt and its request"
+                                                        + " ended");
         return result;
     }
 
@@ -327,30 +344,6 @@ class MentorReviewRunner {
                     case STALE_ATTEMPT -> reason.equals("WORK_TIME");
                     default -> false;
                 };
-    }
-
-    /** A refused page call that leaves the attempt to commit the work alone: counted and logged, with no end reason. */
-    private void pageRefused(AttemptLease lease, SealedReviewRef review, String reason, boolean ended) {
-        meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(reason, ended ? refusal(reason) : null))
-                .increment();
-        line(ended ? Level.WARN : Level.INFO, lease, review, reason, null)
-                .log("The mentor's practice-page call was refused; the review commits without practice-page feedback");
-    }
-
-    private static LoggingEventBuilder line(
-            Level level,
-            AttemptLease lease,
-            SealedReviewRef review,
-            String reason,
-            MentorAttempt.@Nullable EndReason end) {
-        return log.atLevel(level)
-                .addKeyValue("event.name", "mentor.review.call_refused")
-                .addKeyValue("workspace.id", review.workspaceId())
-                .addKeyValue("review.id", review.reviewId())
-                .addKeyValue("mentor.attempt.id", lease.attemptId())
-                .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
-                .addKeyValue("mentor.call.reason", reason)
-                .addKeyValue("mentor.attempt.end_reason", end == null ? "NONE" : end.name());
     }
 
     /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */

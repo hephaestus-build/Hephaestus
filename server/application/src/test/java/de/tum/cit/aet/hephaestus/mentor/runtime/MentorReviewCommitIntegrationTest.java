@@ -182,7 +182,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 return routesNow;
             }
         };
-        return new ReviewKindRules(reviewRows, authority, routes, feedback, (workspace, review) -> teamAiPermits);
+        return new ReviewKindRules(
+                reviewRows, authority, routes, feedback, (workspace, review) -> teamAiPermits, pages);
     }
 
     private MentorAttempts runtime(ReviewKindRules rules) {
