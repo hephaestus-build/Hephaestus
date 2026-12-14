@@ -1295,6 +1295,7 @@ The same groups apply to a practice-page call that ran without a work call:
   Work that the guard no longer admits ends it with `AUTHORIZATION_CHANGED`, as the request's own authority check does.
   The counter keeps the guard's refusal apart as `review_unavailable`, so that the alert sees a defect in the guard.
 - A passing refusal commits nothing. Examples are no capacity, a timeout, a rate limit and a server error.
+  An answer that is empty or is no JSON object is passing too.
   A budget that only the workspace's open calls hold is passing too (`BUDGET_HELD`): their bounds free up when they end.
   The lease lapses, and a later claim calls again.
   After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.

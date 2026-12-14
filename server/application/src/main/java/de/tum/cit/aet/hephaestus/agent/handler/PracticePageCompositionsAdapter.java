@@ -41,6 +41,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -274,7 +275,9 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         // Preparation stores the three as one text, and a longer one would fail the commit of the work's feedback too.
         if (!PracticePageCards.fits(title, body, nextStep))
             return "the title, body and next step are too long together";
-        if (PracticePageCards.copiesCurrentQuote(String.join("\n", title, body, nextStep), quotes(owned, basis)))
+        // Each on its own: the page shows "Try next:" between the body and the next step.
+        var quotes = quotes(owned, basis);
+        if (Stream.of(title, body, nextStep).anyMatch(part -> PracticePageCards.copiesCurrentQuote(part, quotes)))
             return "a card describes a pattern across items; do not copy a quote of the current work into it";
         return null;
     }

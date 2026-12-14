@@ -121,6 +121,9 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 // The provider's fault, as a server error is: a later claim asks again.
                 return new Answer.Refused("RESPONSE_UNREADABLE", false);
             }
+            // An empty body reads as a missing node, without an exception. No protocol answers with less than an
+            // object.
+            if (!answer.isObject()) return new Answer.Refused("RESPONSE_UNREADABLE", false);
             @Nullable
             String arguments = arguments(protocol, answer, call.prompt().toolName());
             return arguments == null

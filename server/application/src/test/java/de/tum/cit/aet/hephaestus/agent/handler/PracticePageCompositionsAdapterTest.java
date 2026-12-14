@@ -113,6 +113,24 @@ class PracticePageCompositionsAdapterTest {
     @ParameterizedTest
     @ValueSource(strings = {"title", "body", "nextStep"})
     void shouldRefuseACardThatCopiesAQuoteInAnyPart(String part) {
+        assertThat(answerWith(Map.of(part, "You " + QUOTE + ".")))
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Refused.class,
+                        refused -> assertThat(refused.errors())
+                                .anySatisfy(error -> assertThat(error).contains("do not copy a quote")));
+    }
+
+    /** The page shows "Try next:" between the body and the next step, so words that run across them copy nothing. */
+    @Test
+    void shouldAcceptACardWhoseBodyAndNextStepOnlyTogetherMatchAQuote() {
+        int space = QUOTE.lastIndexOf(' ');
+        assertThat(answerWith(
+                        Map.of("body", "You " + QUOTE.substring(0, space), "nextStep", QUOTE.substring(space + 1))))
+                .isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
+    }
+
+    /** What the check says of one new card about a pattern, with {@code parts} in place of its own words. */
+    private WorkPlaceCompositions.Check answerWith(Map<String, String> parts) {
         var row = results(1).getFirst();
         support(List.of(occurrence(row.id(), "42"), occurrence(UUID.randomUUID(), "84")));
         Prompt prompt = adapter.prompt(review, ACCOUNT).orElseThrow();
@@ -125,13 +143,8 @@ class PracticePageCompositionsAdapterTest {
                 .put("body", "A pattern across your work.")
                 .put("nextStep", "Try one thing next time.");
         card.putArray("basedOn").add(row.id().toString());
-        card.put(part, "You " + QUOTE + ".");
-
-        assertThat(adapter.call(review, ACCOUNT, prompt, prompt.toolName(), answer.toString()))
-                .isInstanceOfSatisfying(
-                        WorkPlaceCompositions.Check.Refused.class,
-                        refused -> assertThat(refused.errors())
-                                .anySatisfy(error -> assertThat(error).contains("do not copy a quote")));
+        parts.forEach(card::put);
+        return adapter.call(review, ACCOUNT, prompt, prompt.toolName(), answer.toString());
     }
 
     private SealedReviewRef review() {
