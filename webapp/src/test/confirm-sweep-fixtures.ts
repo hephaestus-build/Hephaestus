@@ -15,6 +15,7 @@ import type {
 	ConnectionSyncStatus,
 	OutlineCollection,
 	SlackMonitoredChannel,
+	TeamDiscussion,
 	TeamInfo,
 	TeamProjectJoinPreview,
 	FeedbackModeRollup,
@@ -963,6 +964,12 @@ export function workspaceHandlers() {
 				problems: [],
 				reviewId: TEAM_REVIEW_ID,
 			} satisfies Wire<ReviewComparison>),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/discussion`, () =>
+			HttpResponse.json({
+				entries: { content: [] },
+				threadId: "7b000000-0000-4000-8000-000000000001",
+			} satisfies Wire<TeamDiscussion>),
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/results`, () =>
 			HttpResponse.json({ content: [teamReviewObservation] }),
