@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
@@ -588,7 +589,11 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     void shouldGiveStaffTheSameAnswersWhetherOrNotAPersonsSettingStoppedTheReview() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
         var job = data.job(result);
-        jdbc.sql("UPDATE agent_run SET stop_reason='CANCELLED' WHERE id=(SELECT run_id FROM review_job WHERE id=:id)")
+        jdbc.sql("UPDATE review_job SET status='CANCELLED', run_id=:run WHERE id=:id")
+                .param(
+                        "run",
+                        RuntimeJobTestData.insertRun(
+                                jdbc, result.getWorkspaceId(), result.getReviewId(), "CANCELLED", 1))
                 .param("id", job)
                 .update();
         var event = UUID.randomUUID();
