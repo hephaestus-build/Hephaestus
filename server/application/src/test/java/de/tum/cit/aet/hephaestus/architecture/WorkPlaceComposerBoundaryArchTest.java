@@ -47,6 +47,7 @@ import java.lang.classfile.instruction.InvokeDynamicInstruction;
 import java.lang.constant.ClassDesc;
 import java.lang.constant.ConstantDesc;
 import java.lang.constant.DynamicConstantDesc;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -418,7 +419,9 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrder(
                         IssueLikeSurface.class.getName(),
                         IssueLikeSurfaceInAField.class.getName(),
-                        IssueLikeSurfaceFromAHolder.class.getName());
+                        IssueLikeSurfaceFromAHolder.class.getName(),
+                        InheritsASummary.class.getName(),
+                        DefaultsToASummary.class.getName());
     }
 
     @Test
@@ -605,7 +608,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         for (var type : scope) {
             if (type.isInterface()
                     || type.getModifiers().contains(JavaModifier.ABSTRACT)
-                    || type.getMethods().stream()
+                    || type.getAllMethods().stream()
                             .noneMatch(method -> method.getName().equals("copyCapabilities")
                                     && method.getRawParameterTypes().isEmpty())) continue;
             if (copyCapabilities(type.reflect()).stream().anyMatch(copy -> ON_WORK_COPIES.contains(copy.name())))
@@ -618,7 +621,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         try {
             var constructor = type.getDeclaredConstructor();
             constructor.setAccessible(true);
-            var method = type.getDeclaredMethod("copyCapabilities");
+            var method = copyCapabilitiesMethod(type);
             method.setAccessible(true);
             var capabilities = new TreeSet<CopyCapability>();
             for (var capability : (Collection<?>) method.invoke(constructor.newInstance()))
@@ -628,6 +631,16 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             throw new LinkageError(
                     type.getName() + " needs a constructor without arguments, so the check can ask for its copies", e);
         }
+    }
+
+    /** The class's {@code copyCapabilities()}, its own, a superclass's or an interface's default. */
+    private static Method copyCapabilitiesMethod(Class<?> type) throws NoSuchMethodException {
+        for (Class<?> declaring = type; declaring != null; declaring = declaring.getSuperclass()) {
+            for (var method : declaring.getDeclaredMethods()) {
+                if (method.getName().equals("copyCapabilities") && method.getParameterCount() == 0) return method;
+            }
+        }
+        return type.getMethod("copyCapabilities");
     }
 
     /**
@@ -722,7 +735,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                 SwitchesWithANullCase.class,
                 MatchesANoticePattern.class,
                 IssueLikeSurfaceInAField.class,
-                IssueLikeSurfaceFromAHolder.class));
+                IssueLikeSurfaceFromAHolder.class,
+                SummaryBase.class,
+                InheritsASummary.class,
+                SummaryByDefault.class,
+                DefaultsToASummary.class));
         for (int number = 1; ; number++) {
             try {
                 var type = Class.forName(WorkPlaceComposerBoundaryArchTest.class.getName() + "$" + number);
@@ -888,6 +905,27 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
             private static final Set<CopyCapability> CAPABILITIES = Set.of(CopyCapability.SUMMARY);
         }
     }
+
+    /** A descriptor base that declares a summary for its subclasses. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    abstract static class SummaryBase {
+        Set<CopyCapability> copyCapabilities() {
+            return Set.of(CopyCapability.SUMMARY);
+        }
+    }
+
+    /** Inherits a summary from its abstract base. */
+    static final class InheritsASummary extends SummaryBase {}
+
+    /** An interface whose default method declares a summary. */
+    interface SummaryByDefault {
+        default Set<CopyCapability> copyCapabilities() {
+            return Set.of(CopyCapability.SUMMARY);
+        }
+    }
+
+    /** Takes a summary from its interface's default method. */
+    static final class DefaultsToASummary implements SummaryByDefault {}
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class IssueLikeSurface {
