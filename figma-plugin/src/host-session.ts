@@ -53,6 +53,8 @@ interface RequestRules {
 	owner?: { pairingId: string; revision?: number };
 }
 
+type PanelSession = SavedSession & { accessToken?: string };
+
 function isTeam(value: unknown): value is HostTeam {
 	return (
 		isRecord(value) &&
@@ -70,18 +72,13 @@ function checked<T>(reply: Reply<unknown>, valid: (value: unknown) => value is T
 	return reply.data;
 }
 
-async function waitForReturn(notice: AbortSignal, signal: AbortSignal) {
-	// Either the panel returns to the foreground or the operation is canceled.
-	// oxlint-disable-next-line promise/avoid-new -- Adapt abort events to a promise.
-	return new Promise<void>((resolve) => {
-		const done = () => {
-			notice.removeEventListener("abort", done);
-			signal.removeEventListener("abort", done);
-			resolve();
-		};
-		notice.addEventListener("abort", done, { once: true });
-		signal.addEventListener("abort", done, { once: true });
-	});
+function isNoticeRequired({ response, error }: Reply<unknown>) {
+	return (
+		response?.status === 428 &&
+		isRecord(error) &&
+		error.type === "about:blank" &&
+		error.detail === "Complete the current transparency notice first"
+	);
 }
 
 export function createHostSession({
@@ -100,43 +97,22 @@ export function createHostSession({
 		redirect: "error",
 	});
 	let phase: SessionState = { kind: "disconnected" };
-	let notice: AbortController | undefined;
 	const noticeState: SessionState = { kind: "notice" };
-	let published: SessionState | undefined;
 	let rateLimitedUntil = 0;
 	let lifetime = new AbortController();
-	let tokens: SavedSession | undefined;
+	let tokens: PanelSession | undefined;
 	let inFlightRefresh: Promise<void> | undefined;
 	const accountChanged = new Error("The stored connection changed.");
 
-	function publish() {
-		const next = notice ? noticeState : phase;
-		if (next !== published) {
-			published = next;
-			onState(next);
-		}
-	}
-
 	function show(state: SessionState) {
-		phase = state;
-		publish();
-	}
-
-	function resume() {
-		const previous = notice;
-		notice = undefined;
-		previous?.abort();
-	}
-
-	function pauseForNotice() {
-		if (!notice) {
-			notice = new AbortController();
-			publish();
+		if (state !== phase) {
+			phase = state;
+			onState(state);
 		}
 	}
 
-	function isPaused() {
-		return notice !== undefined;
+	function hasConnection() {
+		return phase.kind === "connected" || phase.kind === "notice";
 	}
 
 	async function request<T>(
@@ -147,10 +123,6 @@ export function createHostSession({
 		let retry = false;
 		for (;;) {
 			signal.throwIfAborted();
-			if (notice) {
-				await waitForReturn(notice.signal, signal);
-				continue;
-			}
 			const time = now();
 			const start = Math.max(time, rateLimitedUntil);
 			if (start >= expiresAt) {
@@ -162,17 +134,13 @@ export function createHostSession({
 			}
 			if (owner) {
 				await requireCurrent(owner.pairingId, signal, owner.revision);
-				if (isPaused() || rateLimitedUntil > now()) {
+				if (rateLimitedUntil > now()) {
 					continue;
 				}
 			}
 			const reply = await send();
 			signal.throwIfAborted();
 			const { response } = reply;
-			if (response?.status === 428) {
-				pauseForNotice();
-				continue;
-			}
 			if (response?.status === 429) {
 				const delay = retryDelay(response.headers.get("Retry-After"), now());
 				rateLimitedUntil = Math.max(
@@ -184,7 +152,6 @@ export function createHostSession({
 					continue;
 				}
 			}
-			publish();
 			return reply;
 		}
 	}
@@ -253,13 +220,12 @@ export function createHostSession({
 				const saved = {
 					pairingId,
 					revision: 0,
-					accessToken: granted.accessToken,
 					refreshToken: granted.refreshToken,
 				};
 				// The panel can no longer cancel once the server has redeemed the pairing.
 				show({ kind: "connecting" });
 				await store.write(saved);
-				tokens = saved;
+				tokens = { ...saved, accessToken: granted.accessToken };
 				show({ kind: "connected" });
 				return;
 			}
@@ -276,7 +242,6 @@ export function createHostSession({
 		if (phase.kind === "approval") {
 			lifetime.abort();
 			lifetime = new AbortController();
-			resume();
 			show({ kind: "disconnected" });
 		}
 	}
@@ -312,33 +277,34 @@ export function createHostSession({
 			signal,
 			{ owner: old },
 		);
-		const status = reply.response?.status;
-		if (status === 400 || status === 401) {
-			await discard(old);
-			return;
-		}
 		const refreshed = checked(
 			reply,
 			(value): value is Pick<HostSessionRefresh, "accessToken" | "refreshToken"> =>
 				isRecord(value) &&
 				isText(value.accessToken) &&
-				(value.refreshToken === undefined || isText(value.refreshToken)),
+				(value.refreshToken === undefined ||
+					(isText(value.refreshToken) && value.refreshToken !== old.refreshToken)),
 		);
 		if (refreshed.refreshToken === undefined) {
 			// The grace reply used a replaced secret. Another panel may already have saved the new one.
-			const grace: SavedSession = { ...old, accessToken: refreshed.accessToken, accessOnly: true };
-			tokens = grace;
+			const grace: SavedSession = {
+				pairingId: old.pairingId,
+				revision: old.revision,
+				refreshToken: old.refreshToken,
+				accessOnly: true,
+			};
 			await store.write(grace, old.revision);
+			tokens = { ...grace, accessToken: refreshed.accessToken };
 			return;
 		}
 		const saved = {
 			pairingId: old.pairingId,
 			revision: old.revision + 1,
-			accessToken: refreshed.accessToken,
 			refreshToken: refreshed.refreshToken,
 		};
-		tokens = saved;
-		if (!(await store.write(saved, old.revision))) {
+		if (await store.write(saved, old.revision)) {
+			tokens = { ...saved, accessToken: refreshed.accessToken };
+		} else {
 			tokens = undefined;
 			show({ kind: "reconnect" });
 		}
@@ -347,6 +313,14 @@ export function createHostSession({
 	async function refresh(used: SavedSession, signal: AbortSignal) {
 		try {
 			await renew(used, signal);
+		} catch (error) {
+			if (signal.aborted || error === accountChanged) {
+				throw error;
+			}
+			// The server may have rotated the secret before an unusable reply reached the panel.
+			if (tokens === used) {
+				await discard(used);
+			}
 		} finally {
 			inFlightRefresh = undefined;
 		}
@@ -356,26 +330,49 @@ export function createHostSession({
 		send: (auth: string, signal: AbortSignal) => Promise<Reply<T>>,
 	): Promise<Reply<T> | undefined> {
 		const used = tokens;
-		if (!used || phase.kind !== "connected") {
+		if (!used || !hasConnection()) {
 			return undefined;
 		}
 		const { signal } = lifetime;
-		async function call(session: SavedSession) {
-			return request(async () => send(session.accessToken, signal), signal, {
-				owner: { pairingId: session.pairingId },
+		const { pairingId } = used;
+		const retryingNotice = phase === noticeState;
+		async function call(session: PanelSession | undefined) {
+			if (session?.pairingId !== pairingId || session.accessToken === undefined) {
+				return;
+			}
+			const { accessToken } = session;
+			const reply = await request(async () => send(accessToken, signal), signal, {
+				owner: { pairingId },
 			});
+			if (isNoticeRequired(reply)) {
+				show(noticeState);
+				return;
+			}
+			if (reply.response?.ok === true && retryingNotice && phase === noticeState) {
+				show({ kind: "connected" });
+			}
+			return reply;
 		}
 
 		try {
-			const reply = await call(used);
-			if (reply.response?.status !== 401) {
-				return reply;
-			}
-			if (tokens === used) {
+			const needsAccessToken = used.accessToken === undefined;
+			if (needsAccessToken) {
 				inFlightRefresh ??= refresh(used, signal);
 				await inFlightRefresh;
 			}
-			return tokens?.pairingId === used.pairingId ? await call(tokens) : undefined;
+			const current = tokens;
+			const reply = await call(current);
+			if (current && reply?.response?.status === 401 && !needsAccessToken) {
+				if (!retryingNotice && phase === noticeState) {
+					return undefined;
+				}
+				if (tokens === current) {
+					inFlightRefresh ??= refresh(current, signal);
+					await inFlightRefresh;
+				}
+				return await call(tokens);
+			}
+			return reply;
 		} catch (error) {
 			if (error !== accountChanged) {
 				throw error;
@@ -393,22 +390,20 @@ export function createHostSession({
 	}
 
 	async function getTeam({ teamId, workspaceSlug }: Pick<HostTeam, "teamId" | "workspaceSlug">) {
-		const path = { teamId, workspaceSlug };
 		const reply = await withAccess(async (auth, signal) =>
-			getHostTeam({ client, auth, signal, path }),
+			getHostTeam({ client, auth, signal, path: { workspaceSlug, teamId } }),
 		);
 		return reply && checked(reply, isTeam);
 	}
 
 	async function logout() {
 		const saved = tokens;
-		if (!saved || phase.kind !== "connected") {
+		if (!saved || !hasConnection()) {
 			return;
 		}
 		show({ kind: "signing-out" });
 		lifetime.abort();
 		lifetime = new AbortController();
-		resume();
 		const { signal } = lifetime;
 		try {
 			// Wait for any storage write already started by a refresh. Logout accepts any secret in the family.
@@ -426,8 +421,8 @@ export function createHostSession({
 			if (reply.response?.status !== 204) {
 				throw new Error("Hephaestus did not sign out this editor.");
 			}
-			await store.clear(saved.pairingId);
 			tokens = undefined;
+			await store.clear(saved.pairingId);
 			show({ kind: "disconnected" });
 		} catch (error) {
 			show({ kind: tokens ? "connected" : "reconnect" });
@@ -437,5 +432,5 @@ export function createHostSession({
 		}
 	}
 
-	return { restore, connect, cancelPairing, listTeams, getTeam, logout, resume };
+	return { restore, connect, cancelPairing, listTeams, getTeam, logout };
 }

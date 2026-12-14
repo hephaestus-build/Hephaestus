@@ -4,7 +4,7 @@ The Hephaestus host for FigJam and Figma Design.
 It shows what a selection holds and, on **Preview**, exactly what a review request would send.
 Preview stays in Figma. The plugin sends sign-in requests and checks which teams your account can use.
 Later units show the team's authorized feedback, or link to it, through the host session (#5442).
-The plugin stores your connection on this device in Figma's client storage.
+Figma's client storage keeps the refresh token for this connection. The access token stays in panel memory.
 It is not published.
 
 ## Build and import for development
@@ -22,11 +22,11 @@ For a development import that uses staging, run `HEPHAESTUS_PLUGIN_ORIGIN=https:
 2. In Hephaestus, choose the code shown in Figma. Return to the plugin when it confirms the connection.
 3. Use **Sign out** to end the connection. If it has already ended, use **Reconnect**.
 
-If Hephaestus asks you to review an updated notice, open it from the plugin. Return to Figma after you finish, and the plugin will retry.
+If Hephaestus asks you to review a notice, open it in your browser. After you finish, return to Figma and select **Try again**.
 
 ## Rules the code keeps
 
-- Opening the panel reads only counts of the selection. Nothing leaves the file before **Request review**.
+- Opening the panel reads only counts of the selection. The plugin sends no selection content before **Request review**.
 - **Preview** captures a FigJam selection as a `figma-selection/1` document: sections, tables and their cells, sticky notes, shapes, text and connectors.
   The member sees that document, and Hephaestus stores exactly those bytes.
   Hidden layers, the contents of a hidden section, and images, media, embeds, stamps, widgets and drawings, are counted and left out.

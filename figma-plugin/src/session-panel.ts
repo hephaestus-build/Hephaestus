@@ -104,6 +104,7 @@ export function mountSession({ status, action, link }: SessionControls) {
 	});
 	let restoreFailed = false;
 	let connectionCheckFailed = false;
+	let checkingConnection = false;
 
 	function render(next: SessionState) {
 		const previous = state;
@@ -144,11 +145,13 @@ export function mountSession({ status, action, link }: SessionControls) {
 				break;
 			}
 			case "notice": {
-				status.textContent = "Return here after you review the notice.";
+				status.textContent =
+					"Open Hephaestus in your browser to finish the notice, then try again.";
 				link.href = NOTICE_LINK;
-				link.textContent = "Open Hephaestus to review the updated notice";
+				link.textContent = "Open Hephaestus";
 				link.hidden = false;
-				action.hidden = true;
+				action.textContent = "Try again";
+				action.disabled = checkingConnection;
 				break;
 			}
 			case "signing-out": {
@@ -160,6 +163,13 @@ export function mountSession({ status, action, link }: SessionControls) {
 	}
 
 	async function checkConnection() {
+		if (checkingConnection) {
+			return;
+		}
+		checkingConnection = true;
+		if (state.kind === "notice") {
+			action.disabled = true;
+		}
 		if (connectionCheckFailed) {
 			status.textContent = "Checking connection…";
 		}
@@ -175,6 +185,11 @@ export function mountSession({ status, action, link }: SessionControls) {
 			}
 			connectionCheckFailed = true;
 			status.textContent = "We could not check your connection. Return to this panel to try again.";
+		} finally {
+			checkingConnection = false;
+			if (state.kind === "notice") {
+				render(state);
+			}
 		}
 	}
 
@@ -226,8 +241,11 @@ export function mountSession({ status, action, link }: SessionControls) {
 				}
 				break;
 			}
+			case "notice": {
+				await checkConnection();
+				break;
+			}
 			case "connecting":
-			case "notice":
 			case "signing-out": {
 				break;
 			}
@@ -246,9 +264,7 @@ export function mountSession({ status, action, link }: SessionControls) {
 		}
 	});
 	function onReturn() {
-		if (state.kind === "notice") {
-			session.resume();
-		} else if (state.kind === "connected" && connectionCheckFailed) {
+		if (state.kind === "connected" && connectionCheckFailed) {
 			void checkConnection();
 		}
 	}

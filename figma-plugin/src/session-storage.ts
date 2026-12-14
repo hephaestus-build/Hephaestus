@@ -4,7 +4,6 @@ export interface SavedSession {
 	pairingId: string;
 	revision: number;
 	accessOnly?: true;
-	accessToken: string;
 	refreshToken: string;
 }
 
@@ -25,7 +24,7 @@ export function isText(value: unknown): value is string {
 
 export function hasSessionTokens(
 	value: unknown,
-): value is Pick<SavedSession, "accessToken" | "refreshToken"> {
+): value is { accessToken: string; refreshToken: string } {
 	return isRecord(value) && isText(value.accessToken) && isText(value.refreshToken);
 }
 
@@ -35,7 +34,7 @@ export function isSavedSession(value: unknown): value is SavedSession {
 		isPairingId(value.pairingId) &&
 		isRevision(value.revision) &&
 		(value.accessOnly === undefined || value.accessOnly === true) &&
-		hasSessionTokens(value)
+		isText(value.refreshToken)
 	);
 }
 
@@ -68,13 +67,11 @@ function copySession({
 	pairingId,
 	revision,
 	accessOnly,
-	accessToken,
 	refreshToken,
 }: SavedSession): SavedSession {
 	return {
 		pairingId,
 		revision,
-		accessToken,
 		refreshToken,
 		...(accessOnly === true ? { accessOnly } : {}),
 	};
