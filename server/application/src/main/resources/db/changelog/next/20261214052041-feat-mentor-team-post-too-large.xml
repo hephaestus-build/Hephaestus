@@ -12,28 +12,28 @@ ALTER TABLE mentor_request
     DROP CONSTRAINT ck_mentor_request_contact_outcome, ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE')) NOT VALID,
     DROP CONSTRAINT ck_mentor_request_post_outcome, ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE')) NOT VALID;</sql>
         <rollback>
-            <sql>SET LOCAL lock_timeout = '5s';
-UPDATE mentor_request SET work_outcome = CASE WHEN work_outcome = 'TOO_LARGE' THEN 'NOT_RUN' ELSE work_outcome END, advice_outcome = CASE WHEN advice_outcome = 'TOO_LARGE' THEN 'NOT_RUN' ELSE advice_outcome END, contact_outcome = CASE WHEN contact_outcome = 'TOO_LARGE' THEN 'NOT_RUN' ELSE contact_outcome END, post_outcome = CASE WHEN post_outcome = 'TOO_LARGE' THEN 'NOT_RUN' ELSE post_outcome END
-WHERE 'TOO_LARGE' IN (work_outcome, advice_outcome, contact_outcome, post_outcome);
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_request
+            WHERE 'TOO_LARGE' IN (work_outcome, advice_outcome, contact_outcome, post_outcome)) THEN
+        RAISE EXCEPTION 'Cannot remove an outcome used by existing mentor requests. Restore a verified backup instead.';
+    END IF;
+END $$;
 ALTER TABLE mentor_request
-    DROP CONSTRAINT ck_mentor_request_work_outcome, ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
-    DROP CONSTRAINT ck_mentor_request_advice_outcome, ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
-    DROP CONSTRAINT ck_mentor_request_contact_outcome, ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
-    DROP CONSTRAINT ck_mentor_request_post_outcome, ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID;</sql>
+    DROP CONSTRAINT ck_mentor_request_work_outcome, ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_advice_outcome, ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_contact_outcome, ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_post_outcome, ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN'));
+            ]]></sql>
         </rollback>
     </changeSet>
     <changeSet id="1796723841000-2" author="hephaestus">
+        <comment>Validation reads every row of mentor_request without blocking reads or writes.</comment>
         <sql>SET LOCAL lock_timeout = '5s';
 ALTER TABLE mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_outcome, VALIDATE CONSTRAINT ck_mentor_request_advice_outcome, VALIDATE CONSTRAINT ck_mentor_request_contact_outcome, VALIDATE CONSTRAINT ck_mentor_request_post_outcome;</sql>
         <rollback>
-            <sql>SET LOCAL lock_timeout = '5s';
-UPDATE mentor_request SET work_outcome = CASE WHEN work_outcome = 'TOO_LARGE' THEN 'NOT_RUN' ELSE work_outcome END, advice_outcome = CASE WHEN advice_outcome = 'TOO_LARGE' THEN 'NOT_RUN' ELSE advice_outcome END, contact_outcome = CASE WHEN contact_outcome = 'TOO_LARGE' THEN 'NOT_RUN' ELSE contact_outcome END, post_outcome = CASE WHEN post_outcome = 'TOO_LARGE' THEN 'NOT_RUN' ELSE post_outcome END
-WHERE 'TOO_LARGE' IN (work_outcome, advice_outcome, contact_outcome, post_outcome);
-ALTER TABLE mentor_request
-    DROP CONSTRAINT ck_mentor_request_work_outcome, ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
-    DROP CONSTRAINT ck_mentor_request_advice_outcome, ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
-    DROP CONSTRAINT ck_mentor_request_contact_outcome, ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
-    DROP CONSTRAINT ck_mentor_request_post_outcome, ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID;</sql>
+            <sql>SELECT 1;</sql>
         </rollback>
     </changeSet>
 </databaseChangeLog>
