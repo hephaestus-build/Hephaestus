@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import { getFeedbackCardQueryKey } from "@/api/@tanstack/react-query.gen";
 import { useOwnCopyOnTheWork } from "@/hooks/use-own-copy-on-the-work";
@@ -109,6 +109,7 @@ function mount(client: QueryClient, feedbackId = "feedback-1") {
 
 afterEach(() => {
 	vi.useRealTimers();
+	vi.restoreAllMocks();
 });
 
 describe("useOwnCopyOnTheWork", () => {
@@ -317,7 +318,7 @@ describe("useOwnCopyOnTheWork", () => {
 		expect(wire.commandReads).toBe(1);
 	});
 
-	it("reads a command that is still open again after each card read, until it settles", async () => {
+	it("reads a command that is still open again, until it settles", async () => {
 		vi.useFakeTimers({
 			toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "Date"],
 		});
@@ -331,8 +332,7 @@ describe("useOwnCopyOnTheWork", () => {
 			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
 		});
 
-		// The command reads open though the card lists nothing: the card is read again, and the
-		// command after each of its reads.
+		// The command reads open though the card lists nothing: it is read again until it settles.
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(7000);
 		});
@@ -467,5 +467,126 @@ describe("useOwnCopyOnTheWork", () => {
 		});
 
 		await waitFor(() => expect(result.current?.outcome).toBeUndefined());
+	});
+
+	it("says that another card of the copy checks, while its own read is held", async () => {
+		const wire = serve(["feedback-1", "feedback-2"]);
+		const client = newClient();
+		const first = mount(client, "feedback-1");
+		const second = mount(client, "feedback-2");
+		await waitFor(() => expect(first.result.current?.state.status).toBe("ready"));
+		await waitFor(() => expect(second.result.current?.state.status).toBe("ready"));
+		const gate = deferred();
+		wire.cardGates.set("feedback-2", gate.promise);
+
+		act(() => {
+			first.result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+		});
+
+		// The other card shows what it read before the command, so it says so and offers nothing.
+		await waitFor(() => expect(second.result.current?.checking).toBe(true));
+		gate.resolve();
+		await waitFor(() => expect(second.result.current?.checking).toBe(false));
+	});
+
+	it("reads the command after a card read that answered the same as before, in the same millisecond", async () => {
+		// Every read is stamped with one time, and answers with the card that was cached.
+		vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-01T12:00:00Z"));
+		const wire = serve();
+		const { result } = mount(newClient());
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
+		const gate = deferred();
+		wire.cardGates.set("feedback-1", gate.promise);
+
+		act(() => {
+			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+		});
+		await waitFor(() => expect(result.current?.sending).toBe(false));
+		await waitFor(() => expect(result.current?.checking).toBe(true));
+		gate.resolve();
+
+		await waitFor(() => expect(wire.commandReads).toBe(1));
+		expect(result.current?.checking).toBe(false);
+	});
+
+	it("reads an open command again after a read of it that failed", async () => {
+		vi.useFakeTimers({
+			toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "Date"],
+		});
+		const wire = serve();
+		wire.commandAnswer = () => HttpResponse.json(command("PENDING"));
+		const { result } = mount(newClient());
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(100);
+		});
+		act(() => {
+			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+		});
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(3000);
+		});
+		expect(wire.commandReads).toBeGreaterThan(0);
+
+		// The command read fails once, and then the command settles.
+		wire.commandAnswer = unavailable;
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(4000);
+		});
+		const failed = wire.commandReads;
+		wire.commandAnswer = () =>
+			HttpResponse.json(
+				command("REFUSED", { settledAt: "2026-12-01T12:00:01Z", reason: "attempt-limit" }),
+			);
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(6000);
+		});
+
+		expect(wire.commandReads).toBeGreaterThan(failed);
+		expect(result.current?.outcome?.kind).toBe("refused");
+	});
+
+	it("shows the reason of a refusal that removes the command it refused from the card", async () => {
+		const wire = serve();
+		// The server counts the commands that the card offers into its revision, so the refusal of a
+		// withdrawal that can never work changes it.
+		wire.commandAnswer = () => {
+			wire.cards.set("feedback-1", { ...posted, revision: "rev-3", allowedCommands: [] });
+			return HttpResponse.json(
+				command("REFUSED", { settledAt: "2026-12-01T12:00:01Z", reason: "attempt-limit" }),
+			);
+		};
+		const { result } = mount(newClient());
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
+
+		act(() => {
+			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+		});
+
+		await waitFor(() => expect(result.current?.outcome?.kind).toBe("refused"));
+		expect(result.current?.state).toMatchObject({
+			copy: { revision: "rev-3", allowedCommands: [] },
+		});
+	});
+
+	it("drops the checking line when the card read after a confirmation fails, and brings the copy back on a retry", async () => {
+		const wire = serve();
+		const { result } = mount(newClient());
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
+		wire.cardAnswer = unavailable;
+
+		act(() => {
+			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+		});
+
+		await waitFor(() => expect(result.current?.state.status).toBe("error"));
+		expect(result.current?.checking).toBe(false);
+		wire.cardAnswer = undefined;
+		const failed = result.current?.state;
+		assert(failed?.status === "error");
+		act(() => {
+			failed.onRetry();
+		});
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
+		expect(result.current?.checking).toBe(false);
 	});
 });

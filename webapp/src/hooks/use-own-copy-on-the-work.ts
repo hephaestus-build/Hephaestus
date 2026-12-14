@@ -41,18 +41,29 @@ function operationIdOf(sent: unknown): string | undefined {
 	return isRecord(sent) && typeof sent.operationId === "string" ? sent.operationId : undefined;
 }
 
-/** The revision that a confirmation was sent against: the card as its preview showed it. */
-function revisionOf(variables: unknown): string | undefined {
-	return isRecord(variables) &&
-		isRecord(variables.body) &&
-		typeof variables.body.revision === "string"
-		? variables.body.revision
-		: undefined;
+/** An answer that no later read changes: the command settled, or the uniform 404. */
+function isFinalRead(read: { command: CardCommand | undefined } | undefined): boolean {
+	return (
+		read !== undefined &&
+		(read.command === undefined ||
+			read.command.state === "DONE" ||
+			read.command.state === "REFUSED")
+	);
 }
 
-/** A read of a command, kept as it came: not final while the command is still open. */
-function isOpenRead(read: unknown): boolean {
-	return isRecord(read) && isRecord(read.command) && read.command.state === "PENDING";
+/**
+ * The one way to read a card. A card is current until a command invalidates it, so every reader, and
+ * so every card of one review, shares one rule: a second `staleTime` would show a card as current that
+ * a command has changed.
+ */
+function cardReadOptions(workspaceSlug: string, feedbackId: string) {
+	return {
+		...getFeedbackCardOptions({ path: { workspaceSlug, feedbackId } }),
+		staleTime: Infinity,
+		refetchOnMount: "always",
+		refetchOnWindowFocus: "always",
+		refetchOnReconnect: "always",
+	} as const;
 }
 
 /** What the section needs of one piece of feedback; none when the card is not the reader's. */
@@ -64,16 +75,16 @@ export type OwnCopyOnTheWork = Pick<
 /**
  * The copy on the work of one piece of the reader's own feedback: its card read, and the commands
  * that act on it. The card read says what runs, so it is read again while it lists an open command.
- * A command that this reader sent is read once, when the card stops listing it, for its refusal.
- * Nothing is shown that a read did not return. The result is `undefined` for the uniform 404, which
- * is every feedback that has no copy for this reader.
+ * A command that this reader sent is read until it settles, for its refusal. Nothing is shown that a
+ * read did not return. The result is `undefined` for the uniform 404, which is every feedback that has
+ * no copy for this reader.
  */
 export function useOwnCopyOnTheWork(
 	workspaceSlug: string,
 	feedbackId: string,
 ): OwnCopyOnTheWork | undefined {
 	const queryClient = useQueryClient();
-	const cardOptions = getFeedbackCardOptions({ path: { workspaceSlug, feedbackId } });
+	const cardOptions = cardReadOptions(workspaceSlug, feedbackId);
 	// Whatever a command endpoint answers with the uniform 404, the card is read from nothing.
 	const forgetCard = () => {
 		void queryClient.resetQueries({ queryKey: cardOptions.queryKey, exact: true });
@@ -106,26 +117,18 @@ export function useOwnCopyOnTheWork(
 
 	const card = useQuery({
 		...cardOptions,
-		refetchInterval: ({ state }) => {
-			// A read that failed is not read again until the reader retries it.
-			if (state.status === "error") {
-				return false;
-			}
-			// The card lists an open command, or the command that was sent reads open while the card
-			// does not list it: the card is read again until one of them settles.
-			const waiting =
-				isOpen(state.data?.pendingCommand) ||
-				isOpenRead(queryClient.getQueryState(outcomeOptions.queryKey)?.data);
-			return waiting ? POLL_MS : false;
-		},
+		// A read that failed is not read again until the reader retries it.
+		refetchInterval: ({ state }) =>
+			state.status !== "error" && isOpen(state.data?.pendingCommand) ? POLL_MS : false,
 	});
 	const open = card.data?.pendingCommand;
-	// After a confirmation, or a command on another card of the copy, what the card shows is out of
-	// date until a read has replaced it.
-	const checking = queryClient.getQueryState(cardOptions.queryKey)?.isInvalidated === true;
+	// With data, and a card that is current until invalidated, stale means that a command, here or on
+	// another card of the copy, has invalidated it, and the read that replaces it has not come back.
+	const checking = card.isSuccess && card.isStale;
 
-	// The command that this reader sent last, read once, when a read of the card that came after it
-	// lists nothing open. A card that lists another open command says more than this one's answer.
+	// The command that this reader sent last, read until it settles, once a read of the card that came
+	// after it lists nothing open. A command that settles is followed by one more read of the card, and
+	// the answer carries the revision of that read: a refusal can change what the card offers.
 	const readCommand = outcomeOptions.queryFn;
 	const outcomeRead = useQuery({
 		queryKey: outcomeOptions.queryKey,
@@ -133,30 +136,37 @@ export function useOwnCopyOnTheWork(
 			sentId === undefined || typeof readCommand !== "function"
 				? skipToken
 				: async (context) => {
+						let command: CardCommand;
 						try {
-							const command = await readCommand(context);
-							if (command.state === "DONE" || command.state === "REFUSED") {
-								// A read of the card that came before the command settled may say otherwise.
-								void queryClient.invalidateQueries({ queryKey: cardOptions.queryKey, exact: true });
-							}
-							return { command };
+							command = await readCommand(context);
 						} catch (error) {
 							if (problemStatusOf(error) !== 404) {
 								throw error;
 							}
 							forgetCard();
-							return { command: undefined };
+							return { command: undefined, revision: undefined };
 						}
+						if (command.state !== "DONE" && command.state !== "REFUSED") {
+							return { command, revision: undefined };
+						}
+						// A read that started after the command settled: a read that is running may have
+						// started before, so it is restarted, never joined.
+						await queryClient.refetchQueries(
+							{ queryKey: cardOptions.queryKey, exact: true },
+							{ throwOnError: true },
+						);
+						const settled = queryClient.getQueryData(cardOptions.queryKey);
+						const other = settled?.pendingCommand;
+						return {
+							command,
+							revision:
+								other === undefined || other.operationId === sentId ? settled?.revision : undefined,
+						};
 					},
-		// Read after a card read that succeeded since the confirmation, and again after each later one
-		// while the answer reads open. A settled answer is final: it is never stale.
-		enabled:
-			!sending &&
-			card.isSuccess &&
-			!checking &&
-			!isOpen(open) &&
-			card.dataUpdatedAt > (queryClient.getQueryState(outcomeOptions.queryKey)?.dataUpdatedAt ?? 0),
-		staleTime: (query) => (isOpenRead(query.state.data) ? 0 : Infinity),
+		enabled: !sending && card.isSuccess && !checking && !isOpen(open),
+		// Read again until the answer is final, also after a read that failed.
+		refetchInterval: (query) => (isFinalRead(query.state.data) ? false : POLL_MS),
+		staleTime: (query) => (isFinalRead(query.state.data) ? Infinity : 0),
 	});
 
 	const gone =
@@ -172,9 +182,10 @@ export function useOwnCopyOnTheWork(
 	} else if (
 		!sending &&
 		outcomeRead.data?.command?.state === "REFUSED" &&
-		// A refusal changes nothing. A card that names another revision than the one that was sent,
-		// or lists another command, has moved on, so it is not this refusal that explains it.
-		card.data?.revision === revisionOf(last?.variables) &&
+		// A card that names another revision than the one that read the refusal, or lists another
+		// command, has moved on, so it is not this refusal that explains it.
+		outcomeRead.data.revision !== undefined &&
+		card.data?.revision === outcomeRead.data.revision &&
 		(open === undefined || open.operationId === sentId)
 	) {
 		outcome = { kind: "refused", reason: outcomeRead.data.command.reason };
