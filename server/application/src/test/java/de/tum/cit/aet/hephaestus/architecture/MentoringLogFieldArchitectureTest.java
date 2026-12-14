@@ -121,6 +121,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "java.util.concurrent.TimeUnit",
             "lombok.Generated",
             "org.springframework.beans.factory.ObjectProvider",
+            "org.springframework.boot.context.properties.bind.DefaultValue",
             "org.springframework.core.io.ClassPathResource",
             "org.springframework.http.HttpStatus",
             "org.springframework.http.ProblemDetail",

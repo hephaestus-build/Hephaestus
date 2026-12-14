@@ -254,14 +254,14 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A person's issue skips the team rule: LEGACY composes its private feedback, so its seal pins LEGACY. */
+    /** A person's issue skips the team rule: until its route ships, LEGACY composes its private feedback. */
     @Test
     void shouldSealAPersonsIssueReviewOnLegacy() {
         var issue = data.onOtherWork(course, new ItemKind("scm.issue"), 43L);
         var pending = admissions.pending(issue, Instant.now(), null);
         var sealing = new Sealing(pending.review().getId(), pending.jobId());
 
-        assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.GATE_CLOSED));
+        assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE));
 
         assertThat(pin(sealing)).isEqualTo("LEGACY");
         assertThat(teamFeedback(sealing)).isEmpty();
