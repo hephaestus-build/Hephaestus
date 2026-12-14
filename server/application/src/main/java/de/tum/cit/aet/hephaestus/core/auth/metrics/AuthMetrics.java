@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.auth.metrics;
 
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -105,12 +106,23 @@ public class AuthMetrics {
                                 + "a permanent gap in auth_event.id). Swallowed so audit never breaks the request, but a "
                                 + "nonzero rate means the tamper-evident trail is silently losing events.")
                 .register(registry);
+        // An alert reads the increase of this counter, and increase() misses the event that creates a series.
+        for (InstalledClientKind kind : InstalledClientKind.values()) {
+            clientRotationGrace(registry, kind);
+        }
     }
 
     private static Counter login(MeterRegistry registry, LoginResult result) {
         return Counter.builder(CoreMetrics.AUTH_LOGIN)
                 .description("Interactive OAuth logins, tagged by terminal result.")
                 .tag("result", result.tag())
+                .register(registry);
+    }
+
+    private static Counter clientRotationGrace(MeterRegistry registry, InstalledClientKind kind) {
+        return Counter.builder(CoreMetrics.AUTH_CLIENT_ROTATION_GRACE)
+                .description("Installed-client refreshes answered in the rotation grace, tagged by client kind.")
+                .tag("client_kind", kind.name())
                 .register(registry);
     }
 
@@ -161,12 +173,8 @@ public class AuthMetrics {
      * is a fixed enum, so cardinality stays bounded, and the meter names no person. A rise means that instances of a
      * host refresh at once, or that someone else holds a secret.
      */
-    public void recordClientRotationGrace(String clientKind) {
-        Counter.builder(CoreMetrics.AUTH_CLIENT_ROTATION_GRACE)
-                .description("Installed-client refreshes answered in the rotation grace, tagged by client kind.")
-                .tag("client_kind", clientKind)
-                .register(registry)
-                .increment();
+    public void recordClientRotationGrace(InstalledClientKind kind) {
+        clientRotationGrace(registry, kind).increment();
     }
 
     /**
