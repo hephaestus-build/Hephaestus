@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  * {@code RECORDED} with the reason it opened nothing. Database only. Where another pass or a workspace purge can hold
  * a row, it skips instead of waiting: the copy fence, the owner row, and each event with its workspace and review are
  * try-locks, so a held one leaves its work to the next pass. It waits only for the shared locks of the author's write fence and
- * membership row, which an account or membership change holds for one short transaction.
+ * membership row, which an account or membership change holds for one short transaction. It also gives the review
+ * runner the accounts with due work and the sealed review that an attempt answers.
  *
  * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the events, each event's workspace
  * shared and, for an event that may open a request, its review, then the authority's membership row, before the request

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
@@ -74,7 +73,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 @ConditionalOnAgentRuntime
-@OwnerScope.StoredOwnerOperation
 @WorkspaceAgnostic("It iterates owners, not workspaces: each owner's work runs bound to that owner alone")
 class MentorReviewRunner {
     private static final Logger log = LoggerFactory.getLogger(MentorReviewRunner.class);
@@ -82,7 +80,7 @@ class MentorReviewRunner {
     /** How long a claim holds an attempt: the work-place read, the model call and the check fit in it. */
     static final Duration LEASE = Duration.ofMinutes(10);
 
-    /** At most this many accounts' review attempts run at once on one replica. */
+    /** At most this many owners' review attempts run at once on one replica. */
     static final int SLOTS = 4;
 
     /** Ends that a person's own choice or the work's lifecycle causes: the line is information, not a warning. */
@@ -116,7 +114,6 @@ class MentorReviewRunner {
     private final MentorTeamAttempts teamAttempts;
     private final ObjectProvider<TeamReviewWork> teamWork;
     private final Set<ReviewScope> running = ConcurrentHashMap.newKeySet();
-    private final Set<ReviewScope.Team> runningTeams = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
     /** The attempt step's failures. It is bound here, so its alert has a series that reads 0 before a failure. */
@@ -149,7 +146,7 @@ class MentorReviewRunner {
     }
 
     /**
-     * Starts the next accounts' review attempts, the account whose request ends first leading, while fewer than
+     * Starts the next owners' review attempts, the owner whose request ends first leading, while fewer than
      * {@link #SLOTS} run. It returns at once: each attempt runs on its own thread, and a failed one is counted and left
      * for a later claim.
      */
@@ -208,7 +205,7 @@ class MentorReviewRunner {
             }
             for (var team : page) {
                 if (busy()) return;
-                if (!runningTeams.add(team)) continue;
+                if (!running.add(team)) continue;
                 threads.execute(() -> {
                     try {
                         for (var lease : teamAttempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)) {
@@ -223,7 +220,7 @@ class MentorReviewRunner {
                                         + " tries it again",
                                 new TextlessFailure(failed));
                     } finally {
-                        runningTeams.remove(team);
+                        running.remove(team);
                     }
                 });
             }
@@ -233,7 +230,7 @@ class MentorReviewRunner {
 
     /** Whether every slot runs an account's, a work place's or a team's attempt. */
     private boolean busy() {
-        return running.size() + runningTeams.size() >= SLOTS;
+        return running.size() >= SLOTS;
     }
 
     @PreDestroy
