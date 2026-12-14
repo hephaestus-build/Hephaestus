@@ -120,6 +120,13 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     private static final String MENTOR = BASE_PACKAGE + ".mentor.";
 
+    private static final String CONVERSATION = BASE_PACKAGE + ".conversation.";
+    private static final String CONVERSATION_HOST = BASE_PACKAGE + ".agent.conversation.host.";
+    private static final String CONVERSATION_SPI = BASE_PACKAGE + ".conversation.spi.";
+    private static final String CORE_ACTION = BASE_PACKAGE + ".core.action.";
+    private static final String PRACTICES_REVIEW = BASE_PACKAGE + ".practices.review.";
+    private static final String PRACTICES_SPI = BASE_PACKAGE + ".practices.spi.";
+
     private static final String DELIVERY = BASE_PACKAGE + ".practices.feedback.";
 
     private static final String INTEGRATION = BASE_PACKAGE + ".integration.";
@@ -131,24 +138,15 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
     static final List<Door> DOORS = List.of(
-            new Door(BASE_PACKAGE + ".practices.spi.OnWorkFeedback", Set.of("submit"), Set.of(MENTOR)),
-            new Door(BASE_PACKAGE + ".practices.spi.TeamFeedbackPort", Set.of("delivered"), Set.of(MENTOR)),
-            new Door(BASE_PACKAGE + ".conversation.spi.TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
-            new Door(BASE_PACKAGE + ".practices.spi.PracticeAdviceWrites", Set.of("revise"), Set.of(MENTOR)),
-            new Door(BASE_PACKAGE + ".practices.spi.TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),
-            new Door(
-                    BASE_PACKAGE + ".conversation.ConversationEntryService",
-                    Set.of("append", "appendOnce"),
-                    Set.of(MENTOR)),
-            new Door(
-                    BASE_PACKAGE + ".practices.spi.FeedbackStore",
-                    Set.of("prepareAll", "decide", "retry"),
-                    Set.of(DELIVERY)),
-            new Door(BASE_PACKAGE + ".practices.spi.FeedbackRepair", Set.of("prepare"), Set.of(DELIVERY)),
-            new Door(
-                    BASE_PACKAGE + ".practices.spi.ConversationClaims",
-                    Set.of("claimConversationCopy"),
-                    Set.of(DELIVERY)),
+            new Door(PRACTICES_SPI + "OnWorkFeedback", Set.of("submit"), Set.of(MENTOR)),
+            new Door(PRACTICES_SPI + "TeamFeedbackPort", Set.of("delivered"), Set.of(MENTOR)),
+            new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
+            new Door(PRACTICES_SPI + "PracticeAdviceWrites", Set.of("revise"), Set.of(MENTOR)),
+            new Door(PRACTICES_SPI + "TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),
+            new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
+            new Door(PRACTICES_SPI + "FeedbackStore", Set.of("prepareAll", "decide", "retry"), Set.of(DELIVERY)),
+            new Door(PRACTICES_SPI + "FeedbackRepair", Set.of("prepare"), Set.of(DELIVERY)),
+            new Door(PRACTICES_SPI + "ConversationClaims", Set.of("claimConversationCopy"), Set.of(DELIVERY)),
             new Door(DELIVERY + "delivery.FeedbackPreparationService", Set.of("prepare"), Set.of(DELIVERY, MENTOR)),
             new Door(
                     DELIVERY + "FeedbackSendQueue", Set.of("queue", "queueBySeal", "follow"), Set.of(DELIVERY, MENTOR)),
@@ -165,7 +163,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of("sendEphemeralForWorkspace", "sendEphemeralForTeam"),
                     Set.of()));
 
-    private static final String ACTION_KIND = BASE_PACKAGE + ".core.action.ActionKind";
+    private static final String ACTION_KIND = CORE_ACTION + "ActionKind";
 
     /**
      * The outbox action kinds that post learner-visible text on Slack, and the classes that may name them. A class that
@@ -178,9 +176,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     INTEGRATION + "slack.conversation.SlackNoticeAdapter",
                     INTEGRATION + "slack.retention.SlackWorkspaceContentEraser"),
             "SLACK_POST",
-            Set.of(
-                    BASE_PACKAGE + ".conversation.ConversationSlackReplies",
-                    INTEGRATION + "slack.conversation.SlackPostAdapter"),
+            Set.of(CONVERSATION + "ConversationSlackReplies", INTEGRATION + "slack.conversation.SlackPostAdapter"),
             "MENTOR_EFFECT",
             Set.of(
                     MENTOR + "runtime.MentorEffects",
@@ -205,7 +201,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     "the legacy composer's feedback store and quiet correction",
                     LEGACY_DRAIN),
             new Exemption(
-                    BASE_PACKAGE + ".agent.conversation.host.ConversationTurnContexts",
+                    CONVERSATION_HOST + "ConversationTurnContexts",
                     "the legacy conversation turn shows ready feedback",
                     "ADR 0158 decision 11 moves each conversation route to the Mentor, and the legacy consumer drains"));
 
@@ -217,7 +213,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     static final List<StatusText> STATUS_TEXT = List.of(
             new StatusText(
-                    BASE_PACKAGE + ".practices.review.ReviewCommandListener",
+                    PRACTICES_REVIEW + "ReviewCommandListener",
                     Set.of("ScmCommentReplySink.reply"),
                     "the answer to a review command that judged nothing"),
             new StatusText(
