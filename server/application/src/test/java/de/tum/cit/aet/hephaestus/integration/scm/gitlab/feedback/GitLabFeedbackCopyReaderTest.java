@@ -33,6 +33,7 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -143,10 +144,14 @@ class GitLabFeedbackCopyReaderTest {
     void shouldReadTheLargestPackageUnderOneWaitInsideTheLeaseOfASend() {
         var waiting = new AtomicInteger();
         var most = new AtomicInteger();
+        // GitLab answers only after every place is taken, so the test does not depend on how fast the reads start.
+        var full = Sinks.empty();
 
         assertThat(readLargestPackage(request -> {
-                    most.accumulateAndGet(waiting.incrementAndGet(), Math::max);
-                    return Mono.delay(Duration.ofMillis(50)).map(_ -> {
+                    int now = waiting.incrementAndGet();
+                    most.accumulateAndGet(now, Math::max);
+                    if (now == GitLabFeedbackCopyReader.CONCURRENT_POSITION_READS) full.tryEmitEmpty();
+                    return full.asMono().then(Mono.delay(Duration.ofMillis(50))).map(_ -> {
                         waiting.decrementAndGet();
                         return answer(rest());
                     });
