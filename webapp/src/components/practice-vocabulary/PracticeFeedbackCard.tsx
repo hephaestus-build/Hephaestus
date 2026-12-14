@@ -209,6 +209,11 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * to the work itself.
 	 */
 	onOpenObservation?: (work: WorkObservation) => void;
+	/**
+	 * The copy of this feedback on the work, under the work reviewed. The route reads it, since only
+	 * the feedback's owner sees it; a card without one shows none, as does a withdrawn card.
+	 */
+	copy?: ReactNode;
 	className?: string;
 }
 
@@ -343,6 +348,7 @@ export function PracticeFeedbackCard({
 	onOpenPractice,
 	onOpenGroup,
 	onOpenObservation,
+	copy,
 	className,
 }: PracticeFeedbackCardProps) {
 	const headingId = useId();
@@ -593,6 +599,14 @@ export function PracticeFeedbackCard({
 					)}
 				</div>
 			</div>
+
+			{copy !== undefined && (
+				// Above the card's link, which would take a press on a command. A copy that draws nothing, such
+				// as one the reader has no card for, leaves no empty band.
+				<div className={cn("relative z-10 border-t px-4 py-3 empty:hidden", INNER_RULE)}>
+					{copy}
+				</div>
+			)}
 
 			{/* When it was written, and how the reader rates it. */}
 			<div

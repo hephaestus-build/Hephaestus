@@ -50,6 +50,11 @@ export interface PracticeProfilePageProps {
 	 * rated.
 	 */
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
+	/**
+	 * The copy of one piece of feedback on the work, drawn in its card. The route supplies it, since
+	 * only the feedback's owner reads it; without it the cards show none.
+	 */
+	renderCopy?: (feedbackId: string) => ReactNode;
 	onOpenGroup?: (group: GroupRef) => void;
 	/**
 	 * Opens a practice's detail level from a feedback card. A practice named in the text opens on the
@@ -136,6 +141,7 @@ export function PracticeProfilePage({
 	groups,
 	feedbackCards,
 	ratingProps,
+	renderCopy,
 	onOpenGroup,
 	onOpenPractice,
 	onOpenObservation,
@@ -235,6 +241,7 @@ export function PracticeProfilePage({
 										key={card.feedbackId}
 										card={card}
 										{...ratingProps?.(card.feedbackId)}
+										copy={renderCopy?.(card.feedbackId)}
 										onLearnMore={
 											onOpenPractice && (() => onOpenPractice(card.practiceSlug, "guide"))
 										}

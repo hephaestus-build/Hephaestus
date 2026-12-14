@@ -10,6 +10,7 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
+import { CopyOnTheWork } from "./CopyOnTheWork";
 import { text, work } from "./feedback-text";
 import {
 	PracticeFeedbackCard,
@@ -1232,6 +1233,80 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("article")).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/**
+ * The copy of this feedback on the work, under the work reviewed. Its commands sit above the card's
+ * link, so a press on one does not open the practice.
+ */
+export const WithCopyOnTheWork = meta.story({
+	args: {
+		card: { ...card, state: "open" },
+		copy: (
+			<CopyOnTheWork
+				state={{
+					status: "ready",
+					copy: {
+						revision: "rev-1",
+						allowedCommands: ["WITHDRAW"],
+						copyState: "POSTED",
+						item: pullRequest(42),
+						postedAt: inStoryYear("09-10T09:00"),
+						copies: [],
+						problems: [],
+					},
+				}}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async ({ args, canvas, userEvent: user }) => {
+		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
+		await expect(section.getByText("The copy is on the work.")).toBeVisible();
+		await user.click(section.getByRole("button", { name: "Withdraw" }));
+		await expect(await screen.findByRole("alertdialog")).toBeVisible();
+		await expect(args.onLearnMore).not.toHaveBeenCalled();
+	},
+});
+
+/** The copy's own read is under way: its heading and a skeleton, with the rest of the card in place. */
+export const CopyOnTheWorkLoading = meta.story({
+	args: {
+		card: { ...card, state: "open" },
+		copy: <CopyOnTheWork state={{ status: "loading" }} onConfirm={fn()} />,
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByRole("region", { name: "Copy on the work" })).toBeVisible();
+	},
+});
+
+/** The copy's read failed: the card's own words stay, and the copy says it could not load. */
+export const CopyOnTheWorkFailed = meta.story({
+	args: {
+		card: { ...card, state: "open" },
+		copy: (
+			<CopyOnTheWork
+				state={{
+					status: "error",
+					error: { status: 503, title: "Service Unavailable" },
+					onRetry: fn(),
+					pending: false,
+				}}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("We could not load the copy on the work")).toBeVisible();
+	},
+});
+
+/** A card with no copy to draw leaves no empty band under its work. */
+export const CopyOnTheWorkAbsent = meta.story({
+	args: { card: { ...card, state: "open" }, copy: null },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("region", { name: "Copy on the work" })).toBeNull();
 	},
 });
 

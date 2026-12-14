@@ -81,6 +81,11 @@ export interface PracticeGroupDetailDrawerProps {
 	 * Wires one card's rating to wherever the ratings are kept; without it the cards cannot be rated.
 	 */
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
+	/**
+	 * The copy of one piece of feedback on the work, drawn in its card. The route supplies it, since
+	 * only the feedback's owner reads it; without it the cards show none.
+	 */
+	renderCopy?: (feedbackId: string) => ReactNode;
 	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
 	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	/** The practice level's tab, from the route's search params; the route owns the navigation. */
@@ -130,6 +135,7 @@ export function PracticeGroupDetailDrawer({
 	feedbackCards,
 	groupOverview,
 	ratingProps,
+	renderCopy,
 	onOpenObservation,
 	practiceTab,
 	markedFeedbackId,
@@ -245,6 +251,7 @@ export function PracticeGroupDetailDrawer({
 								selectedObservation={selectedObservation}
 								feedbackCards={feedbackCards}
 								ratingProps={ratingProps}
+								renderCopy={renderCopy}
 								onOpenObservation={onOpenObservation}
 								skeletonRows={skeletonRows}
 								// The group level is under the practice's whenever the group is known, so a

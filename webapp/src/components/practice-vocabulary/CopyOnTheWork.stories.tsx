@@ -5,7 +5,7 @@ import preview from "#.storybook/preview";
 import type { ItemRef } from "@/api/types.gen";
 import { hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 
-import type { CopyCommandOutcome } from "./copy-commands";
+import type { CopyCommandOutcome, CopyCommands } from "./copy-commands";
 import type {
 	CopyOnTheWork as CopyOnTheWorkData,
 	CopyProblem,
@@ -21,6 +21,9 @@ const ITEM: ItemRef = {
 	provider: "GITHUB",
 	url: "https://github.com/acme/shop/pull/42",
 };
+
+/** The server's digest of the card; a confirmation sends back the one its preview showed. */
+const REVISION = "rev-1";
 
 const WORDS: CopyWords = {
 	summary: "The tests cover the new refund path. **One case is missing:** a refund of zero.",
@@ -53,6 +56,7 @@ const PROBLEMS = [ZERO_REFUND, REASON_DOCS];
 
 function postedCopy() {
 	return {
+		revision: REVISION,
 		copyState: "POSTED",
 		item: ITEM,
 		postedAt: hoursBefore(3),
@@ -65,7 +69,8 @@ function postedCopy() {
 			},
 		],
 		problems: PROBLEMS.slice(0, 1),
-	} as const satisfies Omit<Extract<CopyOnTheWorkData, { copyState: "POSTED" }>, never>;
+	} as const satisfies Extract<CopyOnTheWorkData, { copyState: "POSTED" }> &
+		Pick<CopyCommands, "revision">;
 }
 
 /** The preview opens in a portal outside the story's canvas. */
@@ -82,7 +87,10 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
-		state: { status: "ready", copy: { allowedCommands: [], copyState: "NONE", item: ITEM } },
+		state: {
+			status: "ready",
+			copy: { revision: REVISION, allowedCommands: [], copyState: "NONE", item: ITEM },
+		},
 		onConfirm: fn(),
 	},
 });
@@ -100,6 +108,7 @@ export const Writing = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "PENDING",
 				item: ITEM,
@@ -120,6 +129,7 @@ export const Staged = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "STAGED",
 				item: ITEM,
@@ -138,11 +148,75 @@ export const Staged = meta.story({
 	},
 });
 
+/** A staged copy whose send has no deadline, such as one that an admin approved, names no time. */
+export const StagedWithoutDeadline = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: [],
+				copyState: "STAGED",
+				item: ITEM,
+				words: WORDS,
+				problems: [],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/^The copy is ready\. Hephaestus posts it on the work\./u),
+		).toBeVisible();
+		await expect(canvas.queryByText(/^It posts by /u)).toBeNull();
+	},
+});
+
+/** A copy whose notes say everything has no summary, and shows its notes alone. */
+export const WordsWithoutSummary = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: [],
+				copyState: "STAGED",
+				item: ITEM,
+				words: { notes: WORDS.notes },
+				problems: [],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText(/A refund of zero passes this check/u)).toBeVisible();
+		await expect(canvas.queryByText(/One case is missing/u)).toBeNull();
+	},
+});
+
+/**
+ * A state that this build does not know, such as one that a newer server sends. The card says only
+ * that it cannot show it, and claims nothing about the copy.
+ */
+export const UnknownState = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: { revision: REVISION, allowedCommands: [], copyState: "UNKNOWN", item: ITEM },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("The copy on the work has a state that this page cannot show."),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
 export const Posting = meta.story({
 	args: {
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "POSTING",
 				item: ITEM,
@@ -161,6 +235,7 @@ export const Posted = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "POSTED",
 				item: ITEM,
@@ -191,6 +266,7 @@ export const NotConfirmed = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "READBACK_FAILED",
 				item: ITEM,
@@ -211,6 +287,7 @@ export const WithdrawnByYou = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "WITHDRAWN",
 				item: ITEM,
@@ -231,6 +308,7 @@ export const WithdrawnByAdmin = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "WITHDRAWN",
 				item: ITEM,
@@ -251,6 +329,7 @@ export const DeadlinePassed = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "DEADLINE_PASSED",
 				item: ITEM,
@@ -271,6 +350,7 @@ export const DeadlinePassedUnwritten = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "DEADLINE_PASSED",
 				item: ITEM,
@@ -290,6 +370,7 @@ export const Withheld = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "WITHHELD",
 				item: ITEM,
@@ -308,6 +389,7 @@ export const WithheldOtherReason = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "WITHHELD",
 				item: ITEM,
@@ -370,7 +452,7 @@ export const Withdraw = meta.story({
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "WITHDRAW" });
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "WITHDRAW" }, REVISION);
 	},
 });
 
@@ -384,6 +466,7 @@ export const PostExactWords = meta.story({
 				item: ITEM,
 				composed: true,
 				words: WORDS,
+				revision: REVISION,
 				allowedCommands: ["POST_EXACT", "REQUEST_NEW_COPY"],
 			},
 		},
@@ -400,7 +483,7 @@ export const PostExactWords = meta.story({
 		await expect(dialog.getByText("Later, you can withdraw them.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Post these exact words" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" });
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" }, REVISION);
 	},
 });
 
@@ -412,6 +495,7 @@ export const RequestNewCopy = meta.story({
 				copyState: "WITHHELD",
 				item: ITEM,
 				reason: "DELIVERY_FAILED",
+				revision: REVISION,
 				allowedCommands: ["REQUEST_NEW_COPY"],
 			},
 		},
@@ -426,7 +510,7 @@ export const RequestNewCopy = meta.story({
 		await expect(dialog.getByText("Once it is posted, you can withdraw it.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Request a new copy" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "REQUEST_NEW_COPY" });
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "REQUEST_NEW_COPY" }, REVISION);
 	},
 });
 
@@ -441,6 +525,7 @@ export const ExcludeProblem = meta.story({
 				deadlineAt: minutesAfter(30),
 				words: WORDS,
 				problems: [{ ...ZERO_REFUND, exclusionAllowed: true }],
+				revision: REVISION,
 				allowedCommands: [],
 			},
 		},
@@ -455,10 +540,10 @@ export const ExcludeProblem = meta.story({
 		await expect(dialog.getByText("Later, you can include it again.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Exclude" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({
-			command: "EXCLUDE_PROBLEM",
-			problemId: "p-1",
-		});
+		await expect(args.onConfirm).toHaveBeenCalledWith(
+			{ command: "EXCLUDE_PROBLEM", problemId: "p-1" },
+			REVISION,
+		);
 	},
 });
 
@@ -484,10 +569,10 @@ export const IncludeAgainPosted = meta.story({
 		await expect(dialog.getByText("Later, you can exclude it again.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Include again" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({
-			command: "INCLUDE_PROBLEM",
-			problemId: "p-2",
-		});
+		await expect(args.onConfirm).toHaveBeenCalledWith(
+			{ command: "INCLUDE_PROBLEM", problemId: "p-2" },
+			REVISION,
+		);
 	},
 });
 
@@ -506,6 +591,24 @@ export const CommandRunning = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Taking the copy off the work…");
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/** A running command that this build does not know says only that something runs. */
+export const UnknownCommandRunning = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				allowedCommands: [],
+				pendingCommand: { command: "SOMETHING_NEW" },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("A change to the copy is running…");
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });

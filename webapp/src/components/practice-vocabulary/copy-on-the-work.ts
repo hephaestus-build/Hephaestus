@@ -11,7 +11,8 @@ export type CopyOnTheWork =
 	| {
 			copyState: "STAGED";
 			item: ItemRef;
-			deadlineAt: Date;
+			/** Only while the copy's send has a deadline; an approved copy or a repair has none. */
+			deadlineAt?: Date;
 			words: CopyWords;
 			problems: CopyProblem[];
 	  }
@@ -32,13 +33,16 @@ export type CopyOnTheWork =
 	  }
 	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: true; words: CopyWords }
 	| { copyState: "DEADLINE_PASSED"; item: ItemRef; composed: false }
-	| { copyState: "WITHHELD"; item: ItemRef; reason: string };
+	| { copyState: "WITHHELD"; item: ItemRef; reason: string }
+	/** A state that this build does not know: an open code. It says only what is certain. */
+	| { copyState: "UNKNOWN"; item: ItemRef };
 
 export type CopyState = CopyOnTheWork["copyState"];
 
 /** The exact words of one copy: one summary and the notes anchored in the work. */
 export interface CopyWords {
-	summary: string;
+	/** A copy whose notes say everything has none. */
+	summary?: string;
 	notes: CopyNote[];
 }
 
@@ -48,7 +52,8 @@ export type CopyNote =
 			path: string;
 			startLine: number;
 			endLine: number;
-			side: string;
+			/** Where the line sits in a diff; not every note names it. */
+			side?: string;
 			body: string;
 	  }
 	| { kind: "FILE_NOTE"; path: string; body: string };
@@ -64,7 +69,7 @@ export interface CopyProblem {
 }
 
 /** What the card says about the copy in each state. The server's state names it; no rule here derives it. */
-export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN">, string> = {
+export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">, string> = {
 	NONE: "This review put no copy on the work.",
 	PENDING: "Hephaestus is writing the copy on the work.",
 	STAGED: "The copy is ready. Hephaestus posts it on the work.",

@@ -20,7 +20,7 @@ import {
 	type CopyCommandOutcome,
 	type CopyCommands,
 	outcomeText,
-	PENDING_TEXT,
+	pendingText,
 	problemPreview,
 	stillOffered,
 } from "./copy-commands";
@@ -42,8 +42,11 @@ export interface CopyOnTheWorkProps {
 	state: PanelState<{ copy: CopyCard }>;
 	/** What the last confirmation came back with, when it changed nothing. */
 	outcome?: CopyCommandOutcome;
-	/** Called once the person confirms a command after its preview. */
-	onConfirm: (choice: CopyCommandChoice) => void;
+	/**
+	 * Called once the person confirms a command after its preview, with the card's revision that the
+	 * preview showed.
+	 */
+	onConfirm: (choice: CopyCommandChoice, revision: string) => void;
 }
 
 /**
@@ -83,20 +86,30 @@ function ReadyCopy({
 	outcome,
 	onConfirm,
 }: { copy: CopyCard } & Pick<CopyOnTheWorkProps, "outcome" | "onConfirm">) {
-	const [choice, setChoice] = useState<CopyCommandChoice | null>(null);
-	const { pendingCommand, allowedCommands } = copy;
-	// A newer read can take the chosen command away, such as when another command started: its
-	// preview closes, so it can no longer be confirmed. Derived in render, as the dialog's own state is.
-	if (choice !== null && !stillOffered(copy, "problems" in copy ? copy.problems : [], choice)) {
-		setChoice(null);
+	const [previewed, setPreviewed] = useState<{
+		choice: CopyCommandChoice;
+		revision: string;
+	} | null>(null);
+	const { pendingCommand, allowedCommands, revision } = copy;
+	const choose = (chosen: CopyCommandChoice) => setPreviewed({ choice: chosen, revision });
+	// A newer read can take the chosen command away, such as when another command started, or change
+	// a row the preview described: its preview closes, so it can no longer be confirmed. Derived in
+	// render, as the dialog's own state is.
+	if (
+		previewed !== null &&
+		(previewed.revision !== revision ||
+			!stillOffered(copy, "problems" in copy ? copy.problems : [], previewed.choice))
+	) {
+		setPreviewed(null);
 	}
+	const choice = previewed?.choice ?? null;
 	return (
 		<>
-			<CopyBody copy={copy} onChoose={pendingCommand === undefined ? setChoice : undefined} />
+			<CopyBody copy={copy} onChoose={pendingCommand === undefined ? choose : undefined} />
 			{/* Mounted empty and kept in the accessibility tree (hidden visually, not removed), so a screen
 			    reader announces the text when a command starts. */}
 			<p role="status" className="text-sm text-muted-foreground empty:sr-only">
-				{pendingCommand === undefined ? "" : PENDING_TEXT[pendingCommand.command]}
+				{pendingCommand === undefined ? "" : pendingText(pendingCommand.command)}
 			</p>
 			{outcome !== undefined && (
 				<Alert variant="warning">
@@ -106,7 +119,7 @@ function ReadyCopy({
 			{pendingCommand === undefined && allowedCommands.length > 0 && (
 				<div className="flex flex-wrap gap-2">
 					{allowedCommands.map((command) => (
-						<Button key={command} variant="outline" onClick={() => setChoice({ command })}>
+						<Button key={command} variant="outline" onClick={() => choose({ command })}>
 							{COMMAND_LABEL[command]}
 						</Button>
 					))}
@@ -121,8 +134,8 @@ function ReadyCopy({
 				}
 				confirmLabel={(chosen) => previewOf(copy, chosen).confirm}
 				confirmVariant={(chosen) => (chosen.command === "WITHDRAW" ? "destructive" : "default")}
-				onConfirm={onConfirm}
-				onClose={() => setChoice(null)}
+				onConfirm={(confirmed) => onConfirm(confirmed, previewed?.revision ?? revision)}
+				onClose={() => setPreviewed(null)}
 			/>
 		</>
 	);
@@ -187,7 +200,12 @@ function CopyBody({
 		case "STAGED": {
 			return (
 				<>
-					<Lead text={COPY_STATE_TEXT.STAGED} detail={`It posts by ${at(copy.deadlineAt)}.`} />
+					<Lead
+						text={COPY_STATE_TEXT.STAGED}
+						detail={
+							copy.deadlineAt === undefined ? undefined : `It posts by ${at(copy.deadlineAt)}.`
+						}
+					/>
 					<Words words={copy.words} />
 					<Problems problems={copy.problems} onChoose={onChoose} />
 				</>
@@ -253,8 +271,7 @@ function CopyBody({
 		case "WITHHELD": {
 			return <Lead text={COPY_STATE_TEXT.WITHHELD} detail={withheldReasonText(copy.reason)} />;
 		}
-		default: {
-			// An open code: a state that a newer server sends and this build does not know.
+		case "UNKNOWN": {
 			return <p className="text-sm">{UNKNOWN_COPY_STATE_TEXT}</p>;
 		}
 	}
@@ -273,9 +290,11 @@ function Lead({ text, detail }: { text: string; detail?: string }) {
 function Words({ words }: { words: CopyWords }) {
 	return (
 		<div className="flex flex-col gap-2 rounded-md border p-3">
-			<div className={UNTRUSTED_MARKDOWN_PROSE}>
-				<UntrustedMarkdown>{words.summary}</UntrustedMarkdown>
-			</div>
+			{words.summary !== undefined && (
+				<div className={UNTRUSTED_MARKDOWN_PROSE}>
+					<UntrustedMarkdown>{words.summary}</UntrustedMarkdown>
+				</div>
+			)}
 			{words.notes.length > 0 && (
 				<ul className="flex flex-col gap-2">
 					{words.notes.map((note, index) => (

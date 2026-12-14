@@ -55,6 +55,7 @@ import {
 	type PracticeProfilePageProps,
 } from "@/components/practice-profile/PracticeProfilePage";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
+import { CopyOnTheWork } from "@/components/practice-vocabulary/CopyOnTheWork";
 import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/practice-vocabulary/PracticeTable";
 import {
@@ -62,6 +63,7 @@ import {
 	ReviewResultDetails,
 } from "@/components/profile/ReviewResultRow";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
+import { useOwnCopyOnTheWork } from "@/hooks/use-own-copy-on-the-work";
 import { REVIEW_PAGE_SIZE, usePracticeGroupDetail } from "@/hooks/use-practice-group-detail";
 import { usePracticePageFeedback } from "@/hooks/use-practice-page-feedback";
 import { usePracticeProfileOverview } from "@/hooks/use-practice-profile-overview";
@@ -223,6 +225,12 @@ function PracticeProfile() {
 			...observationLinkSearch({ id: work.observationId, item: work.ref }),
 		});
 
+	// The copy of a card on the work is the card owner's alone, and this page lists only their own
+	// feedback. The read says so too: any card that is not theirs to act on answers 404 and draws none.
+	const renderCopy = (feedbackId: string) => (
+		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
+	);
+
 	const pageProps = {
 		back:
 			detailStack.length === 0 ? (
@@ -235,6 +243,7 @@ function PracticeProfile() {
 		groups,
 		feedbackCards: feedback.cards,
 		ratingProps: feedback.ratingProps,
+		renderCopy,
 		onOpenGroup: openGroup,
 		onOpenPractice: openPractice,
 		onOpenObservation: openObservation,
@@ -278,6 +287,7 @@ function PracticeProfile() {
 				feedbackCards={feedback.cards}
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
 				ratingProps={feedback.ratingProps}
+				renderCopy={renderCopy}
 				onOpenObservation={openObservation}
 				onOpenPractice={(practiceSlug) => stackControls.open(practiceLevel(practiceSlug))}
 				practiceTab={search.practiceTab}
@@ -370,6 +380,12 @@ function PracticeProfile() {
 			/>
 		</>
 	);
+}
+
+/** One card's copy on the work, which its own read and commands feed. */
+function OwnCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedbackId: string }) {
+	const copy = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
+	return copy === undefined ? null : <CopyOnTheWork {...copy} />;
 }
 
 /**

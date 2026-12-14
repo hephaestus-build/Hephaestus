@@ -8,9 +8,14 @@ export type CopyCommandChoice =
 
 /** The card's commands: what applies now, and the one still running. */
 export interface CopyCommands {
+	/** The server's digest of the rows the card read. A confirmation names the one its preview showed. */
+	revision: string;
 	allowedCommands: CopyCommand[];
-	/** While present, nothing else applies: the server lists no command and allows no exclusion. */
-	pendingCommand?: CopyCommandChoice;
+	/**
+	 * While present, nothing else applies: the server lists no command and allows no exclusion. Its
+	 * command is an open code, since the card names no problem for it.
+	 */
+	pendingCommand?: { command: string };
 }
 
 /**
@@ -72,13 +77,18 @@ export function problemPreview(
 			};
 }
 
-export const PENDING_TEXT: Record<CopyCommandChoice["command"], string> = {
-	WITHDRAW: "Taking the copy off the work…",
-	POST_EXACT: "Posting these words…",
-	REQUEST_NEW_COPY: "Asking Hephaestus for a new copy…",
-	EXCLUDE_PROBLEM: "Leaving the problem out of the copy…",
-	INCLUDE_PROBLEM: "Stating the problem in the copy again…",
-};
+const PENDING_TEXT = new Map([
+	["WITHDRAW", "Taking the copy off the work…"],
+	["POST_EXACT", "Posting these words…"],
+	["REQUEST_NEW_COPY", "Asking Hephaestus for a new copy…"],
+	["EXCLUDE_PROBLEM", "Leaving the problem out of the copy…"],
+	["INCLUDE_PROBLEM", "Stating the problem in the copy again…"],
+]);
+
+/** What a running command says; a command that this build does not know says only that it runs. */
+export function pendingText(command: string): string {
+	return PENDING_TEXT.get(command) ?? "A change to the copy is running…";
+}
 
 const REJECTION_TEXT = new Map([
 	[
