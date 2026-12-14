@@ -455,25 +455,30 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
      * review routes read a review's content only while its version stands.
      */
     Reviewed availableTeamReview(long submitter) {
+        return availableTeamReview(place, team, submitter);
+    }
+
+    /** As {@link #availableTeamReview(long)}, for a team of another place. */
+    Reviewed availableTeamReview(Place in, UUID teamId, long submitter) {
         long board = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
                         + " VALUES (?, ?, 'team.board', now()) RETURNING id",
                 Long.class,
-                place.id(),
-                team));
+                in.id(),
+                teamId));
         UUID version = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
                         + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
                         + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
                 version,
-                place.id(),
+                in.id(),
                 board,
                 submitter);
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
                 Long.class,
-                place.id(),
+                in.id(),
                 board));
         UUID id = UUID.randomUUID();
         jdbc.update("""
@@ -482,7 +487,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
                   'item_version', ?::text, 'audience', 'TEAM', 'audience_team_id', ?::text,
                   'version_kind', 'SUBMITTED_VERSION'))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
-                """, id.toString(), item, version.toString(), team.toString(), place.baseReview(), place.id());
+                """, id.toString(), item, version.toString(), teamId.toString(), in.baseReview(), in.id());
         return new Reviewed(id, version);
     }
 

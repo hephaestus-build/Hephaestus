@@ -11,12 +11,13 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
@@ -83,6 +85,7 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         body.jsonPath("$.member.text").isEqualTo(text);
         body.jsonPath("$.member.deleted").isEqualTo(false);
         body.jsonPath("$.member.author.accountId").isEqualTo(author);
+        body.jsonPath("$.member.author.displayName").isEqualTo("Student");
         body.jsonPath("$.member.author.you").isEqualTo(true);
         body.jsonPath("$.member.author.former").isEqualTo(false);
         body.jsonPath("$.mentor").doesNotExist();
@@ -90,6 +93,7 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         assertThat(question)
                 .isEqualTo(new TeamQuestionAnswers.Question(
                         place.id(), team, review, discussion, question.messageId(), author));
+        assertThat(answers.commits()).containsExactly(true);
         assertThat(row(question.messageId()))
                 .containsEntry("thread_id", discussion)
                 .containsEntry("author_account_id", author)
@@ -130,12 +134,12 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     @Test
     void shouldRefuseAReviewOfAnotherTeamAndOfAnotherWorkspace() {
         UUID otherTeam = team(place, classmate);
-        UUID otherReview = teamReview(place, otherTeam);
+        UUID otherReview = availableTeamReview(place, otherTeam, classmate).review();
         thread(place, otherTeam, otherReview);
         Place elsewhere = place();
         memberships.createMembership(elsewhere.workspace(), author, WorkspaceRole.MEMBER);
         UUID theirTeam = team(elsewhere, author);
-        UUID theirReview = teamReview(elsewhere, theirTeam);
+        UUID theirReview = availableTeamReview(elsewhere, theirTeam, author).review();
         thread(elsewhere, theirTeam, theirReview);
 
         assertRefused(author, otherReview);
@@ -289,10 +293,15 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         var first = asking(author, key);
         var second = asking(author, key);
 
-        holder.commitAfter(CompletableFuture.anyOf(first, second));
+        // Both have looked for the question once and found none.
+        holder.commitAfter(CompletableFuture.anyOf(first, second), this::awaitTwoWaitingWriters);
 
         assertThat(mapper.readTree(first.get(20, TimeUnit.SECONDS)))
                 .isEqualTo(mapper.readTree(second.get(20, TimeUnit.SECONDS)));
+        assertThat(answers.questions())
+                .as("both opened the request of one message")
+                .hasSize(2);
+        assertThat(Set.copyOf(answers.questions())).hasSize(1);
         assertThat(count("thread_id", discussion)).isOne();
         assertThat(lastSeq()).isOne();
     }
@@ -305,8 +314,53 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         leaving.commitAfter(asking, () -> assertThat(asking).isNotDone());
 
         assertThat(asking.get(20, TimeUnit.SECONDS)).isEqualTo(unknown(classmate));
+        assertThat(answers.commits())
+                .as("the request rolled back with the question")
+                .containsExactly(false);
         assertThat(count("thread_id", discussion)).isZero();
         assertThat(lastSeq()).isZero();
+    }
+
+    @Test
+    void shouldRefuseWhenTheReviewedVersionEndsWhileAMemberWaits() throws Exception {
+        var withdrawing = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.queryForList("SELECT id FROM team_thread WHERE id = ? FOR UPDATE", discussion);
+            end(version, "state = 'WITHDRAWN', title = NULL");
+        });
+        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+
+        withdrawing.commitAfter(asking, () -> assertThat(asking).isNotDone());
+
+        assertThat(asking.get(20, TimeUnit.SECONDS)).isEqualTo(unknown(author));
+        assertThat(answers.commits())
+                .as("the request rolled back with the question")
+                .containsExactly(false);
+        assertThat(count("thread_id", discussion)).isZero();
+    }
+
+    @Test
+    void shouldRefuseAMemberWhoseErasureStartsWhileTheyAsk() throws Exception {
+        var erasing = HeldTransaction.holdIn(transactions, jdbc, () -> deleting(author));
+        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+
+        erasing.commitAfter(asking, () -> assertThat(asking).isNotDone());
+
+        assertThat(asking.get(20, TimeUnit.SECONDS)).isEqualTo(unknown(classmate));
+        assertNothingStored();
+    }
+
+    @Test
+    void shouldRefuseWhenTheWorkspaceIsSuspendedWhileAMemberAsks() throws Exception {
+        var suspending = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", place.id()));
+        var asking = CompletableFuture.runAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+
+        suspending.commitAfter(asking, () -> assertThat(asking).isNotDone());
+        asking.get(20, TimeUnit.SECONDS);
+
+        assertNothingStored();
     }
 
     @Test
@@ -347,6 +401,17 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
                 .getId();
         personData.requestErasure(request, administratorId, true, false);
         personData.run(request);
+    }
+
+    private void awaitTwoWaitingWriters() {
+        Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
+            jdbc.execute("SELECT pg_stat_clear_snapshot()");
+            return Objects.requireNonNull(jdbc.queryForObject(
+                            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                                    + " AND wait_event_type = 'Lock'",
+                            Long.class))
+                    >= 2;
+        });
     }
 
     private HeldTransaction holdTheThread() throws InterruptedException {
@@ -397,9 +462,18 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     private void assertInvalid(@Nullable UUID key, @Nullable String text) {
         long outsider = account(place, Account.Status.ACTIVE);
         for (long asker : new long[] {author, outsider}) {
-            ask(asker, review, key, text).expectStatus().isBadRequest().expectBody(Void.class);
+            assertThat(invalid(asker, review, key, text)).isEqualTo(invalid(asker, UUID.randomUUID(), key, text));
         }
         assertNothingStored();
+    }
+
+    private String invalid(long asker, UUID reviewId, @Nullable UUID key, @Nullable String text) {
+        return shapeOf(Objects.requireNonNull(ask(asker, reviewId, key, text)
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .returnResult()
+                .getResponseBody()));
     }
 
     private String unknown(long asker) {
@@ -443,9 +517,10 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         }
     }
 
-    /** Takes each question once, as the contract asks, and keeps it also when the caller rolls back. */
+    /** Records each call, also one that the caller rolls back. */
     static class RecordedAnswers implements TeamQuestionAnswers {
-        private final Map<UUID, Question> taken = new ConcurrentHashMap<>();
+        private final List<Question> taken = new CopyOnWriteArrayList<>();
+        private final List<Boolean> commits = new CopyOnWriteArrayList<>();
         private volatile Opening answer = Opening.OPENED;
 
         @Override
@@ -453,12 +528,24 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .as("the question and its request commit together")
                     .isTrue();
-            taken.put(question.messageId(), question);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    commits.add(status == STATUS_COMMITTED);
+                }
+            });
+            taken.add(question);
             return answer;
+        }
+
+        /** Whether the transaction that opened each request committed. */
+        List<Boolean> commits() {
+            return List.copyOf(commits);
         }
 
         void reset() {
             taken.clear();
+            commits.clear();
             answer = Opening.OPENED;
         }
 
@@ -467,12 +554,12 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         }
 
         List<Question> questions() {
-            return List.copyOf(taken.values());
+            return List.copyOf(taken);
         }
 
         Question only() {
             assertThat(taken).hasSize(1);
-            return taken.values().iterator().next();
+            return taken.getFirst();
         }
     }
 }

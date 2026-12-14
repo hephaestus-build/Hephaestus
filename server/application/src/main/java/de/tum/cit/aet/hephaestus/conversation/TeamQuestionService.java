@@ -86,7 +86,8 @@ class TeamQuestionService {
             if (opening == Opening.TOO_MANY)
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, TOO_MANY_QUESTIONS);
             if (store.lockThread(workspaceId, thread.teamId(), reviewId).isEmpty()) throw notFound(reviewId);
-            // A repeat beside this call can have stored the question before the thread was free.
+            // The version can have ended, and a repeat can have stored the question, while this call waited.
+            if (!reviewContent.available(workspaceId, reviewId)) throw notFound(reviewId);
             stored = store.findMemberMessage(workspaceId, messageId);
             if (stored.isEmpty()) {
                 long seq = store.advance(workspaceId, thread.id()).orElseThrow();
