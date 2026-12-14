@@ -275,12 +275,11 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A team that may not have the review, or that reaches the pass too late, gets no request: the event says why, and
-     * nothing records the review as done or says anything about the work.
+     * A team that is gone, or that reaches the pass too late, gets no request: the event says why, and nothing records
+     * the review as done or says anything about the work.
      */
     @ParameterizedTest
     @CsvSource({
-        "UPDATE workspace SET team_mentor_enabled = false WHERE id = ?, TEAM_NOT_ADMITTED",
         "UPDATE mentor_event SET occurred_at = now() - make_interval(hours => 3) WHERE workspace_id = ?, EXPIRED",
         "UPDATE project_team SET removed_at = now() WHERE workspace_id = ?, TEAM_GONE"
     })
@@ -297,6 +296,26 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(feedback()).isEmpty();
         assertThat(messages()).isEmpty();
         assertThat(attempts.teams(null, 10)).isEmpty();
+    }
+
+    /** The team's settings decide at the claim, so one that is off only while the pass runs loses no request. */
+    @Test
+    void shouldOpenTheTeamsRequestWhileTheTeamAiRuleRefusesAndLeaveTheRuleToTheClaim() {
+        owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
+
+        assertThat(intakePass.admit(team, 10)).isEqualTo(1);
+
+        assertThat(event()).containsExactly("OPENED:null");
+        assertThat(attemptsOfTheTeam()).containsExactly("QUEUED:BACKGROUND");
+        assertThat(feedback()).isEmpty();
+        assertThat(messages()).isEmpty();
+
+        owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace);
+
+        assertThat(claim())
+                .singleElement()
+                .extracting(TeamAttemptLease::requestId)
+                .isEqualTo(request());
     }
 
     private int teamOwners() {

@@ -59,12 +59,32 @@ class ReviewAuthority {
         };
     }
 
+    /**
+     * Why a team's sealed event may open no request, or empty when it may. The team's settings are left to the claim,
+     * which asks them once the review has ended: one that is off only between the seal and that end then loses nothing.
+     * MANDATORY.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Reason> openRefusal(ReviewScope.Team team, SealedReviewRef review) {
+        var gone = standing(team, review);
+        if (gone.isPresent()) return gone;
+        return seals.sealedFor(review, FeedbackProducer.TEAM) ? Optional.empty() : Optional.of(Reason.EVENT_MISMATCH);
+    }
+
+    /** Holds the team's row: why the team is not there to have the review, or empty when it is. */
+    private Optional<Reason> standing(ReviewScope.Team team, SealedReviewRef review) {
+        if (review.workspaceId() != team.workspaceId()) return Optional.of(Reason.EVENT_MISMATCH);
+        return teams.hold(team.workspaceId(), team.teamId())
+                        .filter(ProjectTeams.Hold.STANDING::equals)
+                        .isEmpty()
+                ? Optional.of(Reason.TEAM_GONE)
+                : Optional.empty();
+    }
+
     private Optional<Reason> team(ReviewScope.Team team, SealedReviewRef review) {
         long workspace = team.workspaceId();
-        if (review.workspaceId() != workspace) return Optional.of(Reason.EVENT_MISMATCH);
-        if (teams.hold(workspace, team.teamId())
-                .filter(ProjectTeams.Hold.STANDING::equals)
-                .isEmpty()) return Optional.of(Reason.TEAM_GONE);
+        var gone = standing(team, review);
+        if (gone.isPresent()) return gone;
         // The team AI rule first: where it follows the team mentor setting, both refusals end the request the same way
         // as the claim's.
         if (!teamAi.permits(workspace, review.reviewId())) return Optional.of(Reason.TEAM_NOT_ADMITTED);

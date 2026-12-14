@@ -168,13 +168,16 @@ public class MentorReviewIntakePass {
         return event.getAdmissionDigest() == null ? Reason.EVENT_MISMATCH : null;
     }
 
-    /** Why the owner may not have the review, under the review's key and then the authority's own locks. */
+    /** Why the event opens no request for its owner, under the review's key and then the authority's own locks. */
     private @Nullable Reason refusal(ReviewScope scope, MentorReviewRepository.Pending event) {
         var review = new SealedReviewRef(
                 event.getWorkspaceId(),
                 event.getReviewId(),
                 event.getJobId(),
                 Objects.requireNonNull(event.getAdmissionDigest()));
-        return authority.refusal(scope, review).orElse(null);
+        var refusal = scope instanceof ReviewScope.Team team
+                ? authority.openRefusal(team, review)
+                : authority.refusal(scope, review);
+        return refusal.orElse(null);
     }
 }
