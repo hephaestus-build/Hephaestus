@@ -1,7 +1,9 @@
 import type { MainMessage, PreviewRequest } from "./messages.ts";
 import { previewOf, type PreviewRow } from "./preview.ts";
+import { createReviewFlow, newRequestKey } from "./review-flow.ts";
+import { reviewRenderer } from "./review-view.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
-import { mountSession } from "./session-panel.ts";
+import { mountSession, wait } from "./session-panel.ts";
 
 function count(value: number, one: string, many: string): string {
 	return value === 1 ? `1 ${one}` : `${value.toLocaleString("en")} ${many}`;
@@ -57,21 +59,58 @@ const preview = byId("preview", HTMLElement);
 const previewStatus = byId("preview-status", HTMLParagraphElement);
 const previewRows = byId("preview-rows", HTMLUListElement);
 const previewNotes = byId("preview-notes", HTMLUListElement);
-const sessionTeams = byId("session-teams", HTMLElement);
-const sessionTeamList = byId("session-team-list", HTMLUListElement);
-const sessionTeamsEmpty = byId("session-teams-empty", HTMLParagraphElement);
+const review = reviewRenderer({
+	section: byId("review", HTMLElement),
+	noTeams: byId("review-no-teams", HTMLParagraphElement),
+	form: byId("review-form", HTMLElement),
+	team: byId("review-team", HTMLSelectElement),
+	target: byId("review-target", HTMLSelectElement),
+	destination: byId("review-destination", HTMLParagraphElement),
+	submit: byId("review-submit", HTMLButtonElement),
+	message: byId("review-message", HTMLParagraphElement),
+	retry: byId("review-retry", HTMLButtonElement),
+	latest: byId("review-latest", HTMLButtonElement),
+	checkAgain: byId("review-check", HTMLButtonElement),
+	result: byId("review-result", HTMLElement),
+});
 
-mountSession({
+const { session, reloadTeams } = mountSession({
 	status: byId("session-status", HTMLParagraphElement),
 	action: byId("session-action", HTMLButtonElement),
 	link: byId("session-link", HTMLAnchorElement),
 	signOut: byId("session-sign-out", HTMLButtonElement),
-	showTeams(rows) {
-		sessionTeams.hidden = rows === undefined;
-		sessionTeamsEmpty.hidden = rows?.length !== 0;
-		sessionTeamList.hidden = rows === undefined || rows.length === 0;
-		fill(sessionTeamList, rows ?? []);
-	},
+	showTeams: (teams) => flow.setTeams(teams),
+});
+
+// `showTeams` runs only after the session has restored, which is after this module finished.
+const flow = createReviewFlow({
+	session,
+	render: review,
+	reloadTeams: () => void reloadTeams(),
+	now: Date.now,
+	wait,
+	newKey: () => newRequestKey(globalThis.crypto),
+});
+
+for (const [id, act] of [
+	["review-submit", () => flow.submit()],
+	["review-retry", () => flow.retry()],
+	["review-latest", () => flow.showLatest()],
+	["review-check", () => flow.checkAgain()],
+] as const) {
+	byId(id, HTMLButtonElement).addEventListener("click", () => {
+		void act();
+	});
+}
+byId("review-team", HTMLSelectElement).addEventListener("change", (event) => {
+	if (event.target instanceof HTMLSelectElement) {
+		flow.chooseTeam(event.target.value);
+	}
+});
+byId("review-target", HTMLSelectElement).addEventListener("change", (event) => {
+	if (event.target instanceof HTMLSelectElement) {
+		flow.chooseTarget(event.target.value);
+	}
 });
 
 function fill(list: HTMLUListElement, texts: readonly string[]) {
@@ -99,6 +138,8 @@ const excluded = new Set<string>();
 const headers = new Map<string, { row: boolean; column: boolean }>();
 
 function requestPreview() {
+	// The choices changed, so what the member sees is not yet what would be sent.
+	flow.setPreview(undefined);
 	const request: PreviewRequest = {
 		type: "preview",
 		excluded: [...excluded],
@@ -186,6 +227,7 @@ function rowItem(row: PreviewRow): HTMLLIElement {
 function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]) {
 	preview.hidden = false;
 	if (result.kind === "NOT_FIGJAM") {
+		flow.setPreview(undefined);
 		previewStatus.textContent =
 			"Hephaestus reads FigJam boards for now. Figma Design files come later.";
 		fill(previewNotes, []);
@@ -197,6 +239,9 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 		headers.clear();
 	}
 	const { rows, notes, tooLarge } = previewOf(result.document, result.offered);
+	flow.setPreview(
+		result.document.elements.length === 0 ? undefined : { document: result.document, tooLarge },
+	);
 	const status = previewStatusText(result.document.elements.length, tooLarge);
 	previewStatus.textContent = result.changed
 		? `The selection changed, so your choices were cleared. ${status}`
@@ -237,6 +282,7 @@ globalThis.addEventListener("message", (event: MessageEvent<{ pluginMessage?: Ma
 		// A result or a preview of the previous selection would read as one of this one.
 		relaunchStatus.textContent = "";
 		preview.hidden = true;
+		flow.setPreview(undefined);
 		excluded.clear();
 		headers.clear();
 	} else if (message?.type === "relaunch") {
