@@ -213,7 +213,7 @@ export const DayOne = meta.story({
 			readiness: {
 				blocker: null,
 				events: ["scm.pull_request.opened", "scm.pull_request.ready"],
-				approvalBeforePosting: true,
+				approvalBeforePosting: false,
 			},
 		},
 	},
