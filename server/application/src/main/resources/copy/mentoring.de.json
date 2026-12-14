@@ -22,7 +22,7 @@
   "conversation.stage.thinking": "Denkt nach …",
   "conversation.stage.unknown": "Arbeitet …",
   "conversation.stage.work": "Liest deine Pull Requests und Issues …",
-  "host.review.audience": "Dein Team und die Betreuenden des Workspace können diese Prüfung sehen.",
+  "host.review.audience": "Nur aktuelle Mitglieder deines Teams können diese Prüfung sehen.",
   "host.review.evidence-unavailable": "Nachweise nicht mehr verfügbar",
   "host.review.outcome.could-not-determine": "Nicht feststellbar",
   "host.review.outcome.does-not-apply": "Trifft nicht zu",

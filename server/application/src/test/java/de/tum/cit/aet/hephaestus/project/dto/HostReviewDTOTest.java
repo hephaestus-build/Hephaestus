@@ -75,7 +75,7 @@ class HostReviewDTOTest {
                         VERSION,
                         2,
                         "Review complete",
-                        "Your team and workspace staff can see this review.",
+                        "Only current members of your team can see this review.",
                         true,
                         null,
                         List.of(new HostReviewObservationDTO(
@@ -103,7 +103,7 @@ class HostReviewDTOTest {
                         VERSION,
                         2,
                         "Review complete",
-                        "Your team and workspace staff can see this review.",
+                        "Only current members of your team can see this review.",
                         false,
                         "Evidence no longer available",
                         List.of()));

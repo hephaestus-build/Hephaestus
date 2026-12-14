@@ -229,7 +229,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version.versionId(),
                         version.sequence(),
                         "Review queued",
-                        "Your team and workspace staff can see this review.",
+                        "Only current members of your team can see this review.",
                         true,
                         null,
                         List.of()));
@@ -252,7 +252,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version.versionId(),
                         version.sequence(),
                         "Review queued",
-                        "Your team and workspace staff can see this review.",
+                        "Only current members of your team can see this review.",
                         false,
                         "Evidence no longer available",
                         List.of()));
@@ -279,6 +279,26 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
         assertThat(stable(problem(read(second, started.reviewId()), HttpStatus.NOT_FOUND)))
                 .isEqualTo(unknown);
         read(team, started.reviewId()).expectStatus().isOk().expectBody(Void.class);
+    }
+
+    @Test
+    void shouldAnswerAWorkspaceAdminOutsideTheTeamLikeAnUnknownTeam() {
+        offer();
+        var version = submit();
+        var started = started(version.versionId());
+        String adminCookie = host.signIn("host-admin");
+        memberships.createMembership(course, McpAuthorizationFlow.accountId(adminCookie), WorkspaceRole.ADMIN);
+        String token = host.pair(adminCookie).accessToken();
+        var unknown = stable(problem(
+                host.get(token, path(UUID.randomUUID()) + "/reviews/" + started.reviewId()), HttpStatus.NOT_FOUND));
+
+        assertThat(unknown).containsEntry("type", ProblemType.UNKNOWN_TEAM.uri().toString());
+        assertThat(stable(
+                        problem(host.get(token, path(team) + "/reviews/" + started.reviewId()), HttpStatus.NOT_FOUND)))
+                .isEqualTo(unknown);
+        assertThat(stable(problem(request(token, team, version.versionId()), HttpStatus.NOT_FOUND)))
+                .isEqualTo(unknown);
+        assertThat(reviewsOf(version.versionId())).containsExactly(started.reviewId());
     }
 
     @Test
@@ -322,7 +342,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version,
                         1,
                         "Review complete",
-                        "Your team and workspace staff can see this review.",
+                        "Only current members of your team can see this review.",
                         true,
                         null,
                         List.of(new HostReviewObservationDTO(
@@ -587,9 +607,13 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec request(Object teamProjectId, UUID versionId) {
+        return request(session.accessToken(), teamProjectId, versionId);
+    }
+
+    private WebTestClient.ResponseSpec request(String token, Object teamProjectId, UUID versionId) {
         return http.post()
                 .uri(path(teamProjectId) + "/reviews")
-                .headers(h -> h.setBearerAuth(session.accessToken()))
+                .headers(h -> h.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("versionId", versionId))
                 .exchange();
