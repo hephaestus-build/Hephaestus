@@ -228,7 +228,7 @@ It counts direct log dependencies and counter writes by owner. A separate list c
 The rule rejects direct writes to the console. The provider and assessment rules still apply to the approved ports.
 
 Start each debt list with `# debt: shrink-only`.
-`vp run gate:architecture-debt` compares each entry with the pull request base.
+`vp run gate:architecture-debt` compares each entry with the commit where your branch left `main`.
 An entry without a reason can only stay the same or shrink.
 For a new entry or a higher count, append ` | ` and a one-line reason for the reviewer.
 This also applies to a renamed entry and the first entries in a new list.

@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { baselineCount, DEBT_MARKER, isDebt, leanness } from "./check-architecture-debt.ts";
+import {
+	BASELINE_DIRECTORY,
+	baselineCount,
+	DEBT_MARKER,
+	isDebt,
+	leanness,
+} from "./check-architecture-debt.ts";
+import { environmentForGitFixture } from "./lib/git-environment.ts";
 
 function check(source: string, base?: string) {
 	const [result] = baselineCount("calls.txt", `${DEBT_MARKER}\n${source}`, base);
@@ -77,4 +89,60 @@ void test("the core counts its provider and kind branches, and every mapped tabl
 		]),
 		{ tables: 3, coreProviderBranches: 6 },
 	);
+});
+
+void test("a branch answers for its own entries, not for the ones that main removed after it started", () => {
+	const root = mkdtempSync(path.join(tmpdir(), "architecture-debt-"));
+	const env = environmentForGitFixture({ PR_BASE_SHA: undefined });
+	const git = (...args: string[]) => execFileSync("git", args, { cwd: root, env, stdio: "pipe" });
+	const baseline = (...lines: string[]) =>
+		writeFileSync(
+			path.join(root, BASELINE_DIRECTORY, "calls.txt"),
+			[DEBT_MARKER, ...lines].join("\n"),
+		);
+	const commit = (message: string) => {
+		git("add", "--all");
+		git("commit", "--quiet", "--allow-empty", "-m", message);
+	};
+	const gate = (base?: string) =>
+		spawnSync(
+			process.execPath,
+			[fileURLToPath(new URL("check-architecture-debt.ts", import.meta.url))],
+			{ cwd: root, encoding: "utf8", env: { ...env, PR_BASE_SHA: base } },
+		);
+	try {
+		mkdirSync(path.join(root, BASELINE_DIRECTORY), { recursive: true });
+		git("init", "--quiet", "--initial-branch=main");
+		git("config", "user.email", "fixture@example.test");
+		git("config", "user.name", "Fixture");
+		baseline("kept", "lowered x3", "removed");
+		commit("baseline");
+		git("branch", "work");
+		baseline("kept", "lowered x1");
+		commit("main reduces the debt");
+		git("update-ref", "refs/remotes/origin/main", "HEAD");
+		git("switch", "--quiet", "work");
+		commit("unrelated work");
+
+		const stale = gate();
+		assert.equal(stale.status, 0, stale.stderr);
+		assert.match(stale.stdout, /calls: 5/u);
+		const named = gate("refs/remotes/origin/main");
+		assert.equal(named.status, 1, "PR_BASE_SHA has priority");
+		assert.match(named.stderr, /removed \(0 -> 1\)/u);
+
+		baseline("kept", "lowered x4", "removed", "added");
+		const grown = gate();
+		assert.equal(grown.status, 1);
+		assert.match(grown.stderr, /lowered \(3 -> 4\)/u);
+		assert.match(grown.stderr, /added \(0 -> 1\)/u);
+		assert.doesNotMatch(grown.stderr, /removed/u);
+
+		git("update-ref", "-d", "refs/remotes/origin/main");
+		const missing = gate();
+		assert.notEqual(missing.status, 0);
+		assert.match(missing.stderr, /base origin\/main is unavailable/u);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
 });
