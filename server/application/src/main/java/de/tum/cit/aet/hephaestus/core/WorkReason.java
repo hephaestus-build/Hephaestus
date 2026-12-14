@@ -70,6 +70,7 @@ public enum WorkReason {
     TEAM_GONE(Conclusion.CANCELLED),
     TEAM_NOT_ADMITTED(Conclusion.WITHHELD),
     FEATURE_OFF(Conclusion.WITHHELD),
+    REVIEW_UNFINISHED(Conclusion.NOTHING_TO_DO),
 
     // Reviews and scripts
     DRAIN_GRACEFUL(Conclusion.CANCELLED),

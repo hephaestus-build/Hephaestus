@@ -1232,6 +1232,10 @@ So the review intake (`MentorReviewIntakePass`) takes the event only after the r
 A review that ends `FAILED` or `CANCELLED` has no results for the mentor, and its event is recorded `REVIEW_UNFINISHED`.
 A review that is still open two hours after the seal opens no request, and its event is recorded `EXPIRED`.
 
+A waiting event still takes one of the 20 events that a pass reads for each account, oldest first.
+So a newer review that has ended can wait behind 20 open reviews of the same author.
+It can expire before a pass reaches it.
+
 For `WORK_PLACE`, the mentor also decides ([ADR 0160, amendment of 2026-12-08](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
 The seal writes one `REVIEW_SEALED` event to the mentor's inbox for the work place, with IDs only.
 The work place is the reviewed item of the workspace. The event names the workspace and the item, and no account or team.

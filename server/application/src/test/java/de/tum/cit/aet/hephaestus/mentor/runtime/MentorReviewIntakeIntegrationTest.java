@@ -293,9 +293,10 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
      * before the close leaves the event waiting and does not count it, and still opens a later event of a closed
      * review. The first pass after the close opens the request.
      */
-    @Test
-    void shouldLeaveTheEventWaitingUntilItsReviewCloses() {
-        Sealed open = seeds.sealed("MENTOR", "RUNNING");
+    @ParameterizedTest
+    @ValueSource(strings = {"QUEUED", "RUNNING"})
+    void shouldLeaveTheEventWaitingUntilItsReviewCloses(String status) {
+        Sealed open = seeds.sealed("MENTOR", status);
         UUID waiting = seeds.event(open, "now() - interval '1 minute'");
         Sealed closed = seeds.sealed("MENTOR");
         UUID ready = seeds.event(closed, "now()");
@@ -313,6 +314,19 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
         assertThat(row("mentor_event", waiting)).containsEntry("disposition", "OPENED");
         assertThat(requests(open)).hasSize(1);
+    }
+
+    /** A review that ended complete or partial leaves results for the mentor, so the first pass opens its request. */
+    @ParameterizedTest
+    @ValueSource(strings = {"COMPLETE", "PARTIAL"})
+    void shouldOpenTheEventOfAReviewThatEndedWithResults(String status) {
+        Sealed review = seeds.sealed("MENTOR", status);
+        UUID event = seeds.event(review, "now()");
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event)).containsEntry("disposition", "OPENED");
+        assertThat(requests(review)).hasSize(1);
     }
 
     /** A review that ended failed or cancelled has no results for the mentor, so the first pass records its event. */

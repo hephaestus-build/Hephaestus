@@ -55,8 +55,8 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
     }
 
     /**
-     * A sealed review with {@code status}: {@code RUNNING} before the completion pass closes it, or the status that the
-     * pass closed it with. A status that ends the review short carries a stop reason.
+     * A sealed review with {@code status}: {@code QUEUED} or {@code RUNNING} before the completion pass closes it, or
+     * the status that the pass closed it with. A status that ends the review short carries a stop reason.
      */
     Sealed sealed(String producer, String status) {
         Long item = owner.queryForObject(
@@ -69,7 +69,7 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
                 INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, feedback_producer,
                     version_kind, audience, status, completed_at, stop_reason, sealed_at)
                 VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
-                    CASE WHEN ? = 'RUNNING' THEN NULL ELSE now() END,
+                    CASE WHEN ? IN ('QUEUED', 'RUNNING') THEN NULL ELSE now() END,
                     CASE WHEN ? IN ('PARTIAL', 'FAILED', 'CANCELLED') THEN 'EXECUTION_FAILED' END, now())
                 """, review, workspace, item, producer, status, status, status);
         return new Sealed(review, job(review, DIGEST));

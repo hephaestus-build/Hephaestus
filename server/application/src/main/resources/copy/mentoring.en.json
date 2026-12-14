@@ -217,6 +217,7 @@
   "work.reason.result-withheld": "The review withheld the result.",
   "work.reason.review-cancelled": "The review was cancelled.",
   "work.reason.review-ended": "The review had already ended.",
+  "work.reason.review-unfinished": "The review ended without results, so there is nothing to answer.",
   "work.reason.reviewed": "The review finished.",
   "work.reason.reviewed-version-changed": "The reviewed version changed.",
   "work.reason.role-ambiguous": "More than one person holds the required role.",
