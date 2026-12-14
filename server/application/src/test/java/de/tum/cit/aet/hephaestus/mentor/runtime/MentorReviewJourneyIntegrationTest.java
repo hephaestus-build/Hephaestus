@@ -6,6 +6,8 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
+import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
@@ -23,8 +25,12 @@ import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.core.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
@@ -52,6 +58,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -110,6 +117,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -138,6 +146,18 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private static final String QUOTE = "The export handler now catches the failure and returns without its cause.";
     private static final String SUMMARY = "Keep the failure cause when the export handler gives up.";
     private static final String MODEL = "scripted-model";
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private AttemptCopyReceipts receipts;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    /** People besides the author whose words the next captures copy, such as a reviewer who commented. */
+    private List<PersonCopyIdentity> alsoCopied = List.of();
 
     @Autowired
     private ReviewIntegrationData data;
@@ -801,8 +821,158 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             @Nullable Long item,
             @Nullable String body) {}
 
+    /** Which run follows the seal of each review, and so reads the author's earlier results. */
+    private enum Reader {
+        NONE,
+        LEGACY_COMPOSITION,
+        MENTOR_WORK_CALL
+    }
+
+    /** Who starts the erasure: an administrator for the person, or the person, who deletes their own account. */
+    private enum Erasure {
+        BY_AN_ADMINISTRATOR,
+        BY_THE_PERSON
+    }
+
+    /**
+     * Three reviews of one author, each of another pull request. A second person's words are in the first pull request
+     * only. When that person is erased, the first review's result goes, and the author keeps the two others: neither
+     * copied the person's words. The mentor's feedback on them goes, because its text came after the read of the first.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "NONE, BY_AN_ADMINISTRATOR",
+        "LEGACY_COMPOSITION, BY_AN_ADMINISTRATOR",
+        "MENTOR_WORK_CALL, BY_AN_ADMINISTRATOR",
+        "NONE, BY_THE_PERSON",
+        "LEGACY_COMPOSITION, BY_THE_PERSON",
+        "MENTOR_WORK_CALL, BY_THE_PERSON"
+    })
+    void shouldKeepTheLaterResultsWhenAPersonWhomOnlyTheFirstReviewCopiedIsErased(Reader reader, Erasure erasure) {
+        var commenter = commenter();
+        model = this::raise;
+        alsoCopied = List.of(commenter.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            reviewedBy(reader, first);
+            try (var second = anotherPullRequest(first)) {
+                reviewedBy(reader, second);
+                try (var third = anotherPullRequest(second)) {
+                    reviewedBy(reader, third);
+                    var reviews = List.of(first, second, third);
+                    if (reader != Reader.NONE)
+                        assertThat(reviews.stream().map(review -> receiptNames(review, commenter)))
+                                .as("the later read puts the person on each job's receipt")
+                                .containsOnly(true);
+
+                    erase(commenter, erasure);
+
+                    assertThat(reviews.stream().map(this::resultsLeft).toList())
+                            .as("results left of the three reviews")
+                            .containsExactly(0, 1, 1);
+                    if (reader == Reader.MENTOR_WORK_CALL)
+                        assertThat(reviews.stream().map(this::feedbackLeft).toList())
+                                .as("feedback left of the three reviews")
+                                .containsExactly(0, 0, 0);
+                }
+            }
+        }
+    }
+
+    /**
+     * A read that ends before the admission can still reach the result's words. The result's own copy record then names
+     * the people of that read, so their erasure deletes the result.
+     */
+    @Test
+    void shouldDeleteAResultWhenItsRunReadThePersonsWordsBeforeTheAdmission() {
+        var commenter = commenter();
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            stage(review, request(review, notMetCandidate(SUMMARY)));
+            receipts.indexLateRead(
+                    review.identity(),
+                    () -> "read",
+                    read -> new AttemptCopyReceipts.LateCopies(
+                            List.of(new HistoryCopy(true, List.of(commenter.identity()), List.of(), List.of()))));
+            seal(review);
+            close(review);
+            assertThat(resultsLeft(review)).isOne();
+
+            erase(commenter, Erasure.BY_AN_ADMINISTRATOR);
+
+            assertThat(resultsLeft(review)).isZero();
+        }
+    }
+
+    /** A person who wrote on a pull request and has an account. */
+    private record Commenter(long accountId, PersonCopyIdentity identity) {}
+
+    private Commenter commenter() {
+        var provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        users.save(TestUserFactory.createUser(nativeId, "commenter-" + nativeId, provider));
+        var account = accounts.saveAndFlush(new Account("Commenter on the first pull request"));
+        var link = new Identity();
+        link.setAccount(account);
+        link.setProviderId(Objects.requireNonNull(provider.getId()));
+        link.setProviderUserKey(Long.toString(nativeId));
+        identities.saveAndFlush(link);
+        return new Commenter(
+                Objects.requireNonNull(account.getId()),
+                new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(nativeId), null));
+    }
+
+    private void erase(Commenter person, Erasure erasure) {
+        if (erasure == Erasure.BY_THE_PERSON) {
+            personData.eraseForAccount(person.accountId());
+            return;
+        }
+        var administrator = new Account("Erasure administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        UUID request = personData
+                .preview(administratorId, person.accountId(), List.of())
+                .request()
+                .getId();
+        personData.requestErasure(request, administratorId, true, false);
+        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    private void reviewedBy(Reader reader, ClaimedReview review) {
+        stage(review, request(review, notMetCandidate(SUMMARY)));
+        if (reader == Reader.LEGACY_COMPOSITION) seal(review);
+        else sealForTheMentor(review);
+        close(review);
+        if (reader != Reader.MENTOR_WORK_CALL) return;
+        assertThat(intake.admit(review.developerId(), 20)).isOne();
+        assertThat(runner.run(review.developerId())).isOne();
+    }
+
+    private @Nullable Integer resultsLeft(ClaimedReview review) {
+        return owner.queryForObject(
+                "SELECT count(*)::int FROM result WHERE review_id = ?", Integer.class, review.reviewId());
+    }
+
+    private @Nullable Integer feedbackLeft(ClaimedReview review) {
+        return owner.queryForObject(
+                "SELECT count(*)::int FROM feedback WHERE review_id = ?", Integer.class, review.reviewId());
+    }
+
+    private @Nullable Boolean receiptNames(ClaimedReview review, Commenter person) {
+        return owner.queryForObject(
+                """
+                SELECT EXISTS (SELECT 1 FROM person_evidence_copy c, jsonb_array_elements(c.payload->'identities') i
+                    WHERE c.job_id = ? AND i->>'subject' = ?)
+                """, Boolean.class, review.identity().jobId(), person.identity().subject());
+    }
+
     /** A claimed review of one pull request revision, its job attempt and its captured evidence. */
     private record ClaimedReview(
+            ReviewIntegrationData.Scenario scenario,
             ResultAdmissionService.AdmissionIdentity identity,
             UUID reviewId,
             String practiceSlug,
@@ -829,7 +999,16 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
      * visible member with practice feedback on, and linked to the pull request's author.
      */
     private ClaimedReview claimedReview(FeedbackMode mode, ReviewOrigin origin) {
-        var scenario = data.scenario(DefinitionTestFixtures.definition());
+        return claimedReview(mode, origin, null);
+    }
+
+    /** A running review of another pull request by the same author, in the earlier review's workspace and repository. */
+    private ClaimedReview anotherPullRequest(ClaimedReview earlier) {
+        return claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST, earlier);
+    }
+
+    private ClaimedReview claimedReview(FeedbackMode mode, ReviewOrigin origin, @Nullable ClaimedReview earlier) {
+        var scenario = earlier == null ? data.scenario(DefinitionTestFixtures.definition()) : earlier.scenario();
         var workspace = scenario.workspace();
         // A practice override cannot turn on a copy on the work that the workspace keeps off.
         jdbc.update(
@@ -844,6 +1023,24 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
                         () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        if (earlier != null) {
+            Long earlierPull = Objects.requireNonNull(earlier.item().sourceId());
+            Long authorId = owner.queryForObject("SELECT author_id FROM issue WHERE id = ?", Long.class, earlierPull);
+            Long repositoryId =
+                    owner.queryForObject("SELECT repository_id FROM issue WHERE id = ?", Long.class, earlierPull);
+            var author = users.findById(Objects.requireNonNull(authorId)).orElseThrow();
+            var repository =
+                    repositories.findById(Objects.requireNonNull(repositoryId)).orElseThrow();
+            return pulled(
+                    origin,
+                    scenario,
+                    provider,
+                    author,
+                    Objects.requireNonNull(author.getNativeId()),
+                    repository,
+                    Objects.requireNonNull(earlier.item().parentId()),
+                    earlier.pullRequestNumber() + 1);
+        }
         long authorNativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         var author = users.save(TestUserFactory.createUser(authorNativeId, "author-" + authorNativeId, provider));
         var identity = new Identity();
@@ -876,16 +1073,45 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         repository = repositories.saveAndFlush(repository);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId()));
+        var parent = new Item();
+        parent.setWorkspaceId(workspace.getId());
+        parent.setKind(ScmItemEvents.REPOSITORY);
+        parent.setSourceId(repository.getId());
+        parent.setCreatedAt(now);
+        parent = items.saveAndFlush(parent);
+        return pulled(
+                origin,
+                scenario,
+                provider,
+                author,
+                authorNativeId,
+                repository,
+                Objects.requireNonNull(parent.getId()),
+                17);
+    }
+
+    /** The pull request, its item and its running review, for an author whose workspace and repository exist. */
+    private ClaimedReview pulled(
+            ReviewOrigin origin,
+            ReviewIntegrationData.Scenario scenario,
+            IdentityProvider provider,
+            User author,
+            long authorNativeId,
+            Repository repository,
+            long parentId,
+            int number) {
+        var workspace = scenario.workspace();
+        var now = Instant.now();
         var pull = new PullRequest();
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProvider(provider);
         pull.setRepository(repository);
-        pull.setNumber(17);
+        pull.setNumber(number);
         pull.setTitle("Retry the invoice export");
         pull.setBody(QUOTE);
         pull.setState(Issue.State.OPEN);
         pull.setAuthor(author);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/17");
+        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + number);
         pull.setCreatedAt(now);
         pull.setUpdatedAt(now);
         pull.setHeadRefOid("a".repeat(40));
@@ -894,16 +1120,10 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         pull.setBaseRefName("main");
         pull = pullRequests.saveAndFlush(pull);
         github.head(repository.getNameWithOwner(), pull.getNumber(), pull.getHeadRefOid());
-        var parent = new Item();
-        parent.setWorkspaceId(workspace.getId());
-        parent.setKind(ScmItemEvents.REPOSITORY);
-        parent.setSourceId(repository.getId());
-        parent.setCreatedAt(now);
-        parent = items.saveAndFlush(parent);
         var pullItem = new Item();
         pullItem.setWorkspaceId(workspace.getId());
         pullItem.setKind(ScmItemEvents.PULL_REQUEST);
-        pullItem.setParentId(parent.getId());
+        pullItem.setParentId(parentId);
         pullItem.setSourceId(pull.getId());
         pullItem.setCreatedAt(now);
         pullItem = items.saveAndFlush(pullItem);
@@ -937,6 +1157,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         files.beginPersonCapture(job);
         recorder.recordIdentity(
                 new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(authorNativeId), null));
+        alsoCopied.forEach(recorder::recordIdentity);
         var captured = capture(record);
         var capturedFiles = new TreeMap<String, byte[]>();
         capturedFiles.put(RECORD, record);
@@ -963,6 +1184,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 .toJson(mapper));
         jobs.saveAndFlush(job);
         return new ClaimedReview(
+                scenario,
                 new ResultAdmissionService.AdmissionIdentity(job.getId(), workspace.getId(), 0, job.getRunId()),
                 pending.review().getId(),
                 scenario.practice().getSlug(),

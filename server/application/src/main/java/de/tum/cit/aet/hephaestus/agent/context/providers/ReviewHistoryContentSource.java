@@ -31,13 +31,15 @@ public class ReviewHistoryContentSource {
     private final RegisteredItemLabels labels;
     private final ObjectMapper mapper;
 
+    /**
+     * The result's own copy record is complete, so it already names the people of every result that it copied. Its
+     * source jobs are left out: an erasure can remove the receipt of a job whose result it keeps, and a job's receipt
+     * also names people whom the job read only after the result was admitted.
+     */
     public List<ResultHistoryEntry> previousResults(ReviewAssignmentSnapshot assignment) {
         return results.forAssignment(assignment.item().workspaceId(), assignment.id(), 20).stream()
                 .filter(entry -> copies.record(new HistoryCopy(
-                        entry.copyAuthorityComplete(),
-                        entry.copiedIdentities(),
-                        entry.repositoryIds(),
-                        entry.sourceJobIds())))
+                        entry.copyAuthorityComplete(), entry.copiedIdentities(), entry.repositoryIds(), List.of())))
                 .toList();
     }
 

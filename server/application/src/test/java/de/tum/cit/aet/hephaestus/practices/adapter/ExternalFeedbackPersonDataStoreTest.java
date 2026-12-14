@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyReadback;
 import java.util.List;
@@ -49,6 +50,7 @@ class ExternalFeedbackPersonDataStoreTest {
                 mock(PersonConversationReplies.class),
                 jdbc,
                 mapper,
+                mock(PersonIdentityResolver.class),
                 "copies",
                 "feedback_copy",
                 "true",

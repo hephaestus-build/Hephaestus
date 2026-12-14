@@ -75,6 +75,7 @@ FeedbackThreadResolutionRepository#findOwnedThreads ALL_ROWS NEVER_SERVED the th
 FeedbackThreadResolutionRepository#humanControlled ALL_ROWS NEVER_SERVED the thread resolver job asks whether a person controls a thread; a boolean
 ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops TEAM reviews with TeamAudience.REVIEW's text, which the guard cannot match once literals are blanked
 PracticesPersonDataCatalog#conversationCopies ALL_ROWS NEVER_SERVED the person-data stores find the conversation entries that hold the person's feedback copies; workspace and entry ids only
+PracticesPersonDataCatalog$3#erase ALL_ROWS NEVER_SERVED erasure finds every result of a job that copied the person, every audience; workspace and result ids only
 PracticesPrivacyRepository#chatCopiesOf ALL_ROWS NEVER_SERVED erasure finds the conversation copies of feedback it erases
 PracticesPrivacyRepository#conversationResultIds ALL_ROWS NEVER_SERVED erasure of conversation-derived results, every audience
 PracticesPrivacyRepository#conversationResultIdsForDeveloper ALL_ROWS NEVER_SERVED erasure of one person's conversation-derived results, every audience

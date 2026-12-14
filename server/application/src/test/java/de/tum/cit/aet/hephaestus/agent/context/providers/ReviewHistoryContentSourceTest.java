@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.agent.context.providers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -53,6 +54,8 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
         assertThat(source.previousResults(assignment)).containsExactly(vouched);
         verify(copies).record(actual);
         verify(copies).record(incomplete);
+        // A source job can read more people after the result, so the next review never depends on its receipt.
+        verify(vouched, never()).sourceJobIds();
     }
 
     private final FeedbackHistoryQuery feedback = mock(FeedbackHistoryQuery.class);

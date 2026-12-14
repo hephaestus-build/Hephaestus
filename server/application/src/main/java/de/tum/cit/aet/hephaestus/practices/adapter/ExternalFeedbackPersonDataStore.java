@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationRedactionSeed;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
@@ -28,7 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore implements PersonConversationRedactionSeeds {
+final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore implements PersonConversationRedactionSeeds {
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
     private final PersonConversationReplies replies;
@@ -39,6 +39,7 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore implemen
             PersonConversationReplies replies,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
+            PersonIdentityResolver identities,
             String store,
             String table,
             String predicate,
@@ -46,7 +47,7 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore implemen
             String keys,
             String redaction,
             int order) {
-        super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+        super(jdbc, mapper, identities, store, table, predicate, columns, keys, redaction, order);
         this.custody = custody;
         this.answers = answers;
         this.replies = replies;
