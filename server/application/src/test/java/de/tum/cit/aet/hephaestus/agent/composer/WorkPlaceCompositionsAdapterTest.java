@@ -310,13 +310,7 @@ class WorkPlaceCompositionsAdapterTest {
      */
     @Test
     void shouldTellAMissingLinkedAuthorFromNothingToSay() {
-        var job = new ReviewJob();
-        job.setId(JOB);
-        job.setReviewId(REVIEW);
-        RuntimeJobTestData.initialize(job, WORKSPACE);
-        job.setAdmissionAttempt(0);
-        job.setAdmissionDigest("admission");
-        when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job));
+        when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job()));
         var notMet = result(ResultOutcome.NOT_MET);
         var met = result(ResultOutcome.MET);
         when(admitted.forAttempt(anyLong(), any(), any(), anyInt())).thenReturn(List.of(notMet, met));

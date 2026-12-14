@@ -2204,7 +2204,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(workPlaceAttempts(review))
                     .singleElement()
                     .satisfies(attempt -> assertThat(attempt.get("claims")).isEqualTo(1));
-            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var prompt = opened(sealed);
             var checked = workPlaces.call(
                     PlaceKind.WORK_PLACE,
                     sealed,
@@ -2290,7 +2290,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(placeAttempts.admit(place, 20)).isOne();
             reviewEnded(review);
             var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
-            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var prompt = opened(sealed);
             var checked = workPlaces.call(
                     PlaceKind.WORK_PLACE,
                     sealed,
@@ -2463,7 +2463,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
             assertThat(placeAttempts.sealed(lease)).contains(sealed);
 
-            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var prompt = opened(sealed);
 
             assertThat(List.of(
                             prompt.system(),
