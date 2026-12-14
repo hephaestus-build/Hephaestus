@@ -166,19 +166,25 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String ACTION_KIND = CORE_ACTION + "ActionKind";
 
     /**
-     * The outbox action kinds that post learner-visible text on Slack, and the classes that may name them. A class that
+     * The outbox action kinds that post learner-visible text on Slack, and the classes that may name them. {@code
+     * ActionRequest} maps every kind to its lane. A class that
      * queues one of these actions names its kind, so no other class can queue it.
      */
     static final Map<String, Set<String>> LEARNER_ACTIONS = Map.of(
             "SLACK_NOTICE",
             Set.of(
+                    CORE_ACTION + "ActionRequest",
                     INTEGRATION + "slack.conversation.SlackNoticeActions",
                     INTEGRATION + "slack.conversation.SlackNoticeAdapter",
                     INTEGRATION + "slack.retention.SlackWorkspaceContentEraser"),
             "SLACK_POST",
-            Set.of(CONVERSATION + "ConversationSlackReplies", INTEGRATION + "slack.conversation.SlackPostAdapter"),
+            Set.of(
+                    CORE_ACTION + "ActionRequest",
+                    CONVERSATION + "ConversationSlackReplies",
+                    INTEGRATION + "slack.conversation.SlackPostAdapter"),
             "MENTOR_EFFECT",
             Set.of(
+                    CORE_ACTION + "ActionRequest",
                     MENTOR + "runtime.MentorEffects",
                     INTEGRATION + "slack.conversation.MentorSlackEffectAdapter",
                     INTEGRATION + "slack.retention.SlackWorkspaceContentEraser"));
@@ -297,6 +303,9 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(stale(doorCallers(classes).keySet(), listed))
                 .as("exemptions that call no learner-feedback door any more; remove them")
                 .isEmpty();
+        assertThat(staleStatusText(doorCallers(classes), STATUS_TEXT))
+                .as("status-text doors that their caller no longer calls; remove them")
+                .isEmpty();
         assertThat(withoutCheckpoint(LEGACY_SENDERS))
                 .as("legacy paths without a removal checkpoint")
                 .isEmpty();
@@ -354,9 +363,21 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void flagsAStatusTextDoorThatItsCallerNoLongerCalls() {
+        var within = StatusTextWithinItsDoor.class.getName();
+        assertThat(staleStatusText(
+                        doorCallers(FIXTURES),
+                        List.of(new StatusText(
+                                within, Set.of("SlackNoticeActions.reply", "ScmCommentReplySink.reply"), "fixed"))))
+                .containsExactly(within + " ScmCommentReplySink.reply");
+    }
+
+    @Test
     void flagsALearnerVisibleSlackActionOutsideItsOwners() {
         assertThat(actionReaders(FIXTURES, LEARNER_ACTIONS))
-                .isEqualTo(Map.of("SLACK_NOTICE", Set.of(QueuesASlackNotice.class.getName())));
+                .isEqualTo(Map.of(
+                        "SLACK_NOTICE",
+                        Set.of(QueuesASlackNotice.class.getName(), SwitchesToQueueANotice.class.getName())));
     }
 
     @Test
@@ -375,7 +396,8 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     @Test
     void flagsACopyOnTheWorkOutsideTheWorkPlace() {
-        assertThat(onWorkSurfaces(FIXTURES)).containsExactly(IssueLikeSurface.class.getName());
+        assertThat(onWorkSurfaces(FIXTURES))
+                .containsExactlyInAnyOrder(IssueLikeSurface.class.getName(), IssueLikeSurfaceInAField.class.getName());
     }
 
     @Test
@@ -428,6 +450,19 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         return unlisted;
     }
 
+    /** Each status-text door, as {@code caller door}, that the caller and its nested classes no longer call. */
+    static Set<String> staleStatusText(Map<String, Set<String>> callers, List<StatusText> statusText) {
+        var stale = new TreeSet<String>();
+        for (var status : statusText) {
+            var called = new TreeSet<String>();
+            callers.forEach((caller, doors) -> {
+                if (covers(Set.of(status.caller()), caller)) called.addAll(doors);
+            });
+            for (var door : status.doors()) if (!called.contains(door)) stale.add(status.caller() + " " + door);
+        }
+        return stale;
+    }
+
     static Set<String> stale(Set<String> callers, Set<String> listed) {
         var stale = new TreeSet<String>();
         for (var entry : listed) {
@@ -449,31 +484,54 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
      * it, so the result equals the owners exactly when no other class names a kind and every owner still does.
      */
     static Map<String, Set<String>> actionReaders(JavaClasses scope, Map<String, Set<String>> owners) {
+        // A switch on the enum compiles to a call of ordinal() and a read of a synthetic map class of the top-level
+        // class, whose initializer reads the constants of the cases. ArchUnit drops the read of the map, so the kinds
+        // that a map reads count for each class of its top-level class that calls ordinal().
         var readers = new TreeMap<String, Set<String>>();
         for (var type : scope) {
-            // A switch on the enum compiles to a synthetic map class that reads every constant. It branches and queues
-            // nothing, so it names no action.
-            if (type.getName().equals(ACTION_KIND) || type.getModifiers().contains(JavaModifier.SYNTHETIC)) continue;
+            if (type.getName().equals(ACTION_KIND)) continue;
+            var namers = type.getModifiers().contains(JavaModifier.SYNTHETIC)
+                    ? switchers(scope, type)
+                    : List.of(type.getName());
             for (var access : type.getFieldAccessesFromSelf()) {
                 var kind = access.getName();
                 if (!access.getTargetOwner().getName().equals(ACTION_KIND) || !owners.containsKey(kind)) continue;
-                var reader = owners.get(kind).stream()
-                        .filter(owner -> covers(Set.of(owner), type.getName()))
-                        .findFirst()
-                        .orElse(type.getName());
-                readers.computeIfAbsent(kind, name -> new TreeSet<>()).add(reader);
+                for (var namer : namers) {
+                    var reader = owners.get(kind).stream()
+                            .filter(owner -> covers(Set.of(owner), namer))
+                            .findFirst()
+                            .orElse(namer);
+                    readers.computeIfAbsent(kind, name -> new TreeSet<>()).add(reader);
+                }
             }
         }
         return readers;
+    }
+
+    /** The classes of a synthetic class's top-level class that switch on the action kind, or else that class. */
+    private static List<String> switchers(JavaClasses scope, JavaClass synthetic) {
+        var name = synthetic.getName();
+        var top = name.contains("$") ? name.substring(0, name.indexOf('$')) : name;
+        var switchers = scope.stream()
+                .filter(type -> !type.getModifiers().contains(JavaModifier.SYNTHETIC))
+                .filter(type -> type.getName().equals(top) || type.getName().startsWith(top + "$"))
+                .filter(type -> type.getMethodCallsFromSelf().stream()
+                        .anyMatch(call -> call.getTargetOwner().getName().equals(ACTION_KIND)
+                                && call.getName().equals("ordinal")))
+                .map(JavaClass::getName)
+                .toList();
+        return switchers.isEmpty() ? List.of(top) : switchers;
     }
 
     /** The classes whose declared copy capabilities include a copy on the work. */
     static Set<String> onWorkSurfaces(JavaClasses scope) {
         var surfaces = new TreeSet<String>();
         for (var type : scope) {
+            // A descriptor can build its capabilities in a field, so every read of the class counts, not only the
+            // reads inside copyCapabilities().
+            if (type.getMethods().stream().noneMatch(method -> method.getName().equals("copyCapabilities"))) continue;
             for (var access : type.getFieldAccessesFromSelf()) {
-                if (access.getOrigin().getName().equals("copyCapabilities")
-                        && access.getTargetOwner().isEquivalentTo(CopyCapability.class)
+                if (access.getTargetOwner().isEquivalentTo(CopyCapability.class)
                         && ON_WORK_COPIES.contains(access.getName())) surfaces.add(type.getName());
             }
         }
@@ -551,20 +609,34 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         return listed.stream().anyMatch(entry -> caller.equals(entry) || caller.startsWith(entry + "$"));
     }
 
-    private static final JavaClasses FIXTURES = new ClassFileImporter()
-            .importClasses(
-                    UnlistedSender.class,
-                    MentorDoorFromOutside.class,
-                    LegacyRelay.class,
-                    WorkPlaceShortcut.class,
-                    IssueLikeSurface.class,
-                    FixtureWriter.class,
-                    SendsThroughAnImplementation.class,
-                    PassesAMethodReference.class,
-                    FindingsToSlack.class,
-                    QueuesASlackNotice.class,
-                    StatusTextWithinItsDoor.class,
-                    StatusTextBeyondItsDoor.class);
+    private static final JavaClasses FIXTURES = new ClassFileImporter().importClasses(fixtureClasses());
+
+    /** The fixtures, and the synthetic classes that javac writes for them, such as the map of a switch on an enum. */
+    private static List<Class<?>> fixtureClasses() {
+        var fixtures = new ArrayList<Class<?>>(List.of(
+                UnlistedSender.class,
+                MentorDoorFromOutside.class,
+                LegacyRelay.class,
+                WorkPlaceShortcut.class,
+                IssueLikeSurface.class,
+                FixtureWriter.class,
+                SendsThroughAnImplementation.class,
+                PassesAMethodReference.class,
+                FindingsToSlack.class,
+                QueuesASlackNotice.class,
+                StatusTextWithinItsDoor.class,
+                StatusTextBeyondItsDoor.class,
+                SwitchesToQueueANotice.class,
+                IssueLikeSurfaceInAField.class));
+        for (int number = 1; ; number++) {
+            try {
+                var type = Class.forName(WorkPlaceComposerBoundaryArchTest.class.getName() + "$" + number);
+                if (type.isSynthetic()) fixtures.add(type);
+            } catch (ClassNotFoundException ignored) {
+                return fixtures;
+            }
+        }
+    }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     abstract static class FixtureWriter implements SummaryWriter {}
@@ -611,6 +683,17 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         void notice(SlackNoticeActions notices, ConversationEntryService entries, ConversationEntryDraft draft) {
             notices.reply(1L, "team", "learner", null, new SlackNotice("direct", null, "1", "fixed text", false));
             entries.append(1L, UUID.randomUUID(), draft);
+        }
+    }
+
+    /** Names {@code SLACK_NOTICE} only in a switch, which reads the constant through a synthetic map class. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class SwitchesToQueueANotice {
+        boolean queues(ActionKind kind) {
+            return switch (kind) {
+                case SLACK_NOTICE -> true;
+                default -> false;
+            };
         }
     }
 
@@ -664,6 +747,16 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         CopyWriteResult onTheWork(
                 LineNoteWriter writer, FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
             return writer.postPackage(target, publication, fence);
+        }
+    }
+
+    /** Declares a summary through a set that its static initializer builds. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class IssueLikeSurfaceInAField {
+        private static final Set<CopyCapability> CAPABILITIES = Set.of(CopyCapability.SUMMARY);
+
+        Set<CopyCapability> copyCapabilities() {
+            return CAPABILITIES;
         }
     }
 
