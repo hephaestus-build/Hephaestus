@@ -26,14 +26,18 @@ export interface TeamProjectJoinProblem {
 }
 
 /**
- * `refused` is every link that leads nowhere: no token, an unknown, expired or revoked token, or a team
+ * `refused` is a link that the server answered with a refusal: an unknown, expired or revoked token, or a team
  * that the person cannot join. The page says the same thing for each, so it never tells whether the
  * team or the workspace exists.
+ * `reopen` is a tab that holds no usable token for this arrival: none was stored, it outlived its lifetime, a newer
+ * link replaced it, or the join record belongs to another account. The link itself may still work, so the page
+ * claims nothing about it and asks for the link again.
  */
 export type TeamProjectJoinState =
 	| { status: "loading" }
 	| { status: "error"; message: string; onRetry: () => void }
 	| { status: "refused" }
+	| { status: "reopen" }
 	| {
 			status: "preview";
 			team: TeamProjectJoinView;
@@ -71,7 +75,7 @@ export function TeamProjectJoinPage({ state }: TeamProjectJoinPageProps) {
 	useEffect(() => {
 		if (
 			previousStatus.current === "preview" &&
-			(state.status === "joined" || state.status === "refused")
+			(state.status === "joined" || state.status === "refused" || state.status === "reopen")
 		) {
 			heading.current?.focus();
 		}
@@ -117,6 +121,16 @@ function Body({ state }: TeamProjectJoinPageProps) {
 				<Alert>
 					<AlertTitle>This link does not work</AlertTitle>
 					<AlertDescription>Ask the person who sent it for a new link.</AlertDescription>
+				</Alert>
+			);
+		}
+		case "reopen": {
+			return (
+				<Alert>
+					<AlertTitle>Open the link again</AlertTitle>
+					<AlertDescription>
+						This page no longer holds the join link. Open the link that you got once more.
+					</AlertDescription>
 				</Alert>
 			);
 		}
@@ -182,7 +196,11 @@ function Preview({
 					</Alert>
 				)}
 			</div>
-			<Button onClick={onJoin} pending={pending}>
+			<Button
+				onClick={onJoin}
+				pending={pending}
+				data-agent-confirm={`Joins you to ${team.name} in ${team.workspace.name}.`}
+			>
 				{pending ? "Joining…" : "Join"}
 			</Button>
 		</div>

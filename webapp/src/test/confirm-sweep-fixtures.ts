@@ -16,6 +16,7 @@ import type {
 	OutlineCollection,
 	SlackMonitoredChannel,
 	TeamInfo,
+	TeamProjectJoinPreview,
 	FeedbackModeRollup,
 	GitHubInstallationRequest,
 	IntegrationCatalogEntry,
@@ -120,6 +121,25 @@ export const GITLAB_WORKSPACE = "lrz";
 
 /** A pending request of an MCP client to act for the reader in `acme`. */
 export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
+
+/**
+ * The join page reads its link's token from this tab, only for the arrival in its URL (`?arrival=`).
+ * A join link's public entry stores it there, so the sweep stores it too, before the page renders.
+ * Without it, the page asks for the link again, which has no control.
+ */
+export const JOIN_ARRIVAL = "5c3e0b8a-1f6d-4a52-8d17-2b9e4c7a6f10";
+
+export function seedJoinLink(): void {
+	sessionStorage.setItem(
+		`hephaestus-team-join:${WORKSPACE}`,
+		JSON.stringify({
+			token: "Zm9vYmFyYmF6cXV4cXV1eGNvcmdlZ3JhdWx0Z2FycGx",
+			arrival: JOIN_ARRIVAL,
+			// oxlint-disable-next-line no-restricted-properties -- The token expires in wall-clock time.
+			storedAt: Date.now(),
+		}),
+	);
+}
 
 export const TEAM_PROJECT_ID = "7a000000-0000-4000-8000-000000000001";
 export const TEAM_REVIEW_ID = "9e000000-0000-4000-8000-000000000001";
@@ -353,6 +373,19 @@ export const accountHandlers = [
 			scopes: ["practices:read"],
 			passkeyRequired: false,
 		}),
+	),
+	// The preview is a POST that changes nothing. Joining has no handler: the sweep never presses Join.
+	http.post(`*/team-project-joins/${WORKSPACE}/preview`, () =>
+		HttpResponse.json({
+			teamId: TEAM_PROJECT_ID,
+			name: "Team Lighthouse",
+			workspace: { name: "Acme", slug: WORKSPACE },
+			disclosures: [
+				"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
+				"TEAM_HISTORY_IS_SHARED",
+				"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
+			],
+		} satisfies TeamProjectJoinPreview),
 	),
 	http.get("*/user/slack/preferences", () =>
 		HttpResponse.json({

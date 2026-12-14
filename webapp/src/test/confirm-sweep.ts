@@ -246,6 +246,11 @@ export interface SweptRoute {
 	 * page of its own. A page with many controls then fits one test's time limit on a loaded runner.
 	 */
 	parts?: number;
+	/**
+	 * Puts into this tab what the page reads from it before it renders, as the person's earlier steps
+	 * did. Session storage is empty at the start of each test.
+	 */
+	seed?: () => void;
 }
 
 /**
@@ -281,7 +286,7 @@ async function actOnRemounted(
  * change and carries no `data-agent-confirm` then sends its write, and the report names it.
  */
 export async function sweepRoute(
-	{ url: path, heading, parts = 1 }: SweptRoute,
+	{ url: path, heading, parts = 1, seed }: SweptRoute,
 	share = 0,
 ): Promise<SweepReport> {
 	const { pageBridge } = await import("@/lib/page-tools/bridge");
@@ -296,6 +301,7 @@ export async function sweepRoute(
 		);
 	}
 	const remembered = new Set(before.map((entry) => entry.ref));
+	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
 
@@ -495,7 +501,8 @@ export interface ControlSweep {
 }
 
 /** A page that has rendered and has no query or navigation left to wait for. */
-async function renderSettled({ url: path, heading }: SweptRoute) {
+async function renderSettled({ url: path, heading, seed }: SweptRoute) {
+	seed?.();
 	const rendered = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
 	await settle(rendered.queryClient, rendered.router);
@@ -586,11 +593,12 @@ export interface RouteRead extends Omit<SweepReport, "writes"> {
  * other-person sweep (ADR 0170 § Confirmation) searches it for another person's text.
  */
 export async function readRoute(
-	{ url: path, heading }: SweptRoute,
+	{ url: path, heading, seed }: SweptRoute,
 	prepare?: () => Promise<void>,
 ): Promise<RouteRead> {
 	const { pageBridge } = await import("@/lib/page-tools/bridge");
 	const { agent } = await pageBridge();
+	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
 	await prepare?.();

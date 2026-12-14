@@ -9,7 +9,9 @@ import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import type { SweptRoute } from "@/test/confirm-sweep";
 import {
 	GITLAB_WORKSPACE,
+	JOIN_ARRIVAL,
 	MCP_REQUEST,
+	seedJoinLink,
 	TEAM_PROJECT_ID,
 	TEAM_REVIEW_ID,
 } from "@/test/confirm-sweep-fixtures";
@@ -42,6 +44,11 @@ export const ACCOUNT_ROUTES = {
 	"/_authenticated/mcp/authorize": {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
 		heading: "Connect an MCP client",
+	},
+	"/_authenticated/join/$workspaceSlug/confirm": {
+		url: `/join/acme/confirm?arrival=${JOIN_ARRIVAL}`,
+		heading: "Join a team project",
+		seed: seedJoinLink,
 	},
 	"/_authenticated/verify-passkey": {
 		url: "/verify-passkey",
