@@ -138,6 +138,19 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             """, nativeQuery = true)
     int markRunning(@Param("workspace") long workspace, @Param("team") UUID team, @Param("request") UUID request);
 
+    /** Moves a queued attempt's due time on, with no lease and no claim; the claim holds the attempt's request. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET due_at = clock_timestamp() + make_interval(secs => :wait)
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND id = :attempt
+                AND state = 'QUEUED'
+            """, nativeQuery = true)
+    int postpone(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("attempt") UUID attempt,
+            @Param("wait") double waitSeconds);
+
     /** The live request at this version, held against a settle and a new version while the caller runs. */
     @Query(value = """
             SELECT id FROM mentor_request

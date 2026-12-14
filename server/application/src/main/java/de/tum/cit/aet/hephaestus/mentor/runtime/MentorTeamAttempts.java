@@ -77,6 +77,8 @@ public class MentorTeamAttempts {
      * claim does). While the rule refuses, it leases nothing for that review: the request fails as
      * {@code TEAM_AI_NOT_PERMITTED}, and the team sees the fixed line. No model call is prepared for it. That ending
      * takes the thread, the last lock, so the claim returns after it.
+     *
+     * <p>A review that still runs leaves its attempt queued until a recheck, with no lease and no claim spent.
      */
     @Transactional
     public List<TeamAttemptLease> claim(ReviewScope.Team team, WorkClass workClass, int limit, Duration lease) {
@@ -104,6 +106,13 @@ public class MentorTeamAttempts {
             }
             if (attempts.lockLiveRequestOrSkip(workspace, id, due.getRequest(), due.getVersion())
                     .isEmpty()) continue;
+            var request = attempts.requestOf(workspace, id, due.getRequest()).orElseThrow();
+            @Nullable MentorRequestKindRules rules = rules(request.getKind());
+            // The review still runs: the attempt waits with no lease and no claim, out of the due listing meanwhile.
+            if (rules != null && rules.waiting(request)) {
+                var _ = attempts.postpone(workspace, id, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
+                continue;
+            }
             UUID token = UUID.randomUUID();
             var leased = attempts.leaseOrSkip(
                     workspace, id, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS);

@@ -320,7 +320,7 @@ class MentorReviewRunnerTest {
         verify(places).commit(eq(placeLease), outcome.capture());
         assertThat(((Outcome.Reviewed) outcome.getValue()).decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null));
-        verifyNoInteractions(attempts);
+        verifyNoInteractions(attempts, intake);
     }
 
     /**
@@ -467,12 +467,23 @@ class MentorReviewRunnerTest {
         }
     }
 
-    /** 1b-1 review note: a tick whose listing fails counts it as the step run, starts nothing, and returns. */
+    /**
+     * A tick whose owner listing fails counts it as the step run and starts no listed owner. The team pass still runs in
+     * the free slots, so a failing listing cannot leave the teams' work to expire.
+     */
     @Test
-    void shouldCountAFailedListingAndStartNothing() {
+    void shouldCountAFailedListingAndStillRunTheTeams() {
         when(intake.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
+        beans.addBean("teamWork", teamWork);
+        var team = new ReviewScope.Team(1L, UUID.randomUUID());
+        when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
+        var claimed = teamLease(team);
+        when(teamAttempts.claim(team, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(claimed));
 
         runner.tick();
+
+        verify(teamWork, timeout(5_000)).run(claimed);
 
         assertThat(meters.find(MentorMetrics.REVIEW_PASS_FAILURES)
                         .tag("step", "run")

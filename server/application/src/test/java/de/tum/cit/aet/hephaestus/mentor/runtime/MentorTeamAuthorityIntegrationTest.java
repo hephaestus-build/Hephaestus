@@ -151,7 +151,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 reviewRows, mock(MentorWorkPlaceRepository.class), authority, routes, onWork, teamAi);
         attempts = new MentorTeamAttempts(
                 attemptRows, workspaceLocks, copies, owners, endings, reviewKeys, teamAi, teams, fence, List.of(rules));
-        sealTeamReview();
+        sealTeamReview("COMPLETE");
     }
 
     /** P2, setting on: the team's request is prepared on the admitted route, which is frozen once. */
@@ -164,6 +164,35 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("route_payer", "WORKSPACE")
                 .containsEntry("route_model_id", 11L);
         assertThat(feedback()).isEmpty();
+    }
+
+    /**
+     * The seal can come before the review's job ends. While the review runs, the claim leases nothing: the attempt stays
+     * queued with no claim spent and the request stays open. Once the review ends, the next claim prepares it.
+     */
+    @Test
+    void shouldClaimNothingWhileTheTeamReviewRunsAndPrepareItOnceTheReviewEnded() {
+        // A terminal review keeps its status, so the running review is a second seal; the first one is not due.
+        owner.update("UPDATE mentor_attempt SET due_at = now() + interval '1 hour' WHERE request_id = ?", request);
+        sealTeamReview("RUNNING");
+
+        assertThat(claim(team, WorkClass.BACKGROUND, 1, LEASE)).isEmpty();
+        assertThat(owner.queryForMap(
+                        "SELECT state, claims, due_at > now() AS waits FROM mentor_attempt WHERE request_id = ?",
+                        request))
+                .containsEntry("state", "QUEUED")
+                .containsEntry("claims", 0)
+                .containsEntry("waits", true);
+        assertThat(row("mentor_request", request))
+                .containsEntry("state", "OPEN")
+                .containsEntry("end_reason", null);
+        assertThat(feedback()).isEmpty();
+
+        owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", review);
+        owner.update("UPDATE mentor_attempt SET due_at = now() - interval '1 second' WHERE request_id = ?", request);
+        TeamAttemptLease lease = leased();
+
+        assertThat(prepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
     }
 
     /** P2, the setting turns off after the claim: prepare fails the request, and the team sees only the fixed line. */
@@ -334,8 +363,8 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         assertThat(feedback()).isEmpty();
     }
 
-    /** Seeds a sealed team review with its event, its open request and one queued background attempt. */
-    private void sealTeamReview() {
+    /** Seeds a sealed team review in this status with its event, its open request and one queued background attempt. */
+    private void sealTeamReview(String status) {
         Long item = owner.queryForObject(
                 """
                 INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'test.item', ?, now())
@@ -345,9 +374,9 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         owner.update("""
                 INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,
                     audience, audience_team_id, feedback_producer, status, completed_at)
-                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'TEAM', ?, 'TEAM', 'COMPLETE',
-                    now())
-                """, review, seeds.workspace(), item, team.teamId());
+                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'TEAM', ?, 'TEAM', ?,
+                    CASE WHEN ? = 'RUNNING' THEN NULL ELSE now() END)
+                """, review, seeds.workspace(), item, team.teamId(), status, status);
         UUID job = seeds.job(review, MentorReviewFixture.DIGEST);
         UUID event = UUID.randomUUID();
         owner.update("""

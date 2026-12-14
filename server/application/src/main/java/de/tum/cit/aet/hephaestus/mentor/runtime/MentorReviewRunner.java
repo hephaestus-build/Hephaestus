@@ -163,7 +163,6 @@ class MentorReviewRunner {
         } catch (RuntimeException failed) {
             counts.increment(MentorCount.REVIEW_RUN_FAILED);
             log.warn("The mentor's review runner could not list the due owners; the next tick tries again", failed);
-            if (due.isEmpty()) return;
         }
         for (var owner : due) {
             if (busy()) break;
