@@ -95,7 +95,7 @@ const shots: Shot[] = [
 		name: "feedback-mode",
 		route: `/w/${WORKSPACE}/admin/practices/review`,
 		role: "ADMIN",
-		ready: (page) => page.getByText("Approve first").first(),
+		ready: (page) => page.getByText("Post on the work", { exact: true }).first(),
 	},
 ];
 
