@@ -2183,21 +2183,26 @@ The required docs build still runs in the tooling leg, and `vp run docs:dev` ser
 ## Chromatic visual coverage
 
 The Stories job reports visual coverage separately from interaction tests and from the
-**Preview / Storybook** status that it posts on a pull request. Visual coverage never decides the job.
-Storybook interaction tests are the gate.
-Chromatic's verdict appears in a step summary, with a warning for unverified coverage. Neither a preview link nor a passing job is visual approval. Review the linked build.
+**Preview / Storybook** status that it posts on a pull request.
+A finished Chromatic build with errors, or a story that Chromatic cannot load, fails the job, as a failed interaction test does.
+A visual change to review, an account limit, a policy skip and an unfinished or unavailable build stay notices.
+They do not fail the job.
+
+Chromatic's verdict appears in a step summary, with a warning for each notice. Neither a preview link nor a passing job is visual approval. Review the linked build.
 
 A layer of a stack in the [light tier](#light-tier-for-stacked-layers) gets the Chromatic build and the preview.
-It runs no interaction tests, so its job passes on the build alone.
+It runs no interaction tests, so its job passes on the build alone, even if the build has errors.
+The merge group runs the full tier and fails on them.
 
-| Verdict          | Meaning and action                                                                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tested-build`   | The returned build has captured snapshots and a terminal successful JUnit report with no unfinished or failed test cases. It may be a reused approved build, not new captures in this CI run.                |
-| `inherited`      | The returned build reused baseline snapshots without new captures. Valid TurboSnap coverage, but not a newly tested recovery baseline.                                                                       |
-| `quota-skipped`  | An account limit blocked coverage. The job still passes with a warning. An account owner resolves the limit.                                                                                                 |
-| `failed`         | Visual differences or component/interaction errors need review. Fix errors. Accept only intentional, inspected differences.                                                                                  |
-| `unavailable`    | Chromatic failed or returned insufficient coverage evidence, for example an unfinished build after an account limit. The job still passes with a warning. Inspect the build, action logs and account limits. |
-| `policy-skipped` | Fork PRs and `dependabot/` or `renovate/` branches do not run credentialed visual tests. Interaction tests still run. This is not visual approval.                                                           |
+| Verdict           | Meaning and action                                                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tested-build`    | The returned build has captured snapshots and a terminal successful JUnit report with no unfinished or failed test cases. It may be a reused approved build, not new captures in this CI run.                |
+| `inherited`       | The returned build reused baseline snapshots without new captures. Valid TurboSnap coverage, but not a newly tested recovery baseline.                                                                       |
+| `quota-skipped`   | An account limit blocked coverage. The job still passes with a warning. An account owner resolves the limit.                                                                                                 |
+| `errors`          | The build has component or interaction errors, or Chromatic cannot load the Storybook or a story. The job fails. Fix the story.                                                                              |
+| `changes-pending` | The build has visual changes to review. The job passes with a warning. A reviewer inspects the changes in Chromatic. This is not visual approval.                                                            |
+| `unavailable`     | Chromatic failed or returned insufficient coverage evidence, for example an unfinished build after an account limit. The job still passes with a warning. Inspect the build, action logs and account limits. |
+| `policy-skipped`  | Fork PRs and `dependabot/` or `renovate/` branches do not run credentialed visual tests. Interaction tests still run. This is not visual approval.                                                           |
 
 On a pull request, the **Preview / Storybook** status takes its state from this verdict.
 It is green only for `tested-build` and `inherited`, the verdicts with snapshots.

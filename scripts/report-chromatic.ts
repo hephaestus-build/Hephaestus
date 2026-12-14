@@ -108,6 +108,26 @@ function result(state: string, pass: boolean, message: string) {
 
 type Verdict = ReturnType<typeof result>;
 
+/**
+ * Only a build with errors fails the job. A visual change to review, an account limit, a
+ * policy skip and an unfinished build stay notices: none of them says that the code is wrong.
+ */
+export function failsJob(verdict: Verdict): boolean {
+	return verdict.state === "errors";
+}
+
+function errorsVerdict(message: string): Verdict {
+	return result("errors", false, message);
+}
+
+function changesPendingVerdict(): Verdict {
+	return result(
+		"changes-pending",
+		false,
+		"The Chromatic build has visual changes that a reviewer must look at in Chromatic. This is not visual approval.",
+	);
+}
+
 /** A run the policy skipped on purpose, which passes without approving anything. */
 function skippedVerdict(env: NodeJS.ProcessEnv): Verdict | undefined {
 	if (env.CHROMATIC_OUTCOME !== "skipped") {
@@ -132,12 +152,23 @@ function runVerdict(env: NodeJS.ProcessEnv, code: number | undefined): Verdict |
 			"Coverage blocked by an account limit. Account owner: resolve the limit, then follow baseline recovery.",
 		);
 	}
-	if (code === 1 || code === 2) {
-		return result(
-			"failed",
-			false,
-			"Review visual differences and fix component/interaction errors before accepting a baseline.",
+	// Chromatic CLI exit codes: 2 = component errors, 23 = Storybook or a story does not load, 1 = visual
+	// changes. 3 (Chromatic's system error), 4 (no stories), 6 (cancelled) and 254 (invalid options) say
+	// nothing about the stories, so they stay notices below.
+	if (code === 2) {
+		return errorsVerdict("The Chromatic build has component or interaction errors. Fix them.");
+	}
+	if (code === 23) {
+		return errorsVerdict(
+			"Chromatic could not load the Storybook or one of its stories. Fix the story.",
 		);
+	}
+	if (code === 1) {
+		// A build with both changes and errors exits 1 only if its errors do not decide its status.
+		if ((count(env.CHROMATIC_ERRORS) ?? 0) > 0 || (count(env.CHROMATIC_INTERACTIONS) ?? 0) > 0) {
+			return errorsVerdict("The Chromatic build has component or interaction errors. Fix them.");
+		}
+		return changesPendingVerdict();
 	}
 	if (env.CHROMATIC_OUTCOME !== "success" || code !== 0) {
 		return result(
@@ -168,10 +199,8 @@ interface Coverage {
 function coverageVerdict(counts: Counts): Verdict | Coverage {
 	const { captured, inherited, tests, errors, changes, interactions } = counts;
 	if ((errors ?? 0) > 0 || (interactions ?? 0) > 0) {
-		return result(
-			"failed",
-			false,
-			"Chromatic exited successfully but reported component/interaction errors. Fix the errors before accepting a baseline.",
+		return errorsVerdict(
+			"The Chromatic build reports component or interaction errors, although the action exited successfully. Fix them.",
 		);
 	}
 	if (
@@ -249,7 +278,8 @@ export function commitStatus(verdict: Verdict): {
 	}
 	const causes: Record<string, string> = {
 		"quota-skipped": "No visual snapshots: Chromatic account limit",
-		failed: "Visual or interaction errors in the Chromatic build",
+		errors: "Visual or interaction errors in the Chromatic build",
+		"changes-pending": "Visual changes to review in Chromatic",
 		"policy-skipped": "No visual snapshots: fork or dependency-bot policy",
 	};
 	// `unavailable` also covers an unfinished run or a missing report, where the build may hold snapshots.
@@ -291,12 +321,14 @@ if (import.meta.main) {
 			const status = commitStatus(verdict);
 			appendFileSync(
 				output,
-				`status-state=${status.state}\nstatus-description=${status.description}\n`,
+				`status-state=${status.state}\nstatus-description=${status.description}\nfails-job=${failsJob(verdict)}\n`,
 			);
 		}
 		console.log(summary);
-		// Visual coverage informs reviewers; it never fails the job.
-		if (!verdict.pass || verdict.state === "policy-skipped") {
+		// Only a build with errors fails the job. The Evaluate step reads `fails-job` to decide.
+		if (failsJob(verdict)) {
+			console.log(`::error::${verdict.message}`);
+		} else if (!verdict.pass || verdict.state === "policy-skipped") {
 			console.log(`::warning::${verdict.message}`);
 		}
 	}
