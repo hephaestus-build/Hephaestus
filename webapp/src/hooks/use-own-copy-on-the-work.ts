@@ -19,7 +19,10 @@ import type { CopyCommandOutcome } from "@/components/practice-vocabulary/copy-c
 import type { CopyOnTheWorkProps } from "@/components/practice-vocabulary/CopyOnTheWork";
 import { isRecord } from "@/lib/is-record";
 import { problemLabelCodeOf, problemStatusOf } from "@/lib/problem-detail";
-import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import {
+	cancelWorkspaceReads,
+	invalidateWorkspaceReads,
+} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
 /** How often a card that lists an open command is read. Main has no stream that carries its change. */
 const POLL_MS = 2000;
@@ -31,12 +34,6 @@ const POLL_MS = 2000;
 const CARD_READS: ReadonlySet<string> = new Set(["getFeedbackCard"]);
 
 const KNOWN_COMMAND_STATES: ReadonlySet<string> = new Set(["PENDING", "DONE", "REFUSED"]);
-
-/** What the card reads as once a command did what it was sent for. */
-const RESULT_OF: ReadonlyMap<string, FeedbackCard["copyState"]> = new Map([
-	["WITHDRAW", "WITHDRAWN"],
-	["POST_EXACT", "POSTED"],
-]);
 
 /** A command that the card lists is open, unless it is settled. A state that this build does not know is open. */
 function isOpen(command: CardCommand | undefined): command is CardCommand {
@@ -50,6 +47,20 @@ function operationIdOf(sent: unknown): string | undefined {
 /** An answer that no later read changes: the command settled, or the uniform 404. */
 function isFinalRead(read: { command: CardCommand | undefined } | undefined): boolean {
 	return read !== undefined && !isOpen(read.command);
+}
+
+type RefusedCommand = Extract<CardCommand, { state: "REFUSED" }>;
+
+/**
+ * Whether the card shows the opposite of what a refusal says. A copy that is off the work was withdrawn
+ * after all. A post can stop when some of its copies are on the work, and only `attempt-limit` claims
+ * nothing about what was posted.
+ */
+function contradicts(card: FeedbackCard, { command, reason }: RefusedCommand): boolean {
+	return (
+		(command === "WITHDRAW" && card.copyState === "WITHDRAWN") ||
+		(command === "POST_EXACT" && card.copyState === "POSTED" && reason !== "attempt-limit")
+	);
 }
 
 /**
@@ -91,6 +102,13 @@ export function useOwnCopyOnTheWork(
 		void queryClient.resetQueries({ queryKey: cardOptions.queryKey, exact: true });
 	};
 
+	// Marks every card out of date and reads the shown ones again. A read that is running may be from
+	// before the change, and a first read would be joined, so each is dropped first.
+	const rereadCards = () => {
+		void cancelWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
+		void invalidateWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
+	};
+
 	// Every view of this card, and every mount of it, shares one confirmation in flight.
 	const mutationKey = ["card-command", workspaceSlug, feedbackId] as const;
 	const sending = useIsMutating({ mutationKey }) > 0;
@@ -104,7 +122,7 @@ export function useOwnCopyOnTheWork(
 		},
 		onSettled: () => {
 			// Not awaited: the confirmation is over. The card is read again, which is the fresh preview.
-			void invalidateWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
+			rereadCards();
 		},
 	});
 	const last = useMutationState({
@@ -139,9 +157,8 @@ export function useOwnCopyOnTheWork(
 						try {
 							const command = await readCommand(context);
 							if (!isOpen(command)) {
-								// The card was read before the command settled, so it is out of date in every view. Not
-								// awaited: a card read that fails does not lose the answer.
-								void queryClient.invalidateQueries({ queryKey: cardOptions.queryKey, exact: true });
+								// Not awaited: a card read that fails does not lose the answer.
+								rereadCards();
 							}
 							return { command };
 						} catch (error) {
@@ -172,11 +189,11 @@ export function useOwnCopyOnTheWork(
 	} else if (
 		!sending &&
 		settled?.state === "REFUSED" &&
-		// Only beside a card that is current and lists nothing open, and not beside one that a later
-		// command brought to the result that this one was refused.
+		// Only beside a card that is current, lists nothing open and does not say the opposite.
 		!checking &&
 		!isOpen(open) &&
-		card.data?.copyState !== RESULT_OF.get(settled.command)
+		card.data !== undefined &&
+		!contradicts(card.data, settled)
 	) {
 		outcome = { kind: "refused", reason: settled.reason };
 	}

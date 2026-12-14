@@ -757,4 +757,100 @@ describe("useOwnCopyOnTheWork", () => {
 		);
 		expect(result.current?.state).toMatchObject({ copy: { copyState: "WITHHELD" } });
 	});
+
+	it("shows why a post stopped when only some of its copies are on the work", async () => {
+		const wire = serve();
+		wire.cards.set("feedback-1", {
+			copyState: "DEADLINE_PASSED",
+			revision: "rev-1",
+			allowedCommands: ["POST_EXACT"],
+			item: posted.item,
+			words: { notes: [] },
+		});
+		const refusal = (reason: string) => () => {
+			wire.cards.set("feedback-1", { ...posted, revision: "rev-2" });
+			return HttpResponse.json(
+				command("REFUSED", {
+					command: "POST_EXACT",
+					settledAt: "2026-12-01T12:00:01Z",
+					reason,
+				}),
+			);
+		};
+		wire.commandAnswer = refusal("attempt-limit");
+		const { result } = mount(newClient());
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
+
+		act(() => {
+			result.current?.onConfirm({ command: "POST_EXACT" }, "rev-1");
+		});
+
+		await waitFor(() =>
+			expect(result.current?.outcome).toStrictEqual({ kind: "refused", reason: "attempt-limit" }),
+		);
+		expect(result.current?.state).toMatchObject({ copy: { copyState: "POSTED" } });
+	});
+
+	it("does not say that nothing was posted beside a copy that is on the work", async () => {
+		const wire = serve();
+		wire.commandAnswer = () =>
+			HttpResponse.json(
+				command("REFUSED", {
+					command: "POST_EXACT",
+					settledAt: "2026-12-01T12:00:01Z",
+					reason: "work-moved-on",
+				}),
+			);
+		const client = newClient();
+		const { result } = mount(client);
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
+
+		act(() => {
+			result.current?.onConfirm({ command: "POST_EXACT" }, "rev-1");
+		});
+
+		await waitFor(() => expect(wire.commandReads).toBe(1));
+		await waitFor(() => expect(client.isFetching()).toBe(0));
+		expect(result.current?.state).toMatchObject({ copy: { copyState: "POSTED" } });
+		expect(result.current?.outcome).toBeUndefined();
+	});
+
+	it("does not keep another card's first read when it started before the command", async () => {
+		const wire = serve(["feedback-1", "feedback-2"]);
+		const gate = deferred();
+		const started = deferred();
+		// The first read of the second card took its answer before the command, and is slow to return.
+		server.use(
+			http.get(
+				"*/workspaces/:workspaceSlug/practices/feedback/feedback-2/card",
+				async () => {
+					started.resolve();
+					await gate.promise;
+					return HttpResponse.json(posted);
+				},
+				{ once: true },
+			),
+		);
+		wire.commandAnswer = () => {
+			wire.cards.set("feedback-1", withdrawn);
+			wire.cards.set("feedback-2", withdrawn);
+			return HttpResponse.json(command("DONE", { settledAt: "2026-12-01T12:00:01Z" }));
+		};
+		const client = newClient();
+		const first = mount(client, "feedback-1");
+		const second = mount(client, "feedback-2");
+		await waitFor(() => expect(first.result.current?.state.status).toBe("ready"));
+		await started.promise;
+
+		act(() => {
+			first.result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+		});
+		await waitFor(() =>
+			expect(first.result.current?.state).toMatchObject({ copy: { copyState: "WITHDRAWN" } }),
+		);
+		gate.resolve();
+
+		await waitFor(() => expect(client.isFetching()).toBe(0));
+		expect(second.result.current?.state).toMatchObject({ copy: { copyState: "WITHDRAWN" } });
+	});
 });
