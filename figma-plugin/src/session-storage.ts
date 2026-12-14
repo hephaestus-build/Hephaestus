@@ -168,17 +168,7 @@ export function createClientSessionStore(
 		if (!isRecord(value)) {
 			return;
 		}
-		if (isSavedSession(value) && (value.accessOnly === undefined || value.accessOnly === true)) {
-			// Rewrite legacy records before returning credentials to the panel.
-			const saved = copySession({
-				...value,
-				...(value.accessOnly === true ? { spent: true } : {}),
-			});
-			if ((await latestRevision(saved.pairingId)) < saved.revision) {
-				await storage.setAsync(revisionKey(saved), saved);
-			}
-			await storage.setAsync(key, { pairingId: saved.pairingId });
-		} else if ("accessToken" in value || "refreshToken" in value) {
+		if ("accessToken" in value || "refreshToken" in value) {
 			await storage.deleteAsync(key);
 			return;
 		}
@@ -212,6 +202,10 @@ export function createClientSessionStore(
 		}
 		const name = revisionKey({ pairingId, revision });
 		const value: unknown = await storage.getAsync(name);
+		if (isRecord(value) && "accessToken" in value) {
+			await storage.deleteAsync(name);
+			return;
+		}
 		return isSavedSession(value) && value.pairingId === pairingId && value.revision === revision
 			? copySession(value)
 			: undefined;
@@ -240,6 +234,7 @@ export function createClientSessionStore(
 		}
 		const name = revisionKey(session);
 		if (expectedRevision === undefined) {
+			const previous = await owner();
 			if (revision !== 0 || (await read()) !== undefined) {
 				return false;
 			}
@@ -249,6 +244,18 @@ export function createClientSessionStore(
 				return false;
 			}
 			await storage.setAsync(key, { pairingId });
+			if (previous !== undefined && previous !== pairingId) {
+				await storage.deleteAsync(closedKey(previous));
+				const names = await revisions(previous);
+				await Promise.all(
+					names.map(async (previousName) => {
+						const value: unknown = await storage.getAsync(previousName);
+						if (isRecord(value) && !("refreshToken" in value)) {
+							await storage.deleteAsync(previousName);
+						}
+					}),
+				);
+			}
 			return true;
 		}
 		if (revision !== expectedRevision + 1 || !(await isOpen(pairingId))) {
@@ -285,12 +292,18 @@ export function createClientSessionStore(
 		clear: async (pairingId, revision) =>
 			serial(async () => {
 				if (revision !== undefined) {
-					// Leave the revision so a load cannot fall back to an older secret.
 					const cleared = { pairingId, revision };
-					await storage.setAsync(revisionKey(cleared), cleared);
+					if ((await owner()) === pairingId) {
+						// Leave the revision so a load cannot fall back to an older secret.
+						await storage.setAsync(revisionKey(cleared), cleared);
+					} else {
+						await storage.deleteAsync(revisionKey(cleared));
+					}
 					return;
 				}
-				await storage.setAsync(closedKey(pairingId), true);
+				if ((await owner()) === pairingId) {
+					await storage.setAsync(closedKey(pairingId), true);
+				}
 				const names = await revisions(pairingId);
 				await Promise.all(names.map(async (name) => storage.deleteAsync(name)));
 			}),

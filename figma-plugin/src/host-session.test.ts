@@ -16,7 +16,7 @@ import {
 import { generatedClientLoader } from "./test-client-loader.ts";
 
 const loader = generatedClientLoader();
-const { createHostSession, REFRESH_TIMEOUT_MS, RefreshDeferredError } =
+const { createHostSession, SESSION_REQUEST_TIMEOUT_MS, RefreshDeferredError } =
 	await import("./host-session.ts");
 loader.deregister();
 
@@ -56,10 +56,11 @@ const otherTeam: HostTeam = {
 	workspaceName: "Design",
 };
 
-function clientStorage(saved?: unknown) {
+function clientStorage(saved?: SavedSession) {
 	const data = new Map<string, unknown>();
 	if (saved !== undefined) {
-		data.set(origin, saved);
+		data.set(origin, { pairingId: saved.pairingId });
+		data.set(`${origin}:${saved.pairingId}:${saved.revision}`, saved);
 	}
 	return {
 		data,
@@ -78,6 +79,15 @@ function clientStorage(saved?: unknown) {
 	};
 }
 
+function barrier() {
+	let release: (() => void) | undefined;
+	// oxlint-disable-next-line promise/avoid-new -- Pause a storage or network step while the other panel runs.
+	const waiting = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	return { waiting, release: () => release?.() };
+}
+
 function harness(
 	respond: (path: string, request: Request) => Response | Promise<Response>,
 	disk = clientStorage(),
@@ -86,7 +96,8 @@ function harness(
 	let loads = 0;
 	let pairing = false;
 	const store = createClientSessionStore(disk, origin);
-	const requests: { path: string; time: number }[] = [];
+	const requests: { path: string; time: number; origin: string }[] = [];
+	const refreshBodies: unknown[] = [];
 	const states: SessionState[] = [];
 	const session = createHostSession({
 		origin,
@@ -98,7 +109,10 @@ function harness(
 			assert.equal(url.origin, origin);
 			assert.equal(url.search, "");
 			const path = url.pathname;
-			requests.push({ path, time });
+			requests.push({ path, time, origin: url.origin });
+			if (path === route.refresh) {
+				refreshBodies.push(await request.clone().json());
+			}
 			if (pairing) {
 				return path === route.pair
 					? Response.json({ pairingId, userCode: "BCDFGHJK", expiresAt: "2026-12-10T12:05:00Z" })
@@ -136,6 +150,7 @@ function harness(
 		},
 		session,
 		requests,
+		refreshBodies,
 		states,
 		store,
 		stored: async () => store.read(),
@@ -209,11 +224,11 @@ await test("two overlapping 401s share one refresh and each retries with its res
 	assert.equal(requests.filter(({ path }) => path === route.refresh).length, 1);
 });
 
-await test("the next refresh uses the rotated secret once, without reloading credentials", async () => {
+await test("the next refresh uses only the latest stored secret", async () => {
 	const secrets: unknown[] = [];
 	let generation = 0;
 	let accepted = "";
-	const { session, pair, stored, loads } = harness(async (path, request) => {
+	const { session, pair, stored } = harness(async (path, request) => {
 		if (path === route.refresh) {
 			secrets.push(await request.json());
 			generation += 1;
@@ -234,7 +249,6 @@ await test("the next refresh uses the rotated secret once, without reloading cre
 	]);
 	const latest = await stored();
 	assert.equal(latest?.refreshToken, "sample-refresh-2");
-	assert.equal(loads(), 0);
 });
 
 const replacement: SavedSession = {
@@ -242,6 +256,91 @@ const replacement: SavedSession = {
 	revision: 0,
 	refreshToken: "sample-other-refresh",
 };
+
+function storedPairingId(value: unknown) {
+	assert.ok(typeof value === "object" && value !== null && "pairingId" in value);
+	return value.pairingId;
+}
+
+await test("two reconnects that both reach installation revoke the losing redemption", async (t) => {
+	const expired = {
+		pairingId: "30e2a861-3c36-46e6-957f-5b2745342543",
+		revision: 0,
+		refreshToken: "sample-expired",
+	};
+	const disk = clientStorage(expired);
+	const aInstalling = barrier();
+	const bWroteOwner = barrier();
+	const allowAInstall = barrier();
+	const allowBAck = barrier();
+	const write = disk.setAsync;
+	t.mock.method(disk, "setAsync", async (name: string, value: unknown) => {
+		if (name === origin && storedPairingId(value) === pairingId) {
+			aInstalling.release();
+			await allowAInstall.waiting;
+		}
+		await write(name, value);
+		if (name === origin && storedPairingId(value) === replacement.pairingId) {
+			bWroteOwner.release();
+			await allowBAck.waiting;
+		}
+	});
+	const revoked: unknown[] = [];
+	function replyFor(saved: SavedSession) {
+		return async (path: string, request: Request) => {
+			if (path === route.pair) {
+				return Response.json({
+					pairingId: saved.pairingId,
+					userCode: "BCDFGHJK",
+					expiresAt: "2026-12-10T12:05:00Z",
+				});
+			}
+			if (path === `${route.pair}/${saved.pairingId}/session`) {
+				return refreshReply({ accessToken: initialAccess, refreshToken: saved.refreshToken });
+			}
+			if (path === route.logout) {
+				revoked.push(await request.json());
+				return new Response(null, { status: 204 });
+			}
+			if (path === route.refresh) {
+				const body: unknown = await request.json();
+				assert.ok(typeof body === "object" && body !== null && "refreshToken" in body);
+				return body.refreshToken === expired.refreshToken
+					? new Response(null, { status: 401 })
+					: refreshReply(rotated);
+			}
+			return Response.json([team]);
+		};
+	}
+	const a = harness(replyFor(initial), disk);
+	const b = harness(replyFor(replacement), disk);
+	await a.session.restore();
+	await b.session.restore();
+	assert.equal(await a.session.listTeams(), undefined);
+	assert.equal(await b.session.listTeams(), undefined);
+	assert.deepEqual(a.states.at(-1), { kind: "reconnect" });
+	assert.deepEqual(b.states.at(-1), { kind: "reconnect" });
+	const aConnect = a.session.connect();
+	await aInstalling.waiting;
+	const bConnect = b.session.connect();
+	await bWroteOwner.waiting;
+	allowAInstall.release();
+	await aConnect;
+	allowBAck.release();
+	await bConnect;
+	assert.deepEqual(a.states.at(-1), { kind: "connected" });
+	assert.deepEqual(b.states.at(-1), { kind: "reconnect", pairingChanged: true });
+	assert.deepEqual(revoked, [{ refreshToken: replacement.refreshToken }]);
+	assert.deepEqual(await a.stored(), initial);
+	assert.equal(disk.data.has(`${origin}:${replacement.pairingId}:0`), false);
+	await b.session.connect();
+	assert.deepEqual(b.states.at(-1), { kind: "checking" });
+	assert.deepEqual(await b.session.listTeams(), [team]);
+	assert.equal(b.requests.filter(({ path }) => path === route.pair).length, 1);
+	assert.ok([...a.requests, ...b.requests].every((request) => request.origin === origin));
+	assert.deepEqual(a.refreshBodies, [{ refreshToken: expired.refreshToken }]);
+	assert.deepEqual(b.refreshBodies, [{ refreshToken: initial.refreshToken }]);
+});
 
 await test("an account change discards the old panel's session before it can call Hephaestus", async () => {
 	const { session, pair, store, requests, states, stored } = harness(() => Response.json([team]));
@@ -331,9 +430,60 @@ await test("panel A adopts the valid revision that panel B rotated", async () =>
 	await a.pair();
 	await b.session.restore();
 	assert.deepEqual(await b.session.listTeams(), [team]);
+	await assert.rejects(a.session.listTeams(), RefreshDeferredError);
+	assert.deepEqual(
+		a.requests.map(({ path }) => path),
+		[route.list],
+	);
 	assert.deepEqual(await a.session.listTeams(), [team]);
-	assert.equal(a.loads(), 1);
 	assert.deepEqual(await a.stored(), { pairingId, revision: 2, refreshToken: next.refreshToken });
+});
+
+await test("a stale refresh already on the wire fails closed after the other panel advances twice", async () => {
+	const disk = clientStorage(initial);
+	const staleOnWire = barrier();
+	const deliverStale = barrier();
+	const newest = { accessToken: "sample-access-third", refreshToken: "sample-refresh-third" };
+	let serverRevision = 0;
+	let revoked = false;
+	let requireSecondRotation = false;
+	const a = harness(async (path) => {
+		assert.equal(path, route.refresh);
+		staleOnWire.release();
+		await deliverStale.waiting;
+		assert.equal(serverRevision, 2);
+		revoked = true;
+		return new Response(null, { status: 401 });
+	}, disk);
+	const b = harness((path, request) => {
+		if (path === route.refresh) {
+			serverRevision += 1;
+			return refreshReply(serverRevision === 1 ? rotated : newest);
+		}
+		return request.headers.get("Authorization") === `Bearer ${newest.accessToken}` ||
+			!requireSecondRotation
+			? Response.json([team])
+			: new Response(null, { status: 401 });
+	}, disk);
+	await a.session.restore();
+	await b.session.restore();
+	const stale = a.session.listTeams();
+	await staleOnWire.waiting;
+	assert.deepEqual(await b.session.listTeams(), [team]);
+	// Reject B's first access token so it advances a second time before A's request arrives.
+	requireSecondRotation = true;
+	assert.deepEqual(await b.session.listTeams(), [team]);
+	deliverStale.release();
+	assert.equal(await stale, undefined);
+	assert.equal(revoked, true);
+	assert.deepEqual(a.states.at(-1), { kind: "reconnect" });
+	assert.equal(await a.session.listTeams(), undefined);
+	assert.ok([...a.requests, ...b.requests].every((request) => request.origin === origin));
+	assert.deepEqual(a.refreshBodies, [{ refreshToken: initial.refreshToken }]);
+	assert.deepEqual(b.refreshBodies, [
+		{ refreshToken: initial.refreshToken },
+		{ refreshToken: rotated.refreshToken },
+	]);
 });
 
 await test("a grace clear can overlap a rotation write without replacing the new secret", async (t) => {
@@ -479,7 +629,7 @@ await test("reopening after a notice loads only the refresh token and shares the
 		[team],
 		[team],
 	]);
-	assert.equal(after.loads(), 1);
+	assert.equal(after.loads(), 2);
 	assert.deepEqual(after.states.at(-1), { kind: "connected" });
 	assert.deepEqual(
 		after.requests.map(({ path }) => path),
@@ -503,6 +653,61 @@ await test("an offline refresh requires reconnect instead of sending the same se
 		requests.map(({ path }) => path),
 		[route.list, route.refresh],
 	);
+});
+
+await test("an offline refresh with a failed clear retries the clear before loading again", async (t) => {
+	const disk = clientStorage(initial);
+	const write = disk.setAsync;
+	let failed = false;
+	t.mock.method(disk, "setAsync", async (key: string, value: unknown) => {
+		if (key === `${origin}:${pairingId}:0` && !failed) {
+			failed = true;
+			throw new Error("Figma storage could not clear the session.");
+		}
+		await write(key, value);
+	});
+	const { session, states, refreshBodies } = harness(() => {
+		throw new TypeError("Network request failed");
+	}, disk);
+	await session.restore();
+	await assert.rejects(session.listTeams(), /could not clear/u);
+	assert.deepEqual(states.at(-1), { kind: "reconnect" });
+	assert.deepEqual(disk.data.get(`${origin}:${pairingId}:0`), initial);
+	await session.restore();
+	assert.deepEqual(disk.data.get(`${origin}:${pairingId}:0`), { pairingId, revision: 0 });
+	assert.deepEqual(states.at(-1), { kind: "disconnected" });
+	assert.equal(await session.listTeams(), undefined);
+	assert.deepEqual(refreshBodies, [{ refreshToken: initial.refreshToken }]);
+});
+
+await test("a refused logout after abort sends the spent secret only for logout", async () => {
+	const dispatched = barrier();
+	const noReply = barrier();
+	let inFlight: AbortSignal | undefined;
+	const logoutBodies: unknown[] = [];
+	const { session, states, stored, refreshBodies } = harness(async (path, request) => {
+		if (path === route.refresh) {
+			inFlight = request.signal;
+			dispatched.release();
+			await noReply.waiting;
+			throw new Error("The refresh was aborted.");
+		}
+		assert.equal(path, route.logout);
+		logoutBodies.push(await request.json());
+		return new Response(null, { status: 503 });
+	}, clientStorage(initial));
+	await session.restore();
+	const refresh = assert.rejects(session.listTeams(), { name: "AbortError" });
+	await dispatched.waiting;
+	await assert.rejects(session.logout(), /did not sign out/u);
+	noReply.release();
+	await refresh;
+	assert.equal(inFlight?.aborted, true);
+	assert.deepEqual(states.at(-1), { kind: "reconnect" });
+	assert.equal(await stored(), undefined);
+	assert.equal(await session.listTeams(), undefined);
+	assert.deepEqual(refreshBodies, [{ refreshToken: initial.refreshToken }]);
+	assert.deepEqual(logoutBodies, [{ refreshToken: initial.refreshToken }]);
 });
 
 await test("refresh 429 preserves the record and only an explicit retry can send again", async () => {
@@ -588,7 +793,7 @@ await test("a stalled refresh aborts at its deadline and never resends", async (
 	const pending = session.listTeams();
 	await setImmediate();
 	assert.equal(pendingSignal?.aborted, false);
-	t.mock.timers.tick(REFRESH_TIMEOUT_MS);
+	t.mock.timers.tick(SESSION_REQUEST_TIMEOUT_MS);
 	assert.equal(await pending, undefined);
 	assert.equal(pendingSignal.aborted, true);
 	assert.equal(await session.listTeams(), undefined);
@@ -600,18 +805,28 @@ await test("a stalled refresh aborts at its deadline and never resends", async (
 	);
 });
 
-await test("main removes a legacy access token before acknowledging the load", async () => {
-	const disk = clientStorage({ ...initial, accessToken: initialAccess, accessOnly: true });
+await test("main deletes a legacy record before acknowledging the load", async () => {
+	const disk = clientStorage();
+	disk.data.set(origin, { ...initial, accessToken: initialAccess });
 	const { store } = harness(() => Response.json([team]), disk);
 	assert.deepEqual(await handleStorageCommand(store, { type: "session-load" }), {
 		type: "session-loaded",
-		session: { ...initial, spent: true },
+		session: undefined,
 	});
-	assert.deepEqual(disk.data.get(origin), { pairingId });
-	assert.deepEqual(disk.data.get(`${origin}:${pairingId}:0`), { ...initial, spent: true });
-	disk.data.set(origin, { pairingId, accessToken: initialAccess });
-	assert.equal(await store.read(), undefined);
-	assert.equal(disk.data.has(origin), false);
+	assert.deepEqual([...disk.data], []);
+});
+
+await test("installing a new pairing removes the previous pairing's closed and removed-revision keys", async () => {
+	const disk = clientStorage(initial);
+	const { store } = harness(() => Response.json([team]), disk);
+	await store.clear(initial.pairingId);
+	await store.clear(initial.pairingId, initial.revision);
+	assert.deepEqual(disk.data.get(`${origin}:${pairingId}:closed`), true);
+	assert.ok(disk.data.has(`${origin}:${pairingId}:0`));
+	assert.equal(await store.write(replacement), true);
+	assert.equal(disk.data.has(`${origin}:${pairingId}:closed`), false);
+	assert.equal(disk.data.has(`${origin}:${pairingId}:0`), false);
+	assert.deepEqual(await store.read(), replacement);
 });
 
 await test("each team call uses the workspace slug returned by the list", async () => {

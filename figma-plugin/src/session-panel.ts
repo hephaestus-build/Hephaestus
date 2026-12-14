@@ -168,7 +168,10 @@ export function mountSession({ status, action, link, signOut }: SessionControls)
 				break;
 			}
 			case "reconnect": {
-				status.textContent = "Your connection ended. Reconnect to keep using Hephaestus.";
+				status.textContent =
+					state.pairingChanged === true
+						? "Your connection changed while you were connecting. Select Reconnect to try again."
+						: "Your connection ended. Reconnect to keep using Hephaestus.";
 				action.textContent = "Reconnect";
 				break;
 			}

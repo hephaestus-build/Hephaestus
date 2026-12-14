@@ -24,6 +24,10 @@ For a development import that uses staging, run `HEPHAESTUS_PLUGIN_ORIGIN=https:
 
 If Hephaestus asks you to review a notice, open it in your browser. After you finish, return to Figma and select **Try again**.
 
+If the panel is open in two Figma files at once, one of them can ask you to reconnect.
+Figma shares plugin storage across files, and it cannot check and save a connection in one step.
+The panel sends tokens only to your Hephaestus instance. It never sends a refresh token again if Hephaestus might have used it.
+
 ## Rules the code keeps
 
 - Opening the panel reads only counts of the selection. The plugin sends no selection content before **Request review**.

@@ -8,6 +8,7 @@ import { generatedClientLoader } from "./test-client-loader.ts";
 Object.defineProperty(globalThis, "HEPHAESTUS_PLUGIN_ORIGIN", { value: "https://example.test" });
 const loader = generatedClientLoader();
 const { mountSession, STORAGE_TIMEOUT_MS } = await import("./session-panel.ts");
+const { SESSION_REQUEST_TIMEOUT_MS } = await import("./host-session.ts");
 loader.deregister();
 
 const saved = {
@@ -171,6 +172,53 @@ await test("the notice screen can sign out without retrying the check", async (t
 	assert.equal(commands.at(-1)?.type, "session-clear");
 });
 
+await test("a pairing that loses ownership shows a specific Reconnect message", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const pairingPath = "/api/host/pairings";
+	let loads = 0;
+	const { action, status, paths } = mount(
+		t,
+		(path) => {
+			if (path === pairingPath) {
+				return Response.json({
+					pairingId: saved.pairingId,
+					userCode: "BCDFGHJK",
+					expiresAt: new Date(Date.now() + 300_000).toISOString(),
+				});
+			}
+			if (path === `${pairingPath}/${saved.pairingId}/session`) {
+				return Response.json(refreshed);
+			}
+			assert.equal(path, logoutPath);
+			return new Response(null, { status: 204 });
+		},
+		(command) => {
+			if (command.type === "session-load") {
+				loads += 1;
+				return {
+					type: "session-loaded",
+					session:
+						loads < 3 ? undefined : { ...saved, pairingId: "20e2a861-3c36-46e6-957f-5b2745342543" },
+				};
+			}
+			return command.type === "session-store"
+				? { type: "session-stored", current: false }
+				: acknowledge(command);
+		},
+	);
+	await setImmediate();
+	action.click();
+	await setImmediate();
+	t.mock.timers.tick(5000);
+	await setImmediate();
+	assert.equal(action.textContent, "Reconnect");
+	assert.equal(
+		status.textContent,
+		"Your connection changed while you were connecting. Select Reconnect to try again.",
+	);
+	assert.deepEqual(paths, [pairingPath, `${pairingPath}/${saved.pairingId}/session`, logoutPath]);
+});
+
 await test("a dropped load ack times out and Try again restores the panel", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
 	let loads = 0;
@@ -189,6 +237,7 @@ await test("a dropped load ack times out and Try again restores the panel", asyn
 	);
 	assert.equal(status.textContent, "Checking connection…");
 	assert.equal(action.disabled, true);
+	await setImmediate();
 	t.mock.timers.tick(STORAGE_TIMEOUT_MS);
 	await setImmediate();
 	assert.equal(status.textContent, "We could not read your connection from Figma.");
@@ -251,4 +300,31 @@ await test("Sign out settles when a refresh storage ack never arrives", async (t
 	await setImmediate();
 	assert.deepEqual(paths, [refreshPath, logoutPath]);
 	assert.equal(action.textContent, "Connect to Hephaestus");
+});
+
+await test("a stalled logout leaves Signing out and clears the local connection", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const { action, status, paths, commands } = mount(t, async (path) => {
+		if (path === refreshPath) {
+			return Response.json(refreshed);
+		}
+		if (path === teamList) {
+			return Response.json([]);
+		}
+		// oxlint-disable-next-line promise/avoid-new -- A stalled network request never supplies a response.
+		return new Promise<Response>(() => {
+			/* Wait for the session deadline. */
+		});
+	});
+	await setImmediate();
+	assert.equal(action.textContent, "Sign out");
+	action.click();
+	assert.equal(status.textContent, "Signing out…");
+	await setImmediate();
+	t.mock.timers.tick(SESSION_REQUEST_TIMEOUT_MS);
+	await setImmediate();
+	assert.equal(status.textContent, "");
+	assert.equal(action.textContent, "Connect to Hephaestus");
+	assert.deepEqual(paths, [refreshPath, teamList, logoutPath]);
+	assert.equal(commands.at(-1)?.type, "session-clear");
 });
