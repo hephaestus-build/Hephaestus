@@ -1,19 +1,14 @@
-import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
+import { http } from "msw";
+import { afterEach, assert, beforeEach, describe, expect, it } from "vitest";
+
+import { server } from "@/mocks/server";
 
 import { resolveLegalContent } from "./resolve-legal-content";
 
-function requestUrl(input: string | URL | Request): string {
-	if (typeof input === "string") {
-		return input;
-	}
-	return input instanceof URL ? input.href : input.url;
-}
-
-/** Answers each URL with a response of its own, such as one whose body records that it was cancelled. */
-function mockAnswers(answers: Record<string, () => Response>) {
-	vi.mocked(globalThis.fetch).mockImplementation(async (input) =>
-		(answers[requestUrl(input)] ?? (() => new Response(null, { status: 404 })))(),
-	);
+// MSW clones the body for the response event. End that branch so cancelling the
+// application's branch can cancel the underlying stream.
+function cancelClone({ response }: { response: Response }) {
+	void response.body?.cancel();
 }
 
 describe("resolveLegalContent", () => {
@@ -21,11 +16,11 @@ describe("resolveLegalContent", () => {
 
 	beforeEach(() => {
 		requestedUrls = [];
-		vi.spyOn(globalThis, "fetch");
+		server.events.on("response:mocked", cancelClone);
 	});
 
 	afterEach(() => {
-		vi.restoreAllMocks();
+		server.events.removeListener("response:mocked", cancelClone);
 	});
 
 	interface MockedFile {
@@ -39,12 +34,14 @@ describe("resolveLegalContent", () => {
 	 * like in production, and what the cascade walks past.
 	 */
 	function mockResponses(files: Record<string, MockedFile>) {
-		vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
-			const url = requestUrl(input);
-			requestedUrls.push(url);
-			const { status, body = "", contentType = "text/markdown" } = files[url] ?? { status: 404 };
-			return new Response(body, { status, headers: { "Content-Type": contentType } });
-		});
+		server.use(
+			http.get(/\/legal(?:-overrides|\/_disclaimer)\/[^/]+\.md$/u, ({ request }) => {
+				const url = new URL(request.url).pathname;
+				requestedUrls.push(url);
+				const { status, body = "", contentType = "text/markdown" } = files[url] ?? { status: 404 };
+				return new Response(body, { status, headers: { "Content-Type": contentType } });
+			}),
+		);
 	}
 
 	it("prefers the override when present", async () => {
@@ -71,19 +68,22 @@ describe("resolveLegalContent", () => {
 		"cancels the body of $answer, which it does not read, so its request ends",
 		async ({ init }) => {
 			let cancelled = false;
-			const answers: Record<string, () => Response> = {
-				"/legal-overrides/imprint.md": () =>
-					new Response(
-						new ReadableStream({
-							cancel: () => {
-								cancelled = true;
-							},
-						}),
-						init,
-					),
-				"/legal/_disclaimer/imprint.md": () => new Response("# fallback", { status: 200 }),
-			};
-			mockAnswers(answers);
+			const override = "/legal-overrides/imprint.md";
+			server.use(
+				http.get(
+					`*${override}`,
+					() =>
+						new Response(
+							new ReadableStream({
+								cancel: () => {
+									cancelled = true;
+								},
+							}),
+							init,
+						),
+				),
+				http.get("*/legal/_disclaimer/imprint.md", () => new Response("# fallback")),
+			);
 			const resolved = await resolveLegalContent("imprint");
 			expect(resolved.source).toBe("disclaimer");
 			expect(cancelled).toBe(true);
@@ -115,13 +115,13 @@ describe("resolveLegalContent", () => {
 	});
 
 	it("re-throws AbortError as a DOMException so teardown is distinguishable", async () => {
-		vi.mocked(globalThis.fetch).mockImplementation(async () => {
-			throw new DOMException("aborted", "AbortError");
-		});
-		const rejection: unknown = await resolveLegalContent("privacy").catch(
+		const abort = new DOMException("aborted", "AbortError");
+		const signal = AbortSignal.abort(abort);
+		const rejection: unknown = await resolveLegalContent("privacy", { signal }).catch(
 			(error: unknown) => error,
 		);
 		assert(rejection instanceof DOMException);
 		expect(rejection.name).toBe("AbortError");
+		expect(rejection).toBe(abort);
 	});
 });

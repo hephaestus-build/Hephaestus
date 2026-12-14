@@ -7,9 +7,11 @@ import { test } from "node:test";
 import { measure } from "./check-story-states.ts";
 
 const COMPONENTS = "webapp/src/components";
+const EXTENSION_COMPONENTS = "extension/src/components";
 
 async function tree(files: Record<string, string>): Promise<string> {
 	const root = await mkdtemp(path.join(tmpdir(), "story-states-"));
+	await mkdir(path.join(root, EXTENSION_COMPONENTS), { recursive: true });
 	for (const [file, source] of Object.entries(files)) {
 		await mkdir(path.dirname(path.join(root, file)), { recursive: true });
 		await writeFile(path.join(root, file), source);
@@ -43,6 +45,54 @@ await test("a state read through an imported type needs a story for each state",
 	assert.deepEqual(await missingOf({ [`${COMPONENTS}/Panel.tsx`]: PANEL }), {
 		[`${COMPONENTS}/Panel.tsx`]: ["loading", "error", "empty"],
 	});
+});
+
+await test("extension components need sibling stories for each state their props carry", async () => {
+	const panelFile = `${EXTENSION_COMPONENTS}/Panel.tsx`;
+	const storyFile = `${EXTENSION_COMPONENTS}/Panel.stories.tsx`;
+	const ready = 'export const Ready = { args: { status: "ready" } };';
+	const fixtures = {
+		[`${COMPONENTS}/Placeholder.tsx`]: "export function Placeholder() { return null; }",
+		"extension/src/lib/status.ts": 'export type Status = "loading" | "error" | "ready";',
+		[panelFile]: `
+import type { Status } from "~/lib/status";
+export function Panel({ status }: { status: Status }) { return null; }
+`,
+		[storyFile]: ready,
+	};
+	assert.deepEqual(await missingOf(fixtures), { [panelFile]: ["loading", "error"] });
+	assert.deepEqual(
+		await missingOf({
+			...fixtures,
+			[storyFile]: `
+${ready}
+export const Busy = { args: { status: "loading" } };
+export const Failed = { args: { status: "error" } };
+`,
+		}),
+		{},
+	);
+});
+
+await test("an extension story covers the failure branch with the failed status", async () => {
+	const component = `${EXTENSION_COMPONENTS}/Report.tsx`;
+	const story = `${EXTENSION_COMPONENTS}/Report.stories.tsx`;
+	const fixtures = {
+		[`${COMPONENTS}/Placeholder.tsx`]: "export function Placeholder() { return null; }",
+		[component]: `
+export function Report({ state }: { state: { status: "ready" | "failed" } }) {
+	return state.status === "failed" ? <p>We could not load</p> : null;
+}
+`,
+	};
+	assert.deepEqual(await missingOf(fixtures), { [component]: ["error"] });
+	assert.deepEqual(
+		await missingOf({
+			...fixtures,
+			[story]: 'export const LoadFailed = { args: { state: { status: "failed" } } };',
+		}),
+		{},
+	);
 });
 
 await test("a story covers the state its args set, whatever its name", async () => {
