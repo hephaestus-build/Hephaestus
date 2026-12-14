@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackKind;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys.SlackPayload;
+import de.tum.cit.aet.hephaestus.core.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
@@ -46,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class SlackPostAdapter implements ActionAdapter {
+class SlackPostAdapter implements ActionAdapter, RestoreFollowUp {
     private final ObjectProvider<SlackMessageService> slack;
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
@@ -67,6 +68,9 @@ class SlackPostAdapter implements ActionAdapter {
     record Post(Destination destination, List<LayoutBlock> blocks, String text) {}
 
     record Receipt(String channelId, String ts, @Nullable Recipient recipient) {}
+
+    /** The DM that holds a found reply. */
+    record FoundReply(UUID questionId, String teamId, String channelId) implements RestoreFollowUp.Data {}
 
     @Override
     public ActionKind kind() {
@@ -176,13 +180,29 @@ class SlackPostAdapter implements ActionAdapter {
     public CheckResult check(ActionCheck check) {
         // The delivery key belongs to the recorded route, even if the developer has since moved to
         // another DM.
-        var route = replies.payload(check.payload()).reply();
+        var payload = replies.payload(check.payload());
+        var route = payload.reply();
         if (route == null) return new CheckResult.Unknown();
-        return checkHistory(
+        var result = checkHistory(
                 check,
                 route.team(),
                 new Destination(route.channel(), route.threadTs(), route.sourceTs(), null),
                 message -> SlackConversationPosts.isPostOf(message, check.deliveryKey()));
+        return result instanceof CheckResult.Found found
+                ? new CheckResult.WithFollowUp(found, new FoundReply(payload.entryId(), route.team(), route.channel()))
+                : result;
+    }
+
+    /**
+     * Records where the found reply is, as the admitted send does. The restore lost that record, and the settle clears
+     * the payload that holds the route, so a person's erasure could not name the reply after the developer moves to
+     * another DM.
+     */
+    @Override
+    public void apply(ActionCheck check, RestoreFollowUp.Data data) {
+        var found = (FoundReply) data;
+        messages.recordDestination(
+                Objects.requireNonNull(check.workspaceId()), found.questionId(), found.teamId(), found.channelId());
     }
 
     /** Reads one destination. A match proves presence even when more history remains. */

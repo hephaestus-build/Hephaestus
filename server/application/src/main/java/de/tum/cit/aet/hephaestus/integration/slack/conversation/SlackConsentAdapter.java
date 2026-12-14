@@ -130,7 +130,7 @@ class SlackConsentAdapter implements ActionAdapter {
                 });
         if (!(result instanceof CheckResult.Found found)) return result;
         // Found enables the channel and reads its history, but a check cannot renew the text. The activation fails, and
-        // a workspace admin's retry announces again.
+        // a workspace admin's retry puts the current text in the channel.
         if (outdated.get()) return new CheckResult.Unprovable(NOTICE_OUTDATED);
         String ref = found.readbackRef();
         Long micros = ref == null ? null : SlackTs.toEpochMicros(timestamp(ref));

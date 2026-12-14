@@ -177,6 +177,9 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         "readback_ref", mapper.writeValueAsString(new SlackPostAdapter.Receipt(DM, POST_TS, null)))
                 .containsEntry("attempts", 0);
         assertThat(replies.delivery(workspace, key(asked))).isEqualTo(ConversationEntry.SlackDelivery.DELIVERED);
+        assertThat(rows.replyDestination(asked.question().getId()))
+                .containsEntry("slack_post_team_id", TEAM)
+                .containsEntry("slack_post_channel_id", DM);
         assertThat(barrier.isUp()).isFalse();
         assertThat(executor.runNow(id)).isEmpty();
         verify(slack, never()).postAdmitted(anyLong(), any(), any());
@@ -313,6 +316,11 @@ class SlackRestoreDrillIntegrationTest extends AbstractWorkspaceIntegrationTest 
             return jdbc.queryForMap(
                     "SELECT state, restore_outcome, readback_ref, attempts, checks FROM agent_action WHERE" + " id = ?",
                     id);
+        }
+
+        Map<String, @Nullable Object> replyDestination(@Nullable UUID question) {
+            return jdbc.queryForMap(
+                    "SELECT slack_post_team_id, slack_post_channel_id FROM conversation_entry WHERE id = ?", question);
         }
 
         void clearBarrier(long workspace) {

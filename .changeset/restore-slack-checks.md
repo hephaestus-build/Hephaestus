@@ -1,5 +1,4 @@
 ---
-"hephaestus": patch
 ---
 
-After a database restore, Hephaestus checks Slack before it resumes sending. It skips replies, notices, and consent announcements that Slack already has. If a found consent announcement has an older text, the channel shows **Activation failed**. Select **Retry activation** to post the current announcement.
+The restore barrier can check Slack for the replies, notices and consent announcements that Slack already has. Nothing raises the restore barrier in this release, so no check runs: nothing changes for an operator or a user yet.

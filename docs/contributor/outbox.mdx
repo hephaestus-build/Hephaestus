@@ -288,11 +288,12 @@ A reply check uses the route stored on the action, even if the developer moved t
 The check reads at most 20 pages from the action's source timestamp.
 
 - A matching message from the installed bot ends the action as `FOUND`. It keeps the Slack receipt.
+  A found reply also records its DM on the question, so that an erasure can find the reply later.
 - A complete read with no match records `ABSENT`. The action can send after the lift.
 - If the read fails or stops before it can prove presence or absence, the action stays `PENDING`.
 - A consent announcement whose text differs from the current one ends as `UNPROVEN` with `NOTICE_OUTDATED`.
   The channel shows **Activation failed**, and Hephaestus does not read it.
-  **Retry activation** announces again with the current text.
+  **Retry activation** puts the current text in the channel.
 
 The existing channel join check reads the app's Slack membership.
 The restore checks for mentor posts are in [PR #6304](https://github.com/hephaestus-build/Hephaestus/pull/6304).

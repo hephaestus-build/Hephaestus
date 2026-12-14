@@ -56,6 +56,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     private static final String FOUND_TS = "101.000300";
     private static final String REPLY_KEY = DeliveryKeys.key(Kind.SLACK, WORKSPACE, TEAM, DM, "slack:T1:D1:100.1");
     private static final String NOTICE_KEY = DeliveryKeys.key(Kind.NOTIFY, WORKSPACE, "slack:T1:D1:100.1", DM);
+    private static final UUID QUESTION = UUID.randomUUID();
     private static final String CONSENT_KEY = DeliveryKeys.key(Kind.CHANNEL, WORKSPACE, TEAM, CHANNEL, "consent:5");
 
     private final JsonMapper mapper = JsonMapper.builder().build();
@@ -108,7 +109,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
 
         assertThat(posts.check(
                         reply(new ConversationSlackReplies.ReplyRoute(TEAM, DM, null, SOURCE_TS, SlackKind.ANSWER))))
-                .isEqualTo(found(DM));
+                .isEqualTo(foundReply(DM));
     }
 
     @Test
@@ -118,7 +119,7 @@ class SlackRestoreCheckTest extends BaseUnitTest {
 
         assertThat(posts.check(reply(
                         new ConversationSlackReplies.ReplyRoute(TEAM, CHANNEL, thread, SOURCE_TS, SlackKind.ANSWER))))
-                .isEqualTo(found(CHANNEL));
+                .isEqualTo(foundReply(CHANNEL));
         verifyNoInteractions(messages);
     }
 
@@ -242,14 +243,17 @@ class SlackRestoreCheckTest extends BaseUnitTest {
         return new CheckResult.Found(mapper.writeValueAsString(new SlackPostAdapter.Receipt(channel, FOUND_TS, null)));
     }
 
+    private CheckResult.WithFollowUp foundReply(String channel) {
+        return new CheckResult.WithFollowUp(found(channel), new SlackPostAdapter.FoundReply(QUESTION, TEAM, channel));
+    }
+
     private ActionCheck reply() {
         return reply(new ConversationSlackReplies.ReplyRoute(TEAM, DM, null, SOURCE_TS, SlackKind.ANSWER));
     }
 
     private ActionCheck reply(ConversationSlackReplies.@Nullable ReplyRoute route) {
-        var question = UUID.randomUUID();
-        var payload = new ConversationSlackReplies.Payload(question, UUID.randomUUID(), route);
-        var check = check(ActionKind.SLACK_POST, ConversationSlackReplies.replyKey(question), REPLY_KEY, payload, null);
+        var payload = new ConversationSlackReplies.Payload(QUESTION, UUID.randomUUID(), route);
+        var check = check(ActionKind.SLACK_POST, ConversationSlackReplies.replyKey(QUESTION), REPLY_KEY, payload, null);
         when(replies.payload(check.payload())).thenReturn(payload);
         return check;
     }
