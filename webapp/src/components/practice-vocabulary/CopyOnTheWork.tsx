@@ -249,7 +249,10 @@ function CopyBody({
 					<Lead
 						text={COPY_STATE_TEXT.STAGED}
 						detail={
-							copy.deadlineAt === undefined ? undefined : `It posts by ${at(copy.deadlineAt)}.`
+							// The deadline is for the start of the write. The post can land after it.
+							copy.deadlineAt === undefined
+								? undefined
+								: `If posting has not started by ${at(copy.deadlineAt)}, the copy is not posted.`
 						}
 					/>
 					<Words words={copy.words} />

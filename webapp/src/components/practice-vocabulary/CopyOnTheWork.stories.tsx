@@ -140,6 +140,10 @@ export const Staged = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		// The deadline is for the start of the write, so the card promises no time for the post.
+		await expect(
+			canvas.getByText(/^If posting has not started by .+, the copy is not posted\.$/u),
+		).toBeVisible();
 		await expect(await canvas.findByText(/A refund of zero passes this check/u)).toBeVisible();
 		await expect(canvas.getByText("src/refunds/RefundService.java, lines 40 to 48")).toBeVisible();
 		await expect(canvas.getByText("docs/refunds.md")).toBeVisible();
@@ -167,7 +171,7 @@ export const StagedWithoutDeadline = meta.story({
 		await expect(
 			canvas.getByText(/^The copy is ready\. Hephaestus posts it on the work\./u),
 		).toBeVisible();
-		await expect(canvas.queryByText(/^It posts by /u)).toBeNull();
+		await expect(canvas.queryByText(/has not started by/u)).toBeNull();
 	},
 });
 
