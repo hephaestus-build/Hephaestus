@@ -1,12 +1,16 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.project.TeamProjectService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
@@ -16,6 +20,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -55,6 +60,15 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamProjectService teamProjects;
+
+    @Autowired
+    private TeamVersionHistory history;
+
+    @Autowired
+    private SqlReadMeasurement reads;
+
+    @Autowired
+    private QueryPlans plans;
 
     private Workspace course;
     private Workspace otherCourse;
@@ -123,7 +137,9 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
         assertThat(ids(page)).containsExactly(version, kept);
         var ended = page.path("content").get(0);
         assertThat(ended.path("available").asBoolean()).isFalse();
-        assertThat(ended.path("title").isString()).isFalse();
+        assertThat(ended.propertyNames())
+                .as("no title, and nothing that tells how it ended")
+                .containsExactlyInAnyOrder("versionId", "itemId", "number", "submittedAt", "available");
         assertThat(ended.path("number").asInt()).isEqualTo(1);
         assertThat(page.path("content").get(1).path("title").asString()).isEqualTo("Poster");
     }
@@ -147,7 +163,11 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
                     page.path("nextCursor").isString() ? page.path("nextCursor").asString() : null;
         } while (cursor != null);
 
-        assertThat(read).hasSize(5).startsWith(newest).containsAll(tied).doesNotHaveDuplicates();
+        List<UUID> expected = new ArrayList<>(List.of(newest));
+        expected.addAll(tied.stream()
+                .sorted(Comparator.comparing(UUID::toString).reversed())
+                .toList());
+        assertThat(read).as("versions of one instant follow by id, highest first").isEqualTo(expected);
     }
 
     @Test
@@ -210,6 +230,29 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
         }
 
         assertThat(notFound(list(workspace, caller, path, ""), path)).isEqualTo(unknown);
+    }
+
+    /** A suspension that commits after the filter has admitted the request must still refuse the read. */
+    @Test
+    void shouldRefuseTheReadWhenTheWorkspaceIsSuspendedAfterTheRequestWasAdmitted() {
+        version(course, board, 1, MORNING, "Cup return");
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", id(course));
+
+        assertThatThrownBy(() -> history.list(id(course), team, student, null, 25))
+                .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldReadAPageInAFixedNumberOfStatementsThroughIndexes() {
+        version(course, board, 1, MORNING, "Cup return");
+        var few = reads.measure(() -> history.list(id(course), team, student, null, 25));
+        for (int number = 2; number <= 10; number++) version(course, board, number, MORNING.plusSeconds(number), "Work");
+
+        var many = reads.measure(() -> history.list(id(course), team, student, null, 25));
+
+        assertThat(many.value().content()).hasSize(10);
+        assertThat(many.cost().statements()).isEqualTo(few.cost().statements());
+        assertThat(plans.fullScans(many.sql())).isEmpty();
     }
 
     @Test

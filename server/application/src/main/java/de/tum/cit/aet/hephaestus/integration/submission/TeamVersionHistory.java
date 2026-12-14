@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.core.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
-import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.ListedVersion;
 import de.tum.cit.aet.hephaestus.integration.submission.dto.TeamVersionDTO;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.time.Instant;
@@ -47,25 +46,10 @@ class TeamVersionHistory {
         var position = given == null ? NEWEST : given;
         var rows = versions.findOfTeamBefore(workspaceId, teamId, position.at(), position.id(), size + 1);
         var page = rows.subList(0, Math.min(size, rows.size()));
-        return new CursorPageDTO<>(
-                page.stream().map(TeamVersionHistory::listed).toList(),
-                rows.size() > size
-                        ? new TimeUuidCursor(
-                                        page.getLast().getSubmittedAt(),
-                                        page.getLast().getVersionId())
-                                .encode()
-                        : null);
+        return new CursorPageDTO<>(page, rows.size() > size ? positionOf(page.getLast()).encode() : null);
     }
 
-    /** A version can expire before the job ends it, so its title can still be stored. */
-    private static TeamVersionDTO listed(ListedVersion version) {
-        @Nullable String title = version.getTitle();
-        return new TeamVersionDTO(
-                version.getVersionId(),
-                version.getItemId(),
-                version.getNumber(),
-                version.getAvailable() && title != null && !title.isEmpty() ? title : null,
-                version.getSubmittedAt(),
-                version.getAvailable());
+    private static TimeUuidCursor positionOf(TeamVersionDTO version) {
+        return new TimeUuidCursor(version.submittedAt(), version.versionId());
     }
 }
