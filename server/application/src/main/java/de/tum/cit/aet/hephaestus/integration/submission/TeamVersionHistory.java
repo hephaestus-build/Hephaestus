@@ -46,7 +46,8 @@ class TeamVersionHistory {
         var position = given == null ? NEWEST : given;
         var rows = versions.findOfTeamBefore(workspaceId, teamId, position.at(), position.id(), size + 1);
         var page = rows.subList(0, Math.min(size, rows.size()));
-        return new CursorPageDTO<>(page, rows.size() > size ? positionOf(page.getLast()).encode() : null);
+        return new CursorPageDTO<>(
+                page, rows.size() > size ? positionOf(page.getLast()).encode() : null);
     }
 
     private static TimeUuidCursor positionOf(TeamVersionDTO version) {

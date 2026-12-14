@@ -20295,7 +20295,7 @@ export const TeamVersionSchema = {
 			format: "uuid",
 		},
 	},
-	required: ["submittedAt", "versionId"],
+	required: ["available", "itemId", "number", "submittedAt", "versionId"],
 } as const;
 
 export const TeamWorkRetentionSchema = {

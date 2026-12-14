@@ -37845,6 +37845,9 @@ components:
           type: string
           format: uuid
       required:
+      - available
+      - itemId
+      - number
       - submittedAt
       - versionId
     TeamWorkRetention:

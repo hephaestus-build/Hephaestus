@@ -6681,13 +6681,12 @@ export const zTeamSummary = z.object({
  * One submitted version of a team's work, as the team's members list it. It names no submitter.
  */
 export const zTeamVersion = z.object({
-	available: z.boolean().optional(),
-	itemId: z.int().optional(),
+	available: z.boolean(),
+	itemId: z.int(),
 	number: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	submittedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	title: z.string().optional(),
 	versionId: z.uuid(),

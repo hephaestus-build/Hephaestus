@@ -9281,15 +9281,15 @@ export type TeamVersion = {
 	/**
 	 * Whether the content can still be read. A version that has ended never becomes available again.
 	 */
-	available?: boolean;
+	available: boolean;
 	/**
 	 * The item that this is a version of
 	 */
-	itemId?: number;
+	itemId: number;
 	/**
 	 * The version's number in its item. A number is never used again.
 	 */
-	number?: number;
+	number: number;
 	submittedAt: Date;
 	/**
 	 * What the team called the work. Absent when it has no title or is no longer available.

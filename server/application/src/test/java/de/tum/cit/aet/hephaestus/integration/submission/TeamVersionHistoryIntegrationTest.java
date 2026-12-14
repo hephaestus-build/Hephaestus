@@ -167,7 +167,9 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
         expected.addAll(tied.stream()
                 .sorted(Comparator.comparing(UUID::toString).reversed())
                 .toList());
-        assertThat(read).as("versions of one instant follow by id, highest first").isEqualTo(expected);
+        assertThat(read)
+                .as("versions of one instant follow by id, highest first")
+                .isEqualTo(expected);
     }
 
     @Test
@@ -246,7 +248,8 @@ class TeamVersionHistoryIntegrationTest extends BaseIntegrationTest {
     void shouldReadAPageInAFixedNumberOfStatementsThroughIndexes() {
         version(course, board, 1, MORNING, "Cup return");
         var few = reads.measure(() -> history.list(id(course), team, student, null, 25));
-        for (int number = 2; number <= 10; number++) version(course, board, number, MORNING.plusSeconds(number), "Work");
+        for (int number = 2; number <= 10; number++)
+            version(course, board, number, MORNING.plusSeconds(number), "Work");
 
         var many = reads.measure(() -> history.list(id(course), team, student, null, 25));
 
