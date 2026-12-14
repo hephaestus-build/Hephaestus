@@ -73,14 +73,17 @@ class ReviewKindRules implements MentorRequestKindRules {
         return Optional.empty();
     }
 
-    /** The work call reads the review's work place, not a packet: its handoff digest is checked by the work check. */
+    /**
+     * Neither call reads a packet. The work call reads the review's work place, whose handoff digest the work check
+     * checks. The page call reads the person's own results, which the page check reads again.
+     */
     @Override
     public List<ContextPacket.Item> packetItems(MentorRequest request, MentorAttempt attempt) {
         return List.of();
     }
 
     /**
-     * The work call's read is checked against the handoff by the work check, and preparation admits its feedback inside
+     * Each call's answer is checked against what its session read, and preparation admits the feedback of both inside
      * the commit, so the commit itself has nothing more to recheck.
      */
     @Override

@@ -79,7 +79,8 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 call.deadline(),
                 // A model with no limit is refused by the proxy, as a sandbox's call is.
                 ProxyRouting.outputLimitOf(
-                        routed.model().contextWindow(), routed.model().maxOutputTokens()));
+                        routed.model().contextWindow(), routed.model().maxOutputTokens()),
+                call.prompt().session());
         var body = body(
                 protocol,
                 call.prompt(),

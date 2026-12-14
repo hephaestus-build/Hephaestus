@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -78,6 +79,19 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             "[]",
             null);
 
+    private static final PracticePageCompositions.Prompt PAGE = new PracticePageCompositions.Prompt(
+            "You write the practice page.",
+            "The results.",
+            "write_practice_page",
+            "Decide the practice page.",
+            "{\"type\":\"object\"}");
+
+    /** A tool call of {@code write_practice_page}. */
+    private static final String PAGE_ANSWER = """
+            {"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call-2","type":"function",
+            "function":{"name":"write_practice_page","arguments":"{\\"cards\\":[]}"}}]},"finish_reason":"tool_calls"}],
+            "usage":{"prompt_tokens":90,"completion_tokens":20}}""";
+
     /** A tool call of {@code check_package}, with the usage that the ledger row records. */
     private static final String ANSWER = """
             {"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call-1","type":"function",
@@ -129,6 +143,10 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private OnWorkFeedback onWork;
 
+    /** The practice page's own check of its receipt, behind the scripted session. */
+    @Autowired
+    private PracticePageCompositions realPages;
+
     @Autowired
     private WorkspaceLlmConnectionRepository connections;
 
@@ -141,6 +159,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MockWebServer upstream = new MockWebServer();
     private final WorkPlaceCompositions workPlaces = mock(WorkPlaceCompositions.class);
+    private final PracticePageCompositions pages = mock(PracticePageCompositions.class);
     private MentorReviewFixture seeds;
     private MentorReviewFixture.Sealed review;
     private MentorAttempts attempts;
@@ -211,6 +230,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(workPlaces.vouches(any())).thenReturn(true);
+        when(pages.vouches(any())).thenAnswer(call -> realPages.vouches(call.getArgument(0)));
         var gateway = MentorModelProxy.gateway(
                 context,
                 new MentorReviewDispatch(
@@ -218,6 +238,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                         attempts,
                         reviewRows,
                         workPlaces,
+                        pages,
                         onWork,
                         copies,
                         new TransactionTemplate(transactions)),
@@ -231,7 +252,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 owners,
                 new TransactionTemplate(transactions),
                 workPlaces,
-                mock(PracticePageCompositions.class),
+                pages,
                 gateway.calls(),
                 onWork,
                 new MentorReviewProperties(true),
@@ -269,6 +290,59 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(number(call, "input_tokens")).isEqualTo(120L);
         assertThat(number(call, "output_tokens")).isEqualTo(30L);
         assertThat(refusals()).isEmpty();
+    }
+
+    /**
+     * A review with no work-place handoff, as a workspace that keeps the copy on the work off seals it: the practice
+     * page's call still passes the gateway and the dispatch fence, and its answer decides the review on this claim.
+     */
+    @Test
+    void shouldReachTheProviderForThePracticePageWhenTheWorkHasNoHandoff() {
+        when(workPlaces.prompt(any())).thenReturn(Optional.empty());
+        when(workPlaces.vouches(any())).thenReturn(false);
+        when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(PAGE));
+        when(pages.call(any(), anyLong(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of()));
+        seeds.receipt(review.job(), List.of());
+        upstream.enqueue(pageAnswer());
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "HANDOFF_EXPIRED")
+                .containsEntry("advice_outcome", "NOTHING_TO_SAY");
+        assertThat(refusals()).isEmpty();
+    }
+
+    /**
+     * The provider refuses the practice page's call after it answered the work's: the review is still decided on this
+     * claim with the work's outcome, and the page's call did not run to an answer.
+     */
+    @Test
+    void shouldKeepTheWorksOutcomeWhenTheProviderRefusesThePracticePagesCall() {
+        when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(PAGE));
+        seeds.receipt(review.job(), List.of());
+        upstream.enqueue(answer());
+        upstream.enqueue(new MockResponse.Builder()
+                .code(400)
+                .addHeader("Content-Type", "application/json")
+                .body("{\"error\":{\"message\":\"too long\"}}")
+                .build());
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(upstream.getRequestCount()).isEqualTo(2);
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "NOTHING_TO_SAY")
+                .containsEntry("advice_outcome", "NOT_RUN");
+        assertThat(refusals()).containsExactly(Map.entry("provider_unavailable", 1.0));
     }
 
     /**
@@ -494,9 +568,17 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     private static MockResponse answer() {
+        return answer(ANSWER);
+    }
+
+    private static MockResponse pageAnswer() {
+        return answer(PAGE_ANSWER);
+    }
+
+    private static MockResponse answer(String body) {
         return new MockResponse.Builder()
                 .addHeader("Content-Type", "application/json")
-                .body(ANSWER)
+                .body(body)
                 .build();
     }
 

@@ -97,6 +97,7 @@ class MentorReviewCallAdapterTest {
         assertThat(routing.getValue().workspaceId()).isEqualTo(WORKSPACE);
         assertThat(routing.getValue().connectionScope()).isEqualTo(UsageFundingSource.WORKSPACE);
         assertThat(routing.getValue().outputLimit()).isEqualTo(2_048L);
+        assertThat(routing.getValue().mentorSession()).isEqualTo(ReviewModelCalls.Session.WORK_PLACE);
         var sent = mapper.readTree(body.getValue());
         assertThat(sent.path("system").asString()).isEqualTo("You review work.");
         assertThat(sent.path("tool_choice").path("name").asString()).isEqualTo("check_package");

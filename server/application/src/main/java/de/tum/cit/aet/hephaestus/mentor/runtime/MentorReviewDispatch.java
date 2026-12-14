@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
@@ -22,9 +24,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>The proxy names the attempt by its id and lease epoch only ({@link MentorAttempts#currentReview}).
  *
- * <p>The prompt holds the work-place handoff and the work's public history in memory from its read until the send.
- * The fence also rechecks both ({@link WorkPlaceCompositions#vouches}): a removed handoff, or a person erased after the
- * read, ends the call before anything is sent. An erasure that starts later waits for the send at the copy fence and
+ * <p>The prompt holds what its session read in memory from the read until the send, so the fence also rechecks it for
+ * that session: the work-place handoff and the work's public history ({@link WorkPlaceCompositions#vouches}), or the
+ * person's own results and history ({@link PracticePageCompositions#vouches}), which need no handoff. A removed handoff,
+ * or a person erased after the read, ends the call before anything is sent. An erasure that starts later waits for the send at the copy fence and
  * then finds the job through the receipt, on which the read indexed every copy. A review that a newer review of the
  * same work superseded is never sent either (RV3 V6).
  */
@@ -37,12 +40,19 @@ class MentorReviewDispatch implements MentorDispatchFence {
     private final MentorAttempts runtime;
     private final MentorReviewRepository reviews;
     private final WorkPlaceCompositions workPlaces;
+    private final PracticePageCompositions pages;
     private final OnWorkFeedback onWork;
     private final PersonDataCopyFence copies;
     private final TransactionTemplate transactions;
 
     @Override
-    public Admission send(UUID attemptId, long leaseEpoch, long modelId, long connectionId, Runnable send) {
+    public Admission send(
+            UUID attemptId,
+            long leaseEpoch,
+            long modelId,
+            long connectionId,
+            ReviewModelCalls.Session session,
+            Runnable send) {
         try {
             return Objects.requireNonNull(transactions.execute(status -> {
                 copies.holdForCapture();
@@ -64,12 +74,19 @@ class MentorReviewDispatch implements MentorDispatchFence {
                         .orElse(null);
                 if (review == null
                         || onWork.superseded(review.workspaceId(), review.reviewId())
-                        || !workPlaces.vouches(review)) return Admission.ENDED;
+                        || !vouches(session, review)) return Admission.ENDED;
                 send.run();
                 return Admission.SENT;
             }));
         } catch (PessimisticLockingFailureException busy) {
             return Admission.BUSY;
         }
+    }
+
+    private boolean vouches(ReviewModelCalls.Session session, SealedReviewRef review) {
+        return switch (session) {
+            case WORK_PLACE -> workPlaces.vouches(review);
+            case PRACTICE_PAGE -> pages.vouches(review);
+        };
     }
 }

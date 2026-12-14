@@ -34,16 +34,17 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
+import org.slf4j.spi.LoggingEventBuilder;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Runs the due review attempts (RV3a2-1): the work call of a sealed review, then the practice-page call. It has its own schedule, apart from the
- * review pass, so a slow model call never delays intake, the timeouts or the team endings. Each tick takes the accounts
- * that have a review attempt to claim now, the one whose request ends first leading, across every account, and runs at
- * most {@link #SLOTS} of them at once, each on its own virtual thread. An account that still runs is not started again.
- * A failed listing is counted as the step {@code run} and tried again at the next tick.
+ * Runs the due review attempts (RV3a2-1): the work call of a sealed review, then the practice-page call. It has its own
+ * schedule, apart from the review pass, so a slow model call never delays intake, the timeouts or the team endings. Each
+ * tick takes the accounts that have a review attempt to claim now, the one whose request ends first leading, across
+ * every account, and runs at most {@link #SLOTS} of them at once, each on its own virtual thread. An account that still
+ * runs is not started again. A failed listing is counted as the step {@code run} and tried again at the next tick.
  *
  * <p>Each step runs in its own transaction and the runner holds none: the claim, the prepare, the work-place read, the
  * model calls, the checks and the commit. A caller that held one while the model answers could hold the person's fences
@@ -53,10 +54,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * checked feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still
  * submitted), or the reason it stayed silent. The practice-page call runs after the work call, from the person's own
  * results and earlier page feedback, and nothing of it reaches the work call. Its code is the advice outcome, on the
- * same terms, or {@code NOT_RUN} when the person has no unmet practice in the review. No check-in is agreed, so the
- * contact outcome is {@code NO_CHECK_IN}. A call that the gateway refused for good, such as a spent budget, ends the
- * attempt at once with its refusal. A call that it could not make for a passing reason commits nothing: the lease
- * lapses, and a later claim tries the attempt again until its claims run out.
+ * same terms, or {@code NOT_RUN} when the person has no unmet practice in the review or the gateway refused the page's
+ * call after the work's. No check-in is agreed, so the contact outcome is {@code NO_CHECK_IN}.
+ *
+ * <p>A work call that the gateway refused for good, such as a spent budget, ends the attempt at once with its refusal.
+ * One that it could not make for a passing reason commits nothing: the lease lapses, and a later claim tries the attempt
+ * again until its claims run out. A page call after a work call ends the attempt only for a reason that concerns the
+ * whole attempt; any other refusal commits the work alone ({@link #leavesTheWork}).
  *
  * <p>Each request that one of its transactions settles counts its work outcome ({@link MentorMetrics#REVIEW_OUTCOME}):
  * the decision's code, or {@code NOT_RUN} for a request that failed.
@@ -69,8 +73,14 @@ import org.springframework.transaction.support.TransactionTemplate;
 class MentorReviewRunner {
     private static final Logger log = LoggerFactory.getLogger(MentorReviewRunner.class);
 
-    /** How long a claim holds an attempt: the work-place read, the model call and the check fit in it. */
+    /** How long a claim holds an attempt: both reads, both model calls and their checks fit in it. */
     static final Duration LEASE = Duration.ofMinutes(10);
+
+    /**
+     * The end of the lease that the page's call leaves free, so a page call that runs out of time still leaves the
+     * attempt the time to commit the work's checked feedback.
+     */
+    static final Duration COMMIT_MARGIN = Duration.ofMinutes(1);
 
     /** At most this many accounts' review attempts run at once on one replica. */
     static final int SLOTS = 4;
@@ -211,13 +221,18 @@ class MentorReviewRunner {
         switch (calls.ask(new ReviewModelCalls.Call(
                 lease.attemptId(),
                 lease.leaseEpoch(),
-                lease.leasedUntil(),
+                // With no work call there is nothing to keep, so the page's call may use the whole lease.
+                prompt == null
+                        ? lease.leasedUntil()
+                        : lease.leasedUntil().minus(COMMIT_MARGIN),
                 new ReviewScope.Personal(lease.accountId()),
                 route,
                 review,
                 pagePrompt))) {
             case ReviewModelCalls.Answer.Refused(String reason, boolean ended) -> {
-                return refused(lease, review, reason, ended);
+                if (prompt == null || !leavesTheWork(reason, ended)) return refused(lease, review, reason, ended);
+                pageRefused(lease, review, reason, ended);
+                return submit(lease, work, null);
             }
             case ReviewModelCalls.Answer.NoCall ignoredCall -> page = Step.of(ReviewOutcome.ANSWER_INVALID);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
@@ -287,14 +302,7 @@ class MentorReviewRunner {
         // The line names what the commit stored, not what it was asked to store: a lost lease stores nothing.
         MentorAttempt.@Nullable EndReason end = result instanceof CommitResult.Settled settled ? settled.end() : null;
         boolean expected = end == null || (EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason));
-        log.atLevel(expected ? Level.INFO : Level.WARN)
-                .addKeyValue("event.name", "mentor.review.call_refused")
-                .addKeyValue("workspace.id", review.workspaceId())
-                .addKeyValue("review.id", review.reviewId())
-                .addKeyValue("mentor.attempt.id", lease.attemptId())
-                .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
-                .addKeyValue("mentor.call.reason", reason)
-                .addKeyValue("mentor.attempt.end_reason", end == null ? "NONE" : end.name())
+        line(expected ? Level.INFO : Level.WARN, lease, review, reason, end)
                 .log(
                         refusal == null
                                 ? "The mentor's review call was refused for a passing reason; a later claim calls again"
@@ -302,6 +310,47 @@ class MentorReviewRunner {
                                         ? "The mentor's review call was refused after its lease ended; nothing changed"
                                         : "The mentor's review call was refused; the attempt and its request ended");
         return result;
+    }
+
+    /**
+     * Whether a refusal of the page's call concerns that call alone, so the work's checked feedback still commits: the
+     * budget, the call bound, the time, the gateway's capacity or the provider. The size of the person's private
+     * feedback can cause each of them, and no private signal decides whether the feedback on the work is released (ADR
+     * 0160, amendment of 2026-12-14, item 6). A refusal of the person's AI choice, authority or route, or a lost lease,
+     * is about the whole attempt.
+     */
+    private static boolean leavesTheWork(String reason, boolean ended) {
+        return !ended
+                || switch (refusal(reason)) {
+                    case LIMITS_CHANGED, PROVIDER_UNAVAILABLE -> true;
+                    // The page's time ends before the lease does (COMMIT_MARGIN); the fence's own refusal is a lost lease.
+                    case STALE_ATTEMPT -> reason.equals("WORK_TIME");
+                    default -> false;
+                };
+    }
+
+    /** A refused page call that leaves the attempt to commit the work alone: counted and logged, with no end reason. */
+    private void pageRefused(AttemptLease lease, SealedReviewRef review, String reason, boolean ended) {
+        meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(reason, ended ? refusal(reason) : null))
+                .increment();
+        line(ended ? Level.WARN : Level.INFO, lease, review, reason, null)
+                .log("The mentor's practice-page call was refused; the review commits without practice-page feedback");
+    }
+
+    private static LoggingEventBuilder line(
+            Level level,
+            AttemptLease lease,
+            SealedReviewRef review,
+            String reason,
+            MentorAttempt.@Nullable EndReason end) {
+        return log.atLevel(level)
+                .addKeyValue("event.name", "mentor.review.call_refused")
+                .addKeyValue("workspace.id", review.workspaceId())
+                .addKeyValue("review.id", review.reviewId())
+                .addKeyValue("mentor.attempt.id", lease.attemptId())
+                .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
+                .addKeyValue("mentor.call.reason", reason)
+                .addKeyValue("mentor.attempt.end_reason", end == null ? "NONE" : end.name());
     }
 
     /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */

@@ -1263,15 +1263,20 @@ The mentor's review runner makes two model calls for each claim of a review atte
 The practice-page answer gives one decision for each of those practices: a card or a withholding.
 A card follows the rules of `PracticePageCards`, and the page's support must admit its practice.
 The commit submits the work's feedback, and then the page's feedback, to preparation.
-The request records the page's result as its advice outcome (`advice_outcome`): `SUBMITTED`, `NOTHING_TO_SAY`, `CHECK_REFUSED`, `ANSWER_INVALID`, a refusal of preparation, or `NOT_RUN` when the call did not run.
+The request records the page's result as its advice outcome (`advice_outcome`): `SUBMITTED`, `NOTHING_TO_SAY`, `CHECK_REFUSED`, `ANSWER_INVALID`, a refusal of preparation, or `NOT_RUN` when the call did not run or the gateway refused it.
 A refusal of the page's feedback does not stop the work's feedback.
+
+The dispatch fence (`MentorDispatchFence`) rechecks, at the send, what that call read.
+For the work call, the work-place handoff must still be there.
+For both calls, the sealed job's receipt must still be held and name no erased person.
 
 Each call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
 The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.
 The call guard (`ScanCallGuard`) checks that the attempt answers a person's review in the call's workspace.
 It refuses a call when the ledger already has four calls for the attempt's lease epoch: two times the two calls of the runner.
 
-The runner puts each refusal into one of two groups:
+The runner puts each refusal of the work call into one of two groups.
+The same groups apply to a practice-page call that ran without a work call:
 
 - A final refusal ends the attempt at once, and the request settles with its reason.
   Examples are a spent budget, the call bound, a changed AI choice and removed work.
@@ -1284,6 +1289,17 @@ The runner puts each refusal into one of two groups:
   A budget that only the workspace's open calls hold is passing too (`BUDGET_HELD`): their bounds free up when they end.
   The lease lapses, and a later claim calls again.
   After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.
+
+A practice-page call that follows a work call must not lose the work's checked feedback.
+No private signal decides whether the feedback on the work is released, and the size of the private feedback can cause a refusal.
+Thus the runner divides the refusals of that call differently:
+
+- A changed AI choice, authority or route, removed work, or a lost lease ends the attempt, as it does for the work call.
+- For any other refusal, final or passing, the runner commits the work's feedback at once, with `NOT_RUN` as the advice outcome.
+  Examples are a spent budget, the call bound, no capacity, a timeout and a provider error.
+  No later claim makes the practice-page call for that review again.
+
+The practice-page call ends one minute before the lease does, so that the commit of the work's feedback still has time.
 
 `mentor_review_call_refused_total` counts each refusal by its group and result ([Metrics](/admin/metrics)).
 Its `limits_changed` value is the end reason `LIMIT_REACHED`.

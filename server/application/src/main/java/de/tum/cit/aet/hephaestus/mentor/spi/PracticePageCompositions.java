@@ -24,7 +24,20 @@ public interface PracticePageCompositions {
     WorkPlaceCompositions.Check call(
             SealedReviewRef review, long accountId, Prompt prompt, String tool, String arguments);
 
+    /**
+     * Whether a prompt of the review may still be sent: the sealed job's receipt, on which the prompt's read indexed
+     * every copy, is still held and names no person erased since. It needs no work-place handoff, because the session
+     * reads none: a review with no copy on the work still writes the page. It runs in the caller's transaction, which
+     * holds the person-data copy fence, so an erasure that starts after it waits for that transaction.
+     */
+    boolean vouches(SealedReviewRef review);
+
     /** One session: the system and input text and the one tool that the model may call. */
     record Prompt(String system, String input, String toolName, String toolDescription, String toolParameters)
-            implements ReviewModelCalls.Prompt {}
+            implements ReviewModelCalls.Prompt {
+        @Override
+        public ReviewModelCalls.Session session() {
+            return ReviewModelCalls.Session.PRACTICE_PAGE;
+        }
+    }
 }

@@ -563,6 +563,37 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * A card whose parts each fit but whose stored text would not is refused by the check, not by the commit, so the
+     * feedback on the work is still submitted.
+     */
+    @Test
+    void shouldRefuseACardThatIsTooLongAsOneTextAndKeepTheWorkFeedback() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            // The earlier piece of work makes the pattern that the page's support admits.
+            stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            seal(earlier);
+            close(earlier);
+            try (var review = anotherPullRequest(earlier)) {
+                sealedWithAFinding(review);
+                assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+                model = this::raise;
+                pageModel = prompt -> pageAnswer(prompt, "NEW", "b".repeat(7000), "n".repeat(1500));
+                assertThat(runner.run(review.developerId())).isOne();
+
+                assertThat(owner.queryForList(
+                                "SELECT work_outcome || ' ' || advice_outcome FROM mentor_request WHERE review_id = ?",
+                                String.class,
+                                review.reviewId()))
+                        .containsExactly("SUBMITTED CHECK_REFUSED");
+                assertThat(feedback(review))
+                        .extracting(Feedback::destination)
+                        .containsExactly("ON_WORK");
+            }
+        }
+    }
+
+    /**
      * A workspace that keeps the copy on the work off seals no work-place handoff, so the work stays silent. The author's
      * practice page is still decided from the author's own results, and only the page's call is made. An earlier piece
      * of work makes the pattern that the page admits, so the Mentor's withholding is the page's reason.
@@ -1507,6 +1538,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /** One decision per practice of the page, with the given action, based on that practice's results. */
     private ReviewModelCalls.Answer pageAnswer(PracticePageCompositions.Prompt prompt, String action) {
+        return pageAnswer(prompt, action, "A pattern across your work.", "Try one thing next time.");
+    }
+
+    private ReviewModelCalls.Answer pageAnswer(
+            PracticePageCompositions.Prompt prompt, String action, String body, String nextStep) {
         var answer = mapper.createObjectNode();
         var cards = answer.putArray("cards");
         var input = mapper.readTree(prompt.input());
@@ -1522,8 +1558,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             .put("practiceSlug", slug.asString())
                             .put("action", action)
                             .put("title", "A pattern")
-                            .put("body", "A pattern across your work.")
-                            .put("nextStep", "Try one thing next time.");
+                            .put("body", body)
+                            .put("nextStep", nextStep);
                     var basedOn = card.putArray("basedOn");
                     input.path("results").forEach(result -> {
                         if (result.path("practiceSlug").asString("").equals(slug.asString()))

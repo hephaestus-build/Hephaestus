@@ -305,20 +305,94 @@ class MentorReviewRunnerTest {
         assertThat(settled(ReviewOutcome.SUBMITTED)).isOne();
     }
 
-    /** A final refusal of the page's call ends the attempt as a refusal of the work's call does. */
-    @Test
-    void shouldEndTheAttemptWhenThePageCallIsRefusedForGood() {
+    /**
+     * A refusal of the page's call that concerns the whole attempt ends it, as a refusal of the work's call does: the
+     * person's AI choice, the authority, the route, the guard's refusal or a lost lease.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "AI_CHOICE, CONSENT_CHANGED",
+        "TEAM_AI_NOT_PERMITTED, AUTHORIZATION_CHANGED",
+        "AUTHORITY_CHANGED, AUTHORIZATION_CHANGED",
+        "REVIEW_UNAVAILABLE, AUTHORIZATION_CHANGED",
+        "ROUTE_CHANGED, NOT_ADMITTED",
+        "ATTEMPT_ENDED, STALE_ATTEMPT"
+    })
+    void shouldEndTheAttemptWhenThePageCallIsRefusedForTheWholeAttempt(String reason, Refusal refusal) {
         when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(PAGE));
         when(calls.ask(any()))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
-                .thenReturn(new ReviewModelCalls.Answer.Refused("AI_CHOICE", true));
+                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, true));
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
 
         runner.run(ACCOUNT);
 
-        verify(attempts).commit(lease, new Outcome.Failed(Refusal.CONSENT_CHANGED));
+        verify(attempts).commit(lease, new Outcome.Failed(refusal));
         verify(pages, never()).call(any(), anyLong(), any(), any(), any());
+    }
+
+    /**
+     * ADR 0160 item 6: no private signal decides whether the feedback on the work is released. A page call refused for
+     * the budget, its time, the gateway's capacity or the provider still commits the work's checked feedback on this
+     * claim, and the page's outcome is that its call did not run. The page's call ends before the lease does, so the
+     * commit has time.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "BUDGET, true, limits_changed",
+        "WORK_SPENT, true, limits_changed",
+        "STATUS_400, true, provider_unavailable",
+        "WORK_TIME, true, stale_attempt",
+        "CAPACITY, false, passing",
+        "BUDGET_HELD, false, passing",
+        "STATUS_504, false, passing"
+    })
+    void shouldCommitTheWorkWhenOnlyThePageCallIsRefused(String reason, boolean ended, String tag) {
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(PAGE));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
+        var work = draft(null);
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(work)));
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(2)).ask(asked.capture());
+        assertThat(asked.getAllValues().getFirst().deadline()).isEqualTo(lease.leasedUntil());
+        assertThat(asked.getAllValues().getLast().deadline())
+                .isEqualTo(lease.leasedUntil().minus(MentorReviewRunner.COMMIT_MARGIN));
+        var outcome = committed();
+        assertThat(outcome.decision())
+                .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(outcome.work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(work.id());
+        assertThat(outcome.page()).isEmpty();
+        assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED)
+                        .tag("refusal", tag)
+                        .counter()
+                        .count())
+                .isOne();
+    }
+
+    /**
+     * With no work call there is no feedback to keep: a passing refusal of the page's call commits nothing, so a later
+     * claim asks again, and a final one ends the attempt with its reason.
+     */
+    @Test
+    void shouldTreatARefusedPageCallAsTheAttemptsOwnWhenTheWorkMadeNoCall() {
+        when(workPlaces.prompt(any())).thenReturn(Optional.empty());
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(PAGE));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Refused("CAPACITY", false))
+                .thenReturn(new ReviewModelCalls.Answer.Refused("BUDGET", true));
+
+        assertThat(runner.run(ACCOUNT)).isZero();
+        verify(attempts, never()).commit(any(), any());
+
+        runner.run(ACCOUNT);
+        verify(attempts).commit(lease, new Outcome.Failed(Refusal.LIMITS_CHANGED));
     }
 
     /**

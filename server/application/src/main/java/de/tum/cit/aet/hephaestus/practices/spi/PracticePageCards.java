@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
+import de.tum.cit.aet.hephaestus.practices.feedback.PracticePageFeedbackBody;
 import java.text.Normalizer;
 import java.util.Collection;
 import java.util.Locale;
@@ -25,6 +26,11 @@ public final class PracticePageCards {
     /** Whether every practice that a card rests on is the card's own: a card addresses one practice. */
     public static boolean addressesOnePractice(String practiceSlug, Collection<String> basedOnPractices) {
         return basedOnPractices.stream().allMatch(practiceSlug::equals);
+    }
+
+    /** Whether the card's title, body and next step fit together in the one text that the page stores. */
+    public static boolean fits(String title, String body, String nextStep) {
+        return PracticePageFeedbackBody.render(title, body, nextStep).length() <= PracticePageFeedbackBody.MAX_LENGTH;
     }
 
     /**

@@ -81,6 +81,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
@@ -562,9 +563,15 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .thenReturn(Optional.of(new MentorCallSources.Source.Personal(7L, workspace.getId(), review)));
             when(sources.holdForCall(attempt, 2)).thenReturn(true, true, false);
             var fence = mock(MentorDispatchFence.class);
-            when(fence.send(eq(attempt), eq(2L), eq(model), eq(connection), any()))
+            when(fence.send(
+                            eq(attempt),
+                            eq(2L),
+                            eq(model),
+                            eq(connection),
+                            eq(ReviewModelCalls.Session.WORK_PLACE),
+                            any()))
                     .thenAnswer(call -> {
-                        call.<Runnable>getArgument(4).run();
+                        call.<Runnable>getArgument(5).run();
                         return MentorDispatchFence.Admission.SENT;
                     })
                     .thenReturn(MentorDispatchFence.Admission.ENDED);
@@ -590,7 +597,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     workspace.getId(),
                     new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 2, null, workspace.getId()),
                     Instant.now().plusSeconds(60),
-                    64L);
+                    64L,
+                    ReviewModelCalls.Session.WORK_PLACE);
             byte[] body = "{\"model\":\"any\",\"messages\":[{\"role\":\"user\",\"content\":\"Review.\"}]}"
                     .getBytes(StandardCharsets.UTF_8);
 

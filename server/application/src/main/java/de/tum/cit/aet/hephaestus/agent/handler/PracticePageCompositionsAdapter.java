@@ -167,6 +167,13 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         }
     }
 
+    @Override
+    public boolean vouches(SealedReviewRef review) {
+        return jobs.admittedAttempt(review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest())
+                .filter(attempt -> receipts.vouchesForLiveAttempt(review.jobId(), review.workspaceId(), attempt))
+                .isPresent();
+    }
+
     /** The answer as one package of the page's decisions, or every rule that it breaks. */
     private static Verdict check(
             JsonNode answer,
@@ -259,6 +266,9 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         } catch (IllegalArgumentException tooLong) {
             return "the title, body or next step is too long";
         }
+        // Preparation stores the three as one text, and a longer one would fail the commit of the work's feedback too.
+        if (!PracticePageCards.fits(title, body, nextStep))
+            return "the title, body and next step are too long together";
         if (PracticePageCards.copiesCurrentQuote(body, quotes(owned, basis)))
             return "a card describes a pattern across items; do not copy a quote of the current work into it";
         return null;

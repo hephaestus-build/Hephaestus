@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.ModelLimits;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import java.time.Instant;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -19,6 +20,8 @@ import org.jspecify.annotations.Nullable;
  *     null} for a conversation turn, whose calls its turn ceiling bounds instead
  * @param outputLimit the output limit {@code L} of the call's frozen model ({@link #outputLimitOf}, {@link
  *     OutputLimit}). {@code null} when the model froze neither limit
+ * @param mentorSession the session of the sealed review that a mentor attempt's call sends, for the attempt's dispatch
+ *     fence. {@code null} for every other caller
  */
 public record ProxyRouting(
         String principalDescription,
@@ -30,7 +33,8 @@ public record ProxyRouting(
         @Nullable Long workspaceId,
         BilledAttempt attempt,
         @Nullable Instant workDeadline,
-        @Nullable Long outputLimit) {
+        @Nullable Long outputLimit,
+        ReviewModelCalls.@Nullable Session mentorSession) {
     /** The instance model in the run context. The proxy refuses a model setting that changed after that context. */
     public static final String DRAFT_MODEL_HEADER = "X-Draft-Model";
 
@@ -39,6 +43,32 @@ public record ProxyRouting(
             throw new IllegalArgumentException("A job route needs its attempt's work deadline");
         if (outputLimit != null && outputLimit <= 0)
             throw new IllegalArgumentException("An output limit must be positive");
+    }
+
+    /** The route of any caller but a mentor attempt. */
+    public ProxyRouting(
+            String principalDescription,
+            String apiProtocol,
+            String baseUrl,
+            @Nullable UsageFundingSource connectionScope,
+            @Nullable Long connectionId,
+            @Nullable Long modelId,
+            @Nullable Long workspaceId,
+            BilledAttempt attempt,
+            @Nullable Instant workDeadline,
+            @Nullable Long outputLimit) {
+        this(
+                principalDescription,
+                apiProtocol,
+                baseUrl,
+                connectionScope,
+                connectionId,
+                modelId,
+                workspaceId,
+                attempt,
+                workDeadline,
+                outputLimit,
+                null);
     }
 
     /**

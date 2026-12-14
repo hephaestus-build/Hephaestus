@@ -47,7 +47,12 @@ public interface WorkPlaceCompositions {
             String handoffDigest,
             String publicHistory,
             @Nullable String publicationContext)
-            implements ReviewModelCalls.Prompt {}
+            implements ReviewModelCalls.Prompt {
+        @Override
+        public ReviewModelCalls.Session session() {
+            return ReviewModelCalls.Session.WORK_PLACE;
+        }
+    }
 
     /** What a check found. */
     sealed interface Check {
