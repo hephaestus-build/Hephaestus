@@ -14,6 +14,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaConstructorCall;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
@@ -454,7 +455,9 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     static Map<String, Set<String>> actionReaders(JavaClasses scope, Map<String, Set<String>> owners) {
         var readers = new TreeMap<String, Set<String>>();
         for (var type : scope) {
-            if (type.getName().equals(ACTION_KIND)) continue;
+            // A switch on the enum compiles to a synthetic map class that reads every constant. It branches and queues
+            // nothing, so it names no action.
+            if (type.getName().equals(ACTION_KIND) || type.getModifiers().contains(JavaModifier.SYNTHETIC)) continue;
             for (var access : type.getFieldAccessesFromSelf()) {
                 var kind = access.getName();
                 if (!access.getTargetOwner().getName().equals(ACTION_KIND) || !owners.containsKey(kind)) continue;
