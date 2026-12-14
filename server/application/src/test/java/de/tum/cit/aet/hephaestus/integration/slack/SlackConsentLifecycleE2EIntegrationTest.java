@@ -518,6 +518,32 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         assertThat(currentChannel(C1).getIngestAfter()).isNull();
     }
 
+    @Test
+    void aRetryIgnoresTheAnnouncementFromBeforeTheChannelWasRemoved() {
+        var slackChannel = new ArrayList<Message>();
+        var readable = new AtomicBoolean();
+        loseTheReceiptOfEveryPost(slackChannel, readable);
+        consentService.register(workspaceId, C1, "general");
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "pilot go");
+        runUntilTheActivationEnds();
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(
+                        status -> consentService.transition(workspaceId, C1, ConsentState.REVOKED, "removed"));
+        consentService.register(workspaceId, C1, "general");
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "added again");
+        runUntilTheActivationEnds();
+        assertThat(slackChannel).hasSize(2);
+
+        readable.set(true);
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "retry");
+        runUntilTheActivationEnds();
+
+        assertThat(slackChannel).hasSize(2);
+        assertThat(currentChannel(C1).getConsentState()).isEqualTo(ConsentState.ACTIVE);
+        assertThat(SlackTs.ofInstant(Objects.requireNonNull(currentChannel(C1).getConsentAnnouncedAt())))
+                .isEqualTo(slackChannel.getLast().getTs());
+    }
+
     /** Slack stores each post and loses its answer. A search runs the real predicate on what Slack stored. */
     private void loseTheReceiptOfEveryPost(List<Message> slackChannel, AtomicBoolean readable) {
         when(slackMessageService.postAdmitted(eq(workspaceId), any(), any())).thenAnswer(admittedPost(inv -> {
