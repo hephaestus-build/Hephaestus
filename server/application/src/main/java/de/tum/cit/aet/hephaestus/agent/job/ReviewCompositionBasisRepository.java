@@ -64,8 +64,8 @@ public interface ReviewCompositionBasisRepository extends Repository<ReviewCompo
     int deleteForJob(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
 
     /**
-     * Deletes the inputs of the review's settled jobs, which copy the reviewed work. A job that ends normally deletes
-     * its own; a cancelled or refused one leaves them.
+     * Deletes the inputs of the review's settled jobs, which copy the reviewed work. A job that measured its
+     * results deletes its own; one that ended without them, such as a cancelled job, leaves them.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
