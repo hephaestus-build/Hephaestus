@@ -9,6 +9,7 @@ import {
 	feedbackCounts,
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
+	withheldReviewOverview,
 	reviewOverviewScope,
 } from "./fixtures";
 import type { OverviewRegionState, PreviousReviewPeriodState } from "./review-states";
@@ -248,5 +249,24 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("list", { name: "Stages" })).toHaveAttribute("aria-busy", "true");
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
+	},
+});
+
+/**
+ * A small range: the feedback tile's whole split is withheld, single counts are named without a
+ * number, a total with a part missing is a lower bound, and nothing is set against the period before.
+ */
+export const Withheld = meta.story({
+	args: { state: { status: "ready", overview: withheldReviewOverview, stale: false } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("At least")).toHaveLength(2);
+		await expect(canvas.getByRole("list", { name: "Reviews not finished yet" })).toHaveTextContent(
+			"1 not finished yet",
+		);
+		await expect(canvas.queryByText(/previous 30 days/u)).not.toBeInTheDocument();
+		await expect(canvas.getAllByText("Gaps: Not shown")).toHaveLength(3);
+		await expect(
+			canvas.queryByRole("list", { name: "Feedback by delivery" }),
+		).not.toBeInTheDocument();
 	},
 });

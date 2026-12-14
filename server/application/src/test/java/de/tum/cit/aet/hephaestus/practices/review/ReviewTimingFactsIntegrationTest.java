@@ -95,8 +95,9 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
                 result.getWorkspaceId(), List.of(result.getReviewId()), at.minusSeconds(60), at.plusSeconds(60));
         assertThat(aggregate.asked()).isZero();
         assertThat(aggregate.finishedAsked()).isEqualTo(30);
-        assertThat(aggregate.finishedAfterMerge()).isOne();
-        assertThat(aggregate.finishedAfterMergeStartedByMerge()).isOne();
+        assertThat(aggregate.finishedAskedReviews()).containsExactly(result.getReviewId());
+        assertThat(aggregate.finishedAfterMerge()).containsExactly(result.getReviewId());
+        assertThat(aggregate.finishedAfterMergeStartedByMerge()).containsExactly(result.getReviewId());
     }
 
     @Test

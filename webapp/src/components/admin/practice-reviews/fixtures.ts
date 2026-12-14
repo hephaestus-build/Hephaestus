@@ -43,6 +43,7 @@ import type {
 	ReviewRef,
 	ReviewResult,
 	ReviewResultCounts,
+	ReviewStatusCounts,
 	ReviewResultDetail,
 	ReviewSummary,
 	ReviewTiming,
@@ -3001,12 +3002,34 @@ const outcomeCounts = (
 	couldNotDetermine: number,
 ): ReviewResultCounts => ({ met, notMet, doesNotApply, couldNotDetermine });
 
+/** A practice's counts with every figure shown, so a story or a test can add them up. */
+type ShownPracticeCounts = Omit<
+	ReviewPracticeCounts,
+	"results" | "feedback" | "resultsMarkedIncorrect"
+> & {
+	results: ReviewResultCounts;
+	feedback: ReviewFeedbackCounts;
+	resultsMarkedIncorrect: number;
+};
+
+/** An overview with every figure shown. */
+type ShownReviewOverview = Omit<
+	ReviewOverview,
+	"reviews" | "results" | "feedback" | "resultsMarkedIncorrect" | "practices"
+> & {
+	reviews: Record<keyof ReviewStatusCounts, number>;
+	results: ReviewResultCounts;
+	feedback: ReviewFeedbackCounts;
+	resultsMarkedIncorrect: number;
+	practices: ShownPracticeCounts[];
+};
+
 const countsOf = (
 	practiceSlug: string,
 	results: ReviewResultCounts,
 	feedback: Partial<ReviewFeedbackCounts>,
 	resultsMarkedIncorrect = 0,
-): ReviewPracticeCounts => ({
+): ShownPracticeCounts => ({
 	practiceSlug,
 	practiceName: practiceNameOf(practiceSlug),
 	group: groupRefOf(practiceSlug),
@@ -3015,7 +3038,7 @@ const countsOf = (
 	resultsMarkedIncorrect,
 });
 
-export const practiceCounts: ReviewPracticeCounts[] = [
+export const practiceCounts: ShownPracticeCounts[] = [
 	countsOf(
 		"thin-controllers",
 		outcomeCounts(18, 9, 4, 2),
@@ -3067,7 +3090,7 @@ function overviewBuckets(perDay: Record<keyof typeof PER_DAY, readonly number[]>
 
 const NOTHING_PER_DAY = Array.from({ length: OVERVIEW_DAYS }, () => 0);
 
-export const practiceReviewOverview: ReviewOverview = {
+export const practiceReviewOverview: ShownReviewOverview = {
 	from: OVERVIEW_FROM,
 	to: new Date(STORY_NOW),
 	bucket: "DAY",
@@ -3106,7 +3129,7 @@ export const withheldByReasonCounts: ReasonCount[] = [
 	{ reason: "ITEM_MERGED", description: withholdingReasonSentence("ITEM_MERGED"), count: 2 },
 ];
 
-export const quietPracticeReviewOverview: ReviewOverview = {
+export const quietPracticeReviewOverview: ShownReviewOverview = {
 	...practiceReviewOverview,
 	buckets: overviewBuckets({
 		reviews: NOTHING_PER_DAY,
@@ -3118,6 +3141,34 @@ export const quietPracticeReviewOverview: ReviewOverview = {
 	resultsMarkedIncorrect: 0,
 	feedback: ZERO_FEEDBACK,
 	practices: [],
+};
+
+/**
+ * A small range as the server withholds it: whole splits, single counts, chart days and a practice's
+ * row read from fewer than five reviews.
+ */
+export const withheldReviewOverview: ReviewOverview = {
+	...practiceReviewOverview,
+	buckets: practiceReviewOverview.buckets.map((bucket, day) =>
+		day % 4 === 1 ? { ...bucket, reviews: null, results: null, feedback: null } : bucket,
+	),
+	reviews: { complete: 8, partial: 0, failed: null, cancelled: 0, running: 1, queued: 0 },
+	results: { met: 21, notMet: null, doesNotApply: null, couldNotDetermine: 0 },
+	resultsMarkedIncorrect: null,
+	feedback: null,
+	practices: [
+		...practiceCounts.slice(0, 2).map((counts) => ({
+			...counts,
+			results: { ...counts.results, couldNotDetermine: null },
+			resultsMarkedIncorrect: null,
+		})),
+		...practiceCounts.slice(2, 3).map((counts) => ({
+			...counts,
+			results: null,
+			resultsMarkedIncorrect: null,
+			feedback: null,
+		})),
+	],
 };
 
 export function readyReviewOverview(
@@ -3149,6 +3200,7 @@ export const practiceReviewTiming: ReviewTiming = {
 		runUnsplit: 0,
 		posted: 12 / 878,
 	},
+	totalSharesUnavailable: null,
 	finished: { count: 51, medianSeconds: 866, p90Seconds: 1490 },
 	finishedShares: {
 		asked: 120 / 866,
@@ -3158,6 +3210,7 @@ export const practiceReviewTiming: ReviewTiming = {
 		runUnsplit: 0,
 		posted: null,
 	},
+	finishedSharesUnavailable: null,
 	read: { count: 11, medianSeconds: 67_020, p90Seconds: 90_000 },
 	waitingLong: 0,
 	finishedAfterMerge: 9,

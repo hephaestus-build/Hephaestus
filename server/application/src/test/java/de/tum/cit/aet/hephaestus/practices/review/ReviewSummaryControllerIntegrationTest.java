@@ -31,7 +31,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -719,13 +718,18 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(result.getReviewId().toString())
                 .jsonPath("$.content[0].status")
                 .isEqualTo(status.name());
-        var count = status.name().toLowerCase(Locale.ROOT);
         get("/practices/reviews/overview?allTime=true")
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.reviews." + count)
-                .isEqualTo(1);
+                .jsonPath("$.reviews.queued")
+                .isEqualTo(status == ReviewStatus.QUEUED ? 1 : 0)
+                .jsonPath("$.reviews.running")
+                .isEqualTo(status == ReviewStatus.RUNNING ? 1 : 0)
+                .jsonPath("$.reviews.complete")
+                .isEmpty()
+                .jsonPath("$.buckets[0].reviews")
+                .isEmpty();
     }
 
     @Test

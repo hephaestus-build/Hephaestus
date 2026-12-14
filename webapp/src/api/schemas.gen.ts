@@ -14669,17 +14669,19 @@ export const ReviewBoundResultSchema = {
 
 export const ReviewBucketSchema = {
 	type: "object",
+	description:
+		"One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.",
 	properties: {
 		feedback: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		results: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		reviews: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		start: {
@@ -15885,6 +15887,8 @@ export const ReviewOriginSchema = {
 
 export const ReviewOverviewSchema = {
 	type: "object",
+	description:
+		"Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.",
 	properties: {
 		bucket: {
 			$ref: "#/components/schemas/TimeBucketSize",
@@ -15896,7 +15900,14 @@ export const ReviewOverviewSchema = {
 			},
 		},
 		feedback: {
-			$ref: "#/components/schemas/ReviewFeedbackCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewFeedbackCounts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		from: {
 			type: "string",
@@ -15909,10 +15920,17 @@ export const ReviewOverviewSchema = {
 			},
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewResultCounts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		resultsMarkedIncorrect: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		reviews: {
@@ -15934,6 +15952,79 @@ export const ReviewOverviewSchema = {
 		"reviews",
 		"to",
 	],
+} as const;
+
+export const ReviewOverviewFeedbackCountsSchema = {
+	type: "object",
+	description: "Feedback by delivery state. A count read from 1 to 4 reviews is null",
+	properties: {
+		awaitingApproval: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		delivered: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		failed: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		ready: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		rejected: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		replaced: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		unconfirmed: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		withheld: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+	},
+	required: [
+		"awaitingApproval",
+		"delivered",
+		"failed",
+		"ready",
+		"rejected",
+		"replaced",
+		"unconfirmed",
+		"withheld",
+	],
+} as const;
+
+export const ReviewOverviewResultCountsSchema = {
+	type: "object",
+	description: "Observations by outcome. A count read from 1 to 4 reviews is null",
+	properties: {
+		couldNotDetermine: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		doesNotApply: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		met: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		notMet: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+	},
+	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
 } as const;
 
 export const ReviewPairSchema = {
@@ -16051,9 +16142,18 @@ export const ReviewPracticeSchema = {
 
 export const ReviewPracticeCountsSchema = {
 	type: "object",
+	description:
+		"One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.",
 	properties: {
 		feedback: {
-			$ref: "#/components/schemas/ReviewFeedbackCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewFeedbackCounts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		group: {
 			anyOf: [
@@ -16072,10 +16172,17 @@ export const ReviewPracticeCountsSchema = {
 			type: "string",
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewResultCounts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		resultsMarkedIncorrect: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 	},
@@ -17151,21 +17258,23 @@ export const ReviewStatusSchema = {
 
 export const ReviewStatusCountsSchema = {
 	type: "object",
+	description:
+		"Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.",
 	properties: {
 		cancelled: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		complete: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		failed: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		partial: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		queued: {
@@ -17457,6 +17566,13 @@ export const ReviewTimeSharesSchema = {
 	required: ["asked", "model", "posted", "preparation", "queue", "runUnsplit"],
 } as const;
 
+export const ReviewTimeSharesUnavailableSchema = {
+	type: "string",
+	description:
+		"Why the stage shares are null. WITHHELD means the breakdown has a withheld count. RETRIED means earlier attempt times are unavailable. NO_MEASURED_TIME means there is no positive measured stage time.",
+	enum: ["WITHHELD", "RETRIED", "NO_MEASURED_TIME"],
+} as const;
+
 export const ReviewTimingSchema = {
 	type: "object",
 	properties: {
@@ -17464,19 +17580,24 @@ export const ReviewTimingSchema = {
 			$ref: "#/components/schemas/ReviewTimingStage",
 		},
 		feedbackWithheldAsMerged: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int64",
+			description: "Null when the feedback comes from 1 to 4 reviews",
 		},
 		finished: {
 			$ref: "#/components/schemas/ReviewTimingStage",
 		},
 		finishedAfterMerge: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int64",
+			description:
+				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedAfterMergeStartedByMerge: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int64",
+			description:
+				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedShares: {
 			anyOf: [
@@ -17487,6 +17608,18 @@ export const ReviewTimingSchema = {
 					type: "null",
 				},
 			],
+		},
+		finishedSharesUnavailable: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewTimeSharesUnavailable",
+					description: "Null when finishedShares is shown",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "Null when finishedShares is shown",
 		},
 		from: {
 			type: "string",
@@ -17524,6 +17657,18 @@ export const ReviewTimingSchema = {
 				},
 			],
 		},
+		totalSharesUnavailable: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewTimeSharesUnavailable",
+					description: "Null when totalShares is shown",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "Null when totalShares is shown",
+		},
 		waitingLong: {
 			type: "integer",
 			format: "int64",
@@ -17536,6 +17681,7 @@ export const ReviewTimingSchema = {
 		"finishedAfterMerge",
 		"finishedAfterMergeStartedByMerge",
 		"finishedShares",
+		"finishedSharesUnavailable",
 		"from",
 		"model",
 		"posted",
@@ -17545,15 +17691,18 @@ export const ReviewTimingSchema = {
 		"to",
 		"total",
 		"totalShares",
+		"totalSharesUnavailable",
 		"waitingLong",
 	],
 } as const;
 
 export const ReviewTimingStageSchema = {
 	type: "object",
+	description:
+		"One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.",
 	properties: {
 		count: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int64",
 		},
 		medianSeconds: {

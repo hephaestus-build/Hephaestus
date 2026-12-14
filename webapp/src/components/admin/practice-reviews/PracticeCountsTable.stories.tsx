@@ -11,6 +11,7 @@ import {
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	readyReviewOverview,
+	withheldReviewOverview,
 	workspacePractices,
 } from "./fixtures";
 import { PracticeCountsTable } from "./PracticeCountsTable";
@@ -456,5 +457,19 @@ export const Loading = meta.story({
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		canvas.getByRole("columnheader", { name: /^Marked incorrect/u });
 		await expect(within(table).queryByRole("link")).not.toBeInTheDocument();
+	},
+});
+
+/**
+ * A withheld row says so once, after the shown rows; a withheld count of a shown row says so in its
+ * cell, and nothing is marked over it.
+ */
+export const Withheld = meta.story({
+	args: { state: readyReviewOverview(withheldReviewOverview) },
+	play: async ({ canvas }) => {
+		const rows = canvas.getAllByRole("row");
+		const withheld = rows.at(-2);
+		await expect(withheld?.querySelector("td[colspan='6']")).toHaveTextContent("Not shown");
+		await expect(rows[1]).toHaveTextContent("Not shown");
 	},
 });

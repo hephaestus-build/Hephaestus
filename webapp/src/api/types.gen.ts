@@ -7052,10 +7052,13 @@ export type ReviewBoundResult = {
 	unverifiableReason: UnverifiableReason | null;
 };
 
+/**
+ * One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ */
 export type ReviewBucket = {
-	feedback: number;
-	results: number;
-	reviews: number;
+	feedback: null | number;
+	results: null | number;
+	reviews: null | number;
 	start: Date;
 };
 
@@ -7440,16 +7443,43 @@ export type ReviewOn = {
  */
 export type ReviewOrigin = string;
 
+/**
+ * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.
+ */
 export type ReviewOverview = {
 	bucket: TimeBucketSize;
 	buckets: Array<ReviewBucket>;
-	feedback: ReviewFeedbackCounts;
+	feedback: ReviewOverviewFeedbackCounts | null;
 	from: Date;
 	practices: Array<ReviewPracticeCounts>;
-	results: ReviewResultCounts;
-	resultsMarkedIncorrect: number;
+	results: ReviewOverviewResultCounts | null;
+	resultsMarkedIncorrect: null | number;
 	reviews: ReviewStatusCounts;
 	to: Date;
+};
+
+/**
+ * Feedback by delivery state. A count read from 1 to 4 reviews is null
+ */
+export type ReviewOverviewFeedbackCounts = {
+	awaitingApproval: null | number;
+	delivered: null | number;
+	failed: null | number;
+	ready: null | number;
+	rejected: null | number;
+	replaced: null | number;
+	unconfirmed: null | number;
+	withheld: null | number;
+};
+
+/**
+ * Observations by outcome. A count read from 1 to 4 reviews is null
+ */
+export type ReviewOverviewResultCounts = {
+	couldNotDetermine: null | number;
+	doesNotApply: null | number;
+	met: null | number;
+	notMet: null | number;
 };
 
 /**
@@ -7494,13 +7524,16 @@ export type ReviewPractice = {
 	status: ReviewPracticeStatus;
 };
 
+/**
+ * One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ */
 export type ReviewPracticeCounts = {
-	feedback: ReviewFeedbackCounts;
+	feedback: ReviewOverviewFeedbackCounts | null;
 	group: GroupRef | null;
 	practiceName: string;
 	practiceSlug: string;
-	results: ReviewResultCounts;
-	resultsMarkedIncorrect: number;
+	results: ReviewOverviewResultCounts | null;
+	resultsMarkedIncorrect: null | number;
 };
 
 export type ReviewPracticeStatus = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
@@ -7811,11 +7844,14 @@ export type ReviewStage =
  */
 export type ReviewStatus = string;
 
+/**
+ * Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.
+ */
 export type ReviewStatusCounts = {
-	cancelled: number;
-	complete: number;
-	failed: number;
-	partial: number;
+	cancelled: null | number;
+	complete: null | number;
+	failed: null | number;
+	partial: null | number;
 	queued: number;
 	running: number;
 };
@@ -7880,13 +7916,31 @@ export type ReviewTimeShares = {
 	runUnsplit: number;
 };
 
+/**
+ * Why the stage shares are null. WITHHELD means the breakdown has a withheld count. RETRIED means earlier attempt times are unavailable. NO_MEASURED_TIME means there is no positive measured stage time.
+ */
+export type ReviewTimeSharesUnavailable = "WITHHELD" | "RETRIED" | "NO_MEASURED_TIME";
+
 export type ReviewTiming = {
 	asked: ReviewTimingStage;
-	feedbackWithheldAsMerged: number;
+	/**
+	 * Null when the feedback comes from 1 to 4 reviews
+	 */
+	feedbackWithheldAsMerged: null | number;
 	finished: ReviewTimingStage;
-	finishedAfterMerge: number;
-	finishedAfterMergeStartedByMerge: number;
+	/**
+	 * Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder
+	 */
+	finishedAfterMerge: null | number;
+	/**
+	 * Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder
+	 */
+	finishedAfterMergeStartedByMerge: null | number;
 	finishedShares: ReviewTimeShares | null;
+	/**
+	 * Null when finishedShares is shown
+	 */
+	finishedSharesUnavailable: ReviewTimeSharesUnavailable | null;
 	from: Date;
 	model: ReviewTimingStage;
 	posted: ReviewTimingStage;
@@ -7896,11 +7950,18 @@ export type ReviewTiming = {
 	to: Date;
 	total: ReviewTimingStage;
 	totalShares: ReviewTimeShares | null;
+	/**
+	 * Null when totalShares is shown
+	 */
+	totalSharesUnavailable: ReviewTimeSharesUnavailable | null;
 	waitingLong: number;
 };
 
+/**
+ * One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.
+ */
 export type ReviewTimingStage = {
-	count: number;
+	count: null | number;
 	medianSeconds: number | null;
 	p90Seconds: number | null;
 };
@@ -25043,11 +25104,7 @@ export type GetReviewOverviewData = {
 		 */
 		to?: Date;
 		/**
-		 * The IANA time zone whose midnights start the buckets, such as Europe/Berlin
-		 */
-		zone?: string;
-		/**
-		 * True counts all of the workspace's practice reviews: from the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
+		 * True counts all of the workspace's practice reviews: from the UTC day of the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
 		 */
 		allTime?: boolean;
 	};
@@ -25056,7 +25113,7 @@ export type GetReviewOverviewData = {
 
 export type GetReviewOverviewErrors = {
 	/**
-	 * Invalid range or time zone
+	 * Invalid range
 	 */
 	400: ProblemDetail;
 	/**
@@ -25472,7 +25529,7 @@ export type GetReviewTimingData = {
 		 */
 		to?: Date;
 		/**
-		 * True counts all of the workspace's practice reviews: from the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
+		 * True counts all of the workspace's practice reviews: from the UTC day of the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
 		 */
 		allTime?: boolean;
 	};

@@ -49,7 +49,10 @@ const meta = preview.meta({
 		workspaceSlug: "demo",
 		queue: { status: "ready", queue: busyReviewQueue },
 		timing: { status: "ready", timing: practiceReviewTiming, stale: false },
-		finished: { state: { status: "ready", total: 34, stale: false }, list: FINISHED_LIST },
+		finished: {
+			state: { status: "ready", total: { count: 34, missing: 0 }, stale: false },
+			list: FINISHED_LIST,
+		},
 		label: "Last 30 days",
 		during: "in the last 30 days",
 	},
@@ -109,7 +112,10 @@ export const TestWorkspace = meta.story({
 				feedbackWithheldAsMerged: 3,
 			},
 		},
-		finished: { state: { status: "ready", total: 272, stale: false }, list: FINISHED_LIST },
+		finished: {
+			state: { status: "ready", total: { count: 272, missing: 0 }, stale: false },
+			list: FINISHED_LIST,
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(figuresIn(canvas, "Queue now")).toEqual([
