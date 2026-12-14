@@ -275,13 +275,14 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A team that is gone, or that reaches the pass too late, gets no request: the event says why, and nothing records
-     * the review as done or says anything about the work.
+     * A team that is gone, an event whose job holds another admission, and one that reaches the pass too late get no
+     * request: the event says why, and nothing records the review as done or says anything about the work.
      */
     @ParameterizedTest
     @CsvSource({
         "UPDATE mentor_event SET occurred_at = now() - make_interval(hours => 3) WHERE workspace_id = ?, EXPIRED",
-        "UPDATE project_team SET removed_at = now() WHERE workspace_id = ?, TEAM_GONE"
+        "UPDATE project_team SET removed_at = now() WHERE workspace_id = ?, TEAM_GONE",
+        "UPDATE review_job SET admission_digest = 'another admission' WHERE workspace_id = ?, EVENT_MISMATCH"
     })
     void shouldRecordWhyAndOpenNothingForAReviewThatTheTeamMayNotHave(String change, String reason) {
         owner.update(change, workspace);
@@ -316,6 +317,24 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .extracting(TeamAttemptLease::requestId)
                 .isEqualTo(request());
+    }
+
+    /** A rule that is still off at the claim ends the opened request with its reason and the fixed line, once. */
+    @Test
+    void shouldEndTheOpenedRequestWithTheFixedLineWhenTheTeamAiRuleStillRefusesAtTheClaim() {
+        owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
+        takeUp();
+
+        assertThat(claim()).isEmpty();
+        assertThat(claim()).isEmpty();
+
+        assertThat(row("mentor_request", request()))
+                .containsEntry("state", "FAILED")
+                .containsEntry("end_reason", "TEAM_AI_NOT_PERMITTED")
+                .containsEntry("post_outcome", "NOT_RUN");
+        assertThat(attemptsOfTheTeam()).containsExactly("ENDED:BACKGROUND");
+        assertThat(feedback()).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
+        assertThat(messages()).containsExactly("REVIEW_FEEDBACK:NOT_COMPOSED");
     }
 
     private int teamOwners() {
