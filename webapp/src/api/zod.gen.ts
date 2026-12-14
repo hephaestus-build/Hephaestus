@@ -1000,16 +1000,17 @@ export const zFeedbackAccountRef = z.object({
 	id: z.int(),
 });
 
+/**
+ * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 4).
+ */
 export const zFeedbackCheckFacts = z.object({
 	admittedRolloutRevision: z.string(),
 	approvalCurrent: z.boolean(),
 	currentVersion: z.boolean(),
-	deliveryEnabled: z.boolean(),
 	evaluatedRolloutRevision: z.string(),
 	evidenceAllowed: z.boolean(),
 	inScope: z.boolean(),
 	incorrectBasis: z.boolean(),
-	modelAllowed: z.boolean(),
 	writeStarted: z.boolean(),
 });
 

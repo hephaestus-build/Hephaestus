@@ -588,6 +588,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     void shouldGiveStaffTheSameAnswersWhetherOrNotAPersonsSettingStoppedTheReview() {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now());
         var job = data.job(result);
+        jdbc.sql("UPDATE agent_run SET stop_reason='CANCELLED' WHERE id=(SELECT run_id FROM review_job WHERE id=:id)")
+                .param("id", job)
+                .update();
         var event = UUID.randomUUID();
         jdbc.sql("INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,reason,"
                         + "decided_at) VALUES (:id,:ws,:item,'scm.pull_request.updated','v1',now(),'WEBHOOK','WITHHELD',"

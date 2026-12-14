@@ -182,9 +182,7 @@ class ReviewPlanner {
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "A scan reviews at least one practice per file.");
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
         if (request.origin() == ReviewOrigin.TRIAL && planned.getFirst().reason() != null) {
-            var refusal = new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    CANNOT_TRY);
+            var refusal = new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, CANNOT_TRY);
             refusal.getBody().setProperty("withheldReason", planned.getFirst().reason());
             throw refusal;
         }
@@ -200,7 +198,8 @@ class ReviewPlanner {
                     "The review method must contain the one frozen review slot.");
         if (!developers.isEmpty() && models.getFirst().model() == null) {
             // A ready model that a reviewed person's AI choice keeps from the work is no outage: no retry helps.
-            if (bindings.choiceExcludesReadyModel(request.workspaceId(), developers)) throw aiChoiceRefusal(request, developers);
+            if (bindings.choiceExcludesReadyModel(request.workspaceId(), developers))
+                throw aiChoiceRefusal(request, developers);
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "The review model is unavailable.");
         }
@@ -244,7 +243,8 @@ class ReviewPlanner {
      */
     static ReviewRequestRejected aiChoiceRefusal(ReviewRequest request, List<@Nullable Long> developers) {
         boolean ownChoice = request.requestedById() != null
-                && developers.stream().allMatch(developer -> request.requestedById().equals(developer));
+                && developers.stream()
+                        .allMatch(developer -> request.requestedById().equals(developer));
         boolean trial = request.origin() == ReviewOrigin.TRIAL;
         var refusal = new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,

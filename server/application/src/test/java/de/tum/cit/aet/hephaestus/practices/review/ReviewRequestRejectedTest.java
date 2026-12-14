@@ -99,8 +99,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
         }
 
         var trial = ReviewPlanner.aiChoiceRefusal(request(ReviewOrigin.TRIAL, 7L), List.of(8L));
-        assertThat(trial.getBody().getDetail())
-                .isEqualTo("Hephaestus cannot try this practice on this work now.");
+        assertThat(trial.getBody().getDetail()).isEqualTo("Hephaestus cannot try this practice on this work now.");
         assertThat(trial.getBody().getProperties())
                 .containsExactlyEntriesOf(Map.of("withheldReason", ReviewWithholdings.ROLE_UNAVAILABLE));
     }

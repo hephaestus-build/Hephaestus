@@ -134,7 +134,8 @@ public class FeedbackReviewController {
             refused.getBody()
                     .setProperty(
                             "withholdingReason",
-                            Objects.requireNonNull(StaffStopReasons.shown(refusal)).name());
+                            Objects.requireNonNull(StaffStopReasons.shown(refusal))
+                                    .name());
             refused.getBody().setProperty("state", outcome.state().name());
             throw refused;
         }

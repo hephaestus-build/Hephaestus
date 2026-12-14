@@ -2397,16 +2397,17 @@ export type FeedbackCheck = {
 	stage: FeedbackCheckStage;
 };
 
+/**
+ * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 4).
+ */
 export type FeedbackCheckFacts = {
 	admittedRolloutRevision: string;
 	approvalCurrent: boolean;
 	currentVersion: boolean;
-	deliveryEnabled: boolean;
 	evaluatedRolloutRevision: string;
 	evidenceAllowed: boolean;
 	inScope: boolean;
 	incorrectBasis: boolean;
-	modelAllowed: boolean;
 	writeStarted: boolean;
 };
 
