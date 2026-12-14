@@ -27,7 +27,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -107,9 +106,7 @@ class MentorReviewRunner {
 
     private final MentorAttempts attempts;
     private final MentorWorkPlaceAttempts places;
-    private final MentorReviewRepository reviews;
     private final MentorReviewIntakePass intake;
-    private final OwnerScope owners;
     private final TransactionTemplate transactions;
     private final WorkPlaceCompositions workPlaces;
     private final ReviewModelCalls calls;
@@ -128,9 +125,7 @@ class MentorReviewRunner {
     MentorReviewRunner(
             MentorAttempts attempts,
             MentorWorkPlaceAttempts places,
-            MentorReviewRepository reviews,
             MentorReviewIntakePass intake,
-            OwnerScope owners,
             TransactionTemplate transactions,
             WorkPlaceCompositions workPlaces,
             ReviewModelCalls calls,
@@ -141,9 +136,7 @@ class MentorReviewRunner {
             ObjectProvider<TeamReviewWork> teamWork) {
         this.attempts = attempts;
         this.places = places;
-        this.reviews = reviews;
         this.intake = intake;
-        this.owners = owners;
         this.transactions = transactions;
         this.workPlaces = workPlaces;
         this.calls = calls;
@@ -283,7 +276,7 @@ class MentorReviewRunner {
                 lease.leaseEpoch(),
                 lease.leasedUntil(),
                 () -> attempts.prepare(lease),
-                () -> sealed(lease),
+                () -> intake.sealed(lease),
                 outcome -> attempts.commit(lease, outcome));
     }
 
@@ -512,14 +505,6 @@ class MentorReviewRunner {
     private boolean superseded(SealedReviewRef review) {
         return Boolean.TRUE.equals(
                 transactions.execute(status -> onWork.superseded(review.workspaceId(), review.reviewId())));
-    }
-
-    /** The sealed review that the attempt's request answers, read under the account's owner scope. */
-    private Optional<SealedReviewRef> sealed(AttemptLease lease) {
-        return Objects.requireNonNull(transactions.execute(status -> {
-            owners.ofJob(lease.accountId());
-            return reviews.sealedOf(lease.accountId(), lease.requestId()).flatMap(ReviewKindRules::ref);
-        }));
     }
 
     /**

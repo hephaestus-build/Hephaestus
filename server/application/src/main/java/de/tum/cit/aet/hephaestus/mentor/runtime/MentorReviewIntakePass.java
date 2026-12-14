@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -66,6 +67,13 @@ public class MentorReviewIntakePass {
      */
     public List<Long> due(int limit) {
         return rows.due(limit, MentorAttempt.MAX_CLAIMS);
+    }
+
+    /** The sealed review that the account's attempt answers, read under the account's owner scope. */
+    @Transactional
+    public Optional<SealedReviewRef> sealed(AttemptLease lease) {
+        owners.ofJob(lease.accountId());
+        return rows.sealedOf(lease.accountId(), lease.requestId()).flatMap(ReviewKindRules::ref);
     }
 
     /** Takes up to {@code limit} of the account's waiting events; returns how many it opened or recorded. */

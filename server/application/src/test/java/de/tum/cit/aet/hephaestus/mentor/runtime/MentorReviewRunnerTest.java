@@ -19,7 +19,6 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -73,7 +72,6 @@ class MentorReviewRunnerTest {
 
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorWorkPlaceAttempts places = mock(MentorWorkPlaceAttempts.class);
-    private final MentorReviewRepository reviews = mock(MentorReviewRepository.class);
     private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final WorkPlaceCompositions workPlaces = mock(WorkPlaceCompositions.class);
     private final ReviewModelCalls calls = mock(ReviewModelCalls.class);
@@ -91,9 +89,7 @@ class MentorReviewRunnerTest {
     private final MentorReviewRunner runner = new MentorReviewRunner(
             attempts,
             places,
-            reviews,
             intake,
-            mock(OwnerScope.class),
             transactions,
             workPlaces,
             calls,
@@ -117,12 +113,7 @@ class MentorReviewRunnerTest {
         when(attempts.claim(ACCOUNT, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
                 .thenReturn(List.of(lease));
         when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
-        var sealed = mock(MentorReviewRepository.Sealed.class);
-        when(sealed.getWorkspaceId()).thenReturn(WORKSPACE);
-        when(sealed.getReviewId()).thenReturn(REVIEW);
-        when(sealed.getJobId()).thenReturn(JOB);
-        when(sealed.getAdmissionDigest()).thenReturn("admission");
-        when(reviews.sealedOf(ACCOUNT, lease.requestId())).thenReturn(Optional.of(sealed));
+        when(intake.sealed(lease)).thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
         when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
         when(attempts.commit(any(), any()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
@@ -329,7 +320,7 @@ class MentorReviewRunnerTest {
         verify(places).commit(eq(placeLease), outcome.capture());
         assertThat(((Outcome.Reviewed) outcome.getValue()).decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null));
-        verifyNoInteractions(attempts, reviews);
+        verifyNoInteractions(attempts);
     }
 
     /**
@@ -497,9 +488,7 @@ class MentorReviewRunnerTest {
         var off = new MentorReviewRunner(
                 attempts,
                 places,
-                reviews,
                 intake,
-                mock(OwnerScope.class),
                 transactions,
                 workPlaces,
                 calls,
@@ -511,7 +500,7 @@ class MentorReviewRunnerTest {
 
         off.tick();
 
-        verifyNoInteractions(intake, reviews, places);
+        verifyNoInteractions(intake, places);
     }
 
     /** While no team work is wired, the tick claims no team's review. */

@@ -240,9 +240,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         runner = new MentorReviewRunner(
                 attempts,
                 places,
-                reviewRows,
                 intake,
-                owners,
                 new TransactionTemplate(transactions),
                 workPlaces,
                 gateway.calls(),

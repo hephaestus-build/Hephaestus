@@ -312,9 +312,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         runner = new MentorReviewRunner(
                 (MentorAttempts) proxy.getProxy(),
                 places,
-                reviewRows,
                 intake,
-                owners,
                 transactions,
                 workPlaces,
                 calls,
