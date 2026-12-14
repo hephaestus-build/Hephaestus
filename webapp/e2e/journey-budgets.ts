@@ -36,7 +36,7 @@ export const budgets = {
 		rounds: 4,
 		moved: ["page"],
 	},
-	feedbackApproval: {
+	feedbackList: {
 		reads: [
 			"GET /user",
 			"GET /user/features",
@@ -46,7 +46,6 @@ export const budgets = {
 			"GET /w/practice-groups",
 			"GET /w/practices",
 			"GET /w/practices/reviews/feedback?size=25&page=0",
-			"GET /w/practices/reviews/feedback?size=5&state=AWAITING_APPROVAL&sort=OLDEST",
 			"GET /w/practices/reviews/tab-counts",
 			"GET /workspaces",
 		],

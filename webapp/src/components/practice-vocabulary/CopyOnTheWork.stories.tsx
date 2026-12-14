@@ -138,25 +138,6 @@ export const Staged = meta.story({
 	},
 });
 
-export const AwaitingApproval = meta.story({
-	args: {
-		state: {
-			status: "ready",
-			copy: {
-				allowedCommands: [],
-				copyState: "AWAITING_APPROVAL",
-				item: ITEM,
-				words: WORDS,
-				problems: [],
-			},
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The copy waits for an admin to approve it.")).toBeVisible();
-		await expect(canvas.queryByText("Problems in the copy")).toBeNull();
-	},
-});
-
 export const Posting = meta.story({
 	args: {
 		state: {

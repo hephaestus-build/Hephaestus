@@ -21,7 +21,7 @@ import {
 	selectionSearch,
 } from "@/components/admin/practice-reviews/review-selection";
 import { ReviewSelectionBar } from "@/components/admin/practice-reviews/ReviewSelectionBar";
-import { detailStackKey, stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { detailStackKey } from "@/components/layout/detail-drawer/detail-stack";
 import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
 import { PageBack, workspaceSettingsBackParent } from "@/components/layout/PageBack";
 import { useReviewSelection } from "@/hooks/use-review-selection";
@@ -35,18 +35,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 	// The range is the overview's, not the lists': a list has its own dates,
 	// so the range is not carried to the tabs, and its default stays out of every address.
 	search: {
-		middlewares: [
-			stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS),
-			// The queue belongs to the level it was opened as. Left behind under another level, it would
-			// turn the next piece of feedback opened from a list into a queue too.
-			({ search, next }) => {
-				const result = next(search);
-				return {
-					...result,
-					queue: stackInSearch(result.detail).length > 0 ? result.queue : undefined,
-				};
-			},
-		],
+		middlewares: [stripSearchParams<PracticeReviewsSearch>(PRACTICE_REVIEWS_SEARCH_DEFAULTS)],
 	},
 	head: practiceReviewsHead("Practice reviews"),
 	component: ReviewsLayoutRoute,
@@ -55,7 +44,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/pra
 /** The tabs, the tracked record above them, and the sheets and the trace over them. */
 function ReviewsLayoutRoute() {
 	const { workspaceSlug } = Route.useParams();
-	const { detail, queue } = Route.useSearch();
+	const { detail } = Route.useSearch();
 	const stack = parsePracticeReviewLevels(detail);
 	const controls = useDetailStack();
 	// The selection is in every tab's own search, which this layout's schema does not declare.
@@ -118,8 +107,6 @@ function ReviewsLayoutRoute() {
 				stack={stack}
 				onClose={controls.close}
 				onOpenOverTrace={openOverTrace}
-				// With a record opened over it the footer is covered anyway; closing back to it restores it.
-				approvalQueue={queue === "approvals"}
 			/>
 		</>
 	);

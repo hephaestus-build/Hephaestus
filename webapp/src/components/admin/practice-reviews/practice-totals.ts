@@ -25,7 +25,6 @@ export interface PracticeTotals {
  */
 export function feedbackComposed(counts: ReviewFeedbackCounts): number {
 	return (
-		counts.awaitingApproval +
 		counts.ready +
 		counts.delivered +
 		counts.unconfirmed +

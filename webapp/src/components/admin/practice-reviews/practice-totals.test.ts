@@ -40,12 +40,12 @@ describe("practiceTotals", () => {
 	});
 
 	it("counts the feedback composed once, leaving out the pieces replaced by newer ones", () => {
-		expect(feedbackComposed(practiceReviewOverview.feedback)).toBe(24);
+		expect(feedbackComposed(practiceReviewOverview.feedback)).toBe(21);
 		const totals = practiceTotals(practiceReviewOverview, practiceReviewOverview.practices);
-		expect([totals.feedbackDelivered, totals.feedbackComposed]).toStrictEqual([14, 24]);
+		expect([totals.feedbackDelivered, totals.feedbackComposed]).toStrictEqual([14, 21]);
 		expect(
 			practiceReviewOverview.practices.map((row) => feedbackComposed(row.feedback)),
-		).toStrictEqual([12, 8, 2, 3, 0]);
+		).toStrictEqual([10, 8, 2, 2, 0]);
 	});
 
 	it("says why the delivered rows add up to more than the pieces delivered", () => {

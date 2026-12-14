@@ -6,7 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
-import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
+import { expectPendingRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 import { OVERVIEW, serveAttention } from "./-overview-attention-server";
@@ -26,23 +26,6 @@ beforeAll(
 // jsdom needs an IntersectionObserver stub for paged lists.
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
-});
-
-it("keeps Retry focused while feedback awaiting approval loads again", async () => {
-	serveAttention();
-	const { readCount, finish } = holdReadRetry("*/workspaces/acme/practices/reviews/feedback", () =>
-		HttpResponse.json({ content: [], size: 5, page: 0, totalElements: 0, totalPages: 0 }),
-	);
-
-	renderRouteAtWithRouter(OVERVIEW);
-	const region = await screen.findByRole("region", { name: "Needs you" }, ROUTE_RENDER_WAIT);
-	const retry = await within(region).findByRole("button", { name: "Retry" });
-	try {
-		await expectPendingRetry(retry, readCount);
-	} finally {
-		finish();
-	}
-	await within(region).findByText("No feedback awaits your approval.");
 });
 
 function holdDeliveryRetry() {

@@ -43,7 +43,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import environment from "@/environment";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
-import { useFeedbackAwaitingApproval } from "@/hooks/use-feedback-awaiting-approval";
 import { useLoginNavigation } from "@/hooks/use-login-navigation";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePublicUsagePublished } from "@/hooks/use-public-usage-published";
@@ -738,14 +737,6 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 	];
 
 	const sidebarContext = sidebarContextOf(pathname);
-	const awaitingApproval = useFeedbackAwaitingApproval(
-		adminSlug,
-		onWorkspaceAdministration &&
-			workspaceAccess.isAdmin &&
-			(administrationWorkspace?.practicesEnabled ?? chromeWorkspace?.practicesEnabled) === true &&
-			sidebarContext === "main",
-	);
-
 	const showConversation = useConversationInNavigation();
 
 	// Read only where the sidebar says "No workspace".
@@ -777,7 +768,6 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 			waitingReports={waitingReports}
 			showConversation={showConversation}
 			integrationKinds={integrationKinds}
-			awaitingApproval={awaitingApproval}
 			context={sidebarContext}
 			workspaces={workspaces}
 			activeWorkspace={chromeWorkspace}

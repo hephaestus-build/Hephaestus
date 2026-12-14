@@ -116,7 +116,7 @@ export const Default = meta.story({
 			"4 of 33",
 			"2 of 33",
 			"1 of 33",
-			"7 of 12",
+			"7 of 10",
 		]);
 		await userEvent.click(canvas.getByRole("button", { name: "How Observations is counted" }));
 		await expect(
@@ -132,7 +132,7 @@ export const Default = meta.story({
 		// once, so where a piece about two practices counts in both rows, the line under the table
 		// says so.
 		await expect(cellsOf(canvas.getByRole("row", { name: /^All practices/u })).slice(0, 6)).toEqual(
-			["78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14 of 24"],
+			["78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14 of 21"],
 		);
 		await expect(
 			canvas.getByText(/^Feedback delivered adds up to 16 across the practices, but 14 pieces/u),

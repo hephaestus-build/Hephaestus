@@ -82,7 +82,6 @@ export const Feedback = meta.story({
 	play: async ({ canvas }) => {
 		const legend = within(canvas.getByRole("list", { name: "Feedback by delivery" }));
 		await expect(legend.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
-			"3 awaiting approval",
 			"1 ready",
 			"14 delivered",
 			"1 delivery unconfirmed",
@@ -135,7 +134,7 @@ export const WordsOnly = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const legend = within(canvas.getByRole("list", { name: "Feedback by delivery" }));
-		await expect(legend.getAllByRole("listitem")).toHaveLength(6);
+		await expect(legend.getAllByRole("listitem")).toHaveLength(5);
 		await expect(legend.queryAllByRole("link")).toHaveLength(0);
 	},
 });

@@ -1,6 +1,7 @@
 import type { ReviewOverview } from "@/api/types.gen";
 
 import {
+	type AttentionGroup,
 	FINISHED_REVIEW_STATUSES,
 	finishedCount,
 	type OutcomeScope,
@@ -9,7 +10,6 @@ import {
 } from "./review-outcomes";
 import type { FeedbackSearch } from "./review-search";
 import type { ReviewCountState, ReviewOverviewState } from "./review-states";
-import type { AttentionGroup } from "./ReviewAttention";
 
 /** A count the overview already holds, in the state of the overview itself. */
 export function overviewCount(

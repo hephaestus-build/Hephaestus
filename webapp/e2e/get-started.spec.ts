@@ -29,7 +29,6 @@ const dayOne = [
 			reviewReadiness: {
 				blocker: null,
 				events: ["scm.pull_request.opened"],
-				approvalBeforePosting: false,
 			},
 			reviewedItems: [],
 			changes: [],

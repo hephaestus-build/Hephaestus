@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -99,51 +100,29 @@ export const OptionalIntegrationsUnavailable = meta.story({
 	},
 });
 
-/**
- * Feedback awaiting an admin's approval is counted beside Practice reviews, so a decision owed is
- * seen from anywhere in the workspace — and on the Practices section itself while it is closed, so
- * folding the section does not hide it. The count is part of the name, not only its picture.
- */
-export const FeedbackAwaitingApproval = meta.story({
-	args: { awaitingApproval: 7 },
-	play: async ({ canvas, userEvent }) => {
-		const section = canvas.getByRole("button", {
-			name: "Practices (7 pieces of feedback awaiting approval)",
-		});
-		await expect(canvas.getByText("7")).toBeVisible();
-		await userEvent.click(section);
-		// Open, the count moves to the entry it belongs to.
-		await expect(
-			canvas.getByRole("link", {
-				name: "Practice reviews (7 pieces of feedback awaiting approval)",
-			}),
-		).toHaveAttribute("href", "/w/aet/admin/practices/reviews/overview");
-		canvas.getByRole("button", { name: "Practices" });
-		await expect(canvas.getAllByText("7")).toHaveLength(1);
-	},
-});
+/** The sidebar folded to icons: the section is a link to its landing page. */
+const foldedSidebar = [
+	(Story: () => ReactElement) => (
+		<SidebarProvider defaultOpen={false} className="min-h-0">
+			<Story />
+		</SidebarProvider>
+	),
+];
 
-/** The sidebar folded to icons: the section is a link, and its name still carries the count. */
-export const FeedbackAwaitingApprovalFolded = meta.story({
-	args: { awaitingApproval: 7 },
-	decorators: [
-		(Story) => (
-			<SidebarProvider defaultOpen={false} className="min-h-0">
-				<Story />
-			</SidebarProvider>
-		),
-	],
+export const FoldedToIcons = meta.story({
+	decorators: foldedSidebar,
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("link", { name: "Practices (7 pieces of feedback awaiting approval)" }),
-		).toHaveAttribute("href", "/w/aet/admin/practices/reviews/overview");
+		await expect(canvas.getByRole("link", { name: "Practices" })).toHaveAttribute(
+			"href",
+			"/w/aet/admin/practices/reviews/overview",
+		);
 	},
 });
 
 /** Folded to icons, the entries keep their order, and each tooltip says the entry's name. */
 export const OwnerNavigationFolded = meta.story({
 	args: { isOwner: true },
-	decorators: FeedbackAwaitingApprovalFolded.input.decorators,
+	decorators: foldedSidebar,
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await expect(canvas.getAllByRole("link").map((link) => link.textContent)).toStrictEqual(
 			OWNER_ENTRIES,
@@ -192,28 +171,10 @@ export const CurrentPageInClosedSection = meta.story({
 /** Folded to icons, the section's link is the current page on every page inside it. */
 export const CurrentPageInSectionFolded = meta.story({
 	parameters: { router: { initialUrl: "/w/aet/admin/practices/scans" } },
-	decorators: FeedbackAwaitingApprovalFolded.input.decorators,
+	decorators: foldedSidebar,
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("link", { current: "page" })).toStrictEqual([
 			canvas.getByRole("link", { name: "Practices" }),
 		]);
-	},
-});
-
-/** One awaiting: the name counts it in the singular. */
-export const OnePieceAwaitingApproval = meta.story({
-	args: { awaitingApproval: 1 },
-	play: async ({ canvas }) => {
-		canvas.getByRole("button", { name: "Practices (1 piece of feedback awaiting approval)" });
-	},
-});
-
-/** None awaiting: no badge, and no "0" to read past. */
-export const NothingAwaitingApproval = meta.story({
-	args: { awaitingApproval: 0 },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Practices" }));
-		canvas.getByRole("link", { name: "Practice reviews" });
-		await expect(canvas.queryByText("0")).not.toBeInTheDocument();
 	},
 });

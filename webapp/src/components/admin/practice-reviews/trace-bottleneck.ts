@@ -493,7 +493,7 @@ function waitBottleneck(
 			kind: "waiting",
 			stage: "feedback",
 			title: "Awaiting approval",
-			text: "It waits for a workspace admin to approve or reject it before anything is sent.",
+			text: "It waited for a workspace admin to approve it. Approve first has ended, so nothing decides it now.",
 			tone: "warning",
 			icon: HourglassIcon,
 		};

@@ -38,9 +38,6 @@ describe("the overview's failure rates", () => {
 		expect(item?.dataset.tone).toBe("secondary");
 		expect(item?.querySelector(".text-warning, .text-destructive")).toBeNull();
 		expect(item?.textContent).toBe("6% failed");
-		// Needs you keeps the approvals only.
-		const needsYou = screen.getByRole("region", { name: "Needs you" });
-		expect(within(needsYou).queryByText(/failed/u)).toBeNull();
 		// No read of a fixed week.
 		const weekStart = reviewRangeStart(
 			// oxlint-disable-next-line no-restricted-properties -- the route would read its week against the wall clock.
