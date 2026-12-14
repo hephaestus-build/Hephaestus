@@ -2183,6 +2183,17 @@ export type CursorPageDtoTeamEntry = {
 	nextCursor?: string;
 };
 
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoTeamVersion = {
+	content: Array<TeamVersion>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
 export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
 
 /**
@@ -9261,6 +9272,30 @@ export type TeamSummary = {
 	 * Privacy level of the team (SECRET or VISIBLE)
 	 */
 	privacy?: TeamPrivacy;
+};
+
+/**
+ * One submitted version of a team's work, as the team's members list it. It names no submitter.
+ */
+export type TeamVersion = {
+	/**
+	 * Whether the content can still be read. A version that has ended never becomes available again.
+	 */
+	available?: boolean;
+	/**
+	 * The item that this is a version of
+	 */
+	itemId?: number;
+	/**
+	 * The version's number in its item. A number is never used again.
+	 */
+	number?: number;
+	submittedAt: string;
+	/**
+	 * What the team called the work. Absent when it has no title or is no longer available.
+	 */
+	title?: string;
+	versionId: string;
 };
 
 /**
@@ -27908,6 +27943,48 @@ export type GetTeamReviewFileCoverageResponses = {
 
 export type GetTeamReviewFileCoverageResponse =
 	GetTeamReviewFileCoverageResponses[keyof GetTeamReviewFileCoverageResponses];
+
+export type ListTeamVersionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions";
+};
+
+export type ListTeamVersionsErrors = {
+	/**
+	 * You cannot read the team project's versions: its workspace is not active, the team mentor is off, your account is not active, you are not a current member of the team project, or it does not exist
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListTeamVersionsError = ListTeamVersionsErrors[keyof ListTeamVersionsErrors];
+
+export type ListTeamVersionsResponses = {
+	/**
+	 * A page of the team's versions
+	 */
+	200: CursorPageDtoTeamVersion;
+};
+
+export type ListTeamVersionsResponse = ListTeamVersionsResponses[keyof ListTeamVersionsResponses];
 
 export type WithdrawTeamVersionData = {
 	body?: never;

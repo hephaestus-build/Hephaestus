@@ -931,6 +931,9 @@ import type {
 	ListTeamReviewsData,
 	ListTeamReviewsErrors,
 	ListTeamReviewsResponses,
+	ListTeamVersionsData,
+	ListTeamVersionsErrors,
+	ListTeamVersionsResponses,
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
@@ -11769,6 +11772,26 @@ export const getTeamReviewFileCoverage = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage",
+		...options,
+	});
+
+/**
+ * List the versions of your team's work
+ *
+ * Every version that the team submitted, newest first. A version that has ended stays in the list without its title.
+ */
+export const listTeamVersions = <ThrowOnError extends boolean = false>(
+	options: Options<ListTeamVersionsData, ThrowOnError>,
+): RequestResult<ListTeamVersionsResponses, ListTeamVersionsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListTeamVersionsResponses, ListTeamVersionsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions",
 		...options,
 	});
 

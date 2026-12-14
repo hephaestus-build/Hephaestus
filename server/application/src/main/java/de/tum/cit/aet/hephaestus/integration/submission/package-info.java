@@ -12,6 +12,7 @@
             "core::person-data",
             "core::runtime",
             "core::security",
+            "core::web",
             // The team item source captures submitted versions as review evidence (ADR 0165).
             "evidence",
             "evidence::capture",

@@ -4020,6 +4020,24 @@ export const CursorPageDTOTeamEntrySchema = {
 	required: ["content"],
 } as const;
 
+export const CursorPageDTOTeamVersionSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/TeamVersion",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
 export const DataHandlingTierSchema = {
 	type: "string",
 	enum: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
@@ -20241,6 +20259,43 @@ export const TeamSummarySchema = {
 		},
 	},
 	required: ["hidden", "id", "name"],
+} as const;
+
+export const TeamVersionSchema = {
+	type: "object",
+	description:
+		"One submitted version of a team's work, as the team's members list it. It names no submitter.",
+	properties: {
+		available: {
+			type: "boolean",
+			description:
+				"Whether the content can still be read. A version that has ended never becomes available again.",
+		},
+		itemId: {
+			type: "integer",
+			format: "int64",
+			description: "The item that this is a version of",
+		},
+		number: {
+			type: "integer",
+			format: "int32",
+			description: "The version's number in its item. A number is never used again.",
+		},
+		submittedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		title: {
+			type: "string",
+			description:
+				"What the team called the work. Absent when it has no title or is no longer available.",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["submittedAt", "versionId"],
 } as const;
 
 export const TeamWorkRetentionSchema = {

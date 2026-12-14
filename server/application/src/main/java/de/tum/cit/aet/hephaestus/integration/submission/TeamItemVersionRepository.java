@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -237,6 +238,40 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
         long getItemId();
 
         String getTitle();
+    }
+
+    /**
+     * The team's versions after a position, newest submission first, in any state. A version is available as
+     * {@link #findAvailableSequence} reads it, and the caller serves no title of one that is not.
+     */
+    @NativeQuery("SELECT v.id AS \"versionId\", v.item_id AS \"itemId\", v.sequence_number AS \"number\","
+            + " v.title AS \"title\", v.submitted_at AS \"submittedAt\","
+            + " (v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp() AND i.removed_at IS NULL) AS \"available\""
+            + " FROM team_item_version v"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId"
+            + " AND (v.submitted_at, v.id) < (:submittedAt, :versionId)"
+            + " ORDER BY v.submitted_at DESC, v.id DESC LIMIT :limit")
+    List<ListedVersion> findOfTeamBefore(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("submittedAt") Instant submittedAt,
+            @Param("versionId") UUID versionId,
+            @Param("limit") int limit);
+
+    interface ListedVersion {
+        UUID getVersionId();
+
+        long getItemId();
+
+        int getNumber();
+
+        @Nullable
+        String getTitle();
+
+        Instant getSubmittedAt();
+
+        boolean getAvailable();
     }
 
     /** The number of each version of the workspace among {@code versionIds} in its item, in any state. */
