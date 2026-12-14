@@ -39,7 +39,10 @@ export interface TeamAnchor {
 	label: string;
 }
 
-/** One place in the work that Hephaestus's message cites. A source that is gone is not `available` and has no anchor. */
+/**
+ * One place in the work that Hephaestus's message cites. A source that is gone is not `available` and has no anchor. An
+ * `available` citation without an anchor names no place, which says nothing about whether the work is still there.
+ */
 export interface TeamCitation {
 	observationId: string;
 	anchor?: TeamAnchor;
