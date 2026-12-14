@@ -123,14 +123,14 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
         return review(in, "TEAM", teamId, "SUBMITTED_VERSION");
     }
 
-    /** A copy of the place's review with this audience, on an item of its own. */
+    /** A copy of the place's review with this audience, on an item of its own, which no real team item shares. */
     UUID review(Place in, String audience, @Nullable UUID teamId, String versionKind) {
         UUID id = UUID.randomUUID();
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board',"
+                        + " nextval(pg_get_serial_sequence('team_item', 'id'))) RETURNING id",
                 Long.class,
-                in.id(),
-                numbers.incrementAndGet()));
+                in.id()));
         copyReview(in, in.baseReview(), id, item, audience, teamId, versionKind);
         return id;
     }

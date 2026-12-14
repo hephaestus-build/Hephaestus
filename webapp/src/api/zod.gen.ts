@@ -219,7 +219,6 @@ export const zAskTeamQuestionRequest = z.object({
 	requestKey: z.uuid(),
 	text: z
 		.string()
-		.min(0)
 		.max(4000)
 		.regex(/[\s\S]*\S[\s\S]*/),
 });

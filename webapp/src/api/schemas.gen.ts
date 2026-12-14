@@ -838,7 +838,6 @@ export const AskTeamQuestionRequestSchema = {
 			type: "string",
 			description: "The member's own words, stored as sent",
 			maxLength: 4000,
-			minLength: 0,
 			pattern: "[\\s\\S]*\\S[\\s\\S]*",
 		},
 	},

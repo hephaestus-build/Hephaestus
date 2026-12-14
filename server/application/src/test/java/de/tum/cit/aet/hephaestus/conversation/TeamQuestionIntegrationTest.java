@@ -239,8 +239,10 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     @Test
     void shouldCountTheLengthInCharactersUpToTheLimit() {
         assertInvalid(UUID.randomUUID(), "a".repeat(4001));
+        assertInvalid(UUID.randomUUID(), "\uD83D\uDE42".repeat(4001));
 
         accepted(author, UUID.randomUUID(), "a".repeat(4000));
+        accepted(author, UUID.randomUUID(), "\uD83D\uDE42".repeat(4000));
     }
 
     @Test
@@ -336,6 +338,40 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
                 .as("the request rolled back with the question")
                 .containsExactly(false);
         assertThat(count("thread_id", discussion)).isZero();
+    }
+
+    @Test
+    void shouldStoreAQuestionBeforeAWithdrawalThatCameAfterIt() throws Exception {
+        var holder = holdTheThread();
+        var asking = asking(author, UUID.randomUUID());
+        var withdrawing = new CompletableFuture<Boolean>();
+
+        // The question waits for the thread, its last lock, and the withdrawal waits for the question.
+        holder.commitAfter(asking, () -> {
+            withdrawing.completeAsync(() -> {
+                end(version, "state = 'WITHDRAWN', title = NULL");
+                return true;
+            });
+            awaitTwoWaitingWriters();
+            assertThat(withdrawing).isNotDone();
+        });
+
+        asking.get(20, TimeUnit.SECONDS);
+        withdrawing.get(20, TimeUnit.SECONDS);
+        assertThat(count("thread_id", discussion)).isOne();
+        assertRefused(author, review);
+    }
+
+    @Test
+    void shouldNotTellAMemberWhoseVersionWasWithdrawnThatTheyWaitForTooManyAnswers() throws Exception {
+        answers.answer(Opening.TOO_MANY);
+        var withdrawing =
+                HeldTransaction.holdIn(transactions, jdbc, () -> end(version, "state = 'WITHDRAWN', title = NULL"));
+        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+
+        withdrawing.commitAfter(asking, () -> assertThat(asking).isNotDone());
+
+        assertThat(asking.get(20, TimeUnit.SECONDS)).isEqualTo(unknown(author));
     }
 
     @Test

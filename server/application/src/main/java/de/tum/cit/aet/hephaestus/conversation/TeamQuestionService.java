@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewContentAvailability;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
@@ -50,6 +51,7 @@ class TeamQuestionService {
     private final TeamPlaceRepository store;
     private final ContentAudienceGuard guard;
     private final ReviewContentAvailability reviewContent;
+    private final ReviewWriteGuard reviewWrites;
     private final TeamAiPermission teamAi;
     private final ProjectTeams teams;
     private final WorkspaceLocks workspaceLocks;
@@ -61,8 +63,8 @@ class TeamQuestionService {
      * question of the discussion, or one that an erasure emptied, gets the one refusal.
      *
      * <p>Locks, in this order: the workspace, the asker's account, what the answering module takes, the team's key, the asker's
-     * member row, the team, and the thread last. An erasure, a leave and a removal of the team wait for this, or came
-     * first and are read here.
+     * member row, the team, the reviewed version, and the thread last. An erasure, a leave, a removal of the team and a
+     * withdrawal of the version wait for this, or came first and are read here.
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TeamEntryDTO ask(long workspaceId, UUID reviewId, long asker, AskTeamQuestionRequestDTO request) {
@@ -81,12 +83,14 @@ class TeamQuestionService {
             var question = new TeamQuestionAnswers.Question(
                     workspaceId, thread.teamId(), reviewId, thread.id(), messageId, asker);
             var opening = answers.open(question);
-            if (opening == Opening.REFUSED || !teams.lockCurrentMember(workspaceId, thread.teamId(), asker))
-                throw notFound(reviewId);
+            if (opening == Opening.REFUSED
+                    || !teams.lockCurrentMember(workspaceId, thread.teamId(), asker)
+                    || reviewWrites.holdsEndedVersion(workspaceId, reviewId)) throw notFound(reviewId);
             if (opening == Opening.TOO_MANY)
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, TOO_MANY_QUESTIONS);
             if (store.lockThread(workspaceId, thread.teamId(), reviewId).isEmpty()) throw notFound(reviewId);
-            // The version can have ended, and a repeat can have stored the question, while this call waited.
+            // While this call waited for the thread, a repeat can have stored the question, and the expiry date of the
+            // version can have passed, which no lock stops.
             if (!reviewContent.available(workspaceId, reviewId)) throw notFound(reviewId);
             stored = store.findMemberMessage(workspaceId, messageId);
             if (stored.isEmpty()) {
