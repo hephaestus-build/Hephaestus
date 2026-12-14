@@ -202,6 +202,27 @@ class LlmModelResolverTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseABindingToAWorkspaceModelOfAnotherWorkspace() {
+        WorkspaceLlmConnection workspaceConnection = new WorkspaceLlmConnection();
+        workspaceConnection.setId(11L);
+        workspaceConnection.setWorkspaceId(31L);
+        workspaceConnection.setEnabled(true);
+        WorkspaceLlmModel workspaceModel = new WorkspaceLlmModel();
+        workspaceModel.setId(21L);
+        workspaceModel.setWorkspaceId(31L);
+        workspaceModel.setConnection(workspaceConnection);
+        workspaceModel.setEnabled(true);
+        WorkspaceModelAssignment binding = binding();
+        binding.setWorkspaceModel(workspaceModel);
+
+        assertThat(resolver.isAvailable(binding)).isFalse();
+
+        workspaceConnection.setWorkspaceId(30L);
+        workspaceModel.setWorkspaceId(30L);
+        assertThat(resolver.isAvailable(binding)).isTrue();
+    }
+
+    @Test
     void shouldRejectBindingWithoutACatalogModel() {
         WorkspaceModelAssignment binding = binding(); // neither instance nor workspace model set
 
