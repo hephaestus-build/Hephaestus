@@ -21,6 +21,9 @@ export const Enabled = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Comments on your work" })).toBeChecked();
 		await expect(canvas.getByText(/This choice applies in every workspace\./u)).toBeVisible();
+		await expect(
+			canvas.getByText(/Practice profile and your conversation with Hephaestus still get/u),
+		).toBeVisible();
 	},
 });
 

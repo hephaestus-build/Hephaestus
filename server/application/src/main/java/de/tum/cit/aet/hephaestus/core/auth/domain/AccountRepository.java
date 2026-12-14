@@ -155,8 +155,7 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
      * persistence context already holds.
      */
     @Query("""
-        SELECT a.status AS status, a.aiChoice AS aiChoice, a.feedbackDeliveryEnabled AS feedbackDeliveryEnabled,
-            a.aiPersonalScopeAt AS aiPersonalScopeAt
+        SELECT a.status AS status, a.aiChoice AS aiChoice, a.aiPersonalScopeAt AS aiPersonalScopeAt
         FROM Account a WHERE a.id = :id
         """)
     Optional<ConsentRow> findCommittedConsent(@Param("id") long id);
@@ -166,8 +165,6 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
 
         @Nullable
         AiChoice getAiChoice();
-
-        boolean getFeedbackDeliveryEnabled();
 
         @Nullable
         Instant getAiPersonalScopeAt();

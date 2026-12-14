@@ -163,7 +163,6 @@ class FeedbackAdmissionReasonsTest {
     @ParameterizedTest
     @CsvSource({
         "NO_AI,NO_AI",
-        "DELIVERY_OFF,DELIVERY_OFF",
         "PERSON_SUPPRESSED,PERSON_SUPPRESSED",
         "WORKSPACE_DELIVERY_PAUSED,WORKSPACE_DELIVERY_PAUSED",
         "EVIDENCE_NOT_PERMITTED,EVIDENCE_NOT_PERMITTED"

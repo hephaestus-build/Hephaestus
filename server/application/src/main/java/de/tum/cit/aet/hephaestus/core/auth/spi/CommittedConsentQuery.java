@@ -17,6 +17,5 @@ public interface CommittedConsentQuery {
     record Consent(
             Account.Status status,
             @Nullable AiChoice aiChoice,
-            boolean feedbackDeliveryEnabled,
             @Nullable Instant aiPersonalScopeAt) {}
 }

@@ -1207,16 +1207,18 @@ The author qualifies when all of these are true at seal:
 
 - The author has a linked account that is active.
 - The account made an explicit AI choice: it is set, and it is not No AI.
-- The account keeps practice feedback delivery on.
 - The person data write fence admits the account.
 - The account has a current, visible membership in the workspace.
+
+**Comments on your work** is not a condition.
+The feedback gate applies it to the mentor's copy on the work only.
 
 ADR 0160 gives the reason for the rule.
 
 For `MENTOR`, the seal writes one `REVIEW_SEALED` mailbox event with IDs only: the workspace, the review, the job and the admission digest.
 The event belongs to the author.
 The seal takes the account's write fence, rereads the account under it, and holds the membership row until it commits, in that order.
-So a leave, a hide, a status change or a preference change commits after the seal or refuses the event.
+So a leave, a hide, a status change or a change of the AI choice commits after the seal or refuses the event.
 A deletion of the review deletes its event. A Slack disconnect deletes provider events only.
 
 For `WORK_PLACE`, the mentor also decides ([ADR 0160, amendment of 2026-12-08](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).

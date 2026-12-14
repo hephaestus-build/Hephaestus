@@ -223,8 +223,11 @@ public class FeedbackGate {
         boolean current = support.stream()
                 .allMatch(result -> reads.current(result) && sourceStates.get(result.getId()) == Currentness.CURRENT);
         boolean modelAllowed = policy.isPresent() && policy.get().getAiChoice() != AiChoice.NO_AI;
+        // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
+        // developer alone, so they arrive whatever the toggle says.
         boolean deliveryEnabled = policy.isPresent()
-                && policy.get().getDeliveryEnabled()
+                && (feedback.getDestination() != FeedbackDestination.ON_WORK
+                        || policy.get().getDeliveryEnabled())
                 && !reads.accountSuppressed(feedback.getDeveloperId());
         boolean approvalCurrent = !checkApproval || !requiresApproval(feedback);
         if (checkApproval && !approvalCurrent) {
