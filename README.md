@@ -63,7 +63,7 @@ See [who can see what](./docs/user/privacy.mdx#who-can-see-what).
 - **Team leads and mentors:** choose the practices your team values.
   Hephaestus adds feedback on everyday work alongside the guidance you give.
 - **Educators:** use a workspace for a course or a project team.
-  A workspace admin chooses the practices you teach and can approve comments before they post.
+  A workspace admin chooses the practices you teach and decides whether feedback also appears as a comment on the work.
   [Set up your workspace](https://docs.hephaestus.build/user/workspace) shows how.
 - **Researchers:** Hephaestus is the research platform for a study at TUM.
   Participants choose separately whether to allow research use of their data.
@@ -84,9 +84,9 @@ Hephaestus adds feedback on everyday work alongside the guidance that reviewers 
   Each practice describes what good work looks like.
   The catalog covers scoping, issues, reviews, testing, security, version control, and recorded decisions.
 - **Feedback on Your Work**: Feedback can appear on your work, on your Practice profile, or in a conversation.
-  By default, a workspace admin approves each feedback comment before it posts.
+  A workspace admin decides whether feedback also appears as a comment on the work.
   By default, no comment posts after the work is merged or closed.
-  Workspace admins can let eligible comments post automatically, or turn off new feedback for a practice.
+  Workspace admins can also turn off new feedback for a practice.
 - **Practice Profile**: Your Practice profile shows recurring feedback and what is going well in your reviewed work.
   It appears when your workspace reviews practices.
 - **Ask Hephaestus**: Ask why, ask for an example, or disagree, in the web app.

@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -178,12 +179,20 @@ public class FeedbackCompositionService {
 
     /** What private composition is given: its routing, its page support, and the earlier feedback on its open routes. */
     public Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return read(job, admitted, true);
+        return read(job, admitted, Set.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION));
+    }
+
+    /**
+     * What the mentor's practice-page call is given: its page support and the earlier feedback on the practice page. A
+     * note in the person's private conversation is no input to it (ADR 0160, amendment of 2026-12-14, item 6).
+     */
+    public Read readForPracticePage(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
+        return read(job, admitted, Set.of(FeedbackDestination.PRACTICE_PAGE));
     }
 
     /** Preparation rechecks routing and page support only; earlier private feedback is no input to it. */
     public Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return read(job, admitted, false);
+        return read(job, admitted, Set.of());
     }
 
     /** The private feedback this review already prepared on these admitted results, for the one person they name. */
@@ -200,7 +209,8 @@ public class FeedbackCompositionService {
                 admitted.stream().map(AdmittedResultSnapshot::id).toList());
     }
 
-    private Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted, boolean withHistory) {
+    /** @param earlier the private destinations whose earlier feedback is read; none reads no feedback */
+    private Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted, Set<FeedbackDestination> earlier) {
         var people = admitted.stream()
                 .map(row -> row.candidate().developerId())
                 .distinct()
@@ -249,7 +259,11 @@ public class FeedbackCompositionService {
                         retained.add(result);
                 }
         }
-        var routes = withHistory ? routes(context, admitted, retained) : List.<PrivateFeedbackHistory.Route>of();
+        var routes = earlier.isEmpty()
+                ? List.<PrivateFeedbackHistory.Route>of()
+                : routes(context, admitted, retained).stream()
+                        .filter(route -> earlier.contains(route.destination()))
+                        .toList();
         PrivateFeedbackHistory said = routes.isEmpty()
                 ? null
                 : feedbackHistory
@@ -265,7 +279,7 @@ public class FeedbackCompositionService {
                         entry.repositoryIds(),
                         entry.sourceJobIds()))
                 .forEach(readCopies::add);
-        Map<Long, ItemRefDTO> items = withHistory && !retained.isEmpty()
+        Map<Long, ItemRefDTO> items = !earlier.isEmpty() && !retained.isEmpty()
                 ? references.items(
                         job.getWorkspaceId(),
                         retained.stream()

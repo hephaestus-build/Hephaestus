@@ -173,7 +173,7 @@ class ProxyRoutingService {
 
     /**
      * Sends a mentor attempt's request only inside its dispatch fence ({@link MentorDispatchFence}), which holds the
-     * attempt's lease, route and authority until the request has left.
+     * attempt's lease, route and authority, and what the call's session read, until the request has left.
      */
     void sendMentorRequest(ProxyRouting routing, Runnable handoff) {
         var attempt = routing.attempt();
@@ -182,6 +182,7 @@ class ProxyRoutingService {
                 attempt.number(),
                 Objects.requireNonNull(routing.modelId()),
                 Objects.requireNonNull(routing.connectionId()),
+                Objects.requireNonNull(routing.mentorSession()),
                 handoff);
         switch (admission) {
             case SENT -> {}

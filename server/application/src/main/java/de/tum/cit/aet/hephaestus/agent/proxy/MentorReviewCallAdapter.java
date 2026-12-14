@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
-import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.observability.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.practices.spi.ModelKind;
 import java.nio.charset.StandardCharsets;
@@ -21,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -80,7 +80,8 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 call.deadline(),
                 // A model with no limit is refused by the proxy, as a sandbox's call is.
                 ProxyRouting.outputLimitOf(
-                        routed.model().contextWindow(), routed.model().maxOutputTokens()));
+                        routed.model().contextWindow(), routed.model().maxOutputTokens()),
+                call.prompt().session());
         var body = body(
                 protocol,
                 call.prompt(),
@@ -113,9 +114,18 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 return refused(status, response.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER));
             byte[] bytes = bytes(response.getBody());
             if (bytes.length > MAX_RESPONSE_BYTES) return new Answer.Refused("RESPONSE_TOO_LARGE", false);
+            JsonNode answer;
+            try {
+                answer = mapper.readTree(bytes);
+            } catch (JacksonException malformed) {
+                // The provider's fault, as a server error is: a later claim asks again.
+                return new Answer.Refused("RESPONSE_UNREADABLE", false);
+            }
+            // An empty body reads as a missing node, without an exception. No protocol answers with less than an
+            // object.
+            if (!answer.isObject()) return new Answer.Refused("RESPONSE_UNREADABLE", false);
             @Nullable
-            String arguments =
-                    arguments(protocol, mapper.readTree(bytes), call.prompt().toolName());
+            String arguments = arguments(protocol, answer, call.prompt().toolName());
             return arguments == null
                     ? new Answer.NoCall()
                     : new Answer.Called(arguments, routed.model().upstreamModelId());
@@ -187,7 +197,7 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
      */
     ObjectNode body(
             LlmApiProtocol protocol,
-            WorkPlaceCompositions.Prompt prompt,
+            ReviewModelCalls.Prompt prompt,
             boolean forced,
             @Nullable ReasoningEffort reasoningEffort) {
         var body = mapper.createObjectNode().put("model", "mentor");

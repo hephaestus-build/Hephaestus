@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedReviewOnWork;
@@ -110,7 +111,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     private static void validateBatch(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
         if (workspaceId <= 0
-                || drafts.size() > 30
+                || drafts.size() > OnWorkFeedback.MAX_DRAFTS
                 || drafts.stream()
                         .anyMatch(draft -> draft.workspaceId() != workspaceId
                                 || !draft.reviewId().equals(reviewId))

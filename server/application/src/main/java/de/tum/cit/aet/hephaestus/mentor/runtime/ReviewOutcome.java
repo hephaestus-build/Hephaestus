@@ -20,5 +20,16 @@ public enum ReviewOutcome {
     NO_CHECK_IN,
     ANSWER_INVALID,
     DIGEST_CONFLICT,
+    /** The model gateway refused the call: a spent or held budget, or the attempt's call bound. */
+    LIMIT_REACHED,
+    /** The model gateway refused the call: its time ran out. */
+    TIMED_OUT,
+    /** The model gateway refused the call: the gateway or the provider had no capacity for it. */
+    NO_CAPACITY,
+    /** The model gateway refused the call: the provider named the request too large, or its answer was too large. */
+    TOO_LONG,
+    /** The model gateway refused the call: any other error of the provider. */
+    PROVIDER_UNAVAILABLE,
+    /** No call was due, or the request failed before one could decide. */
     NOT_RUN
 }

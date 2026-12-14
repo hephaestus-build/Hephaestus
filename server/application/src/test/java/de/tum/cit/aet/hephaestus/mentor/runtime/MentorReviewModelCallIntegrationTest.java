@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -53,6 +55,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -76,6 +79,19 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             "digest",
             "[]",
             null);
+
+    private static final PracticePageCompositions.Prompt PAGE = new PracticePageCompositions.Prompt(
+            "You write the practice page.",
+            "The results.",
+            "write_practice_page",
+            "Decide the practice page.",
+            "{\"type\":\"object\"}");
+
+    /** A tool call of {@code write_practice_page}. */
+    private static final String PAGE_ANSWER = """
+            {"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call-2","type":"function",
+            "function":{"name":"write_practice_page","arguments":"{\\"cards\\":[]}"}}]},"finish_reason":"tool_calls"}],
+            "usage":{"prompt_tokens":90,"completion_tokens":20}}""";
 
     /** A tool call of {@code check_package}, with the usage that the ledger row records. */
     private static final String ANSWER = """
@@ -128,6 +144,10 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private OnWorkFeedback onWork;
 
+    /** The practice page's own check of its receipt, behind the scripted session. */
+    @Autowired
+    private PracticePageCompositions realPages;
+
     @Autowired
     private WorkspaceLlmConnectionRepository connections;
 
@@ -140,6 +160,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MockWebServer upstream = new MockWebServer();
     private final WorkPlaceCompositions workPlaces = mock(WorkPlaceCompositions.class);
+    private final PracticePageCompositions pages = mock(PracticePageCompositions.class);
     private MentorReviewFixture seeds;
     private MentorReviewFixture.Sealed review;
     private MentorAttempts attempts;
@@ -192,7 +213,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                     }
                 },
                 onWork,
-                (workspaceId, reviewId) -> true));
+                (workspaceId, reviewId) -> true,
+                pages));
         var routes = mock(MentorReviewRouteAdapter.class);
         when(routes.current(any(), any(), any()))
                 .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
@@ -210,6 +232,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(workPlaces.vouches(any())).thenReturn(true);
+        when(pages.vouches(any())).thenAnswer(call -> realPages.vouches(call.getArgument(0)));
         var gateway = MentorModelProxy.gateway(
                 context,
                 new MentorReviewDispatch(
@@ -217,6 +240,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                         attempts,
                         reviewRows,
                         workPlaces,
+                        pages,
                         onWork,
                         copies,
                         new TransactionTemplate(transactions)),
@@ -230,6 +254,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 owners,
                 new TransactionTemplate(transactions),
                 workPlaces,
+                pages,
                 gateway.calls(),
                 onWork,
                 new MentorReviewProperties(true),
@@ -267,6 +292,82 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(number(call, "input_tokens")).isEqualTo(120L);
         assertThat(number(call, "output_tokens")).isEqualTo(30L);
         assertThat(refusals()).isEmpty();
+    }
+
+    /**
+     * A review with no work-place handoff, as a workspace that keeps the copy on the work off seals it: the practice
+     * page's call still passes the gateway and the dispatch fence, and its answer decides the review on this claim.
+     */
+    @Test
+    void shouldReachTheProviderForThePracticePageWhenTheWorkHasNoHandoff() {
+        when(workPlaces.prompt(any())).thenReturn(Optional.empty());
+        when(workPlaces.vouches(any())).thenReturn(false);
+        when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(PAGE));
+        when(pages.call(any(), anyLong(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of()));
+        seeds.receipt(review.job(), List.of());
+        upstream.enqueue(pageAnswer());
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "HANDOFF_EXPIRED")
+                .containsEntry("advice_outcome", "NOTHING_TO_SAY");
+        assertThat(refusals()).isEmpty();
+    }
+
+    /**
+     * The provider refuses the practice page's call after it answered the work's: the review is still decided on this
+     * claim with the work's outcome, and the page's outcome and the refusal counter name the provider's refusal.
+     */
+    @Test
+    void shouldKeepTheWorksOutcomeWhenTheProviderRefusesThePracticePagesCall() {
+        when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(PAGE));
+        seeds.receipt(review.job(), List.of());
+        upstream.enqueue(answer());
+        upstream.enqueue(new MockResponse.Builder()
+                .code(400)
+                .addHeader("Content-Type", "application/json")
+                .body("{\"error\":{\"message\":\"too long\"}}")
+                .build());
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(upstream.getRequestCount()).isEqualTo(2);
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "NOTHING_TO_SAY")
+                .containsEntry("advice_outcome", "PROVIDER_UNAVAILABLE");
+        assertThat(refusals()).containsExactly(Map.entry("page_provider_unavailable", 1.0));
+    }
+
+    /**
+     * The provider answers the practice page's call with a 200 and an empty body. That is the provider's failure, not an
+     * answer without a call: the page's outcome and the refusal counter say so, and the work's outcome stays.
+     */
+    @Test
+    void shouldCountAnEmptyAnswerToThePracticePagesCallAsTheProvidersFailure() {
+        when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(PAGE));
+        seeds.receipt(review.job(), List.of());
+        upstream.enqueue(answer());
+        upstream.enqueue(answer(""));
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(upstream.getRequestCount()).isEqualTo(2);
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "NOTHING_TO_SAY")
+                .containsEntry("advice_outcome", "PROVIDER_UNAVAILABLE");
+        assertThat(refusals()).containsExactly(Map.entry("page_provider_unavailable", 1.0));
     }
 
     /**
@@ -409,12 +510,13 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A provider's server error passes: the claim commits nothing, and the claim after its lease calls again on the next
-     * epoch and decides the review. Each call has its own ledger row.
+     * A provider's server error passes, and so does its 200 with an empty body: the claim commits nothing, and the claim
+     * after its lease calls again on the next epoch and decides the review. Each call has its own ledger row.
      */
-    @Test
-    void shouldCallAgainOnTheNextClaimAfterAProvidersServerError() {
-        upstream.enqueue(overloaded());
+    @ParameterizedTest
+    @CsvSource({"503, '{\"error\":{\"message\":\"overloaded\"}}'", "200, ''"})
+    void shouldCallAgainOnTheNextClaimAfterAProvidersFailure(int code, String body) {
+        upstream.enqueue(answer(code, body));
         upstream.enqueue(answer());
 
         assertThat(runner.run(seeds.account())).isZero();
@@ -446,10 +548,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
      * A provider that fails each claim's call is bounded by the claims: after the last lapsed lease, the control pass
      * ends the request with its reason, and no later run claims or calls again.
      */
-    @Test
-    void shouldEndTheRequestWhenTheProviderFailsEveryClaim() {
+    @ParameterizedTest
+    @CsvSource({"503, '{\"error\":{\"message\":\"overloaded\"}}'", "200, ''"})
+    void shouldEndTheRequestWhenTheProviderFailsEveryClaim(int code, String body) {
         for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
-            upstream.enqueue(overloaded());
+            upstream.enqueue(answer(code, body));
             assertThat(runner.run(seeds.account())).isZero();
             var leased = attempt();
             assertThat(leased).containsEntry("state", "LEASED");
@@ -474,14 +577,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(refusals()).containsExactly(Map.entry("passing", (double) MentorAttempt.MAX_CLAIMS));
     }
 
-    private static MockResponse overloaded() {
-        return new MockResponse.Builder()
-                .code(503)
-                .addHeader("Content-Type", "application/json")
-                .body("{\"error\":{\"message\":\"overloaded\"}}")
-                .build();
-    }
-
     /** Lets the attempt's lease lapse, as the clock would. */
     private void lapse(Map<String, @Nullable Object> attempt) {
         owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", id(attempt));
@@ -492,9 +587,22 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     private static MockResponse answer() {
+        return answer(ANSWER);
+    }
+
+    private static MockResponse pageAnswer() {
+        return answer(PAGE_ANSWER);
+    }
+
+    private static MockResponse answer(String body) {
+        return answer(200, body);
+    }
+
+    private static MockResponse answer(int status, String body) {
         return new MockResponse.Builder()
+                .code(status)
                 .addHeader("Content-Type", "application/json")
-                .body(ANSWER)
+                .body(body)
                 .build();
     }
 

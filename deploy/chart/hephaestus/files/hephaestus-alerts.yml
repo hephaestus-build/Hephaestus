@@ -460,7 +460,7 @@ groups:
           summary: One step of the mentor's review pass failed at least ten times in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorReviewCallsRefused
-        expr: sum by (refusal) (increase(mentor_review_call_refused_total{job="hephaestus",refusal=~"limits_changed|provider_unavailable|not_admitted|review_unavailable"}[15m])) >= 5
+        expr: sum by (refusal) (increase(mentor_review_call_refused_total{job="hephaestus",refusal=~"limits_changed|provider_unavailable|not_admitted|review_unavailable|page_.*"}[15m])) >= 5
         labels:
           severity: warning
         annotations:

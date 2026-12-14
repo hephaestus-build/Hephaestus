@@ -1251,13 +1251,41 @@ Without those guards, a seal that chose `MENTOR` or `WORK_PLACE` would still sta
 
 ### The mentor's review call
 
-The mentor's review runner makes one model call for each claim of a review attempt.
-The call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
+The mentor's review runner makes two model calls for each claim of a review attempt, in this order:
+
+1. The work call (`WorkPlaceCompositions`) writes the feedback on the work.
+   It runs only when the seal wrote a work-place handoff. Without one, the work's outcome is `HANDOFF_EXPIRED`, and the practice-page call still runs.
+2. The practice-page call (`PracticePageCompositions`) decides the author's practice page.
+   It reads the author's own results of the sealed review (`SealedReviewReads.forOwner`).
+   It also reads the page's support and the author's earlier feedback on the page, and nothing else.
+   For example, it does not read notes from the author's private conversation.
+   It runs after the work call, and nothing that it reads goes into the work call.
+   It runs only when the author has a result that did not meet its practice.
+
+The practice-page answer gives one decision for each of those practices: a card or a withholding.
+A card follows the rules of `PracticePageCards`, and the page's support must admit its practice.
+
+Each decision is stored, a withholding too.
+One package holds at most 30 pieces of feedback, so the commit submits a larger set in several packages.
+The commit submits the work's feedback, and then the page's feedback, to preparation.
+The request records the page's result as its advice outcome (`advice_outcome`): `SUBMITTED`, `NOTHING_TO_SAY`, `CHECK_REFUSED`, `ANSWER_INVALID`, a refusal of preparation, a refusal of the gateway, or `NOT_RUN` when no call was due.
+A refusal of the page's feedback does not stop the work's feedback.
+
+The dispatch fence (`MentorDispatchFence`) rechecks, at the send, what that call read.
+For the work call, the work-place handoff must still be there.
+For both calls, the sealed job's receipt must still be held and name no erased person.
+A commit that carries feedback checks the same receipt again. If it no longer holds, the commit stores no feedback and the request ends with `BASIS_CHANGED`.
+
+Both calls share this one receipt. Thus the erasure of a person whose words only the practice-page call read also stops the feedback on the work.
+This can remove more than is necessary, but never less.
+
+Each call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
 The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.
 The call guard (`ScanCallGuard`) checks that the attempt answers a person's review in the call's workspace.
-It refuses a call when the ledger already has two calls for the attempt's lease epoch.
+It refuses a call when the ledger already has four calls for the attempt's lease epoch: two times the two calls of the runner.
 
-The runner puts each refusal into one of two groups:
+The runner puts each refusal of the work call into one of two groups.
+The same groups apply to a practice-page call that ran without a work call:
 
 - A final refusal ends the attempt at once, and the request settles with its reason.
   Examples are a spent budget, the call bound, a changed AI choice and removed work.
@@ -1267,12 +1295,36 @@ The runner puts each refusal into one of two groups:
   Work that the guard no longer admits ends it with `AUTHORIZATION_CHANGED`, as the request's own authority check does.
   The counter keeps the guard's refusal apart as `review_unavailable`, so that the alert sees a defect in the guard.
 - A passing refusal commits nothing. Examples are no capacity, a timeout, a rate limit and a server error.
+  An answer that is empty or is no JSON object is passing too.
   A budget that only the workspace's open calls hold is passing too (`BUDGET_HELD`): their bounds free up when they end.
   The lease lapses, and a later claim calls again.
   After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.
 
+A practice-page call that follows a work call must not lose the work's checked feedback.
+No private signal decides whether the feedback on the work is released, and the size of the private feedback can cause a refusal.
+Thus the runner divides the refusals of that call differently:
+
+- A changed AI choice, authority or route, removed work, or a lost lease ends the attempt.
+  The work call has the same rule.
+- For any other refusal, final or passing, the runner commits the work's feedback at once.
+  The reason becomes the advice outcome, and no later claim calls again for that page.
+
+| Advice outcome | The gateway refused the practice-page call because |
+|---|---|
+| `LIMIT_REACHED` | The budget is spent or held by open calls, or the attempt reached its call bound. |
+| `TIMED_OUT` | The call's time ended, or the provider timed out. |
+| `NO_CAPACITY` | The gateway had no free place for the call, or the provider set a rate limit. |
+| `TOO_LONG` | The provider answered 413: the prompt is too long. |
+| `PROVIDER_UNAVAILABLE` | The provider failed in another way. It can answer a prompt that is too long with a plain 400, or send no data for five minutes. Its answer can also be larger than the gateway accepts, or not be JSON. |
+
+These outcomes keep missing practice-page feedback apart from `NOTHING_TO_SAY` and from `NOT_RUN`.
+Do not show one of them as missing evidence or as a review with nothing to improve.
+
+The practice-page call ends one minute before the lease does, so that the commit of the work's feedback still has time.
+
 `mentor_review_call_refused_total` counts each refusal by its group and result ([Metrics](/admin/metrics)).
 Its `limits_changed` value is the end reason `LIMIT_REACHED`.
+Its `page_` values are the advice outcomes in the table above.
 `HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
 The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).
 

@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -97,6 +99,7 @@ class MentorReviewCallAdapterTest {
         assertThat(routing.getValue().workspaceId()).isEqualTo(WORKSPACE);
         assertThat(routing.getValue().connectionScope()).isEqualTo(UsageFundingSource.WORKSPACE);
         assertThat(routing.getValue().outputLimit()).isEqualTo(2_048L);
+        assertThat(routing.getValue().mentorSession()).isEqualTo(ReviewModelCalls.Session.WORK_PLACE);
         var sent = mapper.readTree(body.getValue());
         assertThat(sent.path("system").asString()).isEqualTo("You review work.");
         assertThat(sent.path("tool_choice").path("name").asString()).isEqualTo("check_package");
@@ -191,6 +194,21 @@ class MentorReviewCallAdapterTest {
         assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
         assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Refused("CAPACITY", false));
         assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.NoCall());
+    }
+
+    /**
+     * A 200 whose body is no JSON object is the provider's fault: a refusal that passes, not a failure of the runner
+     * and not an answer without a call. An empty body is one, and Jackson reads it without an exception.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"choices\":[{", "", "null", "[]"})
+    void shouldRefuseAnAnswerThatIsNoJsonObject(String body) {
+        routed(LlmApiProtocol.OPENAI_COMPLETIONS, false);
+        doReturn(ResponseEntity.ok(body.getBytes(StandardCharsets.UTF_8)))
+                .when(proxy)
+                .serve(any(), any(), isNull(), any(), any(), isNull());
+
+        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Refused("RESPONSE_UNREADABLE", false));
     }
 
     /**
