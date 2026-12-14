@@ -193,6 +193,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
                     "HostPairingRepository.insertIfAbsent",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
+                    // Each work-place lease and settle statement binds its scope, attempt and the clock's instant
+                    // individually.
+                    "MentorWorkPlaceRepository.leaseLive",
+                    "MentorWorkPlaceRepository.leaseOrSkip",
+                    "MentorWorkPlaceRepository.settle",
                     "ResultRepository.findReuseCandidate");
 
             ArchCondition<JavaClass> haveMethodsWithLimitedParams =
