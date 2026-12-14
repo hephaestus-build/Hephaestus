@@ -78,7 +78,8 @@ public class MentorTeamAttempts {
      * {@code TEAM_AI_NOT_PERMITTED}, and the team sees the fixed line. No model call is prepared for it. That ending
      * takes the thread, the last lock, so the claim returns after it.
      *
-     * <p>A review that still runs leaves its attempt queued until a recheck, with no lease and no claim spent.
+     * <p>A review that still runs leaves its attempt queued until a recheck, with no lease and no claim spent. The team
+     * AI rule is asked only once the review has ended, so a rule that is off while the review runs ends nothing yet.
      */
     @Transactional
     public List<TeamAttemptLease> claim(ReviewScope.Team team, WorkClass workClass, int limit, Duration lease) {
@@ -99,6 +100,19 @@ public class MentorTeamAttempts {
                 : attempts.due(workspace, id, workClass.name(), MentorAttempt.MAX_CLAIMS, (int) room * 2);
         for (var due : candidates) {
             if (leases.size() == room) break;
+            var request = attempts.requestOf(workspace, id, due.getRequest()).orElse(null);
+            if (request == null) continue;
+            @Nullable MentorRequestKindRules rules = rules(request.getKind());
+            // The review still runs: the attempt waits with no lease and no claim, out of the due listing meanwhile.
+            // The team AI rule below then never ends a request whose review has not ended. This read takes no lock, so
+            // the refusal keeps its review key before the request; a review that ended never runs again.
+            if (rules != null && rules.waiting(request)) {
+                if (attempts.lockLiveRequestOrSkip(workspace, id, due.getRequest(), due.getVersion())
+                        .isPresent()) {
+                    var _ = attempts.postpone(workspace, id, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
+                }
+                continue;
+            }
             @Nullable UUID review = due.getReview();
             if (review != null && !teamAi.permits(workspace, review)) {
                 if (refuseTeamAi(team, review, due.getRequest())) return leases;
@@ -106,13 +120,6 @@ public class MentorTeamAttempts {
             }
             if (attempts.lockLiveRequestOrSkip(workspace, id, due.getRequest(), due.getVersion())
                     .isEmpty()) continue;
-            var request = attempts.requestOf(workspace, id, due.getRequest()).orElseThrow();
-            @Nullable MentorRequestKindRules rules = rules(request.getKind());
-            // The review still runs: the attempt waits with no lease and no claim, out of the due listing meanwhile.
-            if (rules != null && rules.waiting(request)) {
-                var _ = attempts.postpone(workspace, id, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
-                continue;
-            }
             UUID token = UUID.randomUUID();
             var leased = attempts.leaseOrSkip(
                     workspace, id, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS);

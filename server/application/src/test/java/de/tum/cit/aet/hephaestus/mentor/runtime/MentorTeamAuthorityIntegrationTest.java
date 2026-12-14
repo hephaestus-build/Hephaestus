@@ -195,6 +195,30 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         assertThat(prepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
     }
 
+    /**
+     * The team AI rule is asked only once the review has ended. A rule that is off while the review runs ends nothing,
+     * so a team whose rule is on again by the time the review ends gets its review prepared.
+     */
+    @Test
+    void shouldEndNothingWhileTheTeamReviewRunsAndTeamAiIsOff() {
+        owner.update("UPDATE mentor_attempt SET due_at = now() + interval '1 hour' WHERE request_id = ?", request);
+        sealTeamReview("RUNNING");
+        teamAiOff();
+
+        assertThat(claim(team, WorkClass.BACKGROUND, 1, LEASE)).isEmpty();
+        assertThat(row("mentor_request", request))
+                .containsEntry("state", "OPEN")
+                .containsEntry("end_reason", null);
+        assertThat(feedback()).isEmpty();
+        assertThat(lines()).isEmpty();
+
+        owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", seeds.workspace());
+        owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", review);
+        owner.update("UPDATE mentor_attempt SET due_at = now() - interval '1 second' WHERE request_id = ?", request);
+
+        assertThat(prepare(leased())).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+    }
+
     /** P2, the setting turns off after the claim: prepare fails the request, and the team sees only the fixed line. */
     @Test
     void shouldFailTheTeamRequestAtPrepareWhenTeamAiTurnsOffAfterTheClaim() {

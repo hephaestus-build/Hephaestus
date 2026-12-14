@@ -49,6 +49,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -471,9 +472,12 @@ class MentorReviewRunnerTest {
      * A tick whose owner listing fails counts it as the step run and starts no listed owner. The team pass still runs in
      * the free slots, so a failing listing cannot leave the teams' work to expire.
      */
-    @Test
-    void shouldCountAFailedListingAndStillRunTheTeams() {
-        when(intake.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCountAFailedListingAndStillRunTheTeams(boolean accountsFail) {
+        if (accountsFail)
+            when(intake.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
+        else when(places.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
         beans.addBean("teamWork", teamWork);
         var team = new ReviewScope.Team(1L, UUID.randomUUID());
         when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
