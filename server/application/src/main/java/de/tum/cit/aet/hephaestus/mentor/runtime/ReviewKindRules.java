@@ -21,11 +21,14 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * A sealed review's request (ADR 0160), owned by its author or by its work place: its owner must still be allowed to
- * act on the review, and its route comes from the workspace's review assignment. Its commit holds the review at position 4 (RV3 § 4) and submits the checked
- * feedback for the work through {@link OnWorkFeedback}, inside the commit: a refused package rolls the whole commit
- * back. A team's seal post writes the team's guidance from the same reply; a person's advice and contact are not
- * written in this layer.
+ * A sealed review's request (ADR 0160), owned by its author, by its work place or by a project team: its owner must
+ * still be allowed to act on the review, and its route comes from the workspace's review assignment. Its commit holds
+ * the review at position 4 (RV3 § 4).
+ *
+ * <p>For an author or a work place, the commit submits the checked feedback for the work through
+ * {@link OnWorkFeedback}, inside the commit: a refused package rolls the whole commit back. For a team, a commit that
+ * answers the request writes the post in the review's team thread. From the same checked reply, it can also revise or
+ * retire the team's guidance. A person's advice and contact are not written in this layer.
  */
 @Component
 @ConditionalOnServerRole
