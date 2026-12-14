@@ -1196,10 +1196,11 @@ The seal chooses in this order:
 
 1. A pinned review keeps its pin.
 2. For team work, the team rule below. For another item kind that `LEGACY` never composes for, `OBSERVATIONS`.
-3. `LEGACY` while the gate is closed or the workspace does not select the mentor.
-4. `LEGACY` for every route without a cutover.
-5. `WORK_PLACE` when no author practice names one linked person.
-6. `MENTOR` when the author qualifies, else `WORK_PLACE` with the reason.
+3. `LEGACY` for every route without a cutover.
+4. `WORK_PLACE` when no author practice names one linked person.
+5. `MENTOR` when the author qualifies, else `WORK_PLACE` with the reason.
+
+Every workspace takes this order. No setting selects the mentor.
 
 A route without a cutover is a backfill, an item other than a pull or merge request, or a practice about another role.
 
@@ -1234,20 +1235,14 @@ No seal starts the work-place composer. `WorkPlaceDecisionArchitectureTest` keep
 Only the mentor's decision starts it, and only the mentor's commit submits a work copy.
 The mentor's decision on a work place's event is not built yet. Until it is, the event waits, and nothing reaches the work.
 
-Two settings select the mentor, and both are off by default:
+The mentor takes up the events while `hephaestus.mentor.review.enabled` is on, which is the default.
+An operator turns it off to pause the mentor. A paused mentor leaves each event in its inbox, and the next pass takes it up.
+A handoff that expires during the pause records silence for the fix on the work.
 
-- `hephaestus.practice-review.feedback-producer.allow-mentor-before-advice-erasure` opens the gate. It is for a synthetic proof environment only.
-- `hephaestus.practice-review.feedback-producer.mentor-workspace-ids` lists the workspaces.
-
-The gate stays closed in production until a release opens it. That release needs all of these:
-
-- It comes after the release that registers the advice stores in the erasure inventory.
-- Every seal, claim and repair replica runs a release that knows the producer.
-- Both consumers run: the mentor's review handler and the work-place task. After the amendment of 2026-12-08, the handler also decides for a `WORK_PLACE` review.
-- The ADR 0121 step-3 proof passed.
-- The hand-off, reclaim and repair guards below shipped.
-
-Without those guards, a seal that chose `MENTOR` or `WORK_PLACE` would still start the legacy composition.
+The release that made the mentor the default is a stopped upgrade ([ADR 0160, amendment of 2026-12-14](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md)).
+Every server stops before it starts, so no older server pins `LEGACY` for a route that has a cutover.
+Erasure reaches every advice and mentor store: `AccountErasureIntegrationTest` erases a person from each of them.
+The hand-off, reclaim and repair guards below keep a seal that chose `MENTOR` or `WORK_PLACE` from starting the legacy composition.
 
 ### The mentor's review call
 

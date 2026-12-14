@@ -27,8 +27,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,9 +34,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Chooses the producer of a sealed item review once, and pins it on the review (ADR 0160). Every later seal of the
- * review takes the pin. The mentor produces only for a pull or merge request whose practices are all about its author,
- * and only when that author qualifies; another such review goes to its work place, whose mentor inbox gets the review's
- * one reference (ADR 0160, amendment of 2026-12-08). Every other review stays LEGACY.
+ * review takes the pin. In every workspace, the mentor produces for a pull or merge request whose practices are all
+ * about its author when that author qualifies; another such review goes to its work place, whose mentor inbox gets the
+ * review's one reference (ADR 0160, amendment of 2026-12-08). A review that no route takes yet stays LEGACY until its
+ * route ships (ADR 0160, amendment of 2026-12-14).
  * The author qualifies with a linked, active account that made an explicit AI choice and keeps practice feedback
  * delivery on, a current, visible membership, and a write fence that admits them.
  *
@@ -50,8 +49,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 public class FeedbackProducerSelection {
-    private static final Logger log = LoggerFactory.getLogger(FeedbackProducerSelection.class);
-
     public record Choice(FeedbackProducer producer, FeedbackProducerReason reason) {}
 
     /** What a seal holds for a team before it holds the submitted version (RV1-DESIGN.md, the team seal lock order). */
@@ -68,7 +65,6 @@ public class FeedbackProducerSelection {
         record Locked(UUID teamId, List<Long> members) implements TeamHold {}
     }
 
-    private final FeedbackProducerProperties properties;
     private final ReviewProducerPin pins;
     private final ReviewJobAssignments assignments;
     private final MentorReviewIntake intake;
@@ -82,7 +78,6 @@ public class FeedbackProducerSelection {
     private final TeamResults teamResults;
 
     FeedbackProducerSelection(
-            FeedbackProducerProperties properties,
             ReviewProducerPin pins,
             ReviewJobAssignments assignments,
             MentorReviewIntake intake,
@@ -94,7 +89,6 @@ public class FeedbackProducerSelection {
             TeamFeedbackPort teamFeedback,
             TeamAiPermission teamAi,
             TeamResults teamResults) {
-        this.properties = properties;
         this.pins = pins;
         this.assignments = assignments;
         this.intake = intake;
@@ -106,9 +100,6 @@ public class FeedbackProducerSelection {
         this.teamFeedback = teamFeedback;
         this.teamAi = teamAi;
         this.teamResults = teamResults;
-        if (properties.isAllowMentorBeforeAdviceErasure())
-            log.warn("A seal may choose the mentor before the release that opens it: for a synthetic proof environment"
-                    + " only");
     }
 
     /**
@@ -251,16 +242,14 @@ public class FeedbackProducerSelection {
     }
 
     private Choice decide(ReviewJob job, ReviewSnapshot review, String admissionDigest) {
-        if (!properties.isAllowMentorBeforeAdviceErasure()) return legacy(FeedbackProducerReason.GATE_CLOSED);
-        if (!properties.getMentorWorkspaceIds().contains(job.getWorkspaceId()))
-            return legacy(FeedbackProducerReason.NOT_SELECTED);
+        // Only a pull request has a cutover, so any other route keeps LEGACY without reading its assignments.
+        if (!WorkPlaceHandoffEnrolment.PULL_REQUEST.equals(review.item().kind())
+                || review.origin() == ReviewOrigin.BACKFILL) return legacy(FeedbackProducerReason.UNSUPPORTED_ROUTE);
         var assigned = assignments.load(job);
         // A reviewer's practice has a private destination with no cutover yet, so only author practices may leave it.
-        if (!WorkPlaceHandoffEnrolment.PULL_REQUEST.equals(review.item().kind())
-                || review.origin() == ReviewOrigin.BACKFILL
-                || assigned.stream()
-                        .map(assignment -> assignment.practice().definition().about())
-                        .anyMatch(about -> about != null && about != AboutRole.AUTHOR))
+        if (assigned.stream()
+                .map(assignment -> assignment.practice().definition().about())
+                .anyMatch(about -> about != null && about != AboutRole.AUTHOR))
             return legacy(FeedbackProducerReason.UNSUPPORTED_ROUTE);
         var authors = assigned.stream()
                 .filter(assignment -> assignment.practice().definition().about() == AboutRole.AUTHOR)

@@ -287,6 +287,8 @@ spec:
             {{- end }}
             - name: HEPHAESTUS_MCP_ENABLED
               value: {{ $config.mcpEnabled | quote }}
+            - name: HEPHAESTUS_MENTOR_REVIEW_ENABLED
+              value: {{ $config.mentorReviewEnabled | quote }}
             - name: HEPHAESTUS_INTEGRATION_SLACK_CLIENT_ID
               value: {{ $config.slack.clientId | quote }}
             {{- include "hephaestus.secretEnv" (dict "root" . "env" "HEPHAESTUS_INTEGRATION_SLACK_CLIENT_SECRET" "optional" true) | nindent 12 }}

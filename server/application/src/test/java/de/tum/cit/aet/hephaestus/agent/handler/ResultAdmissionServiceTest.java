@@ -1098,12 +1098,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         return new AdmittedResultSnapshot(id, candidate, List.of());
     }
 
-    /** The real hand-off with its gate closed, as by default: every seal stays LEGACY and is announced. */
+    /** The real hand-off for the test data's document review, which no route takes yet: it stays LEGACY. */
     static FeedbackProducerSelection legacyProducer(ApplicationEventPublisher events) {
         var pins = mock(ReviewProducerPin.class);
         lenient().when(pins.pinned(anyLong(), any())).thenReturn(Optional.empty());
         return new FeedbackProducerSelection(
-                new FeedbackProducerProperties(),
                 pins,
                 mock(ReviewJobAssignments.class),
                 mock(MentorReviewIntake.class),
