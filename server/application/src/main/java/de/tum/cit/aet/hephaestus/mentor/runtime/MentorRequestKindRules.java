@@ -8,11 +8,17 @@ import java.util.UUID;
 
 /**
  * What one request kind adds to the runtime's prepare and commit, for every owner: the request and attempt rows carry
- * the owner ({@link MentorRequest#owner()}). One bean per kind. A kind with no bean is never admitted. Each method runs
- * in the caller's transaction, after the request and attempt locks, and may lock only what comes after them.
+ * the owner ({@link MentorRequest#owner()}). One bean per kind and owner kind that it {@link #serves}. A request with no
+ * bean is never admitted. Each method runs in the caller's transaction, after the request and attempt locks, and may
+ * lock only what comes after them.
  */
 interface MentorRequestKindRules {
     MentorRequest.Kind kind();
+
+    /** Whether these rules also hold for a request of the owner kind. */
+    default boolean serves(OwnerKind owner) {
+        return true;
+    }
 
     /**
      * Takes what the kind locks before the request (RV3 § 4, position 4), in the commit's transaction after the owner

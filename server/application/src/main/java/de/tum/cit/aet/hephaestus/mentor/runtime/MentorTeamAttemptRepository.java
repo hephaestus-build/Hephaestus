@@ -192,8 +192,8 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             @Param("lease") double leaseSeconds);
 
     /**
-     * The team's live requests that a precedence rule ends, with the rule's request reason and the review a review
-     * request answers, as {@link MentorAttemptRepository#OVERDUE} is a person's. A renew that extended the lease before
+     * The team's live requests that a precedence rule ends, with the rule's request reason and the request's
+     * review, as {@link MentorAttemptRepository#OVERDUE} is a person's. A renew that extended the lease before
      * it lapsed can still commit after a read without a lock, so only {@link #overdueHeld} decides.
      */
     String OVERDUE = """
@@ -446,13 +446,11 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
 
         String getKind();
 
-        @Nullable
         UUID getReview();
     }
 
-    /** A due attempt, with the review that its request answers, or null for a question. */
+    /** A due attempt, with the review that its request answers or, for a question, the one its thread discusses. */
     interface Due extends MentorAttemptRepository.Due {
-        @Nullable
         UUID getReview();
     }
 
@@ -465,7 +463,6 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
     interface Overdue {
         UUID getRequest();
 
-        @Nullable
         UUID getReview();
 
         String getReason();

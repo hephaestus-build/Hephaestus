@@ -169,29 +169,71 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 "sfk_mentor_request_review");
     }
 
-    /** A member's question in a team thread is a message request, and it keeps the member. */
+    /** A member's question in a team thread is a message request. It keeps the member and names the thread's review. */
     @Test
-    void shouldKeepTheMemberOnATeamQuestion() {
+    void shouldKeepTheMemberAndTheReviewOnATeamQuestion() {
+        long workspace = workspace();
+        Question question = teamQuestion(workspace, team(workspace), review(workspace));
+        UUID personal = messageRequest(workspace);
+        UUID personalSource =
+                owner.queryForObject("SELECT source_id FROM mentor_request WHERE id = ?", UUID.class, personal);
+
+        refused(
+                () -> owner.update("UPDATE mentor_request SET account_id = NULL WHERE id = ?", question.request()),
+                "ck_mentor_request_kind_shape");
+        refused(
+                () -> owner.update("UPDATE mentor_request SET review_id = NULL WHERE id = ?", question.request()),
+                "ck_mentor_request_kind_shape");
+        refused(
+                () -> owner.update("UPDATE mentor_source SET review_id = NULL WHERE id = ?", question.source()),
+                "ck_mentor_source_review");
+        refused(
+                () -> owner.update("UPDATE mentor_request SET review_id = ? WHERE id = ?", review(workspace), personal),
+                "ck_mentor_request_kind_shape");
+        refused(
+                () -> owner.update(
+                        "UPDATE mentor_source SET review_id = ? WHERE id = ?", review(workspace), personalSource),
+                "ck_mentor_source_review");
+        refused(
+                () -> owner.update(
+                        "UPDATE mentor_source SET review_id = ? WHERE id = ?", review(workspace()), question.source()),
+                "sfk_mentor_source_review");
+    }
+
+    /** Members ask any number of questions about one review, beside the review's own request. */
+    @Test
+    void shouldLetSeveralQuestionsNameOneReview() {
         long workspace = workspace();
         UUID team = team(workspace);
-        UUID source = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id, producer,
-                    revision, state, transport, owner_kind, team_id)
-                VALUES (?, ?, ?, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?)
-                """, source, member, workspace, source.toString(), team);
-        UUID question = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
-                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, team_id, workspace_id)
-                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour', '1',
-                    'app-message:1', 0, 'TEAM', ?, ?)
-                """, question, member, source, team, workspace);
-        refused(
-                () -> owner.update("UPDATE mentor_request SET account_id = NULL WHERE id = ?", question),
-                "ck_mentor_request_kind_shape");
+        UUID review = review(workspace);
+        reviewRequest(
+                workspace, review, event(workspace, review, null, "TEAM", team, "PENDING", null), null, "TEAM", team);
+
+        teamQuestion(workspace, team, review);
+        teamQuestion(workspace, team, review);
+
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM mentor_request WHERE review_id = ?", Integer.class, review))
+                .isEqualTo(3);
+    }
+
+    /** No row that names an asker outlives the review that the question was about. */
+    @Test
+    void shouldEraseAQuestionAndItsSourceWithTheReview() {
+        long workspace = workspace();
+        UUID team = team(workspace);
+        UUID review = review(workspace);
+        Question question = teamQuestion(workspace, team, review);
+        UUID attempt = attempt(question.request(), member, "TEAM", team, workspace, 1);
+        Question kept = teamQuestion(workspace, team, review(workspace));
+
+        owner.update("DELETE FROM review WHERE id = ?", review);
+
+        assertThat(count("mentor_source", question.source())).isZero();
+        assertThat(count("mentor_request", question.request())).isZero();
+        assertThat(count("mentor_attempt", attempt)).isZero();
+        assertThat(count("mentor_source", kept.source())).isOne();
+        assertThat(count("mentor_request", kept.request())).isOne();
     }
 
     /**
@@ -270,6 +312,28 @@ class MentorReviewShapeIntegrationTest extends BaseIntegrationTest {
                 VALUES (?, ?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '2 hours', ?, ?)
                 """, request, account, event, review, workspace, ownerKind, team);
         return request;
+    }
+
+    private record Question(UUID source, UUID request) {}
+
+    /** A question that the member asked in the team's thread about the review. */
+    private Question teamQuestion(long workspace, UUID team, UUID review) {
+        UUID source = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id, producer,
+                    revision, state, transport, owner_kind, team_id, review_id)
+                VALUES (?, ?, ?, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?, ?)
+                """, source, member, workspace, source.toString(), team, review);
+        UUID request = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
+                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
+                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
+                    owner_kind, team_id, workspace_id, review_id)
+                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour', '1',
+                    'app-message:1', 0, 'TEAM', ?, ?, ?)
+                """, request, member, source, team, workspace, review);
+        return new Question(source, request);
     }
 
     private UUID messageRequest(long workspace) {

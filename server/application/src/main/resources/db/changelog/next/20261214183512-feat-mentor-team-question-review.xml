@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797273312000-1" author="hephaestus">
+        <comment>A member's question in a project team's thread names the team review that the thread discusses, on its request and on its source, so both go with that review (ADR 0167). A person's own question still names no review. Nothing writes a team's question yet. NOT VALID adds the checks and the key without a table scan; the next change set validates them.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_request
+    DROP CONSTRAINT ck_mentor_request_kind_shape,
+    ADD CONSTRAINT ck_mentor_request_kind_shape CHECK (
+        (kind = 'MESSAGE'
+            AND account_id IS NOT NULL AND source_id IS NOT NULL AND audience_transport IS NOT NULL
+            AND audience_container_id IS NOT NULL AND scope_account_generation IS NOT NULL
+            AND scope_reader_epoch IS NOT NULL AND scope_consent_epoch IS NOT NULL AND scope_authority IS NOT NULL
+            AND admitted_revision IS NOT NULL AND admitted_source_ref IS NOT NULL
+            AND event_id IS NULL AND (review_id IS NOT NULL) = (owner_kind = 'TEAM')
+            AND work_outcome IS NULL AND advice_outcome IS NULL AND contact_outcome IS NULL AND post_outcome IS NULL)
+        OR (kind = 'REVIEW'
+            AND event_id IS NOT NULL AND review_id IS NOT NULL AND workspace_id IS NOT NULL
+            AND source_id IS NULL AND audience_transport IS NULL AND audience_connection_id IS NULL
+            AND audience_container_id IS NULL AND audience_thread_root IS NULL
+            AND scope_account_generation IS NULL AND scope_reader_epoch IS NULL AND scope_consent_epoch IS NULL
+            AND scope_authority IS NULL AND scope_workspace_id IS NULL AND scope_workspace_generation IS NULL
+            AND scope_binding_id IS NULL AND scope_binding_generation IS NULL AND scope_native_actor_id IS NULL
+            AND admitted_revision IS NULL AND admitted_source_ref IS NULL
+            AND delivery_fence IS NULL)) NOT VALID;
+ALTER TABLE public.mentor_source
+    ADD COLUMN review_id UUID,
+    ADD CONSTRAINT ck_mentor_source_review CHECK ((review_id IS NOT NULL) = (owner_kind = 'TEAM')) NOT VALID,
+    -- A foreign key ignores row-level security, so the review's purge or retention removes the source for every asker.
+    ADD CONSTRAINT sfk_mentor_source_review FOREIGN KEY (review_id, workspace_id)
+        REFERENCES public.review (id, workspace_id) ON DELETE CASCADE NOT VALID;
+-- The key leads an index, so a review's delete does not scan the sources.
+CREATE INDEX idx_mentor_source_review ON public.mentor_source (review_id, workspace_id);
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_source WHERE review_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'Cannot remove the review of existing team questions. Restore a verified backup instead.';
+    END IF;
+END $$;
+DROP INDEX public.idx_mentor_source_review;
+ALTER TABLE public.mentor_source
+    DROP CONSTRAINT sfk_mentor_source_review,
+    DROP CONSTRAINT ck_mentor_source_review,
+    DROP COLUMN review_id;
+ALTER TABLE public.mentor_request
+    DROP CONSTRAINT ck_mentor_request_kind_shape,
+    ADD CONSTRAINT ck_mentor_request_kind_shape CHECK (
+        (kind = 'MESSAGE'
+            AND account_id IS NOT NULL AND source_id IS NOT NULL AND audience_transport IS NOT NULL
+            AND audience_container_id IS NOT NULL AND scope_account_generation IS NOT NULL
+            AND scope_reader_epoch IS NOT NULL AND scope_consent_epoch IS NOT NULL AND scope_authority IS NOT NULL
+            AND admitted_revision IS NOT NULL AND admitted_source_ref IS NOT NULL
+            AND event_id IS NULL AND review_id IS NULL
+            AND work_outcome IS NULL AND advice_outcome IS NULL AND contact_outcome IS NULL AND post_outcome IS NULL)
+        OR (kind = 'REVIEW'
+            AND event_id IS NOT NULL AND review_id IS NOT NULL AND workspace_id IS NOT NULL
+            AND source_id IS NULL AND audience_transport IS NULL AND audience_connection_id IS NULL
+            AND audience_container_id IS NULL AND audience_thread_root IS NULL
+            AND scope_account_generation IS NULL AND scope_reader_epoch IS NULL AND scope_consent_epoch IS NULL
+            AND scope_authority IS NULL AND scope_workspace_id IS NULL AND scope_workspace_generation IS NULL
+            AND scope_binding_id IS NULL AND scope_binding_generation IS NULL AND scope_native_actor_id IS NULL
+            AND admitted_revision IS NULL AND admitted_source_ref IS NULL
+            AND delivery_fence IS NULL));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797273312000-2" author="hephaestus">
+        <comment>Validation reads every row of mentor_request and mentor_source without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_kind_shape;
+            ALTER TABLE public.mentor_source VALIDATE CONSTRAINT ck_mentor_source_review;
+            ALTER TABLE public.mentor_source VALIDATE CONSTRAINT sfk_mentor_source_review;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -80,9 +80,9 @@ public class MentorTeamAttempts {
      * newer version replaced, unless a lease still holds them.
      *
      * <p>Before it leases a review's attempt, it asks the team AI rule ({@link TeamAiReviewCheck}, as the review job's
-     * claim does). While the rule refuses, it leases nothing for that review: the request fails as
-     * {@code TEAM_AI_NOT_PERMITTED}, and the team sees the fixed line. No model call is prepared for it. That ending
-     * takes the thread, the last lock, so the claim returns after it.
+     * claim does), also for a question about that review. While the rule refuses, it leases nothing for that review: the
+     * request fails as {@code TEAM_AI_NOT_PERMITTED}, and a review's team sees the fixed line. No model call is prepared
+     * for it. That ending takes the thread, the last lock, so the claim returns after it.
      *
      * <p>A review that still runs leaves its attempt queued until a recheck, with no lease and no claim spent. The team
      * AI rule is asked only once the review has ended, so a rule that is off while the review runs ends nothing yet.
@@ -119,9 +119,8 @@ public class MentorTeamAttempts {
                 }
                 continue;
             }
-            @Nullable UUID review = due.getReview();
-            if (review != null && !teamAi.permits(workspace, review)) {
-                if (refuseTeamAi(team, review, due.getRequest())) return leases;
+            if (!teamAi.permits(workspace, due.getReview())) {
+                if (refuseTeamAi(team, request.getKind(), due.getReview(), due.getRequest())) return leases;
                 continue;
             }
             if (attempts.lockLiveRequestOrSkip(workspace, id, due.getRequest(), due.getVersion())
@@ -199,8 +198,8 @@ public class MentorTeamAttempts {
         int settled = 0;
         for (var candidate : attempts.overdue(workspace, id, kind.name(), MentorAttempt.MAX_CLAIMS, limit)) {
             UUID request = candidate.getRequest();
-            @Nullable UUID review = candidate.getReview();
-            if (review != null && !reviews.tryHoldKey(workspace, review)) continue;
+            UUID review = candidate.getReview();
+            if (!reviews.tryHoldKey(workspace, review)) continue;
             if (attempts.lockLiveOrSkip(workspace, id, request).isEmpty()) continue;
             var overdue = attempts.overdueHeld(workspace, id, request, MentorAttempt.MAX_CLAIMS);
             if (overdue.isEmpty()) continue;
@@ -217,7 +216,7 @@ public class MentorTeamAttempts {
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
             settled += attempts.settle(workspace, id, request, state.name(), reason.name());
-            if (review != null) {
+            if (kind == MentorRequest.Kind.REVIEW) {
                 endings.withheldWithoutWaiting(team, review, request, reason);
                 // The post took the thread, the last lock: the team's next ending runs in its own transaction.
                 break;
@@ -281,10 +280,9 @@ public class MentorTeamAttempts {
         if (held == null || answers == null) return false;
         @Nullable UUID token = held.getLeaseToken();
         @Nullable Instant until = held.getLeasedUntil();
-        @Nullable UUID review = answers.getReview();
+        UUID review = answers.getReview();
         if (token == null
                 || until == null
-                || review == null
                 || !FrozenRoute.workspace(workspace, modelId, connectionId).equals(MentorAttempts.frozen(held)))
             return false;
         var lease = new TeamAttemptLease(
@@ -303,7 +301,7 @@ public class MentorTeamAttempts {
                 .toList();
         return !read.isEmpty()
                 && hold(lease, rested) instanceof TeamReadHold.Held
-                && rules(MentorRequest.Kind.REVIEW) instanceof ReviewKindRules kind
+                && rules(MentorRequest.Kind.valueOf(answers.getKind())) instanceof ReviewKindRules kind
                 && kind.readCurrent(team, review, read);
     }
 
@@ -338,7 +336,7 @@ public class MentorTeamAttempts {
         MentorTeamAttemptRepository.@Nullable Answers answers = answers(lease);
         // A refusal settles the request, so it is locked for update: an upgraded share lock deadlocks with a renew's.
         if (answers == null
-                || !holdReviews(workspace, reviewOf(answers.getReview()))
+                || !holdReviews(workspace, List.of(answers.getReview()))
                 || attempts.lockRequest(workspace, id, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(workspace, id, lease.attemptId()).isEmpty()
                 || !holds(lease)
@@ -394,7 +392,7 @@ public class MentorTeamAttempts {
         @Nullable MentorRequestKindRules rules = rules(MentorRequest.Kind.valueOf(answers.getKind()));
         var rested = rules instanceof ReviewKindRules review
                 ? review.teamReviews(answers.getReview(), outcome)
-                : reviewOf(answers.getReview());
+                : List.of(answers.getReview());
         if (!holdReviews(workspace, rested)
                 || attempts.lockRequest(workspace, id, lease.requestId()).isEmpty()
                 || attempts.lockAttempt(workspace, id, lease.attemptId()).isEmpty()
@@ -475,9 +473,8 @@ public class MentorTeamAttempts {
      * A team's settled review request records the team feedback withheld and the fixed line; a question records none.
      */
     private void ending(ReviewScope.Team team, MentorRequest request, Enum<?> code) {
-        @Nullable UUID review = request.getReviewId();
-        if (request.getKind() == MentorRequest.Kind.REVIEW && review != null)
-            endings.withheld(team, review, request.getId(), code);
+        if (request.getKind() == MentorRequest.Kind.REVIEW)
+            endings.withheld(team, Objects.requireNonNull(request.getReviewId()), request.getId(), code);
     }
 
     /**
@@ -563,11 +560,10 @@ public class MentorTeamAttempts {
     }
 
     private @Nullable MentorRequestKindRules rules(MentorRequest.Kind kind) {
-        return kinds.stream().filter(rules -> rules.kind() == kind).findFirst().orElse(null);
-    }
-
-    private static List<UUID> reviewOf(@Nullable UUID review) {
-        return review == null ? List.of() : List.of(review);
+        return kinds.stream()
+                .filter(rules -> rules.kind() == kind && rules.serves(OwnerKind.TEAM))
+                .findFirst()
+                .orElse(null);
     }
 
     /**
@@ -582,11 +578,11 @@ public class MentorTeamAttempts {
     }
 
     /**
-     * Fails a review request that the team AI rule refuses, before any attempt of it is leased, and records the team's
-     * ending. False when a row is held, so the next pass tries again; the request is then not settled, though attempts
-     * that were not held may already be ended, as the control pass ends them.
+     * Fails a request that the team AI rule refuses, before any attempt of it is leased, and records a review's ending
+     * for the team; a question has none. False when a row is held, so the next pass tries again; the request is then not
+     * settled, though attempts that were not held may already be ended, as the control pass ends them.
      */
-    private boolean refuseTeamAi(ReviewScope.Team team, UUID review, UUID request) {
+    private boolean refuseTeamAi(ReviewScope.Team team, MentorRequest.Kind kind, UUID review, UUID request) {
         long workspace = team.workspaceId();
         UUID id = team.teamId();
         if (!reviews.tryHoldKey(workspace, review)
@@ -596,7 +592,7 @@ public class MentorTeamAttempts {
             return false;
         var reason = MentorRequest.EndReason.TEAM_AI_NOT_PERMITTED;
         var _ = attempts.settle(workspace, id, request, MentorRequest.State.FAILED.name(), reason.name());
-        endings.withheldWithoutWaiting(team, review, request, reason);
+        if (kind == MentorRequest.Kind.REVIEW) endings.withheldWithoutWaiting(team, review, request, reason);
         return true;
     }
 

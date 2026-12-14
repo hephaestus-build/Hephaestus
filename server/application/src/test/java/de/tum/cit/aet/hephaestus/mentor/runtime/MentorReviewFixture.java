@@ -48,6 +48,21 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         return new MentorReviewFixture(owner, account, workspace);
     }
 
+    /** A review of the workspace with no job, for a row that only has to name one. */
+    static UUID reviewRow(JdbcTemplate owner, long workspace) {
+        Long item = owner.queryForObject(
+                """
+                INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'test.item', ?, now())
+                RETURNING id
+                """, Long.class, workspace, ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        UUID review = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind, audience)
+                VALUES (?, ?, ?, 'ITEM', 'test:1', 'REQUEST', now(), 'ITEM_REVISION', 'PERSONAL')
+                """, review, workspace, item);
+        return review;
+    }
+
     /** A pull request review that the seal pinned to {@code producer} and that its job closed, with that job. */
     Sealed sealed(String producer) {
         return review(producer, "COMPLETE", null);

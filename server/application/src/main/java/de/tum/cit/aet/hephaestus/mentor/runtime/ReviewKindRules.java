@@ -181,10 +181,9 @@ class ReviewKindRules implements MentorRequestKindRules {
      * The reviews that a team's commit locks before its request: the request's own review. A decision that rests on
      * earlier reviews adds them.
      */
-    List<UUID> teamReviews(@Nullable UUID review, Outcome outcome) {
-        var own = review == null ? List.<UUID>of() : List.of(review);
-        if (!(outcome instanceof Outcome.TeamReviewed reviewed)) return own;
-        return Stream.concat(own.stream(), seal.reviews(reviewed).stream())
+    List<UUID> teamReviews(UUID review, Outcome outcome) {
+        if (!(outcome instanceof Outcome.TeamReviewed reviewed)) return List.of(review);
+        return Stream.concat(Stream.of(review), seal.reviews(reviewed).stream())
                 .distinct()
                 .toList();
     }

@@ -81,7 +81,10 @@ public class MentorRequest {
     /** The team's workspace, which a team's row always names. */
     private @Nullable Long workspaceId;
 
-    /** A message request names its source and route; a review request names its event and review instead. */
+    /**
+     * A message request names its source and route; a review request names its event and review instead. A question in
+     * a team's thread also names the review that the thread discusses, so only the kind tells the two apart.
+     */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     @ColumnDefault("'MESSAGE'")

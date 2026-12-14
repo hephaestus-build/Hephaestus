@@ -146,8 +146,8 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                 new MentorStore(
                         "mentor_source",
                         PERSONAL,
-                        "id,owner_kind,team_id,workspace_id,transport,binding_id,container_id,native_message_id,"
-                                + "producer,revision,state",
+                        "id,owner_kind,team_id,workspace_id,review_id,transport,binding_id,container_id,"
+                                + "native_message_id,producer,revision,state",
                         "id",
                         395),
                 // Request erasure cascades to coverage. This store also exports its source and post

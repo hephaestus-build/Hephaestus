@@ -412,7 +412,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     private @Nullable MentorRequestKindRules rules(MentorRequest.Kind kind) {
-        return kinds.stream().filter(rules -> rules.kind() == kind).findFirst().orElse(null);
+        return kinds.stream()
+                .filter(rules -> rules.kind() == kind && rules.serves(OwnerKind.PERSONAL))
+                .findFirst()
+                .orElse(null);
     }
 
     /** The route that the attempt froze, or null before its first prepare. */

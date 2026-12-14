@@ -167,6 +167,64 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(feedback(retried)).isEmpty();
     }
 
+    /**
+     * A question names the review that its thread discusses, but it is not that review's request. When it ends without
+     * an answer, the review's feedback keeps its state and the thread gets no fixed line.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"DEADLINE_PASSED", "ATTEMPTS_EXHAUSTED"})
+    void shouldLeaveTheReviewsFeedbackAloneWhenAQuestionEndsUnanswered(String reason) {
+        boolean expired = reason.equals("DEADLINE_PASSED");
+        var question = question(team, expired ? "now() - interval '1 second'" : "now() + interval '1 hour'");
+        UUID attempt = attempt(question, WorkClass.INTERACTIVE, "now() + interval '1 hour'");
+        if (!expired) lease(attempt, "now() - interval '1 second'", MentorAttempt.MAX_CLAIMS);
+
+        assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
+        assertThat(attempts.control(team, MentorRequest.Kind.MESSAGE, LIMIT)).isOne();
+
+        assertThat(row("mentor_request", question.request()))
+                .containsEntry("state", expired ? "EXPIRED" : "FAILED")
+                .containsEntry("end_reason", reason)
+                .containsEntry("post_outcome", null);
+        assertThat(row("mentor_attempt", attempt)).containsEntry("state", "ENDED");
+        assertThat(feedback(question)).isEmpty();
+        assertThat(lines(question)).isEmpty();
+    }
+
+    /** The team AI rule holds for a question as it does for a review: no lease, so no call carries the question. */
+    @Test
+    void shouldFailAQuestionThatTheTeamAiRuleRefusesAndWriteNoReviewEnding() {
+        var question = question(team, "now() + interval '1 hour'");
+        UUID attempt = attempt(question, WorkClass.INTERACTIVE, "now() + interval '1 hour'");
+        owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
+
+        assertThat(attempts.claim(team, WorkClass.INTERACTIVE, LIMIT, LEASE)).isEmpty();
+
+        assertThat(row("mentor_request", question.request()))
+                .containsEntry("state", "FAILED")
+                .containsEntry("end_reason", "TEAM_AI_NOT_PERMITTED");
+        assertThat(row("mentor_attempt", attempt)).containsEntry("end_reason", "NOT_ADMITTED");
+        assertThat(feedback(question)).isEmpty();
+        assertThat(lines(question)).isEmpty();
+    }
+
+    /** A person's question rules never admit a team's question, and its refusal is no review's ending. */
+    @Test
+    void shouldRefuseATeamQuestionThatNoRulesServe() {
+        var question = question(team, "now() + interval '1 hour'");
+        attempt(question, WorkClass.INTERACTIVE, "now() + interval '1 hour'");
+        var lease =
+                attempts.claim(team, WorkClass.INTERACTIVE, LIMIT, LEASE).getFirst();
+
+        assertThat(attempts.prepare(lease))
+                .isEqualTo(new PrepareResult.Refused(
+                        MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+
+        assertThat(row("mentor_request", question.request())).containsEntry("end_reason", "NOT_ADMITTED");
+        assertThat(feedback(question)).isEmpty();
+        assertThat(lines(question)).isEmpty();
+    }
+
     /** V45: an ending that already committed is not written again: one record, one line, and the request stays. */
     @Test
     void shouldWriteAnEndingOnceWhenTheControlPassRunsAgain() {
@@ -561,7 +619,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         return all;
     }
 
-    /** A team review's request and its review. */
+    /** A request and its review: the one it answers, or the one that a question's thread discusses. */
     private record Review(UUID review, UUID request) {}
 
     private Review request(ReviewScope.Team owning, String deadline) {
@@ -576,12 +634,36 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         return new Review(review, request);
     }
 
+    /** A member's question in the discussion of a team review, whose own request no row holds. */
+    private Review question(ReviewScope.Team owning, String deadline) {
+        UUID review = review(owning.workspaceId(), owning);
+        UUID source = UUID.randomUUID();
+        long asker = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
+        owner.update(
+                """
+                INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id, producer,
+                    revision, state, transport, owner_kind, team_id, review_id)
+                VALUES (?, ?, ?, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?, ?)
+                """, source, asker, owning.workspaceId(), source.toString(), owning.teamId(), review);
+        UUID request = UUID.randomUUID();
+        owner.update(
+                """
+                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
+                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
+                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind, team_id,
+                    workspace_id, review_id)
+                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now() - interval '3 hours', %s, '1',
+                    'app-message:1', 'TEAM', ?, ?, ?)
+                """.formatted(deadline), request, asker, source, owning.teamId(), owning.workspaceId(), review);
+        return new Review(review, request);
+    }
+
     private UUID attempt(Review review, WorkClass workClass, String deadline) {
         UUID attempt = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
                     lease_epoch, due_at, deadline, created_at, owner_kind, team_id, workspace_id)
-                SELECT ?, NULL, r.id, 1, ?, 'QUEUED', 0, 0, now() - interval '1 minute', %s, now(), 'TEAM', r.team_id,
+                SELECT ?, r.account_id, r.id, 1, ?, 'QUEUED', 0, 0, now() - interval '1 minute', %s, now(), 'TEAM', r.team_id,
                     r.workspace_id
                 FROM mentor_request r WHERE r.id = ?
                 """.formatted(deadline), attempt, workClass.name(), review.request());

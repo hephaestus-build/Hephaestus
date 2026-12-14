@@ -243,6 +243,7 @@ erDiagram
         VARCHAR(16) transport "NOT NULL"
         VARCHAR(16) owner_kind UK "NOT NULL"
         UUID team_id FK,UK
+        UUID review_id FK
     }
 
     MentorTeamOwner {
@@ -289,6 +290,7 @@ erDiagram
     Review ||--o{ MentorRequest : has
     MentorSource ||--o{ MentorRequest : references
     ProjectTeam ||--o{ MentorRequest : has
+    Review ||--o{ MentorSource : has
     ProjectTeam ||--o{ MentorSource : has
 
     %% Many-to-Many relationships
