@@ -37,6 +37,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -121,6 +122,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorWorkPlaceAttempts places;
+
+    @Autowired
+    private Clock clock;
 
     @Autowired
     private ReviewAuthority authority;
@@ -227,7 +231,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                         workPlaces,
                         onWork,
                         copies,
-                        new TransactionTemplate(transactions)),
+                        new TransactionTemplate(transactions),
+                        clock),
                 routes,
                 () -> policyRefusal);
         callEnded = gateway.callEnded();

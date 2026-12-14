@@ -1262,6 +1262,9 @@ The decision then records why, for a person's review as for a work place's:
 
 A handoff that expired records `HANDOFF_EXPIRED`, also after retention deleted it.
 So does a handoff that the seal could not build from its retained inputs, because no record keeps that failure apart from an expiry.
+The rule reads the feedback settings of today, not those of the seal.
+So a review whose results were private at the seal also records `HANDOFF_EXPIRED` when a setting has made them public since.
+A refused read of the public history records the same outcome.
 
 Two settings select the mentor, and both are off by default:
 

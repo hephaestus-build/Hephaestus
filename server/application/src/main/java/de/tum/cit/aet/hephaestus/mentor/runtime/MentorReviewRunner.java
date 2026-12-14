@@ -410,7 +410,8 @@ class MentorReviewRunner {
 
     /**
      * Why a review has no work-place handoff to read. Only a handoff that the seal had to write is HANDOFF_EXPIRED, also
-     * when it could not build it: no record keeps that failure apart from an expiry. A Not met result that stays private
+     * when it could not build it: no record keeps that failure apart from an expiry. "Had to" reads today's feedback
+     * settings, as no record keeps the seal's, and a refused read of the public history lands here too. A Not met result that stays private
      * only for its missing linked author is withheld feedback, and a partial review's silence is no pass: a capture or
      * evidence failure is never a claim about the work.
      */

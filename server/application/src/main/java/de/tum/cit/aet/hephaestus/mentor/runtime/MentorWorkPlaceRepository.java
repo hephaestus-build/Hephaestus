@@ -37,13 +37,14 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
 
     /**
      * Up to {@code limit} work places with an attempt that a claim may take now, the one whose request ends first
-     * leading. A work place whose attempt holds a live lease is left out. IDs only.
+     * leading. A work place whose attempt holds a live lease is left out. IDs only. {@code now} is the Clock's time,
+     * which wrote the due times and leases.
      */
     @Query(
             value = "SELECT workspace, work_place AS \"workPlace\""
-                    + " FROM public.mentor_review_work_places_due(:limit, :maxClaims)",
+                    + " FROM public.mentor_review_work_places_due(:limit, :maxClaims, CAST(:now AS timestamptz))",
             nativeQuery = true)
-    List<Place> due(@Param("limit") int limit, @Param("maxClaims") int maxClaims);
+    List<Place> due(@Param("limit") int limit, @Param("maxClaims") int maxClaims, @Param("now") Instant now);
 
     /** The work place's transition lock, or false while another transaction holds it. */
     @Query(value = """

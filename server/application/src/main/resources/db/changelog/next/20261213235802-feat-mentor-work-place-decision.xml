@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1796775012345-1" author="hephaestus">
-        <comment>The mentor decides a work place's sealed review (ADR 0160, amendment of 2026-12-08). Its passes list the work places with intake or live work, and the work places with an attempt to claim now, the one whose request ends first leading. A work place whose attempt holds a live lease is left out. Row-level security shows the rows only to their work place, so only definer functions can list them. They return keys only and change no table.</comment>
+        <comment>The mentor decides a work place's sealed review (ADR 0160, amendment of 2026-12-08). Its passes list the work places with intake or live work, and the work places with an attempt to claim now, the one whose request ends first leading. A work place whose attempt holds a live lease is left out. Row-level security shows the rows only to their work place, so only definer functions can list them. They return keys only and change no table. The work place's due times and leases are written with the application clock, so the due listing takes that clock's time as an argument.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)
     RETURNS TABLE(workspace bigint, work_place bigint)
@@ -22,7 +22,7 @@ ALTER FUNCTION public.mentor_review_work_places(bigint, bigint, integer) OWNER T
 REVOKE ALL ON FUNCTION public.mentor_review_work_places(bigint, bigint, integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.mentor_review_work_places(bigint, bigint, integer) TO hephaestus_app;
 
-CREATE FUNCTION public.mentor_review_work_places_due(lim integer, max_claims integer)
+CREATE FUNCTION public.mentor_review_work_places_due(lim integer, max_claims integer, now timestamptz)
     RETURNS TABLE(workspace bigint, work_place bigint)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
     AS $$
@@ -30,35 +30,36 @@ CREATE FUNCTION public.mentor_review_work_places_due(lim integer, max_claims int
         JOIN public.mentor_attempt a ON a.work_place_id = r.work_place_id AND a.request_id = r.id
             AND a.owner_kind = 'WORK_PLACE'
         WHERE r.owner_kind = 'WORK_PLACE' AND r.kind = 'REVIEW' AND r.state IN ('OPEN', 'RUNNING')
-            AND r.version = a.request_version AND r.deadline > statement_timestamp()
-            AND a.deadline > statement_timestamp()
-            AND ((a.state = 'QUEUED' AND a.due_at <= statement_timestamp())
-                OR (a.state = 'LEASED' AND a.leased_until <= statement_timestamp() AND a.claims < $2))
+            AND r.version = a.request_version AND r.deadline > $3
+            AND a.deadline > $3
+            AND ((a.state = 'QUEUED' AND a.due_at <= $3)
+                OR (a.state = 'LEASED' AND a.leased_until <= $3 AND a.claims < $2))
             AND NOT EXISTS (
                 SELECT 1 FROM public.mentor_attempt b
                 WHERE b.workspace_id = r.workspace_id AND b.work_place_id = r.work_place_id
                     AND b.owner_kind = 'WORK_PLACE' AND b.state = 'LEASED'
-                    AND b.leased_until > statement_timestamp())
+                    AND b.leased_until > $3)
         GROUP BY r.workspace_id, r.work_place_id
         ORDER BY min(r.deadline), r.workspace_id, r.work_place_id
         LIMIT $1
     $$;
-ALTER FUNCTION public.mentor_review_work_places_due(integer, integer) OWNER TO hephaestus_owner;
-REVOKE ALL ON FUNCTION public.mentor_review_work_places_due(integer, integer) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.mentor_review_work_places_due(integer, integer) TO hephaestus_app;
+ALTER FUNCTION public.mentor_review_work_places_due(integer, integer, timestamptz) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_review_work_places_due(integer, integer, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_review_work_places_due(integer, integer, timestamptz) TO hephaestus_app;
         ]]></sql>
         <rollback>
             <sql>
-DROP FUNCTION public.mentor_review_work_places_due(integer, integer);
+DROP FUNCTION public.mentor_review_work_places_due(integer, integer, timestamptz);
 DROP FUNCTION public.mentor_review_work_places(bigint, bigint, integer);
             </sql>
         </rollback>
     </changeSet>
     <changeSet id="1796775012345-2" author="hephaestus">
-        <comment>A model call's source names the work place of a work place's attempt, so its dispatch fence can bind that work place before it reads the attempt. A work place's request records only its work outcome: it has no advice, contact or post.</comment>
+        <comment>A model call's source names the work place of a work place's attempt, so its dispatch fence can bind that work place before it reads the attempt. A work place's lease is written with the application clock, and a person's or a team's with the database clock, so the function checks each lease against the clock that wrote it: the caller passes the application clock's time. A work place's request records only its work outcome: it has no advice, contact or post.</comment>
         <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
 DROP FUNCTION public.mentor_call_source(uuid, bigint);
-CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint, now timestamptz)
     RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid,
         work_place_id bigint)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -67,13 +68,13 @@ CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
         FROM public.mentor_attempt a
         JOIN public.mentor_request r ON r.id = a.request_id
             AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
-        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED' AND a.leased_until > statement_timestamp()
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED'
+            AND a.leased_until > CASE WHEN a.owner_kind = 'WORK_PLACE' THEN $3 ELSE statement_timestamp() END
     $$;
-ALTER FUNCTION public.mentor_call_source(uuid, bigint) OWNER TO hephaestus_owner;
-REVOKE ALL ON FUNCTION public.mentor_call_source(uuid, bigint) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint) TO hephaestus_app;
+ALTER FUNCTION public.mentor_call_source(uuid, bigint, timestamptz) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_call_source(uuid, bigint, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint, timestamptz) TO hephaestus_app;
 
-SET LOCAL lock_timeout = '5s';
 -- NOT VALID adds the check without a table scan; change set 4 validates it.
 ALTER TABLE public.mentor_request ADD CONSTRAINT ck_mentor_request_work_place_outcomes CHECK (
     owner_kind <> 'WORK_PLACE'
@@ -83,7 +84,7 @@ ALTER TABLE public.mentor_request ADD CONSTRAINT ck_mentor_request_work_place_ou
             <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.mentor_request DROP CONSTRAINT ck_mentor_request_work_place_outcomes;
-DROP FUNCTION public.mentor_call_source(uuid, bigint);
+DROP FUNCTION public.mentor_call_source(uuid, bigint, timestamptz);
 CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
     RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
@@ -134,10 +135,13 @@ ALTER TABLE public.mentor_request
         ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_request
+            WHERE work_outcome IN ('NO_LINKED_AUTHOR', 'REVIEW_PARTIAL') OR end_reason = 'REVIEW_NOT_COMPLETED') THEN
+        RAISE EXCEPTION 'Cannot remove an outcome or end reason used by existing mentor requests. Restore a verified backup instead.';
+    END IF;
+END $$;
 SET LOCAL lock_timeout = '5s';
-UPDATE public.mentor_request SET work_outcome = 'NOTHING_TO_SAY'
-    WHERE work_outcome IN ('NO_LINKED_AUTHOR', 'REVIEW_PARTIAL');
-UPDATE public.mentor_request SET end_reason = 'TEMPORARY' WHERE end_reason = 'REVIEW_NOT_COMPLETED';
 ALTER TABLE public.mentor_request
     DROP CONSTRAINT ck_mentor_request_work_outcome,
     ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN (
@@ -194,8 +198,12 @@ ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_end_reason,
         ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_attempt WHERE end_reason = 'REVIEW_NOT_COMPLETED') THEN
+        RAISE EXCEPTION 'Cannot remove an end reason used by existing mentor attempts. Restore a verified backup instead.';
+    END IF;
+END $$;
 SET LOCAL lock_timeout = '5s';
-UPDATE public.mentor_attempt SET end_reason = 'TEMPORARY' WHERE end_reason = 'REVIEW_NOT_COMPLETED';
 ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_end_reason,
     ADD CONSTRAINT ck_mentor_attempt_end_reason CHECK (end_reason IN (
         'ANSWERED', 'CONTINUED', 'FENCED', 'VERSION_STALE', 'REQUEST_EXPIRED', 'TIMED_OUT',

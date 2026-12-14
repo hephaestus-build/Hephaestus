@@ -66,7 +66,7 @@ public class MentorWorkPlaceAttempts {
 
     /** Up to {@code limit} work places with an attempt to claim now, the one whose request ends first leading. */
     public List<ReviewScope.WorkPlace> due(int limit) {
-        return rows.due(limit, MentorAttempt.MAX_CLAIMS).stream()
+        return rows.due(limit, MentorAttempt.MAX_CLAIMS, clock.instant()).stream()
                 .map(row -> new ReviewScope.WorkPlace(row.getWorkspace(), row.getWorkPlace()))
                 .toList();
     }
@@ -281,14 +281,16 @@ public class MentorWorkPlaceAttempts {
     /**
      * The dispatch fence of a work place's model call, in the caller's transaction, which holds the copy fence: the
      * sealed review, while the attempt still holds this lease epoch on its frozen route, its request is live, and the
-     * review is still pinned to the work place under the team AI rule. It holds the work place's lock, so the commit
-     * waits for the send. It reads the time only after the lock.
+     * review is still pinned to the work place under the team AI rule, in a workspace that is still active. It holds
+     * the workspace and the work place's lock, so a suspension and the commit wait for the send. It reads the time only
+     * after the lock.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<SealedReviewRef> current(
             ReviewScope.WorkPlace place, UUID attemptId, long leaseEpoch, long modelId, long connectionId) {
         long workspace = place.workspaceId();
         long item = place.workPlaceId();
+        if (!workspaces.holdActive(workspace)) return Optional.empty();
         owners.ofWorkPlaceJob(workspace, item);
         var _ = rows.lock(workspace, item);
         var request = rows.requestOfAttempt(workspace, item, attemptId)

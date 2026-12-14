@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
+import java.time.Clock;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -43,13 +44,15 @@ class MentorReviewDispatch implements MentorDispatchFence {
     private final OnWorkFeedback onWork;
     private final PersonDataCopyFence copies;
     private final TransactionTemplate transactions;
+    private final Clock clock;
 
     @Override
     public Admission send(UUID attemptId, long leaseEpoch, long modelId, long connectionId, Runnable send) {
         try {
             return Objects.requireNonNull(transactions.execute(status -> {
                 copies.holdForCapture();
-                var source = sources.source(attemptId, leaseEpoch).orElse(null);
+                var source =
+                        sources.source(attemptId, leaseEpoch, clock.instant()).orElse(null);
                 if (source == null || source.getReviewId() == null) return Admission.ENDED;
                 @Nullable
                 SealedReviewRef review = switch (OwnerKind.valueOf(source.getOwnerKind())) {

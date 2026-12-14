@@ -189,7 +189,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 workPlaces,
                 onWork,
                 copies,
-                new TransactionTemplate(transactions));
+                new TransactionTemplate(transactions),
+                clock);
     }
 
     /** The review kind on this test's route port and team AI rule, submitting through {@code feedback}. */
@@ -1031,7 +1032,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("route_model_id", 11L)
                 .containsEntry("route_connection_id", 12L);
 
-        var source = callSourceRows.source(late.attemptId(), late.leaseEpoch()).orElseThrow();
+        var source = callSourceRows
+                .source(late.attemptId(), late.leaseEpoch(), clock.instant())
+                .orElseThrow();
         assertThat(source.getOwnerKind()).isEqualTo("WORK_PLACE");
         assertThat(source.getWorkspaceId()).isEqualTo(seeds.workspace());
         assertThat(source.getWorkPlaceId()).isEqualTo(place.workPlaceId());
@@ -1247,6 +1250,63 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
     private void lapse(UUID attempt) {
         owner.update("UPDATE mentor_attempt SET leased_until = now() - interval '1 second' WHERE id = ?", attempt);
+    }
+
+    /**
+     * The work place's due times and leases are written with the application clock, so the due listing and the call
+     * source judge them by that clock, also when it runs apart from the database clock, as an evaluation's clock does.
+     */
+    @Test
+    void shouldJudgeAWorkPlacesDueTimeAndLeaseByTheApplicationClock() {
+        // Less than the reference's lifetime, which the seal's own time starts.
+        var ahead = Clock.offset(clock, Duration.ofMinutes(10));
+        var aheadPlaces = new MentorWorkPlaceAttempts(
+                placeRows, workspaceLocks, copies, owners, reviewKeys, authority, rules(onWork), onWork, ahead);
+        var sealed = seeds.running("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", sealed.review());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> aheadPlaces.admit(place, 20))).isOne();
+
+        assertThat(aheadPlaces.due(1_000))
+                .as("due by the clock that wrote its due time")
+                .contains(place);
+        WorkPlaceAttemptLease lease =
+                inTransaction(() -> aheadPlaces.claim(place, LEASE)).orElseThrow();
+        assertThat(aheadPlaces.due(1_000))
+                .as("a live lease leaves the work place out")
+                .doesNotContain(place);
+        assertThat(callSourceRows.source(lease.attemptId(), lease.leaseEpoch(), ahead.instant()))
+                .as("the lease is live by the application clock")
+                .isPresent();
+        assertThat(callSourceRows.source(
+                        lease.attemptId(),
+                        lease.leaseEpoch(),
+                        lease.leasedUntil().plusSeconds(1)))
+                .as("the lease lapsed by the application clock, though the database clock is earlier")
+                .isEmpty();
+    }
+
+    /** A workspace suspended after prepare refuses the work place's send: the provider is never called. */
+    @Test
+    void shouldSendNothingForAWorkPlaceOnceItsWorkspaceWasSuspended() {
+        var sealed = seeds.running("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", sealed.review());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+        WorkPlaceAttemptLease lease = placeClaim(place);
+        assertThat(placePrepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+
+        owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", seeds.workspace());
+
+        assertThat(placeCurrent(lease, 11L, 12L)).isEmpty();
+        var sent = new AtomicInteger();
+        assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, sent::incrementAndGet))
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(sent).hasValue(0);
     }
 
     /** As if the attempt's recheck passed. */

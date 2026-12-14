@@ -382,11 +382,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             runner.run(review.developerId());
 
             assertThat(asked).isEmpty();
-            assertThat(requests(review))
-                    .noneMatch(request ->
-                            request != null && (request.endsWith(" SUBMITTED") || request.endsWith(" NOTHING_TO_SAY")));
-            assertThat(requests(review))
-                    .allSatisfy(request -> assertThat(request).isEqualTo("ANSWERED REVIEWED REVIEW_PARTIAL"));
+            assertThat(requests(review)).containsExactly("ANSWERED REVIEWED REVIEW_PARTIAL");
             assertThat(feedback(review)).isEmpty();
             drain();
             assertThat(posts(review)).isEmpty();
