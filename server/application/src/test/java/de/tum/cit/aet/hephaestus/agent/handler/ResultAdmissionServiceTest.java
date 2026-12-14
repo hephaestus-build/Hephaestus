@@ -993,6 +993,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(new ReviewHistoryContentSource.PublicHistoryRead(
                         new PublicFeedbackSnapshot(
                                 Instant.now(), null, new PublicFeedbackSnapshot.History(item, List.of(listed))),
+                        List.of(),
                         List.of()));
         UUID resultId = UUID.randomUUID();
         var candidate = mock(ResultCandidate.class);

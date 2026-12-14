@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -8,6 +9,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * @param model the model that composed the words, as its provider names it, for their provenance record; {@code null}
  *     when it is unknown
+ * @param copiedPeople everyone whose words this piece's own composition read beyond the results of its review, which
+ *     carry their own copy record; {@code null} when not all of them are known
  */
 public record FeedbackDraft(
         UUID id,
@@ -24,7 +27,8 @@ public record FeedbackDraft(
         Map<FeedbackCheckStage, FeedbackChecks> checks,
         @Nullable FeedbackCompositionTrace composition,
         @Nullable Page page,
-        @Nullable String model) {
+        @Nullable String model,
+        @Nullable List<PersonCopyIdentity> copiedPeople) {
     public record Page(String title, String body, String nextStep) {}
 
     public FeedbackDraft(
@@ -57,6 +61,7 @@ public record FeedbackDraft(
                 checks,
                 composition,
                 page,
+                null,
                 null);
     }
 
@@ -67,5 +72,27 @@ public record FeedbackDraft(
         basis = List.copyOf(basis);
         copies = List.copyOf(copies);
         checks = Map.copyOf(checks);
+        copiedPeople = copiedPeople == null ? null : List.copyOf(copiedPeople);
+    }
+
+    /** This draft, composed from the words of these people; {@code null} when not all of them are known. */
+    public FeedbackDraft withCopiedPeople(@Nullable List<PersonCopyIdentity> people) {
+        return new FeedbackDraft(
+                id,
+                workspaceId,
+                reviewId,
+                itemId,
+                developerId,
+                destination,
+                state,
+                stopReason,
+                body,
+                basis,
+                copies,
+                checks,
+                composition,
+                page,
+                model,
+                people);
     }
 }

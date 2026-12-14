@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
@@ -19,7 +20,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -44,6 +47,7 @@ public class FeedbackRepairService implements FeedbackRepair {
     private final ReviewRepository reviews;
     private final ResultRepository results;
     private final FeedbackReadbackRepeats repeats;
+    private final FeedbackCopiedIdentities copiedIdentities;
 
     @Override
     public FeedbackRepairStatus readback(long workspaceId, UUID reviewId, UUID targetId) {
@@ -301,7 +305,18 @@ public class FeedbackRepairService implements FeedbackRepair {
                 proposal.checks(),
                 proposal.composition(),
                 proposal.page(),
-                proposal.model());
+                proposal.model(),
+                copiedPeople(proposal, target));
+    }
+
+    /** An edit can keep words of the piece it corrects, so it also names that piece's people when they are known. */
+    private @Nullable List<PersonCopyIdentity> copiedPeople(FeedbackDraft proposal, Feedback target) {
+        var read = proposal.copiedPeople();
+        if (read == null || !target.isCopiedIdentitiesRecorded()) return null;
+        var earlier = copiedIdentities
+                .recorded(target.getWorkspaceId(), List.of(target.getId()))
+                .getOrDefault(target.getId(), List.of());
+        return Stream.concat(read.stream(), earlier.stream()).distinct().toList();
     }
 
     @Override

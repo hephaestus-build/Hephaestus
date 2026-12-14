@@ -380,7 +380,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (draft.state() != FeedbackState.WITHHELD
                 && !prepared.withheldCopies().isEmpty())
             throw conflict("Some entries are no longer publishable: " + prepared.withheldCopies());
-        ledger.record(row, edges, planned, draft.model(), preparedAt);
+        ledger.record(row, edges, planned, draft.model(), draft.copiedPeople(), preparedAt);
         policy.prepared(row, repair ? null : copyDeadline(review, preparedAt));
         preparation.recorded(
                 prepared,

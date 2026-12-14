@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRunRows;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceVerifier;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
@@ -76,6 +77,9 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
+    @Autowired
+    private FeedbackCopiedIdentities copiedIdentities;
+
     @Autowired
     FeedbackContentDigest digests;
 
@@ -780,6 +784,39 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .isEqualTo(previous.id().toString());
         assertThat(store.prepareAll(workspace.getId(), reviewId, List.of(next)).pieces())
                 .hasSize(1);
+    }
+
+    @Test
+    void shouldRecordThePeopleOfEachPieceOfAPackageOnItsOwn() {
+        var first = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var second = new PersonCopyIdentity("SLACK", "https://slack.com", "U72", "T1");
+        var onWork = draft(false).withCopiedPeople(List.of(first));
+        var conversation = conversation(developerId).withCopiedPeople(List.of(second, second));
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(onWork, conversation));
+        // A replay finds the stored pieces, so it changes no record.
+        store.prepareAll(workspace.getId(), reviewId, List.of(onWork.withCopiedPeople(List.of()), conversation));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(onWork.id(), conversation.id())))
+                .isEqualTo(Map.of(onWork.id(), List.of(first), conversation.id(), List.of(second)));
+        assertThat(feedback.findAllById(List.of(onWork.id(), conversation.id())))
+                .hasSize(2)
+                .allMatch(Feedback::isCopiedIdentitiesRecorded);
+    }
+
+    @Test
+    void shouldTellNobodysWordsFromPeopleThatAreNotKnown() {
+        var nobody = draft(false).withCopiedPeople(List.of());
+        var unknown = conversation(developerId);
+
+        store.prepareAll(workspace.getId(), reviewId, List.of(nobody, unknown));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(nobody.id(), unknown.id())))
+                .isEmpty();
+        assertThat(feedback.findById(nobody.id()).orElseThrow().isCopiedIdentitiesRecorded())
+                .isTrue();
+        assertThat(feedback.findById(unknown.id()).orElseThrow().isCopiedIdentitiesRecorded())
+                .isFalse();
     }
 
     @Test

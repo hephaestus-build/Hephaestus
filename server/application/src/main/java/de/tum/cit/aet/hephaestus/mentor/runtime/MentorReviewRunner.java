@@ -379,7 +379,8 @@ class MentorReviewRunner {
                 draft.checks(),
                 draft.composition(),
                 draft.page(),
-                model);
+                model,
+                draft.copiedPeople());
     }
 
     /**

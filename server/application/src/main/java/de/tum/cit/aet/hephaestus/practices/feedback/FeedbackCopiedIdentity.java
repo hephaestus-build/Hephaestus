@@ -63,4 +63,8 @@ public class FeedbackCopiedIdentity {
         copy.teamId = identity.teamId();
         return copy;
     }
+
+    PersonCopyIdentity identity() {
+        return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId);
+    }
 }

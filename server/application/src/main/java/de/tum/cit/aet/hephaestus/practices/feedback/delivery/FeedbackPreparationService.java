@@ -284,7 +284,8 @@ public class FeedbackPreparationService {
                         draft.checks(),
                         draft.composition(),
                         null,
-                        draft.model()),
+                        draft.model(),
+                        draft.copiedPeople()),
                 replacesId,
                 withheldCopies);
     }

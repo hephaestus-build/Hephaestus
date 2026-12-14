@@ -179,7 +179,8 @@ public final class FeedbackDraftBuilder {
                                     piece.page().title(),
                                     piece.page().body(),
                                     piece.page().nextStep()),
-                    composerModel(job)));
+                    composerModel(job),
+                    null));
         }
         return List.copyOf(drafts);
     }

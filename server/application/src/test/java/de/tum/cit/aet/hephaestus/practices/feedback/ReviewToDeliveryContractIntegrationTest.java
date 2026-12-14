@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agent.composer.WorkPlaceScope;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
+import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
@@ -194,6 +195,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import io.micrometer.core.instrument.Counter;
@@ -361,6 +363,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackCopyRepository copies;
+
+    @Autowired
+    private FeedbackCopiedIdentities copiedIdentities;
 
     @Autowired
     private FeedbackSendQueue sendQueue;
@@ -998,7 +1003,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     prompt.toolParameters(),
                     "0".repeat(64),
                     prompt.publicHistory(),
-                    prompt.publicationContext());
+                    prompt.publicationContext(),
+                    prompt.historyPeople());
             assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, changed, "check_package", "{}"))
                     .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The review's work place is gone")));
         }
@@ -1056,6 +1062,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             quiet.set("decisions", decisions);
             quiet.putNull("summary");
             quiet.putArray("inline");
+            assertThat(prompt.historyPeople()).as("no earlier feedback on the work").isEmpty();
 
             assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", quiet.toString()))
                     .isInstanceOfSatisfying(
@@ -1063,6 +1070,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             checked -> assertThat(checked.drafts()).isNotEmpty().allSatisfy(draft -> {
                                 assertThat(draft.state()).isEqualTo(FeedbackState.WITHHELD);
                                 assertThat(draft.stopReason()).isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
+                                assertThat(draft.copiedPeople()).isEqualTo(prompt.historyPeople());
                             }));
         }
     }
@@ -1172,6 +1180,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 var prompt = workPlaces.prompt(sealed).orElseThrow();
 
                 assertThat(prompt.publicHistory()).contains(SUMMARY);
+                assertThat(prompt.historyPeople())
+                        .as("the author of the earlier review, whose words its capture holds, and the reviewer")
+                        .containsExactlyInAnyOrder(
+                                new PersonCopyIdentity(
+                                        "GITHUB",
+                                        "https://github.com",
+                                        Long.toString(earlier.work().authorNativeId()),
+                                        null),
+                                reviewer);
                 var receipt = mapper.readTree(Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT payload::text FROM person_evidence_copy WHERE job_id = ? AND state = 'READY'",
                         String.class,
@@ -1205,6 +1222,122 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(vouched).isFalse();
             }
         }
+    }
+
+    /**
+     * Feedback hands its own copy record on (#6506). The earlier review's feedback read a person whom none of its
+     * results names. Feedback composed from it must name that person too, or their erasure would keep it.
+     */
+    @Test
+    void shouldNameThePeopleOfTheEarlierFeedbackOnWhatIsComposedFromIt() {
+        var person = new PersonCopyIdentity("GITHUB", "https://github.com", "9001", null);
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
+            UUID first = published(earlier, SUMMARY);
+            assertThat(feedback.findById(first).orElseThrow().isCopiedIdentitiesRecorded())
+                    .as("no earlier feedback on the work, so it read nobody's words")
+                    .isTrue();
+            assertThat(copiedIdentities.recorded(earlier.workspaceId(), List.of(first)))
+                    .isEmpty();
+            jdbc.update(
+                    "INSERT INTO feedback_copied_identity(workspace_id, feedback_id, provider_type, provider_origin,"
+                            + " subject) VALUES (?, ?, 'GITHUB', 'https://github.com', ?)",
+                    earlier.workspaceId(),
+                    first,
+                    person.subject());
+            deliveredOnTheWork(earlier.workspaceId(), first);
+
+            try (var review = claim(earlier.work(), List.of(), false)) {
+                UUID second = published(review, PLACE_SUMMARY);
+                assertThat(feedback.findById(second).orElseThrow().isCopiedIdentitiesRecorded())
+                        .isTrue();
+                assertThat(copiedIdentities
+                                .recorded(review.workspaceId(), List.of(second))
+                                .get(second))
+                        .contains(person);
+            }
+        }
+    }
+
+    /**
+     * Intended (#6506): nobody can name the people of earlier feedback without a record, so feedback composed from it
+     * gets no record either. An erasure then decides it by its job, which can delete too much but never too little.
+     */
+    @Test
+    void shouldRecordNobodyOnFeedbackComposedFromEarlierFeedbackWithoutARecord() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
+            UUID first = published(earlier, SUMMARY);
+            // As feedback from before the record existed.
+            jdbc.update(
+                    "UPDATE feedback SET copied_identities_recorded = false WHERE workspace_id = ? AND id = ?",
+                    earlier.workspaceId(),
+                    first);
+            deliveredOnTheWork(earlier.workspaceId(), first);
+
+            try (var review = claim(earlier.work(), List.of(), false)) {
+                assertNoCopyRecord(review.workspaceId(), published(review, PLACE_SUMMARY));
+            }
+        }
+    }
+
+    /**
+     * Intended (#6506): nothing proves which private history the review's own composer read, so its private feedback
+     * gets no record, and an erasure decides it by its job.
+     */
+    @Test
+    void shouldRecordNobodyOnThePrivateFeedbackOfTheReviewsOwnComposer() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            acceptsQuestions(review.work().reviewed().workspace());
+            var response = admitStaged(review.identity(), request(review));
+            var result = response.admitted().getFirst();
+            var support = List.of(new FeedbackCompositionTrace.Support(
+                    result.resultId(), result.problems().getFirst().id()));
+            var conversation = new ComposedFeedback(
+                    FeedbackDestination.CONVERSATION,
+                    List.of(result.resultId()),
+                    SUMMARY,
+                    List.of(),
+                    null,
+                    new FeedbackCompositionTrace(
+                            List.of(new FeedbackCompositionTrace.CopySupport(FeedbackCopyKind.CHAT_TURN, 0, support)),
+                            List.of(),
+                            null,
+                            result.resultId()),
+                    null);
+
+            var prepared = admission.publishPackage(
+                    review.identity(),
+                    new FeedbackPackage(List.of(result.resultId()), List.of(conversation), false, null));
+
+            assertNoCopyRecord(
+                    review.workspaceId(), prepared.pieces().getFirst().feedbackId());
+        }
+    }
+
+    /** A conversation model for the workspace: without one, no conversation feedback is admitted. */
+    private void acceptsQuestions(Workspace workspace) {
+        var slug = "conversation-" + UUID.randomUUID();
+        var connection =
+                context.getBean(LlmConnectionRepository.class).save(LlmCatalogTestFixtures.connection(slug));
+        var model = context.getBean(LlmModelRepository.class)
+                .save(LlmCatalogTestFixtures.model(connection, slug, "contract-model"));
+        context.getBean(WorkspaceModelAssignmentRepository.class)
+                .saveAndFlush(LlmCatalogTestFixtures.conversationBinding(workspace, model));
+    }
+
+    private void assertNoCopyRecord(long workspaceId, UUID feedbackId) {
+        assertThat(feedback.findById(feedbackId).orElseThrow().isCopiedIdentitiesRecorded())
+                .isFalse();
+        assertThat(copiedIdentities.recorded(workspaceId, List.of(feedbackId))).isEmpty();
+    }
+
+    private UUID published(ClaimedReview review, String summary) {
+        var response = admitStaged(review.identity(), request(review));
+        var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
+        return admission
+                .publishPackage(review.identity(), composition(response, summary, context))
+                .pieces()
+                .getFirst()
+                .feedbackId();
     }
 
     /** The piece's summary was posted on the work, so its words are public history. */

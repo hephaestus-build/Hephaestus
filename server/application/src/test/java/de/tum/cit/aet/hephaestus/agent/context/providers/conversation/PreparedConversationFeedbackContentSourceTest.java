@@ -50,6 +50,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
                 null,
                 true,
                 null,
+                true,
                 true);
         var bound = new FeedbackHistoryEntry(
                 UUID.randomUUID(),
@@ -72,6 +73,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
                 UUID.randomUUID(),
                 true,
                 null,
+                true,
                 true);
         UUID sameThreadId = UUID.randomUUID();
         var sameThread = new FeedbackHistoryEntry(
@@ -95,6 +97,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
                 thread,
                 true,
                 null,
+                true,
                 true);
         var custody = new HistoryCopy(true, List.of(), List.of(), List.of());
         when(query.forDeveloper(eq(1L), eq(5L), any(), eq(12))).thenReturn(List.of(eligible, bound, sameThread));
@@ -145,6 +148,7 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
                     null,
                     true,
                     null,
+                    true,
                     true);
             waiting.add(entry);
             when(copies.of(entry)).thenReturn(custody);

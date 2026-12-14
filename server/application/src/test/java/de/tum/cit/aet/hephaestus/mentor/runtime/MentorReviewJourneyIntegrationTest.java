@@ -889,8 +889,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Three reviews of one author, each of another pull request. A second person's words are in the first pull request
-     * only. When that person is erased, the first review's result goes, and the author keeps the two others: neither
-     * copied the person's words. The mentor's feedback on them goes, because its text came after the read of the first.
+     * only. When that person is erased, the first review's result and feedback go, and the author keeps those of the two
+     * others: neither copied the person's words. The mentor's feedback names the people that its own call read.
      */
     @ParameterizedTest
     @CsvSource({
@@ -926,7 +926,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                     if (reader == Reader.MENTOR_WORK_CALL)
                         assertThat(reviews.stream().map(this::feedbackLeft).toList())
                                 .as("feedback left of the three reviews")
-                                .containsExactly(0, 0, 0);
+                                .containsExactly(0, 1, 1);
                 }
             }
         }

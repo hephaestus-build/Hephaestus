@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
@@ -51,6 +52,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     PersonDataWriteFence privacy;
+
+    @Autowired
+    FeedbackCopiedIdentities copiedIdentities;
 
     @Autowired
     FeedbackRetentionProperties retention;
@@ -102,6 +106,51 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 assertThat(copy.renderedBody()).contains("Provider rendered");
             });
         });
+    }
+
+    @Test
+    void shouldNameThePeopleOfTheCorrectedPieceOnItsEdit() {
+        var first = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var second = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false).withCopiedPeople(List.of(first))));
+        transport(false).sender().send(workspace.getId(), feedbackId);
+
+        UUID revision = edit(changed("Cover the exception path.").withCopiedPeople(List.of(second)));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(feedbackId, revision)))
+                .hasEntrySatisfying(feedbackId, people -> assertThat(people).containsExactly(first))
+                .hasEntrySatisfying(
+                        revision, people -> assertThat(people).containsExactlyInAnyOrder(first, second));
+        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
+                .isTrue();
+    }
+
+    /** The edit can keep words of a person whom neither record names, so the job's rule must still find it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRecordNobodyOnAnEditWhenSomePeopleAreNotKnown(boolean correctedIsRecorded) {
+        List<PersonCopyIdentity> known =
+                List.of(new PersonCopyIdentity("GITHUB", "https://github.com", "71", null));
+        store.prepareAll(
+                workspace.getId(),
+                reviewId,
+                List.of(draft(false).withCopiedPeople(correctedIsRecorded ? known : null)));
+        transport(false).sender().send(workspace.getId(), feedbackId);
+
+        UUID revision =
+                edit(changed("Cover the exception path.").withCopiedPeople(correctedIsRecorded ? null : known));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(revision)))
+                .isEmpty();
+        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
+                .isFalse();
+    }
+
+    private UUID edit(FeedbackDraft proposal) {
+        return repairs.prepare(proposal, feedbackId, "checked-one")
+                .pieces()
+                .getFirst()
+                .feedbackId();
     }
 
     @Test

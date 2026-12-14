@@ -77,7 +77,7 @@ public class ResultAdmissionService {
     private final ReviewJobAssignments assignments;
     private final AdmittedResultProjectionService projection;
     private final AttemptCopyReceipts receipts;
-    private final ReviewHistoryContentSource history;
+    private final PublicHistoryReads publicHistory;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
     private final FeedbackCompositionService composition;
@@ -103,9 +103,9 @@ public class ResultAdmissionService {
         this.assignments = assignments;
         this.projection = projection;
         this.receipts = receipts;
-        this.history = history;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(manager);
+        this.publicHistory = new PublicHistoryReads(assignments, receipts, history, transactions);
         this.composition = composition;
         this.writeGuard = writeGuard;
         this.staging = staging;
@@ -455,7 +455,7 @@ public class ResultAdmissionService {
                                     && !entry.withdrawn()
                                     && !entry.bodyUnavailable())) throw new AdmissionConflictException();
         }
-        var context = receipts.indexLateRead(
+        var read = receipts.indexLateRead(
                 identity,
                 () -> Objects.requireNonNull(transactions.execute(status -> {
                     var owned = ownedJob(identity);
@@ -469,7 +469,10 @@ public class ResultAdmissionService {
                                     owned.getId(),
                                     citationAttempt(owned)));
                 })),
-                read -> new AttemptCopyReceipts.LateCopies(read.copies()));
+                retained -> new AttemptCopyReceipts.LateCopies(retained.copies()));
+        var context = publish
+                ? read.withCopiedPeople(publicHistory.people(identity, request, () -> ownedJob(identity)))
+                : read;
         return transactions.execute(status -> {
             ReviewJob job = ownedJob(identity);
             if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
@@ -567,19 +570,7 @@ public class ResultAdmissionService {
     }
 
     public PublicFeedbackSnapshot publicFeedbackHistory(AdmissionIdentity identity) {
-        var retained = receipts.indexLateRead(
-                identity,
-                () -> Objects.requireNonNull(transactions.execute(status -> {
-                    receipts.holdCopyAdmission();
-                    var job = ownedJob(identity);
-                    if (!isAdmitted(job) || assignments.review(job).kind() != ReviewKind.ITEM)
-                        throw new PublicHistoryRefusedException("History requires an admitted item review");
-                    // The owned attempt and the copy admission stay locked while the history is read, so no erasure
-                    // falls between reading a copy and indexing it.
-                    return history.publicSameItemFeedback(job, assignments.load(job));
-                })),
-                read -> new AttemptCopyReceipts.LateCopies(read.copies()));
-        return retained.response();
+        return publicHistory.read(identity, () -> ownedJob(identity)).response();
     }
 
     /**

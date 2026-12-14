@@ -3,6 +3,10 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -37,5 +41,15 @@ public class FeedbackCopiedIdentities {
                 .distinct()
                 .map(person -> FeedbackCopiedIdentity.of(row, person))
                 .toList());
+    }
+
+    /** The recorded people of each of these pieces that names any. */
+    @Transactional(readOnly = true)
+    public Map<UUID, List<PersonCopyIdentity>> recorded(long workspaceId, Collection<UUID> feedbackIds) {
+        if (feedbackIds.isEmpty()) return Map.of();
+        return copies.findByWorkspaceIdAndFeedbackIdInOrderById(workspaceId, feedbackIds).stream()
+                .collect(Collectors.groupingBy(
+                        FeedbackCopiedIdentity::getFeedbackId,
+                        Collectors.mapping(FeedbackCopiedIdentity::identity, Collectors.toList())));
     }
 }
