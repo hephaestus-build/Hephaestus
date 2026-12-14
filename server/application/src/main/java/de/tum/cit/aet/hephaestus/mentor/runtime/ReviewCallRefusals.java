@@ -48,7 +48,7 @@ public final class ReviewCallRefusals {
         @Nullable Refusal refusal = answer.ended() ? refusal(call.scope(), reason) : null;
         counts.increment(count(reason, refusal));
         @Nullable CommitResult result = refusal == null ? null : commit.apply(new Outcome.Failed(refusal));
-        // The line names what the commit stored, not what it was asked to store: a lost lease stores nothing.
+        // The line names what the commit stored, not what it was asked to store: a lost attempt stores nothing.
         MentorAttempt.@Nullable EndReason end = result instanceof CommitResult.Settled settled ? settled.end() : null;
         boolean expected = end == null || (EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason));
         log.atLevel(expected ? Level.INFO : Level.WARN)
@@ -63,7 +63,7 @@ public final class ReviewCallRefusals {
                         refusal == null
                                 ? "The mentor's review call was refused for a passing reason, which ends no attempt"
                                 : end == null
-                                        ? "The mentor's review call was refused after its lease ended; nothing changed"
+                                        ? "The mentor's review call was refused, and the commit stored nothing"
                                         : "The mentor's review call was refused; the attempt and its request ended");
         return result;
     }

@@ -119,7 +119,14 @@ public class TeamSealHandler implements TeamReviewWork {
                     lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt);
             var answer = calls.ask(call);
             if (answer instanceof ReviewModelCalls.Answer.Refused refused) {
-                var ended = refusals.end(call, refused, outcome -> attempts.commit(lease, outcome));
+                // The commit can wait past the lease for a member's row, so a final refusal renews it first.
+                // The refusal is counted before that, because a lease that already ended cannot be renewed.
+                var ended = refusals.end(
+                        call,
+                        refused,
+                        outcome -> attempts.renew(lease, RENEWAL)
+                                ? attempts.commit(lease, outcome)
+                                : new CommitResult.Lost());
                 if (ended != null) return ended;
                 // Without a reply to post, a later claim calls again, as it does for a person's review.
                 if (best == null || !attempts.renew(lease, RENEWAL)) return new CommitResult.Lost();

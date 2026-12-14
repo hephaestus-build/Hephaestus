@@ -200,25 +200,27 @@ class TeamSealHandlerTest {
 
         handler.run(lease);
 
-        verify(attempts).commit(lease, new Outcome.Failed(refusal));
+        var order = inOrder(attempts);
+        order.verify(attempts).renew(lease, TeamSealHandler.RENEWAL);
+        order.verify(attempts).commit(lease, new Outcome.Failed(refusal));
         assertRefused(tag);
     }
 
-    /** A lease that ended during the call cannot be renewed, and its refusal is still counted. */
+    /** A lease that ended during the call cannot be renewed: nothing is committed, and its refusal is still counted. */
     @Test
     void shouldCountARefusalWhoseLeaseHasEnded() {
         prepared();
         packet();
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
         when(attempts.renew(any(), any())).thenReturn(false);
-        when(attempts.commit(any(), any())).thenReturn(new CommitResult.Lost());
 
         assertThat(handler.run(lease)).isEqualTo(new CommitResult.Lost());
 
+        verify(attempts, never()).commit(any(), any());
         assertRefused("stale_attempt");
     }
 
-    /** With no reply to post, a passing refusal commits nothing, so a later claim calls again. */
+    /** With no reply to post, a passing refusal neither commits nor renews, so a later claim calls again. */
     @Test
     void shouldLeaveAPassingRefusalToALaterClaim() {
         prepared();
@@ -228,17 +230,20 @@ class TeamSealHandlerTest {
         assertThat(handler.run(lease)).isEqualTo(new CommitResult.Lost());
 
         verify(calls, times(1)).ask(any());
+        verify(attempts, never()).renew(any(), any());
         verify(attempts, never()).commit(any(), any());
         assertRefused("passing");
     }
 
     /** The one refused call is counted under {@code tag} and under no other value. */
     private void assertRefused(String tag) {
-        for (var counter : meters.find(MentorMetrics.REVIEW_CALL_REFUSED).counters()) {
-            assertThat(counter.count())
-                    .as(counter.getId().getTag("refusal"))
-                    .isEqualTo(tag.equals(counter.getId().getTag("refusal")) ? 1 : 0);
-        }
+        assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED).counters())
+                .filteredOn(counter -> counter.count() != 0)
+                .singleElement()
+                .satisfies(counter -> {
+                    assertThat(counter.getId().getTag("refusal")).isEqualTo(tag);
+                    assertThat(counter.count()).isOne();
+                });
     }
 
     /** V24: a checked reply becomes the post, committed with the decision that it was written. */

@@ -21,7 +21,7 @@ public enum Refusal {
      * the guard no longer admits is a changed authorization, as the request's own authority check records it. An
      * attempt whose lease or work time already ended can commit nothing. Any other final refusal is the provider's.
      */
-    public static Refusal ofCall(String reason) {
+    static Refusal ofCall(String reason) {
         return switch (reason) {
             case "AI_CHOICE" -> CONSENT_CHANGED;
             case "TEAM_AI_NOT_PERMITTED", "AUTHORITY_CHANGED", ReviewCallRefusals.GUARD_REFUSAL ->

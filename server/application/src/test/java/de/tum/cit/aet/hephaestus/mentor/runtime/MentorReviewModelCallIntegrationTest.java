@@ -402,6 +402,23 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(refusals()).containsExactly(Map.entry("provider_unavailable", 1.0));
     }
 
+    /** The reason of a refusal comes from Hephaestus's own checks: a provider's server error passes. */
+    @Test
+    void shouldTakeTheReasonOfARefusalFromItsOwnChecks() {
+        upstream.enqueue(new MockResponse.Builder()
+                .code(502)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Hephaestus-Proxy-Refusal", "BUDGET")
+                .body("{}")
+                .build());
+
+        runner.run(seeds.account());
+
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(attempt()).containsEntry("state", "LEASED");
+        assertThat(refusals()).containsExactly(Map.entry("passing", 1.0));
+    }
+
     /**
      * The person's AI choice no longer permits the call: the gateway refuses it before the provider, the attempt ends on
      * its first claim, and the request stores the changed consent as its reason.
