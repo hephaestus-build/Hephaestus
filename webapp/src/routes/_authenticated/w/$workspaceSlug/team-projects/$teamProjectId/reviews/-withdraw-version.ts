@@ -34,7 +34,7 @@ const REVIEW_LISTS: ReadonlySet<string> = new Set(["listTeamReviews"]);
 
 /**
  * Takes the version's content off the page and out of the cache. The review itself becomes unavailable here and not by
- * a read, so the page says "Evidence no longer available" at once, also when the next read fails.
+ * a read, so the page says "Evidence no longer available" at once, and no failed read can take that back.
  */
 async function dropWithdrawnContent(
 	queryClient: QueryClient,
@@ -54,7 +54,6 @@ async function dropWithdrawnContent(
 			},
 	);
 	removeWorkspaceReads(queryClient, workspaceSlug, REVIEW_CONTENT, shown);
-	void queryClient.invalidateQueries({ queryKey: shown });
 	void resetWorkspaceReads(queryClient, workspaceSlug, REVIEW_LISTS);
 }
 

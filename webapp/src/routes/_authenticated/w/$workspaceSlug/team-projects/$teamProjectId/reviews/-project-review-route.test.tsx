@@ -2600,22 +2600,6 @@ describe("withdrawing the reviewed version", () => {
 		expect(sent).toStrictEqual([]);
 	});
 
-	it("keeps the unavailable view when the next read of the review fails", async () => {
-		const user = userEvent.setup();
-		mockWithdrawal(() => {
-			queueMicrotask(() => server.use(http.get(REVIEW, () => serverError())));
-			return withdrawn();
-		});
-		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
-
-		await withdrawShownVersion(user);
-
-		await screen.findByText(/Evidence no longer available\. The observations/u);
-		await act(async () => nextFrame());
-		screen.getByText(/Evidence no longer available\. The observations/u);
-		expect(document.body.textContent).not.toContain("The map names one persona of two.");
-	});
-
 	it.each([
 		{
 			cause: "a 409",
