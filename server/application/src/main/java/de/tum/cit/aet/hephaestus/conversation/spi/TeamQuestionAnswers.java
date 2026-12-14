@@ -14,8 +14,15 @@ public interface TeamQuestionAnswers {
      *
      * <p>The call comes before the question's words are stored, so the request names the message by its id alone. It can
      * come again for the same message, from a repeat that runs beside the first one, and then opens no second request.
-     * The caller holds the workspace and the asker's account {@code FOR SHARE}. It locks the team, the asker's
-     * membership and the thread after this call, so an implementation takes none of them. No owner is bound yet.
+     *
+     * <p>An implementation must keep this order, under one lock: first look for the request that this question already
+     * has, and only then count the asker's open requests against the limit. A repeat by the same asker is therefore
+     * {@link Opening#OPENED}, and never {@link Opening#TOO_MANY}, also when its first request was the last that the
+     * limit allows.
+     *
+     * <p>The caller holds the workspace and the asker's account {@code FOR SHARE}. It locks the team, the asker's
+     * membership, the reviewed version and the thread after this call, so an implementation takes none of them. No owner
+     * is bound yet.
      */
     @CheckReturnValue
     Opening open(Question question);
