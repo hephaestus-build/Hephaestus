@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackOwnCopyEditor;
@@ -58,6 +59,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     /** Runs once, at the start of the next provider read. */
     private @Nullable Runnable duringRead;
+
+    /** Where the provider shows an anchored note; {@code null} while it is where Hephaestus placed it. */
+    private @Nullable FeedbackAnchor movedTo;
 
     @Test
     void shouldKeepImmutableWordsAndEditTheSameProviderObjectWithOneNotification() {
@@ -669,6 +673,34 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
     }
 
+    /** The provider shows the note's range from another first line. The edit would change a note that moved. */
+    @Test
+    void shouldNotEditANoteWhoseRangeStartsOnAnotherLine() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var posted = children().get(1);
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "moved-start")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        movedTo = new FeedbackAnchor(
+                Objects.requireNonNull(posted.getPath()),
+                Objects.requireNonNull(posted.getStartLine()) - 1,
+                posted.getEndLine(),
+                posted.getSide());
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                        .get(1))
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+    }
+
     /**
      * Retention deletes the predecessor before the edit's first write. The edit writes nothing and ends withheld for
      * the closed lineage, not failed.
@@ -757,7 +789,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                                 CopyReadback.Status.FOUND,
                                 body + "\n" + provider.markers.get(external),
                                 "<p>Provider rendered: " + body + "</p>",
-                                copy.anchor(),
+                                copy.anchor() == null || movedTo == null ? copy.anchor() : movedTo,
                                 false,
                                 false);
                     })
