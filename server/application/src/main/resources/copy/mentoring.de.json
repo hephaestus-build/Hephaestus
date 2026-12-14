@@ -217,6 +217,7 @@
   "work.reason.result-withheld": "Die Prüfung hat das Ergebnis zurückgehalten.",
   "work.reason.review-cancelled": "Die Prüfung wurde abgebrochen.",
   "work.reason.review-ended": "Die Prüfung war bereits beendet.",
+  "work.reason.review-not-completed": "Die Prüfung ist fehlgeschlagen oder wurde abgebrochen, daher gab es nichts zu entscheiden.",
   "work.reason.reviewed": "Die Prüfung ist abgeschlossen.",
   "work.reason.reviewed-version-changed": "Die geprüfte Version hat sich geändert.",
   "work.reason.role-ambiguous": "Mehrere Personen haben die erforderliche Rolle.",

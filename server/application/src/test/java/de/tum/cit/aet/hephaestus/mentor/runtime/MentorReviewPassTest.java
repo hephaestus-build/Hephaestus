@@ -19,9 +19,10 @@ class MentorReviewPassTest {
     private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
+    private final MentorWorkPlaceAttempts placeAttempts = mock(MentorWorkPlaceAttempts.class);
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final MentorReviewPass pass =
-            new MentorReviewPass(new MentorReviewProperties(true), intake, attempts, teamAttempts, meters);
+    private final MentorReviewPass pass = new MentorReviewPass(
+            new MentorReviewProperties(true), intake, attempts, teamAttempts, placeAttempts, meters);
 
     @Test
     void shouldStillEndAnAccountsOverdueWorkWhenItsIntakeFails() {

@@ -128,7 +128,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     /**
      * The mentor's package for a review that its seal closed (ADR 0160): the review must be an item review pinned to the
-     * mentor, sealed, and complete or partial, and no newer review of its item may have sealed. Everything else is as
+     * mentor or to its work place, whose decision the mentor also makes, sealed, and complete or partial, and no newer review of its item may have sealed. Everything else is as
      * for a running review, the copy deadline counted from the seal included. The same package replays its receipt.
      */
     public PreparedPackage prepareSealed(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
@@ -138,6 +138,11 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     /** Whether a newer review of the review's item, not a trial, has sealed (RV3 V6). */
     public boolean superseded(long workspaceId, UUID reviewId) {
         return reviews.existsNewerSealedReview(workspaceId, reviewId);
+    }
+
+    /** The review's status, read without a lock; empty when the review is gone. */
+    public Optional<ReviewStatus> status(long workspaceId, UUID reviewId) {
+        return reviews.findStatus(workspaceId, reviewId).map(ReviewStatus::valueOf);
     }
 
     /** Holds the review as preparation holds it, so a caller can take it before rows that preparation must follow. */
@@ -153,7 +158,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (review.getKind() != ReviewKind.ITEM) throw conflict("A scan cannot prepare developer feedback.");
         if (mode == Mode.SEALED && !sealedForMentor(review))
             throw new FeedbackPreparationRefusal(
-                    FeedbackPreparationRefusal.Reason.NOT_SEALED, "Only a sealed mentor review takes this package.");
+                    FeedbackPreparationRefusal.Reason.NOT_SEALED,
+                    "Only a sealed review that the mentor decides takes this package.");
         if (mode == Mode.SEALED && superseded(workspaceId, reviewId))
             throw new FeedbackPreparationRefusal(
                     FeedbackPreparationRefusal.Reason.SUPERSEDED, "A newer review of this work has sealed.");
@@ -383,7 +389,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     }
 
     private static boolean sealedForMentor(Review review) {
-        return review.getFeedbackProducer() == FeedbackProducer.MENTOR
+        return (review.getFeedbackProducer() == FeedbackProducer.MENTOR
+                        || review.getFeedbackProducer() == FeedbackProducer.WORK_PLACE)
                 && review.getSealedAt() != null
                 && (review.getStatus() == ReviewStatus.COMPLETE || review.getStatus() == ReviewStatus.PARTIAL);
     }

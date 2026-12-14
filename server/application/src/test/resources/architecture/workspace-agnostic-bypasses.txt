@@ -536,6 +536,7 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository
 de.tum.cit.aet.hephaestus.notification.NotificationRedeliveryJob
 de.tum.cit.aet.hephaestus.notification.OverduePublicationMeter
 de.tum.cit.aet.hephaestus.notification.email.EmailUnsubscribeController

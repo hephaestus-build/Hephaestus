@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import java.util.List;
 import java.util.Optional;
@@ -19,8 +20,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * A sealed review's request (ADR 0160): its owner must still be allowed to act on the review, and its route comes from
- * the workspace's review assignment. Its commit holds the review at position 4 (RV3 § 4) and submits the checked
+ * A sealed review's request (ADR 0160), owned by its author or by its work place: its owner must still be allowed to
+ * act on the review, and its route comes from the workspace's review assignment. Its commit holds the review at position 4 (RV3 § 4) and submits the checked
  * feedback for the work through {@link OnWorkFeedback}, inside the commit: a refused package rolls the whole commit
  * back. Advice and contact are not written in this layer.
  */
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ReviewKindRules implements MentorRequestKindRules {
     private final MentorReviewRepository rows;
+    private final MentorWorkPlaceRepository places;
     private final ReviewAuthority authority;
     private final ReviewRouteAdmission routes;
     private final OnWorkFeedback onWork;
@@ -55,14 +57,19 @@ class ReviewKindRules implements MentorRequestKindRules {
     }
 
     /**
-     * The owner's authority over the review, then the team AI rule, then, once a route is frozen, whether the review
-     * still routes to it. It runs at prepare, at the send fence and at the commit, so a narrowed AI choice, a team AI
-     * rule turned off, or a repointed or disabled model stops the call and the feedback.
+     * How the review ended, then the owner's authority over the review, then the team AI rule, then, once a route is
+     * frozen, whether the review still routes to it. It runs at prepare, at the send fence and at the commit, so a
+     * narrowed AI choice, a team AI rule turned off, or a repointed or disabled model stops the call and the feedback.
+     * The claim never hands out a request whose review still runs, so only a complete or partial review is decided: a
+     * failed or cancelled one ends the request before any route is frozen or any model is called.
      */
     @Override
     public Optional<MentorRequest.EndReason> authorityRefusal(MentorRequest request, MentorAttempt attempt) {
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) return Optional.of(MentorRequest.EndReason.AUTHORIZATION_CHANGED);
+        if (onWork.status(review.workspaceId(), review.reviewId())
+                .filter(status -> status != ReviewStatus.COMPLETE && status != ReviewStatus.PARTIAL)
+                .isPresent()) return Optional.of(MentorRequest.EndReason.REVIEW_NOT_COMPLETED);
         var refused = authority.refusal(request.owner(), review).map(ReviewKindRules::end);
         if (refused.isPresent()) return refused;
         if (!teamAi.permits(review.workspaceId(), review.reviewId()))
@@ -71,6 +78,19 @@ class ReviewKindRules implements MentorRequestKindRules {
         if (route != null && !routes.routes(request.owner(), review, route))
             return Optional.of(MentorRequest.EndReason.NOT_ADMITTED);
         return Optional.empty();
+    }
+
+    /**
+     * The seal can come before the review's job ends, and the job can still record results. The decision waits for the
+     * review to end, so it reads every result and the review's final status.
+     */
+    @Override
+    public boolean waiting(MentorRequest request) {
+        @Nullable SealedReviewRef review = sealed(request);
+        return review != null
+                && onWork.status(review.workspaceId(), review.reviewId())
+                        .filter(status -> !status.isTerminal())
+                        .isPresent();
     }
 
     /** The work call reads the review's work place, not a packet: its handoff digest is checked by the work check. */
@@ -111,13 +131,17 @@ class ReviewKindRules implements MentorRequestKindRules {
     @Override
     public void settled(MentorRequest request, MentorRequest.State state) {}
 
-    private @Nullable SealedReviewRef sealed(MentorRequest request) {
-        if (!(request.owner() instanceof ReviewScope.Personal(long account))) {
-            return null;
-        }
-        return rows.sealedOf(account, request.getId())
-                .flatMap(ReviewKindRules::ref)
-                .orElse(null);
+    /** The sealed review that the request answers, read under the binding of the request's owner. */
+    @Nullable
+    SealedReviewRef sealed(MentorRequest request) {
+        var found = switch (request.owner()) {
+            case ReviewScope.Personal(long account) -> rows.sealedOf(account, request.getId());
+            case ReviewScope.WorkPlace(long workspace, long place) ->
+                places.sealedOf(workspace, place, request.getId());
+            // No team's request is admitted yet.
+            case ReviewScope.Team ignored -> Optional.<MentorReviewRepository.Sealed>empty();
+        };
+        return found.flatMap(ReviewKindRules::ref).orElse(null);
     }
 
     /** The sealed review of a request row, while its event still names the admission that the seal recorded. */

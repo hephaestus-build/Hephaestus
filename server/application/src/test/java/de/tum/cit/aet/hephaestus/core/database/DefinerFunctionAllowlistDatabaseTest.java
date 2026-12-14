@@ -38,6 +38,7 @@ class DefinerFunctionAllowlistDatabaseTest {
                     + " after_due timestamp with time zone, after_id uuid, skip_workspace_ids bigint[],"
                     + " skip_account_ids bigint[], max_rows integer)",
             "public.mentor_call_source(attempt uuid, epoch bigint)",
+            "public.mentor_call_source(attempt uuid, epoch bigint, now timestamp with time zone)",
             "public.mentor_effect_action_owner(action uuid)",
             "public.mentor_effect_owner(effect uuid)",
             "public.mentor_erase_member(account bigint, store text)",
@@ -49,6 +50,8 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentor_review_due(lim integer, max_claims integer)",
             "public.mentor_review_owners(after bigint, lim integer)",
             "public.mentor_review_teams(after_workspace bigint, after_team uuid, lim integer)",
+            "public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)",
+            "public.mentor_review_work_places_due(lim integer, max_claims integer, now timestamp with time zone)",
             "public.mentor_source_owner(binding bigint, container text, message text)",
             "public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)");
 

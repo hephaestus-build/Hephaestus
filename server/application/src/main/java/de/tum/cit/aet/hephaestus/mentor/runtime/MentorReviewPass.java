@@ -18,7 +18,8 @@ import org.springframework.stereotype.Component;
 /**
  * Runs the mentor's review work on its own thread while {@link MentorReviewProperties#enabled()} is set: for each
  * account with review work, the intake of its sealed reviews, then the control pass over its review requests; then the
- * control pass of each project team with mentor work. All are database only and skip a row that another transaction
+ * control pass of each project team with mentor work, then the intake and control pass of each work place with a
+ * sealed review (ADR 0160). All are database only and skip a row that another transaction
  * holds, so every replica can run them at once. The review attempts, which call a model, run on their own schedule
  * ({@link MentorReviewRunner}), so a slow call never delays this pass. A step that fails for an owner is counted
  * ({@link MentorMetrics#REVIEW_PASS_FAILURES}) and passed over until the next run, and the account's other step still
@@ -28,7 +29,8 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@WorkspaceAgnostic("It iterates accounts and teams, not workspaces: each owner's work runs bound to that owner alone")
+@WorkspaceAgnostic(
+        "It iterates accounts, teams and work places, not workspaces: each owner's work runs bound to that owner alone")
 public class MentorReviewPass {
     private static final Logger log = LoggerFactory.getLogger(MentorReviewPass.class);
 
@@ -39,6 +41,7 @@ public class MentorReviewPass {
     private final MentorReviewIntakePass intake;
     private final MentorAttempts attempts;
     private final MentorTeamAttempts teamAttempts;
+    private final MentorWorkPlaceAttempts placeAttempts;
     private final MeterRegistry meters;
 
     /** Each step that this pass counts reads 0 from start, so its alert has a series before the first failure. */
@@ -54,6 +57,7 @@ public class MentorReviewPass {
         if (!properties.enabled()) return;
         accounts();
         teams();
+        workPlaces();
     }
 
     private void accounts() {
@@ -86,6 +90,37 @@ public class MentorReviewPass {
 
     private void failed(String step) {
         meters.counter(MentorMetrics.REVIEW_PASS_FAILURES, "step", step).increment();
+    }
+
+    /** Each work place's intake, then its control pass; a failure of one leaves the other to run. */
+    private void workPlaces() {
+        ReviewScope.@Nullable WorkPlace after = null;
+        List<ReviewScope.WorkPlace> page;
+        do {
+            page = placeAttempts.places(after, OWNERS_PER_PAGE);
+            for (var place : page) {
+                try {
+                    var _ = placeAttempts.admit(place, EVENTS_PER_ACCOUNT);
+                } catch (RuntimeException failed) {
+                    failed("intake");
+                    log.warn(
+                            "The mentor's review intake failed for one work place; the next run tries it again",
+                            failed);
+                }
+                try {
+                    int ended = placeAttempts.control(place, EVENTS_PER_ACCOUNT);
+                    if (ended > 0)
+                        meters.counter(MentorMetrics.REVIEW_OUTCOME, "outcome", ReviewOutcome.NOT_RUN.name())
+                                .increment(ended);
+                } catch (RuntimeException failed) {
+                    failed("timeouts");
+                    log.warn(
+                            "The mentor's review timeouts failed for one work place; the next run tries it again",
+                            failed);
+                }
+            }
+            if (!page.isEmpty()) after = page.getLast();
+        } while (page.size() == OWNERS_PER_PAGE);
     }
 
     private void teams() {

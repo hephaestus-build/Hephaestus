@@ -263,7 +263,9 @@ public class MentorRequest {
         /** The provider refused the model call with a final client error, such as a revoked key. */
         PROVIDER_UNAVAILABLE,
         /** Another Slack post already answers the question's source (reply coverage), so this request posts none. */
-        ALREADY_ANSWERED
+        ALREADY_ANSWERED,
+        /** The sealed review failed or was cancelled, so there is nothing final to decide. */
+        REVIEW_NOT_COMPLETED
     }
 
     public enum State implements Lifecycle<State> {

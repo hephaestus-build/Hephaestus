@@ -87,6 +87,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptBasisRepository";
     private static final String MENTOR_EFFECT_REPOSITORY =
             "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository";
+    private static final String MENTOR_WORK_PLACE_REPOSITORY =
+            "de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceRepository";
     private static final String MENTOR_EFFECTS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffects";
     private static final String MENTOR_EFFECT_PROOFS = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs";
     private static final String MENTOR_BASIS_RECORDER =
@@ -186,13 +188,14 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     }
 
     /**
-     * Mentor DML lives in seven repositories, and only each one's own writer calls it, with the owner bound: a provider
+     * Mentor DML lives in eight repositories, and only each one's own writer calls it, with the owner bound: a provider
      * event through {@link MentorIntake}, a sealed review's event through {@link MentorReviewSealedIntake}, its request
      * through {@link MentorReviewIntakePass}, the attempt leases, their prepare, commit and control through
      * {@link MentorAttempts}, each after the account's write fence; what an attempt read through the basis recorder,
      * inside a read that holds them; a project team's leases and control through {@link MentorTeamAttempts}, after
-     * its workspace and with the team bound in place of an account; and effect intents through {@code MentorEffects},
-     * inside intake and the commit.
+     * its workspace and with the team bound in place of an account; a work place's requests, leases and control
+     * through {@code MentorWorkPlaceAttempts}, with the work place bound; and effect intents through
+     * {@code MentorEffects}, inside intake and the commit.
      */
     @Test
     void shouldKeepMentorWritesBehindTheFencedIntakes() throws IOException {
@@ -205,7 +208,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 Path.of(
                         "src/main/java",
                         MentorTeamAttemptRepository.class.getName().replace('.', '/') + ".java"),
-                Path.of("src/main/java", MENTOR_EFFECT_REPOSITORY.replace('.', '/') + ".java"));
+                Path.of("src/main/java", MENTOR_EFFECT_REPOSITORY.replace('.', '/') + ".java"),
+                Path.of("src/main/java", MENTOR_WORK_PLACE_REPOSITORY.replace('.', '/') + ".java"));
         try (var files = Files.walk(PRODUCTION_SOURCES)) {
             for (Path file :
                     files.filter(path -> path.toString().endsWith(".java")).toList()) {
@@ -264,6 +268,16 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .filter(call -> !call.getOriginOwner().isEquivalentTo(MentorTeamAttempts.class))
                         .map(call -> call.getDescription()))
                 .as("Lease a team's attempts through MentorTeamAttempts")
+                .isEmpty();
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().isAssignableTo(MENTOR_WORK_PLACE_REPOSITORY))
+                        .filter(call -> !call.getName().equals("sealedOf"))
+                        .filter(call -> !call.getOriginOwner()
+                                .getName()
+                                .equals("de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceAttempts"))
+                        .map(call -> call.getDescription()))
+                .as("Write a work place's requests and attempts through MentorWorkPlaceAttempts")
                 .isEmpty();
         var teamAttempts = classes.get(MentorTeamAttempts.class);
         teamBound(teamAttempts.getMethod("held", ReviewScope.Team.class));

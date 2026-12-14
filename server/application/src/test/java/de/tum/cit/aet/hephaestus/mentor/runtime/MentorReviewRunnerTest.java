@@ -19,12 +19,14 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -62,6 +64,7 @@ class MentorReviewRunnerTest {
             "system", "input", "check_package", "Check the draft", "{}", "digest", "[]", null);
 
     private final MentorAttempts attempts = mock(MentorAttempts.class);
+    private final MentorWorkPlaceAttempts places = mock(MentorWorkPlaceAttempts.class);
     private final MentorReviewRepository reviews = mock(MentorReviewRepository.class);
     private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final WorkPlaceCompositions workPlaces = mock(WorkPlaceCompositions.class);
@@ -76,6 +79,7 @@ class MentorReviewRunnerTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MentorReviewRunner runner = new MentorReviewRunner(
             attempts,
+            places,
             reviews,
             intake,
             mock(OwnerScope.class),
@@ -259,6 +263,88 @@ class MentorReviewRunnerTest {
     }
 
     /**
+     * A review with no public Not met result has no handoff, so the seal wrote none, and no model is called. Each such
+     * silence records its own reason, never that the handoff expired: an obvious pass has nothing to say. A Not met
+     * result that names no linked author is withheld feedback, even in a partial review. A partial review with nothing
+     * public is no pass, as a capture or evidence failure is never a claim about the work.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "NOTHING_TO_SAY, COMPLETE, NOTHING_TO_SAY",
+        "NOTHING_TO_SAY, PARTIAL, REVIEW_PARTIAL",
+        "NO_LINKED_AUTHOR, COMPLETE, NO_LINKED_AUTHOR",
+        "NO_LINKED_AUTHOR, PARTIAL, NO_LINKED_AUTHOR"
+    })
+    void shouldRecordWhyAReviewHasNoHandoffWithoutCallingTheModel(
+            WorkPlaceCompositions.Silence silence, ReviewStatus status, ReviewOutcome work) {
+        when(workPlaces.prompt(any())).thenReturn(Optional.empty());
+        when(workPlaces.silence(any())).thenReturn(Optional.of(silence));
+        when(onWork.status(WORKSPACE, REVIEW)).thenReturn(Optional.of(status));
+
+        runner.run(ACCOUNT);
+
+        verifyNoInteractions(calls);
+        assertThat(committed().decision().work()).isEqualTo(work);
+    }
+
+    /**
+     * A work place's review takes the same decision as a person's, bound to the work place alone: the call names the
+     * work place, the commit records the work outcome and no advice or contact, and no account's step runs.
+     */
+    @Test
+    void shouldDecideAWorkPlacesReviewWithNoPersonalStep() {
+        var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
+        var placeLease = new WorkPlaceAttemptLease(
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+        when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
+        when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
+        when(places.sealed(placeLease))
+                .thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
+        when(places.commit(any(), any()))
+                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft("sealed-job-model"))));
+
+        assertThat(runner.run(place)).isOne();
+
+        var call = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls).ask(call.capture());
+        assertThat(call.getValue().scope()).isEqualTo(place);
+        assertThat(call.getValue().leaseEpoch()).isEqualTo(4L);
+        var outcome = ArgumentCaptor.forClass(Outcome.class);
+        verify(places).commit(eq(placeLease), outcome.capture());
+        assertThat(((Outcome.Reviewed) outcome.getValue()).decision())
+                .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null));
+        verifyNoInteractions(attempts, reviews);
+    }
+
+    /**
+     * A work place has no person and no consent: when the proxy refuses its call for the AI choice, the workspace no
+     * longer allows the model, so the request ends not admitted, never as a changed consent.
+     */
+    @Test
+    void shouldEndAWorkPlacesRequestNotAdmittedWhenTheProxyRefusesItsModel() {
+        var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
+        var placeLease = new WorkPlaceAttemptLease(
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+        when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
+        when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
+        when(places.sealed(placeLease))
+                .thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
+        when(places.commit(any(), any()))
+                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused("AI_CHOICE", true));
+
+        runner.run(place);
+
+        var outcome = ArgumentCaptor.forClass(Outcome.class);
+        verify(places).commit(eq(placeLease), outcome.capture());
+        assertThat(outcome.getValue()).isEqualTo(new Outcome.Failed(Refusal.NOT_ADMITTED));
+        verifyNoInteractions(attempts);
+    }
+
+    /**
      * V6: once a newer review of the same work has sealed, the runner commits the work outcome superseded and makes no
      * model call, so no paid call is spent on feedback that may not be posted.
      */
@@ -397,6 +483,7 @@ class MentorReviewRunnerTest {
     void shouldStartNothingWhileTheReviewsAreOff() {
         var off = new MentorReviewRunner(
                 attempts,
+                places,
                 reviews,
                 intake,
                 mock(OwnerScope.class),
@@ -409,7 +496,7 @@ class MentorReviewRunnerTest {
 
         off.tick();
 
-        verifyNoInteractions(intake, reviews);
+        verifyNoInteractions(intake, reviews, places);
     }
 
     private long settled(ReviewOutcome work) {

@@ -50,6 +50,7 @@ public enum WorkReason {
     LIMIT_REACHED(Conclusion.WITHHELD),
     PROVIDER_UNAVAILABLE(Conclusion.FAILED),
     ALREADY_ANSWERED(Conclusion.NOTHING_TO_DO),
+    REVIEW_NOT_COMPLETED(Conclusion.CANCELLED),
     ANSWERED(Conclusion.DONE),
     CONTINUED(Conclusion.DONE),
     FENCED(Conclusion.CANCELLED),
