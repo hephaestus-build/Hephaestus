@@ -65,10 +65,14 @@ function mount(
 	reply: (command: StorageCommand) => StorageResult | undefined = acknowledge,
 ) {
 	const commands: StorageCommand[] = [];
+	const openedPairings: string[] = [];
 	const paths: string[] = [];
 	const host = {
 		postMessage(envelope: { pluginMessage: unknown }) {
 			const message = parseSessionMessage(envelope.pluginMessage);
+			if (message?.type === "open-pairing") {
+				openedPairings.push(message.pairingId);
+			}
 			if (message && "id" in message) {
 				commands.push(message);
 				const result = reply(message);
@@ -102,17 +106,56 @@ function mount(
 		link: new Control(),
 		signOut: new Control(),
 	};
-	mountSession(controls);
-	return { ...controls, panel, document, paths, commands };
+	let teamRows: readonly string[] | undefined;
+	mountSession({
+		...controls,
+		showTeams: (rows) => {
+			teamRows = rows;
+		},
+	});
+	return {
+		...controls,
+		panel,
+		document,
+		paths,
+		commands,
+		openedPairings,
+		teamRows: () => teamRows,
+	};
 }
 
 const teamList = "/api/host/teams";
 const refreshPath = "/api/host/session/refresh";
 const logoutPath = "/api/host/session/logout";
+
+await test("the panel lists teams across workspaces and clears the list on sign-out", async (t) => {
+	const { action, paths, teamRows } = mount(t, (path) => {
+		if (path === refreshPath) {
+			return Response.json(refreshed);
+		}
+		if (path === logoutPath) {
+			return new Response(null, { status: 204 });
+		}
+		assert.equal(path, teamList);
+		return Response.json([
+			{ teamId: "team-1", teamName: "Studio", workspaceSlug: "autumn", workspaceName: "Autumn" },
+			{ teamId: "team-2", teamName: "Studio", workspaceSlug: "winter", workspaceName: "Winter" },
+		]);
+	});
+	assert.equal(teamRows(), undefined);
+	await setImmediate();
+	assert.deepEqual(teamRows(), ["Studio (Autumn)", "Studio (Winter)"]);
+	action.click();
+	assert.equal(teamRows(), undefined);
+	await setImmediate();
+	assert.deepEqual(paths, [refreshPath, teamList, logoutPath]);
+});
+
 function notice() {
 	return Response.json(
 		{
-			title: "Precondition Required",
+			type: "https://docs.hephaestus.build/contributor/api-error-handling#notice-required",
+			title: "Notice required",
 			status: 428,
 			detail: "Complete the current transparency notice first",
 			instance: teamList,
@@ -197,11 +240,11 @@ await test("a refused call after refresh shows the signed-out screen", async (t)
 	assert.equal(action.textContent, "Reconnect");
 });
 
-await test("a pairing that loses ownership shows a specific Reconnect message", async (t) => {
+await test("pairing shows the code and opens its request, then offers Reconnect if displaced", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const pairingPath = "/api/host/pairings";
 	let loads = 0;
-	const { action, status, paths } = mount(
+	const { action, status, link, paths, openedPairings } = mount(
 		t,
 		(path) => {
 			if (path === pairingPath) {
@@ -234,6 +277,10 @@ await test("a pairing that loses ownership shows a specific Reconnect message", 
 	await setImmediate();
 	action.click();
 	await setImmediate();
+	assert.equal(status.textContent, "Choose BCDF-GHJK in Hephaestus.");
+	assert.equal(link.hidden, false);
+	assert.equal(link.href, `https://example.test/pair?request=${saved.pairingId}`);
+	assert.deepEqual(openedPairings, [saved.pairingId]);
 	t.mock.timers.tick(5000);
 	await setImmediate();
 	assert.equal(action.textContent, "Reconnect");

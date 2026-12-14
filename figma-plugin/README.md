@@ -20,7 +20,8 @@ For a development import that uses staging, run `HEPHAESTUS_PLUGIN_ORIGIN=https:
 
 1. Select **Connect to Hephaestus** to open the pairing request in your browser.
 2. In Hephaestus, choose the code shown in Figma. Return to the plugin when it confirms the connection.
-3. Use **Sign out** to end the connection. If it has already ended, use **Reconnect**.
+3. **Your teams** lists the teams your account can use across workspaces.
+4. Use **Sign out** to end the connection. If it has already ended, use **Reconnect**.
 
 If Hephaestus asks you to review a notice, open it in your browser. After you finish, return to Figma and select **Try again**.
 

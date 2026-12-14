@@ -24,12 +24,16 @@ export function formatUserCode(code: string): string {
 	return `${code.slice(0, 4)}-${code.slice(4)}`;
 }
 
-export function pairingShouldWait(status: number | undefined, problem: unknown): boolean {
-	if (status !== 409 || typeof problem !== "object" || problem === null || !("type" in problem)) {
-		return false;
+export function pairingProblemSlug(problem: unknown) {
+	if (
+		typeof problem !== "object" ||
+		problem === null ||
+		!("type" in problem) ||
+		typeof problem.type !== "string"
+	) {
+		return;
 	}
-	const type = typeof problem.type === "string" ? problem.type.split("#").at(-1) : undefined;
-	return type === "pairing-pending" || type === "concurrent-modification";
+	return problem.type.split("#").at(-1);
 }
 
 export function retryDelay(header: string | null, now: number): number {

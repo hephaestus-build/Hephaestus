@@ -11,7 +11,7 @@ import type { HostSessionRefresh, HostTeam } from "./api/types.gen.ts";
 import {
 	createCodePair,
 	isPairingId,
-	pairingShouldWait,
+	pairingProblemSlug,
 	POLL_INTERVAL_MS,
 	retryDelay,
 } from "./pairing.ts";
@@ -45,6 +45,9 @@ export class PairingExpiredError extends Error {
 }
 
 export const SESSION_REQUEST_TIMEOUT_MS = 15_000;
+const MAX_REFRESH_RETRY_DELAY_MS = 30_000;
+const NOTICE_REQUIRED_TYPE =
+	"https://docs.hephaestus.build/contributor/api-error-handling#notice-required";
 
 interface Reply<T> {
 	response?: Response;
@@ -206,10 +209,7 @@ export function createHostSession({
 			const { response } = reply;
 			if (response?.status === 429) {
 				const delay = retryDelay(response.headers.get("Retry-After"), now());
-				rateLimitedUntil = Math.max(
-					rateLimitedUntil,
-					now() + Math.max(poll ? POLL_INTERVAL_MS : 0, delay),
-				);
+				rateLimitedUntil = Math.max(rateLimitedUntil, now() + delay);
 				if (!retry || poll) {
 					retry = true;
 					continue;
@@ -258,12 +258,16 @@ export function createHostSession({
 		return current;
 	}
 
-	async function revokeAndClear(held: SavedSession, signal: AbortSignal) {
+	async function revoke(held: SavedSession, signal: AbortSignal) {
 		try {
 			await endSession(held, signal);
 		} catch {
 			// The server expires a session whose logout does not arrive.
 		}
+	}
+
+	async function revokeAndClear(held: SavedSession, signal: AbortSignal) {
+		await revoke(held, signal);
 		try {
 			await clear(held.pairingId);
 		} catch {
@@ -293,6 +297,9 @@ export function createHostSession({
 			tokens = { ...current, access };
 			show({ kind: "connected" });
 			return;
+		}
+		if (!current) {
+			await revokeAndClear(saved, signal);
 		}
 		await loseOwnership(saved, current, signal, true);
 	}
@@ -355,10 +362,14 @@ export function createHostSession({
 					{ expiresAt, poll: true },
 				);
 				const status = reply.response?.status;
-				if (status === 404) {
+				const problem = pairingProblemSlug(reply.error);
+				if (status === 404 && problem === "pairing-unavailable") {
 					break;
 				}
-				if (pairingShouldWait(status, reply.error)) {
+				if (
+					status === 409 &&
+					(problem === "pairing-pending" || problem === "concurrent-modification")
+				) {
 					continue;
 				}
 				const granted = checked(reply, (value) => hasSessionTokens(value) && hasAccess(value));
@@ -414,6 +425,13 @@ export function createHostSession({
 	async function discard(old: SavedSession, signal: AbortSignal) {
 		tokens = undefined;
 		try {
+			if (old.spent === true && spent.has(revisionOf(old))) {
+				// This panel received a grace reply. Its spent secret can still end the session.
+				const current = await readBack();
+				if (current?.pairingId !== old.pairingId || current.revision <= old.revision) {
+					await revoke(old, signal);
+				}
+			}
 			await clear(old.pairingId, old.revision);
 		} finally {
 			if (!signal.aborted) {
@@ -467,37 +485,42 @@ export function createHostSession({
 		expiry: number,
 		retryWithoutAccess: boolean,
 	) {
-		const delay = Math.max(1000, retryDelay(response.headers.get("Retry-After"), now()));
-		let released = false;
+		const delay = Math.min(
+			MAX_REFRESH_RETRY_DELAY_MS,
+			Math.max(1000, retryDelay(response.headers.get("Retry-After"), now())),
+		);
+		// A lost acknowledgment may leave another panel free to spend this revision.
+		const released = await release(old);
 		for (;;) {
-			if (!released) {
-				released = await release(old);
-			}
 			const remaining = expiry - now();
 			if (remaining > 0) {
-				await wait(Math.min(delay, remaining, 2_147_483_647), signal);
+				await wait(Math.min(delay, remaining), signal);
 			}
 			signal.throwIfAborted();
 			const current = await readBack();
 			if (current && current.pairingId !== old.pairingId) {
-				await loseOwnership(old, current, signal);
+				await loseOwnership(old, released ? current : undefined, signal);
 				return false;
 			}
 			if (current && current.revision > old.revision) {
 				if (canRefresh(current)) {
 					return true;
 				}
-				if (expiry <= now()) {
+				if (released && expiry <= now()) {
 					tokens = current;
 					throw new Error("Another panel is refreshing this connection.");
 				}
+			}
+			if (!released) {
+				await loseOwnership(old, undefined, signal);
+				return false;
 			}
 			if (expiry <= now()) {
 				await revokeAndClear(old, signal);
 				await loseOwnership(old, undefined, signal);
 				return false;
 			}
-			const canRetry = released && current !== undefined && canRefresh(current);
+			const canRetry = current !== undefined && canRefresh(current);
 			if (!current || (expiry === Infinity && (!retryWithoutAccess || !canRetry))) {
 				throw new Error("Hephaestus could not check this connection yet.");
 			}
@@ -581,8 +604,8 @@ export function createHostSession({
 		const { old, refreshed } = result;
 		const access = accessOf(refreshed);
 		if (refreshed.refreshToken === undefined) {
+			// A grace reply cannot advance or release the spent revision. Another panel may have the new secret.
 			tokens = { ...old, spent: true, access };
-			await clear(old.pairingId, old.revision);
 			return;
 		}
 		const saved = {
@@ -607,6 +630,9 @@ export function createHostSession({
 			await Promise.resolve();
 			try {
 				await renew(used, signal);
+				if (!signal.aborted && phase.kind === "checking" && tokens?.access !== undefined) {
+					show({ kind: "connected" });
+				}
 			} finally {
 				inFlightRefresh = undefined;
 			}
@@ -642,7 +668,11 @@ export function createHostSession({
 					owner: { pairingId },
 				},
 			);
-			if (reply.response?.status === 428) {
+			if (
+				reply.response?.status === 428 &&
+				isRecord(reply.error) &&
+				reply.error.type === NOTICE_REQUIRED_TYPE
+			) {
 				show(noticeState);
 				return;
 			}
@@ -667,9 +697,6 @@ export function createHostSession({
 			if (needsAccessToken) {
 				await refresh(used, signal);
 				signal.throwIfAborted();
-				if (tokens?.access !== undefined && phase.kind === "checking") {
-					show({ kind: "connected" });
-				}
 			}
 			const result = await call(tokens);
 			if (result?.reply.response?.status === 401 && !needsAccessToken) {
@@ -677,6 +704,9 @@ export function createHostSession({
 					return undefined;
 				}
 				if (tokens?.pairingId === pairingId && tokens.access === result.sent) {
+					if (phase.kind !== "checking") {
+						show({ kind: "checking" });
+					}
 					await refresh(tokens, signal);
 				} else if (inFlightRefresh) {
 					await inFlightRefresh;

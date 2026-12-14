@@ -126,9 +126,10 @@ interface SessionControls {
 	action: Pick<HTMLButtonElement, "textContent" | "hidden" | "disabled" | "addEventListener">;
 	link: Pick<HTMLAnchorElement, "textContent" | "hidden" | "href" | "addEventListener">;
 	signOut: Pick<HTMLButtonElement, "hidden" | "addEventListener">;
+	showTeams: (rows: readonly string[] | undefined) => void;
 }
 
-export function mountSession({ status, action, link, signOut }: SessionControls) {
+export function mountSession({ status, action, link, signOut, showTeams }: SessionControls) {
 	let state: SessionState = { kind: "disconnected" };
 	const session = createHostSession({
 		origin: HEPHAESTUS_ORIGIN,
@@ -140,6 +141,9 @@ export function mountSession({ status, action, link, signOut }: SessionControls)
 		onState: (next) => {
 			const previous = state;
 			state = next;
+			if (next.kind !== "connected") {
+				showTeams(undefined);
+			}
 			if (next.kind === "approval" && previous.kind === "connecting") {
 				post({ type: "open-pairing", pairingId: next.pairingId });
 			}
@@ -238,7 +242,10 @@ export function mountSession({ status, action, link, signOut }: SessionControls)
 		action.disabled = true;
 		checkFailure = false;
 		try {
-			await session.listTeams();
+			const teams = await session.listTeams();
+			if (state.kind === "connected" && teams) {
+				showTeams(teams.map(({ teamName, workspaceName }) => `${teamName} (${workspaceName})`));
+			}
 		} catch (error) {
 			if (canRetryCheck() && !(error instanceof DOMException && error.name === "AbortError")) {
 				checkFailure = true;
