@@ -1,13 +1,11 @@
 import {
-	type QueryClient,
-	type QueryKey,
 	skipToken,
 	useIsMutating,
 	useMutation,
+	useMutationState,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
 
 import {
 	getCardCommandOptions,
@@ -19,14 +17,12 @@ import { panelState } from "@/components/common/panel-state";
 import { toCopyOnTheWork } from "@/components/practice-profile/own-copy-on-the-work";
 import type { CopyCommandOutcome } from "@/components/practice-vocabulary/copy-commands";
 import type { CopyOnTheWorkProps } from "@/components/practice-vocabulary/CopyOnTheWork";
+import { isRecord } from "@/lib/is-record";
 import { problemLabelCodeOf, problemStatusOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 
-/**
- * How long to wait before the next read of a running command: every 2 s at first, backing off to
- * 10 s. Main has no stream that carries a card's change, so the command is read.
- */
-const POLL_STEPS_MS = [2000, 2000, 3000, 5000, 8000, 10_000] as const;
+/** How often a card that lists an open command is read. Main has no stream that carries its change. */
+const POLL_MS = 2000;
 
 /**
  * Every card read of the workspace. Two practice cards of one review share one copy on the work, so a
@@ -34,69 +30,18 @@ const POLL_STEPS_MS = [2000, 2000, 3000, 5000, 8000, 10_000] as const;
  */
 const CARD_READS: ReadonlySet<string> = new Set(["getFeedbackCard"]);
 
-/**
- * Reads every card of the workspace again, and waits for this card's own read only: another card's
- * slow read must not keep this card from showing its result.
- */
-async function refreshCards(
-	queryClient: QueryClient,
-	workspaceSlug: string,
-	cardKey: QueryKey,
-): Promise<void> {
-	void invalidateWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
-	// A later refresh replaces a read that is on its way, and the replaced read ends at once. So wait
-	// until no read of this card is left.
-	do {
-		await queryClient.refetchQueries({ queryKey: cardKey, exact: true }, { cancelRefetch: false });
-	} while (queryClient.isFetching({ queryKey: cardKey, exact: true }) > 0);
-}
-
-/**
- * What the views of one card share, so a card that is mounted twice, or mounted again, agrees with
- * itself. A cache entry of its own, since a mutation callback outlives the view that started it.
- */
-interface CommandView {
-	/** The command that the card follows. */
-	tracked?: string | undefined;
-	/** The code of the last refusal of a confirmation. */
-	rejection?: string | undefined;
-	/**
-	 * The card read that stood when a confirmation was answered with the uniform 404: the section
-	 * stays hidden until a card read newer than it has come back. Only such a read clears it.
-	 */
-	goneAfter?: number | undefined;
-}
-
-function commandViewKey(workspaceSlug: string, feedbackId: string) {
-	return ["own-copy-on-the-work", workspaceSlug, feedbackId] as const;
-}
-
-function patchView(queryClient: QueryClient, key: QueryKey, change: CommandView) {
-	queryClient.setQueryData<CommandView>(key, (old) => ({ ...old, ...change }));
-}
-
-/**
- * The next read of a command, or none once it settled, or once the server does not know it (the
- * uniform 404). A state that this build does not know is not a settlement: the read goes on, and the
- * card read says when to stop (`quiet` below).
- */
-function pollDelay(state: {
-	data: CardCommand | undefined;
-	error: unknown;
-	dataUpdateCount: number;
-}): number | false {
-	if (state.data?.state === "DONE" || state.data?.state === "REFUSED") {
-		return false;
-	}
-	if (problemStatusOf(state.error) === 404) {
-		return false;
-	}
-	return POLL_STEPS_MS[Math.min(state.dataUpdateCount, POLL_STEPS_MS.length - 1)] ?? false;
-}
-
 const KNOWN_COMMAND_STATES: ReadonlySet<string> = new Set(["PENDING", "DONE", "REFUSED"]);
 
-/** What the copy on the work's section needs of one piece of feedback; none when the card is not the reader's. */
+/** A command that the card lists is open, unless it is settled. A state that this build does not know is open. */
+function isOpen(command: CardCommand | undefined): command is CardCommand {
+	return command !== undefined && command.state !== "DONE" && command.state !== "REFUSED";
+}
+
+function operationIdOf(sent: unknown): string | undefined {
+	return isRecord(sent) && typeof sent.operationId === "string" ? sent.operationId : undefined;
+}
+
+/** What the section needs of one piece of feedback; none when the card is not the reader's. */
 export type OwnCopyOnTheWork = Pick<
 	CopyOnTheWorkProps,
 	"state" | "outcome" | "sending" | "commandUnknown" | "onConfirm"
@@ -104,9 +49,10 @@ export type OwnCopyOnTheWork = Pick<
 
 /**
  * The copy on the work of one piece of the reader's own feedback: its card read, and the commands
- * that act on it. A command is sent once, then read until it settles, then both cards of its copy are
- * read again; nothing is shown that a read did not return. The result is `undefined` for the uniform
- * 404, which is every feedback that has no copy for this reader.
+ * that act on it. The card read says what runs, so it is read again while it lists an open command.
+ * A command that this reader sent is read once, when the card stops listing it, for its refusal.
+ * Nothing is shown that a read did not return. The result is `undefined` for the uniform 404, which
+ * is every feedback that has no copy for this reader.
  */
 export function useOwnCopyOnTheWork(
 	workspaceSlug: string,
@@ -114,127 +60,101 @@ export function useOwnCopyOnTheWork(
 ): OwnCopyOnTheWork | undefined {
 	const queryClient = useQueryClient();
 	const cardOptions = getFeedbackCardOptions({ path: { workspaceSlug, feedbackId } });
-	const card = useQuery(cardOptions);
-	const viewKey = commandViewKey(workspaceSlug, feedbackId);
-	const viewRead = useQuery<CommandView>({
-		queryKey: viewKey,
-		queryFn: skipToken,
-		staleTime: Infinity,
+	const card = useQuery({
+		...cardOptions,
+		refetchInterval: ({ state }) =>
+			problemStatusOf(state.error) !== 404 && isOpen(state.data?.pendingCommand) ? POLL_MS : false,
 	});
-	const view: CommandView = viewRead.data ?? {};
-	// Every view of this card, and every mount of it, shares the one confirmation in flight.
+	// Whatever a command endpoint answers with the uniform 404, the card is read from nothing.
+	const forgetCard = () => {
+		void queryClient.resetQueries({ queryKey: cardOptions.queryKey, exact: true });
+	};
+
+	// Every view of this card, and every mount of it, shares one confirmation in flight.
 	const mutationKey = ["card-command", workspaceSlug, feedbackId] as const;
 	const sending = useIsMutating({ mutationKey }) > 0;
-
 	const send = useMutation({
 		...sendCardCommandMutation(),
 		mutationKey,
-		// The callbacks hold the mutation open until this card has been read again, so no view offers
-		// a command from the old read while the confirmation is on its way or has just landed. They
-		// outlive the view that sent it, so they write to the shared view, not to its state.
-		onSuccess: async (command) => {
-			patchView(queryClient, viewKey, { tracked: command.operationId });
-			await refreshCards(queryClient, workspaceSlug, cardOptions.queryKey);
-		},
-		onError: async (error) => {
+		onError: (error) => {
 			if (problemStatusOf(error) === 404) {
-				patchView(queryClient, viewKey, {
-					goneAfter: queryClient.getQueryState(cardOptions.queryKey)?.dataUpdatedAt ?? 0,
-				});
-			} else {
-				patchView(queryClient, viewKey, { rejection: problemLabelCodeOf(error) ?? "unknown" });
+				forgetCard();
 			}
-			// Nothing changed. The card is read again, which is the fresh preview.
-			await refreshCards(queryClient, workspaceSlug, cardOptions.queryKey);
+		},
+		onSettled: () => {
+			// Not awaited: the confirmation is over. The card is read again, which is the fresh preview.
+			void invalidateWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
 		},
 	});
+	const last = useMutationState({
+		filters: { mutationKey },
+		select: (mutation) => mutation.state,
+	}).at(-1);
 
-	// A reload resumes the command that the card says is open, and never sends it again. So does a
-	// read that names another one than the last tracked: another tab started it. A confirmation that
-	// is on its way names its own command once it lands.
-	const open = card.data?.pendingCommand?.operationId;
-	const tracked = sending ? view.tracked : (open ?? view.tracked);
-	useEffect(() => {
-		if (!sending && open !== undefined && open !== view.tracked) {
-			patchView(queryClient, viewKey, { tracked: open });
-		}
-	}, [queryClient, viewKey, sending, open, view.tracked]);
-
-	const commandOptions = getCardCommandOptions({
-		path: { workspaceSlug, feedbackId, operationId: tracked ?? "" },
+	// The command that this reader sent last, read once when the card no longer lists it, and not
+	// while the card is being read again after the confirmation.
+	const sentId = last?.status === "success" ? operationIdOf(last.data) : undefined;
+	const open = card.data?.pendingCommand;
+	const listed = isOpen(open) && open.operationId === sentId;
+	const cardRevision = card.data?.revision;
+	const outcomeOptions = getCardCommandOptions({
+		path: { workspaceSlug, feedbackId, operationId: sentId ?? "" },
 	});
-	const lastRead = queryClient.getQueryState(commandOptions.queryKey);
-	// The last read of the command had a state that this build does not know, and the card, read since,
-	// no longer lists the command as open: nothing is left to wait for.
-	const quiet =
-		lastRead?.data !== undefined &&
-		!KNOWN_COMMAND_STATES.has(lastRead.data.state) &&
-		open !== tracked &&
-		card.dataUpdatedAt > lastRead.dataUpdatedAt;
-	const command = useQuery({
-		...commandOptions,
-		queryFn: tracked === undefined ? skipToken : commandOptions.queryFn,
-		enabled: !quiet,
-		refetchInterval: ({ state }) => pollDelay(state),
+	const readCommand = outcomeOptions.queryFn;
+	const outcomeRead = useQuery({
+		queryKey: outcomeOptions.queryKey,
+		queryFn:
+			sentId === undefined || typeof readCommand !== "function"
+				? skipToken
+				: async (context) => {
+						try {
+							const command = await readCommand(context);
+							return { command, revision: cardRevision };
+						} catch (error) {
+							if (problemStatusOf(error) !== 404) {
+								throw error;
+							}
+							forgetCard();
+							return { command: undefined, revision: cardRevision };
+						}
+					},
+		enabled: !sending && !listed && card.data !== undefined && !card.isFetching,
+		staleTime: Infinity,
 	});
-	// A read of the command that the server does not know ends it, whatever an earlier read said.
-	const commandGone = command.isError && problemStatusOf(command.error) === 404;
-	const settled =
-		!commandGone && (command.data?.state === "DONE" || command.data?.state === "REFUSED")
-			? command.data
-			: undefined;
-	const unknownState =
-		!commandGone && command.data !== undefined && !KNOWN_COMMAND_STATES.has(command.data.state);
-	// A command that is gone is read for its card at each such answer. A settled one is read once for
-	// its card. A state that this build does not know is read for it at each read, because the card
-	// then says whether the command is still open.
-	let refreshKey: string | undefined;
-	if (commandGone) {
-		refreshKey = `gone:${tracked ?? ""}:${command.errorUpdatedAt}`;
-	} else if (settled !== undefined) {
-		refreshKey = settled.operationId;
-	} else if (unknownState) {
-		refreshKey = `${command.data.operationId}:${command.dataUpdatedAt}`;
-	}
-	const refreshedFor = useRef<string>(undefined);
-	useEffect(() => {
-		if (refreshKey !== undefined && refreshedFor.current !== refreshKey) {
-			refreshedFor.current = refreshKey;
-			void refreshCards(queryClient, workspaceSlug, cardOptions.queryKey);
-		}
-	}, [queryClient, workspaceSlug, cardOptions.queryKey, refreshKey]);
 
 	if (card.isError && problemStatusOf(card.error) === 404) {
 		return undefined;
 	}
-	// Hidden until a card read that is newer than the answer has said that the reader still has it.
-	if (
-		(view.goneAfter !== undefined && card.dataUpdatedAt <= view.goneAfter) ||
-		(commandGone && card.dataUpdatedAt < command.errorUpdatedAt)
-	) {
-		return undefined;
-	}
 	let outcome: CopyCommandOutcome | undefined;
-	if (view.rejection !== undefined) {
-		outcome = { kind: "rejected", code: view.rejection };
-	} else if (settled?.state === "REFUSED") {
-		outcome = { kind: "refused", reason: settled.reason };
+	if (last?.status === "error" && problemStatusOf(last.error) !== 404) {
+		outcome = { kind: "rejected", code: problemLabelCodeOf(last.error) ?? "unknown" };
+	} else if (
+		!sending &&
+		outcomeRead.data?.command?.state === "REFUSED" &&
+		// A card read that names another revision has moved on, and says more than this refusal.
+		outcomeRead.data.revision === cardRevision
+	) {
+		outcome = { kind: "refused", reason: outcomeRead.data.command.reason };
 	}
+	// After a confirmation, the card from before it offers nothing until a read has replaced it.
+	const stale = queryClient.getQueryState(cardOptions.queryKey)?.isInvalidated === true;
 	return {
-		state: panelState(card, (read) => ({
-			status: "ready" as const,
-			copy: toCopyOnTheWork(read),
-		})),
+		state: panelState(card, (read) => {
+			const copy = toCopyOnTheWork(read);
+			return {
+				status: "ready" as const,
+				copy: stale ? { ...copy, allowedCommands: [] } : copy,
+			};
+		}),
 		outcome,
 		sending,
-		commandUnknown: unknownState,
+		commandUnknown: open !== undefined && !KNOWN_COMMAND_STATES.has(open.state),
 		onConfirm: (choice, revision) => {
 			// `mutate` marks the mutation pending at once, so a second press in the same tick, or from
 			// another view of the card, finds it.
 			if (queryClient.isMutating({ mutationKey }) > 0) {
 				return;
 			}
-			patchView(queryClient, viewKey, { tracked: undefined, rejection: undefined });
 			send.mutate({
 				path: { workspaceSlug, feedbackId },
 				body: {

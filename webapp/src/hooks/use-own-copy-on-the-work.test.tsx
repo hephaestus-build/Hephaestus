@@ -4,7 +4,7 @@ import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { getCardCommandQueryKey } from "@/api/@tanstack/react-query.gen";
+import { getFeedbackCardQueryKey } from "@/api/@tanstack/react-query.gen";
 import { useOwnCopyOnTheWork } from "@/hooks/use-own-copy-on-the-work";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
@@ -40,7 +40,6 @@ const command = (state: string, extra: Record<string, unknown> = {}) => ({
 });
 
 const notFound = () => HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
-const unavailable = () => HttpResponse.json({ status: 503, title: "Unavailable" }, { status: 503 });
 
 /** What the wire answers, changed by a test as it goes. */
 interface Wire {
@@ -122,7 +121,7 @@ describe("useOwnCopyOnTheWork", () => {
 		});
 
 		await waitFor(() => expect(wire.posts).toHaveLength(1));
-		// A later confirmation, once the first has settled, is a new command.
+		// A later confirmation, once the first has ended, is a new command.
 		await waitFor(() => expect(result.current?.sending).toBe(false));
 		act(() => {
 			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
@@ -159,85 +158,73 @@ describe("useOwnCopyOnTheWork", () => {
 		expect(wire.posts).toHaveLength(1);
 	});
 
-	it("keeps the copy hidden after a 404 for a view that mounts before the card is read again", async () => {
+	it("ends sending with the confirmation, and offers nothing until the card is read again", async () => {
 		const wire = serve();
-		wire.post = notFound;
 		const client = newClient();
-		const first = mount(client);
-		await waitFor(() => expect(first.result.current?.state.status).toBe("ready"));
+		const { result } = mount(client);
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
 		const gate = deferred();
 		wire.cardGates.set("feedback-1", gate.promise);
 
 		act(() => {
-			first.result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
 		});
-		await waitFor(() => expect(first.result.current).toBeUndefined());
-		first.unmount();
-		const again = mount(client);
 
-		// The cached card is from before the answer. It must not show while the new read is on its way.
-		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(2));
-		expect(again.result.current).toBeUndefined();
+		// The card read is held, and sending has ended: no command is offered from the old read.
+		await waitFor(() => expect(wire.posts).toHaveLength(1));
+		await waitFor(() => expect(result.current?.sending).toBe(false));
+		expect(result.current?.state).toMatchObject({ copy: { allowedCommands: [] } });
 		gate.resolve();
-		await waitFor(() => expect(again.result.current?.state.status).toBe("ready"));
+		await waitFor(() =>
+			expect(result.current?.state).toMatchObject({ copy: { allowedCommands: ["WITHDRAW"] } }),
+		);
 	});
 
-	it("keeps the copy hidden when the card cannot be read again, and a later confirmation is refused", async () => {
+	it("reads the card from nothing when a confirmation is answered with the uniform 404", async () => {
 		const wire = serve();
 		wire.post = notFound;
-		const client = newClient();
-		const { result } = mount(client);
+		const { result } = mount(newClient());
 		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
-		const stale = result.current?.onConfirm;
-		wire.cardAnswer = unavailable;
+		const gate = deferred();
+		wire.cardGates.set("feedback-1", gate.promise);
 
 		act(() => {
-			stale?.(WITHDRAW_BODY, "rev-1");
+			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
 		});
-		await waitFor(() => expect(wire.posts).toHaveLength(1));
-		await waitFor(() => expect(client.isMutating()).toBe(0));
-		expect(result.current).toBeUndefined();
 
-		// A press from the copy that was on the screen: another refusal. Only a card read that
-		// succeeds says the reader still has the copy.
-		wire.post = unavailable;
-		act(() => {
-			stale?.(WITHDRAW_BODY, "rev-1");
-		});
-		await waitFor(() => expect(wire.posts).toHaveLength(2));
-		await waitFor(() => expect(client.isMutating()).toBe(0));
-		expect(result.current).toBeUndefined();
+		// No copy from before the answer is shown while the card is read.
+		await waitFor(() => expect(result.current?.state.status).toBe("loading"));
+		expect(result.current?.outcome).toBeUndefined();
+		gate.resolve();
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
 	});
 
-	it("leaves the sending state when this card is read again, whatever another card's read does", async () => {
-		const wire = serve(["feedback-1", "feedback-2"]);
-		const client = newClient();
-		const first = mount(client, "feedback-1");
-		const second = mount(client, "feedback-2");
-		await waitFor(() => expect(first.result.current?.state.status).toBe("ready"));
-		await waitFor(() => expect(second.result.current?.state.status).toBe("ready"));
-		const hold = deferred();
-		const own = deferred();
-		wire.cardGates.set("feedback-2", hold.promise);
-		wire.cardGates.set("feedback-1", own.promise);
-		wire.cards.set("feedback-1", withdrawn);
+	it("reads the card from nothing when the command's own read is the uniform 404", async () => {
+		const wire = serve();
+		const gate = deferred();
+		wire.commandAnswer = () => {
+			wire.cardGates.set("feedback-1", gate.promise);
+			return notFound();
+		};
+		const { result } = mount(newClient());
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
 
 		act(() => {
-			first.result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
 		});
 
-		await waitFor(() => expect(first.result.current?.sending).toBe(true));
-		own.resolve();
-		await waitFor(() => expect(first.result.current?.sending).toBe(false));
-		expect(wire.cardReads.filter((id) => id === "feedback-2").length).toBeGreaterThan(1);
-		hold.resolve();
+		await waitFor(() => expect(result.current?.state.status).toBe("loading"));
+		gate.resolve();
+		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
+		// The answer is kept: nothing reads the command again, and so nothing resets the card again.
+		expect(wire.commandReads).toBe(1);
 	});
 
-	it("reads the card again when a settled command is gone, and shows what that read says", async () => {
+	it("drops a refusal once a card read names another revision", async () => {
 		const wire = serve();
 		wire.commandAnswer = () =>
 			HttpResponse.json(
-				command("REFUSED", { settledAt: "2026-12-01T12:00:01Z", reason: "deadline" }),
+				command("REFUSED", { settledAt: "2026-12-01T12:00:01Z", reason: "attempt-limit" }),
 			);
 		const client = newClient();
 		const { result } = mount(client);
@@ -246,65 +233,56 @@ describe("useOwnCopyOnTheWork", () => {
 			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
 		});
 		await waitFor(() => expect(result.current?.outcome?.kind).toBe("refused"));
-		await waitFor(() => expect(client.isMutating()).toBe(0));
-		const reads = wire.cardReads.length;
-		await waitFor(() => expect(client.isFetching()).toBe(0));
 
-		// The command is read once more, after the refresh, and is no longer there.
-		wire.commandAnswer = notFound;
+		// The card read that follows a change from somewhere else wins over what was read before.
 		wire.cards.set("feedback-1", withdrawn);
 		await act(async () => {
 			await client.invalidateQueries({
-				queryKey: getCardCommandQueryKey({
-					path: { workspaceSlug: "acme", feedbackId: "feedback-1", operationId: OPERATION_ID },
+				queryKey: getFeedbackCardQueryKey({
+					path: { workspaceSlug: "acme", feedbackId: "feedback-1" },
 				}),
 			});
 		});
 
-		// The card read that follows decides: the refusal that the cached read held is not shown.
-		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(reads));
-		await waitFor(() => expect(result.current?.state.status).toBe("ready"));
-		expect(result.current?.outcome).toBeUndefined();
+		await waitFor(() => expect(result.current?.outcome).toBeUndefined());
+		expect(wire.commandReads).toBe(1);
 	});
 
-	it("stops reading a command in a state it does not know once the card no longer lists it", async () => {
+	it("reads the card again while it lists a command in an unknown state, and stops when it does not", async () => {
 		vi.useFakeTimers({
 			toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "Date"],
 		});
 		const wire = serve();
-		wire.post = () => {
-			wire.cards.set("feedback-1", {
-				...posted,
-				allowedCommands: [],
-				pendingCommand: command("PENDING"),
-			});
-			return HttpResponse.json(command("PENDING"), { status: 202 });
-		};
-		wire.commandAnswer = () => HttpResponse.json(command("CANCELLED"));
-		const client = newClient();
-		const { result } = mount(client);
+		wire.cards.set("feedback-1", {
+			...posted,
+			allowedCommands: [],
+			pendingCommand: command("CANCELLED"),
+		});
+		const { result } = mount(newClient());
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(100);
 		});
-		expect(result.current?.state.status).toBe("ready");
-		act(() => {
-			result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
-		});
-		// The card lists the command as open, so the unknown state is not an end.
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(20_000);
-		});
-		expect(wire.commandReads).toBeGreaterThan(2);
+		expect(result.current?.commandUnknown).toBe(true);
+		const first = wire.cardReads.length;
 
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(10_000);
+		});
+		expect(wire.cardReads.length).toBeGreaterThan(first + 2);
+
+		// The card stops listing it: the next read is the last.
 		wire.cards.set("feedback-1", withdrawn);
 		await act(async () => {
-			await vi.advanceTimersByTimeAsync(30_000);
+			await vi.advanceTimersByTimeAsync(4000);
 		});
-		const reads = wire.commandReads;
+		expect(result.current?.commandUnknown).toBe(false);
+		const reads = wire.cardReads.length;
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(60_000);
 		});
 
-		expect(wire.commandReads).toBe(reads);
+		expect(wire.cardReads).toHaveLength(reads);
+		// Nothing of this reader's own is read for a command that another tab sent.
+		expect(wire.commandReads).toBe(0);
 	});
 });
