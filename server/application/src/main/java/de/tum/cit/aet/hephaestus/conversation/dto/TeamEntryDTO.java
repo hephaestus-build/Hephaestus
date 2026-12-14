@@ -44,7 +44,8 @@ public record TeamEntryDTO(
 
             @Schema(
                     description = "WAITING while Hephaestus can still answer the question, NOT_ANSWERED when no answer"
-                            + " comes. Absent once the answer is in the discussion")
+                            + " comes. Absent once the answer is in the discussion, for a question without a request, and for a"
+                            + " message that is not a question")
             @Nullable
             AnswerState answerState) {
         public TeamMemberPartDTO {

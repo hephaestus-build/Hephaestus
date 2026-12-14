@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers.Opening;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewContentAvailability;
@@ -60,7 +59,6 @@ class TeamQuestionService {
     private final WorkspaceLocks workspaceLocks;
     private final PersonDataWriteFence writes;
     private final AccountDirectory accounts;
-    private final TeamRedactionLock redaction;
 
     /**
      * Stores the question once for each request key, and answers a repeat with the stored one. A key that names another
@@ -115,34 +113,6 @@ class TeamQuestionService {
         var answerState =
                 answers.states(workspaceId, thread.teamId(), List.of(messageId)).get(messageId);
         return entry(message, asker, answerState);
-    }
-
-    /**
-     * Takes back the asker's own question. Its words and its name go, the answer that rests on it loses its content, and
-     * a request that still answers it ends. This works for a current member also while Hephaestus answers no questions or
-     * the submitted version has ended, because the words are the member's own.
-     *
-     * <p>Locks, in this order: the workspace, the asker's account, what the answering module takes, the team's key, the asker's
-     * member row, the team, the team redaction lock and the message. It takes no thread lock, because a post takes the
-     * thread before the redaction lock.
-     */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void withdraw(long workspaceId, UUID reviewId, UUID messageId, long asker) {
-        if (!workspaceLocks.holdActive(workspaceId)
-                || !writes.holdForAccountRecordWrite(asker)
-                || !guard.mayReadReview(workspaceId, reviewId, asker)) throw notFound(reviewId);
-        var thread = discussions.findThread(workspaceId, reviewId).orElseThrow(() -> notFound(reviewId));
-        if (!store.existsMemberMessage(workspaceId, thread.id(), messageId, asker)) throw notFound(reviewId);
-        answering.ifAvailable(answers -> answers.withdraw(workspaceId, thread.teamId(), messageId, asker));
-        if (!teams.lockCurrentMember(workspaceId, thread.teamId(), asker)) throw notFound(reviewId);
-        redaction.take(TeamRedactionLock.Taker.TEAM_QUESTION_WITHDRAWAL);
-        // A second withdrawal beside this one can have emptied the question while this one waited.
-        if (store.emptyMemberMessage(workspaceId, thread.teamId(), messageId, asker) == 0) throw notFound(reviewId);
-        log.info(
-                "team.question: emptied a question that its author took back: workspaceId={}, teamId={}, messageId={}",
-                workspaceId,
-                thread.teamId(),
-                messageId);
     }
 
     /** The same key in the same discussion names the same message, so a repeat finds it and its request. */

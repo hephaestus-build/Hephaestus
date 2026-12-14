@@ -48,6 +48,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 public class TeamDiscussionController {
     private final TeamDiscussionReader discussions;
     private final TeamQuestionService questions;
+    private final TeamQuestionWithdrawals withdrawals;
 
     @GetMapping("/reviews/{reviewId}/discussion")
     @Operation(
@@ -133,7 +134,7 @@ public class TeamDiscussionController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     public void withdrawTeamQuestion(
             WorkspaceContext workspace, @PathVariable UUID reviewId, @PathVariable UUID messageId) {
-        questions.withdraw(
+        withdrawals.withdraw(
                 workspace.id(),
                 reviewId,
                 messageId,

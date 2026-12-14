@@ -1,0 +1,96 @@
+package de.tum.cit.aet.hephaestus.conversation;
+
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers;
+import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.core.redaction.TeamRedactionLock;
+import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
+import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import java.util.Map;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * A member takes back their own question in a team review's discussion. Its words and its name go for good, also after
+ * a restore of an older backup: the withdrawal is a privacy fact that recovery applies again.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class TeamQuestionWithdrawals {
+
+    private static final Logger log = LoggerFactory.getLogger(TeamQuestionWithdrawals.class);
+
+    private final ObjectProvider<TeamQuestionAnswers> answering;
+    private final TeamDiscussionRepository discussions;
+    private final TeamPlaceRepository store;
+    private final ContentAudienceGuard guard;
+    private final ProjectTeams teams;
+    private final WorkspaceLocks workspaceLocks;
+    private final PersonDataWriteFence writes;
+    private final TeamRedactionLock redaction;
+    private final PrivacyJournal journal;
+
+    /**
+     * Takes back the asker's own question. Its words and its name go, the answer that rests on it loses its content, and
+     * a request that still answers it ends. This works for a current member also while Hephaestus answers no questions or
+     * the submitted version has ended, because the words are the member's own.
+     *
+     * <p>Locks, in this order: the workspace, the asker's account, what the answering module takes, the team's key, the
+     * asker's member row, the team, the team redaction lock and the message. It takes no thread lock, because a post takes
+     * the thread before the redaction lock.
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void withdraw(long workspaceId, UUID reviewId, UUID messageId, long asker) {
+        if (!workspaceLocks.holdActive(workspaceId)
+                || !writes.holdForAccountRecordWrite(asker)
+                || !guard.mayReadReview(workspaceId, reviewId, asker)) throw notFound(reviewId);
+        var thread = discussions.findThread(workspaceId, reviewId).orElseThrow(() -> notFound(reviewId));
+        if (!store.existsMemberMessage(workspaceId, thread.id(), messageId, asker)) throw notFound(reviewId);
+        answering.ifAvailable(answers -> answers.withdraw(workspaceId, thread.teamId(), messageId, asker));
+        if (!teams.lockCurrentMember(workspaceId, thread.teamId(), asker)) throw notFound(reviewId);
+        redaction.take(TeamRedactionLock.Taker.TEAM_QUESTION_WITHDRAWAL);
+        // A second withdrawal beside this one can have emptied the question while this one waited.
+        if (store.emptyMemberMessage(workspaceId, thread.teamId(), messageId, asker) == 0) throw notFound(reviewId);
+        // A member's own words, taken back as a conversation message is deleted: recovery treats both alike.
+        journal.record(PrivacyJournalKind.ENTRY_DELETED, Map.of("workspaceId", workspaceId, "entryId", messageId));
+        // The keys are literals, as for a deleted conversation message; they hold ids, never words.
+        TransactionCallbacks.afterCommit(() -> log.atInfo()
+                .addKeyValue("event.name", "conversation.message_deleted")
+                .addKeyValue("workspace.id", workspaceId)
+                .addKeyValue("conversation.entry.id", messageId)
+                .log("A team member took back their question"));
+    }
+
+    /**
+     * Empties again, after a restore, a question that its author had taken back. It needs no member, team or review: the
+     * journal recorded the author's withdrawal, and recovery runs before anyone reads.
+     *
+     * @return whether it emptied a question: false when the restore has no such question in the workspace, or holds it
+     *     empty already
+     */
+    @Transactional
+    public boolean withdrawAgain(long workspaceId, UUID messageId) {
+        var question = store.findAuthoredQuestion(workspaceId, messageId).orElse(null);
+        if (question == null) return false;
+        answering.ifAvailable(
+                answers -> answers.withdraw(workspaceId, question.teamId(), messageId, question.authorAccountId()));
+        redaction.take(TeamRedactionLock.Taker.TEAM_QUESTION_WITHDRAWAL);
+        return store.emptyMemberMessage(workspaceId, question.teamId(), messageId, question.authorAccountId()) == 1;
+    }
+
+    private static EntityNotFoundException notFound(UUID reviewId) {
+        return new EntityNotFoundException("Review", reviewId.toString());
+    }
+}

@@ -514,6 +514,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "TeamDiscussionReader", // The same absent port; a question then shows no answer state.
                     "TeamQuestionService", // TeamQuestionAnswers has no implementation yet; an absent port stores no
                     // question
+                    "TeamQuestionWithdrawals", // The same absent port; a question is still emptied without it
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
                     // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal

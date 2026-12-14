@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers.AnswerStat
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers.Opening;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -55,6 +56,9 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private RestoredMessageDeletions restored;
 
     @Autowired
     private ObjectMapper mapper;
@@ -473,6 +477,31 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         read.jsonPath("$.entries.content[1].mentor.status").isEqualTo("STALE");
         assertThat(refusal(withdraw(author, review, question))).isEqualTo(unknownWithdrawal(author));
         assertThat(refusal(ask(author, review, key, TEXT))).isEqualTo(unknown(author));
+        assertThat(withdrawalFacts(question))
+                .as("a restore of an older backup empties it again")
+                .isOne();
+    }
+
+    @Test
+    void shouldEmptyAQuestionAgainWhenARestoreBringsItBack() {
+        accepted(author, UUID.randomUUID(), TEXT);
+        UUID question = answers.only().messageId();
+        UUID answer = answered(question);
+
+        // The restored database holds the question as it was before its author took it back.
+        assertThat(restored.deleteAgain(place.id(), question)).isTrue();
+
+        assertThat(answers.withdrawn()).containsExactly(question);
+        assertThat(row(question))
+                .containsEntry("author_account_id", null)
+                .containsEntry("body", null)
+                .doesNotContainEntry("redacted_at", null);
+        assertThat(row(answer)).containsEntry("body", null);
+        assertThat(restored.deleteAgain(place.id(), question))
+                .as("a replay changes nothing")
+                .isFalse();
+        assertThat(restored.deleteAgain(place.id(), UUID.randomUUID())).isFalse();
+        assertThat(withdrawalFacts(question)).as("a replay records no new fact").isZero();
     }
 
     @Test
@@ -530,6 +559,15 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
 
         assertThat(row(question)).containsEntry("body", null);
         assertThat(row(Objects.requireNonNull(answer.get()))).containsEntry("body", null);
+    }
+
+    private long withdrawalFacts(UUID question) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM privacy_journal WHERE kind = 'ENTRY_DELETED' AND refs->>'workspaceId' = ?"
+                        + " AND refs->>'entryId' = ?",
+                Long.class,
+                Long.toString(place.id()),
+                question.toString()));
     }
 
     private UUID answered(UUID question) {

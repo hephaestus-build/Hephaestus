@@ -117,6 +117,14 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
             @Param("messageId") UUID messageId,
             @Param("author") long author);
 
+    /** The team and the author of the workspace's question with this id, unless it is empty. */
+    @NativeQuery("SELECT m.team_id, m.author_account_id FROM team_message m WHERE m.workspace_id = :workspaceId"
+            + " AND m.id = :messageId AND m.kind = 'MEMBER' AND m.author_account_id IS NOT NULL")
+    Optional<AuthoredQuestion> findAuthoredQuestion(
+            @Param("workspaceId") long workspaceId, @Param("messageId") UUID messageId);
+
+    record AuthoredQuestion(UUID teamId, long authorAccountId) {}
+
     @NativeQuery("SELECT EXISTS (SELECT 1 FROM team_message m WHERE m.workspace_id = :workspaceId"
             + " AND m.thread_id = :threadId AND m.id = :messageId AND m.kind = 'MEMBER'"
             + " AND m.author_account_id = :author)")
