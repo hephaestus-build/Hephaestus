@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/practice-profile.tsx?tsr-split=component",
+			"gzipBytes": 252390,
+			"acceptedBy": "branch feat/feedback-card-commands-ui",
+			"reason": "The feedback card on the practice page now shows the copy on the work with its commands, and each command confirms in a preview dialog, so the page loads that section and its dialog"
+		}
+	]
+}
