@@ -24728,6 +24728,7 @@ components:
       - NOT_SENT_AGAIN
       - DEADLINE_PASSED
       - RESTORE_HELD
+      - LINEAGE_CLOSED
     FeedbackTriage:
       type: object
       properties:

@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -22,6 +24,8 @@ public class FeedbackVisibilityService {
 
     private final FeedbackDecisionRepository decisions;
     private final FeedbackRepository feedback;
+    private final FeedbackRetentionProperties retention;
+    private final Clock clock;
 
     /**
      * Which of {@code feedbackIds} today's readers show (ADR 0167 decision 3), for a reader that a conversation calls
@@ -48,6 +52,16 @@ public class FeedbackVisibilityService {
         return decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId).stream()
                 .filter(decision -> decision.getAction() == action)
                 .findFirst();
+    }
+
+    /**
+     * Whether the quiet-edit lineage of {@code feedbackId} is closed to quiet edits: its oldest revision passed the
+     * retention cutoff that deletes feedback (ADR 0184 rule 5), or a deleted predecessor cut it. A review then posts new
+     * feedback instead.
+     */
+    public boolean closedToEdits(long workspaceId, UUID feedbackId) {
+        return Boolean.TRUE.equals(feedback.lineageStartedBy(
+                workspaceId, feedbackId, clock.instant().minus(retention.feedbackRetention())));
     }
 
     public Map<UUID, Instant> withdrawnAt(long workspaceId, Collection<UUID> feedbackIds) {

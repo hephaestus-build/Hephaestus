@@ -62,7 +62,8 @@ class FeedbackStopReasonSidesTest {
             FeedbackStopReason.UNCORROBORATED,
             FeedbackStopReason.STEP_LIMIT,
             FeedbackStopReason.NOT_SENT_AGAIN,
-            FeedbackStopReason.RESTORE_HELD);
+            FeedbackStopReason.RESTORE_HELD,
+            FeedbackStopReason.LINEAGE_CLOSED);
 
     @Test
     void shouldPlaceEveryStopReasonOnExactlyOneSide() {

@@ -156,6 +156,7 @@ public enum WorkReason {
     STEP_LIMIT(Conclusion.FAILED),
     NOT_COMPOSED(Conclusion.FAILED),
     NOT_SENT_AGAIN(Conclusion.WITHHELD),
+    LINEAGE_CLOSED(Conclusion.WITHHELD),
     HUMAN_CONTROLLED(Conclusion.WITHHELD),
     GONE(Conclusion.CANCELLED),
     UNSUPPORTED(Conclusion.WITHHELD),

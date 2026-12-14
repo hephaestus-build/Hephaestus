@@ -2691,7 +2691,8 @@ export type FeedbackStopReason =
 	| "NOT_COMPOSED"
 	| "NOT_SENT_AGAIN"
 	| "DEADLINE_PASSED"
-	| "RESTORE_HELD";
+	| "RESTORE_HELD"
+	| "LINEAGE_CLOSED";
 
 export type FeedbackTriage = {
 	resolved: boolean;

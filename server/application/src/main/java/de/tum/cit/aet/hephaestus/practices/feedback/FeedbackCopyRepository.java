@@ -292,6 +292,19 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
             @Param("copyId") UUID copyId,
             @Param("reason") String reason);
 
+    /** Withholds a copy that no provider holds: never written, or proven absent, also once it failed. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
+          AND id=:copyId AND state IN ('PLANNED','FAILED') AND external_ref IS NULL AND posted_at IS NULL
+          AND (write_started_at IS NULL OR readback = 'ABSENT')
+        """, nativeQuery = true)
+    int withholdUnwritten(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyId") UUID copyId,
+            @Param("reason") String reason);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE feedback_copy SET state='FAILED',readback='ABSENT',last_error='No provider request was admitted.'

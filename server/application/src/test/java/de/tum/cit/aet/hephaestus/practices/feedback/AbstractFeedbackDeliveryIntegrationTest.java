@@ -523,6 +523,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     continue;
                 }
                 physical.put(note.copyId(), note.body());
+                markers.put(note.copyId(), note.writeMarker());
                 receipts.add(receipt(note.copyId()));
             }
             return CopyWriteResult.of(receipts);
@@ -571,6 +572,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         if (!physical.containsKey(id))
                             return CopyUpdateReceipt.gone(note.copy().copyId(), "Deleted");
                         physical.put(id, note.note().body());
+                        markers.put(id, note.note().writeMarker());
                         return new CopyUpdateReceipt(
                                 note.copy().copyId(),
                                 CopyUpdateKind.EDITED,
