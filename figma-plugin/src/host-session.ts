@@ -1,3 +1,4 @@
+// oxlint-disable eslint/max-classes-per-file -- Session callers handle pairing expiry and deferred checks separately.
 import { createClient } from "./api/client/index.ts";
 import {
 	createHostPairing,
@@ -24,7 +25,16 @@ import {
 } from "./session-storage.ts";
 
 export type SessionState =
-	| { kind: "disconnected" | "connecting" | "connected" | "reconnect" | "notice" | "signing-out" }
+	| {
+			kind:
+				| "disconnected"
+				| "connecting"
+				| "checking"
+				| "connected"
+				| "reconnect"
+				| "notice"
+				| "signing-out";
+	  }
 	| { kind: "approval"; pairingId: string; userCode: string };
 
 interface SessionOptions {
@@ -41,6 +51,18 @@ export class PairingExpiredError extends Error {
 	override name = "PairingExpiredError";
 }
 
+export class RefreshDeferredError extends Error {
+	readonly retryAt?: number;
+
+	constructor(retryAt?: number) {
+		super("Hephaestus could not check this connection yet.");
+		this.name = "RefreshDeferredError";
+		this.retryAt = retryAt;
+	}
+}
+
+export const REFRESH_TIMEOUT_MS = 15_000;
+
 interface Reply<T> {
 	response?: Response;
 	data?: T;
@@ -50,7 +72,7 @@ interface Reply<T> {
 interface RequestRules {
 	expiresAt?: number;
 	poll?: boolean;
-	owner?: { pairingId: string; revision?: number };
+	owner?: { pairingId: string };
 }
 
 type PanelSession = SavedSession & { accessToken?: string };
@@ -72,13 +94,22 @@ function checked<T>(reply: Reply<unknown>, valid: (value: unknown) => value is T
 	return reply.data;
 }
 
-function isNoticeRequired({ response, error }: Reply<unknown>) {
-	return (
-		response?.status === 428 &&
-		isRecord(error) &&
-		error.type === "about:blank" &&
-		error.detail === "Complete the current transparency notice first"
-	);
+async function refreshDeadline<T>(send: (signal: AbortSignal) => Promise<T>, signal: AbortSignal) {
+	signal.throwIfAborted();
+	const deadline = new AbortController();
+	const requestSignal = AbortSignal.any([signal, deadline.signal]);
+	// oxlint-disable-next-line promise/avoid-new -- Bound the wait even if fetch does not settle on abort.
+	const canceled = new Promise<never>((_resolve, reject) => {
+		requestSignal.addEventListener("abort", () => reject(new Error("Refresh stopped.")), {
+			once: true,
+		});
+	});
+	const timer = setTimeout(() => deadline.abort(), REFRESH_TIMEOUT_MS);
+	try {
+		return await Promise.race([send(requestSignal), canceled]);
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 export function createHostSession({
@@ -99,6 +130,7 @@ export function createHostSession({
 	let phase: SessionState = { kind: "disconnected" };
 	const noticeState: SessionState = { kind: "notice" };
 	let rateLimitedUntil = 0;
+	let refreshRetryAt: number | undefined;
 	let lifetime = new AbortController();
 	let tokens: PanelSession | undefined;
 	let inFlightRefresh: Promise<void> | undefined;
@@ -112,7 +144,7 @@ export function createHostSession({
 	}
 
 	function hasConnection() {
-		return phase.kind === "connected" || phase.kind === "notice";
+		return phase.kind === "connected" || phase.kind === "notice" || phase.kind === "checking";
 	}
 
 	async function request<T>(
@@ -133,7 +165,7 @@ export function createHostSession({
 				continue;
 			}
 			if (owner) {
-				await requireCurrent(owner.pairingId, signal, owner.revision);
+				await requireCurrent(owner.pairingId, signal);
 				if (rateLimitedUntil > now()) {
 					continue;
 				}
@@ -158,7 +190,7 @@ export function createHostSession({
 
 	async function restore() {
 		tokens = await store.read();
-		show({ kind: tokens ? "connected" : "disconnected" });
+		show({ kind: tokens ? "checking" : "disconnected" });
 	}
 
 	async function connect() {
@@ -224,7 +256,10 @@ export function createHostSession({
 				};
 				// The panel can no longer cancel once the server has redeemed the pairing.
 				show({ kind: "connecting" });
-				await store.write(saved);
+				if (!(await store.write(saved))) {
+					throw new Error("Another panel already has a connection.");
+				}
+				refreshRetryAt = undefined;
 				tokens = { ...saved, accessToken: granted.accessToken };
 				show({ kind: "connected" });
 				return;
@@ -246,8 +281,8 @@ export function createHostSession({
 		}
 	}
 
-	async function requireCurrent(pairingId: string, signal: AbortSignal, revision?: number) {
-		const current = await store.owns(pairingId, revision);
+	async function requireCurrent(pairingId: string, signal: AbortSignal) {
+		const current = await store.owns(pairingId);
 		signal.throwIfAborted();
 		if (!current) {
 			if (tokens?.pairingId === pairingId) {
@@ -258,43 +293,90 @@ export function createHostSession({
 		}
 	}
 
-	async function discard(old: SavedSession) {
+	async function discard(old: SavedSession, signal: AbortSignal) {
 		tokens = undefined;
 		try {
 			await store.clear(old.pairingId, old.revision);
 		} finally {
-			show({ kind: "reconnect" });
+			if (!signal.aborted) {
+				show({ kind: "reconnect" });
+			}
 		}
 	}
 
-	async function renew(old: SavedSession, signal: AbortSignal) {
-		if (old.accessOnly === true) {
-			await discard(old);
-			return;
+	async function refreshOwner(previous: SavedSession, signal: AbortSignal) {
+		if (previous.spent !== true && (await store.owns(previous.pairingId, previous.revision))) {
+			signal.throwIfAborted();
+			return previous;
 		}
-		const reply = await request(
-			async () => refreshHostSession({ client, signal, body: { refreshToken: old.refreshToken } }),
+		const newer = await store.read({ pairingId: previous.pairingId, revision: previous.revision });
+		signal.throwIfAborted();
+		if (newer) {
+			tokens = newer;
+		} else {
+			await discard(previous, signal);
+		}
+		return newer;
+	}
+
+	async function sendRefresh(old: SavedSession, signal: AbortSignal) {
+		const reply = await refreshDeadline(
+			async (requestSignal) =>
+				refreshHostSession({
+					client,
+					signal: requestSignal,
+					body: { refreshToken: old.refreshToken },
+				}),
 			signal,
-			{ owner: old },
 		);
-		const refreshed = checked(
+		signal.throwIfAborted();
+		if (reply.response?.status === 429) {
+			const header = reply.response.headers.get("Retry-After");
+			const time = now();
+			refreshRetryAt = header === null ? undefined : time + retryDelay(header, time);
+			throw new RefreshDeferredError(refreshRetryAt);
+		}
+		return checked(
 			reply,
-			(value): value is Pick<HostSessionRefresh, "accessToken" | "refreshToken"> =>
+			(value): value is HostSessionRefresh =>
 				isRecord(value) &&
 				isText(value.accessToken) &&
+				typeof value.accessTokenExpiresAt === "string" &&
+				Number.isFinite(Date.parse(value.accessTokenExpiresAt)) &&
+				typeof value.sessionExpiresAt === "string" &&
+				Number.isFinite(Date.parse(value.sessionExpiresAt)) &&
 				(value.refreshToken === undefined ||
 					(isText(value.refreshToken) && value.refreshToken !== old.refreshToken)),
 		);
+	}
+
+	async function renew(previous: SavedSession, signal: AbortSignal) {
+		if (refreshRetryAt !== undefined && now() < refreshRetryAt) {
+			throw new RefreshDeferredError(refreshRetryAt);
+		}
+		const old = await refreshOwner(previous, signal);
+		if (!old) {
+			return;
+		}
+		let refreshed;
+		try {
+			refreshed = await sendRefresh(old, signal);
+		} catch (error) {
+			if (signal.aborted) {
+				throw error;
+			}
+			if (error instanceof RefreshDeferredError) {
+				tokens = { ...old, accessToken: undefined };
+				throw error;
+			}
+			// An unusable reply may follow a rotation. Never send that secret again.
+			await discard(old, signal);
+			return;
+		}
+		refreshRetryAt = undefined;
 		if (refreshed.refreshToken === undefined) {
-			// The grace reply used a replaced secret. Another panel may already have saved the new one.
-			const grace: SavedSession = {
-				pairingId: old.pairingId,
-				revision: old.revision,
-				refreshToken: old.refreshToken,
-				accessOnly: true,
-			};
-			await store.write(grace, old.revision);
-			tokens = { ...grace, accessToken: refreshed.accessToken };
+			tokens = { ...old, spent: true, accessToken: refreshed.accessToken };
+			await store.clear(old.pairingId, old.revision);
 			return;
 		}
 		const saved = {
@@ -302,28 +384,29 @@ export function createHostSession({
 			revision: old.revision + 1,
 			refreshToken: refreshed.refreshToken,
 		};
-		if (await store.write(saved, old.revision)) {
-			tokens = { ...saved, accessToken: refreshed.accessToken };
-		} else {
-			tokens = undefined;
-			show({ kind: "reconnect" });
+		try {
+			if (await store.write(saved, old.revision)) {
+				tokens = { ...saved, accessToken: refreshed.accessToken };
+				return;
+			}
+		} catch (error) {
+			await discard(old, signal);
+			throw error;
 		}
+		await discard(old, signal);
 	}
 
 	async function refresh(used: SavedSession, signal: AbortSignal) {
-		try {
-			await renew(used, signal);
-		} catch (error) {
-			if (signal.aborted || error === accountChanged) {
-				throw error;
+		inFlightRefresh ??= (async () => {
+			// Publish the flight before any work can settle it.
+			await Promise.resolve();
+			try {
+				await renew(used, signal);
+			} finally {
+				inFlightRefresh = undefined;
 			}
-			// The server may have rotated the secret before an unusable reply reached the panel.
-			if (tokens === used) {
-				await discard(used);
-			}
-		} finally {
-			inFlightRefresh = undefined;
-		}
+		})();
+		return inFlightRefresh;
 	}
 
 	async function withAccess<T>(
@@ -344,7 +427,7 @@ export function createHostSession({
 			const reply = await request(async () => send(accessToken, signal), signal, {
 				owner: { pairingId },
 			});
-			if (isNoticeRequired(reply)) {
+			if (reply.response?.status === 428) {
 				show(noticeState);
 				return;
 			}
@@ -357,8 +440,11 @@ export function createHostSession({
 		try {
 			const needsAccessToken = used.accessToken === undefined;
 			if (needsAccessToken) {
-				inFlightRefresh ??= refresh(used, signal);
-				await inFlightRefresh;
+				await refresh(used, signal);
+				signal.throwIfAborted();
+				if (tokens?.accessToken !== undefined && phase.kind === "checking") {
+					show({ kind: "connected" });
+				}
 			}
 			const current = tokens;
 			const reply = await call(current);
@@ -367,7 +453,8 @@ export function createHostSession({
 					return undefined;
 				}
 				if (tokens === current) {
-					inFlightRefresh ??= refresh(current, signal);
+					await refresh(current, signal);
+				} else if (inFlightRefresh) {
 					await inFlightRefresh;
 				}
 				return await call(tokens);
@@ -401,6 +488,7 @@ export function createHostSession({
 		if (!saved || !hasConnection()) {
 			return;
 		}
+		const previous = phase;
 		show({ kind: "signing-out" });
 		lifetime.abort();
 		lifetime = new AbortController();
@@ -425,7 +513,7 @@ export function createHostSession({
 			await store.clear(saved.pairingId);
 			show({ kind: "disconnected" });
 		} catch (error) {
-			show({ kind: tokens ? "connected" : "reconnect" });
+			show(tokens ? previous : { kind: "reconnect" });
 			if (error !== accountChanged) {
 				throw error;
 			}

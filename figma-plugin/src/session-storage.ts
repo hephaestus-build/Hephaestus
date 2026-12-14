@@ -3,12 +3,18 @@ import { isPairingId } from "./pairing.ts";
 export interface SavedSession {
 	pairingId: string;
 	revision: number;
-	accessOnly?: true;
+	// An access-only grace reply means this refresh token has already rotated.
+	spent?: true;
 	refreshToken: string;
 }
 
+export interface SessionOwner {
+	pairingId: string;
+	revision: number;
+}
+
 export interface SessionStore {
-	read: () => Promise<SavedSession | undefined>;
+	read: (after?: SessionOwner) => Promise<SavedSession | undefined>;
 	owns: (pairingId: string, revision?: number) => Promise<boolean>;
 	write: (session: SavedSession, expectedRevision?: number) => Promise<boolean>;
 	clear: (pairingId: string, revision?: number) => Promise<void>;
@@ -33,13 +39,13 @@ export function isSavedSession(value: unknown): value is SavedSession {
 		isRecord(value) &&
 		isPairingId(value.pairingId) &&
 		isRevision(value.revision) &&
-		(value.accessOnly === undefined || value.accessOnly === true) &&
+		(value.spent === undefined || value.spent === true) &&
 		isText(value.refreshToken)
 	);
 }
 
 export type StorageCommand =
-	| { type: "session-load" }
+	| { type: "session-load"; after?: SessionOwner }
 	| { type: "session-store"; session: SavedSession; expectedRevision?: number }
 	| { type: "session-check" | "session-clear"; pairingId: string; revision?: number };
 
@@ -63,17 +69,12 @@ function isRevision(value: unknown): value is number {
 	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-function copySession({
-	pairingId,
-	revision,
-	accessOnly,
-	refreshToken,
-}: SavedSession): SavedSession {
+function copySession({ pairingId, revision, spent, refreshToken }: SavedSession): SavedSession {
 	return {
 		pairingId,
 		revision,
 		refreshToken,
-		...(accessOnly === true ? { accessOnly } : {}),
+		...(spent === true ? { spent } : {}),
 	};
 }
 
@@ -92,7 +93,14 @@ export function parseSessionMessage(value: unknown): SessionMessage | undefined 
 		return undefined;
 	}
 	if (type === "session-load") {
-		return { type, id };
+		const { after } = value;
+		if (after === undefined) {
+			return { type, id };
+		}
+		if (isRecord(after) && isPairingId(after.pairingId) && isRevision(after.revision)) {
+			return { type, id, after: { pairingId: after.pairingId, revision: after.revision } };
+		}
+		return undefined;
 	}
 	if (
 		(type === "session-clear" || type === "session-check") &&
@@ -135,42 +143,157 @@ export function parseStorageReply(value: unknown): StorageReply | undefined {
 }
 
 export function createClientSessionStore(
-	storage: Pick<ClientStorageAPI, "getAsync" | "setAsync" | "deleteAsync">,
+	storage: Pick<ClientStorageAPI, "getAsync" | "setAsync" | "deleteAsync" | "keysAsync">,
 	key: string,
 ): SessionStore {
-	async function read() {
-		const value: unknown = await storage.getAsync(key);
-		return isSavedSession(value) ? copySession(value) : undefined;
-	}
-	async function owns(pairingId: string, revision?: number) {
-		const current = await read();
-		return (
-			current?.pairingId === pairingId &&
-			(revision === undefined || (current.revision === revision && current.accessOnly !== true))
+	let pending = Promise.resolve();
+
+	async function serial<T>(operation: () => Promise<T>): Promise<T> {
+		// oxlint-disable-next-line promise/prefer-await-to-then -- Queue the next operation before yielding.
+		const result = pending.then(operation);
+		// oxlint-disable-next-line promise/prefer-await-to-then -- A failed operation must not hold the queue.
+		pending = result.then(
+			() => undefined,
+			() => undefined,
 		);
+		return result;
 	}
+
+	const prefix = (pairingId: string) => `${key}:${pairingId}:`;
+	const revisionKey = ({ pairingId, revision }: SessionOwner) => `${prefix(pairingId)}${revision}`;
+	const closedKey = (pairingId: string) => `${prefix(pairingId)}closed`;
+
+	async function owner() {
+		const value: unknown = await storage.getAsync(key);
+		if (!isRecord(value)) {
+			return;
+		}
+		if (isSavedSession(value) && (value.accessOnly === undefined || value.accessOnly === true)) {
+			// Rewrite legacy records before returning credentials to the panel.
+			const saved = copySession({
+				...value,
+				...(value.accessOnly === true ? { spent: true } : {}),
+			});
+			if ((await latestRevision(saved.pairingId)) < saved.revision) {
+				await storage.setAsync(revisionKey(saved), saved);
+			}
+			await storage.setAsync(key, { pairingId: saved.pairingId });
+		} else if ("accessToken" in value || "refreshToken" in value) {
+			await storage.deleteAsync(key);
+			return;
+		}
+		return isPairingId(value.pairingId) ? value.pairingId : undefined;
+	}
+
+	async function isOpen(pairingId: string) {
+		return (await owner()) === pairingId && (await storage.getAsync(closedKey(pairingId))) !== true;
+	}
+
+	async function revisions(pairingId: string) {
+		const base = prefix(pairingId);
+		const keys = await storage.keysAsync();
+		return keys.filter((name) => name.startsWith(base) && /^\d+$/u.test(name.slice(base.length)));
+	}
+
+	async function latestRevision(pairingId: string) {
+		const names = await revisions(pairingId);
+		const offset = prefix(pairingId).length;
+		let revision = -1;
+		for (const name of names) {
+			revision = Math.max(revision, Number(name.slice(offset)));
+		}
+		return revision;
+	}
+
+	async function latest(pairingId: string) {
+		const revision = await latestRevision(pairingId);
+		if (revision === -1) {
+			return;
+		}
+		const name = revisionKey({ pairingId, revision });
+		const value: unknown = await storage.getAsync(name);
+		return isSavedSession(value) && value.pairingId === pairingId && value.revision === revision
+			? copySession(value)
+			: undefined;
+	}
+
+	async function read(after?: SessionOwner) {
+		const pairingId = await owner();
+		if (
+			pairingId === undefined ||
+			(after && after.pairingId !== pairingId) ||
+			!(await isOpen(pairingId))
+		) {
+			return;
+		}
+		const current = await latest(pairingId);
+		return after &&
+			(current === undefined || current.revision <= after.revision || current.spent === true)
+			? undefined
+			: current;
+	}
+
+	async function write(session: SavedSession, expectedRevision?: number) {
+		const { pairingId, revision, spent } = session;
+		if (spent === true) {
+			return false;
+		}
+		const name = revisionKey(session);
+		if (expectedRevision === undefined) {
+			if (revision !== 0 || (await read()) !== undefined) {
+				return false;
+			}
+			await storage.setAsync(name, copySession(session));
+			if ((await read()) !== undefined) {
+				await storage.deleteAsync(name);
+				return false;
+			}
+			await storage.setAsync(key, { pairingId });
+			return true;
+		}
+		if (revision !== expectedRevision + 1 || !(await isOpen(pairingId))) {
+			return false;
+		}
+		if ((await latestRevision(pairingId)) !== expectedRevision) {
+			return false;
+		}
+		// Only the server's rotating reply has a new secret. A late clear addresses its old revision.
+		await storage.setAsync(name, copySession(session));
+		if (!(await isOpen(pairingId))) {
+			await storage.deleteAsync(name);
+			return false;
+		}
+		await storage.deleteAsync(revisionKey({ pairingId, revision: expectedRevision }));
+		return true;
+	}
+
 	return {
-		read,
-		owns,
-		async write(session, expectedRevision) {
-			if (expectedRevision !== undefined) {
-				const current = await read();
-				if (current?.pairingId !== session.pairingId || current.revision !== expectedRevision) {
+		read: async (after) => serial(async () => read(after)),
+		owns: async (pairingId, revision) =>
+			serial(async () => {
+				if (!(await isOpen(pairingId))) {
 					return false;
 				}
-			}
-			await storage.setAsync(key, copySession(session));
-			return true;
-		},
-		async clear(pairingId, revision) {
-			const current = await read();
-			if (
-				current?.pairingId === pairingId &&
-				(revision === undefined || current.revision === revision)
-			) {
-				await storage.deleteAsync(key);
-			}
-		},
+				if (revision === undefined) {
+					return true;
+				}
+				const current = await latest(pairingId);
+				return current?.revision === revision && current.spent !== true;
+			}),
+		write: async (session, expectedRevision) =>
+			serial(async () => write(session, expectedRevision)),
+		clear: async (pairingId, revision) =>
+			serial(async () => {
+				if (revision !== undefined) {
+					// Leave the revision so a load cannot fall back to an older secret.
+					const cleared = { pairingId, revision };
+					await storage.setAsync(revisionKey(cleared), cleared);
+					return;
+				}
+				await storage.setAsync(closedKey(pairingId), true);
+				const names = await revisions(pairingId);
+				await Promise.all(names.map(async (name) => storage.deleteAsync(name)));
+			}),
 	};
 }
 
@@ -180,7 +303,7 @@ export async function handleStorageCommand(
 ): Promise<StorageResult> {
 	switch (command.type) {
 		case "session-load": {
-			return { type: "session-loaded", session: await store.read() };
+			return { type: "session-loaded", session: await store.read(command.after) };
 		}
 		case "session-store": {
 			return {

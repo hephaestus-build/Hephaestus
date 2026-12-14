@@ -62,6 +62,7 @@ mountSession({
 	status: byId("session-status", HTMLParagraphElement),
 	action: byId("session-action", HTMLButtonElement),
 	link: byId("session-link", HTMLAnchorElement),
+	signOut: byId("session-sign-out", HTMLButtonElement),
 });
 
 function fill(list: HTMLUListElement, texts: readonly string[]) {

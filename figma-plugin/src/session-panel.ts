@@ -1,5 +1,10 @@
 import { isHostFrame } from "./bridge.ts";
-import { createHostSession, PairingExpiredError, type SessionState } from "./host-session.ts";
+import {
+	createHostSession,
+	PairingExpiredError,
+	RefreshDeferredError,
+	type SessionState,
+} from "./host-session.ts";
 import { formatUserCode, pairingLink } from "./pairing.ts";
 import { HEPHAESTUS_ORIGIN, NOTICE_LINK } from "./session-origin.ts";
 import {
@@ -14,6 +19,8 @@ import {
 function post(message: SessionMessage) {
 	window.parent.postMessage({ pluginMessage: message }, "*");
 }
+
+export const STORAGE_TIMEOUT_MS = 5000;
 
 function panelStore(): SessionStore {
 	let next = 0;
@@ -32,21 +39,41 @@ function panelStore(): SessionStore {
 	async function ask(command: StorageCommand) {
 		next += 1;
 		const id = next;
+		let timer: ReturnType<typeof setTimeout> | undefined;
 		// oxlint-disable-next-line promise/avoid-new -- Adapt the matching Figma bridge reply to a promise.
-		const reply = await new Promise<StorageReply>((resolve) => {
+		const reply = new Promise<StorageReply>((resolve, reject) => {
 			requests.set(id, resolve);
-			post({ id, ...command });
+			timer = setTimeout(
+				() => reject(new Error("Figma did not answer the storage request.")),
+				STORAGE_TIMEOUT_MS,
+			);
 		});
-		return reply;
+		try {
+			post({ id, ...command });
+			return await reply;
+		} finally {
+			clearTimeout(timer);
+			requests.delete(id);
+		}
 	}
 
 	return {
-		async read() {
-			const reply = await ask({ type: "session-load" });
+		async read(after) {
+			const reply = await ask({ type: "session-load", after });
 			if (reply.type !== "session-loaded") {
 				throw new Error("Figma could not load the connection.");
 			}
-			return reply.session;
+			const { session } = reply;
+			if (
+				after &&
+				session &&
+				(session.pairingId !== after.pairingId ||
+					session.revision <= after.revision ||
+					session.spent === true)
+			) {
+				throw new Error("Figma did not return a newer connection.");
+			}
+			return session;
 		},
 		async owns(pairingId, revision) {
 			const reply = await ask({ type: "session-check", pairingId, revision });
@@ -86,12 +113,13 @@ async function wait(delay: number, signal: AbortSignal): Promise<void> {
 }
 
 interface SessionControls {
-	status: HTMLParagraphElement;
-	action: HTMLButtonElement;
-	link: HTMLAnchorElement;
+	status: Pick<HTMLParagraphElement, "textContent">;
+	action: Pick<HTMLButtonElement, "textContent" | "hidden" | "disabled" | "addEventListener">;
+	link: Pick<HTMLAnchorElement, "textContent" | "hidden" | "href" | "addEventListener">;
+	signOut: Pick<HTMLButtonElement, "hidden" | "addEventListener">;
 }
 
-export function mountSession({ status, action, link }: SessionControls) {
+export function mountSession({ status, action, link, signOut }: SessionControls) {
 	let state: SessionState = { kind: "disconnected" };
 	const session = createHostSession({
 		origin: HEPHAESTUS_ORIGIN,
@@ -100,18 +128,39 @@ export function mountSession({ status, action, link }: SessionControls) {
 		crypto: globalThis.crypto,
 		now: Date.now,
 		wait,
-		onState: render,
+		onState: (next) => {
+			const previous = state;
+			state = next;
+			if (next.kind === "approval" && previous.kind === "connecting") {
+				post({ type: "open-pairing", pairingId: next.pairingId });
+			}
+			render();
+		},
 	});
 	let restoreFailed = false;
-	let connectionCheckFailed = false;
 	let checkingConnection = false;
+	let checkFailure: { retryAt?: number } | undefined;
 
-	function render(next: SessionState) {
-		const previous = state;
-		state = next;
+	function render() {
 		action.hidden = false;
 		action.disabled = false;
 		link.hidden = true;
+		signOut.hidden = true;
+		if (restoreFailed) {
+			status.textContent = "We could not read your connection from Figma.";
+			action.textContent = "Try again";
+			return;
+		}
+		if (checkFailure && canRetryCheck()) {
+			const { retryAt } = checkFailure;
+			status.textContent =
+				retryAt !== undefined && retryAt > Date.now()
+					? `We could not check your connection. Try again after ${new Date(retryAt).toLocaleTimeString()}.`
+					: "We could not check your connection. Try again.";
+			action.textContent = "Try again";
+			signOut.hidden = false;
+			return;
+		}
 		switch (state.kind) {
 			case "disconnected": {
 				status.textContent = "";
@@ -128,15 +177,18 @@ export function mountSession({ status, action, link }: SessionControls) {
 				action.hidden = true;
 				break;
 			}
+			case "checking": {
+				status.textContent = "Checking connection…";
+				action.hidden = true;
+				signOut.hidden = false;
+				break;
+			}
 			case "approval": {
 				status.textContent = `Choose ${formatUserCode(state.userCode)} in Hephaestus.`;
 				link.href = pairingLink(HEPHAESTUS_ORIGIN, state.pairingId);
 				link.textContent = "Open pairing request";
 				link.hidden = false;
 				action.textContent = "Cancel connection";
-				if (previous.kind === "connecting") {
-					post({ type: "open-pairing", pairingId: state.pairingId });
-				}
 				break;
 			}
 			case "connected": {
@@ -152,6 +204,7 @@ export function mountSession({ status, action, link }: SessionControls) {
 				link.hidden = false;
 				action.textContent = "Try again";
 				action.disabled = checkingConnection;
+				signOut.hidden = false;
 				break;
 			}
 			case "signing-out": {
@@ -162,52 +215,55 @@ export function mountSession({ status, action, link }: SessionControls) {
 		}
 	}
 
+	function canRetryCheck() {
+		return state.kind === "checking" || state.kind === "connected" || state.kind === "notice";
+	}
+
 	async function checkConnection() {
-		if (checkingConnection) {
+		if (checkingConnection || !canRetryCheck()) {
 			return;
 		}
 		checkingConnection = true;
-		if (state.kind === "notice") {
-			action.disabled = true;
-		}
-		if (connectionCheckFailed) {
+		if (checkFailure) {
 			status.textContent = "Checking connection…";
 		}
-		connectionCheckFailed = false;
+		action.disabled = true;
+		checkFailure = undefined;
 		try {
 			await session.listTeams();
-			if (state.kind === "connected") {
-				render(state);
-			}
 		} catch (error) {
-			if (error instanceof DOMException && error.name === "AbortError") {
-				return;
+			if (canRetryCheck() && !(error instanceof DOMException && error.name === "AbortError")) {
+				checkFailure = {
+					retryAt: error instanceof RefreshDeferredError ? error.retryAt : undefined,
+				};
 			}
-			connectionCheckFailed = true;
-			status.textContent = "We could not check your connection. Return to this panel to try again.";
 		} finally {
 			checkingConnection = false;
-			if (state.kind === "notice") {
-				render(state);
-			}
+			render();
 		}
 	}
 
 	async function restore() {
+		restoreFailed = false;
 		action.disabled = true;
 		status.textContent = "Checking connection…";
 		try {
 			await session.restore();
-			restoreFailed = false;
 		} catch {
 			restoreFailed = true;
-			status.textContent = "We could not read your connection from Figma.";
-			action.textContent = "Try again";
-			action.hidden = false;
-			action.disabled = false;
+			render();
 			return;
 		}
 		await checkConnection();
+	}
+
+	async function logout() {
+		checkFailure = undefined;
+		try {
+			await session.logout();
+		} catch {
+			status.textContent = "We could not sign out. Try again.";
+		}
 	}
 
 	async function act() {
@@ -215,13 +271,13 @@ export function mountSession({ status, action, link }: SessionControls) {
 			await restore();
 			return;
 		}
+		if (checkFailure) {
+			await checkConnection();
+			return;
+		}
 		switch (state.kind) {
 			case "connected": {
-				try {
-					await session.logout();
-				} catch {
-					status.textContent = "We could not sign out. Try again.";
-				}
+				await logout();
 				break;
 			}
 			case "approval": {
@@ -246,6 +302,7 @@ export function mountSession({ status, action, link }: SessionControls) {
 				break;
 			}
 			case "connecting":
+			case "checking":
 			case "signing-out": {
 				break;
 			}
@@ -255,23 +312,15 @@ export function mountSession({ status, action, link }: SessionControls) {
 	action.addEventListener("click", () => {
 		void act();
 	});
+	signOut.addEventListener("click", () => {
+		void logout();
+	});
 	link.addEventListener("click", (event) => {
 		event.preventDefault();
 		if (state.kind === "approval") {
 			post({ type: "open-pairing", pairingId: state.pairingId });
 		} else if (state.kind === "notice") {
 			post({ type: "open-notice" });
-		}
-	});
-	function onReturn() {
-		if (state.kind === "connected" && connectionCheckFailed) {
-			void checkConnection();
-		}
-	}
-	window.addEventListener("focus", onReturn);
-	document.addEventListener("visibilitychange", () => {
-		if (document.visibilityState === "visible") {
-			onReturn();
 		}
 	});
 	void restore();

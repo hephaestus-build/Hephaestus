@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
+
+import { parseSessionMessage, type StorageCommand, type StorageResult } from "./session-storage.ts";
+import { generatedClientLoader } from "./test-client-loader.ts";
+
+Object.defineProperty(globalThis, "HEPHAESTUS_PLUGIN_ORIGIN", { value: "https://example.test" });
+const loader = generatedClientLoader();
+const { mountSession, STORAGE_TIMEOUT_MS } = await import("./session-panel.ts");
+loader.deregister();
+
+const saved = {
+	pairingId: "10e2a861-3c36-46e6-957f-5b2745342543",
+	revision: 0,
+	refreshToken: "sample-refresh",
+};
+const refreshed = {
+	accessToken: "sample-access-next",
+	accessTokenExpiresAt: "2026-12-10T12:15:00Z",
+	refreshToken: "sample-refresh-next",
+	sessionExpiresAt: "2027-01-09T12:00:00Z",
+};
+
+class Control extends EventTarget {
+	hidden = true;
+	disabled = false;
+	textContent = "";
+	href = "";
+
+	click() {
+		if (!this.hidden && !this.disabled) {
+			this.dispatchEvent(new Event("click", { cancelable: true }));
+		}
+	}
+}
+
+function acknowledge(command: StorageCommand): StorageResult {
+	switch (command.type) {
+		case "session-load": {
+			return { type: "session-loaded", session: saved };
+		}
+		case "session-check": {
+			return { type: "session-checked", current: true };
+		}
+		case "session-store": {
+			return { type: "session-stored", current: true };
+		}
+		case "session-clear": {
+			return { type: "session-cleared" };
+		}
+	}
+}
+
+function mount(
+	t: TestContext,
+	respond: (pathname: string) => Response | Promise<Response>,
+	reply: (command: StorageCommand) => StorageResult | undefined = acknowledge,
+) {
+	const commands: StorageCommand[] = [];
+	const paths: string[] = [];
+	const host = {
+		postMessage(envelope: { pluginMessage: unknown }) {
+			const message = parseSessionMessage(envelope.pluginMessage);
+			if (message && "id" in message) {
+				commands.push(message);
+				const result = reply(message);
+				if (result) {
+					const event = Object.assign(new Event("message"), {
+						source: host,
+						data: { pluginMessage: { ...result, id: message.id } },
+					});
+					panel.dispatchEvent(event);
+				}
+			}
+		},
+	};
+	const panel = Object.assign(new EventTarget(), { parent: host, top: host });
+	const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+	Object.defineProperty(globalThis, "window", { configurable: true, value: panel });
+	Object.defineProperty(globalThis, "document", { configurable: true, value: document });
+	t.after(() => {
+		Reflect.deleteProperty(globalThis, "window");
+		Reflect.deleteProperty(globalThis, "document");
+	});
+	t.mock.method(globalThis, "fetch", async (input: unknown) => {
+		assert.ok(input instanceof Request);
+		const path = new URL(input.url).pathname;
+		paths.push(path);
+		return respond(path);
+	});
+	const controls = {
+		status: new Control(),
+		action: new Control(),
+		link: new Control(),
+		signOut: new Control(),
+	};
+	mountSession(controls);
+	return { ...controls, panel, document, paths, commands };
+}
+
+const teamList = "/api/host/teams";
+const refreshPath = "/api/host/session/refresh";
+const logoutPath = "/api/host/session/logout";
+function notice() {
+	return Response.json(
+		{
+			title: "Precondition Required",
+			status: 428,
+			detail: "Complete the current transparency notice first",
+			instance: teamList,
+			requestId: "request-1",
+		},
+		{ status: 428, headers: { "Content-Type": "application/problem+json" } },
+	);
+}
+
+await test("the notice retries only on Try again and disables it until the check finishes", async (t) => {
+	let checks = 0;
+	let finish: ((response: Response) => void) | undefined;
+	// oxlint-disable-next-line promise/avoid-new -- Hold the response to observe the disabled button.
+	const pending = new Promise<Response>((resolve) => {
+		finish = resolve;
+	});
+	const { action, status, panel, document, paths } = mount(t, async (path) => {
+		if (path === refreshPath) {
+			return Response.json(refreshed);
+		}
+		checks += 1;
+		return checks === 1 ? notice() : pending;
+	});
+	await setImmediate();
+	assert.match(status.textContent, /Open Hephaestus in your browser/u);
+	assert.equal(action.textContent, "Try again");
+	panel.dispatchEvent(new Event("focus"));
+	document.dispatchEvent(new Event("visibilitychange"));
+	await setImmediate();
+	assert.deepEqual(paths, [refreshPath, teamList]);
+	action.click();
+	assert.equal(action.disabled, true);
+	action.click();
+	await setImmediate();
+	assert.deepEqual(paths, [refreshPath, teamList, teamList]);
+	finish?.(Response.json([]));
+	await setImmediate();
+	assert.equal(action.disabled, false);
+	assert.equal(status.textContent, "Connected to Hephaestus");
+});
+
+await test("the notice screen can sign out without retrying the check", async (t) => {
+	const { signOut, status, action, paths, commands } = mount(t, (path) => {
+		switch (path) {
+			case refreshPath: {
+				return Response.json(refreshed);
+			}
+			case logoutPath: {
+				return new Response(null, { status: 204 });
+			}
+			default: {
+				return notice();
+			}
+		}
+	});
+	await setImmediate();
+	assert.equal(signOut.hidden, false);
+	signOut.click();
+	await setImmediate();
+	assert.equal(status.textContent, "");
+	assert.equal(action.textContent, "Connect to Hephaestus");
+	assert.deepEqual(paths, [refreshPath, teamList, logoutPath]);
+	assert.equal(commands.at(-1)?.type, "session-clear");
+});
+
+await test("a dropped load ack times out and Try again restores the panel", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	let loads = 0;
+	const { action, status, paths } = mount(
+		t,
+		(path) => (path === refreshPath ? Response.json(refreshed) : Response.json([])),
+		(command) => {
+			if (command.type === "session-load") {
+				loads += 1;
+				if (loads === 1) {
+					return;
+				}
+			}
+			return acknowledge(command);
+		},
+	);
+	assert.equal(status.textContent, "Checking connection…");
+	assert.equal(action.disabled, true);
+	t.mock.timers.tick(STORAGE_TIMEOUT_MS);
+	await setImmediate();
+	assert.equal(status.textContent, "We could not read your connection from Figma.");
+	assert.equal(action.textContent, "Try again");
+	assert.equal(action.disabled, false);
+	assert.deepEqual(paths, []);
+	action.click();
+	await setImmediate();
+	assert.equal(status.textContent, "Connected to Hephaestus");
+	assert.deepEqual(paths, [refreshPath, teamList]);
+});
+
+await test("a deferred refresh shows the retry time and waits for Try again", async (t) => {
+	const start = Date.parse("2026-12-10T12:00:00Z");
+	t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: start });
+	let refreshes = 0;
+	const { action, status, paths, commands } = mount(t, (path) => {
+		if (path !== refreshPath) {
+			return Response.json([]);
+		}
+		refreshes += 1;
+		return refreshes === 1
+			? new Response(null, { status: 429, headers: { "Retry-After": "7" } })
+			: Response.json(refreshed);
+	});
+	await setImmediate();
+	assert.equal(
+		status.textContent,
+		`We could not check your connection. Try again after ${new Date(start + 7000).toLocaleTimeString()}.`,
+	);
+	assert.equal(action.textContent, "Try again");
+	assert.equal(
+		commands.some(({ type }) => type === "session-clear"),
+		false,
+	);
+	t.mock.timers.tick(7000);
+	await setImmediate();
+	assert.deepEqual(paths, [refreshPath]);
+	action.click();
+	await setImmediate();
+	assert.equal(status.textContent, "Connected to Hephaestus");
+	assert.deepEqual(paths, [refreshPath, refreshPath, teamList]);
+});
+
+await test("Sign out settles when a refresh storage ack never arrives", async (t) => {
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const { signOut, status, action, paths, commands } = mount(
+		t,
+		(path) =>
+			path === refreshPath ? Response.json(refreshed) : new Response(null, { status: 204 }),
+		(command) => (command.type === "session-store" ? undefined : acknowledge(command)),
+	);
+	await setImmediate();
+	assert.equal(status.textContent, "Checking connection…");
+	assert.equal(signOut.hidden, false);
+	assert.equal(commands.at(-1)?.type, "session-store");
+	signOut.click();
+	assert.equal(status.textContent, "Signing out…");
+	t.mock.timers.tick(STORAGE_TIMEOUT_MS);
+	await setImmediate();
+	assert.deepEqual(paths, [refreshPath, logoutPath]);
+	assert.equal(action.textContent, "Connect to Hephaestus");
+});
