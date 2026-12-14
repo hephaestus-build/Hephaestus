@@ -37,6 +37,9 @@ export const Request = meta.story({
 		await expect(canvas.getByText(/This editor calls itself/u)).toHaveTextContent(
 			"This editor calls itself ‘Ada’s Figma’",
 		);
+		await expect(
+			canvas.getByText(/Only current members of your team can see what it submits\./u),
+		).toBeVisible();
 		const approve = canvas.getByRole("button", { name: "Approve" });
 		await expect(approve).toBeDisabled();
 		await userEvent.click(canvas.getByRole("radio", { name: "LMNP-QRST" }));
