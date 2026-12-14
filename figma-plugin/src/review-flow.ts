@@ -539,7 +539,21 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			return;
 		}
 		attempt = undefined;
-		const { versionId, sequence } = answer.value;
+		const { itemId, versionId, sequence, submittedAt } = answer.value;
+		// The next submission of this panel is a new version of the same work, unless the member chooses New work.
+		if (!items.some((item) => item.itemId === itemId)) {
+			items = [
+				{
+					itemId,
+					kind: BOARD_KIND,
+					newestSequence: sequence,
+					newestSubmittedAt: submittedAt,
+					newestVersionId: versionId,
+				},
+				...items,
+			];
+		}
+		target = String(itemId);
 		await startReview(chosen, versionId, sequence);
 		if (!signal.aborted && gone === "") {
 			// The newest version of each item has moved on.

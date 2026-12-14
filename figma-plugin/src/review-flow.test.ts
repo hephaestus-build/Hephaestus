@@ -268,7 +268,7 @@ await test("a lost reply retries with the same request key, and any change makes
 	await h.flow.submit();
 	assert.notEqual(h.submitted().at(-1)?.requestKey, kept);
 	const afterDocument = h.submitted().at(-1)?.requestKey;
-	h.flow.chooseTarget("7");
+	h.flow.chooseTarget("8");
 	failing();
 	await h.flow.submit();
 	assert.notEqual(h.submitted().at(-1)?.requestKey, afterDocument);
@@ -378,6 +378,33 @@ await test("a change of the preview cancels a submission that is not sent yet", 
 	assert.equal(h.session.requestReview.mock.callCount(), 0);
 });
 
+await test("the next submission after new work is a new version of it, also if the items are not read again", async () => {
+	const h = setup();
+	await ready(h);
+	h.session.submitVersion.mock.mockImplementationOnce(async () =>
+		ok({ ...submitted, itemId: 41, sequence: 1, versionId: "v-41" }),
+	);
+	h.session.getTeam.mock.mockImplementationOnce(async () => refused({ status: 502 }));
+	await h.flow.submit();
+	await setImmediate();
+	const view = h.flow.view();
+	assert.equal(view.target, "41");
+	assert.match(
+		view.targets.find(({ value }) => value === "41")?.label ?? "",
+		/^New version of Untitled work \(version 1, /u,
+	);
+	assert.equal(view.canSubmit, true);
+	assert.equal(view.result.length > 0, true);
+
+	await h.flow.submit();
+	h.flow.chooseTarget("new");
+	await h.flow.submit();
+	assert.deepEqual(
+		h.submitted().map(({ itemId }) => itemId),
+		[undefined, 41, undefined],
+	);
+});
+
 await test("work waits until the member can see the items, and after a failed read", async () => {
 	const h = setup();
 	h.session.getTeam.mock.mockImplementationOnce(async () => refused({ status: 502 }));
@@ -430,6 +457,7 @@ await test("an item that is gone leaves the choice to the member", async () => {
 	const h = setup();
 	await ready(h);
 	h.flow.chooseTarget("8");
+	h.session.submitVersion.mock.mockImplementationOnce(async () => ok({ ...submitted, itemId: 8 }));
 	h.session.getTeam.mock.mockImplementationOnce(async () => ok(detail([board])));
 	// The quiet read after a submission finds the item gone.
 	await h.flow.submit();
