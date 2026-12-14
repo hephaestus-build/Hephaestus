@@ -677,9 +677,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                                 String.class,
                                 review.reviewId()))
                         .containsExactly("SUBMITTED CHECK_REFUSED");
-                assertThat(feedback(review))
-                        .extracting(Feedback::destination)
-                        .containsExactly("ON_WORK");
+                assertThat(feedback(review)).extracting(Feedback::destination).containsExactly("ON_WORK");
             }
         }
     }

@@ -234,9 +234,7 @@ class MentorReviewRunner {
                 lease.attemptId(),
                 lease.leaseEpoch(),
                 // With no work call there is nothing to keep, so the page's call may use the whole lease.
-                prompt == null
-                        ? lease.leasedUntil()
-                        : lease.leasedUntil().minus(COMMIT_MARGIN),
+                prompt == null ? lease.leasedUntil() : lease.leasedUntil().minus(COMMIT_MARGIN),
                 new ReviewScope.Personal(lease.accountId()),
                 route,
                 review,
@@ -322,8 +320,8 @@ class MentorReviewRunner {
                 : refusal == null ? null : commit(lease, new Outcome.Failed(refusal));
         // The line names what the commit stored, not what it was asked to store: a lost lease stores nothing.
         MentorAttempt.@Nullable EndReason end = result instanceof CommitResult.Settled settled ? settled.end() : null;
-        boolean expected = end == null
-                || (kept != null ? !ended : EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason));
+        boolean expected =
+                end == null || (kept != null ? !ended : EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason));
         log.atLevel(expected ? Level.INFO : Level.WARN)
                 .addKeyValue("event.name", "mentor.review.call_refused")
                 .addKeyValue("workspace.id", review.workspaceId())
@@ -356,7 +354,8 @@ class MentorReviewRunner {
         return !ended
                 || switch (refusal(reason)) {
                     case LIMITS_CHANGED, PROVIDER_UNAVAILABLE -> true;
-                    // The page's time ends before the lease does (COMMIT_MARGIN); the fence's own refusal is a lost lease.
+                    // The page's time ends before the lease does (COMMIT_MARGIN); the fence's own refusal is a lost
+                    // lease.
                     case STALE_ATTEMPT -> reason.equals("WORK_TIME");
                     default -> false;
                 };

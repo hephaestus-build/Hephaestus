@@ -165,7 +165,14 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         teamAiPermits = true;
         reviews = runtime(rules(onWork));
         dispatch = new MentorReviewDispatch(
-                callSourceRows, reviews, reviewRows, workPlaces, pages, onWork, copies, new TransactionTemplate(transactions));
+                callSourceRows,
+                reviews,
+                reviewRows,
+                workPlaces,
+                pages,
+                onWork,
+                copies,
+                new TransactionTemplate(transactions));
     }
 
     /** The review kind on this test's route port and team AI rule, submitting through {@code feedback}. */
