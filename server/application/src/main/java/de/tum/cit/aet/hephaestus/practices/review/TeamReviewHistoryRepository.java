@@ -49,13 +49,13 @@ interface TeamReviewHistoryRepository extends Repository<Review, UUID> {
         Instant getRequestedAt();
     }
 
-    /** The newest of the team's reviews of each version that its reviews read. */
+    /** The newest of the team's reviews of each version that its reviews read. A trial is not one of them. */
     @Query(value = """
                 SELECT DISTINCT ON (q.item_version)
                   q.id AS "reviewId", q.item_version AS "itemVersion", q.created_at AS "requestedAt"
                 FROM review q
                 WHERE q.workspace_id = :workspaceId AND q.audience = 'TEAM' AND q.audience_team_id = :teamId
-                  AND q.item_version IS NOT NULL
+                  AND q.item_version IS NOT NULL AND q.origin <> 'TRIAL'
                 ORDER BY q.item_version, q.created_at DESC, q.id DESC
                 """, nativeQuery = true)
     List<VersionReviewRow> findNewestOfEachVersion(

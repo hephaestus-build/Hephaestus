@@ -10854,9 +10854,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The member's review requests or the workspace's AI budget are
-            used up. Retry-After says when to ask again where the member's requests
-            are used up.
+          description: "The member's review requests or the workspace's AI budget\
+            \ are used up. Retry-After, where present, says when to ask again."
         "4XX":
           content:
             application/problem+json:

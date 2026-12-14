@@ -229,7 +229,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version.versionId(),
                         version.sequence(),
                         "Review queued",
-                        "Only current members of your team can see this review.",
+                        "Only current members of your team can see this review’s observations.",
                         true,
                         null,
                         List.of()));
@@ -252,7 +252,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version.versionId(),
                         version.sequence(),
                         "Review queued",
-                        "Only current members of your team can see this review.",
+                        "Only current members of your team can see this review’s observations.",
                         false,
                         "Evidence no longer available",
                         List.of()));
@@ -298,6 +298,8 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(unknown);
         assertThat(stable(problem(request(token, team, version.versionId()), HttpStatus.NOT_FOUND)))
                 .isEqualTo(unknown);
+        assertThat(stable(problem(host.get(token, path(team)), HttpStatus.NOT_FOUND)))
+                .isEqualTo(unknown);
         assertThat(reviewsOf(version.versionId())).containsExactly(started.reviewId());
     }
 
@@ -342,7 +344,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         version,
                         1,
                         "Review complete",
-                        "Only current members of your team can see this review.",
+                        "Only current members of your team can see this review’s observations.",
                         true,
                         null,
                         List.of(new HostReviewObservationDTO(
@@ -411,6 +413,27 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
         assertThat(again.reviewId()).isNotEqualTo(failed.reviewId());
         assertThat(teamRead(team))
                 .isEqualTo(json(detail(List.of(item(newer, summary(again, first, "Review queued", true))))));
+    }
+
+    @Test
+    void shouldKeepTheTeamsReviewOfAVersionThatStaffTryAPracticeOnLater() {
+        offer();
+        var version = submit();
+        var review = started(version.versionId());
+        end(review.reviewId(), "FAILED");
+        var trial = started(version.versionId());
+        // A trial starts on an admin's route; only this fixture turns the team's second review into one.
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE review SET origin = 'TRIAL' WHERE id = ? AND workspace_id = ?",
+                    trial.reviewId(),
+                    workspace());
+        });
+
+        assertThat(trial.reviewId()).isNotEqualTo(review.reviewId());
+        assertThat(teamRead(team).at("/items/0/latestReview/reviewId").asString())
+                .isEqualTo(review.reviewId().toString());
     }
 
     @Test

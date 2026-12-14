@@ -85,8 +85,8 @@ public class HostReviewController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "429",
-            description = "The member's review requests or the workspace's AI budget are used up. Retry-After says"
-                    + " when to ask again where the member's requests are used up.",
+            description = "The member's review requests or the workspace's AI budget are used up. Retry-After, where"
+                    + " present, says when to ask again.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public HostReviewStartedDTO request(
             WorkspaceContext workspaceContext,

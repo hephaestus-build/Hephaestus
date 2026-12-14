@@ -243,8 +243,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/conversation/turns")) {
             return Endpoint.CONVERSATION_TURNS;
         }
-        // An editor host's review request spends the same budget of the account as one from the app. They share one
-        // bucket only while the app token's subject is the account id, which the host session's key uses.
+        // An editor host's review request spends the same budget of the account as a personal one from the app. They
+        // share one bucket only while the app token's subject is the account id, which the host session's key uses.
         if ("POST".equals(method)
                 && (path.matches("/workspaces/[^/]+/practices/review-requests")
                         || path.matches("/workspaces/[^/]+/host/teams/[^/]+/reviews"))) {
@@ -275,7 +275,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             return Endpoint.HOST_SUBMISSION;
         }
         // A plugin polls a review and its team's items, each with the account's own budget of host reads.
-        if ("GET".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+)?")) {
+        if (("GET".equals(method) || "HEAD".equals(method))
+                && path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+)?")) {
             return Endpoint.HOST_REVIEW_READ;
         }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {

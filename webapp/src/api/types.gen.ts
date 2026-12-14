@@ -20253,7 +20253,7 @@ export type RequestHostReviewErrors = {
 	 */
 	422: ProblemDetail;
 	/**
-	 * The member's review requests or the workspace's AI budget are used up. Retry-After says when to ask again where the member's requests are used up.
+	 * The member's review requests or the workspace's AI budget are used up. Retry-After, where present, says when to ask again.
 	 */
 	429: ProblemDetail;
 	/**
