@@ -1300,7 +1300,7 @@ It refuses a call when the ledger already has two calls for the attempt's lease 
 The runner puts each refusal into one of two groups:
 
 - A final refusal ends the attempt at once, and the request settles with its reason.
-  An attempt that lost its lease first stores nothing, and a later claim calls again.
+  An attempt that lost its lease first stores nothing. A later claim calls again only if the request is still open.
   Examples are a spent budget, the call bound, a changed AI choice and removed work.
   A client error from the provider is final too, and ends the request with `PROVIDER_UNAVAILABLE`.
   A spent budget or the call bound ends the request `FAILED` with `LIMIT_REACHED`.
@@ -1310,7 +1310,7 @@ The runner puts each refusal into one of two groups:
 - A passing refusal commits nothing. Examples are no capacity, a timeout, a rate limit and a server error.
   A budget that only the workspace's open calls hold is passing too (`BUDGET_HELD`): their bounds free up when they end.
   The lease lapses, and a later claim calls again.
-  A team's second call is different: the team mentor posts the reply that its first call already gave.
+  A team's second call is different: if its first call gave an accepted reply, the team mentor posts that reply.
   After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.
 
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
