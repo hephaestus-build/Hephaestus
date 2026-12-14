@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -32,6 +33,9 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class SlackConsentAdapter implements ActionAdapter {
+    /** The channel holds the announcement, but its text does not describe what this release reads. */
+    static final String NOTICE_OUTDATED = "NOTICE_OUTDATED";
+
     private final SlackPostAdapter posts;
     private final SlackChannelActivation activation;
     private final ObjectProvider<SlackMessageService> clients;
@@ -114,12 +118,20 @@ class SlackConsentAdapter implements ActionAdapter {
     @Override
     public CheckResult check(ActionCheck check) {
         var request = mapper.treeToValue(check.payload(), SlackConsentAnnouncement.class);
+        var outdated = new AtomicBoolean();
         var result = posts.checkHistory(
                 check,
                 request.teamId(),
                 new SlackPostAdapter.Destination(request.channelId(), null, request.oldestTs(), null),
-                message -> SlackConversationPosts.isNoticeOf(message, check.deliveryKey()));
+                message -> {
+                    if (!SlackConversationPosts.isNoticeOf(message, check.deliveryKey())) return false;
+                    if (!SlackConsentBlocks.activationFallbackText().equals(message.getText())) outdated.set(true);
+                    return true;
+                });
         if (!(result instanceof CheckResult.Found found)) return result;
+        // Found enables the channel and reads its history, but a check cannot renew the text. The activation fails, and
+        // a workspace admin's retry announces again.
+        if (outdated.get()) return new CheckResult.Unprovable(NOTICE_OUTDATED);
         String ref = found.readbackRef();
         Long micros = ref == null ? null : SlackTs.toEpochMicros(timestamp(ref));
         return micros == null ? new CheckResult.Unknown() : new CheckResult.Found(Long.toString(micros));

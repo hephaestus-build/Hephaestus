@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentAnnouncement;
+import de.tum.cit.aet.hephaestus.integration.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.integration.slack.onboarding.SlackOnboardingService;
@@ -181,14 +182,25 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     void shouldFindAConsentAnnouncementWithAMicrosecondReceiptWhenItsMarkerMatches() {
         history(CHANNEL, null).thenAnswer(invocation -> {
             Predicate<Message> match = invocation.getArgument(5);
-            assertThat(match.test(message(SlackConversationPosts.noticeMetadata(CONSENT_KEY))))
+            assertThat(match.test(consentNotice(NOTICE_KEY, "Another notice"))).isFalse();
+            assertThat(match.test(consentNotice(CONSENT_KEY, SlackConsentBlocks.activationFallbackText())))
                     .isTrue();
-            assertThat(match.test(message(SlackConversationPosts.noticeMetadata(NOTICE_KEY))))
-                    .isFalse();
             return new SlackMessageService.Matches(List.of(FOUND_TS), false);
         });
 
         assertThat(consent.check(consent())).isEqualTo(new CheckResult.Found("101000300"));
+    }
+
+    @Test
+    void shouldNotEnableAChannelWhoseAnnouncementSaysThatEarlierHistoryIsNotRead() {
+        history(CHANNEL, null).thenAnswer(invocation -> {
+            Predicate<Message> match = invocation.getArgument(5);
+            assertThat(match.test(consentNotice(CONSENT_KEY, "Hephaestus does not read earlier history.")))
+                    .isTrue();
+            return new SlackMessageService.Matches(List.of(FOUND_TS), false);
+        });
+
+        assertThat(consent.check(consent())).isEqualTo(new CheckResult.Unprovable(SlackConsentAdapter.NOTICE_OUTDATED));
     }
 
     @Test
@@ -217,6 +229,12 @@ class SlackRestoreCheckTest extends BaseUnitTest {
     private static Message message(Message.Metadata metadata) {
         var message = new Message();
         message.setMetadata(metadata);
+        return message;
+    }
+
+    private static Message consentNotice(String key, String text) {
+        var message = message(SlackConversationPosts.noticeMetadata(key));
+        message.setText(text);
         return message;
     }
 
