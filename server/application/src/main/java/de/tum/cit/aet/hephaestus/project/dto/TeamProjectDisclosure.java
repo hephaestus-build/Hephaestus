@@ -20,7 +20,7 @@ public enum TeamProjectDisclosure {
      */
     TEAM_HISTORY_IS_SHARED,
     /**
-     * The course sets the AI for team work. Joining asks no AI question (ADR 0165). The preview and the join always
+     * The team AI rule sets the AI for team work. Joining asks no AI question (ADR 0165). The preview and the join always
      * send it.
      */
     TEAM_AI_RULE,
