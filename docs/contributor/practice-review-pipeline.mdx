@@ -1227,6 +1227,11 @@ The seal takes the account's write fence, rereads the account under it, and hold
 So a leave, a hide, a status change or a change of the AI choice commits after the seal or refuses the event.
 A deletion of the review deletes its event. A Slack disconnect deletes provider events only.
 
+The seal writes the event while the review still runs. The completion pass closes the review later, and the mentor's package needs a closed review.
+So the review intake (`MentorReviewIntakePass`) takes the event only after the review ends.
+A review that ends `FAILED` or `CANCELLED` has no results for the mentor, and its event is recorded `REVIEW_UNFINISHED`.
+A review that is still open two hours after the seal opens no request, and its event is recorded `EXPIRED`.
+
 For `WORK_PLACE`, the mentor also decides ([ADR 0160, amendment of 2026-12-08](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
 The seal writes one `REVIEW_SEALED` event to the mentor's inbox for the work place, with IDs only.
 The work place is the reviewed item of the workspace. The event names the workspace and the item, and no account or team.

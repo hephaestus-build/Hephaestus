@@ -709,10 +709,6 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = leased();
         prepare(lease);
         UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
-        // The seal closes the review: it runs, then completes.
-        owner.update("UPDATE review SET status = 'RUNNING' WHERE id = ?", review);
-        owner.update(
-                "UPDATE review SET status = 'COMPLETE', completed_at = now(), sealed_at = now() WHERE id = ?", review);
         owner.update(
                 "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
                         + " audience, status, completed_at, sealed_at)"

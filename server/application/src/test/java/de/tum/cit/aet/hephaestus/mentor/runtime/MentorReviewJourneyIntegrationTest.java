@@ -348,6 +348,31 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The seal writes the review's event while the review is still open, and the completion pass closes the review
+     * later. The mentor's package needs a closed review, so intake opens no request before the close and spends no
+     * model call. The first pass after the close opens it.
+     */
+    @Test
+    void shouldOpenTheMentorsRequestOnlyAfterTheReviewCloses() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            stage(review, request(review, notMetCandidate(SUMMARY)));
+            sealForTheMentor(review);
+            assertThat(reviewStatus(review)).isIn("QUEUED", "RUNNING");
+
+            assertThat(intake.admit(review.developerId(), 20)).isZero();
+            runner.run(review.developerId());
+            assertThat(events(review)).containsExactly("REVIEW_SEALED PENDING");
+            assertThat(requests(review)).isEmpty();
+            assertThat(asked).isEmpty();
+
+            close(review);
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+            assertThat(events(review)).containsExactly("REVIEW_SEALED OPENED");
+            assertThat(requests(review)).containsExactly("OPEN null null");
+        }
+    }
+
+    /**
      * Case 2: a practice whose run could not complete makes no result and no claim about the work. Its reason stays on
      * the review item, apart from a pass, and the Mentor never records a finding or a pass for it.
      */
@@ -1206,6 +1231,14 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 "SELECT count(*) FROM work_place_handoff WHERE review_id = ? AND producer = 'COMPOSER'",
                 Integer.class,
                 review.reviewId()));
+    }
+
+    private @Nullable String reviewStatus(ClaimedReview review) {
+        return owner.queryForObject(
+                "SELECT status FROM review WHERE workspace_id = ? AND id = ?",
+                String.class,
+                review.workspaceId(),
+                review.reviewId());
     }
 
     private List<@Nullable String> events(ClaimedReview review) {

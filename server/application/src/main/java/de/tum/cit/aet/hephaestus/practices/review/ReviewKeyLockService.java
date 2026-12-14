@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,7 +18,7 @@ class ReviewKeyLockService implements ReviewKeyLock {
     private final ReviewRepository reviews;
 
     @Override
-    public boolean tryHoldKey(long workspaceId, UUID reviewId) {
-        return reviews.tryHoldKey(workspaceId, reviewId).isPresent();
+    public Optional<ReviewStatus> tryHoldKey(long workspaceId, UUID reviewId) {
+        return reviews.tryHoldKey(workspaceId, reviewId).map(ReviewStatus::valueOf);
     }
 }

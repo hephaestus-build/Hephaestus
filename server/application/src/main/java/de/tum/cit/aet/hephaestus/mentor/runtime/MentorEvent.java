@@ -135,6 +135,8 @@ public class MentorEvent {
         TEAM_GONE,
         TEAM_NOT_ADMITTED,
         FEATURE_OFF,
-        EXPIRED
+        EXPIRED,
+        /** The sealed review ended failed or cancelled, so the mentor has nothing to answer. */
+        REVIEW_UNFINISHED
     }
 }

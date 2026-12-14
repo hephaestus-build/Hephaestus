@@ -422,10 +422,12 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     boolean existsByWorkspaceIdAndKindAndStatusIn(long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);
 
-    /** The review held against a delete, or nothing when it is gone or a delete holds it. It never waits. */
+    /**
+     * The status of the review held against a delete, or nothing when it is gone or a delete holds it. It never waits.
+     */
     @Query(value = """
-            SELECT id FROM review WHERE workspace_id = :workspaceId AND id = :reviewId
+            SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId
             FOR KEY SHARE SKIP LOCKED
             """, nativeQuery = true)
-    Optional<UUID> tryHoldKey(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+    Optional<String> tryHoldKey(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -9,6 +10,9 @@ import java.util.UUID;
  * transaction, and it never waits.
  */
 public interface ReviewKeyLock {
-    /** Whether the review is held now; false when it is gone or a delete holds it. */
-    boolean tryHoldKey(long workspaceId, UUID reviewId);
+    /**
+     * The review's status while it is held now; empty when it is gone or a delete holds it. A terminal status does not
+     * change, and the hold keeps the review until the caller's transaction ends.
+     */
+    Optional<ReviewStatus> tryHoldKey(long workspaceId, UUID reviewId);
 }

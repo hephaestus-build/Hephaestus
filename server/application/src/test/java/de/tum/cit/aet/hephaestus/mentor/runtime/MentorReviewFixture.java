@@ -46,8 +46,19 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         return new MentorReviewFixture(owner, account, workspace);
     }
 
-    /** A pull request review that the seal pinned to {@code producer}, with the job that sealed it. */
+    /**
+     * A pull request review that the seal pinned to {@code producer}, with the job that sealed it, and that the
+     * completion pass then closed: intake takes the event of an ended review only.
+     */
     Sealed sealed(String producer) {
+        return sealed(producer, "COMPLETE");
+    }
+
+    /**
+     * A sealed review with {@code status}: {@code RUNNING} before the completion pass closes it, or the status that the
+     * pass closed it with. A status that ends the review short carries a stop reason.
+     */
+    Sealed sealed(String producer, String status) {
         Long item = owner.queryForObject(
                 """
                 INSERT INTO item(workspace_id, kind, source_id, created_at) VALUES (?, 'scm.pull_request', ?, now())
@@ -56,9 +67,11 @@ record MentorReviewFixture(JdbcTemplate owner, long account, long workspace) {
         UUID review = UUID.randomUUID();
         owner.update("""
                 INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, feedback_producer,
-                    version_kind, audience)
-                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL')
-                """, review, workspace, item, producer);
+                    version_kind, audience, status, completed_at, stop_reason, sealed_at)
+                VALUES (?, ?, ?, 'ITEM', 'v1', 'REQUEST', now(), ?, 'ITEM_REVISION', 'PERSONAL', ?,
+                    CASE WHEN ? = 'RUNNING' THEN NULL ELSE now() END,
+                    CASE WHEN ? IN ('PARTIAL', 'FAILED', 'CANCELLED') THEN 'EXECUTION_FAILED' END, now())
+                """, review, workspace, item, producer, status, status, status);
         return new Sealed(review, job(review, DIGEST));
     }
 

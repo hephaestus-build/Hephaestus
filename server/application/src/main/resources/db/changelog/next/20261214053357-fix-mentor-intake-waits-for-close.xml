@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797226438005-1" author="hephaestus">
+        <comment>The review intake records a sealed review that ended failed or cancelled with its own reason, REVIEW_UNFINISHED. No data moves.</comment>
+        <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.mentor_event DROP CONSTRAINT ck_mentor_event_reason,
+    ADD CONSTRAINT ck_mentor_event_reason CHECK (reason IN ('UNAUTHORIZED', 'AUTHOR_MISMATCH', 'ALREADY_OPENED',
+        'NO_REQUEST', 'STALE_REVISION', 'SOURCE_DELETED', 'REQUEST_SETTLED', 'NOT_OWNER', 'EVENT_MISMATCH',
+        'AUTHOR_NOT_CONSENTING', 'AUTHOR_NOT_MEMBER', 'OWNER_REFUSED', 'MEMBER_UNAVAILABLE', 'TEAM_GONE',
+        'TEAM_NOT_ADMITTED', 'FEATURE_OFF', 'EXPIRED', 'REVIEW_UNFINISHED'));
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+-- The earlier release knows no REVIEW_UNFINISHED. Such an event opened nothing, as an expired one did.
+UPDATE public.mentor_event SET reason = 'EXPIRED' WHERE reason = 'REVIEW_UNFINISHED';
+ALTER TABLE public.mentor_event DROP CONSTRAINT ck_mentor_event_reason,
+    ADD CONSTRAINT ck_mentor_event_reason CHECK (reason IN ('UNAUTHORIZED', 'AUTHOR_MISMATCH', 'ALREADY_OPENED',
+        'NO_REQUEST', 'STALE_REVISION', 'SOURCE_DELETED', 'REQUEST_SETTLED', 'NOT_OWNER', 'EVENT_MISMATCH',
+        'AUTHOR_NOT_CONSENTING', 'AUTHOR_NOT_MEMBER', 'OWNER_REFUSED', 'MEMBER_UNAVAILABLE', 'TEAM_GONE',
+        'TEAM_NOT_ADMITTED', 'FEATURE_OFF', 'EXPIRED'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

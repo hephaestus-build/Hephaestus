@@ -8,10 +8,13 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +46,9 @@ public class MentorReviewIntakePass {
     static final Duration LIFETIME = Duration.ofHours(2);
 
     private static final double LIFETIME_SECONDS = (double) LIFETIME.toSeconds();
+
+    /** The ends of a review that leave results for the mentor; one that failed or was cancelled leaves none. */
+    private static final Set<ReviewStatus> ANSWERABLE = EnumSet.of(ReviewStatus.COMPLETE, ReviewStatus.PARTIAL);
 
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence fence;
@@ -86,7 +92,16 @@ public class MentorReviewIntakePass {
             if (workspaces.tryHold(event.getWorkspaceId()) == WorkspaceLocks.Hold.BUSY) continue;
             @Nullable Reason refused = admitted ? unopenable(event) : Reason.OWNER_REFUSED;
             // Only a request's insert checks the review's key: take it only for an event that may open one.
-            if (refused == null && !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
+            if (refused == null) {
+                @Nullable
+                ReviewStatus held = reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())
+                        .orElse(null);
+                if (held == null) continue;
+                // The seal writes the event while its review runs, and the completion pass closes the review later.
+                // The mentor's package needs a closed review, so the event waits for the close, or for its expiry.
+                if (!held.isTerminal()) continue;
+                if (!ANSWERABLE.contains(held)) refused = Reason.REVIEW_UNFINISHED;
+            }
             taken++;
             if (refused == null) refused = refusal(account, event);
             if (refused != null) {

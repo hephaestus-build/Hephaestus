@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -285,6 +286,64 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("disposition", "OPENED")
                 .containsEntry("reason", null);
         assertThat(requests(review)).hasSize(1);
+    }
+
+    /**
+     * The seal writes the event while its review is still open, and the completion pass closes the review later. A pass
+     * before the close leaves the event waiting and does not count it, and still opens a later event of a closed
+     * review. The first pass after the close opens the request.
+     */
+    @Test
+    void shouldLeaveTheEventWaitingUntilItsReviewCloses() {
+        Sealed open = seeds.sealed("MENTOR", "RUNNING");
+        UUID waiting = seeds.event(open, "now() - interval '1 minute'");
+        Sealed closed = seeds.sealed("MENTOR");
+        UUID ready = seeds.event(closed, "now()");
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", waiting))
+                .containsEntry("disposition", "PENDING")
+                .containsEntry("reason", null);
+        assertThat(requests(open)).isEmpty();
+        assertThat(row("mentor_event", ready)).containsEntry("disposition", "OPENED");
+
+        owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", open.review());
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", waiting)).containsEntry("disposition", "OPENED");
+        assertThat(requests(open)).hasSize(1);
+    }
+
+    /** A review that ended failed or cancelled has no results for the mentor, so the first pass records its event. */
+    @ParameterizedTest
+    @ValueSource(strings = {"FAILED", "CANCELLED"})
+    void shouldRecordTheEventOfAReviewThatEndedUnfinished(String status) {
+        Sealed review = seeds.sealed("MENTOR", status);
+        UUID event = seeds.event(review, "now()");
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event))
+                .containsEntry("disposition", "RECORDED")
+                .containsEntry("reason", "REVIEW_UNFINISHED");
+        assertThat(requests(review)).isEmpty();
+    }
+
+    /** A review that is still open at the end of its event's lifetime gets no late work: the event expires. */
+    @ParameterizedTest
+    @CsvSource({"1 hour 59 minutes, PENDING", "2 hours, RECORDED"})
+    void shouldExpireTheEventOfAReviewStillOpenAtTheEndOfItsLifetime(String age, String disposition) {
+        Sealed review = seeds.sealed("MENTOR", "RUNNING");
+        UUID event = seeds.event(review, "now() - interval '" + age + "'");
+        boolean expired = disposition.equals("RECORDED");
+
+        assertThat(intake.admit(account, LIMIT)).isEqualTo(expired ? 1 : 0);
+
+        assertThat(row("mentor_event", event))
+                .containsEntry("disposition", disposition)
+                .containsEntry("reason", expired ? "EXPIRED" : null);
+        assertThat(requests(review)).isEmpty();
     }
 
     /** V11: an author who left the workspace or is hidden in it before intake gets no request. */
