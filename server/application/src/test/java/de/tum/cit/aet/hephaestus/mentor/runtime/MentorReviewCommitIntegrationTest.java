@@ -1309,6 +1309,32 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(sent).hasValue(0);
     }
 
+    /**
+     * During a rolling upgrade the previous release reads a call's source through the two-argument function. It still
+     * names a person's attempt, and never a work place's, which that release cannot read.
+     */
+    @Test
+    void shouldNameOnlyAPersonsAttemptToThePreviousReleasesCallSource() {
+        AttemptLease personal = leased();
+        assertThat(previousReleaseSource(personal.attemptId(), personal.leaseEpoch()))
+                .containsExactly(seeds.account());
+
+        var sealed = seeds.running("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", sealed.review());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+        WorkPlaceAttemptLease lease = placeClaim(place);
+        assertThat(callSourceRows.source(lease.attemptId(), lease.leaseEpoch(), clock.instant()))
+                .isPresent();
+        assertThat(previousReleaseSource(lease.attemptId(), lease.leaseEpoch())).isEmpty();
+    }
+
+    private List<@Nullable Long> previousReleaseSource(UUID attempt, long epoch) {
+        return owner.queryForList("SELECT account_id FROM public.mentor_call_source(?, ?)", Long.class, attempt, epoch);
+    }
+
     /** As if the attempt's recheck passed. */
     private void dueNow(UUID attempt) {
         owner.update("UPDATE mentor_attempt SET due_at = now() - interval '1 second' WHERE id = ?", attempt);

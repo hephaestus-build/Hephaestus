@@ -37,6 +37,7 @@ class DefinerFunctionAllowlistDatabaseTest {
             "public.mentoring_due_work(work_kind text, max_age_seconds bigint, scope_workspace_id bigint,"
                     + " after_due timestamp with time zone, after_id uuid, skip_workspace_ids bigint[],"
                     + " skip_account_ids bigint[], max_rows integer)",
+            "public.mentor_call_source(attempt uuid, epoch bigint)",
             "public.mentor_call_source(attempt uuid, epoch bigint, now timestamp with time zone)",
             "public.mentor_effect_action_owner(action uuid)",
             "public.mentor_effect_owner(effect uuid)",

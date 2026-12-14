@@ -55,10 +55,20 @@ DROP FUNCTION public.mentor_review_work_places(bigint, bigint, integer);
         </rollback>
     </changeSet>
     <changeSet id="1796775012345-2" author="hephaestus">
-        <comment>A model call's source names the work place of a work place's attempt, so its dispatch fence can bind that work place before it reads the attempt. A work place's lease is written with the application clock, and a person's or a team's with the database clock, so the function checks each lease against the clock that wrote it: the caller passes the application clock's time. A work place's request records only its work outcome: it has no advice, contact or post.</comment>
+        <comment>A model call's source names the work place of a work place's attempt, so its dispatch fence can bind that work place before it reads the attempt. A work place's lease is written with the application clock, and a person's or a team's with the database clock, so the function checks each lease against the clock that wrote it: the caller passes the application clock's time. The previous release still calls the two-argument function during a rolling upgrade, so it stays, and it no longer returns a work place's attempt, which that release cannot read. A later release drops it. A work place's request records only its work outcome: it has no advice, contact or post.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
-DROP FUNCTION public.mentor_call_source(uuid, bigint);
+CREATE OR REPLACE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED' AND a.leased_until > statement_timestamp()
+            AND a.owner_kind <> 'WORK_PLACE'
+    $$;
 CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint, now timestamptz)
     RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid,
         work_place_id bigint)
@@ -85,7 +95,7 @@ ALTER TABLE public.mentor_request ADD CONSTRAINT ck_mentor_request_work_place_ou
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE public.mentor_request DROP CONSTRAINT ck_mentor_request_work_place_outcomes;
 DROP FUNCTION public.mentor_call_source(uuid, bigint, timestamptz);
-CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+CREATE OR REPLACE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
     RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
     LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
     AS $$
@@ -95,9 +105,6 @@ CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
             AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
         WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED' AND a.leased_until > statement_timestamp()
     $$;
-ALTER FUNCTION public.mentor_call_source(uuid, bigint) OWNER TO hephaestus_owner;
-REVOKE ALL ON FUNCTION public.mentor_call_source(uuid, bigint) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint) TO hephaestus_app;
             ]]></sql>
         </rollback>
     </changeSet>
