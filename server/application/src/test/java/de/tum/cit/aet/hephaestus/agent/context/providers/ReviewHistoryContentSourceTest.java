@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.agent.context.providers;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLabel;
@@ -22,6 +22,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -41,21 +43,37 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
     void shouldAskForTheFrozenAssignmentAndCopyOnlyVouchedHistory() {
         var results = mock(ResultHistoryQuery.class);
         var copies = mock(HistoryCopies.class);
+        var custody = mock(HistoryCustodyQuery.class);
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         var vouched = mock(ResultHistoryEntry.class);
         var unknown = mock(ResultHistoryEntry.class);
-        var actual = new HistoryCopy(true, List.of(), List.of(), List.of());
+        UUID kept = UUID.randomUUID();
+        UUID erased = UUID.randomUUID();
+        UUID expired = UUID.randomUUID();
+        var person = new PersonCopyIdentity("GITHUB", "https://github.com", "42", null);
+        // Only the job whose receipt still vouches passes: the next result then names its later reads' people too.
+        var actual = new HistoryCopy(true, List.of(person), List.of(20L), List.of(kept));
         var incomplete = new HistoryCopy(false, List.of(), List.of(), List.of());
         when(results.forAssignment(1, assignment.id(), 20)).thenReturn(List.of(vouched, unknown));
         when(vouched.copyAuthorityComplete()).thenReturn(true);
+        when(vouched.copiedIdentities()).thenReturn(List.of(person));
+        when(vouched.repositoryIds()).thenReturn(List.of(20L));
+        when(vouched.sourceJobIds()).thenReturn(List.of(kept, erased, expired));
+        when(custody.findEach(1, List.of(kept, erased, expired)))
+                .thenReturn(Map.of(
+                        kept, new HistoryCustody(true, false, List.of(), List.of(), List.of(kept)),
+                        erased, new HistoryCustody(false, true, List.of(), List.of(), List.of(erased))));
         when(copies.record(actual)).thenReturn(true);
         var source = new ReviewHistoryContentSource(
-                results, mock(FeedbackHistoryQuery.class), copies, mock(RegisteredItemLabels.class), new JsonMapper());
+                results,
+                mock(FeedbackHistoryQuery.class),
+                copies,
+                custody,
+                mock(RegisteredItemLabels.class),
+                new JsonMapper());
         assertThat(source.previousResults(assignment)).containsExactly(vouched);
         verify(copies).record(actual);
         verify(copies).record(incomplete);
-        // A source job can read more people after the result, so the next review never depends on its receipt.
-        verify(vouched, never()).sourceJobIds();
     }
 
     private final FeedbackHistoryQuery feedback = mock(FeedbackHistoryQuery.class);
@@ -65,6 +83,7 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
             mock(ResultHistoryQuery.class),
             feedback,
             new HistoryCopies(mock(PersonDataCopyRecorder.class)),
+            mock(HistoryCustodyQuery.class),
             labels,
             mapper);
     private final Instant deliveredAt = Instant.parse("2026-10-14T00:00:00Z");

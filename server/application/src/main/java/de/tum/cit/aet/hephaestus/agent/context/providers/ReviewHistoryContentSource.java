@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -28,18 +29,36 @@ public class ReviewHistoryContentSource {
     private final ResultHistoryQuery results;
     private final FeedbackHistoryQuery feedback;
     private final HistoryCopies copies;
+    private final HistoryCustodyQuery custody;
     private final RegisteredItemLabels labels;
     private final ObjectMapper mapper;
 
     /**
-     * The result's own copy record is complete, so it already names the people of every result that it copied. Its
-     * source jobs are left out: an erasure can remove the receipt of a job whose result it keeps, and a job's receipt
-     * also names people whom the job read only after the result was admitted.
+     * A result's own copy record is complete, so it names the people of every result that it copied. A source job is
+     * kept beside it while its receipt vouches: the receipt also names the people whom that job read after the result,
+     * and the next result then keeps their names after the receipt expires. Other source jobs are left out, because an
+     * erasure can remove the receipt of a job whose result it keeps.
      */
     public List<ResultHistoryEntry> previousResults(ReviewAssignmentSnapshot assignment) {
-        return results.forAssignment(assignment.item().workspaceId(), assignment.id(), 20).stream()
+        long workspaceId = assignment.item().workspaceId();
+        var previous = results.forAssignment(workspaceId, assignment.id(), 20);
+        var receipts = custody.findEach(
+                workspaceId,
+                previous.stream()
+                        .flatMap(entry -> entry.sourceJobIds().stream())
+                        .distinct()
+                        .toList());
+        return previous.stream()
                 .filter(entry -> copies.record(new HistoryCopy(
-                        entry.copyAuthorityComplete(), entry.copiedIdentities(), entry.repositoryIds(), List.of())))
+                        entry.copyAuthorityComplete(),
+                        entry.copiedIdentities(),
+                        entry.repositoryIds(),
+                        entry.sourceJobIds().stream()
+                                .filter(job -> {
+                                    var receipt = receipts.get(job);
+                                    return receipt != null && receipt.complete();
+                                })
+                                .toList())))
                 .toList();
     }
 

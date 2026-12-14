@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
@@ -10,11 +11,13 @@ import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
+import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackProducerProperties;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
+import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
@@ -155,6 +158,15 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountRepository accounts;
+
+    @Autowired
+    private ReviewJobAssignments assignments;
+
+    @Autowired
+    private ReviewHistoryContentSource history;
+
+    @Autowired
+    private EvidenceFolderPersonDataCatalog evidenceReceipts;
 
     /** People besides the author whose words the next captures copy, such as a reviewer who commented. */
     private List<PersonCopyIdentity> alsoCopied = List.of();
@@ -880,6 +892,70 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The read after the seal puts the person on the job's receipt, and the receipt expires long before the feedback.
+     * The next review of the same work takes the person over from the receipt, so a later erasure still finds both
+     * reviews' feedback. It also deletes the next review's result, whose record now names the person.
+     */
+    @Test
+    void shouldDeleteTheFeedbackOfRepeatedReviewsAfterTheirReceiptsExpired() {
+        var commenter = commenter();
+        model = this::raise;
+        alsoCopied = List.of(commenter.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            reviewedBy(Reader.MENTOR_WORK_CALL, first);
+            try (var second = anotherPullRequest(first)) {
+                reviewedBy(Reader.MENTOR_WORK_CALL, second);
+                try (var repeated = again(second)) {
+                    reviewedBy(Reader.MENTOR_WORK_CALL, repeated);
+                    var reviews = List.of(first, second, repeated);
+                    assertThat(feedbackLeft(second)).isOne();
+                    reviews.forEach(review -> owner.update(
+                            "DELETE FROM review_job WHERE id = ?",
+                            review.identity().jobId()));
+                    evidenceReceipts.retireReceiptsOfDeletedJobs(500);
+                    assertThat(reviews.stream().map(review -> receiptNames(review, commenter)))
+                            .as("the receipts expired")
+                            .containsOnly(false);
+
+                    erase(commenter, Erasure.BY_AN_ADMINISTRATOR);
+
+                    assertThat(reviews.stream().map(this::feedbackLeft).toList())
+                            .as("feedback left of the three reviews")
+                            .containsExactly(0, 0, 0);
+                    assertThat(reviews.stream().map(this::resultsLeft).toList())
+                            .as("results left of the three reviews")
+                            .containsExactly(0, 1, 0);
+                }
+            }
+        }
+    }
+
+    /** The erasure keeps the result and removes its job's receipt. The next review still reads and stores its own. */
+    @Test
+    void shouldReviewTheSameWorkAgainAfterAnErasureKeptItsEarlierResult() {
+        var commenter = commenter();
+        model = this::raise;
+        alsoCopied = List.of(commenter.identity());
+        try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            alsoCopied = List.of();
+            reviewedBy(Reader.MENTOR_WORK_CALL, first);
+            try (var second = anotherPullRequest(first)) {
+                reviewedBy(Reader.MENTOR_WORK_CALL, second);
+                erase(commenter, Erasure.BY_AN_ADMINISTRATOR);
+                assertThat(resultsLeft(second)).isOne();
+
+                try (var repeated = again(second)) {
+                    reviewedBy(Reader.NONE, repeated);
+
+                    assertThat(resultsLeft(repeated)).isOne();
+                    assertThat(receiptNames(repeated, commenter)).isFalse();
+                }
+            }
+        }
+    }
+
+    /**
      * A read that ends before the admission can still reach the result's words. The result's own copy record then names
      * the people of that read, so their erasure deletes the result.
      */
@@ -1134,6 +1210,43 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 pullItem.getSourceId(),
                 pullItem.getParentId(),
                 null);
+        return running(
+                origin, scenario, provider, authorNativeId, repository.getNameWithOwner(), number, pullItem, item, 0);
+    }
+
+    /** Another running review of the same work, which reads the earlier review's result as each review does. */
+    private ClaimedReview again(ClaimedReview earlier) {
+        Long authorNativeId = owner.queryForObject(
+                "SELECT u.native_id FROM issue i JOIN \"user\" u ON u.id = i.author_id WHERE i.id = ?",
+                Long.class,
+                Objects.requireNonNull(earlier.item().sourceId()));
+        return running(
+                ReviewOrigin.REQUEST,
+                earlier.scenario(),
+                providers
+                        .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                        .orElseThrow(),
+                Objects.requireNonNull(authorNativeId),
+                earlier.repository(),
+                earlier.pullRequestNumber(),
+                items.findById(earlier.item().itemId()).orElseThrow(),
+                earlier.item(),
+                1);
+    }
+
+    /** A running review of the work, whose capture copies the work and the {@code previous} results about it. */
+    private ClaimedReview running(
+            ReviewOrigin origin,
+            ReviewIntegrationData.Scenario scenario,
+            IdentityProvider provider,
+            long authorNativeId,
+            String repository,
+            int number,
+            Item pullItem,
+            ItemRef item,
+            int previous) {
+        var workspace = scenario.workspace();
+        var now = Instant.now();
         var reviewed = new ReviewIntegrationData.Scenario(workspace, scenario.account(), scenario.practice(), pullItem);
         var version = itemSource.currentVersion(item).orElseThrow();
         long developerId = Objects.requireNonNull(scenario.account().getId());
@@ -1158,6 +1271,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         recorder.recordIdentity(
                 new PersonCopyIdentity("GITHUB", provider.getServerUrl(), Long.toString(authorNativeId), null));
         alsoCopied.forEach(recorder::recordIdentity);
+        assertThat(assignments.load(job).stream().flatMap(assignment -> history.previousResults(assignment).stream()))
+                .as("results of earlier reviews of the same work")
+                .hasSize(previous);
         var captured = capture(record);
         var capturedFiles = new TreeMap<String, byte[]>();
         capturedFiles.put(RECORD, record);
@@ -1191,8 +1307,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 item,
                 version.value(),
                 developerId,
-                repository.getNameWithOwner(),
-                pull.getNumber(),
+                repository,
+                number,
                 inputs,
                 pending);
     }
