@@ -577,11 +577,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         return (UUID) Objects.requireNonNull(row.get("id"), "id");
     }
 
-    /** The refused review calls, by what each became. */
+    /** The refused review calls, by what each became, without the series that still read 0. */
     private Map<String, Double> refusals() {
         var counted = new TreeMap<String, Double>();
-        meters.find(MentorMetrics.REVIEW_CALL_REFUSED)
-                .counters()
+        meters.find(MentorMetrics.REVIEW_CALL_REFUSED).counters().stream()
+                .filter(counter -> counter.count() > 0)
                 .forEach(counter ->
                         counted.put(Objects.requireNonNull(counter.getId().getTag("refusal")), counter.count()));
         return counted;

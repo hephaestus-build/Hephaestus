@@ -414,8 +414,6 @@ class MentorReviewRunnerTest {
     /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */
     @Test
     void shouldRegisterEveryRefusalAtZeroWhenItStarts() {
-        runner.registerRefusals();
-
         var tags = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.REVIEW_CALL_REFUSED).counters()) {
             assertThat(counter.count()).isZero();

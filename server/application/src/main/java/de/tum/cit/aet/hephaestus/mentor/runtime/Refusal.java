@@ -24,7 +24,7 @@ public enum Refusal {
     public static Refusal ofCall(String reason) {
         return switch (reason) {
             case "AI_CHOICE" -> CONSENT_CHANGED;
-            case "TEAM_AI_NOT_PERMITTED", "AUTHORITY_CHANGED", MentorReviewRunner.GUARD_REFUSAL ->
+            case "TEAM_AI_NOT_PERMITTED", "AUTHORITY_CHANGED", ReviewCallRefusals.GUARD_REFUSAL ->
                 AUTHORIZATION_CHANGED;
             case "ROUTE_CHANGED", "PROTOCOL_UNSUPPORTED" -> NOT_ADMITTED;
             case "BUDGET", "WORK_SPENT" -> LIMITS_CHANGED;

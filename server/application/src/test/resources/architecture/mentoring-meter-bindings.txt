@@ -19,6 +19,4 @@ Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.workPlaces()> 
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.workPlaces()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1 | A work place's ended reviews count as not run, as an account's do.
 
 # Owner: mentor.runtime.MentorReviewRunner
-Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.refused(de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner$Work, de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef, java.lang.String, boolean)> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1 | The refusal now serves a person and a work place, so its method takes the runner's shared work.
-Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.registerRefusals()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x3
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.settled(de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome)> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1

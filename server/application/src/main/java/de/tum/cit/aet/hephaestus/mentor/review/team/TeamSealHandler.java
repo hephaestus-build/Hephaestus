@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Refusal;
+import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewCallRefusals;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
@@ -62,6 +63,8 @@ public class TeamSealHandler implements TeamReviewWork {
 
     private final MentorCounts counts;
 
+    private final ReviewCallRefusals refusals;
+
     public TeamSealHandler(
             MentorTeamAttempts attempts,
             TeamSealRead reads,
@@ -75,6 +78,7 @@ public class TeamSealHandler implements TeamReviewWork {
         this.mapper = mapper;
         this.clock = clock;
         this.counts = new MentorCounts(meters);
+        this.refusals = new ReviewCallRefusals(counts);
     }
 
     @Override
@@ -110,29 +114,25 @@ public class TeamSealHandler implements TeamReviewWork {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
         Instant deadline = lease.leasedUntil();
         TeamSealReply.@Nullable Accepted best = null;
-        asking:
-        for (int call = 0; call < CALLS; call++) {
-            var answer = calls.ask(new ReviewModelCalls.Call(
-                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt));
+        for (int asked = 0; asked < CALLS; asked++) {
+            var call = new ReviewModelCalls.Call(
+                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt);
+            var answer = calls.ask(call);
+            if (answer instanceof ReviewModelCalls.Answer.Refused refused) {
+                var ended = refusals.end(call, refused, outcome -> attempts.commit(lease, outcome));
+                if (ended != null) return ended;
+                // Without a reply to post, a later claim calls again, as it does for a person's review.
+                if (best == null || !attempts.renew(lease, RENEWAL)) return new CommitResult.Lost();
+                break;
+            }
             if (!attempts.renew(lease, RENEWAL)) return new CommitResult.Lost();
             deadline = clock.instant().plus(RENEWAL);
-            switch (answer) {
-                case ReviewModelCalls.Answer.Refused(String reason, boolean ended) -> {
-                    if (!ended && best != null) break asking;
-                    // A refusal that did not end the attempt leaves it to a later claim, as the personal runner does.
-                    @Nullable Refusal refusal = ended ? callRefusal(reason) : null;
-                    return refusal == null
-                            ? new CommitResult.Lost()
-                            : attempts.commit(lease, new Outcome.Failed(refusal));
-                }
-                case ReviewModelCalls.Answer.NoCall _ -> {}
-                case ReviewModelCalls.Answer.Called(String arguments, String model) -> {
-                    if (TeamSealReply.check(
+            if (answer instanceof ReviewModelCalls.Answer.Called(String arguments, String _)
+                    && TeamSealReply.check(
                                     mapper, arguments, packet.packet(), packet.candidates(), packet.memberNames())
-                            instanceof TeamSealReply.Accepted accepted) {
-                        if (best == null || missed(accepted) < missed(best)) best = accepted;
-                    }
-                }
+                            instanceof TeamSealReply.Accepted accepted
+                    && (best == null || missed(accepted) < missed(best))) {
+                best = accepted;
             }
             if (best != null && missed(best) == 0) break;
         }
@@ -202,14 +202,6 @@ public class TeamSealHandler implements TeamReviewWork {
 
     private static boolean answered(CommitResult committed) {
         return committed instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
-    }
-
-    /**
-     * {@link Refusal#ofCall}, but for the proxy's {@code AI_CHOICE}: it refuses a team's call for the model that the call
-     * names, and no person's consent decides team work.
-     */
-    private static Refusal callRefusal(String rule) {
-        return rule.equals("AI_CHOICE") ? Refusal.NOT_ADMITTED : Refusal.ofCall(rule);
     }
 
     /** The runner's refusal for a reason that the read's authority check found. */

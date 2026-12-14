@@ -18,14 +18,12 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import io.micrometer.core.instrument.MeterRegistry;
-import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.io.Serial;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -38,7 +36,6 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.event.Level;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -82,25 +79,6 @@ class MentorReviewRunner {
     /** At most this many owners' review attempts run at once on one replica. */
     static final int SLOTS = 4;
 
-    /** Ends that a person's own choice or the work's lifecycle causes: the line is information, not a warning. */
-    private static final Set<MentorAttempt.EndReason> EXPECTED_ENDS =
-            Set.of(MentorAttempt.EndReason.CONSENT_CHANGED, MentorAttempt.EndReason.AUTHORIZATION_CHANGED);
-
-    /**
-     * The mentor call guard's gateway reason. The attempt stores it as a changed authorization, but its counter value
-     * stays apart and its line is a warning: a defect in the guard looks the same as work that was removed.
-     */
-    static final String GUARD_REFUSAL = "REVIEW_UNAVAILABLE";
-
-    /** The refusals that {@link Refusal#ofCall} gives, each a value of the refusal counter's tag. */
-    static final List<Refusal> REFUSALS = List.of(
-            Refusal.CONSENT_CHANGED,
-            Refusal.AUTHORIZATION_CHANGED,
-            Refusal.NOT_ADMITTED,
-            Refusal.LIMITS_CHANGED,
-            Refusal.STALE_ATTEMPT,
-            Refusal.PROVIDER_UNAVAILABLE);
-
     private final MentorAttempts attempts;
     private final MentorWorkPlaceAttempts places;
     private final MentorReviewIntakePass intake;
@@ -117,6 +95,8 @@ class MentorReviewRunner {
 
     /** The attempt step's failures. It is bound here, so its alert has a series that reads 0 before a failure. */
     private final MentorCounts counts;
+
+    private final ReviewCallRefusals refusals;
 
     MentorReviewRunner(
             MentorAttempts attempts,
@@ -142,6 +122,7 @@ class MentorReviewRunner {
         this.teamAttempts = teamAttempts;
         this.teamWork = teamWork;
         this.counts = new MentorCounts(meters);
+        this.refusals = new ReviewCallRefusals(counts);
     }
 
     /**
@@ -294,10 +275,12 @@ class MentorReviewRunner {
         if (prompt == null) return decide(lease, withoutHandoff(review));
         // A newer review of the same work speaks for it now, so this one makes no paid call (V6).
         if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
-        var answer = calls.ask(new ReviewModelCalls.Call(
-                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt));
-        return switch (answer) {
-            case ReviewModelCalls.Answer.Refused(String reason, boolean ended) -> refused(lease, review, reason, ended);
+        var call = new ReviewModelCalls.Call(
+                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt);
+        return switch (calls.ask(call)) {
+            // After a passing refusal the lease lapses, and a later claim calls again.
+            case ReviewModelCalls.Answer.Refused refused ->
+                refusals.end(call, refused, outcome -> commit(lease, outcome));
             case ReviewModelCalls.Answer.NoCall ignoredCall -> decide(lease, ReviewOutcome.ANSWER_INVALID);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
                 switch (workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments)) {
@@ -333,65 +316,6 @@ class MentorReviewRunner {
                         case NOT_PUBLISHABLE -> ReviewOutcome.GATE_REFUSED;
                     });
         }
-    }
-
-    /**
-     * A refused call. One that a later claim would meet again ends the attempt now, as R2 § 2.3 maps the refusal, so
-     * the request settles with its reason on this claim. A passing one commits nothing, so a later claim calls again.
-     * Each refusal is counted by what it became, and its log line names the gateway's reason.
-     */
-    private @Nullable CommitResult refused(Work lease, SealedReviewRef review, String reason, boolean ended) {
-        @Nullable Refusal refusal = ended ? refusal(lease.scope(), reason) : null;
-        meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(reason, refusal))
-                .increment();
-        @Nullable CommitResult result = refusal == null ? null : commit(lease, new Outcome.Failed(refusal));
-        // The line names what the commit stored, not what it was asked to store: a lost lease stores nothing.
-        MentorAttempt.@Nullable EndReason end = result instanceof CommitResult.Settled settled ? settled.end() : null;
-        boolean expected = end == null || (EXPECTED_ENDS.contains(end) && !GUARD_REFUSAL.equals(reason));
-        log.atLevel(expected ? Level.INFO : Level.WARN)
-                .addKeyValue("event.name", "mentor.review.call_refused")
-                .addKeyValue("workspace.id", review.workspaceId())
-                .addKeyValue("review.id", review.reviewId())
-                .addKeyValue("mentor.attempt.id", lease.attemptId())
-                .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
-                .addKeyValue("mentor.call.reason", reason)
-                .addKeyValue("mentor.attempt.end_reason", end == null ? "NONE" : end.name())
-                .log(
-                        refusal == null
-                                ? "The mentor's review call was refused for a passing reason; a later claim calls again"
-                                : end == null
-                                        ? "The mentor's review call was refused after its lease ended; nothing changed"
-                                        : "The mentor's review call was refused; the attempt and its request ended");
-        return result;
-    }
-
-    /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */
-    @PostConstruct
-    void registerRefusals() {
-        var _ = meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(null));
-        for (Refusal refusal : REFUSALS) {
-            var _ = meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(refusal));
-        }
-        var _ = meters.counter(
-                MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(GUARD_REFUSAL, Refusal.AUTHORIZATION_CHANGED));
-    }
-
-    private static String tag(String reason, @Nullable Refusal refusal) {
-        return refusal != null && GUARD_REFUSAL.equals(reason) ? GUARD_REFUSAL.toLowerCase(Locale.ROOT) : tag(refusal);
-    }
-
-    private static String tag(@Nullable Refusal refusal) {
-        return refusal == null ? "passing" : refusal.name().toLowerCase(Locale.ROOT);
-    }
-
-    /**
-     * What a final refusal ends the attempt of this owner with. A work place has no person and no consent: its
-     * {@code AI_CHOICE} means that the workspace no longer allows the model.
-     */
-    static Refusal refusal(ReviewScope scope, String reason) {
-        return scope instanceof ReviewScope.WorkPlace && "AI_CHOICE".equals(reason)
-                ? Refusal.NOT_ADMITTED
-                : Refusal.ofCall(reason);
     }
 
     private CommitResult decide(Work lease, ReviewOutcome work) {

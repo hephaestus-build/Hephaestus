@@ -1311,7 +1311,8 @@ The runner puts each refusal into one of two groups:
   The lease lapses, and a later claim calls again.
   After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.
 
-`mentor_review_call_refused_total` counts each refusal by its group and result ([Metrics](/admin/metrics)).
+`mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
+`ReviewCallRefusals` ends, counts and logs the refusal for all three.
 Its `limits_changed` value is the end reason `LIMIT_REACHED`.
 `HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
 The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).

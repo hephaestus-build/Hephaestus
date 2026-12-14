@@ -26,14 +26,24 @@ public enum MentorCount {
     REVISIT_REFUSED_GRADE_WORD(Meter.REVISIT_REFUSED, "reason", "GRADE_WORD"),
     REVISIT_REFUSED_MISSING(Meter.REVISIT_REFUSED, "reason", "MISSING"),
     REVISIT_REFUSED_LEFT_OUT(Meter.REVISIT_REFUSED, "reason", "LEFT_OUT"),
-    REVISIT_REFUSED_UNEARNED_CONCLUSION(Meter.REVISIT_REFUSED, "reason", "UNEARNED_CONCLUSION");
+    REVISIT_REFUSED_UNEARNED_CONCLUSION(Meter.REVISIT_REFUSED, "reason", "UNEARNED_CONCLUSION"),
+    // A review call that the model gateway refused, for any owner, by what the attempt ended with.
+    REVIEW_CALL_REFUSED_PASSING(Meter.REVIEW_CALL_REFUSED, "refusal", "passing"),
+    REVIEW_CALL_REFUSED_CONSENT_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "consent_changed"),
+    REVIEW_CALL_REFUSED_AUTHORIZATION_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "authorization_changed"),
+    REVIEW_CALL_REFUSED_REVIEW_UNAVAILABLE(Meter.REVIEW_CALL_REFUSED, "refusal", "review_unavailable"),
+    REVIEW_CALL_REFUSED_NOT_ADMITTED(Meter.REVIEW_CALL_REFUSED, "refusal", "not_admitted"),
+    REVIEW_CALL_REFUSED_LIMITS_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "limits_changed"),
+    REVIEW_CALL_REFUSED_STALE_ATTEMPT(Meter.REVIEW_CALL_REFUSED, "refusal", "stale_attempt"),
+    REVIEW_CALL_REFUSED_PROVIDER_UNAVAILABLE(Meter.REVIEW_CALL_REFUSED, "refusal", "provider_unavailable");
 
     /** The meters that the constants count on. {@link MentorCounts} maps each to its catalog name. */
     enum Meter {
         ANSWER_TEXT_MISSING,
         REVIEW_PASS_FAILURES,
         TEAM_POST,
-        REVISIT_REFUSED
+        REVISIT_REFUSED,
+        REVIEW_CALL_REFUSED
     }
 
     private final Meter meter;

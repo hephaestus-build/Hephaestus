@@ -186,14 +186,14 @@ class TeamSealHandlerTest {
      */
     @ParameterizedTest
     @CsvSource({
-        "AI_CHOICE, NOT_ADMITTED",
-        "TEAM_AI_NOT_PERMITTED, AUTHORIZATION_CHANGED",
-        "WORK_SPENT, LIMITS_CHANGED",
-        "REVIEW_UNAVAILABLE, AUTHORIZATION_CHANGED",
-        "BUDGET, LIMITS_CHANGED",
-        "STATUS_401, PROVIDER_UNAVAILABLE"
+        "AI_CHOICE, NOT_ADMITTED, not_admitted",
+        "TEAM_AI_NOT_PERMITTED, AUTHORIZATION_CHANGED, authorization_changed",
+        "WORK_SPENT, LIMITS_CHANGED, limits_changed",
+        "REVIEW_UNAVAILABLE, AUTHORIZATION_CHANGED, review_unavailable",
+        "BUDGET, LIMITS_CHANGED, limits_changed",
+        "STATUS_401, PROVIDER_UNAVAILABLE, provider_unavailable"
     })
-    void shouldEndAFinalRefusalWithoutEverRecordingAConsentChange(String reason, Refusal refusal) {
+    void shouldEndAndCountAFinalRefusalWithoutEverRecordingAConsentChange(String reason, Refusal refusal, String tag) {
         prepared();
         packet();
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, true));
@@ -201,6 +201,44 @@ class TeamSealHandlerTest {
         handler.run(lease);
 
         verify(attempts).commit(lease, new Outcome.Failed(refusal));
+        assertRefused(tag);
+    }
+
+    /** A lease that ended during the call cannot be renewed, and its refusal is still counted. */
+    @Test
+    void shouldCountARefusalWhoseLeaseHasEnded() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
+        when(attempts.renew(any(), any())).thenReturn(false);
+        when(attempts.commit(any(), any())).thenReturn(new CommitResult.Lost());
+
+        assertThat(handler.run(lease)).isEqualTo(new CommitResult.Lost());
+
+        assertRefused("stale_attempt");
+    }
+
+    /** With no reply to post, a passing refusal commits nothing, so a later claim calls again. */
+    @Test
+    void shouldLeaveAPassingRefusalToALaterClaim() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused("CAPACITY", false));
+
+        assertThat(handler.run(lease)).isEqualTo(new CommitResult.Lost());
+
+        verify(calls, times(1)).ask(any());
+        verify(attempts, never()).commit(any(), any());
+        assertRefused("passing");
+    }
+
+    /** The one refused call is counted under {@code tag} and under no other value. */
+    private void assertRefused(String tag) {
+        for (var counter : meters.find(MentorMetrics.REVIEW_CALL_REFUSED).counters()) {
+            assertThat(counter.count())
+                    .as(counter.getId().getTag("refusal"))
+                    .isEqualTo(tag.equals(counter.getId().getTag("refusal")) ? 1 : 0);
+        }
     }
 
     /** V24: a checked reply becomes the post, committed with the decision that it was written. */
@@ -362,6 +400,7 @@ class TeamSealHandlerTest {
 
         verify(calls, times(TeamSealHandler.CALLS)).ask(any());
         verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+        assertRefused("passing");
         assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MISSING")
                         .count())
                 .isEqualTo(1);
