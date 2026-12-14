@@ -1234,7 +1234,8 @@ A review that is still open two hours after the seal opens no request, and its e
 
 A waiting event still counts toward the events that a pass reads for each account, oldest first (`MentorReviewPass.EVENTS_PER_ACCOUNT`).
 So a newer review that has ended can wait behind that many open reviews of the same author.
-It is taken up after the older events expire, possibly too late for its request to finish before its deadline.
+The older events can delay its intake until their reviews end or the events expire.
+Then its request can have too little time left to finish before its deadline.
 
 For `WORK_PLACE`, the mentor also decides ([ADR 0160, amendment of 2026-12-08](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor)).
 The seal writes one `REVIEW_SEALED` event to the mentor's inbox for the work place, with IDs only.
