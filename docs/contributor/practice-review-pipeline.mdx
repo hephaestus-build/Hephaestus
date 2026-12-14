@@ -1263,7 +1263,7 @@ The mentor's review runner makes two model calls for each claim of a review atte
 The practice-page answer gives one decision for each of those practices: a card or a withholding.
 A card follows the rules of `PracticePageCards`, and the page's support must admit its practice.
 The commit submits the work's feedback, and then the page's feedback, to preparation.
-The request records the page's result as its advice outcome (`advice_outcome`): `SUBMITTED`, `NOTHING_TO_SAY`, `CHECK_REFUSED`, `ANSWER_INVALID`, a refusal of preparation, or `NOT_RUN` when the call did not run or the gateway refused it.
+The request records the page's result as its advice outcome (`advice_outcome`): `SUBMITTED`, `NOTHING_TO_SAY`, `CHECK_REFUSED`, `ANSWER_INVALID`, a refusal of preparation, a refusal of the gateway, or `NOT_RUN` when no call was due.
 A refusal of the page's feedback does not stop the work's feedback.
 
 The dispatch fence (`MentorDispatchFence`) rechecks, at the send, what that call read.
@@ -1295,15 +1295,27 @@ A practice-page call that follows a work call must not lose the work's checked f
 No private signal decides whether the feedback on the work is released, and the size of the private feedback can cause a refusal.
 Thus the runner divides the refusals of that call differently:
 
-- A changed AI choice, authority or route, removed work, or a lost lease ends the attempt, as it does for the work call.
-- For any other refusal, final or passing, the runner commits the work's feedback at once, with `NOT_RUN` as the advice outcome.
-  Examples are a spent budget, the call bound, no capacity, a timeout and a provider error.
-  No later claim makes the practice-page call for that review again.
+- A changed AI choice, authority or route, removed work, or a lost lease ends the attempt.
+  The work call has the same rule.
+- For any other refusal, final or passing, the runner commits the work's feedback at once.
+  The reason becomes the advice outcome, and no later claim calls again for that page.
+
+| Advice outcome | The gateway refused the practice-page call because |
+|---|---|
+| `LIMIT_REACHED` | The budget is spent or held by open calls, or the attempt reached its call bound. |
+| `TIMED_OUT` | The call's time ended, or the provider timed out. |
+| `NO_CAPACITY` | The gateway had no free place for the call, or the provider set a rate limit. |
+| `TOO_LONG` | The provider answered 413, or its answer was larger than the gateway accepts. |
+| `PROVIDER_UNAVAILABLE` | The provider failed in another way. This includes a plain 400 for a prompt that is too long. |
+
+These outcomes keep missing practice-page feedback apart from `NOTHING_TO_SAY` and from `NOT_RUN`.
+Do not show one of them as missing evidence or as a review with nothing to improve.
 
 The practice-page call ends one minute before the lease does, so that the commit of the work's feedback still has time.
 
 `mentor_review_call_refused_total` counts each refusal by its group and result ([Metrics](/admin/metrics)).
 Its `limits_changed` value is the end reason `LIMIT_REACHED`.
+Its `page_` values are the advice outcomes in the table above.
 `HephaestusMentorReviewCallsRefused` reads it ([Alert rules](/admin/alert-rules)).
 The `mentor.review.call_refused` log record names the gateway's reason and the end reason that the attempt stored ([Log records](/admin/log-records)).
 

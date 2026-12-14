@@ -321,7 +321,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The provider refuses the practice page's call after it answered the work's: the review is still decided on this
-     * claim with the work's outcome, and the page's call did not run to an answer.
+     * claim with the work's outcome, and the page's outcome and the refusal counter name the provider's refusal.
      */
     @Test
     void shouldKeepTheWorksOutcomeWhenTheProviderRefusesThePracticePagesCall() {
@@ -342,8 +342,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "ANSWERED")
                 .containsEntry("end_reason", "REVIEWED")
                 .containsEntry("work_outcome", "NOTHING_TO_SAY")
-                .containsEntry("advice_outcome", "NOT_RUN");
-        assertThat(refusals()).containsExactly(Map.entry("provider_unavailable", 1.0));
+                .containsEntry("advice_outcome", "PROVIDER_UNAVAILABLE");
+        assertThat(refusals()).containsExactly(Map.entry("page_provider_unavailable", 1.0));
     }
 
     /**

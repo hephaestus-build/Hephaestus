@@ -20,6 +20,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -53,13 +54,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * checked feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still
  * submitted), or the reason it stayed silent. The practice-page call runs after the work call, from the person's own
  * results and earlier page feedback, and nothing of it reaches the work call. Its code is the advice outcome, on the
- * same terms, or {@code NOT_RUN} when the person has no unmet practice in the review or the gateway refused the page's
- * call after the work's. No check-in is agreed, so the contact outcome is {@code NO_CHECK_IN}.
+ * same terms, or {@code NOT_RUN} when the person has no unmet practice in the review. When the gateway refused only the
+ * page's call, the code says why ({@link #PAGE_REFUSALS}), so missing page feedback never reads as nothing to say. No
+ * check-in is agreed, so the contact outcome is {@code NO_CHECK_IN}.
  *
  * <p>A work call that the gateway refused for good, such as a spent budget, ends the attempt at once with its refusal.
  * One that it could not make for a passing reason commits nothing: the lease lapses, and a later claim tries the attempt
  * again until its claims run out. A page call after a work call ends the attempt only for a reason that concerns the
- * whole attempt; any other refusal commits the work alone ({@link #leavesTheWork}).
+ * whole attempt; any other refusal commits the work, and the page's refusal as its outcome ({@link #leavesTheWork}).
  *
  * <p>Each request that one of its transactions settles counts its work outcome ({@link MentorMetrics#REVIEW_OUTCOME}):
  * the decision's code, or {@code NOT_RUN} for a request that failed.
@@ -94,6 +96,9 @@ class MentorReviewRunner {
      */
     static final String GUARD_REFUSAL = "REVIEW_UNAVAILABLE";
 
+    /** The refusal counter's value for a refusal that a later claim meets with a new call. */
+    private static final String PASSING = "passing";
+
     /** The refusals that {@link #refusal} gives, each a value of the refusal counter's tag. */
     static final List<Refusal> REFUSALS = List.of(
             Refusal.CONSENT_CHANGED,
@@ -102,6 +107,14 @@ class MentorReviewRunner {
             Refusal.LIMITS_CHANGED,
             Refusal.STALE_ATTEMPT,
             Refusal.PROVIDER_UNAVAILABLE);
+
+    /** The advice outcomes that {@link #pageRefusal} gives, each a value of the refusal counter's tag. */
+    static final List<ReviewOutcome> PAGE_REFUSALS = List.of(
+            ReviewOutcome.LIMIT_REACHED,
+            ReviewOutcome.TIMED_OUT,
+            ReviewOutcome.NO_CAPACITY,
+            ReviewOutcome.TOO_LONG,
+            ReviewOutcome.PROVIDER_UNAVAILABLE);
 
     private final MentorAttempts attempts;
     private final MentorReviewRepository reviews;
@@ -293,16 +306,19 @@ class MentorReviewRunner {
      * Each refusal is counted by what it became, and its log line names the gateway's reason.
      *
      * @param kept the work's checked answer, when only the page's call was refused ({@link #leavesTheWork}): it commits
-     *     alone, whether the refusal is final or passing
+     *     now, whether the refusal is final or passing, and the refusal is the page's outcome
      */
     private @Nullable CommitResult refused(
             AttemptLease lease, SealedReviewRef review, String reason, boolean ended, @Nullable Step kept) {
         @Nullable Refusal refusal = ended ? refusal(reason) : null;
-        meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(reason, refusal))
+        meters.counter(
+                        MentorMetrics.REVIEW_CALL_REFUSED,
+                        "refusal",
+                        kept != null ? tag(pageRefusal(reason)) : tag(reason, refusal))
                 .increment();
         @Nullable
         CommitResult result = kept != null
-                ? submit(lease, kept, null)
+                ? submit(lease, kept, Step.of(pageRefusal(reason)))
                 : refusal == null ? null : commit(lease, new Outcome.Failed(refusal));
         // The line names what the commit stored, not what it was asked to store: a lost lease stores nothing.
         MentorAttempt.@Nullable EndReason end = result instanceof CommitResult.Settled settled ? settled.end() : null;
@@ -349,20 +365,36 @@ class MentorReviewRunner {
     /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */
     @PostConstruct
     void registerRefusals() {
-        var _ = meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(null));
-        for (Refusal refusal : REFUSALS) {
-            var _ = meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(refusal));
+        var tags = new ArrayList<>(List.of(PASSING, tag(GUARD_REFUSAL, Refusal.AUTHORIZATION_CHANGED)));
+        for (Refusal refusal : REFUSALS) tags.add(tag(refusal.name(), refusal));
+        for (ReviewOutcome page : PAGE_REFUSALS) tags.add(tag(page));
+        for (String tag : tags) {
+            var _ = meters.counter(MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag);
         }
-        var _ = meters.counter(
-                MentorMetrics.REVIEW_CALL_REFUSED, "refusal", tag(GUARD_REFUSAL, Refusal.AUTHORIZATION_CHANGED));
     }
 
     private static String tag(String reason, @Nullable Refusal refusal) {
-        return refusal != null && GUARD_REFUSAL.equals(reason) ? GUARD_REFUSAL.toLowerCase(Locale.ROOT) : tag(refusal);
+        if (refusal == null) return PASSING;
+        return (GUARD_REFUSAL.equals(reason) ? GUARD_REFUSAL : refusal.name()).toLowerCase(Locale.ROOT);
     }
 
-    private static String tag(@Nullable Refusal refusal) {
-        return refusal == null ? "passing" : refusal.name().toLowerCase(Locale.ROOT);
+    /** A refusal of the page's call alone has its own values: even a passing one is never called again. */
+    private static String tag(ReviewOutcome page) {
+        return "page_" + page.name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * The advice outcome of a page call that the gateway refused while the work's feedback was kept. A provider that
+     * refuses a long prompt with a plain 400 cannot be told apart from its other client errors.
+     */
+    static ReviewOutcome pageRefusal(String reason) {
+        return switch (reason) {
+            case "BUDGET", "BUDGET_HELD", "WORK_SPENT" -> ReviewOutcome.LIMIT_REACHED;
+            case "WORK_TIME", "STATUS_408", "STATUS_504" -> ReviewOutcome.TIMED_OUT;
+            case "CAPACITY", "CALLS_IN_FLIGHT", "CONTEXT_BUSY", "STATUS_429" -> ReviewOutcome.NO_CAPACITY;
+            case "STATUS_413", "RESPONSE_TOO_LARGE" -> ReviewOutcome.TOO_LONG;
+            default -> ReviewOutcome.PROVIDER_UNAVAILABLE;
+        };
     }
 
     /**

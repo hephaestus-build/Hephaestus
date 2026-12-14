@@ -19,6 +19,6 @@ Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass.registerFailur
 # Owner: mentor.runtime.MentorReviewRunner
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.refused(de.tum.cit.aet.hephaestus.mentor.runtime.AttemptLease, de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef, java.lang.String, boolean, de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner$Step)> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.registerFailures()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1
-Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.registerRefusals()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x3
+Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.registerRefusals()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.settled(de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome)> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x1
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner.tick()> calls method <io.micrometer.core.instrument.MeterRegistry.counter(java.lang.String, [Ljava.lang.String;)> x2

@@ -31,6 +31,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -335,20 +336,27 @@ class MentorReviewRunnerTest {
     /**
      * ADR 0160 item 6: no private signal decides whether the feedback on the work is released. A page call refused for
      * the budget, its time, the gateway's capacity or the provider still commits the work's checked feedback on this
-     * claim, and the page's outcome is that its call did not run. The page's call ends before the lease does, so the
-     * commit has time.
+     * claim. The page's outcome and the counter both say why its feedback is missing. The page's call ends before the
+     * lease does, so the commit has time.
      */
     @ParameterizedTest
     @CsvSource({
-        "BUDGET, true, limits_changed",
-        "WORK_SPENT, true, limits_changed",
-        "STATUS_400, true, provider_unavailable",
-        "WORK_TIME, true, stale_attempt",
-        "CAPACITY, false, passing",
-        "BUDGET_HELD, false, passing",
-        "STATUS_504, false, passing"
+        "BUDGET, true, LIMIT_REACHED",
+        "BUDGET_HELD, false, LIMIT_REACHED",
+        "WORK_SPENT, true, LIMIT_REACHED",
+        "WORK_TIME, true, TIMED_OUT",
+        "STATUS_408, false, TIMED_OUT",
+        "STATUS_504, false, TIMED_OUT",
+        "CAPACITY, false, NO_CAPACITY",
+        "CALLS_IN_FLIGHT, false, NO_CAPACITY",
+        "CONTEXT_BUSY, false, NO_CAPACITY",
+        "STATUS_429, false, NO_CAPACITY",
+        "STATUS_413, true, TOO_LONG",
+        "RESPONSE_TOO_LARGE, false, TOO_LONG",
+        "STATUS_400, true, PROVIDER_UNAVAILABLE",
+        "STATUS_502, false, PROVIDER_UNAVAILABLE"
     })
-    void shouldCommitTheWorkWhenOnlyThePageCallIsRefused(String reason, boolean ended, String tag) {
+    void shouldCommitTheWorkWhenOnlyThePageCallIsRefused(String reason, boolean ended, ReviewOutcome page) {
         when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(PAGE));
         when(calls.ask(any()))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
@@ -366,11 +374,11 @@ class MentorReviewRunnerTest {
                 .isEqualTo(lease.leasedUntil().minus(MentorReviewRunner.COMMIT_MARGIN));
         var outcome = committed();
         assertThat(outcome.decision())
-                .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null));
+                .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, page, ReviewOutcome.NO_CHECK_IN, null));
         assertThat(outcome.work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(work.id());
         assertThat(outcome.page()).isEmpty();
         assertThat(meters.get(MentorMetrics.REVIEW_CALL_REFUSED)
-                        .tag("refusal", tag)
+                        .tag("refusal", "page_" + page.name().toLowerCase(Locale.ROOT))
                         .counter()
                         .count())
                 .isOne();
@@ -571,7 +579,12 @@ class MentorReviewRunnerTest {
                         "limits_changed",
                         "stale_attempt",
                         "provider_unavailable",
-                        "review_unavailable");
+                        "review_unavailable",
+                        "page_limit_reached",
+                        "page_timed_out",
+                        "page_no_capacity",
+                        "page_too_long",
+                        "page_provider_unavailable");
     }
 
     /**
