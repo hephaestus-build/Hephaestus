@@ -209,6 +209,7 @@ class WorkCopyAdoptionTest extends AbstractFeedbackDeliveryIntegrationTest {
                 List.of(provider),
                 List.of(provider),
                 transactions,
+                visibility,
                 Clock.systemUTC());
         var edited = newSender(provider, mock(SilentModeQuery.class), editor);
         edited.send(workspace.getId(), feedbackId);
@@ -284,7 +285,14 @@ class WorkCopyAdoptionTest extends AbstractFeedbackDeliveryIntegrationTest {
         when(writer.updateSummary(eq(target), eq(handle), any()))
                 .thenReturn(new CopyUpdateReceipt(copyId, outcome, null, null, null));
         var editor = new FeedbackOwnCopyEditor(
-                copies, feedback, List.of(reader), List.of(writer), List.of(provider), transactions, Clock.systemUTC());
+                copies,
+                feedback,
+                List.of(reader),
+                List.of(writer),
+                List.of(provider),
+                transactions,
+                visibility,
+                Clock.systemUTC());
 
         newSender(provider, mock(SilentModeQuery.class), editor).send(workspace.getId(), feedbackId);
 
@@ -413,7 +421,14 @@ class WorkCopyAdoptionTest extends AbstractFeedbackDeliveryIntegrationTest {
             return List.of(new CopyUpdateReceipt(note.getId(), CopyUpdateKind.EDITED, nativeRef, null, null));
         });
         var editor = new FeedbackOwnCopyEditor(
-                copies, feedback, List.of(reader), List.of(provider), List.of(writer), transactions, Clock.systemUTC());
+                copies,
+                feedback,
+                List.of(reader),
+                List.of(provider),
+                List.of(writer),
+                transactions,
+                visibility,
+                Clock.systemUTC());
         var sender = newSender(writer, mock(SilentModeQuery.class), editor);
         sender.send(workspaceId, feedbackId);
         var updated = children().get(1);
@@ -515,6 +530,7 @@ class WorkCopyAdoptionTest extends AbstractFeedbackDeliveryIntegrationTest {
                 List.of(provider),
                 List.of(provider),
                 transactions,
+                visibility,
                 Clock.systemUTC());
     }
 

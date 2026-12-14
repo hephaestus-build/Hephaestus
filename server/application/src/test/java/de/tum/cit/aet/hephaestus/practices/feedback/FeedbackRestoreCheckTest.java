@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -223,6 +224,22 @@ class FeedbackRestoreCheckTest {
 
         assertThat(result.decision()).isInstanceOf(CheckResult.Absent.class);
         assertThat(((FeedbackRestoreCheck.Evidence) result.data()).adoption()).isNull();
+    }
+
+    /** A newer draft raises the lane above the lost post: the found part keeps the generation of its own marker. */
+    @Test
+    void shouldAdoptAPostedCopyAtItsOwnGenerationBelowANewerDraft() {
+        var posted = marker("lost-key", "summary", lane(WS, SUBJECT), 5, false);
+        var draft = marker("draft-key", "summary", lane(WS, SUBJECT), 6, true);
+        stub(TARGET, List.of("summary"), new DeliveryMarkers.Complete(List.of(posted, draft)));
+        var result = (CheckResult.WithFollowUp) restore.check(action);
+
+        assertThat(result.decision()).isInstanceOf(CheckResult.Located.class);
+        var adoption = Objects.requireNonNull(((FeedbackRestoreCheck.Evidence) result.data()).adoption());
+        assertThat(adoption.generation()).isEqualTo(6);
+        assertThat(adoption.parts())
+                .containsExactly(
+                        new WorkCopyGenerations.FoundPart("summary", "ref-lost-key", null, "lost-key", 5, null));
     }
 
     /** A readback send has its own action key; its copies carry the key of the send that wrote them. */

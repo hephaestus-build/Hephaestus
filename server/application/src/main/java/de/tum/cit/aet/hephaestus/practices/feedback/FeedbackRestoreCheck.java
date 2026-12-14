@@ -174,7 +174,11 @@ public class FeedbackRestoreCheck {
                             entry.getKey(),
                             entry.getValue().nativeRef(),
                             entry.getValue().threadRef(),
-                            entry.getValue().key()))
+                            entry.getValue().key(),
+                            // The part's own generation: a newer draft or pending review can raise the lane above it.
+                            Objects.requireNonNull(entry.getValue().gen()),
+                            // No marker reader returns a provider link yet.
+                            null))
                     .toList();
             return result(new CheckResult.Located(), snapshot, floors, Map.of(), new Adoption(lane, maximum, parts));
         }
