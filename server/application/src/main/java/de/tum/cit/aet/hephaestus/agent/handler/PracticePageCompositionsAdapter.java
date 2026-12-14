@@ -53,8 +53,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The mentor's session for a person's practice page (ADR 0160, amendment of 2026-12-14, item 6). It reads the person's
- * own results of the sealed review, the page's support and the person's earlier private feedback, each read indexed on
- * the sealed job's receipt, so the mentor's dispatch fence covers it. The work place's session reads none of it.
+ * own results of the sealed review, the page's support and the person's earlier feedback on the page, each read indexed
+ * on the sealed job's receipt, so the mentor's dispatch fence covers it. The work place's session reads none of it.
  *
  * <p>An answer decides each practice that the person did not meet once: a card, or a withholding. A card follows the
  * rules of {@link PracticePageCards}, and the page's support must admit its practice. The drafts that a checked answer
@@ -105,7 +105,8 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                         receipts.holdCopyAdmission();
                         var rows = sealed.forOwner(review.workspaceId(), review.reviewId(), accountId);
                         var practices = notMet(rows, slugs(job));
-                        return new Own(practices, practices.isEmpty() ? null : composition.read(job, rows));
+                        return new Own(
+                                practices, practices.isEmpty() ? null : composition.readForPracticePage(job, rows));
                     })),
                     found -> new AttemptCopyReceipts.LateCopies(found.copies()));
         } catch (EvidenceReceipts.CopyUnavailableException unavailable) {
@@ -273,7 +274,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         // Preparation stores the three as one text, and a longer one would fail the commit of the work's feedback too.
         if (!PracticePageCards.fits(title, body, nextStep))
             return "the title, body and next step are too long together";
-        if (PracticePageCards.copiesCurrentQuote(body, quotes(owned, basis)))
+        if (PracticePageCards.copiesCurrentQuote(String.join("\n", title, body, nextStep), quotes(owned, basis)))
             return "a card describes a pattern across items; do not copy a quote of the current work into it";
         return null;
     }

@@ -194,6 +194,17 @@ class MentorReviewCallAdapterTest {
         assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.NoCall());
     }
 
+    /** A 200 whose body is no JSON is the provider's fault: a refusal that passes, not a failure of the runner. */
+    @Test
+    void shouldRefuseAnAnswerThatIsNotJson() {
+        routed(LlmApiProtocol.OPENAI_COMPLETIONS, false);
+        doReturn(ResponseEntity.ok("{\"choices\":[{"))
+                .when(proxy)
+                .serve(any(), any(), isNull(), any(), any(), isNull());
+
+        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Refused("RESPONSE_UNREADABLE", false));
+    }
+
     /**
      * A refusal that a later claim would meet again ends the attempt with its rule: the budget, a policy, a provider's
      * client error. Capacity, a timeout, a rate limit and a server error pass, so a later claim asks again.

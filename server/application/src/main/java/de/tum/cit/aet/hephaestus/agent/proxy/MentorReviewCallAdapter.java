@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -113,9 +114,15 @@ class MentorReviewCallAdapter implements ReviewModelCalls {
                 return refused(status, response.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER));
             byte[] bytes = bytes(response.getBody());
             if (bytes.length > MAX_RESPONSE_BYTES) return new Answer.Refused("RESPONSE_TOO_LARGE", false);
+            JsonNode answer;
+            try {
+                answer = mapper.readTree(bytes);
+            } catch (JacksonException malformed) {
+                // The provider's fault, as a server error is: a later claim asks again.
+                return new Answer.Refused("RESPONSE_UNREADABLE", false);
+            }
             @Nullable
-            String arguments =
-                    arguments(protocol, mapper.readTree(bytes), call.prompt().toolName());
+            String arguments = arguments(protocol, answer, call.prompt().toolName());
             return arguments == null
                     ? new Answer.NoCall()
                     : new Answer.Called(arguments, routed.model().upstreamModelId());

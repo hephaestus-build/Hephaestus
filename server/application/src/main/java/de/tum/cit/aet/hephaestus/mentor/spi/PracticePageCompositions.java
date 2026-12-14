@@ -5,7 +5,7 @@ import java.util.Optional;
 /**
  * The practice page of the person whose sealed review the mentor decides: the mentor's second call writes that
  * person's private feedback there (ADR 0160, amendment of 2026-12-14, item 6). Its session reads only the person's own
- * results of the review, the page's support and the person's earlier private feedback. Nothing of it reaches the work
+ * results of the review, the page's support and the person's earlier feedback on the page. Nothing of it reaches the work
  * place's session, and nothing of the work place's session reaches it.
  */
 public interface PracticePageCompositions {
@@ -27,8 +27,7 @@ public interface PracticePageCompositions {
     /**
      * Whether a prompt of the review may still be sent, and whether feedback composed from it may still be committed:
      * the sealed job's receipt, on which the prompt's read indexed every copy, is still held and names no person erased
-     * since. It needs no work-place handoff, because the session
-     * reads none: a review with no copy on the work still writes the page. It runs in the caller's transaction, which
+     * since. It needs no work-place handoff, because the session reads none: a review with no copy on the work still writes the page. It runs in the caller's transaction, which
      * holds the person-data copy fence, so an erasure that starts after it waits for that transaction.
      */
     boolean vouches(SealedReviewRef review);

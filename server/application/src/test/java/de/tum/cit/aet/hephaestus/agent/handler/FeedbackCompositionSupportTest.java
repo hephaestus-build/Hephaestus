@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.agent.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionContext;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore;
@@ -26,6 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageSupport;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedReviewQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
@@ -35,6 +41,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 
 class FeedbackCompositionSupportTest extends BaseUnitTest {
@@ -52,13 +60,14 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
     private final ResultHistoryQuery history = mock(ResultHistoryQuery.class);
     private final HistoryCopies copies = mock(HistoryCopies.class);
     private final ProductReferenceQuery references = mock(ProductReferenceQuery.class);
+    private final FeedbackHistoryQuery feedbackHistory = mock(FeedbackHistoryQuery.class);
     private final FeedbackCompositionService composition = new FeedbackCompositionService(
             feedback,
             mock(PreparedReviewQuery.class),
             mock(ReviewAssignmentStore.class),
             history,
             copies,
-            mock(FeedbackHistoryQuery.class),
+            feedbackHistory,
             mock(FeedbackRepair.class),
             references);
     private final ReviewJob job = RuntimeReviewTestData.job();
@@ -157,6 +166,26 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
                 .containsExactly(current.resultId(), earlier.resultId());
         assertThat(read.supportItems()).isEmpty();
         verifyNoInteractions(references);
+    }
+
+    /**
+     * ADR 0160 item 6: the mentor's practice-page call reads the earlier feedback on the page only. The review admits the
+     * practice to the conversation too, so the legacy read opens both destinations.
+     */
+    @Test
+    void shouldReadOnlyThePagesEarlierFeedbackForThePracticePage() {
+        composition.readForPracticePage(job, admitted);
+        composition.read(job, admitted);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Collection<PrivateFeedbackHistory.Route>> routes = ArgumentCaptor.forClass(Collection.class);
+        verify(feedbackHistory, times(2)).forPrivateComposition(eq(1L), eq(5L), routes.capture(), anyInt());
+        assertThat(routes.getAllValues().getFirst())
+                .containsExactly(new PrivateFeedbackHistory.Route(11, FeedbackDestination.PRACTICE_PAGE));
+        assertThat(routes.getAllValues().getLast())
+                .containsExactly(
+                        new PrivateFeedbackHistory.Route(11, FeedbackDestination.PRACTICE_PAGE),
+                        new PrivateFeedbackHistory.Route(11, FeedbackDestination.CONVERSATION));
     }
 
     private static PracticePageSupport.Occurrence occurrence(ResultHistoryEntry row) {

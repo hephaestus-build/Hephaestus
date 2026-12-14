@@ -353,6 +353,7 @@ class MentorReviewRunnerTest {
         "STATUS_429, false, NO_CAPACITY",
         "STATUS_413, true, TOO_LONG",
         "RESPONSE_TOO_LARGE, false, TOO_LONG",
+        "RESPONSE_UNREADABLE, false, PROVIDER_UNAVAILABLE",
         "STATUS_400, true, PROVIDER_UNAVAILABLE",
         "STATUS_502, false, PROVIDER_UNAVAILABLE"
     })

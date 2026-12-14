@@ -87,8 +87,9 @@ class ReviewKindRules implements MentorRequestKindRules {
     /**
      * Each call's answer is checked against what its session read, and preparation admits the feedback of both inside
      * the commit. The commit rechecks only the sealed job's receipt, on which both sessions indexed every copy they
-     * read: feedback composed from the words of a person erased since is not stored. The commit holds the copy fence, so
-     * an erasure that starts after this check waits for it. A decision that carries no feedback holds no words.
+     * read: feedback composed from the words of a person erased since is not stored. The receipt is the whole job's, so
+     * an erasure of a person whom only the page's read copied also stops the feedback for the work, as it selects the
+     * job's results. The commit holds the copy fence, so an erasure that starts after this check waits for it. A decision that carries no feedback holds no words.
      */
     @Override
     public boolean basisCurrent(MentorRequest request, MentorAttempt attempt, Outcome outcome) {
@@ -120,7 +121,13 @@ class ReviewKindRules implements MentorRequestKindRules {
         }
         if (!page.isEmpty() && Outcome.Reviewed.submits(decision.advice())) {
             try {
-                var _ = onWork.submit(review.workspaceId(), review.reviewId(), page);
+                // One draft for each practice that the person did not meet, which can be more than one package holds.
+                for (int from = 0; from < page.size(); from += OnWorkFeedback.MAX_DRAFTS) {
+                    var _ = onWork.submit(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            page.subList(from, Math.min(page.size(), from + OnWorkFeedback.MAX_DRAFTS)));
+                }
             } catch (OnWorkFeedback.Refused refused) {
                 throw new PageRefused(refused);
             }

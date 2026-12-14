@@ -11,6 +11,9 @@ import java.util.UUID;
  * a refusal rolls back.
  */
 public interface OnWorkFeedback {
+    /** The most drafts that one package may hold. A caller with more submits several packages. */
+    int MAX_DRAFTS = 30;
+
     /**
      * Holds the review as preparation holds it, so a caller can take it before its own rows that preparation follows.
      *
