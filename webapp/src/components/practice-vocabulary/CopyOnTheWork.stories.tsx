@@ -148,7 +148,7 @@ export const Staged = meta.story({
 	},
 });
 
-/** A staged copy whose send has no deadline, such as one that an admin approved, names no time. */
+/** A staged copy whose send has no deadline names no time. */
 export const StagedWithoutDeadline = meta.story({
 	args: {
 		state: {
@@ -448,7 +448,11 @@ export const Withdraw = meta.story({
 		const dialog = await screenDialog("Withdraw the copy from the work?");
 		await expect(dialog.getByText("1 copy on #42.")).toBeVisible();
 		await expect(dialog.getByText(/Your practice page keeps this feedback\.$/u)).toBeVisible();
-		await expect(dialog.getByText("Later, you can post the same words again.")).toBeVisible();
+		await expect(
+			dialog.getByText(
+				"Later, you may be able to post the same words again. The card shows it when you can.",
+			),
+		).toBeVisible();
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
@@ -480,7 +484,9 @@ export const PostExactWords = meta.story({
 				"Hephaestus posts exactly these words on the work. The card shows whether they are on it.",
 			),
 		).toBeVisible();
-		await expect(dialog.getByText("Later, you can withdraw them.")).toBeVisible();
+		await expect(
+			dialog.getByText("Later, you may be able to withdraw them. The card shows it when you can."),
+		).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Post these exact words" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
 		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" }, REVISION);
@@ -507,7 +513,11 @@ export const RequestNewCopy = meta.story({
 			dialog.getByText(/^Hephaestus writes a new copy\. Nothing is posted before it is written\./u),
 		).toBeVisible();
 		await expect(dialog.getByText("On #42.")).toBeVisible();
-		await expect(dialog.getByText("Once it is posted, you can withdraw it.")).toBeVisible();
+		await expect(
+			dialog.getByText(
+				"Once it is posted, you may be able to withdraw it. The card shows it when you can.",
+			),
+		).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Request a new copy" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
 		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "REQUEST_NEW_COPY" }, REVISION);
@@ -591,6 +601,24 @@ export const CommandRunning = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Taking the copy off the work…");
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/**
+ * A confirmation is on its way, and the card read after it has not come back: the old read's commands
+ * are gone, and the card says only that something is sent.
+ */
+export const Sending = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: { ...postedCopy(), allowedCommands: ["WITHDRAW"] },
+		},
+		sending: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Sending your command…");
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });

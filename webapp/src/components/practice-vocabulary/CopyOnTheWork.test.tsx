@@ -102,3 +102,22 @@ describe("a confirmation names the revision its preview showed", () => {
 		expect(onConfirm).not.toHaveBeenCalled();
 	});
 });
+
+describe("a confirmation on its way", () => {
+	it("closes an open preview and offers no command until the card is read again", async () => {
+		const onConfirm = vi.fn();
+		const copy = posted({ allowedCommands: ["WITHDRAW"] });
+		const { rerender } = render(
+			<CopyOnTheWork state={{ status: "ready", copy }} onConfirm={onConfirm} />,
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+		screen.getByRole("alertdialog", { name: "Withdraw the copy from the work?" });
+
+		rerender(<CopyOnTheWork state={{ status: "ready", copy }} sending onConfirm={onConfirm} />);
+
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
+		expect(screen.getByRole("status").textContent).toBe("Sending your command…");
+		expect(onConfirm).not.toHaveBeenCalled();
+	});
+});

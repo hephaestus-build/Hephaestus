@@ -37,16 +37,16 @@ async function refreshCards(queryClient: QueryClient, workspaceSlug: string) {
 }
 
 /**
- * The next read of a command, or none once it settled. A state that this build does not know ends
- * the polling as well: the card read that follows says what is true. A command that the server does
- * not know, the uniform 404, ends it too.
+ * The next read of a command, or none once it settled, or once the server does not know it (the
+ * uniform 404). A state that this build does not know is not a settlement: the read goes on, and the
+ * card read says when to stop (`quiet` below).
  */
 function pollDelay(state: {
 	data: CardCommand | undefined;
 	error: unknown;
 	dataUpdateCount: number;
 }): number | false {
-	if (state.data !== undefined && state.data.state !== "PENDING") {
+	if (state.data?.state === "DONE" || state.data?.state === "REFUSED") {
 		return false;
 	}
 	if (problemStatusOf(state.error) === 404) {
@@ -55,8 +55,13 @@ function pollDelay(state: {
 	return POLL_STEPS_MS[Math.min(state.dataUpdateCount, POLL_STEPS_MS.length - 1)] ?? false;
 }
 
+const KNOWN_COMMAND_STATES: ReadonlySet<string> = new Set(["PENDING", "DONE", "REFUSED"]);
+
 /** What the copy on the work's section needs of one piece of feedback; none when the card is not the reader's. */
-export type OwnCopyOnTheWork = Pick<CopyOnTheWorkProps, "state" | "outcome" | "onConfirm">;
+export type OwnCopyOnTheWork = Pick<
+	CopyOnTheWorkProps,
+	"state" | "outcome" | "sending" | "onConfirm"
+>;
 
 /**
  * The copy on the work of one piece of the reader's own feedback: its card read, and the commands
@@ -69,54 +74,93 @@ export function useOwnCopyOnTheWork(
 	feedbackId: string,
 ): OwnCopyOnTheWork | undefined {
 	const queryClient = useQueryClient();
-	const card = useQuery(getFeedbackCardOptions({ path: { workspaceSlug, feedbackId } }));
+	const cardOptions = getFeedbackCardOptions({ path: { workspaceSlug, feedbackId } });
+	const card = useQuery(cardOptions);
 	const [tracked, setTracked] = useState<string>();
 	const [rejection, setRejection] = useState<string>();
+	// The card read that stood when a confirmation was answered with the uniform 404: the section stays
+	// hidden until a card read newer than it has come back.
+	const [goneAfter, setGoneAfter] = useState<number>();
 	// Synchronous, since a second press lands before the state of the first has rendered.
 	const sending = useRef(false);
 
-	// A reload resumes the command that the card says is open, and never sends it again. Latched, so
-	// that its outcome stays after the card has left its pending state.
-	const open = card.data?.pendingCommand?.operationId;
-	if (tracked === undefined && open !== undefined) {
-		setTracked(open);
-	}
-
 	const send = useMutation({
 		...sendCardCommandMutation(),
-		onSuccess: (command) => {
+		// Both callbacks hold the mutation open until the card has been read again, so the card offers
+		// no command from the old read while its confirmation is on its way or has just landed.
+		onSuccess: async (command) => {
 			setTracked(command.operationId);
-			void refreshCards(queryClient, workspaceSlug);
+			await refreshCards(queryClient, workspaceSlug);
 		},
-		onError: (error) => {
-			setRejection(problemLabelCodeOf(error) ?? "unknown");
+		onError: async (error) => {
+			if (problemStatusOf(error) === 404) {
+				setGoneAfter(queryClient.getQueryState(cardOptions.queryKey)?.dataUpdatedAt ?? 0);
+			} else {
+				setRejection(problemLabelCodeOf(error) ?? "unknown");
+			}
 			// Nothing changed. The card is read again, which is the fresh preview.
-			void refreshCards(queryClient, workspaceSlug);
+			await refreshCards(queryClient, workspaceSlug);
 		},
 		onSettled: () => {
 			sending.current = false;
 		},
 	});
 
+	// A reload resumes the command that the card says is open, and never sends it again. So does a
+	// read that names another one than the last tracked: another tab started it. A confirmation that
+	// is on its way names its own command once it lands.
+	const open = card.data?.pendingCommand?.operationId;
+	if (!send.isPending && open !== undefined && open !== tracked) {
+		setTracked(open);
+	}
+
 	const commandOptions = getCardCommandOptions({
 		path: { workspaceSlug, feedbackId, operationId: tracked ?? "" },
 	});
+	const lastRead = queryClient.getQueryState(commandOptions.queryKey);
+	// The last read of the command had a state that this build does not know, and the card, read since,
+	// no longer lists the command as open: nothing is left to wait for.
+	const quiet =
+		lastRead?.data !== undefined &&
+		!KNOWN_COMMAND_STATES.has(lastRead.data.state) &&
+		open !== tracked &&
+		card.dataUpdatedAt > lastRead.dataUpdatedAt;
 	const command = useQuery({
 		...commandOptions,
 		queryFn: tracked === undefined ? skipToken : commandOptions.queryFn,
+		enabled: !quiet,
 		refetchInterval: ({ state }) => pollDelay(state),
 	});
-	const settled = command.data?.state === "PENDING" ? undefined : command.data;
-	const settledId = settled?.operationId;
+	const commandGone = command.isError && problemStatusOf(command.error) === 404;
+	const settled =
+		command.data?.state === "DONE" || command.data?.state === "REFUSED" ? command.data : undefined;
+	const unknownState = command.data !== undefined && !KNOWN_COMMAND_STATES.has(command.data.state);
+	// A settled command is read once for its card. A state that this build does not know is read for it
+	// at each read, because the card then says whether the command is still open.
+	let refreshKey: string | undefined;
+	if (settled !== undefined) {
+		refreshKey = settled.operationId;
+	} else if (unknownState) {
+		refreshKey = `${command.data.operationId}:${command.dataUpdatedAt}`;
+	} else if (commandGone) {
+		refreshKey = `gone:${tracked ?? ""}`;
+	}
 	const refreshedFor = useRef<string>(undefined);
 	useEffect(() => {
-		if (settledId !== undefined && refreshedFor.current !== settledId) {
-			refreshedFor.current = settledId;
+		if (refreshKey !== undefined && refreshedFor.current !== refreshKey) {
+			refreshedFor.current = refreshKey;
 			void refreshCards(queryClient, workspaceSlug);
 		}
-	}, [queryClient, workspaceSlug, settledId]);
+	}, [queryClient, workspaceSlug, refreshKey]);
 
 	if (card.isError && problemStatusOf(card.error) === 404) {
+		return undefined;
+	}
+	// Hidden until a card read that is newer than the answer has said that the reader still has it.
+	if (
+		(goneAfter !== undefined && card.dataUpdatedAt <= goneAfter) ||
+		(commandGone && card.dataUpdatedAt < command.errorUpdatedAt)
+	) {
 		return undefined;
 	}
 	let outcome: CopyCommandOutcome | undefined;
@@ -131,6 +175,7 @@ export function useOwnCopyOnTheWork(
 			copy: toCopyOnTheWork(read),
 		})),
 		outcome,
+		sending: send.isPending,
 		onConfirm: (choice, revision) => {
 			if (sending.current) {
 				return;

@@ -40,19 +40,19 @@ export const COMMAND_PREVIEW: Record<
 	WITHDRAW: {
 		title: "Withdraw the copy from the work?",
 		result: "These copies are removed from the work. Your practice page keeps this feedback.",
-		reverse: "Later, you can post the same words again.",
+		reverse: "Later, you may be able to post the same words again. The card shows it when you can.",
 	},
 	POST_EXACT: {
 		title: "Post these exact words?",
 		result:
 			"Hephaestus posts exactly these words on the work. The card shows whether they are on it.",
-		reverse: "Later, you can withdraw them.",
+		reverse: "Later, you may be able to withdraw them. The card shows it when you can.",
 	},
 	REQUEST_NEW_COPY: {
 		title: "Request a new copy?",
 		result:
 			"Hephaestus writes a new copy. Nothing is posted before it is written. The card shows what happens to it.",
-		reverse: "Once it is posted, you can withdraw it.",
+		reverse: "Once it is posted, you may be able to withdraw it. The card shows it when you can.",
 	},
 };
 
@@ -84,6 +84,9 @@ const PENDING_TEXT = new Map([
 	["EXCLUDE_PROBLEM", "Leaving the problem out of the copy…"],
 	["INCLUDE_PROBLEM", "Stating the problem in the copy again…"],
 ]);
+
+/** What the card says while a confirmation is on its way. */
+export const SENDING_TEXT = "Sending your command…";
 
 /** What a running command says; a command that this build does not know says only that it runs. */
 export function pendingText(command: string): string {

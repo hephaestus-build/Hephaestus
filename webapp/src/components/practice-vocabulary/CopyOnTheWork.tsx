@@ -21,6 +21,7 @@ import {
 	type CopyCommands,
 	outcomeText,
 	pendingText,
+	SENDING_TEXT,
 	problemPreview,
 	stillOffered,
 } from "./copy-commands";
@@ -43,6 +44,11 @@ export interface CopyOnTheWorkProps {
 	/** What the last confirmation came back with, when it changed nothing. */
 	outcome?: CopyCommandOutcome;
 	/**
+	 * A confirmation is on its way, and the card read that follows it has not come back. The card
+	 * offers no command meanwhile: what it offers may be what the confirmation is about to change.
+	 */
+	sending?: boolean;
+	/**
 	 * Called once the person confirms a command after its preview, with the card's revision that the
 	 * preview showed.
 	 */
@@ -55,7 +61,7 @@ export interface CopyOnTheWorkProps {
  * the card read; nothing here derives a state or a command. Each command shows what it does and its
  * reverse before the person confirms it.
  */
-export function CopyOnTheWork({ state, outcome, onConfirm }: CopyOnTheWorkProps) {
+export function CopyOnTheWork({ state, outcome, sending = false, onConfirm }: CopyOnTheWorkProps) {
 	const labelId = useId();
 	return (
 		<section aria-labelledby={labelId} className="flex flex-col gap-3">
@@ -75,7 +81,7 @@ export function CopyOnTheWork({ state, outcome, onConfirm }: CopyOnTheWorkProps)
 				/>
 			)}
 			{state.status === "ready" && (
-				<ReadyCopy copy={state.copy} outcome={outcome} onConfirm={onConfirm} />
+				<ReadyCopy copy={state.copy} outcome={outcome} sending={sending} onConfirm={onConfirm} />
 			)}
 		</section>
 	);
@@ -84,8 +90,9 @@ export function CopyOnTheWork({ state, outcome, onConfirm }: CopyOnTheWorkProps)
 function ReadyCopy({
 	copy,
 	outcome,
+	sending,
 	onConfirm,
-}: { copy: CopyCard } & Pick<CopyOnTheWorkProps, "outcome" | "onConfirm">) {
+}: { copy: CopyCard; sending: boolean } & Pick<CopyOnTheWorkProps, "outcome" | "onConfirm">) {
 	const [previewed, setPreviewed] = useState<{
 		choice: CopyCommandChoice;
 		revision: string;
@@ -97,26 +104,34 @@ function ReadyCopy({
 	// render, as the dialog's own state is.
 	if (
 		previewed !== null &&
-		(previewed.revision !== revision ||
+		(sending ||
+			previewed.revision !== revision ||
 			!stillOffered(copy, "problems" in copy ? copy.problems : [], previewed.choice))
 	) {
 		setPreviewed(null);
 	}
 	const choice = previewed?.choice ?? null;
+	const idle = pendingCommand === undefined && !sending;
+	let status = "";
+	if (pendingCommand !== undefined) {
+		status = pendingText(pendingCommand.command);
+	} else if (sending) {
+		status = SENDING_TEXT;
+	}
 	return (
 		<>
-			<CopyBody copy={copy} onChoose={pendingCommand === undefined ? choose : undefined} />
+			<CopyBody copy={copy} onChoose={idle ? choose : undefined} />
 			{/* Mounted empty and kept in the accessibility tree (hidden visually, not removed), so a screen
 			    reader announces the text when a command starts. */}
 			<p role="status" className="text-sm text-muted-foreground empty:sr-only">
-				{pendingCommand === undefined ? "" : pendingText(pendingCommand.command)}
+				{status}
 			</p>
 			{outcome !== undefined && (
 				<Alert variant="warning">
 					<AlertDescription>{outcomeText(outcome)}</AlertDescription>
 				</Alert>
 			)}
-			{pendingCommand === undefined && allowedCommands.length > 0 && (
+			{idle && allowedCommands.length > 0 && (
 				<div className="flex flex-wrap gap-2">
 					{allowedCommands.map((command) => (
 						<Button key={command} variant="outline" onClick={() => choose({ command })}>
