@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.IntConsumer;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -577,6 +578,75 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("WITHHELD")
                 .jsonPath("$.progress.practicesTotal")
                 .isEqualTo(0);
+    }
+
+    /**
+     * ADR 0125 decision 4: what a person set for themselves is private. The same review, with only its stored reasons
+     * changed from a person's setting to another cause, gives staff the same bytes on every route.
+     */
+    @Test
+    void shouldGiveStaffTheSameAnswersWhetherOrNotAPersonsSettingStoppedTheReview() {
+        var result = data.result(scenario, ResultOutcome.MET, Instant.now());
+        var job = data.job(result);
+        var event = UUID.randomUUID();
+        jdbc.sql("INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,reason,"
+                        + "decided_at) VALUES (:id,:ws,:item,'scm.pull_request.updated','v1',now(),'WEBHOOK','WITHHELD',"
+                        + "'NO_ACTIVE_PRACTICE',now())")
+                .param("id", event)
+                .param("ws", result.getWorkspaceId())
+                .param("item", result.getItemId())
+                .update();
+
+        var byAnotherCause = staffAnswers(
+                result, job, event, "ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE", "MODEL_UNAVAILABLE", "The model is off.");
+        var byASetting = staffAnswers(
+                result,
+                job,
+                event,
+                "CONSENT_WITHHELD",
+                "MEMBER_AI_DECLINED",
+                "MEMBER_AI_DECLINED",
+                "The AI choice of a person of this review does not allow it.");
+
+        assertThat(byASetting).isEqualTo(byAnotherCause);
+        assertThat(String.join("\n", byASetting))
+                .contains("ROLE_UNAVAILABLE", "NO_ACTIVE_PRACTICE", "No review model was available for this work.");
+    }
+
+    private List<String> staffAnswers(
+            Result result,
+            UUID job,
+            UUID event,
+            String practiceReason,
+            String eventReason,
+            String jobReason,
+            String jobMessage) {
+        jdbc.sql("UPDATE review_practice SET status='WITHHELD', reason=:reason WHERE review_id=:review")
+                .param("reason", practiceReason)
+                .param("review", result.getReviewId())
+                .update();
+        jdbc.sql("UPDATE item_event SET reason=:reason WHERE id=:id")
+                .param("reason", eventReason)
+                .param("id", event)
+                .update();
+        jdbc.sql("UPDATE review_job SET status='CANCELLED', cancellation_reason=:reason, error_message=:message"
+                        + " WHERE id=:id")
+                .param("reason", jobReason)
+                .param("message", jobMessage)
+                .param("id", job)
+                .update();
+        return Stream.of(
+                        "/practices/reviews",
+                        "/practices/reviews/" + result.getReviewId(),
+                        "/practices/reviews/" + result.getReviewId() + "/coverage",
+                        "/practices/items/" + result.getItemId() + "/trace")
+                .map(path -> Objects.requireNonNull(get(path)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(String.class)
+                        .returnResult()
+                        .getResponseBody()))
+                .toList();
     }
 
     @Test

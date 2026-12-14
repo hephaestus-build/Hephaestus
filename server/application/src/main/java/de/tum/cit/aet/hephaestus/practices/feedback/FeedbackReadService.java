@@ -98,11 +98,14 @@ public class FeedbackReadService {
         var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()
                 .map(copy -> staffCopy(copy, readable))
                 .toList();
-        var activeSend = sends
-                .current(workspaceId, id)
-                .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
-                .stream()
-                .toList();
+        // A send that ended for a reason that staff do not read would say so in its attempts and its error.
+        var activeSend = StaffStopReasons.folded(row.getStopReason())
+                ? List.<FeedbackSendDTO>of()
+                : sends
+                        .current(workspaceId, id)
+                        .map(send -> FeedbackSendDTO.from(send, sends.awaitingWriteProof(send)))
+                        .stream()
+                        .toList();
         return new ReviewFeedbackDetailDTO(
                 summary.id(),
                 summary.reviewId(),
@@ -175,14 +178,20 @@ public class FeedbackReadService {
                 .toList();
     }
 
+    /**
+     * The checks as staff read them. Only some of the reasons that staff read as one come from a check, so a check that
+     * failed for one of them, or the checks of feedback that such a reason stopped, would tell those reasons apart.
+     */
     private static List<FeedbackCheckDTO> checks(Feedback row) {
+        if (StaffStopReasons.folded(row.getStopReason())) return List.of();
         return row.getChecks().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .flatMap(entry -> entry.getValue().checks().stream())
+                .filter(check -> !StaffStopReasons.folded(check.reason()))
                 .map(check -> new FeedbackCheckDTO(
                         check.stage(),
                         check.allowed(),
-                        StaffStopReasons.shown(check.reason()),
+                        check.reason(),
                         check.checkedAt(),
                         FeedbackCheckFactsDTO.from(check.facts())))
                 .toList();
@@ -212,6 +221,7 @@ public class FeedbackReadService {
 
     /** One copy as staff read it, without its text and place unless the work shows them. */
     private static FeedbackCopyDTO staffCopy(FeedbackCopy copy, boolean readable) {
+        boolean folded = StaffStopReasons.folded(copy.getStopReason());
         return new FeedbackCopyDTO(
                 copy.getId(),
                 copy.getKind(),
@@ -228,7 +238,7 @@ public class FeedbackReadService {
                 copy.getConversationEntryId(),
                 copy.getPostedAt(),
                 StaffStopReasons.shown(copy.getStopReason()),
-                copy.getLastError(),
-                copy.getReadback());
+                folded ? null : copy.getLastError(),
+                folded ? null : copy.getReadback());
     }
 }

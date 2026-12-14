@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.RemovalGuardState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewMethod;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -315,7 +316,7 @@ public class ScanReportService {
                     method(Objects.requireNonNull(assignment.getMethod())),
                     close ? comparable : Comparison.INCOMPLETE,
                     assignment.getStatus(),
-                    assignment.getReason()));
+                    ReviewWithholdings.shownToStaff(assignment.getReason())));
         }
         var changes = close
                 ? pairComparison.compare(review, baseline, comparisons)

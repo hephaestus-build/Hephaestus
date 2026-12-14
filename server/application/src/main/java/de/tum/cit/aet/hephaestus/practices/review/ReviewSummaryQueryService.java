@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewScriptQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -541,7 +542,7 @@ public class ReviewSummaryQueryService {
                                     : a.getPracticeVersionId().toString(),
                             v == null ? null : v.getNumber(),
                             a.getStatus(),
-                            a.getReason(),
+                            ReviewWithholdings.shownToStaff(a.getReason()),
                             itemCounts,
                             reads.resultCounts(review.getId(), a.getPracticeId()),
                             scriptRows.stream()
