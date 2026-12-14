@@ -52,6 +52,20 @@ describe("a preview of a command the card no longer offers", () => {
 		expect(onConfirm).not.toHaveBeenCalled();
 	});
 
+	it("says that it checks, not that a command runs, while the card that lists it is out of date", () => {
+		render(
+			<CopyOnTheWork
+				state={{
+					status: "ready",
+					copy: posted({ allowedCommands: [], pendingCommand: { command: "POST_EXACT" } }),
+				}}
+				checking
+				onConfirm={vi.fn()}
+			/>,
+		);
+		expect(screen.getByRole("status").textContent).toBe("Checking the copy again…");
+	});
+
 	it("keeps the status region mounted while no command runs, so a start is announced", () => {
 		render(
 			<CopyOnTheWork

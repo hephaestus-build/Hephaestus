@@ -141,12 +141,13 @@ function ReadyCopy({
 	const choice = previewed?.choice ?? null;
 	const idle = pendingCommand === undefined && !sending && !checking;
 	let status = "";
-	if (pendingCommand !== undefined) {
-		status = pendingText(commandUnknown ? "" : pendingCommand.command);
-	} else if (sending) {
+	if (sending) {
 		status = SENDING_TEXT;
 	} else if (checking) {
+		// Ahead of a listed command: the card is out of date, so that command may have ended.
 		status = CHECKING_TEXT;
+	} else if (pendingCommand !== undefined) {
+		status = pendingText(commandUnknown ? "" : pendingCommand.command);
 	}
 	return (
 		<>

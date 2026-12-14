@@ -12,7 +12,7 @@ import {
 	getFeedbackCardOptions,
 	sendCardCommandMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { CardCommand } from "@/api/types.gen";
+import type { CardCommand, FeedbackCard } from "@/api/types.gen";
 import { panelState } from "@/components/common/panel-state";
 import { toCopyOnTheWork } from "@/components/practice-profile/own-copy-on-the-work";
 import type { CopyCommandOutcome } from "@/components/practice-vocabulary/copy-commands";
@@ -32,6 +32,12 @@ const CARD_READS: ReadonlySet<string> = new Set(["getFeedbackCard"]);
 
 const KNOWN_COMMAND_STATES: ReadonlySet<string> = new Set(["PENDING", "DONE", "REFUSED"]);
 
+/** What the card reads as once a command did what it was sent for. */
+const RESULT_OF: ReadonlyMap<string, FeedbackCard["copyState"]> = new Map([
+	["WITHDRAW", "WITHDRAWN"],
+	["POST_EXACT", "POSTED"],
+]);
+
 /** A command that the card lists is open, unless it is settled. A state that this build does not know is open. */
 function isOpen(command: CardCommand | undefined): command is CardCommand {
 	return command !== undefined && command.state !== "DONE" && command.state !== "REFUSED";
@@ -43,12 +49,7 @@ function operationIdOf(sent: unknown): string | undefined {
 
 /** An answer that no later read changes: the command settled, or the uniform 404. */
 function isFinalRead(read: { command: CardCommand | undefined } | undefined): boolean {
-	return (
-		read !== undefined &&
-		(read.command === undefined ||
-			read.command.state === "DONE" ||
-			read.command.state === "REFUSED")
-	);
+	return read !== undefined && !isOpen(read.command);
 }
 
 /**
@@ -127,8 +128,7 @@ export function useOwnCopyOnTheWork(
 	const checking = card.isSuccess && card.isStale;
 
 	// The command that this reader sent last, read until it settles, once a read of the card that came
-	// after it lists nothing open. A command that settles is followed by one more read of the card, and
-	// the answer carries the revision of that read: a refusal can change what the card offers.
+	// after it lists nothing open.
 	const readCommand = outcomeOptions.queryFn;
 	const outcomeRead = useQuery({
 		queryKey: outcomeOptions.queryKey,
@@ -136,32 +136,21 @@ export function useOwnCopyOnTheWork(
 			sentId === undefined || typeof readCommand !== "function"
 				? skipToken
 				: async (context) => {
-						let command: CardCommand;
 						try {
-							command = await readCommand(context);
+							const command = await readCommand(context);
+							if (!isOpen(command)) {
+								// The card was read before the command settled, so it is out of date in every view. Not
+								// awaited: a card read that fails does not lose the answer.
+								void queryClient.invalidateQueries({ queryKey: cardOptions.queryKey, exact: true });
+							}
+							return { command };
 						} catch (error) {
 							if (problemStatusOf(error) !== 404) {
 								throw error;
 							}
 							forgetCard();
-							return { command: undefined, revision: undefined };
+							return { command: undefined };
 						}
-						if (command.state !== "DONE" && command.state !== "REFUSED") {
-							return { command, revision: undefined };
-						}
-						// A read that started after the command settled: a read that is running may have
-						// started before, so it is restarted, never joined.
-						await queryClient.refetchQueries(
-							{ queryKey: cardOptions.queryKey, exact: true },
-							{ throwOnError: true },
-						);
-						const settled = queryClient.getQueryData(cardOptions.queryKey);
-						const other = settled?.pendingCommand;
-						return {
-							command,
-							revision:
-								other === undefined || other.operationId === sentId ? settled?.revision : undefined,
-						};
 					},
 		enabled: !sending && card.isSuccess && !checking && !isOpen(open),
 		// Read again until the answer is final, also after a read that failed.
@@ -176,19 +165,20 @@ export function useOwnCopyOnTheWork(
 	if ((card.isError && problemStatusOf(card.error) === 404) || (gone && card.data === undefined)) {
 		return undefined;
 	}
+	const settled = outcomeRead.data?.command;
 	let outcome: CopyCommandOutcome | undefined;
 	if (last?.status === "error" && problemStatusOf(last.error) !== 404) {
 		outcome = { kind: "rejected", code: problemLabelCodeOf(last.error) ?? "unknown" };
 	} else if (
 		!sending &&
-		outcomeRead.data?.command?.state === "REFUSED" &&
-		// A card that names another revision than the one that read the refusal, or lists another
-		// command, has moved on, so it is not this refusal that explains it.
-		outcomeRead.data.revision !== undefined &&
-		card.data?.revision === outcomeRead.data.revision &&
-		(open === undefined || open.operationId === sentId)
+		settled?.state === "REFUSED" &&
+		// Only beside a card that is current and lists nothing open, and not beside one that a later
+		// command brought to the result that this one was refused.
+		!checking &&
+		!isOpen(open) &&
+		card.data?.copyState !== RESULT_OF.get(settled.command)
 	) {
-		outcome = { kind: "refused", reason: outcomeRead.data.command.reason };
+		outcome = { kind: "refused", reason: settled.reason };
 	}
 	return {
 		state: panelState(card, (read) => ({ status: "ready" as const, copy: toCopyOnTheWork(read) })),
