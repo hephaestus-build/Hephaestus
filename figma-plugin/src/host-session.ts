@@ -1,13 +1,24 @@
 import { createClient } from "./api/client/index.ts";
 import {
 	createHostPairing,
+	getHostReview,
 	getHostTeam,
 	listHostTeams,
 	logoutHostSession,
 	redeemHostPairing,
 	refreshHostSession,
+	requestHostReview,
+	submitHostVersion,
 } from "./api/sdk.gen.ts";
-import type { HostSessionRefresh, HostTeam } from "./api/types.gen.ts";
+import type {
+	HostReview,
+	HostReviewStarted,
+	HostSessionRefresh,
+	HostSubmitRequest,
+	HostSubmittedVersion,
+	HostTeam,
+	HostTeamDetail,
+} from "./api/types.gen.ts";
 import {
 	createCodePair,
 	isPairingId,
@@ -100,6 +111,102 @@ function isTeam(value: unknown): value is HostTeam {
 		isText(value.workspaceSlug) &&
 		isText(value.workspaceName)
 	);
+}
+
+const isNumber = (value: unknown): value is number => typeof value === "number";
+
+const isOptionalText = (value: unknown) => value === undefined || typeof value === "string";
+
+const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+
+function isTeamItem(value: unknown) {
+	return (
+		isRecord(value) &&
+		isNumber(value.itemId) &&
+		isText(value.kind) &&
+		isNumber(value.newestSequence) &&
+		isText(value.newestVersionId) &&
+		isOptionalText(value.title) &&
+		(value.latestReview === undefined ||
+			(isRecord(value.latestReview) &&
+				isText(value.latestReview.reviewId) &&
+				typeof value.latestReview.statusText === "string"))
+	);
+}
+
+const isTeamDetail = (value: unknown): value is HostTeamDetail =>
+	isTeam(value) && "items" in value && isList(value.items) && value.items.every(isTeamItem);
+
+const isSubmitted = (value: unknown): value is HostSubmittedVersion =>
+	isRecord(value) && isNumber(value.itemId) && isNumber(value.sequence) && isText(value.versionId);
+
+const isStarted = (value: unknown): value is HostReviewStarted =>
+	isRecord(value) && isText(value.reviewId);
+
+function isObservation(value: unknown) {
+	return (
+		isRecord(value) &&
+		typeof value.practiceName === "string" &&
+		typeof value.outcomeText === "string" &&
+		isOptionalText(value.summary) &&
+		isList(value.problems) &&
+		value.problems.every(
+			(problem) =>
+				isRecord(problem) &&
+				typeof problem.severityText === "string" &&
+				isOptionalText(problem.summary),
+		) &&
+		isList(value.citations) &&
+		value.citations.every((citation) => isRecord(citation) && isOptionalText(citation.label))
+	);
+}
+
+const isReview = (value: unknown): value is HostReview =>
+	isRecord(value) &&
+	isText(value.reviewId) &&
+	isNumber(value.sequence) &&
+	typeof value.statusText === "string" &&
+	typeof value.audienceText === "string" &&
+	typeof value.evidenceAvailable === "boolean" &&
+	isOptionalText(value.evidenceText) &&
+	isList(value.observations) &&
+	value.observations.every(isObservation);
+
+/** What a refused call tells the panel. `detail` is set only when the answer has the documented problem shape. */
+export interface Problem {
+	/** 0 when no answer arrived. */
+	status: number;
+	slug?: string;
+	detail?: string;
+	retryAfterMs?: number;
+}
+
+export type Answer<T> = { ok: true; value: T } | { ok: false; problem: Problem };
+
+function problemOf(response: Response, error: unknown, now: number): Problem {
+	const { status } = response;
+	const retryAfter = response.headers.get("Retry-After");
+	const documented =
+		isRecord(error) &&
+		typeof error.type === "string" &&
+		typeof error.title === "string" &&
+		error.status === status &&
+		typeof error.detail === "string";
+	return {
+		status,
+		...(documented ? { slug: pairingProblemSlug(error), detail: error.detail as string } : {}),
+		...(retryAfter === null ? {} : { retryAfterMs: retryDelay(retryAfter, now) }),
+	};
+}
+
+function answered<T>(reply: Reply<unknown>, valid: (value: unknown) => value is T, now: number) {
+	const { response } = reply;
+	if (response === undefined) {
+		throw new Error("Hephaestus did not answer.");
+	}
+	return response.ok
+		? ({ ok: true, value: checked(reply, valid) } as const)
+		: ({ ok: false, problem: problemOf(response, reply.error, now) } as const);
 }
 
 function checked<T>(reply: Reply<unknown>, valid: (value: unknown) => value is T): T {
@@ -734,11 +841,51 @@ export function createHostSession({
 		);
 	}
 
-	async function getTeam({ teamId, workspaceSlug }: Pick<HostTeam, "teamId" | "workspaceSlug">) {
+	type TeamRef = Pick<HostTeam, "teamId" | "workspaceSlug">;
+
+	async function getTeam({ teamId, workspaceSlug }: TeamRef) {
 		const reply = await withAccess(async (auth, signal) =>
 			getHostTeam({ client, auth, signal, path: { workspaceSlug, teamId } }),
 		);
-		return reply && checked(reply, isTeam);
+		return reply && answered(reply, isTeamDetail, now());
+	}
+
+	async function submitVersion({ teamId, workspaceSlug }: TeamRef, body: HostSubmitRequest) {
+		const reply = await withAccess(async (auth, signal) =>
+			submitHostVersion({
+				client,
+				auth,
+				signal,
+				body,
+				path: { workspaceSlug, teamProjectId: teamId },
+			}),
+		);
+		return reply && answered(reply, isSubmitted, now());
+	}
+
+	async function requestReview({ teamId, workspaceSlug }: TeamRef, versionId: string) {
+		const reply = await withAccess(async (auth, signal) =>
+			requestHostReview({
+				client,
+				auth,
+				signal,
+				body: { versionId },
+				path: { workspaceSlug, teamProjectId: teamId },
+			}),
+		);
+		return reply && answered(reply, isStarted, now());
+	}
+
+	async function readReview({ teamId, workspaceSlug }: TeamRef, reviewId: string) {
+		const reply = await withAccess(async (auth, signal) =>
+			getHostReview({
+				client,
+				auth,
+				signal,
+				path: { workspaceSlug, teamProjectId: teamId, reviewId },
+			}),
+		);
+		return reply && answered(reply, isReview, now());
 	}
 
 	async function logout() {
@@ -773,5 +920,15 @@ export function createHostSession({
 		}
 	}
 
-	return { restore, connect, cancelPairing, listTeams, getTeam, logout };
+	return {
+		restore,
+		connect,
+		cancelPairing,
+		listTeams,
+		getTeam,
+		submitVersion,
+		requestReview,
+		readReview,
+		logout,
+	};
 }

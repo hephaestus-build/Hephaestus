@@ -1487,7 +1487,7 @@ await test("each team call uses the workspace slug returned by the list", async 
 		if (path === route.list) {
 			return Response.json([team, otherTeam]);
 		}
-		return Response.json(path === paths[0] ? team : otherTeam);
+		return Response.json({ ...(path === paths[0] ? team : otherTeam), items: [] });
 	});
 	await pair();
 	const teams = await session.listTeams();
@@ -1497,7 +1497,10 @@ await test("each team call uses the workspace slug returned by the list", async 
 		requests.map(({ path }) => path),
 		[route.list, ...paths],
 	);
-	assert.deepEqual(details, [team, otherTeam]);
+	assert.deepEqual(details, [
+		{ ok: true, value: { ...team, items: [] } },
+		{ ok: true, value: { ...otherTeam, items: [] } },
+	]);
 });
 
 for (const header of ["7", "Thu, 10 Dec 2026 12:00:07 GMT"]) {
@@ -1705,4 +1708,122 @@ await test("Web Crypto supplies the verifier in a frame without subtle crypto", 
 	assert.notEqual(createCodePair(globalThis.crypto).verifier, verifier);
 	assert.throws(() => createCodePair(undefined), /Web Crypto/u);
 	assert.equal(new URL(pairingLink(origin, pairingId)).search, `?request=${pairingId}`);
+});
+
+const teamPath = "/api/workspaces/autumn-course/host/teams/team-1";
+const versionId = "6f1f4f55-f0e5-45fc-b4f6-51c1c5fd6c11";
+const reviewId = "a2f4a5f0-8a36-4a3e-9d58-3c0a7d4b7a2e";
+const submitted = {
+	created: true,
+	expiresAt: "2027-03-01T00:00:00Z",
+	itemId: 7,
+	sequence: 2,
+	submittedAt: "2026-12-10T12:00:00Z",
+	versionId,
+};
+const problemBody = (slug: string, status: number, detail = "The server's words.") => ({
+	type: `https://docs.hephaestus.build/contributor/api-error-handling#${slug}`,
+	title: "Problem",
+	status,
+	detail,
+});
+const problem = (slug: string, status: number, headers: Record<string, string> = {}) =>
+	Response.json(problemBody(slug, status), {
+		status,
+		headers: { "Content-Type": "application/problem+json", ...headers },
+	});
+
+await test("the team read returns the items and refuses an answer that is not a team read", async () => {
+	const item = { itemId: 7, kind: "team.board", newestSequence: 2, newestVersionId: versionId };
+	const answers = [{ ...team, items: [item] }, { ...team }, { ...team, items: [{ itemId: "7" }] }];
+	let next = 0;
+	const { session, pair } = harness(() => Response.json(answers[next++]));
+	await pair();
+	assert.deepEqual(await session.getTeam(team), { ok: true, value: { ...team, items: [item] } });
+	await assert.rejects(session.getTeam(team), /expected response/u);
+	await assert.rejects(session.getTeam(team), /expected response/u);
+});
+
+await test("a submission sends the draft with its request key and returns the stored version", async () => {
+	const bodies: unknown[] = [];
+	const { session, pair, requests } = harness(async (_path, request) => {
+		bodies.push(await request.json());
+		assert.equal(request.headers.get("Authorization"), `Bearer ${initialAccess}`);
+		return Response.json(submitted, { status: 201 });
+	});
+	await pair();
+	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
+	assert.deepEqual(await session.submitVersion(team, { ...draft, itemId: 7 }), {
+		ok: true,
+		value: submitted,
+	});
+	assert.deepEqual(bodies, [{ ...draft, itemId: 7 }]);
+	assert.deepEqual(
+		requests.map(({ path }) => path),
+		[`${teamPath}/submissions`],
+	);
+});
+
+await test("a refused call returns its kind, the server's detail and when to ask again", async () => {
+	const answers = [
+		() => problem("request-key-reused", 409),
+		// The session waits through the first 429 and asks again, so the second one is the answer.
+		() => problem("too-many-requests", 429, { "Retry-After": "30" }),
+		() => problem("too-many-requests", 429, { "Retry-After": "30" }),
+		() => Response.json({ message: "not a problem" }, { status: 502 }),
+	];
+	let next = 0;
+	const { session, pair } = harness(
+		() => answers[next++]?.() ?? new Response(null, { status: 500 }),
+	);
+	await pair();
+	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
+	assert.deepEqual(await session.submitVersion(team, draft), {
+		ok: false,
+		problem: { status: 409, slug: "request-key-reused", detail: "The server's words." },
+	});
+	const limited = await session.requestReview(team, versionId);
+	assert.deepEqual(limited, {
+		ok: false,
+		problem: {
+			status: 429,
+			slug: "too-many-requests",
+			detail: "The server's words.",
+			retryAfterMs: 30_000,
+		},
+	});
+	assert.deepEqual(await session.readReview(team, reviewId), {
+		ok: false,
+		problem: { status: 502 },
+	});
+});
+
+await test("a review request and a review read check what the server answers", async () => {
+	const review = {
+		reviewId,
+		versionId,
+		itemId: 7,
+		sequence: 2,
+		statusText: "Ready",
+		audienceText: "Your team",
+		evidenceAvailable: true,
+		observations: [],
+	};
+	const answers = [{ reviewId }, {}, review, { ...review, observations: [{ practiceName: "x" }] }];
+	let next = 0;
+	const { session, pair, requests } = harness(() => Response.json(answers[next++]));
+	await pair();
+	assert.deepEqual(await session.requestReview(team, versionId), { ok: true, value: { reviewId } });
+	await assert.rejects(session.requestReview(team, versionId), /expected response/u);
+	assert.deepEqual(await session.readReview(team, reviewId), { ok: true, value: review });
+	await assert.rejects(session.readReview(team, reviewId), /expected response/u);
+	assert.deepEqual(
+		requests.map(({ path }) => path),
+		[
+			`${teamPath}/reviews`,
+			`${teamPath}/reviews`,
+			`${teamPath}/reviews/${reviewId}`,
+			`${teamPath}/reviews/${reviewId}`,
+		],
+	);
 });
