@@ -381,10 +381,10 @@ await test("a change of the preview cancels a submission that is not sent yet", 
 await test("the next submission after new work is a new version of it, also if the items are not read again", async () => {
 	const h = setup();
 	await ready(h);
-	h.session.submitVersion.mock.mockImplementationOnce(async () =>
+	h.session.submitVersion.mock.mockImplementation(async () =>
 		ok({ ...submitted, itemId: 41, sequence: 1, versionId: "v-41" }),
 	);
-	h.session.getTeam.mock.mockImplementationOnce(async () => refused({ status: 502 }));
+	h.session.getTeam.mock.mockImplementation(async () => refused({ status: 502 }));
 	await h.flow.submit();
 	await setImmediate();
 	const view = h.flow.view();
@@ -397,12 +397,15 @@ await test("the next submission after new work is a new version of it, also if t
 	assert.equal(view.result.length > 0, true);
 
 	await h.flow.submit();
+	await h.flow.submit();
 	h.flow.chooseTarget("new");
 	await h.flow.submit();
 	assert.deepEqual(
 		h.submitted().map(({ itemId }) => itemId),
-		[undefined, 41, undefined],
+		[undefined, 41, 41, undefined],
 	);
+	// Each success ends its request key, also when the next submission has the same document and target.
+	assert.equal(new Set(h.submitted().map(({ requestKey }) => requestKey)).size, 4);
 });
 
 await test("work waits until the member can see the items, and after a failed read", async () => {

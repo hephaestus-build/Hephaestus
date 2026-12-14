@@ -33,8 +33,8 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    With one team, it is already chosen. With several, no team is chosen and **Request review** stays off until you choose one.
    The plugin never picks a team from the file.
 3. Under **Submit as**, keep **New work**, or choose an item of the team to add a new version to it.
-   After a submission, the panel chooses that work, so the next submission is its next version.
-   The plugin never chooses an item for you.
+   After it stores new work, the panel chooses that work, so the next submission is its next version.
+   The plugin chooses no other item for you.
 4. Choose **Request review**. The plugin sends exactly the previewed selection, then asks Hephaestus to review it.
    The button is off while the preview is missing or too large. After a change of the selection or of a choice, it stays off until the new preview shows.
    The preview is what you send: after an edit of the selected work, choose **Preview** again to include the edit.
