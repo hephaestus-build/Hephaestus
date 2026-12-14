@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.review.setup;
 
-import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -14,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchProperties;
@@ -96,7 +96,8 @@ class SetupReviewSchedulerTest {
     @BeforeEach
     void setUp() {
         when(setups.findScheduled(any()))
-                .thenReturn(List.of(new ScheduledSetup(setup, WS, "scm.repository", ReviewCadence.DAILY, CREATED, BUDGET)));
+                .thenReturn(
+                        List.of(new ScheduledSetup(setup, WS, "scm.repository", ReviewCadence.DAILY, CREATED, BUDGET)));
         when(scope.select(anyLong(), eq("scm.repository"), any(), any(), anyInt()))
                 .thenReturn(List.of(11L, 12L, 13L));
         when(reviews.findScheduledIdsSince(anyLong(), any(), any())).thenAnswer(call -> Set.copyOf(started.values()));

@@ -7,13 +7,15 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemLister;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+@Tag("unit")
 class ScanScopesTest {
     @Test
     void shouldHoldTheContainerKindOfEveryListerOnce() {
-        var scopes = new ScanScopes(List.of(
-                lister("scm.repository"), lister("scm.repository"), lister("docs.collection")));
+        var scopes =
+                new ScanScopes(List.of(lister("scm.repository"), lister("scm.repository"), lister("docs.collection")));
 
         assertThat(scopes.values()).containsExactly("docs.collection", "scm.repository");
         assertThat(scopes.contains(new ItemKind("scm.repository"))).isTrue();

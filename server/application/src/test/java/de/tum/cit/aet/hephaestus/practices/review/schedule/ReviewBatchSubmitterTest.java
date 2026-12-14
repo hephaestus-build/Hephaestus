@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
-import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.practices.review.ProductItemQuery;
@@ -31,7 +31,8 @@ class ReviewBatchSubmitterTest extends BaseUnitTest {
     final ProductItemQuery items = mock(ProductItemQuery.class);
     final ReviewService reviews = mock(ReviewService.class);
     final ReviewRepository ledger = mock(ReviewRepository.class);
-    final ReviewBatchSubmitter submitter = new ReviewBatchSubmitter(items, reviews, ledger, ScanScopesFixtures.repositories());
+    final ReviewBatchSubmitter submitter =
+            new ReviewBatchSubmitter(items, reviews, ledger, ScanScopesFixtures.repositories());
 
     @Test
     void missingItemIsSkipped() {

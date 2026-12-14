@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.review.setup;
 
-import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchProperties;

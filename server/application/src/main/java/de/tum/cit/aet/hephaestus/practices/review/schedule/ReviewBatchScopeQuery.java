@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
-import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewCoverageService;

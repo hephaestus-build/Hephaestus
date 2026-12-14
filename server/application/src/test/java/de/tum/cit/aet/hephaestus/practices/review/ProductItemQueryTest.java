@@ -32,15 +32,14 @@ import tools.jackson.databind.json.JsonMapper;
 class ProductItemQueryTest extends BaseUnitTest {
     final ProductItemRepository rows = mock(ProductItemRepository.class);
     final ItemSource source = mock(ItemSource.class);
-    final ProductItemQuery query =
-            new ProductItemQuery(
-                    rows,
-                    List.of(source),
-                    List.of(),
-                    List.of(),
-                    new JsonMapper(),
-                    List.of(),
-                    ScanScopesFixtures.repositories());
+    final ProductItemQuery query = new ProductItemQuery(
+            rows,
+            List.of(source),
+            List.of(),
+            List.of(),
+            new JsonMapper(),
+            List.of(),
+            ScanScopesFixtures.repositories());
 
     @ParameterizedTest
     @ValueSource(strings = {"scm.issue", "scm.pull_request"})

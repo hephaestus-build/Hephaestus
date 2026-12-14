@@ -28,7 +28,12 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
 
     /** A setup that its cadence schedules, with what its due time is computed from. */
     record ScheduledSetup(
-            UUID id, long workspaceId, String itemKind, ReviewCadence cadence, Instant createdAt, BigDecimal budgetUsd) {}
+            UUID id,
+            long workspaceId,
+            String itemKind,
+            ReviewCadence cadence,
+            Instant createdAt,
+            BigDecimal budgetUsd) {}
 
     /** A practice that the caller's transaction holds against its delete. */
     interface HeldPractice {

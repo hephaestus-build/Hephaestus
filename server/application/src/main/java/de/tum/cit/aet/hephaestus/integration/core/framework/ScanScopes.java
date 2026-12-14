@@ -16,9 +16,8 @@ public class ScanScopes {
     private final Set<String> kinds;
 
     public ScanScopes(List<ItemLister> listers) {
-        this.kinds = listers.stream()
-                .map(lister -> lister.containerKind().value())
-                .collect(Collectors.toUnmodifiableSet());
+        this.kinds =
+                listers.stream().map(lister -> lister.containerKind().value()).collect(Collectors.toUnmodifiableSet());
     }
 
     public boolean contains(ItemKind kind) {
