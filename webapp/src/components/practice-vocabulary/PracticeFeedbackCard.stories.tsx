@@ -1253,7 +1253,14 @@ export const WithCopyOnTheWork = meta.story({
 						copyState: "POSTED",
 						item: pullRequest(42),
 						postedAt: inStoryYear("09-10T09:00"),
-						copies: [],
+						copies: [
+							{
+								id: "c-1",
+								kind: "REVIEW",
+								postedAt: inStoryYear("09-10T09:00"),
+								externalUrl: "https://github.com/acme/shop/pull/42#pullrequestreview-1",
+							},
+						],
 						problems: [],
 					},
 				}}
@@ -1265,7 +1272,9 @@ export const WithCopyOnTheWork = meta.story({
 		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
 		await expect(section.getByText("The copy is on the work.")).toBeVisible();
 		await user.click(section.getByRole("button", { name: "Withdraw" }));
-		await expect(await screen.findByRole("alertdialog")).toBeVisible();
+		const dialog = await screen.findByRole("alertdialog");
+		await expect(dialog).toBeVisible();
+		await expect(within(dialog).getByText(/1 copy on #42/u)).toBeVisible();
 		await expect(args.onLearnMore).not.toHaveBeenCalled();
 	},
 });

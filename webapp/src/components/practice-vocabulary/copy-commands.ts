@@ -88,6 +88,9 @@ const PENDING_TEXT = new Map([
 /** What the card says while a confirmation is on its way. */
 export const SENDING_TEXT = "Sending your command…";
 
+/** What the card says while it reads the copy again after a command, and offers nothing meanwhile. */
+export const CHECKING_TEXT = "Checking the copy again…";
+
 /** What a running command says; a command that this build does not know says only that it runs. */
 export function pendingText(command: string): string {
 	return PENDING_TEXT.get(command) ?? "A change to the copy is running…";

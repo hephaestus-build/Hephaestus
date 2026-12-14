@@ -41,10 +41,24 @@ function operationIdOf(sent: unknown): string | undefined {
 	return isRecord(sent) && typeof sent.operationId === "string" ? sent.operationId : undefined;
 }
 
+/** The revision that a confirmation was sent against: the card as its preview showed it. */
+function revisionOf(variables: unknown): string | undefined {
+	return isRecord(variables) &&
+		isRecord(variables.body) &&
+		typeof variables.body.revision === "string"
+		? variables.body.revision
+		: undefined;
+}
+
+/** A read of a command, kept as it came: not final while the command is still open. */
+function isOpenRead(read: unknown): boolean {
+	return isRecord(read) && isRecord(read.command) && read.command.state === "PENDING";
+}
+
 /** What the section needs of one piece of feedback; none when the card is not the reader's. */
 export type OwnCopyOnTheWork = Pick<
 	CopyOnTheWorkProps,
-	"state" | "outcome" | "sending" | "commandUnknown" | "onConfirm"
+	"state" | "outcome" | "sending" | "checking" | "commandUnknown" | "onConfirm"
 >;
 
 /**
@@ -60,11 +74,6 @@ export function useOwnCopyOnTheWork(
 ): OwnCopyOnTheWork | undefined {
 	const queryClient = useQueryClient();
 	const cardOptions = getFeedbackCardOptions({ path: { workspaceSlug, feedbackId } });
-	const card = useQuery({
-		...cardOptions,
-		refetchInterval: ({ state }) =>
-			problemStatusOf(state.error) !== 404 && isOpen(state.data?.pendingCommand) ? POLL_MS : false,
-	});
 	// Whatever a command endpoint answers with the uniform 404, the card is read from nothing.
 	const forgetCard = () => {
 		void queryClient.resetQueries({ queryKey: cardOptions.queryKey, exact: true });
@@ -90,16 +99,33 @@ export function useOwnCopyOnTheWork(
 		filters: { mutationKey },
 		select: (mutation) => mutation.state,
 	}).at(-1);
-
-	// The command that this reader sent last, read once when the card no longer lists it, and not
-	// while the card is being read again after the confirmation.
 	const sentId = last?.status === "success" ? operationIdOf(last.data) : undefined;
-	const open = card.data?.pendingCommand;
-	const listed = isOpen(open) && open.operationId === sentId;
-	const cardRevision = card.data?.revision;
 	const outcomeOptions = getCardCommandOptions({
 		path: { workspaceSlug, feedbackId, operationId: sentId ?? "" },
 	});
+
+	const card = useQuery({
+		...cardOptions,
+		refetchInterval: ({ state }) => {
+			// A read that failed is not read again until the reader retries it.
+			if (state.status === "error") {
+				return false;
+			}
+			// The card lists an open command, or the command that was sent reads open while the card
+			// does not list it: the card is read again until one of them settles.
+			const waiting =
+				isOpen(state.data?.pendingCommand) ||
+				isOpenRead(queryClient.getQueryState(outcomeOptions.queryKey)?.data);
+			return waiting ? POLL_MS : false;
+		},
+	});
+	const open = card.data?.pendingCommand;
+	// After a confirmation, or a command on another card of the copy, what the card shows is out of
+	// date until a read has replaced it.
+	const checking = queryClient.getQueryState(cardOptions.queryKey)?.isInvalidated === true;
+
+	// The command that this reader sent last, read once, when a read of the card that came after it
+	// lists nothing open. A card that lists another open command says more than this one's answer.
 	const readCommand = outcomeOptions.queryFn;
 	const outcomeRead = useQuery({
 		queryKey: outcomeOptions.queryKey,
@@ -109,20 +135,35 @@ export function useOwnCopyOnTheWork(
 				: async (context) => {
 						try {
 							const command = await readCommand(context);
-							return { command, revision: cardRevision };
+							if (command.state === "DONE" || command.state === "REFUSED") {
+								// A read of the card that came before the command settled may say otherwise.
+								void queryClient.invalidateQueries({ queryKey: cardOptions.queryKey, exact: true });
+							}
+							return { command };
 						} catch (error) {
 							if (problemStatusOf(error) !== 404) {
 								throw error;
 							}
 							forgetCard();
-							return { command: undefined, revision: cardRevision };
+							return { command: undefined };
 						}
 					},
-		enabled: !sending && !listed && card.data !== undefined && !card.isFetching,
-		staleTime: Infinity,
+		// Read after a card read that succeeded since the confirmation, and again after each later one
+		// while the answer reads open. A settled answer is final: it is never stale.
+		enabled:
+			!sending &&
+			card.isSuccess &&
+			!checking &&
+			!isOpen(open) &&
+			card.dataUpdatedAt > (queryClient.getQueryState(outcomeOptions.queryKey)?.dataUpdatedAt ?? 0),
+		staleTime: (query) => (isOpenRead(query.state.data) ? 0 : Infinity),
 	});
 
-	if (card.isError && problemStatusOf(card.error) === 404) {
+	const gone =
+		(last?.status === "error" && problemStatusOf(last.error) === 404) ||
+		(outcomeRead.data !== undefined && outcomeRead.data.command === undefined);
+	// Hidden until a card read has brought the copy back.
+	if ((card.isError && problemStatusOf(card.error) === 404) || (gone && card.data === undefined)) {
 		return undefined;
 	}
 	let outcome: CopyCommandOutcome | undefined;
@@ -131,23 +172,18 @@ export function useOwnCopyOnTheWork(
 	} else if (
 		!sending &&
 		outcomeRead.data?.command?.state === "REFUSED" &&
-		// A card read that names another revision has moved on, and says more than this refusal.
-		outcomeRead.data.revision === cardRevision
+		// A refusal changes nothing. A card that names another revision than the one that was sent,
+		// or lists another command, has moved on, so it is not this refusal that explains it.
+		card.data?.revision === revisionOf(last?.variables) &&
+		(open === undefined || open.operationId === sentId)
 	) {
 		outcome = { kind: "refused", reason: outcomeRead.data.command.reason };
 	}
-	// After a confirmation, the card from before it offers nothing until a read has replaced it.
-	const stale = queryClient.getQueryState(cardOptions.queryKey)?.isInvalidated === true;
 	return {
-		state: panelState(card, (read) => {
-			const copy = toCopyOnTheWork(read);
-			return {
-				status: "ready" as const,
-				copy: stale ? { ...copy, allowedCommands: [] } : copy,
-			};
-		}),
+		state: panelState(card, (read) => ({ status: "ready" as const, copy: toCopyOnTheWork(read) })),
 		outcome,
 		sending,
+		checking,
 		commandUnknown: open !== undefined && !KNOWN_COMMAND_STATES.has(open.state),
 		onConfirm: (choice, revision) => {
 			// `mutate` marks the mutation pending at once, so a second press in the same tick, or from

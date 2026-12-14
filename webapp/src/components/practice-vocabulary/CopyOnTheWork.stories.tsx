@@ -623,6 +623,24 @@ export const Sending = meta.story({
 	},
 });
 
+/**
+ * The card is read again after a command, and the read has not come back: what it shows may be out of
+ * date, so it says it checks, and offers no command.
+ */
+export const CheckingTheCopyAgain = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: { ...postedCopy(), allowedCommands: ["WITHDRAW"] },
+		},
+		checking: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Checking the copy again…");
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
 /** A running command that this build does not know says only that something runs. */
 export const UnknownCommandRunning = meta.story({
 	args: {

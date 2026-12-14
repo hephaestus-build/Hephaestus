@@ -21,6 +21,7 @@ import {
 	type CopyCommands,
 	outcomeText,
 	pendingText,
+	CHECKING_TEXT,
 	SENDING_TEXT,
 	problemPreview,
 	stillOffered,
@@ -48,6 +49,11 @@ export interface CopyOnTheWorkProps {
 	 * offers no command meanwhile: what it offers may be what the confirmation is about to change.
 	 */
 	sending?: boolean;
+	/**
+	 * The card is read again after a command, and what it shows may be out of date. It says so, and
+	 * offers no command until the read has come back.
+	 */
+	checking?: boolean;
 	/** The command that runs is in a state that this build does not know; the card then says only that it runs. */
 	commandUnknown?: boolean;
 	/**
@@ -67,6 +73,7 @@ export function CopyOnTheWork({
 	state,
 	outcome,
 	sending = false,
+	checking = false,
 	commandUnknown = false,
 	onConfirm,
 }: CopyOnTheWorkProps) {
@@ -93,6 +100,7 @@ export function CopyOnTheWork({
 					copy={state.copy}
 					outcome={outcome}
 					sending={sending}
+					checking={checking}
 					commandUnknown={commandUnknown}
 					onConfirm={onConfirm}
 				/>
@@ -105,9 +113,10 @@ function ReadyCopy({
 	copy,
 	outcome,
 	sending,
+	checking,
 	commandUnknown,
 	onConfirm,
-}: { copy: CopyCard; sending: boolean; commandUnknown: boolean } & Pick<
+}: { copy: CopyCard; sending: boolean; checking: boolean; commandUnknown: boolean } & Pick<
 	CopyOnTheWorkProps,
 	"outcome" | "onConfirm"
 >) {
@@ -123,18 +132,21 @@ function ReadyCopy({
 	if (
 		previewed !== null &&
 		(sending ||
+			checking ||
 			previewed.revision !== revision ||
 			!stillOffered(copy, "problems" in copy ? copy.problems : [], previewed.choice))
 	) {
 		setPreviewed(null);
 	}
 	const choice = previewed?.choice ?? null;
-	const idle = pendingCommand === undefined && !sending;
+	const idle = pendingCommand === undefined && !sending && !checking;
 	let status = "";
 	if (pendingCommand !== undefined) {
 		status = pendingText(commandUnknown ? "" : pendingCommand.command);
 	} else if (sending) {
 		status = SENDING_TEXT;
+	} else if (checking) {
+		status = CHECKING_TEXT;
 	}
 	return (
 		<>

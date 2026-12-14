@@ -3113,7 +3113,7 @@ describe("the copy on the work of a feedback card", () => {
 		expect(section.queryByText("Hephaestus stopped after too many attempts.")).toBeNull();
 	});
 
-	it("shows no copy from before a command's own read is the uniform 404, until a card read returns", async () => {
+	it("hides the copy when a command's own read is the uniform 404, until a card read returns", async () => {
 		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
 		wire.confirmation = (body) =>
 			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
@@ -3131,18 +3131,17 @@ describe("the copy on the work of a feedback card", () => {
 
 		await waitFor(() => expect(wire.commandReads).toHaveLength(1), SETTLE_WAIT);
 		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(2), SETTLE_WAIT);
-		// The card is read from nothing: the copy from before is gone, and nothing can be pressed.
+		// The card is read from nothing, and nothing of the copy is drawn until a read returns.
 		await waitFor(
-			() => expect(screen.queryByText("The copy is on the work.")).toBeNull(),
+			() => expect(screen.queryByRole("region", { name: "Copy on the work" })).toBeNull(),
 			SETTLE_WAIT,
 		);
-		expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
 		// The card read returns, and brings the copy back.
 		gate.resolve();
 		await section.findByText("The copy is on the work.", undefined, SETTLE_WAIT);
 	});
 
-	it("shows no copy from before a confirmation that is answered with the uniform 404, and names no refusal", async () => {
+	it("hides the copy when a confirmation is answered with the uniform 404, and names no refusal", async () => {
 		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
 		wire.confirmation = () => notFound();
 		const section = await (async () => {
@@ -3156,10 +3155,9 @@ describe("the copy on the work of a feedback card", () => {
 
 		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
 		await waitFor(
-			() => expect(screen.queryByText("The copy is on the work.")).toBeNull(),
+			() => expect(screen.queryByRole("region", { name: "Copy on the work" })).toBeNull(),
 			SETTLE_WAIT,
 		);
-		expect(screen.queryByRole("button", { name: "Withdraw" })).toBeNull();
 		gate.resolve();
 		const again = await copySection();
 		await again.findByText("The copy is on the work.", undefined, SETTLE_WAIT);
