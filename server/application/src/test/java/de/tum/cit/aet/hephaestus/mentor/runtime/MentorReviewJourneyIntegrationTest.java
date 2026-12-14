@@ -93,6 +93,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -210,6 +211,12 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorReviewIntakePass intake;
+
+    @Autowired
+    private MentorAttempts attempts;
+
+    @Autowired
+    private MentorTeamAttempts teamAttempts;
 
     @Autowired
     private MentorAttemptRepository attemptRows;
@@ -680,7 +687,40 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A LEGACY draft that waits for approval: sealed while the gate is closed, then composed by its own run. */
+    /**
+     * The switch of the review pass alone moves no individual's review: with the pass on and the producer gate closed,
+     * the review stays LEGACY, its own run's feedback reaches the work once, and the Mentor gets no event, opens no
+     * request and calls no model.
+     */
+    @Test
+    void shouldKeepAnIndividualsReviewOnLegacyWhileTheReviewPassIsOnAndTheGateIsClosed() {
+        var on = new MentorReviewPass(
+                new MentorReviewProperties(true), intake, attempts, teamAttempts, places, new SimpleMeterRegistry());
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            UUID feedbackId = legacyDraft(review);
+            close(review);
+
+            on.run();
+            assertThat(runner.run(review.developerId())).isZero();
+            drain();
+            on.run();
+            drain();
+
+            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
+            assertThat(posts(review))
+                    .singleElement()
+                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
+            assertThat(feedback(review)).singleElement().satisfies(row -> {
+                assertThat(row.id()).isEqualTo(feedbackId);
+                assertThat(row.state()).isEqualTo("DELIVERED");
+            });
+            assertThat(events(review)).isEmpty();
+            assertThat(requests(review)).isEmpty();
+            assertThat(asked).isEmpty();
+        }
+    }
+
+    /** A LEGACY piece of feedback: sealed while the gate is closed, then composed by its own run. */
     private UUID legacyDraft(ClaimedReview review) {
         stage(review, request(review, notMetCandidate(SUMMARY)));
         var admitted = seal(review);
