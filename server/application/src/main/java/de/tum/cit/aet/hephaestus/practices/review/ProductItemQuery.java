@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemChecksSource;
@@ -45,6 +46,7 @@ public class ProductItemQuery {
     private final List<ItemChecksSource> checks;
     private final ObjectMapper mapper;
     private final List<ItemFingerprintReader> fingerprintReaders;
+    private final ScanScopes scanScopes;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
         return rows.activeItem(workspaceId, itemId).map(row -> row.ref(workspaceId));
@@ -62,6 +64,11 @@ public class ProductItemQuery {
 
     public ItemRef require(long workspaceId, long itemId) {
         return find(workspaceId, itemId).orElseThrow(() -> new EntityNotFoundException("Item", Long.toString(itemId)));
+    }
+
+    /** Whether a scan reviews an item of this kind as a whole, such as a repository. */
+    public boolean isScanScope(ItemKind kind) {
+        return scanScopes.contains(kind);
     }
 
     /** The item kind's checks source and what it says for this review, or empty when the kind has no checks. */

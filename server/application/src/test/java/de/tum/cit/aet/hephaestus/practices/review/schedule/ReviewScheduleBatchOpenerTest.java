@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewBatchOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCadence;
@@ -42,7 +43,8 @@ class ReviewScheduleBatchOpenerTest extends BaseUnitTest {
             costs,
             new ReviewBatchProperties(2, Duration.ofDays(400), 100, Duration.ofDays(90)),
             WorkspacePortFixtures.queries(workspaces),
-            mock(ReviewRepository.class));
+            mock(ReviewRepository.class),
+            ScanScopesFixtures.repositories());
     ReviewSchedule schedule;
 
     @BeforeEach
