@@ -160,6 +160,39 @@ public final class ActionTestSupport {
         });
     }
 
+    /** Settles the test's claimed row through the real check token and transaction. */
+    public static Runnable restoreCheck(
+            ApplicationContext context, ActionAdapter adapter, ActionCheck check, UUID token, Runnable beforeFollowUp) {
+        var store = context.getBean(RestoreCheckStore.class);
+        var claim = new RestoreCheckStore.CheckClaim(
+                check.id(),
+                check.workspaceId(),
+                check.kind(),
+                check.idempotencyKey(),
+                check.deliveryKey(),
+                check.payload().toString(),
+                check.readbackRef(),
+                null,
+                check.barrierHeldSince(),
+                token,
+                1);
+        var result = adapter.check(check);
+        return () -> {
+            switch (result) {
+                case CheckResult.WithFollowUp followed ->
+                    store.settle(
+                            claim,
+                            followed.decision(),
+                            () -> {
+                                beforeFollowUp.run();
+                                ((RestoreFollowUp) adapter).apply(check, followed.data());
+                            },
+                            adapter::ended);
+                case CheckResult.Decision decision -> store.settle(claim, decision, () -> {}, adapter::ended);
+            }
+        };
+    }
+
     /** A payload that names no variant. */
     public record Untyped() {}
 

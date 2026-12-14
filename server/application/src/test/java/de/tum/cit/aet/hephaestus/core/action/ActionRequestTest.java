@@ -39,6 +39,13 @@ class ActionRequestTest extends BaseUnitTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void shouldRejectFollowUpDataForAnUnprovableCheck() {
+        assertThatThrownBy(() -> new CheckResult.WithFollowUp(
+                        new CheckResult.Unprovable("history-hidden"), new RestoreFollowUp.Data() {}))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private static ActionRequest request(ActionKind kind, RestoreScope scope) {
         return ActionRequest.keyedByIdempotency(
                 kind,

@@ -2,21 +2,30 @@ package de.tum.cit.aet.hephaestus.practices.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.core.action.ActionCheck;
 import de.tum.cit.aet.hephaestus.core.action.ActionEnded;
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
+import de.tum.cit.aet.hephaestus.core.action.RestoreFollowUp;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRestoreCheck;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import java.util.Arrays;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Sends one feedback to its work ({@link FeedbackSendAdapterConfiguration}). One service carries out every kind of send. Each
  * copy carries a marker, so an attempt whose write may have reached the provider reads the copy back first.
  */
-public record FeedbackSendAdapter(ActionKind kind, FeedbackSendService sender, FeedbackSendTransactions transactions)
-        implements ActionAdapter {
+public record FeedbackSendAdapter(
+        ActionKind kind,
+        FeedbackSendService sender,
+        FeedbackSendTransactions transactions,
+        @Nullable FeedbackRestoreCheck restore)
+        implements ActionAdapter, RestoreFollowUp {
 
     /** The send actions of this kind: the key of an action names its send, and the service decodes it by name. */
     @Override
@@ -29,6 +38,17 @@ public record FeedbackSendAdapter(ActionKind kind, FeedbackSendService sender, F
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         return sender.send(attempt);
+    }
+
+    @Override
+    public CheckResult check(ActionCheck check) {
+        var reader = restore;
+        return reader == null ? ActionAdapter.super.check(check) : reader.check(check);
+    }
+
+    @Override
+    public void apply(ActionCheck check, Data data) {
+        Objects.requireNonNull(restore).apply(check, data);
     }
 
     @Override

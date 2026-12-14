@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRestoreCheck;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -11,17 +12,18 @@ import org.springframework.context.annotation.Configuration;
 class FeedbackSendAdapterConfiguration {
 
     @Bean
-    FeedbackSendAdapter deliverFeedbackAdapter(FeedbackSendService sender, FeedbackSendTransactions transactions) {
-        return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sender, transactions);
+    FeedbackSendAdapter deliverFeedbackAdapter(
+            FeedbackSendService sender, FeedbackSendTransactions transactions, FeedbackRestoreCheck restore) {
+        return new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, sender, transactions, restore);
     }
 
     @Bean
     FeedbackSendAdapter editFeedbackAdapter(FeedbackSendService sender, FeedbackSendTransactions transactions) {
-        return new FeedbackSendAdapter(ActionKind.EDIT_FEEDBACK, sender, transactions);
+        return new FeedbackSendAdapter(ActionKind.EDIT_FEEDBACK, sender, transactions, null);
     }
 
     @Bean
     FeedbackSendAdapter retractFeedbackAdapter(FeedbackSendService sender, FeedbackSendTransactions transactions) {
-        return new FeedbackSendAdapter(ActionKind.RETRACT_FEEDBACK, sender, transactions);
+        return new FeedbackSendAdapter(ActionKind.RETRACT_FEEDBACK, sender, transactions, null);
     }
 }

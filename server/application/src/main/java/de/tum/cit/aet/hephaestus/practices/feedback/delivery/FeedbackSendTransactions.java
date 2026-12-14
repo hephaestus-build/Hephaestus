@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionState;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
-import de.tum.cit.aet.hephaestus.core.action.UncertaintyResolution;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
@@ -371,27 +370,9 @@ public class FeedbackSendTransactions {
         boolean unresolved = children.stream()
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         || (retract && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
-        if (!unresolved) resolvePriorWrite(workspaceId, owner, children);
+        if (!unresolved) PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
         project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
-    }
-
-    private void resolvePriorWrite(long workspaceId, ActionAttempt owner, List<FeedbackCopy> children) {
-        var prior = owner.payload().path("reconciles");
-        if (!prior.isString()) return;
-        var started = children.stream()
-                .filter(copy -> copy.getWriteStartedAt() != null)
-                .toList();
-        if (started.isEmpty()
-                || started.stream()
-                        .anyMatch(copy ->
-                                copy.getExternalRef() == null && copy.getReadback() != FeedbackCopyReadback.ABSENT))
-            return;
-        boolean found = started.stream().anyMatch(copy -> copy.getExternalRef() != null);
-        actions.resolveUncertainty(
-                workspaceId,
-                UUID.fromString(prior.asString()),
-                found ? UncertaintyResolution.FOUND : UncertaintyResolution.ABSENT);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
