@@ -347,7 +347,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"unchanged", "reinstalled", "disconnected"})
     void shouldPostNothingAfterTheBindingGenerationAdvances(String change) throws IOException {
-        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+        String suffix =
+                UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
         String team = "T" + suffix;
         String asker = "U" + suffix;
         String dm = "D" + suffix;
@@ -410,14 +411,12 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         switch (change) {
             case "unchanged" -> {
                 assertThat(guardGeneration(connection)).isEqualTo(generation);
-                assertThat(owner.queryForMap(
-                                """
+                assertThat(owner.queryForMap("""
                                 SELECT workspace_id, account_id, route_team_id, route_connection_id,
                                        route_linked_account_id, route_channel_id, route_outbound_parent,
                                        route_source_ts, route_native_asker_id, outcome
                                 FROM mentor_effect WHERE action_id = ?
-                                """,
-                                action))
+                                """, action))
                         .containsExactlyInAnyOrderEntriesOf(Map.of(
                                 "workspace_id", workspaceId,
                                 "account_id", account,
@@ -469,8 +468,7 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A direct message that holds the asker's questions in its thread, and records each post with its token. */
-    private static MockWebServer slackApi(String team, String dm, String asker, List<String> posts)
-            throws IOException {
+    private static MockWebServer slackApi(String team, String dm, String asker, List<String> posts) throws IOException {
         var server = new MockWebServer();
         server.setDispatcher(new Dispatcher() {
             @Override
@@ -558,7 +556,8 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         Admission admission = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> MentorIntakeTestSupport.admitToMentor(intake, envelope)));
         assertThat(admission).isInstanceOf(Admission.Admitted.class);
-        return Objects.requireNonNull(((Admission.Admitted) admission).request()).requestId();
+        return Objects.requireNonNull(((Admission.Admitted) admission).request())
+                .requestId();
     }
 
     private long guardGeneration(long connection) {
