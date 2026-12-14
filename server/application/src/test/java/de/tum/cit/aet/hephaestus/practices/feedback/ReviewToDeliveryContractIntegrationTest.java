@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.agent.handler.FeedbackProducerProperties;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackProducerSelection;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.agent.handler.PublicationContextRefusedException;
@@ -227,7 +226,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
@@ -445,9 +443,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountDirectory accounts;
-
-    @Autowired
-    private FeedbackProducerProperties producers;
 
     @Autowired
     private FeedbackProducerSelection producerSelection;
@@ -1231,7 +1226,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /** Seals the review for the mentor, which hands its work place to the composer. */
     private SealedReviewRef composerHandoff(ClaimedReview review) {
         unpinnedAndStaged(review);
-        withMentorSelected(review, () -> seal(review));
+        seal(review);
         assertThat(jdbc.queryForObject(
                         "SELECT producer FROM work_place_handoff WHERE workspace_id=? AND review_id=?",
                         String.class,
@@ -1606,18 +1601,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** ADR 0160, amendment of 2026-12-14: with no producer setting, every workspace's seal takes the mentor. */
     @Test
-    void shouldPinLegacyAndWriteNoMentorEventWhileTheGateIsClosed() {
+    void shouldPinTheMentorAndWriteItsEventWithNoProducerSetting() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
-            producers.setMentorWorkspaceIds(Set.of(review.workspaceId()));
-            try {
-                seal(review);
-            } finally {
-                producers.setMentorWorkspaceIds(Set.of());
-            }
-            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
-            assertThat(mentorEvents(review)).isEmpty();
+            seal(review);
+            assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
+            assertThat(mentorEvents(review)).hasSize(1);
         }
     }
 
@@ -1625,10 +1616,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldPinTheMentorAtSealAndLeaveTheCopyOnTheWorkToAComposer() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
-            withMentorSelected(review, () -> {
-                seal(review);
-                seal(review);
-            });
+            seal(review);
+            seal(review);
             assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
             assertThat(mentorEvents(review))
                     .singleElement()
@@ -1654,10 +1643,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
             jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
-            withMentorSelected(review, () -> {
-                seal(review);
-                seal(review);
-            });
+            seal(review);
+            seal(review);
             assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_NOT_CONSENTING", "WORK_PLACE");
             assertThat(mentorEvents(review)).as("the author's binding").isEmpty();
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
@@ -1742,7 +1729,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             // Another admission's event of the review already exists, so the work place's insert meets it.
             assertThat(admitSealed(review, "f".repeat(64))).isInstanceOf(MentorReviewIntake.Outcome.Admitted.class);
             jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
-            withMentorSelected(review, () -> seal(review));
+            seal(review);
             assertThat(producer(review)).containsExactly("WORK_PLACE", "EVENT_MISMATCH", "WORK_PLACE");
             assertThat(workPlaceEvents(review)).isEmpty();
             assertThat(mentorEvents(review))
@@ -1786,7 +1773,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "UPDATE review SET feedback_producer=DEFAULT WHERE workspace_id=? AND id=?",
                     review.workspaceId(),
                     review.reviewId());
-            withMentorSelected(review, () -> seal(review));
+            seal(review);
             assertThat(producer(review)).containsExactly("LEGACY", "INHERITED", "LEGACY");
             assertThat(mentorEvents(review)).isEmpty();
         }
@@ -1805,20 +1792,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.identity().jobId()))
                     .isOne();
-            var answer = new AtomicReference<AdmissionResponseDTO>();
-            withMentorSelected(
-                    review,
-                    () -> answer.set(admission.admit(
-                            review.identity(),
-                            new SealResultsRequestDTO(
-                                    3, review.reviewId(), review.identity().jobId(), 0),
-                            () -> {})));
+            var answer = admission.admit(
+                    review.identity(),
+                    new SealResultsRequestDTO(
+                            3, review.reviewId(), review.identity().jobId(), 0),
+                    () -> {});
 
             assertThat(producer(review).getFirst()).isEqualTo("MENTOR");
-            assertThat(answer.get().practicePageSupport()).isNull();
-            assertThat(answer.get().conversationEligibility()).isNull();
-            assertThat(answer.get().privateHistory()).isNull();
-            assertThat(answer.get().privateProgress().decidedResultIds()).isEmpty();
+            assertThat(answer.practicePageSupport()).isNull();
+            assertThat(answer.conversationEligibility()).isNull();
+            assertThat(answer.privateHistory()).isNull();
+            assertThat(answer.privateProgress().decidedResultIds()).isEmpty();
             assertThat(jdbc.queryForObject(
                             "SELECT payload::text FROM review_composition_basis WHERE workspace_id=? AND job_id=?",
                             String.class,
@@ -1839,7 +1823,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheFirstSealsProducerForALaterJobAlsoAfterTheFirstJobIsGone() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
-            withMentorSelected(review, () -> seal(review));
+            seal(review);
             var sealed = jobs.findById(review.identity().jobId()).orElseThrow();
             var snapshot = assignments.review(sealed);
             var later = new ReviewJob();
@@ -1877,17 +1861,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 review.workspaceId(),
                 review.reviewId());
         admission.stage(review.identity(), request(review));
-    }
-
-    private void withMentorSelected(ClaimedReview review, Runnable seal) {
-        producers.setAllowMentorBeforeAdviceErasure(true);
-        producers.setMentorWorkspaceIds(Set.of(review.workspaceId()));
-        try {
-            seal.run();
-        } finally {
-            producers.setAllowMentorBeforeAdviceErasure(false);
-            producers.setMentorWorkspaceIds(Set.of());
-        }
     }
 
     private void seal(ClaimedReview review) {
@@ -5032,6 +5005,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "UPDATE review SET base_version=? WHERE workspace_id=? AND id=?",
                 version.baseVersion(),
+                workspace.getId(),
+                pending.review().getId());
+        // The legacy composition that most cases here check reaches a pull request only through a review that an
+        // earlier release pinned LEGACY (ADR 0160). The mentor's cases unpin it first (unpinnedAndStaged).
+        jdbc.update(
+                "UPDATE review SET feedback_producer='LEGACY'"
+                        + " WHERE workspace_id=? AND id=? AND feedback_producer IS NULL",
                 workspace.getId(),
                 pending.review().getId());
         var job = jobs.findById(pending.jobId()).orElseThrow();

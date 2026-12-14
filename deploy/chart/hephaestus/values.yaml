@@ -427,6 +427,9 @@ config:
   pageTools: false
   # Workspace admins can connect MCP clients, such as Claude Code, to a workspace: docs/admin/mcp-clients.mdx.
   mcpEnabled: false
+  # Whether the mentor writes the feedback of sealed reviews. Set false to pause it: a sealed review waits for at most
+  # two hours, and gets no feedback from the mentor after that. docs/contributor/practice-review-pipeline.mdx.
+  mentorReviewEnabled: true
   # The scheduled sync of each workspace's repositories.
   sync:
     runOnStartup: true

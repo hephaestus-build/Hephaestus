@@ -4,9 +4,9 @@ package de.tum.cit.aet.hephaestus.agent.job;
 public enum FeedbackProducerReason {
     /** An earlier seal of the review pinned it, or a server before the pin wrote the review. */
     INHERITED,
-    /** Selecting the mentor is off on this server. */
+    /** Selecting the mentor was off on the server that sealed. No seal records it since the mentor is the default. */
     GATE_CLOSED,
-    /** The workspace does not select the mentor. */
+    /** The workspace did not select the mentor. No seal records it now that every workspace takes the mentor. */
     NOT_SELECTED,
     /** Not a pull or merge request whose practices are all about its author: no other destination has a cutover. */
     UNSUPPORTED_ROUTE,

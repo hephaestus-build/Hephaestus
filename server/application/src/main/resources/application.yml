@@ -676,6 +676,12 @@ hephaestus:
     team-work:
         keep-after-project-end: ${HEPHAESTUS_TEAM_WORK_KEEP_AFTER_PROJECT_END:P6M}
 
+    # Whether the mentor takes up sealed reviews. Set false to pause it: a sealed review waits in the mentor's inbox for
+    # at most two hours, and gets no feedback from the mentor after that. docs/contributor/practice-review-pipeline.mdx.
+    mentor:
+        review:
+            enabled: ${HEPHAESTUS_MENTOR_REVIEW_ENABLED:true}
+
     # ═══════════════════════════════════════════════════════════════════════════
     # REVIEW JOB QUEUE (PostgreSQL-backed)
     # ═══════════════════════════════════════════════════════════════════════════

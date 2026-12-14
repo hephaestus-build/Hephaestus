@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.agent.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.handler.EvidenceSnapshotFixtures;
-import de.tum.cit.aet.hephaestus.agent.handler.FeedbackProducerProperties;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -205,9 +204,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private InstanceSettingsService settings;
 
     @Autowired
-    private FeedbackProducerProperties producers;
-
-    @Autowired
     private MentorReviewIntakePass intake;
 
     @Autowired
@@ -316,8 +312,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void restore() {
-        producers.setAllowMentorBeforeAdviceErasure(false);
-        producers.setMentorWorkspaceIds(Set.of());
         silence(silencedBefore);
     }
 
@@ -330,7 +324,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     void shouldSendNothingForAnObviousPassAndRecordTheMentorsOutcome() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
             stage(review, request(review, metCandidate()));
-            sealForTheMentor(review);
+            seal(review);
             close(review);
 
             assertThat(resultOutcomes(review)).containsExactly("MET");
@@ -364,7 +358,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             List.of(),
                             List.of(new RuntimeNonResultDTO(
                                     review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
-            sealForTheMentor(review);
+            seal(review);
             close(review);
 
             assertThat(reviewItems(review)).containsExactly("WITHHELD EXECUTION_FAILED");
@@ -579,7 +573,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     void shouldGiveAnAdminTrialNoMentorEventAndNoFeedback() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.TRIAL)) {
             stage(review, request(review, notMetCandidate(SUMMARY)));
-            sealForTheMentor(review);
+            seal(review);
 
             assertThat(reviewItems(review)).containsExactly("TRIED null");
             assertThat(resultOutcomes(review)).isEmpty();
@@ -598,30 +592,25 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Case 7a: an Approve first draft that still waits for approval when the gate opens posts nothing. Its Results
-     * and its feedback rows stay, and the Mentor gets no event for it. ADR 0121, amendment of 2026-12-06, item 4, also
-     * closes it with its own stop reason. That stop reason is not in the code yet, so this test does not assert the
-     * draft's state.
+     * Case 7a: an Approve first draft of a review that an earlier release pinned LEGACY keeps waiting and posts nothing.
+     * Its results and its feedback rows stay, and the Mentor gets no event for it. ADR 0121, amendment of 2026-12-06,
+     * item 4, also closes it with its own stop reason. That stop reason is not in the code yet, so this test does not
+     * assert the draft's state.
      */
     @Test
-    void shouldPostNothingForAnApproveFirstDraftThatStillWaitsWhenTheGateOpens() {
+    void shouldPostNothingForAnApproveFirstDraftOfALegacyReviewThatStillWaits() {
         try (var review = claimedReview(FeedbackMode.APPROVE_FIRST, ReviewOrigin.REQUEST)) {
             UUID draft = legacyDraft(review);
             drain();
+
             assertThat(posts(review)).as("waiting for approval").isEmpty();
-
-            openTheGate(review);
-            drain();
-            drain();
-
-            assertThat(posts(review)).isEmpty();
             assertThat(resultOutcomes(review)).containsExactly("NOT_MET");
             assertThat(feedback(review))
                     .extracting(Feedback::id)
                     .as("the draft and its private feedback stay")
                     .contains(draft);
             assertThat(feedback(review)).noneMatch(row -> row.state().equals("DELIVERED"));
-            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
+            assertThat(producer(review)).containsExactly("LEGACY", "INHERITED", "LEGACY");
             assertThat(events(review)).isEmpty();
             assertThat(intake.admit(review.developerId(), 20)).isZero();
             assertThat(requests(review)).isEmpty();
@@ -629,11 +618,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Case 7b: a write that an approval started before the gate opens keeps its receipt and its readback after it. The
-     * flip writes it no second time, and the Mentor gets no event for it.
+     * Case 7b: an approved draft of a review that an earlier release pinned LEGACY is written once, with its receipt and
+     * its readback. A later pass writes it no second time, and the Mentor gets no event for it.
      */
     @Test
-    void shouldKeepTheReceiptAndReadbackOfAWriteThatStartedBeforeTheGateOpens() {
+    void shouldWriteAnApprovedDraftOfALegacyReviewOnceWithItsReceiptAndReadback() {
         try (var review = claimedReview(FeedbackMode.APPROVE_FIRST, ReviewOrigin.REQUEST)) {
             UUID draft = legacyDraft(review);
             drain();
@@ -656,7 +645,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             var readback = readback(review, draft);
             assertThat(readback).as("the send read its copy back").isNotNull();
 
-            openTheGate(review);
             drain();
             drain();
 
@@ -666,18 +654,19 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(feedback(review))
                     .singleElement()
                     .satisfies(row -> assertThat(row.state()).isEqualTo("DELIVERED"));
-            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
+            assertThat(producer(review)).containsExactly("LEGACY", "INHERITED", "LEGACY");
             assertThat(events(review)).isEmpty();
             assertThat(intake.admit(review.developerId(), 20)).isZero();
             assertThat(requests(review)).isEmpty();
         }
     }
 
-    /** A LEGACY draft that waits for approval: sealed while the gate is closed, then composed by its own run. */
+    /** A LEGACY draft that waits for approval: pinned LEGACY before its seal, then composed by its own run. */
     private UUID legacyDraft(ClaimedReview review) {
         stage(review, request(review, notMetCandidate(SUMMARY)));
+        pinLegacy(review);
         var admitted = seal(review);
-        assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
+        assertThat(producer(review)).containsExactly("LEGACY", "INHERITED", "LEGACY");
         var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
         return admission
                 .publishPackage(review.identity(), legacyComposition(admitted, context))
@@ -758,7 +747,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.identity().jobId()))
                     .isOne();
-            var admitted = sealForTheMentor(review);
+            var admitted = seal(review);
             assertThat(admitted.withheld())
                     .singleElement()
                     .satisfies(withheld -> assertThat(withheld.reason()).isEqualTo("COPY_AUTHORITY_UNAVAILABLE"));
@@ -1033,20 +1022,14 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         admission.stage(review.identity(), request);
     }
 
-    /** The seal, with the gate open for the author's workspace, as the release that opens it configures it. */
-    private AdmissionResponseDTO sealForTheMentor(ClaimedReview review) {
-        openTheGate(review);
-        try {
-            return seal(review);
-        } finally {
-            producers.setAllowMentorBeforeAdviceErasure(false);
-            producers.setMentorWorkspaceIds(Set.of());
-        }
-    }
-
-    private void openTheGate(ClaimedReview review) {
-        producers.setAllowMentorBeforeAdviceErasure(true);
-        producers.setMentorWorkspaceIds(Set.of(review.workspaceId()));
+    /**
+     * A review that a release before the mentor became the default pinned to LEGACY: every later seal of it inherits
+     * the pin, as the drain of ADR 0160 step 5 does.
+     */
+    private void pinLegacy(ClaimedReview review) {
+        owner.update(
+                "UPDATE review SET feedback_producer = 'LEGACY' WHERE id = ? AND feedback_producer IS NULL",
+                review.reviewId());
     }
 
     private AdmissionResponseDTO seal(ClaimedReview review) {
@@ -1063,7 +1046,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     /** A review whose one NOT_MET result the Mentor may answer: sealed for the Mentor, then closed. */
     private AdmissionResponseDTO sealedWithAFinding(ClaimedReview review) {
         stage(review, request(review, notMetCandidate(SUMMARY)));
-        var admitted = sealForTheMentor(review);
+        var admitted = seal(review);
         close(review);
         return admitted;
     }
