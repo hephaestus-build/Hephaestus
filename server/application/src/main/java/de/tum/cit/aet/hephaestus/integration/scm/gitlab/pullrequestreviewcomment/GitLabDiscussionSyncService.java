@@ -757,7 +757,9 @@ public class GitLabDiscussionSyncService {
         try {
             return OffsetDateTime.parse(value).toInstant();
         } catch (DateTimeParseException e) {
-            log.warn("Could not parse timestamp: value={}", value);
+            // The GitLab server writes this value with no length bound. A cut copy could split a credential so
+            // that the log mask misses it, so the record gives the length only.
+            log.warn("Could not parse discussion timestamp: length={}", value.length());
             return null;
         }
     }
