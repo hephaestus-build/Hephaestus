@@ -51,7 +51,7 @@ class FrozenScanReportTest extends BaseUnitTest {
                 List.of(),
                 List.of(reasons),
                 List.of(reasons),
-                new RemovalGuardDTO(RemovalGuardState.values()[0], 0, 0),
+                new RemovalGuardDTO(RemovalGuardState.NOT_NEEDED, 0, 0),
                 false,
                 0,
                 0);
