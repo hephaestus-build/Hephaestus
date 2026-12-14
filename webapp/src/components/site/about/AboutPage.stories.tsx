@@ -24,7 +24,7 @@ export const Showcase = meta.story({
 		projectManager: STORY_PROJECT_LEAD,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("An AI mentor for the work you are doing.")).toBeVisible();
+		await expect(canvas.getByText("Your personal AI mentor.")).toBeVisible();
 		await expect(canvas.getByText(/No study results are published yet/u)).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "People" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /^How research use works/u })).toBeVisible();
