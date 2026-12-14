@@ -6,11 +6,12 @@
         <rollback>
             <sql splitStatements="false"><![CDATA[
 -- The earlier release knows no REVIEW_UNFINISHED. Such an event opened nothing, as an expired one did.
+-- The lock comes first, so no server that still runs can record the reason between the rewrite and the check.
 SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.mentor_event IN ACCESS EXCLUSIVE MODE;
 UPDATE public.mentor_event SET reason = 'EXPIRED' WHERE reason = 'REVIEW_UNFINISHED';
 ALTER TABLE public.mentor_event DROP CONSTRAINT ck_mentor_event_reason,
-    ADD CONSTRAINT ck_mentor_event_reason CHECK (reason IN ('UNAUTHORIZED', 'AUTHOR_MISMATCH', 'ALREADY_OPENED', 'NO_REQUEST', 'STALE_REVISION', 'SOURCE_DELETED', 'REQUEST_SETTLED', 'NOT_OWNER', 'EVENT_MISMATCH', 'AUTHOR_NOT_CONSENTING', 'AUTHOR_NOT_MEMBER', 'OWNER_REFUSED', 'MEMBER_UNAVAILABLE', 'TEAM_GONE', 'TEAM_NOT_ADMITTED', 'FEATURE_OFF', 'EXPIRED')) NOT VALID;
-ALTER TABLE public.mentor_event VALIDATE CONSTRAINT ck_mentor_event_reason;
+    ADD CONSTRAINT ck_mentor_event_reason CHECK (reason IN ('UNAUTHORIZED', 'AUTHOR_MISMATCH', 'ALREADY_OPENED', 'NO_REQUEST', 'STALE_REVISION', 'SOURCE_DELETED', 'REQUEST_SETTLED', 'NOT_OWNER', 'EVENT_MISMATCH', 'AUTHOR_NOT_CONSENTING', 'AUTHOR_NOT_MEMBER', 'OWNER_REFUSED', 'MEMBER_UNAVAILABLE', 'TEAM_GONE', 'TEAM_NOT_ADMITTED', 'FEATURE_OFF', 'EXPIRED'));
             ]]></sql>
         </rollback>
     </changeSet>

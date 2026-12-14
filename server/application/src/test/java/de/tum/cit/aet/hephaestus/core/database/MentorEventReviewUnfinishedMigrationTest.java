@@ -26,6 +26,9 @@ class MentorEventReviewUnfinishedMigrationTest {
     private static final String CHANGELOG = "-fix-mentor-intake-waits-for-close.xml";
     private static final String CONTEXT = "prod";
     private static final String EVENT = "00000000-0000-0000-0000-000000979604";
+    private static final String REFUSED = "00000000-0000-0000-0000-000000979607";
+    private static final String REASONS =
+            "SELECT id || ' ' || disposition || ' ' || reason FROM mentor_event WHERE workspace_id = 979600 ORDER BY id";
 
     private static final String CHECK = """
             SELECT pg_get_constraintdef(oid) || ' validated=' || convalidated FROM pg_constraint
@@ -40,7 +43,14 @@ class MentorEventReviewUnfinishedMigrationTest {
             VALUES (979600, 979600, 'test.item', 979600, now());
             INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, audience, version_kind)
             VALUES ('00000000-0000-0000-0000-000000979602', 979600, 979600, 'ITEM', 'test:1', 'REQUEST', now(),
+                'PERSONAL', 'ITEM_REVISION'),
+                ('00000000-0000-0000-0000-000000979605', 979600, 979600, 'ITEM', 'test:2', 'REQUEST', now(),
                 'PERSONAL', 'ITEM_REVISION');
+            INSERT INTO mentor_event(id, account_id, kind, disposition, reason, workspace_id, review_id, job_id,
+                admission_digest, occurred_at, received_at)
+            VALUES ('00000000-0000-0000-0000-000000979607', 1, 'REVIEW_SEALED', 'RECORDED', 'OWNER_REFUSED', 979600,
+                '00000000-0000-0000-0000-000000979605', '00000000-0000-0000-0000-000000979606', 'd' || repeat('0', 63),
+                now(), now());
             """;
 
     private static final String UNFINISHED = """
@@ -70,17 +80,22 @@ class MentorEventReviewUnfinishedMigrationTest {
                 .asString()
                 .contains("REVIEW_UNFINISHED")
                 .endsWith("validated=true");
+        assertThat(PracticeMigrationFixture.column(owner, REASONS))
+                .as("the upgrade keeps an existing reason")
+                .containsExactly(REFUSED + " RECORDED OWNER_REFUSED");
         PracticeMigrationFixture.execute(owner, UNFINISHED);
 
         liquibase(owner, liquibase -> PracticeMigrationFixture.rollbackOnly(liquibase, CONTEXT, CHANGELOG));
 
         assertThat(PracticeMigrationFixture.column(owner, CHECK)).containsExactlyElementsOf(before);
-        assertThat(PracticeMigrationFixture.column(
-                        owner, "SELECT disposition || ' ' || reason FROM mentor_event WHERE id = '" + EVENT + "'"))
-                .containsExactly("RECORDED EXPIRED");
+        assertThat(PracticeMigrationFixture.column(owner, REASONS))
+                .as("the rollback rewrites only the new reason")
+                .containsExactly(EVENT + " RECORDED EXPIRED", REFUSED + " RECORDED OWNER_REFUSED");
 
         liquibase(owner, liquibase -> PracticeMigrationFixture.upgradeOnly(liquibase, CONTEXT, CHANGELOG));
         assertThat(PracticeMigrationFixture.column(owner, CHECK)).containsExactlyElementsOf(after);
+        assertThat(PracticeMigrationFixture.column(owner, REASONS))
+                .containsExactly(EVENT + " RECORDED EXPIRED", REFUSED + " RECORDED OWNER_REFUSED");
     }
 
     private interface LiquibaseStep {
