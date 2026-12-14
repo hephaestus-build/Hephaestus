@@ -330,6 +330,11 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
     private Work mergeRequest() {
         var scenario = data.scenario(DefinitionTestFixtures.definition());
         var workspace = scenario.workspace();
+        // A new workspace keeps the copy on the work off and stores no default mode. Without a stored default,
+        // the practice's own mode cannot turn the copy on. This contract checks what reaches the merge request.
+        jdbc.update(
+                "UPDATE workspace SET practice_default_feedback_mode='AUTOMATIC', work_copy_enabled=true WHERE id=?",
+                workspace.getId());
         jdbc.update(
                 "UPDATE practice SET feedback_mode=? WHERE workspace_id=? AND id=?",
                 FeedbackMode.AUTOMATIC.name(),
