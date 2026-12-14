@@ -152,6 +152,72 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(inScope.get(Long.toString(accountId(hidden)))).isFalse();
     }
 
+    /** A person's own settings are private, so two members who differ only in them read the same to every reader. */
+    @Test
+    @WithAdminUser
+    void shouldDescribeMembersWhoDifferOnlyInTheirOwnSettingsTheSame() {
+        User owner = persistUser("own-settings-owner");
+        Workspace workspace = createWorkspace("own-settings", "Own settings", "own-settings", AccountType.ORG, owner);
+        ensureAdminMembership(workspace);
+        User usual = persistUser("own-settings-usual");
+        User changed = persistUser("own-settings-changed");
+        User reader = persistUser("mentor");
+        for (User member : List.of(usual, changed, reader)) ensureMembership(workspace, member, WorkspaceRole.MEMBER);
+        jdbc.update(
+                "UPDATE account SET ai_choice='NO_AI',ai_choice_at=now(),feedback_delivery_enabled=false WHERE id=?",
+                accountId(changed));
+
+        for (Consumer<HttpHeaders> caller : List.<Consumer<HttpHeaders>>of(
+                TestAuthUtils.withCurrentUser(),
+                headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"))) {
+            var listed = listedMembers(workspace, caller);
+            assertSameButForTheAccount(listed.get(accountId(usual)), listed.get(accountId(changed)));
+        }
+        assertSameButForTheAccount(shown(workspace, usual), shown(workspace, changed));
+    }
+
+    private Map<Long, WorkspaceMembershipDTO> listedMembers(Workspace workspace, Consumer<HttpHeaders> caller) {
+        var page = Objects.requireNonNull(webTestClient
+                .get()
+                .uri("/workspaces/{slug}/members?size=50", workspace.getWorkspaceSlug())
+                .headers(caller)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<OffsetPageDTO<WorkspaceMembershipDTO>>() {})
+                .returnResult()
+                .getResponseBody());
+        Map<Long, WorkspaceMembershipDTO> members = new HashMap<>();
+        for (var member : page.content()) members.put(Long.parseLong(member.account().id()), member);
+        return members;
+    }
+
+    private WorkspaceMembershipDTO shown(Workspace workspace, User member) {
+        return Objects.requireNonNull(webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/members/{id}/hidden", workspace.getWorkspaceSlug(), accountId(member))
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new SetMemberHiddenRequestDTO(false))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(WorkspaceMembershipDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private static void assertSameButForTheAccount(
+            @Nullable WorkspaceMembershipDTO usual, @Nullable WorkspaceMembershipDTO changed) {
+        assertThat(usual).isNotNull();
+        assertThat(usual.eligibleForPracticeReview()).isTrue();
+        assertThat(usual.inReviewScope()).isTrue();
+        assertThat(changed)
+                .usingRecursiveComparison()
+                .ignoringFields("account", "joinedAt")
+                .isEqualTo(usual);
+    }
+
     /** Whether each listed member answered, by account id; a missing fact maps to null. */
     private Map<String, @Nullable Boolean> publicActivityAnswered(Workspace workspace, Consumer<HttpHeaders> caller) {
         var page = Objects.requireNonNull(webTestClient

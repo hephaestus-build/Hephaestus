@@ -125,16 +125,17 @@ public class PracticeReviewCoverageService {
 
     private PracticeReviewScopeSummaryDTO summary(ReviewWorkspace workspace, WorkspaceReviewScope scope, int volume) {
         int monitored = workspaceQueries.repositorySettings(workspace.id()).size();
-        var eligible = eligibleAccountIds(workspace.id());
+        // Not the people that a review may read now: a count that moves with one person's AI choice would show it.
+        var selectable = selections.selectableAccountIds(workspace.id());
         return new PracticeReviewScopeSummaryDTO(
                 WorkspaceReviewRepositories.countInScope(
                         scope.repositoryMode(),
                         () -> monitored,
                         () -> scope.repositories().size()),
                 monitored,
-                // The people Members marks as in scope: a selected person who is no longer eligible is not counted.
-                (int) eligible.stream().filter(scope::admitsPerson).count(),
-                eligible.size(),
+                // The people Members marks as in scope: a selected person whom the scope can no longer hold is not counted.
+                (int) selectable.stream().filter(scope::admitsPerson).count(),
+                selectable.size(),
                 volume,
                 ESTIMATE_WINDOW_DAYS);
     }
@@ -142,7 +143,7 @@ public class PracticeReviewCoverageService {
     public PracticeReviewScopePreviewDTO preview(ReviewWorkspace workspace, WorkspaceReviewScope proposed, int volume) {
         validate(workspace.id(), proposed);
         var before = scope(workspace);
-        boolean widens = eligibleAccountIds(workspace.id()).stream()
+        boolean widens = selections.selectableAccountIds(workspace.id()).stream()
                 .anyMatch(id -> proposed.admitsPerson(id) && !before.admitsPerson(id));
         for (var repository : monitored.repositories(workspace.id()).values()) {
             var old = before.repositories().stream()
@@ -170,7 +171,7 @@ public class PracticeReviewCoverageService {
         var indexed = monitored.repositories(workspaceId);
         if (requested.repositories().stream().anyMatch(t -> !indexed.containsKey(t.repositoryItemId())))
             throw new InvalidReviewScopeException("Select only repositories this workspace monitors.");
-        if (!eligibleAccountIds(workspaceId).containsAll(requested.accountIds()))
+        if (!selections.selectableAccountIds(workspaceId).containsAll(requested.accountIds()))
             throw new InvalidReviewScopeException("Select only eligible workspace members.");
     }
 
