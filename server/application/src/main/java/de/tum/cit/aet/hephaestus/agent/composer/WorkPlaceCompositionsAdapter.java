@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackDraftBuilder;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchorQuery;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -100,9 +101,10 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         var job = job(review);
         if (handoff == null || job == null || !handoff.getPayloadDigest().equals(prompt.handoffDigest()))
             return new Check.Refused(List.of("The review's work place is gone"));
-        var session = WorkPlaceComposer.session(
-                WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest()),
-                mapper.readTree(prompt.publicHistory()));
+        var scoped = WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest());
+        var session = WorkPlaceComposer.session(scoped, mapper.readTree(prompt.publicHistory()));
+        // The handoff's change file pinned which citations the prompt offered as anchors.
+        byte @Nullable [] change = scoped.files().get(PinnedInlineAnchorQuery.CHANGE_PATH);
         JsonNode answer;
         try {
             answer = mapper.readTree(arguments);
@@ -125,7 +127,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                                 ResultAdmissionService.citationAttempt(job));
                         var read = composition.readForPreparation(job, rows);
                         var built = FeedbackDraftBuilder.build(
-                                job, request, rows, read.support(), projection.anchors(job, rows));
+                                job, request, rows, read.support(), projection.anchors(rows, change));
                         return new Built(built, read.copies());
                     })),
                     built -> new AttemptCopyReceipts.LateCopies(built.copies()));
