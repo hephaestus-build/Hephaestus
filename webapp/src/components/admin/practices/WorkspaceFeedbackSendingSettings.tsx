@@ -52,8 +52,8 @@ export function WorkspaceFeedbackSendingSettings({
 						<AlertTitle>Sending is paused</AlertTitle>
 						<AlertDescription>
 							Reviews continue, but no new feedback goes out: not on the work, not on practice
-							pages, and not in conversations. Feedback delivered before stays readable. Feedback
-							that is withheld during the pause is not kept for later.
+							pages, and not in conversations. Feedback delivered before stays readable. Resuming
+							sending does not send feedback withheld during the pause.
 						</AlertDescription>
 					</Alert>
 				) : null}
