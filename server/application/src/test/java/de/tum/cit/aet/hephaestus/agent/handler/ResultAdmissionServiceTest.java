@@ -11,6 +11,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSou
 import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchorQuery;
+import de.tum.cit.aet.hephaestus.agent.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -124,6 +126,7 @@ import tools.jackson.databind.node.ObjectNode;
 
 class ResultAdmissionServiceTest extends BaseUnitTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final FeedbackProducerSelection producers = legacyProducer(events);
     private final AgentRuns runs = mock(AgentRuns.class);
     private static final UUID LEASE = UUID.fromString("fafb277e-9c90-58ff-9167-1f1b3b0dce88");
 
@@ -180,7 +183,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 mapper,
                 new PracticeCatalogInjector(mapper),
                 jobs,
-                legacyProducer(events));
+                producers);
         service = new ResultAdmissionService(
                 jobs,
                 proof,
@@ -881,9 +884,11 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         verify(output).seal(any(), any());
     }
 
+    /** A trial chooses no producer. A scan composes nothing, so its job takes only its observations, with no pin. */
     @ParameterizedTest
-    @CsvSource({"ITEM, TRIAL", "SCAN, REQUEST"})
-    void shouldPublishNoItemSealForATrialOrScan(ReviewKind kind, ReviewOrigin origin) {
+    @CsvSource({"ITEM, TRIAL, LEGACY,", "SCAN, REQUEST, OBSERVATIONS, SCAN"})
+    void shouldPublishNoItemSealForATrialOrScan(
+            ReviewKind kind, ReviewOrigin origin, FeedbackProducer producer, @Nullable FeedbackProducerReason reason) {
         var assignment = sealable();
         when(assignments.review(job))
                 .thenReturn(new ReviewSnapshot(
@@ -899,6 +904,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
         assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
 
+        assertThat(job.getFeedbackProducer()).isEqualTo(producer);
+        assertThat(job.getFeedbackProducerReason()).isEqualTo(reason);
+        verify(producers, never()).choose(any(), any(), any(), any());
         verifyNoInteractions(events);
     }
 
@@ -1098,13 +1106,14 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         return new AdmittedResultSnapshot(id, candidate, List.of());
     }
 
-    /** The real hand-off with its gate closed, as by default: every seal stays LEGACY and is announced. */
+    /**
+     * The real hand-off, with every seal on LEGACY as a route without a cutover takes it. The choice is fixed, so these
+     * tests do not depend on the route table that {@link FeedbackProducerSelectionTest} owns.
+     */
     static FeedbackProducerSelection legacyProducer(ApplicationEventPublisher events) {
-        var pins = mock(ReviewProducerPin.class);
-        lenient().when(pins.pinned(anyLong(), any())).thenReturn(Optional.empty());
-        return new FeedbackProducerSelection(
+        var selection = spy(new FeedbackProducerSelection(
                 new FeedbackProducerProperties(),
-                pins,
+                mock(ReviewProducerPin.class),
                 mock(ReviewJobAssignments.class),
                 mock(MentorReviewIntake.class),
                 events,
@@ -1114,6 +1123,12 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 mock(TeamReviewIntake.class),
                 mock(TeamFeedbackPort.class),
                 mock(TeamAiPermission.class),
-                mock(TeamResults.class));
+                mock(TeamResults.class)));
+        lenient()
+                .doReturn(new FeedbackProducerSelection.Choice(
+                        FeedbackProducer.LEGACY, FeedbackProducerReason.UNSUPPORTED_ROUTE))
+                .when(selection)
+                .choose(any(), any(), any(), any());
+        return selection;
     }
 }
