@@ -170,6 +170,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedFeedback;
@@ -366,6 +367,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackCopiedIdentities copiedIdentities;
+
+    @Autowired
+    private HistoryCustodyQuery custody;
 
     @Autowired
     private FeedbackSendQueue sendQueue;
@@ -1259,11 +1263,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Intended (#6506): nobody can name the people of earlier feedback without a record, so feedback composed from it
-     * gets no record either. An erasure then decides it by its job, which can delete too much but never too little.
+     * Intended (#6506): nobody can name every person of earlier feedback without a record, so feedback composed from it
+     * gets an incomplete record. It names the people whom its jobs' receipts name, and an erasure also decides it by
+     * its job, which can delete too much but never too little.
      */
     @Test
-    void shouldRecordNobodyOnFeedbackComposedFromEarlierFeedbackWithoutARecord() {
+    void shouldRecordThePeopleOfItsJobsOnFeedbackComposedFromEarlierFeedbackWithoutARecord() {
         try (var earlier = claimedReview(FeedbackMode.AUTOMATIC)) {
             UUID first = published(earlier, SUMMARY);
             // As feedback from before the record existed.
@@ -1274,17 +1279,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             deliveredOnTheWork(earlier.workspaceId(), first);
 
             try (var review = claim(earlier.work(), List.of(), false)) {
-                assertNoCopyRecord(review.workspaceId(), published(review, PLACE_SUMMARY));
+                assertIncompleteRecord(review, published(review, PLACE_SUMMARY));
             }
         }
     }
 
     /**
      * Intended (#6506): nothing proves which private history the review's own composer read, so its private feedback
-     * gets no record, and an erasure decides it by its job.
+     * gets an incomplete record with the people whom its jobs' receipts name, and an erasure also decides it by its job.
      */
     @Test
-    void shouldRecordNobodyOnThePrivateFeedbackOfTheReviewsOwnComposer() {
+    void shouldRecordThePeopleOfItsJobsOnThePrivateFeedbackOfTheReviewsOwnComposer() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             acceptsQuestions(review.work().reviewed().workspace());
             var response = admitStaged(review.identity(), request(review));
@@ -1308,8 +1313,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     review.identity(),
                     new FeedbackPackage(List.of(result.resultId()), List.of(conversation), false, null));
 
-            assertNoCopyRecord(
-                    review.workspaceId(), prepared.pieces().getFirst().feedbackId());
+            assertIncompleteRecord(review, prepared.pieces().getFirst().feedbackId());
         }
     }
 
@@ -1324,10 +1328,27 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(LlmCatalogTestFixtures.conversationBinding(workspace, model));
     }
 
-    private void assertNoCopyRecord(long workspaceId, UUID feedbackId) {
+    /** The record is not complete, and it names people whom the receipts of the feedback's jobs name. */
+    private void assertIncompleteRecord(ClaimedReview review, UUID feedbackId) {
+        long workspaceId = review.workspaceId();
         assertThat(feedback.findById(feedbackId).orElseThrow().isCopiedIdentitiesRecorded())
                 .isFalse();
-        assertThat(copiedIdentities.recorded(workspaceId, List.of(feedbackId))).isEmpty();
+        List<UUID> jobs = jdbc.queryForList(
+                        "SELECT DISTINCT m.job_id FROM review_item m WHERE m.workspace_id = ? AND m.job_id IS NOT NULL"
+                                + " AND (m.review_id = ? OR m.result_id IN (SELECT b.result_id FROM feedback_basis b"
+                                + " WHERE b.workspace_id = ? AND b.feedback_id = ?))",
+                        UUID.class,
+                        workspaceId,
+                        review.reviewId(),
+                        workspaceId,
+                        feedbackId)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+        // A receipt can gain people after the feedback was recorded, never lose them while the job is kept.
+        assertThat(copiedIdentities.recorded(workspaceId, List.of(feedbackId)).get(feedbackId))
+                .isNotEmpty()
+                .isSubsetOf(custody.find(workspaceId, jobs).copiedIdentities());
     }
 
     private UUID published(ClaimedReview review, String summary) {

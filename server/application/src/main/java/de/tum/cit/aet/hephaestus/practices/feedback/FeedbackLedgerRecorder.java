@@ -4,9 +4,10 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceSigner;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -29,14 +30,26 @@ public class FeedbackLedgerRecorder {
     private final FeedbackOutcomes outcomes;
     private final FeedbackCopiedIdentities copiedIdentities;
 
-    /** @param copiedPeople as {@link FeedbackDraft#copiedPeople()}; null writes no copy record */
+    /**
+     * The people to record for a new piece, as {@link FeedbackCopiedIdentities#of} gives them. Call it before the
+     * transaction holds a person's identity.
+     */
+    public FeedbackCopiedIdentities.CopiedPeople copiedPeople(
+            long workspaceId,
+            UUID reviewId,
+            @Nullable List<PersonCopyIdentity> copiedPeople,
+            Collection<UUID> resultIds) {
+        return copiedIdentities.of(workspaceId, reviewId, copiedPeople, resultIds);
+    }
+
+    /** @param copied as {@link #copiedPeople} gives them for this piece */
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(
             Feedback row,
             List<FeedbackBasis> edges,
             List<FeedbackCopy> planned,
             @Nullable String model,
-            @Nullable List<PersonCopyIdentity> copiedPeople,
+            FeedbackCopiedIdentities.CopiedPeople copied,
             Instant preparedAt) {
         sign(row, planned, model, preparedAt);
         feedback.saveAndFlush(row);
@@ -44,7 +57,7 @@ public class FeedbackLedgerRecorder {
         copies.saveAll(planned);
         basis.flush();
         copies.flush();
-        if (copiedPeople != null) copiedIdentities.record(row, copiedPeople);
+        copiedIdentities.record(row, copied);
         outcomes.created(row);
     }
 

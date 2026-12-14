@@ -248,6 +248,36 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(erased.get("result")).isOne();
     }
 
+    /**
+     * The feedback names the people of its job's receipt for as long as it is stored. The receipt counts for the review
+     * that composed the feedback, also when the feedback cites no result of that review.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldDeleteFeedbackThatKeepsThePeopleOfItsJobsReceipt(boolean citesItsOwnReview) {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        jdbc.update(
+                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
+                        + " VALUES (?,?,?,'READY',CAST(? AS jsonb))",
+                UUID.randomUUID(),
+                result.getWorkspaceId(),
+                job,
+                "{\"dependencies\":\"UNKNOWN\",\"identities\":[{\"providerType\":\"GITLAB\",\"providerOrigin\":\""
+                        + provider.getServerUrl() + "\",\"subject\":\"" + SUBJECT + "\"}]}");
+        UUID feedback = feedback();
+        record(feedback, null, citesItsOwnReview ? List.of(result.getId()) : List.of());
+        jdbc.update("DELETE FROM person_evidence_copy WHERE job_id=?", job);
+        jdbc.update("DELETE FROM review_job WHERE id=?", job);
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=? AND copied_identities_recorded", feedback))
+                .as("the record does not claim to be complete")
+                .isZero();
+
+        erase(person());
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(feedback)).isFalse();
+    }
+
     @Test
     void shouldRefuseASecondRecordOfTheSameFeedback() {
         UUID feedback = feedback();
@@ -362,13 +392,21 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    /** The feedback's own copy record, as the preparation writes it. */
+    /** The feedback's own complete copy record, as the preparation writes it. */
     private void composedFrom(UUID feedback, String... subjects) {
-        transactions.executeWithoutResult(status -> copies.record(
-                pieces.findByIdAndWorkspaceId(feedback, result.getWorkspaceId()).orElseThrow(),
+        record(
+                feedback,
                 Arrays.stream(subjects)
                         .map(subject -> new PersonCopyIdentity("GITLAB", provider.getServerUrl(), subject, null))
-                        .toList()));
+                        .toList(),
+                List.of(result.getId()));
+    }
+
+    /** The copy record of feedback whose composition knows its {@code people}, or does not know them when null. */
+    private void record(UUID feedback, @Nullable List<PersonCopyIdentity> people, List<UUID> cited) {
+        transactions.executeWithoutResult(status -> copies.record(
+                pieces.findByIdAndWorkspaceId(feedback, result.getWorkspaceId()).orElseThrow(),
+                copies.of(result.getWorkspaceId(), result.getReviewId(), people, cited)));
     }
 
     private boolean feedbackIsKept(UUID feedback) {

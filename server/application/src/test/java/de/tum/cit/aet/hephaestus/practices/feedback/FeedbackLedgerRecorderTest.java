@@ -18,6 +18,9 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class FeedbackLedgerRecorderTest {
+    private static final FeedbackCopiedIdentities.CopiedPeople NOBODY =
+            new FeedbackCopiedIdentities.CopiedPeople(true, List.of());
+
     @Test
     void shouldSurfaceAConstraintFailureBeforeSendingIsPossible() {
         var feedback = mock(FeedbackRepository.class);
@@ -29,7 +32,7 @@ class FeedbackLedgerRecorderTest {
         doThrow(new IllegalStateException("basis constraint")).when(basis).flush();
         assertThatThrownBy(() -> new FeedbackLedgerRecorder(
                                 feedback, basis, copies, provenance, outcomes, mock(FeedbackCopiedIdentities.class))
-                        .record(row, List.of(), List.of(), null, null, Instant.EPOCH))
+                        .record(row, List.of(), List.of(), null, NOBODY, Instant.EPOCH))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("basis constraint");
     }
@@ -51,7 +54,7 @@ class FeedbackLedgerRecorderTest {
 
         new FeedbackLedgerRecorder(
                         feedback, basis, copies, provenance, outcomes, mock(FeedbackCopiedIdentities.class))
-                .record(row, List.of(), List.of(note), "model", null, Instant.EPOCH);
+                .record(row, List.of(), List.of(note), "model", NOBODY, Instant.EPOCH);
 
         assertThat(row.getProvenance()).isEqualTo("signed-summary");
         assertThat(note.getProvenance()).isEqualTo("signed-note");

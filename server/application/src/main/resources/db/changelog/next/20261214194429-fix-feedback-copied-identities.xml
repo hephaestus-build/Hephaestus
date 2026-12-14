@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1797273898461-1" author="hephaestus">
-        <comment>Feedback gains its own copy record: the people whose words its composition read. Feedback from before this change has none, so a person's erasure decides it by the job that made its results, as before.</comment>
+        <comment>Feedback gains its own copy record: the people whose words its composition read. Feedback from before this change has no complete record, so a person's erasure also decides it by the job that made its results, as before.</comment>
         <addColumn tableName="feedback">
             <column defaultValueBoolean="false" name="copied_identities_recorded" type="BOOLEAN">
                 <constraints nullable="false"/>
@@ -56,5 +56,54 @@ ALTER TABLE public.feedback_copied_identity
         <rollback>
             <sql>ALTER TABLE public.feedback_copied_identity DROP CONSTRAINT ck_feedback_copied_identity_provider, DROP CONSTRAINT sfk_feedback_copied_identity_feedback</sql>
         </rollback>
+    </changeSet>
+    <changeSet id="1797273898461-6" author="hephaestus">
+        <comment>Stored feedback takes the people whose words it may contain, and names them for as long as it is stored. They are the people whom the receipts of the jobs behind it name: the jobs of its own review, of the results that it cites, and every job that these copied. Feedback with a job whose receipt is gone takes everyone whom an earlier result of its workspace copied. The record stays incomplete. EXCEPT drops a duplicate and a person who is already a row, so a second run adds nothing.</comment>
+        <sql><![CDATA[
+INSERT INTO public.feedback_copied_identity (workspace_id, feedback_id, provider_type, provider_origin, subject, team_id)
+WITH RECURSIVE reached AS (
+    SELECT made.workspace_id, made.feedback_id, made.job_id FROM (
+        SELECT b.workspace_id, b.feedback_id, m.job_id FROM public.feedback_basis b
+        JOIN public.review_item m ON m.result_id = b.result_id AND m.workspace_id = b.workspace_id
+        UNION ALL
+        SELECT f.workspace_id, f.id, m.job_id FROM public.feedback f
+        JOIN public.review_item m ON m.review_id = f.review_id AND m.workspace_id = f.workspace_id
+    ) made
+    UNION
+    SELECT r.workspace_id, r.feedback_id, copied.id::uuid FROM reached r
+    JOIN public.person_evidence_copy c ON c.job_id = r.job_id AND c.workspace_id = r.workspace_id
+    CROSS JOIN LATERAL jsonb_array_elements_text(
+        CASE WHEN jsonb_typeof(c.payload->'copiedJobs') = 'array' THEN c.payload->'copiedJobs' ELSE '[]'::jsonb END) copied(id)
+), unproven AS (
+    SELECT f.workspace_id, f.id, f.created_at FROM public.feedback f
+    WHERE NOT EXISTS (SELECT 1 FROM reached r WHERE r.feedback_id = f.id AND r.workspace_id = f.workspace_id)
+       OR EXISTS (SELECT 1 FROM reached r WHERE r.feedback_id = f.id AND r.workspace_id = f.workspace_id
+            AND NOT EXISTS (SELECT 1 FROM public.person_evidence_copy c
+                WHERE c.job_id = r.job_id AND c.workspace_id = r.workspace_id AND c.state <> 'ERASED'))
+), people AS (
+    SELECT i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id, min(r.recorded_at) AS since
+    FROM public.review_item_copied_identity i
+    JOIN public.review_item m ON m.workspace_id = i.workspace_id AND m.review_id = i.review_id
+        AND m.practice_id = i.practice_id AND m.item_id = i.item_id
+    JOIN public.result r ON r.id = m.result_id AND r.workspace_id = m.workspace_id
+    GROUP BY i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id
+)
+(
+    SELECT r.workspace_id, r.feedback_id,
+           person->>'providerType', person->>'providerOrigin', person->>'subject', person->>'teamId'
+    FROM reached r
+    JOIN public.person_evidence_copy c
+        ON c.job_id = r.job_id AND c.workspace_id = r.workspace_id AND c.state <> 'ERASED'
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(c.payload->'identities') = 'array' THEN c.payload->'identities' ELSE '[]'::jsonb END) person
+    UNION
+    SELECT u.workspace_id, u.id, p.provider_type, p.provider_origin, p.subject, p.team_id
+    FROM unproven u JOIN people p ON p.workspace_id = u.workspace_id AND p.since <= u.created_at
+)
+EXCEPT
+SELECT workspace_id, feedback_id, provider_type, provider_origin, subject, team_id
+FROM public.feedback_copied_identity;
+        ]]></sql>
+        <rollback/>
     </changeSet>
 </databaseChangeLog>

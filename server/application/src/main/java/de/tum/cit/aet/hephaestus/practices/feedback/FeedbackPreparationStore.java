@@ -359,6 +359,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .checks(Map.copyOf(draft.checks()))
                 .createdAt(preparedAt)
                 .build();
+        var copied = ledger.copiedPeople(
+                draft.workspaceId(), draft.reviewId(), draft.copiedPeople(), byId.keySet());
         if (!privacy.holdForAccountWrite(draft.developerId()))
             throw new FeedbackPreparationRefusal(
                     FeedbackPreparationRefusal.Reason.RECIPIENT_UNAVAILABLE, "Recipient processing is suppressed.");
@@ -380,7 +382,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (draft.state() != FeedbackState.WITHHELD
                 && !prepared.withheldCopies().isEmpty())
             throw conflict("Some entries are no longer publishable: " + prepared.withheldCopies());
-        ledger.record(row, edges, planned, draft.model(), draft.copiedPeople(), preparedAt);
+        ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
         policy.prepared(row, repair ? null : copyDeadline(review, preparedAt));
         preparation.recorded(
                 prepared,

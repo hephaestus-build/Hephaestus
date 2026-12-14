@@ -108,8 +108,8 @@ public class Feedback {
     private JsonNode composition = JsonNodeFactory.instance.objectNode();
 
     /**
-     * Whether {@link FeedbackCopiedIdentity} names every person whose words this feedback's composition read. Only
-     * {@link FeedbackCopiedIdentities} sets it.
+     * Whether {@link FeedbackCopiedIdentity} names every person whose words this feedback's composition read. When not,
+     * the people whom it names are those that were known. Only {@link FeedbackCopiedIdentities} sets it.
      */
     @ColumnDefault("false")
     @Column(name = "copied_identities_recorded", nullable = false)

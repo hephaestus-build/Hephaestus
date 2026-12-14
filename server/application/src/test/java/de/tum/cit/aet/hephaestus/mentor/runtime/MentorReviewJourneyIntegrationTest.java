@@ -934,8 +934,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The read after the seal puts the person on the job's receipt, and the receipt expires long before the feedback.
-     * The next review of the same work takes the person over from the receipt, so a later erasure still finds both
-     * reviews' feedback. It also deletes the next review's result, whose record now names the person.
+     * The next review of the same work takes the person over from the receipt, so a later erasure still finds its
+     * feedback and its result: their records now name the person. The second review's feedback stays: its own record
+     * names the people that its call read, as when the receipts are kept.
      */
     @Test
     void shouldDeleteTheFeedbackOfRepeatedReviewsAfterTheirReceiptsExpired() {
@@ -960,7 +961,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
                     assertThat(reviews.stream().map(this::feedbackLeft).toList())
                             .as("feedback left of the three reviews")
-                            .containsExactly(0, 0, 0);
+                            .containsExactly(0, 1, 0);
                     assertThat(reviews.stream().map(this::resultsLeft).toList())
                             .as("results left of the three reviews")
                             .containsExactly(0, 1, 0);
