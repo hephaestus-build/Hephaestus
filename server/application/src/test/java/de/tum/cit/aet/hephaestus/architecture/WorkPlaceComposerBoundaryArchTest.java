@@ -38,8 +38,19 @@ import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamFeedbackPort;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.lang.classfile.ClassFile;
+import java.lang.classfile.CodeModel;
+import java.lang.classfile.instruction.FieldInstruction;
+import java.lang.classfile.instruction.InvokeDynamicInstruction;
+import java.lang.constant.ClassDesc;
+import java.lang.constant.ConstantDesc;
+import java.lang.constant.DynamicConstantDesc;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +63,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -165,9 +177,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
     private static final String ACTION_KIND = CORE_ACTION + "ActionKind";
 
+    private static final ClassDesc SWITCH_BOOTSTRAPS = ClassDesc.of("java.lang.runtime.SwitchBootstraps");
+
     /**
      * The outbox action kinds that post learner-visible text on Slack, and the classes that may name them. {@code
-     * ActionRequest} maps every kind to its lane. A class that
+     * ActionRequest} names every kind to choose its delivery-key prefix. A class that
      * queues one of these actions names its kind, so no other class can queue it.
      */
     static final Map<String, Set<String>> LEARNER_ACTIONS = Map.of(
@@ -377,7 +391,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(actionReaders(FIXTURES, LEARNER_ACTIONS))
                 .isEqualTo(Map.of(
                         "SLACK_NOTICE",
-                        Set.of(QueuesASlackNotice.class.getName(), SwitchesToQueueANotice.class.getName())));
+                        Set.of(
+                                QueuesASlackNotice.class.getName(),
+                                SwitchesToQueueANotice.class.getName(),
+                                SwitchesWithANullCase.class.getName(),
+                                MatchesANoticePattern.class.getName())));
     }
 
     @Test
@@ -397,7 +415,10 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     @Test
     void flagsACopyOnTheWorkOutsideTheWorkPlace() {
         assertThat(onWorkSurfaces(FIXTURES))
-                .containsExactlyInAnyOrder(IssueLikeSurface.class.getName(), IssueLikeSurfaceInAField.class.getName());
+                .containsExactlyInAnyOrder(
+                        IssueLikeSurface.class.getName(),
+                        IssueLikeSurfaceInAField.class.getName(),
+                        IssueLikeSurfaceFromAHolder.class.getName());
     }
 
     @Test
@@ -484,58 +505,129 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
      * it, so the result equals the owners exactly when no other class names a kind and every owner still does.
      */
     static Map<String, Set<String>> actionReaders(JavaClasses scope, Map<String, Set<String>> owners) {
-        // A switch on the enum compiles to a call of ordinal() and a read of a synthetic map class of the top-level
-        // class, whose initializer reads the constants of the cases. ArchUnit drops the read of the map, so the kinds
-        // that a map reads count for each class of its top-level class that calls ordinal().
+        // A classic switch on the enum reads a synthetic map class, whose initializer reads the constants of its cases.
+        // ArchUnit drops the read of the map. A switch with a null case or a pattern names its cases only as arguments
+        // of an invokedynamic bootstrap, which ArchUnit does not show. So the class file tells which kinds a class
+        // switches on.
+        var mapKinds = new HashMap<String, Set<String>>();
+        for (var type : scope) {
+            if (type.getModifiers().contains(JavaModifier.SYNTHETIC)) mapKinds.put(type.getName(), kindsRead(type));
+        }
         var readers = new TreeMap<String, Set<String>>();
         for (var type : scope) {
-            if (type.getName().equals(ACTION_KIND)) continue;
-            var namers = type.getModifiers().contains(JavaModifier.SYNTHETIC)
-                    ? switchers(scope, type)
-                    : List.of(type.getName());
-            for (var access : type.getFieldAccessesFromSelf()) {
-                var kind = access.getName();
-                if (!access.getTargetOwner().getName().equals(ACTION_KIND) || !owners.containsKey(kind)) continue;
-                for (var namer : namers) {
-                    var reader = owners.get(kind).stream()
-                            .filter(owner -> covers(Set.of(owner), namer))
-                            .findFirst()
-                            .orElse(namer);
-                    readers.computeIfAbsent(kind, name -> new TreeSet<>()).add(reader);
-                }
+            if (type.getName().equals(ACTION_KIND) || type.getModifiers().contains(JavaModifier.SYNTHETIC)) continue;
+            var kinds = new TreeSet<>(kindsRead(type));
+            kinds.addAll(switchKinds(type, mapKinds));
+            for (var kind : kinds) {
+                if (!owners.containsKey(kind)) continue;
+                readers.computeIfAbsent(kind, name -> new TreeSet<>()).add(ownerOf(type, owners.get(kind)));
             }
         }
         return readers;
     }
 
-    /** The classes of a synthetic class's top-level class that switch on the action kind, or else that class. */
-    private static List<String> switchers(JavaClasses scope, JavaClass synthetic) {
-        var name = synthetic.getName();
-        var top = name.contains("$") ? name.substring(0, name.indexOf('$')) : name;
-        var switchers = scope.stream()
-                .filter(type -> !type.getModifiers().contains(JavaModifier.SYNTHETIC))
-                .filter(type -> type.getName().equals(top) || type.getName().startsWith(top + "$"))
-                .filter(type -> type.getMethodCallsFromSelf().stream()
-                        .anyMatch(call -> call.getTargetOwner().getName().equals(ACTION_KIND)
-                                && call.getName().equals("ordinal")))
-                .map(JavaClass::getName)
-                .toList();
-        return switchers.isEmpty() ? List.of(top) : switchers;
+    /** The listed owner that is the class or encloses it, or else the class: a separate class never borrows a name. */
+    private static String ownerOf(JavaClass type, Set<String> owners) {
+        for (Optional<JavaClass> scope = Optional.of(type);
+                scope.isPresent();
+                scope = scope.get().getEnclosingClass()) {
+            if (owners.contains(scope.get().getName())) return scope.get().getName();
+        }
+        return type.getName();
     }
 
-    /** The classes whose declared copy capabilities include a copy on the work. */
+    private static Set<String> kindsRead(JavaClass type) {
+        var kinds = new TreeSet<String>();
+        for (var access : type.getFieldAccessesFromSelf()) {
+            if (access.getTargetOwner().getName().equals(ACTION_KIND)) kinds.add(access.getName());
+        }
+        return kinds;
+    }
+
+    /** The kinds that the class's switches name: through a synthetic map class, or as labels of a switch bootstrap. */
+    private static Set<String> switchKinds(JavaClass type, Map<String, Set<String>> mapKinds) {
+        var kind = ClassDesc.of(ACTION_KIND);
+        var switchMap = "$SwitchMap$" + ACTION_KIND.replace('.', '$');
+        var kinds = new TreeSet<String>();
+        for (var method : ClassFile.of().parse(classBytes(type)).methods()) {
+            for (var element : method.code().map(CodeModel::elementList).orElse(List.of())) {
+                if (element instanceof FieldInstruction field && field.name().equalsString(switchMap))
+                    kinds.addAll(
+                            mapKinds.getOrDefault(field.owner().asInternalName().replace('/', '.'), Set.of()));
+                if (element instanceof InvokeDynamicInstruction indy
+                        && indy.bootstrapMethod().owner().equals(SWITCH_BOOTSTRAPS)) {
+                    boolean onKind =
+                            indy.typeSymbol().parameterList().getFirst().equals(kind);
+                    for (var label : indy.bootstrapArgs()) {
+                        if (onKind && label instanceof String name) kinds.add(name);
+                        enumLabel(label).ifPresent(kinds::add);
+                    }
+                }
+            }
+        }
+        return kinds;
+    }
+
+    /**
+     * The constant of an action-kind label of a pattern switch, which javac writes as
+     * {@code EnumDesc.of(ClassDesc.of(enum), constant)}.
+     */
+    private static Optional<String> enumLabel(ConstantDesc label) {
+        if (label instanceof Enum.EnumDesc<?> desc)
+            return desc.constantType().equals(ClassDesc.of(ACTION_KIND))
+                    ? Optional.of(desc.constantName())
+                    : Optional.empty();
+        if (!(label instanceof DynamicConstantDesc<?> desc) || desc.bootstrapArgs().length != 3)
+            return Optional.empty();
+        var args = desc.bootstrapArgs();
+        return args[1] instanceof DynamicConstantDesc<?> type
+                        && Arrays.asList(type.bootstrapArgs()).contains(ACTION_KIND)
+                        && args[2] instanceof String constant
+                ? Optional.of(constant)
+                : Optional.empty();
+    }
+
+    private static byte[] classBytes(JavaClass type) {
+        try (var in = type.getSource().orElseThrow().getUri().toURL().openStream()) {
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * The classes whose copy capabilities include a copy on the work. It asks each class that declares {@code
+     * copyCapabilities()} for its set, so the result does not depend on how the class builds it. Such a class needs a
+     * constructor without arguments.
+     */
     static Set<String> onWorkSurfaces(JavaClasses scope) {
         var surfaces = new TreeSet<String>();
         for (var type : scope) {
-            // A descriptor can build its capabilities in a field, so every read of the class counts, not only the
-            // reads inside copyCapabilities().
-            if (type.getMethods().stream().noneMatch(method -> method.getName().equals("copyCapabilities"))) continue;
-            for (var access : type.getFieldAccessesFromSelf()) {
-                if (access.getTargetOwner().isEquivalentTo(CopyCapability.class)
-                        && ON_WORK_COPIES.contains(access.getName())) surfaces.add(type.getName());
-            }
+            if (type.isInterface()
+                    || type.getModifiers().contains(JavaModifier.ABSTRACT)
+                    || type.getMethods().stream()
+                            .noneMatch(method -> method.getName().equals("copyCapabilities")
+                                    && method.getRawParameterTypes().isEmpty())) continue;
+            if (copyCapabilities(type.reflect()).stream().anyMatch(copy -> ON_WORK_COPIES.contains(copy.name())))
+                surfaces.add(type.getName());
         }
         return surfaces;
+    }
+
+    private static Set<CopyCapability> copyCapabilities(Class<?> type) {
+        try {
+            var constructor = type.getDeclaredConstructor();
+            constructor.setAccessible(true);
+            var method = type.getDeclaredMethod("copyCapabilities");
+            method.setAccessible(true);
+            var capabilities = new TreeSet<CopyCapability>();
+            for (var capability : (Collection<?>) method.invoke(constructor.newInstance()))
+                capabilities.add((CopyCapability) capability);
+            return capabilities;
+        } catch (ReflectiveOperationException e) {
+            throw new LinkageError(
+                    type.getName() + " needs a constructor without arguments, so the check can ask for its copies", e);
+        }
     }
 
     /**
@@ -627,7 +719,10 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                 StatusTextWithinItsDoor.class,
                 StatusTextBeyondItsDoor.class,
                 SwitchesToQueueANotice.class,
-                IssueLikeSurfaceInAField.class));
+                SwitchesWithANullCase.class,
+                MatchesANoticePattern.class,
+                IssueLikeSurfaceInAField.class,
+                IssueLikeSurfaceFromAHolder.class));
         for (int number = 1; ; number++) {
             try {
                 var type = Class.forName(WorkPlaceComposerBoundaryArchTest.class.getName() + "$" + number);
@@ -757,6 +852,40 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
 
         Set<CopyCapability> copyCapabilities() {
             return CAPABILITIES;
+        }
+    }
+
+    /** Names {@code SLACK_NOTICE} only in a switch with a null case, which javac writes as a bootstrap label. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class SwitchesWithANullCase {
+        boolean queues(@Nullable ActionKind kind) {
+            return switch (kind) {
+                case SLACK_NOTICE -> true;
+                case null, default -> false;
+            };
+        }
+    }
+
+    /** Names {@code SLACK_NOTICE} only as a qualified constant of a pattern switch. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class MatchesANoticePattern {
+        boolean queues(Object kind) {
+            return switch (kind) {
+                case ActionKind.SLACK_NOTICE -> true;
+                default -> false;
+            };
+        }
+    }
+
+    /** Declares a summary through a set that a nested holder class builds. */
+    @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
+    static final class IssueLikeSurfaceFromAHolder {
+        Set<CopyCapability> copyCapabilities() {
+            return Copies.CAPABILITIES;
+        }
+
+        private static final class Copies {
+            private static final Set<CopyCapability> CAPABILITIES = Set.of(CopyCapability.SUMMARY);
         }
     }
 
