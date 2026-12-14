@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
@@ -11,6 +12,8 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamChoices;
+import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealLoop;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPacket;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealPost;
 import de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealReply;
@@ -22,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
@@ -43,6 +47,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,8 +61,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.JdbcTransactionManager;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -147,6 +155,9 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository providers;
 
+    @Autowired
+    private WebTestClient web;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -192,15 +203,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 workspace,
                 teamId));
-        version = UUID.randomUUID();
-        owner.update(
-                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
-                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
-                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
-                version,
-                workspace,
-                teamItem,
-                student);
+        version = versionWithABoard();
         item = Objects.requireNonNull(owner.queryForObject(
                 "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
                 Long.class,
@@ -605,6 +608,92 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
         return earlierResult;
     }
 
+    /**
+     * From the sealed rows to the member's screen: every citation of the message, of its choice and of its revisit
+     * opens its element of the reviewed version. An element that the version does not store, or that a citation names
+     * in another version, is not listed. Once the version is withdrawn, the read answers as for an unknown review, so
+     * no place reads as available.
+     */
+    @Test
+    void shouldShowAMemberEachPlaceThatTheMessageCitesUntilItsVersionIsGone() {
+        TeamAttemptLease lease = prepared();
+        var row = reads.forTeam(workspace, team.teamId(), review).getFirst();
+        var problem = row.result().problems().getFirst();
+        var choice = new TeamSealLoop.ChoicePoint(
+                new TeamChoices.Candidate(
+                        problem.id(),
+                        result,
+                        row.result().candidate().practiceId(),
+                        Objects.requireNonNull(row.problemIdentities().get(problem.id()))),
+                List.of(new TeamPost.Option("retry", "Retry once"), new TeamPost.Option("skip", "Skip the step")),
+                List.of(result));
+        var decision = new TeamDecisionReads.Head(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                row.result().candidate().practiceId(),
+                "key:labels",
+                version,
+                TeamDecisionReads.State.OPEN,
+                null,
+                Instant.now());
+        var revisit = new TeamSealLoop.Revisit(
+                decision, TeamPost.Conclusion.STILL_UNCERTAIN, "The entrance is still empty.", List.of(result));
+
+        assertThat(commit(lease, sealPost(Set.of(), choice, List.of(revisit))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        var mentor = mentorMessage();
+        assertThat(mentor.path("status").asString()).isEqualTo("COMPOSED");
+        var route = "Route in version 1 of " + version;
+        var entrance = "Entrance in version 1 of " + version;
+        assertThat(places(mentor.path("citations"))).containsExactly(route, entrance);
+        assertThat(places(mentor.path("choicePoint").path("citations"))).containsExactly(route, entrance);
+        assertThat(places(mentor.path("revisits").path(0).path("citations"))).containsExactly(route, entrance);
+        assertThat(mentor.path("answerUse").path("observations").asInt())
+                .as("one observation, cited at two places")
+                .isEqualTo(1);
+
+        owner.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", version);
+
+        discussion().expectStatus().isNotFound();
+    }
+
+    /** The one message of the review's discussion, as a member of the team reads it. */
+    private JsonNode mentorMessage() {
+        var page = Objects.requireNonNull(discussion()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(page.path("entries").path("content")).hasSize(1);
+        return page.path("entries").path("content").path(0).path("mentor");
+    }
+
+    private WebTestClient.ResponseSpec discussion() {
+        return web.get()
+                .uri(
+                        "/workspaces/{slug}/reviews/{id}/discussion",
+                        scenario.workspace().getWorkspaceSlug(),
+                        review)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + student))
+                .exchange();
+    }
+
+    /** Each citation as the member reads it: its label, and the version that it opens. */
+    private List<String> places(JsonNode citations) {
+        var places = new ArrayList<String>();
+        for (var citation : citations) {
+            assertThat(citation.path("observationId").asString()).isEqualTo(result.toString());
+            assertThat(citation.path("available").asBoolean()).isTrue();
+            var anchor = citation.path("anchor");
+            places.add(anchor.path("label").asString() + " in version "
+                    + anchor.path("versionSequence").asInt() + " of "
+                    + anchor.path("versionId").asString());
+        }
+        return places;
+    }
+
     /** The seal post as the handler commits it: the packet over the review's rows, citing its result. */
     private Outcome.TeamReviewed sealPost() {
         return sealPost(Set.of());
@@ -612,6 +701,11 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     /** As above, as far as the call read it: the budget dropped the items of {@code dropped}. */
     private Outcome.TeamReviewed sealPost(Set<UUID> dropped) {
+        return sealPost(dropped, null, List.of());
+    }
+
+    private Outcome.TeamReviewed sealPost(
+            Set<UUID> dropped, TeamSealLoop.@Nullable ChoicePoint choice, List<TeamSealLoop.Revisit> revisits) {
         var rows = reads.forTeam(workspace, team.teamId(), review);
         assertThat(rows).extracting(row -> row.result().id()).containsExactly(result);
         Instant sealedAt = reads.sealedAt(workspace, team.teamId(), review).orElseThrow();
@@ -627,10 +721,50 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                         .filter(ref -> !dropped.contains(UUID.fromString(ref.id())))
                         .toList()));
         var reply = new TeamSealReply.Accepted(
-                "The route still has no fallback.", List.of(result), null, List.of(), List.of(), List.of());
+                "The route still has no fallback.", List.of(result), choice, revisits, List.of(), List.of());
         var post = TeamSealPost.of(team, review, request(), packet, reply);
         return new Outcome.TeamReviewed(
                 new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, ReviewOutcome.WRITTEN), post, List.of());
+    }
+
+    /** The first version with its board of two cells: the database takes a snapshot only with its new version. */
+    private UUID versionWithABoard() {
+        UUID id = UUID.randomUUID();
+        UUID board = UUID.randomUUID();
+        var ownerTransactions =
+                new TransactionTemplate(new JdbcTransactionManager(Objects.requireNonNull(owner.getDataSource())));
+        ownerTransactions.executeWithoutResult(status -> {
+            owner.update(
+                    "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by,"
+                            + " submitted_at, request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(),"
+                            + " gen_random_uuid(), 'AVAILABLE', now() + interval '30 days', 'Cup return')",
+                    id,
+                    workspace,
+                    teamItem,
+                    student);
+            owner.update("""
+                    INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,
+                        media_type, content_sha256, source_how, limitations)
+                    VALUES (?, ?, ?, 'board', 'MAIN', 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',
+                        encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]')
+                    """, board, workspace, id);
+            owner.update("""
+                    INSERT INTO team_element(id, workspace_id, snapshot_id, element_id, kind, label, text,
+                        first_line, last_line)
+                    VALUES (gen_random_uuid(), ?, ?, 'route', 'cell', 'Route', 'Stairs only', 1, 1),
+                           (gen_random_uuid(), ?, ?, 'entrance', 'cell', 'Entrance', 'Empty', 2, 2)
+                    """, workspace, board, workspace, board);
+        });
+        return id;
+    }
+
+    /** One citation of an element, as the server admits it. */
+    private static String citation(String versionId, String elementId) {
+        return """
+                {"sourceKind":"team.work.elements","sourcePath":"context/board.json","path":"context/board.json",
+                 "startLine":1,"endLine":1,"quote":"Stairs only","anchor":{"versionId":"%s","snapshotKey":"board",
+                 "elementId":"%s","kind":"cell","labelAtCapture":"As captured"}}
+                """.formatted(versionId, elementId);
     }
 
     private TeamAttemptLease prepared() {
@@ -694,23 +828,36 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The team review's result: a copy of the base result on the team item, {@code NOT_MET} with one problem, in one
-     * statement because the database checks the problem count at the end of the statement.
+     * statement because the database checks the problem count at the end of the statement. The result cites the route
+     * of its version. The problem cites the route again, the entrance, an element that no snapshot holds and the route
+     * of another version.
      */
     private UUID resultWithProblem(Result base, UUID reviewId) {
         UUID id = UUID.randomUUID();
+        String read = Objects.requireNonNull(base.getItemVersion());
+        String ofResult = "[" + citation(read, "route") + "]";
+        String ofProblem = "["
+                + String.join(
+                        ",",
+                        citation(read, "route"),
+                        citation(read, "entrance"),
+                        citation(read, "never-stored"),
+                        citation(UUID.randomUUID().toString(), "route"))
+                + "]";
         owner.update("""
                 WITH copied AS (INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
                   || jsonb_build_object('id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint,
                     'person_account_id', NULL, 'outcome', 'NOT_MET', 'ended_at', r.recorded_at,
-                    'end_reason', 'REPLACED', 'evidence', r.evidence - 'inapplicability'))).*
+                    'end_reason', 'REPLACED', 'evidence', (r.evidence - 'inapplicability')
+                      || jsonb_build_object('citations', ?::jsonb)))).*
                   FROM result r WHERE r.id = ? AND r.workspace_id = ? RETURNING id, workspace_id)
                 INSERT INTO problem(id, workspace_id, result_id, position, severity, summary, explanation, citations,
                   basis, identity)
                 SELECT gen_random_uuid(), workspace_id, id, 0, 'MINOR', 'The route has no fallback',
-                  'The route has no fallback', '[{"path":"context/board.json","startLine":1,"endLine":1}]'::jsonb,
+                  'The route has no fallback', ?::jsonb,
                   '{"type":"duty","criterionQuote":"Plan a fallback","event":0,"explanation":"The route has no fallback"}'::jsonb,
                   'key:route-fallback' FROM copied
-                """, id.toString(), reviewId.toString(), item, base.getId(), workspace);
+                """, id.toString(), reviewId.toString(), item, ofResult, base.getId(), workspace, ofProblem);
         return id;
     }
 

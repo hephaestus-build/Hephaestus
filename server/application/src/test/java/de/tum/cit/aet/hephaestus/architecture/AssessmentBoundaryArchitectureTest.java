@@ -96,6 +96,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> SEALED_TEAM_ROWS = equivalentTo(SealedReviewReads.class)
             .or(equivalentTo(SealedReviewReads.SealedTeamResult.class))
             .or(equivalentTo(SealedReviewReads.PreviousTeamReview.class))
+            .or(equivalentTo(SealedReviewReads.Place.class))
             .or(equivalentTo(AdmittedResultSnapshot.class))
             .or(equivalentTo(AdmittedProblemSnapshot.class))
             .or(equivalentTo(ResultCandidate.class));

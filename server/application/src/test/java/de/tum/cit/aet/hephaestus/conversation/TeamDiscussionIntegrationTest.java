@@ -83,8 +83,8 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         body.jsonPath("$.entries.content[1].id").isEqualTo(feedback.toString());
         body.jsonPath("$.entries.content[1].mentor.status").isEqualTo("COMPOSED");
         body.jsonPath("$.entries.content[1].mentor.body").isEqualTo("Look at the label");
-        body.jsonPath("$.entries.content[1].mentor.citations[0].observationId")
-                .isEqualTo(seen.result().toString());
+        // The cited result points at no element, so there is no place to list.
+        body.jsonPath("$.entries.content[1].mentor.citations.length()").isEqualTo(0);
         body.jsonPath("$.entries.content[1].mentor.choicePoint.problemId")
                 .isEqualTo(seen.problem().toString());
         body.jsonPath("$.entries.content[1].mentor.choicePoint.options.length()")

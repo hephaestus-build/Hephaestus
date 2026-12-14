@@ -329,7 +329,7 @@ class TeamDiscussionReader {
             try {
                 var cited = new ArrayList<TeamCitationDTO>();
                 for (var source : sources) {
-                    if (!source.cited() || kind(source) != TeamMessageSourceKind.RESULT) continue;
+                    if (!source.cited() || !placed(source)) continue;
                     var citation = citation(source);
                     if (citation == null) return null;
                     cited.add(citation);
@@ -363,10 +363,18 @@ class TeamDiscussionReader {
                     && states.get(new SubmittedVersions.Ref(item, versionId)) == SubmittedVersions.State.AVAILABLE;
         }
 
+        /**
+         * Whether the source is a result at a place in the work. A cited result without one points at no element: the
+         * message still rests on it, but there is no place to list or to open.
+         */
+        private static boolean placed(SourceRow source) {
+            return kind(source) == TeamMessageSourceKind.RESULT
+                    && source.anchorSnapshotId() != null
+                    && source.anchorElementId() != null;
+        }
+
         private @Nullable TeamCitationDTO citation(SourceRow source) {
-            UUID observation = UUID.fromString(source.refId());
-            if (source.anchorSnapshotId() == null || source.anchorElementId() == null)
-                return new TeamCitationDTO(observation, null, true);
+            if (source.anchorSnapshotId() == null || source.anchorElementId() == null) return null;
             var place = located.get(new ElementRef(source.anchorSnapshotId(), source.anchorElementId()));
             if (place == null || !available(place.versionId())) return null;
             var item = itemOfVersion.get(place.versionId());
@@ -375,7 +383,7 @@ class TeamDiscussionReader {
             var number = numbers.get(ref);
             if (number == null) return null;
             return new TeamCitationDTO(
-                    observation,
+                    UUID.fromString(source.refId()),
                     new TeamAnchorDTO(
                             place.versionId(),
                             number,
@@ -422,14 +430,14 @@ class TeamDiscussionReader {
             }
         }
 
-        /** The results that the ordinals name, in order. A citation to another kind of source names no observation. */
+        /** The places that the ordinals name, in order. */
         private List<TeamCitationDTO> citations(JsonNode ordinals, Map<Integer, SourceRow> byOrdinal)
                 throws Unreadable {
             var citations = new ArrayList<TeamCitationDTO>();
             for (var ordinal : ordinals) {
                 var source = byOrdinal.get(ordinal.asInt(-1));
                 if (source == null) throw new Unreadable();
-                if (kind(source) != TeamMessageSourceKind.RESULT) continue;
+                if (!placed(source)) continue;
                 var citation = citation(source);
                 if (citation == null) throw new Unreadable();
                 citations.add(citation);
@@ -444,8 +452,13 @@ class TeamDiscussionReader {
                     count(sources, TeamMessageSourceKind.MESSAGE));
         }
 
+        /** The rows of one kind that the message rests on. A result cited at several places counts once. */
         private static int count(List<SourceRow> sources, TeamMessageSourceKind kind) {
-            return (int) sources.stream().filter(source -> kind(source) == kind).count();
+            return (int) sources.stream()
+                    .filter(source -> kind(source) == kind)
+                    .map(SourceRow::refId)
+                    .distinct()
+                    .count();
         }
 
         private static List<UUID> ids(List<SourceRow> sources, TeamMessageSourceKind kind) {

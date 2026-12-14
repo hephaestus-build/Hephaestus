@@ -11,12 +11,15 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamDecisionReads;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.Place;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads.SealedTeamResult;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
@@ -81,6 +84,56 @@ class TeamSealPostTest {
                         tuple(TeamMessageSourceKind.RESULT, earlier.result().id()));
     }
 
+    /** A cited result is one source for each place, and the choice and each revisit name all of its places. */
+    @Test
+    void shouldNameEachPlaceInTheWorkThatACitedResultPointsAt() {
+        var board = UUID.randomUUID();
+        var entrance = new Place(board, "entrance");
+        var stairs = new Place(board, "stairs");
+        var sign = new Place(board, "sign");
+        var packet = packet(at(route, entrance, stairs), at(labels, sign), at(earlier, new Place(board, "old")));
+        var routeId = route.result().id();
+        var labelsId = labels.result().id();
+        var choice = new TeamSealLoop.ChoicePoint(
+                new TeamChoices.Candidate(route.result().problems().getFirst().id(), routeId, 3, "route-fallback"),
+                List.of(new TeamPost.Option("retry", "Retry once"), new TeamPost.Option("skip", "Skip the step")),
+                List.of(routeId));
+        var decision = new TeamDecisionReads.Head(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                4,
+                "labels",
+                earlier.versionId(),
+                TeamDecisionReads.State.OPEN,
+                null,
+                SEALED.minusSeconds(3600));
+        var revisit = new TeamSealLoop.Revisit(
+                decision, TeamPost.Conclusion.CHANGE_SHOWN, "The labels now read clearly.", List.of(labelsId, routeId));
+        var reply = new TeamSealReply.Accepted(
+                "The route has no fallback.", List.of(routeId), choice, List.of(revisit), List.of(), List.of());
+
+        var post = TeamSealPost.of(TEAM, review, request, packet, reply);
+
+        assertThat(post.sources())
+                .filteredOn(TeamPost.Source::cited)
+                .extracting(TeamPost.Source::id, TeamPost.Source::anchor)
+                .containsExactly(
+                        tuple(routeId, anchor(entrance)),
+                        tuple(routeId, anchor(stairs)),
+                        tuple(labelsId, anchor(sign)));
+        assertThat(post.sources())
+                .filteredOn(source -> source.id().equals(earlier.result().id()))
+                .as("the post rests on the earlier result and does not cite it")
+                .singleElement()
+                .satisfies(source -> assertThat(source.anchor()).isNull());
+        assertThat(post.content()).isInstanceOfSatisfying(TeamPost.Composed.class, composed -> {
+            assertThat(anchorsAt(post, Objects.requireNonNull(composed.choice()).citationOrdinals()))
+                    .containsExactly(anchor(entrance), anchor(stairs));
+            assertThat(anchorsAt(post, composed.revisits().getFirst().citationOrdinals()))
+                    .containsExactly(anchor(sign), anchor(entrance), anchor(stairs));
+        });
+    }
+
     @Test
     void shouldRefuseACitationThatThePacketDidNotRead() {
         var reply = reply(UUID.randomUUID());
@@ -140,6 +193,27 @@ class TeamSealPostTest {
                 .containsExactlyInAnyOrder(routeOrdinal, labelsOrdinal);
     }
 
+    private static SealedTeamResult at(SealedTeamResult row, Place... places) {
+        return new SealedTeamResult(
+                row.result(),
+                row.teamItemId(),
+                row.versionId(),
+                row.recordedAt(),
+                row.problemIdentities(),
+                List.of(places));
+    }
+
+    private static TeamPost.Anchor anchor(Place place) {
+        return new TeamPost.Anchor(place.snapshotId(), place.elementId());
+    }
+
+    private static List<TeamPost.@Nullable Anchor> anchorsAt(TeamPost post, List<Integer> ordinals) {
+        return ordinals.stream()
+                .<TeamPost.@Nullable Anchor>map(
+                        ordinal -> post.sources().get(ordinal).anchor())
+                .toList();
+    }
+
     private static int ordinalOf(TeamSealPacket packet, UUID result) {
         return packet.sources().stream()
                 .filter(source -> source.id().equals(result))
@@ -154,6 +228,10 @@ class TeamSealPostTest {
     }
 
     private TeamSealPacket packet() {
+        return packet(route, labels, earlier);
+    }
+
+    private TeamSealPacket packet(SealedTeamResult route, SealedTeamResult labels, SealedTeamResult earlier) {
         return TeamSealPacket.of(
                 mapper,
                 new TeamSealPacket.Input(
