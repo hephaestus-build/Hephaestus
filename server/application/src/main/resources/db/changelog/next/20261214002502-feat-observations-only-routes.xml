@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="20261214002502-1" author="hephaestus">
+        <comment>A seal records why work that takes no feedback gets only its observations (ADR 0160, amendment of 2026-12-14): the reason column accepts SCAN, BACKFILL and NO_FEEDBACK_ROUTE. NOT VALID adds the check without a table scan, so the table is locked only for a moment. The lock timeout fails the step fast behind a long transaction, so that it can run again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job DROP CONSTRAINT ck_review_job_feedback_producer_reason,
+    ADD CONSTRAINT ck_review_job_feedback_producer_reason
+    CHECK (feedback_producer_reason IS NULL OR feedback_producer_reason IN ('INHERITED', 'GATE_CLOSED', 'NOT_SELECTED', 'UNSUPPORTED_ROUTE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS', 'AUTHOR_INACTIVE', 'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH', 'OWNER_BOUND', 'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM', 'TEAM_BOUND', 'SCAN', 'BACKFILL', 'NO_FEEDBACK_ROUTE')) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.review_job
+             WHERE feedback_producer_reason IN ('SCAN', 'BACKFILL', 'NO_FEEDBACK_ROUTE')) THEN
+    RAISE EXCEPTION 'The rollback stopped: review jobs record SCAN, BACKFILL or NO_FEEDBACK_ROUTE, which the earlier release cannot read. Restore the database backup taken before the upgrade.';
+  END IF;
+END $$;
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job DROP CONSTRAINT ck_review_job_feedback_producer_reason,
+    ADD CONSTRAINT ck_review_job_feedback_producer_reason
+    CHECK (feedback_producer_reason IS NULL OR feedback_producer_reason IN ('INHERITED', 'GATE_CLOSED', 'NOT_SELECTED', 'UNSUPPORTED_ROUTE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS', 'AUTHOR_INACTIVE', 'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH', 'OWNER_BOUND', 'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM', 'TEAM_BOUND'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="20261214002502-2" author="hephaestus">
+        <comment>Validation reads every row without blocking reads or writes. Every stored row passed the earlier check, which this one widens.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE public.review_job VALIDATE CONSTRAINT ck_review_job_feedback_producer_reason</sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.review_job DROP CONSTRAINT ck_review_job_feedback_producer_reason,
+    ADD CONSTRAINT ck_review_job_feedback_producer_reason
+    CHECK (feedback_producer_reason IS NULL OR feedback_producer_reason IN ('INHERITED', 'GATE_CLOSED', 'NOT_SELECTED', 'UNSUPPORTED_ROUTE', 'NO_LINKED_AUTHOR', 'SEVERAL_AUTHORS', 'AUTHOR_INACTIVE', 'AUTHOR_NOT_MEMBER', 'AUTHOR_NOT_CONSENTING', 'OWNER_REFUSED', 'EVENT_MISMATCH', 'OWNER_BOUND', 'TEAM_MENTORING_OFF', 'NOT_TEAM_AUDIENCE', 'NOT_REQUESTED', 'TEAM_AI_NOT_PERMITTED', 'NO_CURRENT_TEAM', 'TEAM_BOUND', 'SCAN', 'BACKFILL', 'NO_FEEDBACK_ROUTE')) NOT VALID;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

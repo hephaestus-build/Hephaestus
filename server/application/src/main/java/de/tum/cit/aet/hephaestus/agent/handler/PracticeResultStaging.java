@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService.StaleAttemptException;
+import de.tum.cit.aet.hephaestus.agent.job.FeedbackProducerReason;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasis;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasisRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -238,6 +239,11 @@ public class PracticeResultStaging {
             var choice = producers.choose(job, review, digest, team);
             job.setFeedbackProducer(choice.producer());
             job.setFeedbackProducerReason(choice.reason());
+        } else if (review.kind() == ReviewKind.SCAN) {
+            // An operational review composes nothing (ADR 0167 decision 7), so no composition run starts for it. A scan
+            // has no review pin: only its job says so.
+            job.setFeedbackProducer(FeedbackProducer.OBSERVATIONS);
+            job.setFeedbackProducerReason(FeedbackProducerReason.SCAN);
         }
         retainSealBasis(identity, job, digest, staged);
         jobs.saveAndFlush(job);
