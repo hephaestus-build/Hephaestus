@@ -19,33 +19,38 @@ Use item only in contributor documentation, code and API contracts.
 
 This section owns the product's message.
 It is the canonical source of public messaging, and the [public surfaces](./documentation-guide.mdx#public-surfaces) table lists where the message appears.
-The message starts with the tagline, the category line, the description and the hero line.
-The lead, the three steps, the guarantees and the audience lines complete it.
+The message starts with the headline, the tagline, the lead and the scope line.
+The category line and the description serve short places.
+The three steps, the guarantees and the audience lines complete it.
 Every public surface uses them, shortened to fit its space.
 
 | Name | Text |
 | --- | --- |
+| **Headline** | Your personal AI mentor. |
 | **Tagline** | Get better at the work you already do. |
+| **Lead** | Hephaestus reads your pull requests and issues, and it can tell you what matters, why, and what to try next. |
+| **Scope line** | Open source, from the Technical University of Munich. Works with GitHub and GitLab today. Short label: Open source · from TUM |
 | **Category line** | An open-source AI mentor for learning through real project work |
 | **Description** | An open-source AI mentor for learning through real project work. Get evidence-backed feedback on pull requests and issues. |
-| **Hero line** | Start with software engineering: get feedback on pull requests and issues, see what it is based on, and decide what to try next. |
+| **Practice, first use** | A practice is a way of working that your team agrees on, such as writing an issue someone can act on or testing a change. |
 
 **Naming rule**
 
-Describe the product in one order: the category line, then one benefit that software engineers get today.
+In short places and page paragraphs, describe the product in one order: the category line, then one benefit that software engineers get today.
 Software engineering is the first supported use case, and public copy claims no other.
 
 - In the site description, share previews, an about text and other short places, use the **Description**.
 - In a page paragraph, write: Hephaestus is an open-source AI mentor for learning through real project work.
   Then write: It gives evidence-backed feedback on pull requests and issues.
-- On the README, the docs home and the app's landing page, the hero line gives the benefit.
-  Put it before audiences and features.
+- On the README, the docs home and the landing page, start with the headline. The lead opens with the tagline.
+  The scope line, or its short label, stands above the headline or after the lead.
+- Define *practice* on first use on every first-contact surface.
 - A browser title can be shorter. So can a place that cannot hold the description.
 - A page description describes its page.
 - Wording about developers is audience copy. Never use it to define the product.
 - The [intended purpose](/admin/intended-purpose) is a narrower statement of permitted use, not a product description.
 
-**Lead**
+**Paragraph lead** (About and docs overview pages)
 
 > Developers grow by doing real work and getting feedback from people who know the craft: senior developers, reviewers, teachers and team leads.
 > Hephaestus gives you feedback alongside them, on the practices your team chose, such as writing clear issues or testing a change.
@@ -77,7 +82,7 @@ These are the guarantees:
 | --- | --- | --- |
 | Developers | Get feedback on your own work, see what is going well, and ask why. | Ask your team for its Hephaestus address, sign in there, then follow Getting started. |
 | Team leads and mentors | Choose the practices your team values. Hephaestus adds feedback on everyday work alongside the guidance you give. | Ask your workspace admin to add the practices and turn on practice reviews. |
-| Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and can approve comments before they post. | Set up your workspace. |
+| Educators | Use a workspace for a course or a project team. A workspace admin chooses the practices you teach and decides whether feedback also posts on the work. | Set up your workspace. |
 | Researchers | Hephaestus is the research platform for a study at TUM of whether and how AI-generated feedback improves how developers apply engineering practices. | Run a research program. Participants choose separately whether to allow research use of their data. |
 | Admins and self-hosters | Install the signed Helm chart on one Linux host or an existing Kubernetes cluster. | Follow First steps to set up sign-in, connect a repository, and assign a review model. |
 
@@ -86,7 +91,7 @@ Do not write that an instance admin cannot download your data.
 An instance admin can export the security log, a scan report and, for people who allowed research use, a research dataset.
 The [user guide](/user/privacy) describes the access controls in the current release.
 
-Display text keeps the full stop of the tagline.
+Display text keeps the full stop of the headline.
 A browser title drops it.
 
 Public copy says what Hephaestus is and does, in positive form.
