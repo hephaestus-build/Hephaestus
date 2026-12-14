@@ -641,6 +641,25 @@ export const UnknownCommandRunning = meta.story({
 	},
 });
 
+/** A known command whose state this build does not know: the card does not name the command. */
+export const KnownCommandInUnknownState = meta.story({
+	args: {
+		commandUnknown: true,
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				allowedCommands: [],
+				pendingCommand: { command: "WITHDRAW" },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("A change to the copy is running…");
+		await expect(canvas.queryByText("Taking the copy off the work…")).toBeNull();
+	},
+});
+
 const OUTCOMES = {
 	StaleRevision: [
 		{ kind: "rejected", code: "card-command.rejected.stale-revision" },

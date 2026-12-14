@@ -1,11 +1,13 @@
 import {
 	type QueryClient,
+	type QueryKey,
 	skipToken,
+	useIsMutating,
 	useMutation,
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import {
 	getCardCommandOptions,
@@ -32,8 +34,45 @@ const POLL_STEPS_MS = [2000, 2000, 3000, 5000, 8000, 10_000] as const;
  */
 const CARD_READS: ReadonlySet<string> = new Set(["getFeedbackCard"]);
 
-async function refreshCards(queryClient: QueryClient, workspaceSlug: string) {
-	return invalidateWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
+/**
+ * Reads every card of the workspace again, and waits for this card's own read only: another card's
+ * slow read must not keep this card from showing its result.
+ */
+async function refreshCards(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	cardKey: QueryKey,
+): Promise<void> {
+	void invalidateWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
+	// A later refresh replaces a read that is on its way, and the replaced read ends at once. So wait
+	// until no read of this card is left.
+	do {
+		await queryClient.refetchQueries({ queryKey: cardKey, exact: true }, { cancelRefetch: false });
+	} while (queryClient.isFetching({ queryKey: cardKey, exact: true }) > 0);
+}
+
+/**
+ * What the views of one card share, so a card that is mounted twice, or mounted again, agrees with
+ * itself. A cache entry of its own, since a mutation callback outlives the view that started it.
+ */
+interface CommandView {
+	/** The command that the card follows. */
+	tracked?: string | undefined;
+	/** The code of the last refusal of a confirmation. */
+	rejection?: string | undefined;
+	/**
+	 * The card read that stood when a confirmation was answered with the uniform 404: the section
+	 * stays hidden until a card read newer than it has come back. Only such a read clears it.
+	 */
+	goneAfter?: number | undefined;
+}
+
+function commandViewKey(workspaceSlug: string, feedbackId: string) {
+	return ["own-copy-on-the-work", workspaceSlug, feedbackId] as const;
+}
+
+function patchView(queryClient: QueryClient, key: QueryKey, change: CommandView) {
+	queryClient.setQueryData<CommandView>(key, (old) => ({ ...old, ...change }));
 }
 
 /**
@@ -60,7 +99,7 @@ const KNOWN_COMMAND_STATES: ReadonlySet<string> = new Set(["PENDING", "DONE", "R
 /** What the copy on the work's section needs of one piece of feedback; none when the card is not the reader's. */
 export type OwnCopyOnTheWork = Pick<
 	CopyOnTheWorkProps,
-	"state" | "outcome" | "sending" | "onConfirm"
+	"state" | "outcome" | "sending" | "commandUnknown" | "onConfirm"
 >;
 
 /**
@@ -76,33 +115,37 @@ export function useOwnCopyOnTheWork(
 	const queryClient = useQueryClient();
 	const cardOptions = getFeedbackCardOptions({ path: { workspaceSlug, feedbackId } });
 	const card = useQuery(cardOptions);
-	const [tracked, setTracked] = useState<string>();
-	const [rejection, setRejection] = useState<string>();
-	// The card read that stood when a confirmation was answered with the uniform 404: the section stays
-	// hidden until a card read newer than it has come back.
-	const [goneAfter, setGoneAfter] = useState<number>();
-	// Synchronous, since a second press lands before the state of the first has rendered.
-	const sending = useRef(false);
+	const viewKey = commandViewKey(workspaceSlug, feedbackId);
+	const viewRead = useQuery<CommandView>({
+		queryKey: viewKey,
+		queryFn: skipToken,
+		staleTime: Infinity,
+	});
+	const view: CommandView = viewRead.data ?? {};
+	// Every view of this card, and every mount of it, shares the one confirmation in flight.
+	const mutationKey = ["card-command", workspaceSlug, feedbackId] as const;
+	const sending = useIsMutating({ mutationKey }) > 0;
 
 	const send = useMutation({
 		...sendCardCommandMutation(),
-		// Both callbacks hold the mutation open until the card has been read again, so the card offers
-		// no command from the old read while its confirmation is on its way or has just landed.
+		mutationKey,
+		// The callbacks hold the mutation open until this card has been read again, so no view offers
+		// a command from the old read while the confirmation is on its way or has just landed. They
+		// outlive the view that sent it, so they write to the shared view, not to its state.
 		onSuccess: async (command) => {
-			setTracked(command.operationId);
-			await refreshCards(queryClient, workspaceSlug);
+			patchView(queryClient, viewKey, { tracked: command.operationId });
+			await refreshCards(queryClient, workspaceSlug, cardOptions.queryKey);
 		},
 		onError: async (error) => {
 			if (problemStatusOf(error) === 404) {
-				setGoneAfter(queryClient.getQueryState(cardOptions.queryKey)?.dataUpdatedAt ?? 0);
+				patchView(queryClient, viewKey, {
+					goneAfter: queryClient.getQueryState(cardOptions.queryKey)?.dataUpdatedAt ?? 0,
+				});
 			} else {
-				setRejection(problemLabelCodeOf(error) ?? "unknown");
+				patchView(queryClient, viewKey, { rejection: problemLabelCodeOf(error) ?? "unknown" });
 			}
 			// Nothing changed. The card is read again, which is the fresh preview.
-			await refreshCards(queryClient, workspaceSlug);
-		},
-		onSettled: () => {
-			sending.current = false;
+			await refreshCards(queryClient, workspaceSlug, cardOptions.queryKey);
 		},
 	});
 
@@ -110,9 +153,12 @@ export function useOwnCopyOnTheWork(
 	// read that names another one than the last tracked: another tab started it. A confirmation that
 	// is on its way names its own command once it lands.
 	const open = card.data?.pendingCommand?.operationId;
-	if (!send.isPending && open !== undefined && open !== tracked) {
-		setTracked(open);
-	}
+	const tracked = sending ? view.tracked : (open ?? view.tracked);
+	useEffect(() => {
+		if (!sending && open !== undefined && open !== view.tracked) {
+			patchView(queryClient, viewKey, { tracked: open });
+		}
+	}, [queryClient, viewKey, sending, open, view.tracked]);
 
 	const commandOptions = getCardCommandOptions({
 		path: { workspaceSlug, feedbackId, operationId: tracked ?? "" },
@@ -131,41 +177,46 @@ export function useOwnCopyOnTheWork(
 		enabled: !quiet,
 		refetchInterval: ({ state }) => pollDelay(state),
 	});
+	// A read of the command that the server does not know ends it, whatever an earlier read said.
 	const commandGone = command.isError && problemStatusOf(command.error) === 404;
 	const settled =
-		command.data?.state === "DONE" || command.data?.state === "REFUSED" ? command.data : undefined;
-	const unknownState = command.data !== undefined && !KNOWN_COMMAND_STATES.has(command.data.state);
-	// A settled command is read once for its card. A state that this build does not know is read for it
-	// at each read, because the card then says whether the command is still open.
+		!commandGone && (command.data?.state === "DONE" || command.data?.state === "REFUSED")
+			? command.data
+			: undefined;
+	const unknownState =
+		!commandGone && command.data !== undefined && !KNOWN_COMMAND_STATES.has(command.data.state);
+	// A command that is gone is read for its card at each such answer. A settled one is read once for
+	// its card. A state that this build does not know is read for it at each read, because the card
+	// then says whether the command is still open.
 	let refreshKey: string | undefined;
-	if (settled !== undefined) {
+	if (commandGone) {
+		refreshKey = `gone:${tracked ?? ""}:${command.errorUpdatedAt}`;
+	} else if (settled !== undefined) {
 		refreshKey = settled.operationId;
 	} else if (unknownState) {
 		refreshKey = `${command.data.operationId}:${command.dataUpdatedAt}`;
-	} else if (commandGone) {
-		refreshKey = `gone:${tracked ?? ""}`;
 	}
 	const refreshedFor = useRef<string>(undefined);
 	useEffect(() => {
 		if (refreshKey !== undefined && refreshedFor.current !== refreshKey) {
 			refreshedFor.current = refreshKey;
-			void refreshCards(queryClient, workspaceSlug);
+			void refreshCards(queryClient, workspaceSlug, cardOptions.queryKey);
 		}
-	}, [queryClient, workspaceSlug, refreshKey]);
+	}, [queryClient, workspaceSlug, cardOptions.queryKey, refreshKey]);
 
 	if (card.isError && problemStatusOf(card.error) === 404) {
 		return undefined;
 	}
 	// Hidden until a card read that is newer than the answer has said that the reader still has it.
 	if (
-		(goneAfter !== undefined && card.dataUpdatedAt <= goneAfter) ||
+		(view.goneAfter !== undefined && card.dataUpdatedAt <= view.goneAfter) ||
 		(commandGone && card.dataUpdatedAt < command.errorUpdatedAt)
 	) {
 		return undefined;
 	}
 	let outcome: CopyCommandOutcome | undefined;
-	if (rejection !== undefined) {
-		outcome = { kind: "rejected", code: rejection };
+	if (view.rejection !== undefined) {
+		outcome = { kind: "rejected", code: view.rejection };
 	} else if (settled?.state === "REFUSED") {
 		outcome = { kind: "refused", reason: settled.reason };
 	}
@@ -175,14 +226,15 @@ export function useOwnCopyOnTheWork(
 			copy: toCopyOnTheWork(read),
 		})),
 		outcome,
-		sending: send.isPending,
+		sending,
+		commandUnknown: unknownState,
 		onConfirm: (choice, revision) => {
-			if (sending.current) {
+			// `mutate` marks the mutation pending at once, so a second press in the same tick, or from
+			// another view of the card, finds it.
+			if (queryClient.isMutating({ mutationKey }) > 0) {
 				return;
 			}
-			sending.current = true;
-			setRejection(undefined);
-			setTracked(undefined);
+			patchView(queryClient, viewKey, { tracked: undefined, rejection: undefined });
 			send.mutate({
 				path: { workspaceSlug, feedbackId },
 				body: {

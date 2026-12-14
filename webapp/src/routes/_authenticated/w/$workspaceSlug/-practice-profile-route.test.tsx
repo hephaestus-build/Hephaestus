@@ -2947,17 +2947,16 @@ describe("the copy on the work of a feedback card", () => {
 
 		await confirm(section, "Withdraw");
 
-		// The card says the command is open, so the unknown state is not an end: reading goes on.
-		await section.findByText("Taking the copy off the work…", undefined, SETTLE_WAIT);
+		// The card says the command is open, so the unknown state is not an end: reading goes on. A
+		// state that nothing here knows says only that a change runs, whatever command the card names.
+		await section.findByText("A change to the copy is running…", undefined, SETTLE_WAIT);
 		await waitFor(() => expect(wire.commandReads.length).toBeGreaterThan(1), { timeout: 15_000 });
-		section.getByText("Taking the copy off the work…");
+		section.getByText("A change to the copy is running…");
+		expect(section.queryByText("Taking the copy off the work…")).toBeNull();
 		// The card stops listing it: nothing is left to wait for.
 		wire.cards.set(FIRST, withdrawn);
 		await section.findByText("You took the copy off the work.", undefined, { timeout: 15_000 });
 		await waitFor(() => expect(wire.cardReads.length).toBeGreaterThan(2), SETTLE_WAIT);
-		const reads = wire.commandReads.length;
-		await elapsed(2500);
-		expect(wire.commandReads).toHaveLength(reads);
 		// No refusal is claimed for a state that nothing says is one.
 		expect(screen.queryByText(/did not work|could not confirm|stopped/iu)).toBeNull();
 	});

@@ -48,6 +48,8 @@ export interface CopyOnTheWorkProps {
 	 * offers no command meanwhile: what it offers may be what the confirmation is about to change.
 	 */
 	sending?: boolean;
+	/** The command that runs is in a state that this build does not know; the card then says only that it runs. */
+	commandUnknown?: boolean;
 	/**
 	 * Called once the person confirms a command after its preview, with the card's revision that the
 	 * preview showed.
@@ -61,7 +63,13 @@ export interface CopyOnTheWorkProps {
  * the card read; nothing here derives a state or a command. Each command shows what it does and its
  * reverse before the person confirms it.
  */
-export function CopyOnTheWork({ state, outcome, sending = false, onConfirm }: CopyOnTheWorkProps) {
+export function CopyOnTheWork({
+	state,
+	outcome,
+	sending = false,
+	commandUnknown = false,
+	onConfirm,
+}: CopyOnTheWorkProps) {
 	const labelId = useId();
 	return (
 		<section aria-labelledby={labelId} className="flex flex-col gap-3">
@@ -81,7 +89,13 @@ export function CopyOnTheWork({ state, outcome, sending = false, onConfirm }: Co
 				/>
 			)}
 			{state.status === "ready" && (
-				<ReadyCopy copy={state.copy} outcome={outcome} sending={sending} onConfirm={onConfirm} />
+				<ReadyCopy
+					copy={state.copy}
+					outcome={outcome}
+					sending={sending}
+					commandUnknown={commandUnknown}
+					onConfirm={onConfirm}
+				/>
 			)}
 		</section>
 	);
@@ -91,8 +105,12 @@ function ReadyCopy({
 	copy,
 	outcome,
 	sending,
+	commandUnknown,
 	onConfirm,
-}: { copy: CopyCard; sending: boolean } & Pick<CopyOnTheWorkProps, "outcome" | "onConfirm">) {
+}: { copy: CopyCard; sending: boolean; commandUnknown: boolean } & Pick<
+	CopyOnTheWorkProps,
+	"outcome" | "onConfirm"
+>) {
 	const [previewed, setPreviewed] = useState<{
 		choice: CopyCommandChoice;
 		revision: string;
@@ -114,7 +132,7 @@ function ReadyCopy({
 	const idle = pendingCommand === undefined && !sending;
 	let status = "";
 	if (pendingCommand !== undefined) {
-		status = pendingText(pendingCommand.command);
+		status = pendingText(commandUnknown ? "" : pendingCommand.command);
 	} else if (sending) {
 		status = SENDING_TEXT;
 	}
