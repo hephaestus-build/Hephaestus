@@ -501,7 +501,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
      * Case 3b: an attempt stages a NOT_MET result and is lost before its seal. The next attempt finds every practice
      * ended, so it seals what the lost attempt staged without a new capture, as {@code ReviewAttemptPreparation}
      * completes it without execution. The staged finding still reaches its author: the seal writes the work place,
-     * its prompt reads, and the Mentor's answer is delivered on the work.
+     * its prompt reads and is vouched for under the lost attempt's capture, and the Mentor's answer is checked and
+     * delivered on the work.
      */
     @Test
     void shouldComposeAWorkPlaceReviewThatAReSealAdmittedWithoutANewCapture() {
@@ -548,6 +549,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             soft.assertThat(workPlaces.prompt(ref))
                     .as("the work place's prompt")
                     .isPresent();
+            soft.assertThat(workPlaces.vouches(ref))
+                    .as("the captured inputs still vouch for a prompt")
+                    .isTrue();
             soft.assertThat(intake.admit(review.developerId(), 20)).as("intake").isOne();
             model = this::raise;
             runner.run(review.developerId());
