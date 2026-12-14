@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
@@ -168,9 +170,14 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                     .and()
                     .resideOutsideOfPackages("..integration.scm.github..", "..integration.scm.gitlab..")
                     .should()
-                    .dependOnClassesThat()
-                    .resideInAnyPackage(
-                            "..activity..", "..conversation..", "..notification..", "..account..", "..contributors..")
+                    .dependOnClassesThat(resideInAnyPackage(
+                                    "..activity..",
+                                    "..conversation..",
+                                    "..notification..",
+                                    "..account..",
+                                    "..contributors..")
+                            // This SCM package serves the activity module. Only its name matches "..activity..".
+                            .and(resideOutsideOfPackage("..integration.scm.activity..")))
                     .because("Vendor-neutral SCM domain must be isolated - use domain events for cross-cutting"
                             + " concerns");
             rule.check(classes);

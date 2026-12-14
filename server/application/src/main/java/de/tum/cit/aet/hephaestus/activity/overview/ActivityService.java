@@ -71,7 +71,7 @@ public class ActivityService {
                 peopleQueries.repositories(workspaceId));
         Set<Long> actors;
         if (login != null) {
-            long userId = scopes.member(workspaceId, login).getId();
+            long userId = scopes.memberId(workspaceId, login);
             peopleQueries.contributor(
                     workspaceId,
                     userId,

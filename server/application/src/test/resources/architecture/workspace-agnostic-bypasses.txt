@@ -13,10 +13,6 @@ de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.findChunkParents(lon
 de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.findCorrectedCommitAuthors(long)
 de.tum.cit.aet.hephaestus.activity.ActivityLedgerRepository.insertChunk(long, long, java.lang.String, long, long, java.util.List)
 de.tum.cit.aet.hephaestus.activity.overview.PublicActivityService
-de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository.findAllByIdIn(java.util.Collection)
-de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository.findRequestedReviewers(java.util.Collection)
-de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository.findRequestedTeams(java.util.Collection, java.util.Collection)
-de.tum.cit.aet.hephaestus.activity.overview.WorkItemQueryRepository.findStandingReviews(java.util.Collection)
 de.tum.cit.aet.hephaestus.agent.attempt.AttemptPublicKeyRepository
 de.tum.cit.aet.hephaestus.agent.catalog.InstanceLlmSettingsRepository
 de.tum.cit.aet.hephaestus.agent.catalog.InstanceLlmSettingsService
@@ -371,6 +367,10 @@ de.tum.cit.aet.hephaestus.integration.outline.lifecycle.OutlineWebhookRegistrar.
 de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler.catchUp()
 de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler.syncAll()
 de.tum.cit.aet.hephaestus.integration.outline.sync.OutlineDocumentSyncScheduler.syncAllNow()
+de.tum.cit.aet.hephaestus.integration.scm.activity.WorkItemQueryRepository.findAllByIdIn(java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.activity.WorkItemQueryRepository.findRequestedReviewers(java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.activity.WorkItemQueryRepository.findRequestedTeams(java.util.Collection, java.util.Collection)
+de.tum.cit.aet.hephaestus.integration.scm.activity.WorkItemQueryRepository.findStandingReviews(java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.scm.context.ConversationContextQueryRepository.countCommitsOfPullRequest(java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.scm.context.ConversationContextQueryRepository.findAwaitingReviewerIds(java.lang.Long)
 de.tum.cit.aet.hephaestus.integration.scm.context.ConversationContextQueryRepository.findCommitsOfPullRequest(java.lang.Long, org.springframework.data.domain.Pageable)

@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.scm.spi;
 
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,10 +24,11 @@ public interface ActivityScmFacts {
     /** A reference for an activity row's repository, without a read. */
     Repository repositoryReference(long repositoryId);
 
-    /** A member of the workspace by login, including one hidden from workspace activity. */
-    Optional<User> member(long workspaceId, String login, long providerId);
+    /** The id of a member of the workspace by login, including one hidden from workspace activity. */
+    Optional<Long> memberId(long workspaceId, String login, long providerId);
 
-    List<Team> organizationTeams(String organization, long providerId);
+    /** The ids of the teams of {@code organization} on the provider that the user is in. */
+    Set<Long> memberTeamIds(long userId, String organization, long providerId);
 
     /**
      * Who resolved a review thread, who opened its pull request, and in which repository; empty when the mirror has no
