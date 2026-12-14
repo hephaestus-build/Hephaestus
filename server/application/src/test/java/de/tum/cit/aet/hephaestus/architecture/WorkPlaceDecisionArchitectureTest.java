@@ -29,6 +29,8 @@ class WorkPlaceDecisionArchitectureTest extends HephaestusArchitectureTest {
 
     private static final String COMPOSER = BASE_PACKAGE + ".agent.composer";
 
+    private static final String DELIVERY = BASE_PACKAGE + ".practices.feedback.";
+
     /** The work-place composer itself, package-private beside its adapter. */
     private static final String WORK_PLACE_COMPOSER = COMPOSER + ".WorkPlaceComposer";
 
@@ -36,9 +38,9 @@ class WorkPlaceDecisionArchitectureTest extends HephaestusArchitectureTest {
     private static final String DECISION = RUNTIME + "ReviewKindRules";
 
     /** The mentor's admission of work feedback: the one caller of the sealed package's preparation. */
-    private static final String ADMISSION = BASE_PACKAGE + ".practices.feedback.OnWorkFeedbackService";
+    private static final String ADMISSION = DELIVERY + "OnWorkFeedbackService";
 
-    private static final String PREPARATION = BASE_PACKAGE + ".practices.feedback.FeedbackPreparationStore";
+    private static final String PREPARATION = DELIVERY + "FeedbackPreparationStore";
 
     /** The mentor's runner: it reads the work place, calls the model and has the answer checked. */
     private static final String RUNNER = RUNTIME + "MentorReviewRunner";

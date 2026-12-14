@@ -81,6 +81,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -357,7 +358,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     /**
      * Case 2: a practice whose run could not complete makes no result and no claim about the work. Its reason stays on
      * the review item, apart from a pass, and the Mentor never records a finding or a pass for it. The completion pass
-     * closes such a review as partial, so the Mentor records REVIEW_PARTIAL.
+     * closes such a review as partial with {@code EXECUTION_INCOMPLETE}, so the Mentor records REVIEW_PARTIAL.
      */
     @Test
     void shouldKeepACheckThatCouldNotRunApartFromAPassAndSendNothing() {
@@ -373,7 +374,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                             List.of(new RuntimeNonResultDTO(
                                     review.practiceSlug(), ReviewStopReason.EXECUTION_FAILED))));
             sealForTheMentor(review);
-            close(review, "PARTIAL");
+            close(review, ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_INCOMPLETE);
 
             assertThat(reviewItems(review)).containsExactly("WITHHELD EXECUTION_FAILED");
             assertThat(resultOutcomes(review)).isEmpty();
@@ -1083,18 +1084,20 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
      * only for a closed review.
      */
     private void close(ClaimedReview review) {
-        close(review, "COMPLETE");
+        close(review, ReviewStatus.COMPLETE, null);
     }
 
-    private void close(ClaimedReview review, String status) {
+    /** A partial, failed or cancelled review carries its stop reason ({@code ck_review_reason}). */
+    private void close(ClaimedReview review, ReviewStatus status, @Nullable ReviewStopReason stop) {
         RuntimeJobTestData.updateJobs(
                 jdbc,
                 "UPDATE review_job SET status = 'COMPLETED', completed_at = now() WHERE workspace_id = ? AND id = ?",
                 review.workspaceId(),
                 review.identity().jobId());
         jdbc.update(
-                "UPDATE review SET status = ?, completed_at = now() WHERE workspace_id = ? AND id = ?",
-                status,
+                "UPDATE review SET status = ?, stop_reason = ?, completed_at = now() WHERE workspace_id = ? AND id = ?",
+                status.name(),
+                stop == null ? null : stop.name(),
                 review.workspaceId(),
                 review.reviewId());
     }

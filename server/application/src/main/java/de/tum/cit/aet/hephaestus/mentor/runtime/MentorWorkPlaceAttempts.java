@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.practices.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -51,6 +53,7 @@ public class MentorWorkPlaceAttempts {
     private final ReviewAuthority authority;
     private final ReviewKindRules rules;
     private final OnWorkFeedback onWork;
+    private final Clock clock;
 
     /** The work places after {@code after}, by workspace and then item, with intake or live work. IDs only. */
     public List<ReviewScope.WorkPlace> places(ReviewScope.@Nullable WorkPlace after, int limit) {
@@ -79,7 +82,8 @@ public class MentorWorkPlaceAttempts {
         long workspace = place.workspaceId();
         long item = place.workPlaceId();
         int taken = 0;
-        for (var event : rows.lockPendingOrSkip(workspace, item, LIFETIME_SECONDS, limit)) {
+        Instant now = clock.instant();
+        for (var event : rows.lockPendingOrSkip(workspace, item, LIFETIME_SECONDS, limit, now)) {
             @Nullable String digest = event.getAdmissionDigest();
             @Nullable
             Reason refused = event.getExpired() ? Reason.EXPIRED : digest == null ? Reason.EVENT_MISMATCH : null;
@@ -96,8 +100,8 @@ public class MentorWorkPlaceAttempts {
                 continue;
             }
             UUID request = UUID.randomUUID();
-            if (rows.openRequest(request, event.getId(), workspace, item, LIFETIME_SECONDS) != 1
-                    || rows.queueAttempt(UUID.randomUUID(), request, workspace, item) != 1
+            if (rows.openRequest(request, event.getId(), workspace, item, LIFETIME_SECONDS, now) != 1
+                    || rows.queueAttempt(UUID.randomUUID(), request, workspace, item, now) != 1
                     || rows.markOpened(event.getId(), workspace, item, request) != 1) {
                 throw new IllegalStateException("Mentor event " + event.getId() + " opened no single request");
             }
@@ -116,20 +120,21 @@ public class MentorWorkPlaceAttempts {
         if (!heldWithoutWaiting(place)) return Optional.empty();
         long workspace = place.workspaceId();
         long item = place.workPlaceId();
-        if (rows.leased(workspace, item)) return Optional.empty();
-        for (var due : rows.dueAttempts(workspace, item, MentorAttempt.MAX_CLAIMS, 2)) {
-            if (rows.lockLiveRequestOrSkip(workspace, item, due.getRequest(), due.getVersion())
+        Instant now = clock.instant();
+        if (rows.leased(workspace, item, now)) return Optional.empty();
+        for (var due : rows.dueAttempts(workspace, item, MentorAttempt.MAX_CLAIMS, 2, now)) {
+            if (rows.lockLiveRequestOrSkip(workspace, item, due.getRequest(), due.getVersion(), now)
                     .isEmpty()) continue;
             var request = rows.requestOf(workspace, item, OwnerKind.WORK_PLACE, due.getRequest())
                     .orElseThrow();
             // The review still runs: the attempt waits with no lease and no claim, out of the due listing meanwhile.
             if (rules.waiting(request)) {
-                var _ = rows.postpone(workspace, item, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK));
+                var _ = rows.postpone(workspace, item, due.getAttempt(), seconds(MentorAttempt.INPUT_RECHECK), now);
                 continue;
             }
             UUID token = UUID.randomUUID();
             var leased = rows.leaseOrSkip(
-                    workspace, item, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS);
+                    workspace, item, due.getAttempt(), token, seconds(lease), MentorAttempt.MAX_CLAIMS, now);
             if (leased.isEmpty()) continue;
             var _ = rows.markRunning(workspace, item, due.getRequest());
             return Optional.of(new WorkPlaceAttemptLease(
@@ -156,11 +161,12 @@ public class MentorWorkPlaceAttempts {
         long workspace = place.workspaceId();
         long item = place.workPlaceId();
         int settled = 0;
-        for (var candidate : rows.overdue(workspace, item, MentorAttempt.MAX_CLAIMS, limit)) {
+        Instant now = clock.instant();
+        for (var candidate : rows.overdue(workspace, item, MentorAttempt.MAX_CLAIMS, limit, now)) {
             UUID request = candidate.getRequest();
             int version = candidate.getVersion();
             if (rows.lockLiveOrSkip(workspace, item, request, version).isEmpty()) continue;
-            var overdue = rows.overdueHeld(workspace, item, request, version, MentorAttempt.MAX_CLAIMS);
+            var overdue = rows.overdueHeld(workspace, item, request, version, MentorAttempt.MAX_CLAIMS, now);
             if (overdue.isEmpty()) continue;
             var reason = MentorRequest.EndReason.valueOf(overdue.get().getReason());
             var end = switch (reason) {
@@ -170,11 +176,11 @@ public class MentorWorkPlaceAttempts {
                 default -> throw new IllegalStateException("The control pass never ends a request as " + reason);
             };
             int live = rows.liveAttempts(workspace, item, request);
-            if (rows.endLiveOrSkip(workspace, item, request, end.name()) < live) continue;
+            if (rows.endLiveOrSkip(workspace, item, request, end.name(), now) < live) continue;
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            settled += rows.settle(workspace, item, request, state.name(), reason.name(), null);
+            settled += rows.settle(workspace, item, request, state.name(), reason.name(), null, now);
         }
         return settled;
     }
@@ -246,7 +252,7 @@ public class MentorWorkPlaceAttempts {
         End guarded = rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
         @Nullable End first = MentorAttempts.precedence(found.state());
         End end = first != null ? first : guarded != null ? guarded : End.of(outcome);
-        if (rows.endHeld(lease, end.attempt().name()) != 1)
+        if (rows.endHeld(lease, end.attempt().name(), found.now()) != 1)
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         var state = MentorRequest.State.valueOf(found.state().getRequestState());
         MentorRequest.@Nullable State settled = end.request();
@@ -263,7 +269,8 @@ public class MentorWorkPlaceAttempts {
                             lease.requestId(),
                             settled.name(),
                             reason == null ? null : reason.name(),
-                            work == null ? null : work.name())
+                            work == null ? null : work.name(),
+                            found.now())
                     != 1) throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
             state = settled;
         }
@@ -292,7 +299,7 @@ public class MentorWorkPlaceAttempts {
         if (request == null
                 || attempt == null
                 || rules.authorityRefusal(request, attempt).isPresent()
-                || !rows.leaseLive(workspace, item, attemptId, leaseEpoch, modelId, connectionId))
+                || !rows.leaseLive(workspace, item, attemptId, leaseEpoch, modelId, connectionId, clock.instant()))
             return Optional.empty();
         return Optional.ofNullable(rules.sealed(request));
     }
@@ -305,7 +312,8 @@ public class MentorWorkPlaceAttempts {
         if (rows.lockRequest(workspace, item, lease.requestId()).isEmpty()
                 || rows.lockAttempt(workspace, item, lease.requestId(), lease.attemptId())
                         .isEmpty()) return null;
-        var state = rows.held(workspace, item, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken())
+        Instant now = clock.instant();
+        var state = rows.held(workspace, item, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken(), now)
                 .orElse(null);
         if (state == null || !state.getHeld()) return null;
         return new Holding(
@@ -313,7 +321,8 @@ public class MentorWorkPlaceAttempts {
                         .orElseThrow(),
                 rows.attemptOf(workspace, item, OwnerKind.WORK_PLACE, lease.attemptId())
                         .orElseThrow(),
-                state);
+                state,
+                now);
     }
 
     /** A prepare refusal fails the request, so {@code end} names its state and reason. */
@@ -321,9 +330,17 @@ public class MentorWorkPlaceAttempts {
         var place = lease.place();
         var state = Objects.requireNonNull(end.request());
         var reason = Objects.requireNonNull(end.reason());
-        if (rows.settle(place.workspaceId(), place.workPlaceId(), lease.requestId(), state.name(), reason.name(), null)
+        Instant now = clock.instant();
+        if (rows.settle(
+                                place.workspaceId(),
+                                place.workPlaceId(),
+                                lease.requestId(),
+                                state.name(),
+                                reason.name(),
+                                null,
+                                now)
                         != 1
-                || rows.endHeld(lease, end.attempt().name()) != 1)
+                || rows.endHeld(lease, end.attempt().name(), now) != 1)
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         return new PrepareResult.Refused(end.attempt(), state);
     }
@@ -349,5 +366,6 @@ public class MentorWorkPlaceAttempts {
         return duration.toMillis() / 1000.0;
     }
 
-    private record Holding(MentorRequest request, MentorAttempt attempt, MentorAttemptRepository.Held state) {}
+    private record Holding(
+            MentorRequest request, MentorAttempt attempt, MentorAttemptRepository.Held state, Instant now) {}
 }

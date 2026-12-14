@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,10 +13,11 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * The SQL of a work place's sealed reviews (ADR 0160): its intake, its leases and its decision, on the database clock,
- * as {@link MentorReviewRepository} and {@link MentorAttemptRepository} are a person's. Each statement names the
- * workspace and the work place, and row-level security scopes it to the bound work place. The work place has no owner
- * row: a transaction-scoped advisory lock on its key orders its transitions. Claim, intake and control locks are
+ * The SQL of a work place's sealed reviews (ADR 0160): its intake, its leases and its decision, as
+ * {@link MentorReviewRepository} and {@link MentorAttemptRepository} are a person's. Each statement that reads the time
+ * takes {@code now} from the caller's injected {@code Clock}, so a test controls it. Each statement names the workspace
+ * and the work place, and row-level security scopes it to the bound work place. The work place has no owner row: a
+ * transaction-scoped advisory lock on its key orders its transitions. Claim, intake and control locks are
  * {@code SKIP LOCKED}, so none of them ever waits.
  */
 @WorkspaceAgnostic("Every statement names the work place's workspace; row-level security scopes it to the bound place")
@@ -61,7 +63,7 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
     @Query(value = """
             SELECT id, workspace_id AS "workspaceId", review_id AS "reviewId", job_id AS "jobId",
                 admission_digest AS "admissionDigest",
-                occurred_at + make_interval(secs => :lifetime) <= clock_timestamp() AS expired
+                occurred_at + make_interval(secs => :lifetime) <= CAST(:now AS timestamptz) AS expired
             FROM mentor_event
             WHERE workspace_id = :ws AND work_place_id = :wp AND owner_kind = 'WORK_PLACE' AND kind = 'REVIEW_SEALED'
                 AND disposition = 'PENDING'
@@ -73,7 +75,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("ws") long workspace,
             @Param("wp") long place,
             @Param("lifetime") double lifetimeSeconds,
-            @Param("limit") int limit);
+            @Param("limit") int limit,
+            @Param("now") Instant now);
 
     /** Request v1 of a sealed review, due by the end of its lifetime from the seal. */
     @Modifying
@@ -81,7 +84,7 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             INSERT INTO mentor_request(id, owner_kind, workspace_id, work_place_id, kind, event_id, review_id,
                 version, state, opened_at, deadline)
             SELECT :request, 'WORK_PLACE', e.workspace_id, e.work_place_id, 'REVIEW', e.id, e.review_id, 1, 'OPEN',
-                clock_timestamp(), e.occurred_at + make_interval(secs => :lifetime)
+                CAST(:now AS timestamptz), e.occurred_at + make_interval(secs => :lifetime)
             FROM mentor_event e
             WHERE e.id = :event AND e.workspace_id = :ws AND e.work_place_id = :wp AND e.owner_kind = 'WORK_PLACE'
             """, nativeQuery = true)
@@ -90,7 +93,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("event") UUID event,
             @Param("ws") long workspace,
             @Param("wp") long place,
-            @Param("lifetime") double lifetimeSeconds);
+            @Param("lifetime") double lifetimeSeconds,
+            @Param("now") Instant now);
 
     /** The request's one background attempt, due now, with the request's deadline as its work deadline. */
     @Modifying
@@ -98,12 +102,16 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             INSERT INTO mentor_attempt(id, owner_kind, workspace_id, work_place_id, request_id, request_version,
                 work_class, state, claims, lease_epoch, due_at, deadline, created_at)
             SELECT :id, 'WORK_PLACE', r.workspace_id, r.work_place_id, r.id, r.version, 'BACKGROUND', 'QUEUED', 0, 0,
-                clock_timestamp(), r.deadline, clock_timestamp()
+                CAST(:now AS timestamptz), r.deadline, CAST(:now AS timestamptz)
             FROM mentor_request r
             WHERE r.id = :request AND r.workspace_id = :ws AND r.work_place_id = :wp AND r.owner_kind = 'WORK_PLACE'
             """, nativeQuery = true)
     int queueAttempt(
-            @Param("id") UUID id, @Param("request") UUID request, @Param("ws") long workspace, @Param("wp") long place);
+            @Param("id") UUID id,
+            @Param("request") UUID request,
+            @Param("ws") long workspace,
+            @Param("wp") long place,
+            @Param("now") Instant now);
 
     @Modifying
     @Query(value = """
@@ -139,9 +147,9 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM mentor_attempt
                 WHERE workspace_id = :ws AND work_place_id = :wp AND owner_kind = 'WORK_PLACE' AND state = 'LEASED'
-                    AND leased_until > clock_timestamp())
+                    AND leased_until > CAST(:now AS timestamptz))
             """, nativeQuery = true)
-    boolean leased(@Param("ws") long workspace, @Param("wp") long place);
+    boolean leased(@Param("ws") long workspace, @Param("wp") long place, @Param("now") Instant now);
 
     /** Attempts that a claim may take, oldest first. It locks nothing; each claim checks again. */
     @Query(value = """
@@ -150,11 +158,12 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             JOIN mentor_request r ON r.work_place_id = a.work_place_id AND r.id = a.request_id
             WHERE a.workspace_id = :ws AND a.work_place_id = :wp AND a.owner_kind = 'WORK_PLACE'
                 AND r.workspace_id = :ws AND r.owner_kind = 'WORK_PLACE'
-                AND a.deadline > clock_timestamp()
-                AND ((a.state = 'QUEUED' AND a.due_at <= clock_timestamp())
-                    OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims < :maxClaims))
+                AND a.deadline > CAST(:now AS timestamptz)
+                AND ((a.state = 'QUEUED' AND a.due_at <= CAST(:now AS timestamptz))
+                    OR (a.state = 'LEASED' AND a.leased_until <= CAST(:now AS timestamptz)
+                        AND a.claims < :maxClaims))
                 AND r.state IN ('OPEN', 'RUNNING') AND r.version = a.request_version
-                AND r.deadline > clock_timestamp()
+                AND r.deadline > CAST(:now AS timestamptz)
             ORDER BY a.due_at, a.id
             LIMIT :limit
             """, nativeQuery = true)
@@ -162,25 +171,27 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("ws") long workspace,
             @Param("wp") long place,
             @Param("maxClaims") int maxClaims,
-            @Param("limit") int limit);
+            @Param("limit") int limit,
+            @Param("now") Instant now);
 
     /** The live request at this version, or nothing when it settled, expired or another claim holds it. */
     @Query(value = """
             SELECT id FROM mentor_request
             WHERE workspace_id = :ws AND work_place_id = :wp AND owner_kind = 'WORK_PLACE' AND id = :request
-                AND version = :version AND state IN ('OPEN', 'RUNNING') AND deadline > clock_timestamp()
+                AND version = :version AND state IN ('OPEN', 'RUNNING') AND deadline > CAST(:now AS timestamptz)
             FOR UPDATE SKIP LOCKED
             """, nativeQuery = true)
     Optional<UUID> lockLiveRequestOrSkip(
             @Param("ws") long workspace,
             @Param("wp") long place,
             @Param("request") UUID request,
-            @Param("version") int version);
+            @Param("version") int version,
+            @Param("now") Instant now);
 
     /** Moves a queued attempt's due time on, with no lease and no claim; the claim holds the attempt's request. */
     @Modifying
     @Query(value = """
-            UPDATE mentor_attempt SET due_at = clock_timestamp() + make_interval(secs => :wait)
+            UPDATE mentor_attempt SET due_at = CAST(:now AS timestamptz) + make_interval(secs => :wait)
             WHERE workspace_id = :ws AND work_place_id = :wp AND owner_kind = 'WORK_PLACE' AND id = :attempt
                 AND state = 'QUEUED'
             """, nativeQuery = true)
@@ -188,7 +199,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("ws") long workspace,
             @Param("wp") long place,
             @Param("attempt") UUID attempt,
-            @Param("wait") double waitSeconds);
+            @Param("wait") double waitSeconds,
+            @Param("now") Instant now);
 
     /**
      * Leases a due attempt under a new epoch and token, capped at its work deadline, or nothing when another claim holds
@@ -198,14 +210,14 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             WITH due AS (
                 SELECT id FROM mentor_attempt
                 WHERE workspace_id = :ws AND work_place_id = :wp AND owner_kind = 'WORK_PLACE' AND id = :attempt
-                    AND deadline > clock_timestamp()
-                    AND ((state = 'QUEUED' AND due_at <= clock_timestamp())
-                        OR (state = 'LEASED' AND leased_until <= clock_timestamp() AND claims < :maxClaims))
+                    AND deadline > CAST(:now AS timestamptz)
+                    AND ((state = 'QUEUED' AND due_at <= CAST(:now AS timestamptz))
+                        OR (state = 'LEASED' AND leased_until <= CAST(:now AS timestamptz) AND claims < :maxClaims))
                 FOR UPDATE SKIP LOCKED),
             leased AS (
                 UPDATE mentor_attempt t
                 SET state = 'LEASED', lease_epoch = t.lease_epoch + 1, lease_token = :token, claims = t.claims + 1,
-                    leased_until = LEAST(clock_timestamp() + make_interval(secs => :lease), t.deadline)
+                    leased_until = LEAST(CAST(:now AS timestamptz) + make_interval(secs => :lease), t.deadline)
                 FROM due WHERE t.id = due.id AND t.workspace_id = :ws AND t.work_place_id = :wp
                     AND t.owner_kind = 'WORK_PLACE'
                 RETURNING t.lease_epoch AS epoch, t.leased_until AS leased_until)
@@ -217,7 +229,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("attempt") UUID attempt,
             @Param("token") UUID token,
             @Param("lease") double leaseSeconds,
-            @Param("maxClaims") int maxClaims);
+            @Param("maxClaims") int maxClaims,
+            @Param("now") Instant now);
 
     /** Under the request lock that the claim holds. */
     @Modifying
@@ -250,12 +263,13 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("attempt") UUID attempt);
 
     /**
-     * Whether the lease still holds the attempt, and where its request stands, read at the database's time now. The
-     * caller holds both rows, so only the clock can change the answer.
+     * Whether the lease still holds the attempt, and where its request stands, at {@code now}. The caller holds both
+     * rows and reads {@code now} after it takes them, so only the clock can change the answer.
      */
     @Query(value = """
             SELECT (a.state = 'LEASED' AND a.lease_epoch = :epoch AND a.lease_token = :token
-                    AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()) AS held,
+                    AND a.leased_until > CAST(:now AS timestamptz)
+                    AND a.deadline > CAST(:now AS timestamptz)) AS held,
                 r.state IN ('OPEN', 'RUNNING') AS live, r.version = a.request_version AS current,
                 r.state AS "requestState"
             FROM mentor_attempt a
@@ -268,7 +282,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("wp") long place,
             @Param("attempt") UUID attempt,
             @Param("epoch") long epoch,
-            @Param("token") UUID token);
+            @Param("token") UUID token,
+            @Param("now") Instant now);
 
     @Query("""
             SELECT r FROM MentorRequest r
@@ -303,12 +318,12 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
     /** Ends the attempt that the lease holds; the caller holds the attempt. */
     @Modifying
     @Query(value = """
-            UPDATE mentor_attempt SET state = 'ENDED', end_reason = :reason, ended_at = clock_timestamp()
+            UPDATE mentor_attempt SET state = 'ENDED', end_reason = :reason, ended_at = CAST(:now AS timestamptz)
             WHERE workspace_id = :#{#l.place().workspaceId()} AND work_place_id = :#{#l.place().workPlaceId()}
                 AND owner_kind = 'WORK_PLACE' AND id = :#{#l.attemptId()}
                 AND lease_epoch = :#{#l.leaseEpoch()} AND lease_token = :#{#l.leaseToken()} AND state = 'LEASED'
             """, nativeQuery = true)
-    int endHeld(@Param("l") WorkPlaceAttemptLease lease, @Param("reason") String reason);
+    int endHeld(@Param("l") WorkPlaceAttemptLease lease, @Param("reason") String reason, @Param("now") Instant now);
 
     /**
      * Settles the live request that the caller holds, with its work outcome, or {@code NOT_RUN} when no decision names
@@ -317,7 +332,7 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
     @Modifying
     @Query(value = """
             UPDATE mentor_request
-            SET state = :state, end_reason = :reason, settled_at = clock_timestamp(),
+            SET state = :state, end_reason = :reason, settled_at = CAST(:now AS timestamptz),
                 work_outcome = COALESCE(CAST(:work AS varchar), 'NOT_RUN')
             WHERE workspace_id = :ws AND work_place_id = :wp AND owner_kind = 'WORK_PLACE' AND id = :request
                 AND state IN ('OPEN', 'RUNNING')
@@ -328,7 +343,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("request") UUID request,
             @Param("state") String state,
             @Param("reason") @Nullable String reason,
-            @Param("work") @Nullable String work);
+            @Param("work") @Nullable String work,
+            @Param("now") Instant now);
 
     /**
      * The work place's live requests that a precedence rule ends, with the rule's request reason, as
@@ -336,16 +352,17 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
      */
     String OVERDUE = """
             SELECT r.id AS request, r.version AS version,
-                CASE WHEN r.deadline <= clock_timestamp() THEN 'DEADLINE_PASSED'
-                    WHEN a.deadline <= clock_timestamp() THEN 'TIMED_OUT'
+                CASE WHEN r.deadline <= CAST(:now AS timestamptz) THEN 'DEADLINE_PASSED'
+                    WHEN a.deadline <= CAST(:now AS timestamptz) THEN 'TIMED_OUT'
                     ELSE 'ATTEMPTS_EXHAUSTED' END AS reason
             FROM mentor_request r
             LEFT JOIN mentor_attempt a ON a.work_place_id = r.work_place_id AND a.request_id = r.id
                 AND a.request_version = r.version AND a.owner_kind = 'WORK_PLACE' AND a.state <> 'ENDED'
             WHERE r.workspace_id = :ws AND r.work_place_id = :wp AND r.owner_kind = 'WORK_PLACE'
                 AND r.state IN ('OPEN', 'RUNNING')
-                AND (r.deadline <= clock_timestamp() OR a.deadline <= clock_timestamp()
-                    OR (a.state = 'LEASED' AND a.leased_until <= clock_timestamp() AND a.claims >= :maxClaims))
+                AND (r.deadline <= CAST(:now AS timestamptz) OR a.deadline <= CAST(:now AS timestamptz)
+                    OR (a.state = 'LEASED' AND a.leased_until <= CAST(:now AS timestamptz)
+                        AND a.claims >= :maxClaims))
             """;
 
     @Query(value = OVERDUE + """
@@ -356,7 +373,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("ws") long workspace,
             @Param("wp") long place,
             @Param("maxClaims") int maxClaims,
-            @Param("limit") int limit);
+            @Param("limit") int limit,
+            @Param("now") Instant now);
 
     /** The request's precedence rule at this version, read after {@link #lockLiveOrSkip}. */
     @Query(value = OVERDUE + """
@@ -367,7 +385,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("wp") long place,
             @Param("request") UUID request,
             @Param("version") int version,
-            @Param("maxClaims") int maxClaims);
+            @Param("maxClaims") int maxClaims,
+            @Param("now") Instant now);
 
     /** The live request at the version that the overdue read saw, or nothing when another transition holds it. */
     @Query(value = """
@@ -398,7 +417,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
                 WHERE workspace_id = :ws AND work_place_id = :wp AND owner_kind = 'WORK_PLACE'
                     AND request_id = :request AND state <> 'ENDED'
                 FOR UPDATE SKIP LOCKED)
-            UPDATE mentor_attempt t SET state = 'ENDED', end_reason = :reason, ended_at = clock_timestamp()
+            UPDATE mentor_attempt t
+            SET state = 'ENDED', end_reason = :reason, ended_at = CAST(:now AS timestamptz)
             FROM live WHERE t.id = live.id AND t.workspace_id = :ws AND t.work_place_id = :wp
                 AND t.owner_kind = 'WORK_PLACE'
             """, nativeQuery = true)
@@ -406,11 +426,12 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("ws") long workspace,
             @Param("wp") long place,
             @Param("request") UUID request,
-            @Param("reason") String reason);
+            @Param("reason") String reason,
+            @Param("now") Instant now);
 
     /**
-     * Whether the attempt still holds this claim's lease on the database clock, at its request's live version, on the
-     * route it froze. The dispatch fence reads it after it holds the work place's lock, so the time is read after the
+     * Whether the attempt still holds this claim's lease at {@code now}, at its request's live version, on the route it
+     * froze. The dispatch fence reads {@code now} after it holds the work place's lock, so the time is read after the
      * lock. It locks nothing.
      */
     @Query(value = """
@@ -419,9 +440,10 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
                 JOIN mentor_request r ON r.work_place_id = a.work_place_id AND r.id = a.request_id
                 WHERE a.workspace_id = :ws AND a.work_place_id = :wp AND a.owner_kind = 'WORK_PLACE'
                     AND r.owner_kind = 'WORK_PLACE' AND a.id = :attempt AND a.lease_epoch = :epoch
-                    AND a.state = 'LEASED' AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()
+                    AND a.state = 'LEASED' AND a.leased_until > CAST(:now AS timestamptz)
+                    AND a.deadline > CAST(:now AS timestamptz)
                     AND r.version = a.request_version AND r.state IN ('OPEN', 'RUNNING')
-                    AND r.deadline > clock_timestamp()
+                    AND r.deadline > CAST(:now AS timestamptz)
                     AND a.route_model_id = :model AND a.route_connection_id = :connection
                     AND a.route_payer = 'WORKSPACE' AND a.route_workspace_id = :ws)
             """, nativeQuery = true)
@@ -431,7 +453,8 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             @Param("attempt") UUID attempt,
             @Param("epoch") long epoch,
             @Param("model") long model,
-            @Param("connection") long connection);
+            @Param("connection") long connection,
+            @Param("now") Instant now);
 
     /** The request that an attempt answers. It locks nothing; it never changes after intake. */
     @Query(value = """

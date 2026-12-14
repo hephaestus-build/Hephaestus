@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -138,6 +139,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkPlaceCompositions workPlaces;
 
+    @Autowired
+    private Clock clock;
+
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
@@ -176,7 +180,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         teamAiPermits = true;
         reviews = runtime(rules(onWork));
         places = new MentorWorkPlaceAttempts(
-                placeRows, workspaceLocks, copies, owners, reviewKeys, authority, rules(onWork), onWork);
+                placeRows, workspaceLocks, copies, owners, reviewKeys, authority, rules(onWork), onWork, clock);
         dispatch = new MentorReviewDispatch(
                 callSourceRows,
                 reviews,

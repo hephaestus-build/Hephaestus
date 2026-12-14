@@ -1821,7 +1821,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .satisfies(attempt -> assertThat(attempt.get("claims")).isEqualTo(1));
             var prompt = workPlaces.prompt(sealed).orElseThrow();
             var checked = workPlaces.call(
-                    PlaceKind.WORK_PLACE, sealed, prompt, prompt.toolName(), raise(prompt).toString());
+                    PlaceKind.WORK_PLACE,
+                    sealed,
+                    prompt,
+                    prompt.toolName(),
+                    raise(prompt).toString());
             assertThat(checked).isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
             var drafts = ((WorkPlaceCompositions.Check.Checked) checked).drafts();
             assertThat(drafts).isNotEmpty();
@@ -1871,9 +1875,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(PostgreSQLTestContainer.ownerJdbc()
                             .queryForList(
                                     "SELECT kind, state, delivery_key FROM agent_action"
-                                            + " WHERE workspace_id=? AND lane_key=?",
+                                            + " WHERE workspace_id=? AND starts_with(idempotency_key, ?)",
                                     review.workspaceId(),
-                                    "feedback:" + feedbackId))
+                                    "feedback:" + feedbackId + ":"))
                     .as("one send, under its delivery key")
                     .singleElement()
                     .satisfies(action -> {
@@ -1903,7 +1907,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
             var prompt = workPlaces.prompt(sealed).orElseThrow();
             var checked = workPlaces.call(
-                    PlaceKind.WORK_PLACE, sealed, prompt, prompt.toolName(), raise(prompt).toString());
+                    PlaceKind.WORK_PLACE,
+                    sealed,
+                    prompt,
+                    prompt.toolName(),
+                    raise(prompt).toString());
             assertThat(checked).isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
             var drafts = ((WorkPlaceCompositions.Check.Checked) checked).drafts();
             assertThat(placeAttempts.commit(
@@ -1928,7 +1936,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     });
             assertThat(workPlaceRows(review, "mentor_request"))
                     .singleElement()
-                    .satisfies(request -> assertThat(request.get("work_outcome")).isEqualTo("SUBMITTED"));
+                    .satisfies(
+                            request -> assertThat(request.get("work_outcome")).isEqualTo("SUBMITTED"));
         }
     }
 
