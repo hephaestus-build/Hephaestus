@@ -1,14 +1,6 @@
-import type {
-	HostReview,
-	HostReviewStarted,
-	HostSubmitRequest,
-	HostSubmittedVersion,
-	HostTeam,
-	HostTeamDetail,
-	HostTeamItem,
-} from "./api/types.gen.ts";
+import type { HostReview, HostSubmitRequest, HostTeam, HostTeamItem } from "./api/types.gen.ts";
 import type { SelectionDocument } from "./capture.ts";
-import type { Answer, Problem } from "./host-session.ts";
+import type { Answer, HostSession, Problem } from "./host-session.ts";
 
 export const NEW_WORK = "new";
 const BOARD_KIND = "team.board";
@@ -21,15 +13,10 @@ const UNREACHABLE: Problem = { status: 0 };
 type TeamRef = Pick<HostTeam, "teamId" | "workspaceSlug">;
 
 /** The four calls of the host session that this flow makes. `undefined` means the session ended. */
-export interface ReviewSession {
-	getTeam(team: TeamRef): Promise<Answer<HostTeamDetail> | undefined>;
-	submitVersion(
-		team: TeamRef,
-		body: HostSubmitRequest,
-	): Promise<Answer<HostSubmittedVersion> | undefined>;
-	requestReview(team: TeamRef, versionId: string): Promise<Answer<HostReviewStarted> | undefined>;
-	readReview(team: TeamRef, reviewId: string): Promise<Answer<HostReview> | undefined>;
-}
+export type ReviewSession = Pick<
+	HostSession,
+	"getTeam" | "submitVersion" | "requestReview" | "readReview"
+>;
 
 export interface Choice {
 	value: string;
@@ -51,11 +38,15 @@ export interface ReviewView {
 	target: string;
 	destination: string;
 	canSubmit: boolean;
+	/** The team and the target stay as they are while a submission or a review request is on its way. */
+	locked: boolean;
 	message: string;
 	/** "Try again" for the review request of a stored version, or for the item read. */
 	retry: boolean;
 	latest: boolean;
 	checkAgain: boolean;
+	/** What a screen reader hears when the status of the open review changes. */
+	announcement: string;
 	result: Line[];
 }
 
@@ -102,12 +93,16 @@ function encode(document: SelectionDocument) {
 	return btoa(binary);
 }
 
-function waitText(problem: Problem) {
-	const seconds =
-		problem.retryAfterMs === undefined ? undefined : Math.ceil(problem.retryAfterMs / 1000);
-	return seconds === undefined
-		? "Hephaestus asks you to wait. Try again in a little while."
-		: `Hephaestus asks you to wait. Try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
+function waitText({ retryAfterMs }: Problem) {
+	if (retryAfterMs === undefined) {
+		return "Hephaestus asks you to wait. Try again in a little while.";
+	}
+	const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+	const time =
+		seconds > 120
+			? `${Math.ceil(seconds / 60)} minutes`
+			: `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+	return `Hephaestus asks you to wait. Try again in ${time}.`;
 }
 
 /** The sentence for a refused submission. Raw error text never reaches the panel. */
@@ -125,6 +120,9 @@ function submissionText({ status, slug }: Problem) {
 		case "unsupported-kind": {
 			return "Hephaestus cannot read this kind of work from Figma yet.";
 		}
+		case "not-sent": {
+			return "Your preview changed before we sent it, so we sent nothing. Select Request review to send the new one.";
+		}
 		case "document-refused": {
 			return "Hephaestus could not read this preview. Select less, choose Preview, and try again.";
 		}
@@ -137,7 +135,11 @@ function submissionText({ status, slug }: Problem) {
 }
 
 function reviewRefusalText(problem: Problem) {
-	if (problem.status === 429) {
+	// A limit says when to try again. A spent AI budget has no such time, and its detail says whom to ask.
+	if (
+		problem.status === 429 &&
+		(problem.retryAfterMs !== undefined || problem.detail === undefined)
+	) {
 		return waitText(problem);
 	}
 	if (problem.status === 0) {
@@ -146,9 +148,9 @@ function reviewRefusalText(problem: Problem) {
 	return problem.detail ?? "Hephaestus did not start the review.";
 }
 
-function resultLines(review: HostReview): Line[] {
+function resultLines(review: HostReview, title: string): Line[] {
 	const lines: Line[] = [
-		{ tag: "h3", text: `Review of version ${review.sequence}` },
+		{ tag: "h3", text: `Review of ${title}, version ${review.sequence}` },
 		{ tag: "p", text: review.statusText },
 		{ tag: "p", text: review.audienceText },
 	];
@@ -182,27 +184,52 @@ function resultLines(review: HostReview): Line[] {
 			lines.push({ tag: "p", text: `Cited elements: ${cited.join(", ")}` });
 		}
 	}
+	if (review.observations.length > 0) {
+		lines.push({
+			tag: "p",
+			text: "This panel shows the newest observations. The review page of your team in Hephaestus shows all of them.",
+		});
+	}
 	return lines;
 }
 
-const itemLabel = ({ title, newestSequence }: HostTeamItem) =>
-	`New version of ${title ?? "Untitled work"} (newest: version ${newestSequence})`;
+const titleOf = (item: HostTeamItem | undefined) => item?.title ?? "Untitled work";
+
+/** The time tells items with the same title apart. The panel sends no title. */
+function itemLabel(item: HostTeamItem) {
+	const sent = new Date(item.newestSubmittedAt).toLocaleString(undefined, {
+		dateStyle: "medium",
+		timeStyle: "short",
+	});
+	return `New version of ${titleOf(item)} (version ${item.newestSequence}, ${sent})`;
+}
 
 export function createReviewFlow({ session, render, reloadTeams, now, wait, newKey }: Options) {
 	let teams: readonly HostTeam[] | undefined;
 	let team: HostTeam | undefined;
 	let items: HostTeamItem[] = [];
+	/** `NEW_WORK`, the id of an item, or empty after the chosen item is gone: the member then chooses again. */
 	let target = NEW_WORK;
 	let preview: PreviewToSend | undefined;
 	let message = "";
+	/** A submission or a review request is on its way. */
 	let busy = false;
+	/** The items are not read yet, so the member cannot see yet that their work is one of them. */
+	let reading = false;
+	/** The sentence about a team that Hephaestus no longer lists. It stays when the new team list arrives. */
+	let gone = "";
 	let retry:
 		| { kind: "review"; versionId: string; sequence: number }
 		| { kind: "items" }
 		| undefined;
-	let open: { reviewId: string; lines: Line[] } | undefined;
-	/** One per intended submission. A retry of the same document, team and target keeps it. */
+	let open: { reviewId: string; review?: HostReview } | undefined;
+	/**
+	 * One per intended submission. A retry of the same document, team and target keeps it, also after the member
+	 * connects again: the reply can be lost together with the session.
+	 */
 	let attempt: { key: string; fingerprint: string } | undefined;
+	/** Cancels a submission that is not sent yet once the preview is no longer the one the member approved. */
+	let approved = new AbortController();
 	/** Ends everything started for the current team: requests that answer after it ended are ignored. */
 	let scope = new AbortController();
 	let watching: AbortController | undefined;
@@ -212,11 +239,15 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 	function view(): ReviewView {
 		const ready = team !== undefined && preview !== undefined && !preview.tooLarge;
 		const targetKnown = target === NEW_WORK || chosenItem() !== undefined;
+		const shown = open?.review;
 		let destination = "Choose a team to send this preview to.";
 		if (team !== undefined) {
 			destination = `Sends this preview to ${team.teamName}. Only current members of the team can see it.`;
 			if (preview === undefined) {
 				destination += " Choose Preview first.";
+			}
+			if (!targetKnown) {
+				destination += " Choose where the work goes first.";
 			}
 		}
 		return {
@@ -230,17 +261,23 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			],
 			team: team === undefined ? "" : teamValue(team),
 			targets: [
+				...(target === "" ? [{ value: "", label: "Choose where the work goes" }] : []),
 				{ value: NEW_WORK, label: "New work" },
 				...items.map((item) => ({ value: String(item.itemId), label: itemLabel(item) })),
 			],
 			target,
 			destination,
-			canSubmit: ready && targetKnown && !busy,
+			canSubmit: ready && targetKnown && !busy && !reading,
+			locked: busy,
 			message,
 			retry: retry !== undefined,
-			latest: chosenItem()?.latestReview !== undefined,
+			latest: !busy && chosenItem()?.latestReview !== undefined,
 			checkAgain: open !== undefined,
-			result: open?.lines ?? [],
+			announcement: shown?.statusText ?? "",
+			result:
+				shown === undefined
+					? []
+					: resultLines(shown, titleOf(items.find(({ itemId }) => itemId === shown.itemId))),
 		};
 	}
 
@@ -262,8 +299,21 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		target = NEW_WORK;
 		message = "";
 		busy = false;
+		reading = false;
+		gone = "";
 		retry = undefined;
 		open = undefined;
+	}
+
+	/** Says that the team is gone and reads the member's teams again. The member chooses the next team. */
+	function teamGone(name: string, stored = "") {
+		if (gone === "") {
+			gone = `${stored}Hephaestus no longer lists ${name} for you.`;
+			reloadTeams();
+		}
+		retry = undefined;
+		message = gone;
+		emit();
 	}
 
 	/** The answer of a call, or undefined when the scope ended or the session did. Nothing says more then. */
@@ -279,43 +329,50 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		}
 		if (answer === undefined) {
 			busy = false;
+			reading = false;
 			emit();
 		}
 		return answer;
 	}
 
-	/** Reads the team's items. A quiet read only refreshes them and leaves the message alone. */
+	/**
+	 * Reads the team's items, and answers whether it could. A quiet read only refreshes them and leaves the message
+	 * alone. The other read holds the submission back until the member can see the items.
+	 */
 	async function loadItems(quiet = false) {
 		const { signal } = scope;
 		const chosen = team;
 		if (chosen === undefined) {
-			return;
+			return false;
 		}
 		if (!quiet) {
+			reading = true;
 			retry = undefined;
 			message = "Reading the work of this team…";
 			emit();
 		}
 		const answer = await ask(signal, async () => session.getTeam(chosen));
 		if (answer === undefined) {
-			return;
+			return false;
 		}
 		if (!quiet) {
+			reading = false;
 			message = "";
 		}
 		if (answer.ok) {
 			items = answer.value.items.filter(({ kind }) => kind === BOARD_KIND);
 			if (target !== NEW_WORK && chosenItem() === undefined) {
-				target = NEW_WORK;
+				// Never moves the work to another place than the one the member chose.
+				target = "";
 			}
 		} else if (answer.problem.slug === "unknown-team") {
-			reloadTeams();
-			message = "Hephaestus no longer lists this team for you. We read your teams again.";
+			teamGone(chosen.teamName);
 		} else if (!quiet) {
 			retry = { kind: "items" };
 			message = "We could not read the work of this team. Select Try again, or send new work.";
 		}
 		emit();
+		return answer.ok;
 	}
 
 	function selectTeam(next: HostTeam) {
@@ -334,7 +391,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		if (answer.ok) {
 			message = "";
 			if (open?.reviewId === reviewId) {
-				open.lines = resultLines(answer.value);
+				open.review = answer.value;
 			}
 			emit();
 			return 0;
@@ -350,14 +407,14 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			emit();
 			return 0;
 		}
-		message =
-			problem.slug === "unknown-team"
-				? "Hephaestus no longer lists this team for you. We read your teams again."
-				: "This review is no longer available here.";
+		// The member can no longer read this review, so the panel keeps no copy of it.
+		open = undefined;
 		if (problem.slug === "unknown-team") {
-			reloadTeams();
+			teamGone(chosen.teamName);
+		} else {
+			message = "This review is no longer available here.";
+			emit();
 		}
-		emit();
 		return undefined;
 	}
 
@@ -368,7 +425,8 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		watching = own;
 		const signal = AbortSignal.any([scope.signal, own.signal]);
 		const startedAt = now();
-		open = { reviewId, lines: [] };
+		// Reading the same review again keeps what it shows until the answer arrives.
+		open = open?.reviewId === reviewId ? open : { reviewId };
 		message = "Reading the review…";
 		emit();
 		let extra = await readOnce(chosen, reviewId, signal);
@@ -410,14 +468,13 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			await openReview(chosen, answer.value.reviewId);
 			return;
 		}
-		const stored = `Your work is stored as version ${sequence}.`;
+		const stored = `Your work is stored as version ${sequence}. `;
 		if (answer.problem.slug === "unknown-team") {
-			reloadTeams();
-			message = `${stored} Hephaestus no longer lists this team for you. We read your teams again.`;
-		} else {
-			retry = { kind: "review", versionId, sequence };
-			message = `${stored} ${reviewRefusalText(answer.problem)} Select Try again to ask for the review.`;
+			teamGone(chosen.teamName, stored);
+			return;
 		}
+		retry = { kind: "review", versionId, sequence };
+		message = `${stored}${reviewRefusalText(answer.problem)} Select Try again to ask for the review.`;
 		emit();
 	}
 
@@ -428,10 +485,14 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			return;
 		}
 		const { signal } = scope;
+		const itemsMissing = retry?.kind === "items";
 		stopWatching();
 		open = undefined;
 		retry = undefined;
+		gone = "";
 		busy = true;
+		approved = new AbortController();
+		const cancel = AbortSignal.any([signal, approved.signal]);
 		message = "Sending your preview to Hephaestus…";
 		emit();
 		const document = encode(sending.document);
@@ -446,7 +507,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			document,
 			...(target === NEW_WORK ? {} : { itemId: Number(target) }),
 		};
-		const answer = await ask(signal, async () => session.submitVersion(chosen, body));
+		const answer = await ask(signal, async () => session.submitVersion(chosen, body, cancel));
 		if (answer === undefined) {
 			return;
 		}
@@ -459,24 +520,28 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			if (problem.status === 429) {
 				message = waitText(problem);
 			} else if (problem.slug === "unknown-team") {
-				reloadTeams();
-				message = "Hephaestus no longer lists this team for you. We read your teams again.";
+				teamGone(chosen.teamName);
+				return;
 			} else if (problem.slug === "unknown-item") {
-				await loadItems();
-				if (signal.aborted) {
+				if (!(await loadItems())) {
 					return;
 				}
+				target = "";
 				message = "That item is no longer in this team. Choose where the work goes.";
 			} else {
 				message = submissionText(problem);
 			}
 			emit();
+			if (itemsMissing) {
+				// The submission took the place of Try again, so the items are read again without it.
+				void loadItems(true);
+			}
 			return;
 		}
 		attempt = undefined;
 		const { versionId, sequence } = answer.value;
 		await startReview(chosen, versionId, sequence);
-		if (!signal.aborted) {
+		if (!signal.aborted && gone === "") {
 			// The newest version of each item has moved on.
 			void loadItems(true);
 		}
@@ -487,11 +552,11 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 
 		/** The member's teams, or `undefined` once the connection ends. */
 		setTeams(next: readonly HostTeam[] | undefined) {
+			const first = teams === undefined;
 			teams = next;
 			if (next === undefined) {
 				endScope();
 				team = undefined;
-				attempt = undefined;
 				emit();
 				return;
 			}
@@ -500,35 +565,49 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			);
 			if (current !== undefined) {
 				team = current;
+				gone = "";
 				emit();
-			} else if (next.length === 1 && next[0] !== undefined) {
+			} else if (first && next.length === 1 && next[0] !== undefined) {
 				selectTeam(next[0]);
-			} else {
+			} else if (team !== undefined) {
+				// The member chooses the next team. Never moves their work to the one that is left.
+				const text = gone === "" ? `Hephaestus no longer lists ${team.teamName} for you.` : gone;
 				endScope();
 				team = undefined;
+				message = text;
+				emit();
+			} else {
 				emit();
 			}
 		},
 
 		chooseTeam(value: string) {
 			const next = teams?.find((entry) => teamValue(entry) === value);
-			if (next !== undefined && (team === undefined || teamValue(team) !== value)) {
+			if (!busy && next !== undefined && (team === undefined || teamValue(team) !== value)) {
 				selectTeam(next);
 			}
 		},
 
 		chooseTarget(value: string) {
 			if (
+				!busy &&
 				target !== value &&
 				(value === NEW_WORK || items.some(({ itemId }) => String(itemId) === value))
 			) {
 				target = value;
+				if (open !== undefined) {
+					// The review of one item never stands under the choice of another.
+					stopWatching();
+					open = undefined;
+					message = "";
+				}
 				emit();
 			}
 		},
 
 		/** What the member sees in the preview now, or `undefined` while it is stale or not shown. */
 		setPreview(next: PreviewToSend | undefined) {
+			approved.abort();
 			preview = next;
 			emit();
 		},
@@ -538,7 +617,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		/** "Try again": the review request of a stored version, or the read of the team's items. */
 		async retry() {
 			const chosen = team;
-			if (chosen === undefined || retry === undefined) {
+			if (busy || chosen === undefined || retry === undefined) {
 				return;
 			}
 			if (retry.kind === "items") {
@@ -551,7 +630,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 
 		async showLatest() {
 			const latest = chosenItem()?.latestReview;
-			if (team !== undefined && latest !== undefined) {
+			if (!busy && team !== undefined && latest !== undefined) {
 				await openReview(team, latest.reviewId);
 			}
 		},

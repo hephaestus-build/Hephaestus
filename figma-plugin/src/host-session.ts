@@ -56,6 +56,8 @@ export class PairingExpiredError extends Error {
 }
 
 export const SESSION_REQUEST_TIMEOUT_MS = 15_000;
+/** A submission carries up to 2.8 MB, and its request key makes a repeat safe. */
+export const SUBMIT_TIMEOUT_MS = 120_000;
 const MIN_RETRY_DELAY_MS = 1000;
 const MAX_REFRESH_RETRY_DELAY_MS = 30_000;
 const NOTICE_REQUIRED_TYPE =
@@ -71,6 +73,15 @@ interface RequestRules {
 	expiresAt?: number;
 	poll?: boolean;
 	owner?: { pairingId: string };
+	/** The caller gets a 429 at once and says when to try again, so a limit never holds the panel. */
+	direct?: boolean;
+}
+
+interface CallRules {
+	direct?: boolean;
+	/** Ends the call while it is not sent yet. A call that is on its way still returns its answer. */
+	cancel?: AbortSignal;
+	timeout?: number;
 }
 
 interface Access {
@@ -126,6 +137,8 @@ function isTeamItem(value: unknown) {
 		isText(value.kind) &&
 		isNumber(value.newestSequence) &&
 		isText(value.newestVersionId) &&
+		typeof value.newestSubmittedAt === "string" &&
+		Number.isFinite(Date.parse(value.newestSubmittedAt)) &&
 		isOptionalText(value.title) &&
 		(value.latestReview === undefined ||
 			(isRecord(value.latestReview) &&
@@ -176,6 +189,7 @@ const isReview = (value: unknown): value is HostReview =>
 export interface Problem {
 	/** 0 when no answer arrived. */
 	status: number;
+	/** `not-sent` when the caller canceled the call before it left the panel. */
 	slug?: string;
 	detail?: string;
 	retryAfterMs?: number;
@@ -186,15 +200,18 @@ export type Answer<T> = { ok: true; value: T } | { ok: false; problem: Problem }
 function problemOf(response: Response, error: unknown, now: number): Problem {
 	const { status } = response;
 	const retryAfter = response.headers.get("Retry-After");
+	// A problem without a `type` is one of the type `about:blank` (RFC 9457), and its detail counts as much.
 	const documented =
 		isRecord(error) &&
-		typeof error.type === "string" &&
+		isOptionalText(error.type) &&
 		typeof error.title === "string" &&
 		error.status === status &&
 		typeof error.detail === "string";
+	const slug = documented ? pairingProblemSlug(error) : undefined;
 	return {
 		status,
-		...(documented ? { slug: pairingProblemSlug(error), detail: error.detail as string } : {}),
+		...(slug === undefined ? {} : { slug }),
+		...(documented ? { detail: error.detail as string } : {}),
 		...(retryAfter === null ? {} : { retryAfterMs: retryDelay(retryAfter, now) }),
 	};
 }
@@ -216,7 +233,11 @@ function checked<T>(reply: Reply<unknown>, valid: (value: unknown) => value is T
 	return reply.data;
 }
 
-async function sessionDeadline<T>(send: (signal: AbortSignal) => Promise<T>, signal: AbortSignal) {
+async function sessionDeadline<T>(
+	send: (signal: AbortSignal) => Promise<T>,
+	signal: AbortSignal,
+	timeout = SESSION_REQUEST_TIMEOUT_MS,
+) {
 	signal.throwIfAborted();
 	const deadline = new AbortController();
 	const requestSignal = AbortSignal.any([signal, deadline.signal]);
@@ -226,7 +247,7 @@ async function sessionDeadline<T>(send: (signal: AbortSignal) => Promise<T>, sig
 			once: true,
 		});
 	});
-	const timer = setTimeout(() => deadline.abort(), SESSION_REQUEST_TIMEOUT_MS);
+	const timer = setTimeout(() => deadline.abort(), timeout);
 	try {
 		return await Promise.race([send(requestSignal), canceled]);
 	} finally {
@@ -258,6 +279,7 @@ export function createHostSession({
 	const spent = new Set<string>();
 	const pendingClears = new Set<{ pairingId: string; revision?: number }>();
 	const accountChanged = new Error("The stored connection changed.");
+	const notSent = new Error("The call was canceled before it was sent.");
 	const canRefresh = (session: SavedSession) =>
 		session.spent !== true && !spent.has(revisionOf(session));
 
@@ -292,13 +314,13 @@ export function createHostSession({
 	async function request<T>(
 		send: () => Promise<Reply<T>>,
 		signal: AbortSignal,
-		{ expiresAt = Infinity, poll = false, owner }: RequestRules = {},
+		{ expiresAt = Infinity, poll = false, owner, direct = false }: RequestRules = {},
 	) {
 		let retry = false;
 		for (;;) {
 			signal.throwIfAborted();
 			const time = now();
-			const start = Math.max(time, rateLimitedUntil);
+			const start = direct ? time : Math.max(time, rateLimitedUntil);
 			if (start >= expiresAt) {
 				throw new PairingExpiredError();
 			}
@@ -308,14 +330,14 @@ export function createHostSession({
 			}
 			if (owner) {
 				await requireCurrent(owner.pairingId, signal);
-				if (rateLimitedUntil > now()) {
+				if (!direct && rateLimitedUntil > now()) {
 					continue;
 				}
 			}
 			const reply = await send();
 			signal.throwIfAborted();
 			const { response } = reply;
-			if (response?.status === 429) {
+			if (response?.status === 429 && !direct) {
 				const delay = retryDelay(response.headers.get("Retry-After"), now());
 				rateLimitedUntil = Math.max(
 					rateLimitedUntil,
@@ -753,6 +775,7 @@ export function createHostSession({
 
 	async function withAccess<T>(
 		send: (auth: string, signal: AbortSignal) => Promise<Reply<T>>,
+		{ direct, cancel, timeout }: CallRules = {},
 	): Promise<Reply<T> | undefined> {
 		const used = tokens;
 		if (!used || !hasConnection()) {
@@ -771,13 +794,18 @@ export function createHostSession({
 					if (tokens?.pairingId !== pairingId || tokens.access === undefined) {
 						throw accountChanged;
 					}
-					sent = tokens.access;
-					return send(sent.token, signal);
+					if (cancel?.aborted === true) {
+						throw notSent;
+					}
+					const { token } = (sent = tokens.access);
+					return sessionDeadline(
+						async (requestSignal) => send(token, requestSignal),
+						signal,
+						timeout,
+					);
 				},
 				signal,
-				{
-					owner: { pairingId },
-				},
+				{ owner: { pairingId }, direct },
 			);
 			if (
 				reply.response?.status === 428 &&
@@ -826,10 +854,29 @@ export function createHostSession({
 			}
 			return await finish(result);
 		} catch (error) {
-			if (error !== accountChanged) {
-				throw error;
+			if (error === accountChanged) {
+				return undefined;
 			}
-			return undefined;
+			// A sign-out ends the call with its own reason, not with the one of the request it stopped.
+			signal.throwIfAborted();
+			throw error;
+		}
+	}
+
+	/** A call of the review flow: a refusal, a 429 and a cancellation are answers. */
+	async function ask<T>(
+		valid: (value: unknown) => value is T,
+		send: (auth: string, signal: AbortSignal) => Promise<Reply<unknown>>,
+		rules: Omit<CallRules, "direct"> = {},
+	): Promise<Answer<T> | undefined> {
+		try {
+			const reply = await withAccess(send, { ...rules, direct: true });
+			return reply && answered(reply, valid, now());
+		} catch (error) {
+			if (error === notSent) {
+				return { ok: false, problem: { status: 0, slug: "not-sent" } };
+			}
+			throw error;
 		}
 	}
 
@@ -844,27 +891,32 @@ export function createHostSession({
 	type TeamRef = Pick<HostTeam, "teamId" | "workspaceSlug">;
 
 	async function getTeam({ teamId, workspaceSlug }: TeamRef) {
-		const reply = await withAccess(async (auth, signal) =>
+		return ask(isTeamDetail, async (auth, signal) =>
 			getHostTeam({ client, auth, signal, path: { workspaceSlug, teamId } }),
 		);
-		return reply && answered(reply, isTeamDetail, now());
 	}
 
-	async function submitVersion({ teamId, workspaceSlug }: TeamRef, body: HostSubmitRequest) {
-		const reply = await withAccess(async (auth, signal) =>
-			submitHostVersion({
-				client,
-				auth,
-				signal,
-				body,
-				path: { workspaceSlug, teamProjectId: teamId },
-			}),
+	async function submitVersion(
+		{ teamId, workspaceSlug }: TeamRef,
+		body: HostSubmitRequest,
+		cancel?: AbortSignal,
+	) {
+		return ask(
+			isSubmitted,
+			async (auth, signal) =>
+				submitHostVersion({
+					client,
+					auth,
+					signal,
+					body,
+					path: { workspaceSlug, teamProjectId: teamId },
+				}),
+			{ cancel, timeout: SUBMIT_TIMEOUT_MS },
 		);
-		return reply && answered(reply, isSubmitted, now());
 	}
 
 	async function requestReview({ teamId, workspaceSlug }: TeamRef, versionId: string) {
-		const reply = await withAccess(async (auth, signal) =>
+		return ask(isStarted, async (auth, signal) =>
 			requestHostReview({
 				client,
 				auth,
@@ -873,11 +925,10 @@ export function createHostSession({
 				path: { workspaceSlug, teamProjectId: teamId },
 			}),
 		);
-		return reply && answered(reply, isStarted, now());
 	}
 
 	async function readReview({ teamId, workspaceSlug }: TeamRef, reviewId: string) {
-		const reply = await withAccess(async (auth, signal) =>
+		return ask(isReview, async (auth, signal) =>
 			getHostReview({
 				client,
 				auth,
@@ -885,7 +936,6 @@ export function createHostSession({
 				path: { workspaceSlug, teamProjectId: teamId, reviewId },
 			}),
 		);
-		return reply && answered(reply, isReview, now());
 	}
 
 	async function logout() {
@@ -932,3 +982,5 @@ export function createHostSession({
 		logout,
 	};
 }
+
+export type HostSession = ReturnType<typeof createHostSession>;

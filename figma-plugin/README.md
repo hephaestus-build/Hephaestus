@@ -35,13 +35,16 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 3. Under **Submit as**, keep **New work**, or choose an item of the team to add a new version to it.
    The plugin never chooses an item for you.
 4. Choose **Request review**. The plugin sends exactly the previewed selection, then asks Hephaestus to review it.
-   The button is off while the preview is missing, out of date or too large.
+   The button is off while the preview is missing or too large. After a change of the selection or of a choice, it stays off until the new preview shows.
+   The preview is what you send: after an edit of the selected work, choose **Preview** again to include the edit.
+   If the preview changes before the plugin has sent it, the plugin sends nothing and says so.
 5. The panel shows the review in the words that Hephaestus writes: status, audience, practice, outcome, summary, problems and the elements they cite.
+   It shows the newest observations. The review page of the team in Hephaestus shows all of them.
    It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. **Check again** reads it again.
 6. After a restart, choose the team and the item. **Show the latest review** opens the newest review of that item.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.
-After a lost reply, choose **Request review** again. The plugin keeps one request key for the same selection, team and item, so Hephaestus stores one version.
+After a lost reply, choose **Request review** again. The plugin keeps one request key for the same selection, team and item, so Hephaestus stores one version. The key also stays when you have to reconnect in between.
 A new key starts after a success, and after any change of selection, team or item.
 
 ### Limits

@@ -40,6 +40,8 @@ export interface ReviewControls {
 	retry: HTMLButtonElement;
 	latest: HTMLButtonElement;
 	checkAgain: HTMLButtonElement;
+	/** A second live region, so a change of the review does not read the whole result again. */
+	announcement: HTMLElement;
 	result: HTMLElement;
 }
 
@@ -83,13 +85,19 @@ export function reviewRenderer(controls: ReviewControls) {
 		select(controls.team, view.teams, view.team);
 		select(controls.target, view.targets, view.target);
 		controls.destination.textContent = view.destination;
-		controls.submit.disabled = !view.canSubmit;
+		controls.team.disabled = view.locked;
+		controls.target.disabled = view.locked;
+		// Not `disabled`, which takes the focus from a keyboard user at each submission. The flow refuses the click.
+		controls.submit.ariaDisabled = String(!view.canSubmit);
 		if (message.textContent !== view.message) {
 			message.textContent = view.message;
 		}
 		setHidden(controls.retry, !view.retry);
 		setHidden(controls.latest, !view.latest);
 		setHidden(controls.checkAgain, !view.checkAgain);
+		if (controls.announcement.textContent !== view.announcement) {
+			controls.announcement.textContent = view.announcement;
+		}
 		controls.result.hidden = view.result.length === 0;
 		if (changed("result", view.result)) {
 			controls.result.replaceChildren(

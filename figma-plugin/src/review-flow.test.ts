@@ -44,6 +44,10 @@ const latestReview = {
 	sequence: 3,
 	evidenceAvailable: true,
 };
+const sentAt = new Date(board.newestSubmittedAt).toLocaleString(undefined, {
+	dateStyle: "medium",
+	timeStyle: "short",
+});
 const detail = (items: HostTeamItem[]): HostTeamDetail => ({ ...team, items });
 const submitted = {
 	created: true,
@@ -88,7 +92,7 @@ function setup() {
 				ok(detail([board, untitled, design])) as Answer<HostTeamDetail> | undefined,
 		),
 		submitVersion: mock.fn(
-			async (_team: unknown, _body: HostSubmitRequest) =>
+			async (_team: unknown, _body: HostSubmitRequest, _cancel?: AbortSignal) =>
 				ok(submitted) as Answer<typeof submitted> | undefined,
 		),
 		requestReview: mock.fn(
@@ -199,8 +203,8 @@ await test("the member chooses where the work goes, and an item is never chosen 
 		view.targets.map(({ label }) => label),
 		[
 			"New work",
-			"New version of Retro board (newest: version 3)",
-			"New version of Untitled work (newest: version 1)",
+			`New version of Retro board (version 3, ${sentAt})`,
+			`New version of Untitled work (version 1, ${sentAt})`,
 		],
 	);
 	await h.flow.submit();
@@ -291,7 +295,7 @@ await test("a stored version whose review is refused offers Try again for the re
 	const h = setup();
 	await ready(h);
 	h.session.requestReview.mock.mockImplementationOnce(async () =>
-		refused(documented(422, "withdrawn", "The setup was withdrawn.")),
+		refused({ status: 422, detail: "The setup was withdrawn." }),
 	);
 	await h.flow.submit();
 	let view = h.flow.view();
@@ -316,7 +320,22 @@ await test("a refusal without the documented shape gets a general sentence, neve
 	assert.equal(h.flow.view().retry, true);
 });
 
-await test("a team change while a request is pending drops its answer", async () => {
+await test("a spent budget shows whom to ask, not a time to wait", async () => {
+	const h = setup();
+	await ready(h);
+	h.session.requestReview.mock.mockImplementationOnce(async () =>
+		refused({ status: 429, detail: "The monthly budget is spent. Ask an admin." }),
+	);
+	await h.flow.submit();
+	assert.match(h.flow.view().message, /The monthly budget is spent\. Ask an admin\./u);
+	h.session.requestReview.mock.mockImplementationOnce(async () =>
+		refused({ status: 429, detail: "Too many requests.", retryAfterMs: 3_500_000 }),
+	);
+	await h.flow.retry();
+	assert.match(h.flow.view().message, /Try again in 59 minutes\./u);
+});
+
+await test("a submission holds the choices, and its answer is dropped after a sign-out", async () => {
 	const h = setup();
 	await ready(h, [team, other]);
 	await choose(h, team);
@@ -330,13 +349,122 @@ await test("a team change while a request is pending drops its answer", async ()
 	);
 	const pending = h.flow.submit();
 	await setImmediate();
+	const chosen = h.flow.view();
+	assert.equal(chosen.locked, true);
 	await choose(h, other);
+	h.flow.chooseTarget("7");
+	assert.equal(h.flow.view().team, chosen.team);
+	assert.equal(h.flow.view().target, "new");
+	h.flow.setTeams(undefined);
 	finish?.(ok(submitted));
 	await pending;
 	assert.equal(h.session.requestReview.mock.callCount(), 0);
 	assert.equal(h.flow.view().message, "");
 	assert.deepEqual(h.flow.view().result, []);
+	assert.equal(h.flow.view().locked, false);
+});
+
+await test("a change of the preview cancels a submission that is not sent yet", async () => {
+	const h = setup();
+	await ready(h);
+	h.session.submitVersion.mock.mockImplementationOnce(async (_team, _body, cancel) => {
+		assert.equal(cancel?.aborted, false);
+		h.flow.setPreview(undefined);
+		assert.equal(cancel?.aborted, true);
+		return refused({ status: 0, slug: "not-sent" });
+	});
+	await h.flow.submit();
+	assert.match(h.flow.view().message, /changed before we sent it, so we sent nothing/u);
+	assert.equal(h.session.requestReview.mock.callCount(), 0);
+});
+
+await test("work waits until the member can see the items, and after a failed read", async () => {
+	const h = setup();
+	h.session.getTeam.mock.mockImplementationOnce(async () => refused({ status: 502 }));
+	h.flow.setTeams([team]);
+	h.flow.setPreview(preview);
+	assert.equal(h.flow.view().canSubmit, false);
+	await setImmediate();
+	assert.match(h.flow.view().message, /could not read the work/u);
 	assert.equal(h.flow.view().canSubmit, true);
+	assert.equal(h.flow.view().retry, true);
+	await h.flow.retry();
+	assert.equal(h.flow.view().targets.length, 3);
+	assert.equal(h.flow.view().message, "");
+
+	const refusedToo = setup();
+	refusedToo.session.getTeam.mock.mockImplementationOnce(async () => refused({ status: 502 }));
+	await ready(refusedToo);
+	refusedToo.session.submitVersion.mock.mockImplementationOnce(async () =>
+		refused({ status: 502 }),
+	);
+	await refusedToo.flow.submit();
+	await setImmediate();
+	assert.equal(refusedToo.flow.view().targets.length, 3);
+	assert.match(refusedToo.flow.view().message, /could not store this preview/u);
+});
+
+await test("a team that is gone is never replaced, and its message stays", async () => {
+	for (const left of [[other], [], [other, { ...other, teamId: "team-3" }]]) {
+		const h = setup();
+		await ready(h, [team, other]);
+		await choose(h, team);
+		h.session.requestReview.mock.mockImplementationOnce(async () =>
+			refused(documented(404, "unknown-team")),
+		);
+		await h.flow.submit();
+		assert.equal(h.reloadTeams.mock.callCount(), 1);
+		const text = "Your work is stored as version 4. Hephaestus no longer lists Studio for you.";
+		assert.equal(h.flow.view().message, text);
+		h.flow.setTeams(left);
+		await setImmediate();
+		assert.equal(h.flow.view().message, text);
+		assert.equal(h.flow.view().team, "");
+		assert.equal(h.flow.view().canSubmit, false);
+		await h.flow.submit();
+		assert.equal(h.session.submitVersion.mock.callCount(), 1);
+	}
+});
+
+await test("an item that is gone leaves the choice to the member", async () => {
+	const h = setup();
+	await ready(h);
+	h.flow.chooseTarget("8");
+	h.session.getTeam.mock.mockImplementationOnce(async () => ok(detail([board])));
+	// The quiet read after a submission finds the item gone.
+	await h.flow.submit();
+	await setImmediate();
+	assert.equal(h.flow.view().target, "");
+	assert.equal(h.flow.view().canSubmit, false);
+	h.flow.chooseTarget("new");
+	assert.equal(h.flow.view().canSubmit, true);
+});
+
+await test("the review of one item never stands under the choice of another", async () => {
+	const h = setup();
+	await ready(h);
+	h.flow.chooseTarget("7");
+	await h.flow.submit();
+	assert.equal(h.flow.view().result[0]?.text, "Review of Retro board, version 4");
+	assert.equal(h.flow.view().announcement, "Review is running");
+	h.flow.chooseTarget("8");
+	assert.deepEqual(h.flow.view().result, []);
+	assert.equal(h.flow.view().announcement, "");
+	assert.equal(h.sleepers.length, 0);
+});
+
+await test("Check again keeps the review until the next answer", async () => {
+	const h = setup();
+	await ready(h);
+	await h.flow.submit();
+	const before = h.flow.view().result;
+	h.session.readReview.mock.mockImplementationOnce(async () => refused({ status: 502 }));
+	await h.flow.checkAgain();
+	assert.deepEqual(h.flow.view().result, before);
+	h.session.readReview.mock.mockImplementationOnce(async () => refused({ status: 404 }));
+	await h.flow.checkAgain();
+	assert.deepEqual(h.flow.view().result, []);
+	assert.match(h.flow.view().message, /no longer available here/u);
 });
 
 await test("the result shows the server's texts and says when there is nothing to show", async () => {
@@ -345,7 +473,7 @@ await test("the result shows the server's texts and says when there is nothing t
 	await h.flow.submit();
 	let lines = h.flow.view().result.map(({ text }) => text);
 	assert.deepEqual(lines, [
-		"Review of version 4",
+		"Review of Retro board, version 4",
 		"Review is running",
 		"Only the current members of Studio can read this.",
 		"This review has no observations yet.",
@@ -383,6 +511,7 @@ await test("the result shows the server's texts and says when there is nothing t
 		"Important: No goal.",
 		"Minor",
 		"Cited elements: Sticky note: Idée",
+		"This panel shows the newest observations. The review page of your team in Hephaestus shows all of them.",
 	]);
 
 	h.session.readReview.mock.mockImplementation(async () =>
@@ -534,17 +663,19 @@ await test("an unknown team reads the teams again and an unknown item reads the 
 	await h.flow.submit();
 	await setImmediate();
 	assert.match(h.flow.view().message, /no longer in this team/u);
-	assert.equal(h.flow.view().target, "new");
+	assert.equal(h.flow.view().target, "");
 	assert.deepEqual(
 		h.flow.view().targets.map(({ value }) => value),
-		["new", "7"],
+		["", "new", "7"],
 	);
+	assert.equal(h.flow.view().canSubmit, false);
+	h.flow.chooseTarget("new");
 	h.session.submitVersion.mock.mockImplementationOnce(async () =>
 		refused(documented(404, "unknown-team")),
 	);
 	await h.flow.submit();
 	assert.equal(h.reloadTeams.mock.callCount(), 1);
-	assert.match(h.flow.view().message, /no longer lists this team/u);
+	assert.match(h.flow.view().message, /no longer lists Studio for you/u);
 });
 
 await test("an item with a latest review offers it, so a reopened panel finds the result", async () => {

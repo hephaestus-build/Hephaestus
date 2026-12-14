@@ -443,3 +443,68 @@ await test("a stalled logout leaves Signing out and clears the local connection"
 	assert.deepEqual(paths, [refreshPath, teamList, logoutPath]);
 	assert.equal(commands.at(-1)?.type, "session-clear");
 });
+
+const studio = {
+	teamId: "team-1",
+	teamName: "Studio",
+	workspaceSlug: "autumn",
+	workspaceName: "Autumn",
+};
+
+await test("a refused sign-out shows the teams again", async (t) => {
+	const { action, status, teamRows } = mount(t, (path) => {
+		if (path === refreshPath) {
+			return Response.json(refreshed);
+		}
+		return path === teamList ? Response.json([studio]) : new Response(null, { status: 503 });
+	});
+	await setImmediate();
+	action.click();
+	assert.equal(teamRows(), undefined);
+	await setImmediate();
+	assert.deepEqual(teamRows(), ["Studio (Autumn)"]);
+	assert.equal(status.textContent, "We could not sign out. Try again.");
+	assert.equal(action.textContent, "Sign out");
+});
+
+await test("a team list that arrives after the connection ended never shows", async (t) => {
+	let stored: typeof saved | undefined = saved;
+	let finish: ((response: Response) => void) | undefined;
+	const { action, paths, session, teamRows } = mount(
+		t,
+		async (path) => {
+			if (path === refreshPath) {
+				return Response.json(refreshed);
+			}
+			if (path === teamList && finish === undefined) {
+				// oxlint-disable-next-line promise/avoid-new -- Hold the first list until the connection ended.
+				return new Promise<Response>((resolve) => {
+					finish = resolve;
+				});
+			}
+			return path === teamList
+				? Response.json([{ ...studio, teamName: "Workshop" }])
+				: new Response(null, { status: 500 });
+		},
+		(command) => {
+			if (command.type === "session-store") {
+				stored = command.session;
+			}
+			return command.type === "session-load"
+				? { type: "session-loaded", session: stored }
+				: acknowledge(command);
+		},
+	);
+	await setImmediate();
+	assert.deepEqual(paths, [refreshPath, teamList]);
+	// Another panel paired another account, which this panel finds at its next call.
+	stored = { ...saved, pairingId: "20e2a861-3c36-46e6-957f-5b2745342543" };
+	assert.equal(await session.getTeam(studio), undefined);
+	assert.equal(action.textContent, "Reconnect");
+	action.click();
+	await setImmediate();
+	assert.deepEqual(teamRows(), ["Workshop (Autumn)"]);
+	finish?.(Response.json([studio]));
+	await setImmediate();
+	assert.deepEqual(teamRows(), ["Workshop (Autumn)"]);
+});

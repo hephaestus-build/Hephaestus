@@ -71,6 +71,7 @@ const review = reviewRenderer({
 	retry: byId("review-retry", HTMLButtonElement),
 	latest: byId("review-latest", HTMLButtonElement),
 	checkAgain: byId("review-check", HTMLButtonElement),
+	announcement: byId("review-announcement", HTMLParagraphElement),
 	result: byId("review-result", HTMLElement),
 });
 

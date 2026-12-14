@@ -13,6 +13,7 @@
 			#preview ul { list-style: none; margin: 8px 0; padding: 0; max-height: 180px; overflow: auto; }
 			#preview li { white-space: pre-line; overflow-wrap: anywhere; padding: 2px 0; }
 			#preview .headers { padding-inline-start: 20px; color: #6b6b6b; border: 0; margin: 0; }
+			button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 			select { font: inherit; max-width: 100%; }
 			#review-result h3 { font-size: 13px; margin: 12px 0 4px; }
 			#review-result p { white-space: pre-line; overflow-wrap: anywhere; }
@@ -45,12 +46,13 @@
 				<p><label for="review-team">Team</label><br /><select id="review-team"></select></p>
 				<p><label for="review-target">Submit as</label><br /><select id="review-target"></select></p>
 				<p id="review-destination" class="quiet"></p>
-				<button id="review-submit" type="button" disabled>Request review</button>
+				<button id="review-submit" type="button" aria-disabled="true">Request review</button>
 			</div>
 			<p id="review-message" role="status" aria-live="polite" tabindex="-1"></p>
 			<button id="review-retry" type="button" hidden>Try again</button>
 			<button id="review-latest" type="button" hidden>Show the latest review</button>
-			<div id="review-result" aria-live="polite" hidden></div>
+			<p id="review-announcement" class="sr-only" role="status" aria-live="polite"></p>
+			<div id="review-result" hidden></div>
 			<button id="review-check" type="button" hidden>Check again</button>
 		</section>
 		<details>
