@@ -431,6 +431,8 @@ TeamRefDTO.id  # identifier
 TeamReviewSetupDTO.practiceId  # identifier
 TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
+TeamVersionDTO.itemId  # identifier
+TeamVersionDTO.number  # the number of a version in its team item
 Tool.parameters  # opaque: a tool parameter schema
 TrendSupportDTO.bundleSize
 TrendSupportDTO.calendarSpanDays
