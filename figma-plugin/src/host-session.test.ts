@@ -136,12 +136,13 @@ function harness(
 			if (pairing) {
 				return path === route.pair
 					? Response.json({ pairingId, userCode: "BCDFGHJK", expiresAt: "2026-12-10T12:05:00Z" })
-					: Response.json({ accessToken: initialAccess, refreshToken: initial.refreshToken });
+					: refreshReply({ accessToken: initialAccess, refreshToken: initial.refreshToken });
 			}
 			return respond(path, request);
 		},
 		store: {
 			...store,
+			spend: async (owner, revision) => store.spend(owner, revision),
 			async read(after) {
 				loads += 1;
 				return store.read(after);
@@ -175,6 +176,9 @@ function harness(
 		states,
 		store,
 		stored: async () => store.read(),
+		advance: (delay: number) => {
+			time += delay;
+		},
 		now: () => time,
 		loads: () => loads,
 	};
@@ -417,13 +421,7 @@ await test("install read-back adopts a newer revision of its own pairing", async
 			await finishInstall.waiting;
 		}
 	});
-	const next = { accessToken: "sample-access-third", refreshToken: "sample-refresh-third" };
-	const a = harness((path) => {
-		if (path === route.refresh) {
-			return refreshReply(next);
-		}
-		return pairingResponse(initial, path) ?? Response.json([team]);
-	}, disk);
+	const a = harness((path) => pairingResponse(initial, path) ?? Response.json([team]), disk);
 	const b = harness(
 		(path) => (path === route.refresh ? refreshReply(rotated) : Response.json([team])),
 		disk,
@@ -434,14 +432,14 @@ await test("install read-back adopts a newer revision of its own pairing", async
 	assert.deepEqual(await b.session.listTeams(), [team]);
 	finishInstall.release();
 	await installing;
-	assert.deepEqual(a.states.at(-1), { kind: "checking" });
+	assert.deepEqual(a.states.at(-1), { kind: "connected" });
 	assert.deepEqual(await a.session.listTeams(), [team]);
 	assert.deepEqual(a.states.at(-1), { kind: "connected" });
 	assert.equal(
 		a.requests.some(({ path }) => path === route.logout),
 		false,
 	);
-	assert.deepEqual(a.refreshBodies, [{ refreshToken: rotated.refreshToken }]);
+	assert.deepEqual(a.refreshBodies, []);
 	assert.deepEqual(b.refreshBodies, [{ refreshToken: initial.refreshToken }]);
 });
 
@@ -530,12 +528,13 @@ await test("a revoked session cannot clear the connection of a different account
 	);
 });
 
-await test("a second 401 stops the retry", async () => {
-	const { session, pair, requests } = harness((path) =>
+await test("a second 401 stops the retry and signs out the panel", async () => {
+	const { session, pair, requests, states } = harness((path) =>
 		path === route.refresh ? refreshReply(rotated) : new Response(null, { status: 401 }),
 	);
 	await pair();
-	await assert.rejects(session.listTeams());
+	assert.equal(await session.listTeams(), undefined);
+	assert.deepEqual(states.at(-1), { kind: "reconnect" });
 	assert.deepEqual(
 		requests.map(({ path }) => path),
 		[route.list, route.refresh, route.list],
@@ -589,13 +588,13 @@ await test("panel A adopts the valid revision that panel B rotated", async () =>
 	assert.deepEqual(await a.session.listTeams(), [team]);
 	assert.deepEqual(
 		a.requests.map(({ path }) => path),
-		[route.refresh, route.list],
+		[route.list, route.refresh, route.list],
 	);
 	assert.deepEqual(a.states, [{ kind: "connected" }]);
 	assert.deepEqual(await a.stored(), { pairingId, revision: 2, refreshToken: next.refreshToken });
 });
 
-await test("a lost rotation acknowledgment adopts and refreshes the same pairing at its newer revision", async (t) => {
+await test("a lost rotation acknowledgment adopts the newer revision and keeps the new access token", async (t) => {
 	const disk = clientStorage(initial);
 	const savedFirstRotation = barrier();
 	const dropAck = barrier();
@@ -609,12 +608,9 @@ await test("a lost rotation acknowledgment adopts and refreshes the same pairing
 		}
 	});
 	const second = { accessToken: "sample-access-second", refreshToken: "sample-refresh-second" };
-	const third = { accessToken: "sample-access-third", refreshToken: "sample-refresh-third" };
-	let aRefreshes = 0;
 	const a = harness((path) => {
 		if (path === route.refresh) {
-			aRefreshes += 1;
-			return refreshReply(aRefreshes === 1 ? rotated : third);
+			return refreshReply(rotated);
 		}
 		assert.equal(path, route.list);
 		return Response.json([team]);
@@ -631,14 +627,118 @@ await test("a lost rotation acknowledgment adopts and refreshes the same pairing
 	dropAck.release();
 	assert.deepEqual(await check, [team]);
 	assert.deepEqual(a.states, [{ kind: "checking" }, { kind: "connected" }]);
-	assert.deepEqual(a.refreshBodies, [
-		{ refreshToken: initial.refreshToken },
-		{ refreshToken: second.refreshToken },
-	]);
+	assert.deepEqual(a.refreshBodies, [{ refreshToken: initial.refreshToken }]);
 	assert.deepEqual(b.refreshBodies, [{ refreshToken: rotated.refreshToken }]);
 	assert.deepEqual(
 		a.requests.map(({ path }) => path),
-		[route.refresh, route.refresh, route.list],
+		[route.refresh, route.list],
+	);
+});
+
+await test("two panels alternating six calls keep their valid access tokens and rotate once", async () => {
+	const disk = clientStorage();
+	const valid = new Set([`Bearer ${initialAccess}`, `Bearer ${rotated.accessToken}`]);
+	function serve(path: string, request: Request) {
+		if (path === route.refresh) {
+			return refreshReply(rotated);
+		}
+		return valid.has(request.headers.get("Authorization") ?? "")
+			? Response.json([team])
+			: new Response(null, { status: 401 });
+	}
+	const a = harness(serve, disk);
+	const b = harness(serve, disk);
+	await a.pair();
+	await b.session.restore();
+	for (let index = 0; index < 3; index += 1) {
+		assert.deepEqual(await b.session.listTeams(), [team]);
+		assert.deepEqual(await a.session.listTeams(), [team]);
+	}
+	assert.deepEqual(a.refreshBodies, []);
+	assert.deepEqual(b.refreshBodies, [{ refreshToken: initial.refreshToken }]);
+});
+
+await test("a failed rotation save logs out the new secret once even if Figma still holds the old revision", async (t) => {
+	const disk = clientStorage(initial);
+	const write = disk.setAsync;
+	t.mock.method(disk, "setAsync", async (key: string, value: unknown) => {
+		if (key === `${origin}:${pairingId}:1`) {
+			throw new Error("Figma refused to save the revision.");
+		}
+		await write(key, value);
+	});
+	const loggedOut: unknown[] = [];
+	const { session, requests, states, stored } = harness(async (path, request) => {
+		if (path === route.refresh) {
+			return refreshReply(rotated);
+		}
+		assert.equal(path, route.logout);
+		loggedOut.push(await request.json());
+		return new Response(null, { status: 204 });
+	}, disk);
+	await session.restore();
+	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listTeams(), undefined);
+	assert.deepEqual(loggedOut, [{ refreshToken: rotated.refreshToken }]);
+	assert.deepEqual(
+		requests.map(({ path }) => path),
+		[route.refresh, route.logout],
+	);
+	assert.deepEqual(states.at(-1), { kind: "reconnect" });
+	assert.equal(await stored(), undefined);
+});
+
+await test("a refused spend logs out the held secret once when another pairing took over", async (t) => {
+	const disk = clientStorage(initial);
+	const loggedOut: unknown[] = [];
+	const { session, store, requests, states, stored } = harness(async (path, request) => {
+		assert.equal(path, route.logout);
+		loggedOut.push(await request.json());
+		return new Response(null, { status: 204 });
+	}, disk);
+	const other = createClientSessionStore(disk, origin);
+	const mark = store.spend.bind(store);
+	t.mock.method(store, "spend", async (pairing: string, revision: number) => {
+		await other.clear(pairing);
+		assert.equal(await other.write(replacement), true);
+		return mark(pairing, revision);
+	});
+	await session.restore();
+	assert.equal(await session.listTeams(), undefined);
+	assert.equal(await session.listTeams(), undefined);
+	assert.deepEqual(loggedOut, [{ refreshToken: initial.refreshToken }]);
+	assert.deepEqual(
+		requests.map(({ path }) => path),
+		[route.logout],
+	);
+	assert.deepEqual(states.at(-1), { kind: "reconnect" });
+	assert.deepEqual(await stored(), replacement);
+});
+
+await test("a refused spend adopts the newer revision of the same pairing without logout", async (t) => {
+	const disk = clientStorage(initial);
+	const next = { accessToken: "sample-access-third", refreshToken: "sample-refresh-third" };
+	const { session, store, requests, refreshBodies } = harness((path) => {
+		assert.notEqual(path, route.logout);
+		return path === route.refresh ? refreshReply(next) : Response.json([team]);
+	}, disk);
+	const other = createClientSessionStore(disk, origin);
+	const mark = store.spend.bind(store);
+	t.mock.method(store, "spend", async (id: string, revision: number) => {
+		if (revision === 0) {
+			assert.equal(
+				await other.write({ pairingId: id, revision: 1, refreshToken: rotated.refreshToken }, 0),
+				true,
+			);
+		}
+		return mark(id, revision);
+	});
+	await session.restore();
+	assert.deepEqual(await session.listTeams(), [team]);
+	assert.deepEqual(refreshBodies, [{ refreshToken: rotated.refreshToken }]);
+	assert.deepEqual(
+		requests.map(({ path }) => path),
+		[route.refresh, route.list],
 	);
 });
 
@@ -995,46 +1095,150 @@ await test("a refused logout after abort sends the spent secret only for logout"
 	assert.deepEqual(logoutBodies, [{ refreshToken: initial.refreshToken }]);
 });
 
-await test("refresh 429 leaves the spent revision unavailable for another request", async () => {
-	const { session, states, requests, stored } = harness(
-		() => new Response(null, { status: 429, headers: { "Retry-After": "7" } }),
-		clientStorage(initial),
+for (const { status, retryAfter, delay } of [
+	{ status: 429, retryAfter: "3", delay: 3000 },
+	{ status: 503, retryAfter: undefined, delay: 5000 },
+]) {
+	const refusal = () =>
+		new Response(null, {
+			status,
+			headers: retryAfter === undefined ? undefined : { "Retry-After": retryAfter },
+		});
+
+	await test(`refresh ${status} backs off and succeeds without reconnecting`, async () => {
+		let attempts = 0;
+		const { session, pair, now, requests, states, refreshBodies } = harness((path, request) => {
+			if (path === route.refresh) {
+				attempts += 1;
+				return attempts === 1 ? refusal() : refreshReply(rotated);
+			}
+			return request.headers.get("Authorization") === `Bearer ${rotated.accessToken}`
+				? Response.json([team])
+				: new Response(null, { status: 401 });
+		});
+		await pair();
+		const start = now();
+		assert.deepEqual(await session.listTeams(), [team]);
+		assert.deepEqual(states, [{ kind: "connected" }]);
+		assert.deepEqual(
+			requests.map(({ path, time }) => [path, time - start]),
+			[
+				[route.list, 0],
+				[route.refresh, 0],
+				[route.refresh, delay],
+				[route.list, delay],
+			],
+		);
+		assert.deepEqual(
+			refreshBodies,
+			Array.from({ length: 2 }, () => ({ refreshToken: initial.refreshToken })),
+		);
+	});
+
+	await test(`refresh ${status} until access expiry logs out once and then shows Reconnect`, async () => {
+		const logoutBodies: unknown[] = [];
+		const { session, pair, now, advance, requests, states, stored } = harness(
+			async (path, request) => {
+				if (path === route.refresh) {
+					return refusal();
+				}
+				if (path === route.logout) {
+					logoutBodies.push(await request.json());
+					return new Response(null, { status: 204 });
+				}
+				return new Response(null, { status: 401 });
+			},
+		);
+		await pair();
+		const remaining = 7500;
+		advance(900_000 - remaining);
+		const start = now();
+		assert.equal(await session.listTeams(), undefined);
+		assert.equal(await session.listTeams(), undefined);
+		assert.deepEqual(states.at(-1), { kind: "reconnect" });
+		assert.deepEqual(logoutBodies, [{ refreshToken: initial.refreshToken }]);
+		assert.equal(await stored(), undefined);
+		assert.deepEqual(
+			requests.filter(({ path }) => path === route.refresh).map(({ time }) => time - start),
+			delay === 3000 ? [0, 3000, 6000] : [0, 5000],
+		);
+		assert.deepEqual(requests.at(-1), { path: route.logout, time: start + remaining, origin });
+	});
+}
+
+await test("retry after rate limiting adopts a newer revision instead of resending the old secret", async (t) => {
+	const disk = clientStorage();
+	const released = barrier();
+	const continueAfterRelease = barrier();
+	const write = disk.setAsync;
+	let releaseExpected = false;
+	t.mock.method(disk, "setAsync", async (key: string, value: unknown) => {
+		await write(key, value);
+		if (releaseExpected && key === `${origin}:${pairingId}:0` && !includesSpentMark(value)) {
+			releaseExpected = false;
+			released.release();
+			await continueAfterRelease.waiting;
+		}
+	});
+	const next = { accessToken: "sample-third-access", refreshToken: "sample-third-refresh" };
+	let aRefreshes = 0;
+	const a = harness((path, request) => {
+		if (path === route.refresh) {
+			aRefreshes += 1;
+			return aRefreshes === 1 ? new Response(null, { status: 429 }) : refreshReply(next);
+		}
+		return request.headers.get("Authorization") === `Bearer ${next.accessToken}`
+			? Response.json([team])
+			: new Response(null, { status: 401 });
+	}, disk);
+	const b = harness(
+		(path) => (path === route.refresh ? refreshReply(rotated) : Response.json([team])),
+		disk,
 	);
-	await session.restore();
-	assert.equal(await session.listTeams(), undefined);
-	assert.equal(await session.listTeams(), undefined);
-	assert.equal(await stored(), undefined);
-	assert.deepEqual(states.at(-1), { kind: "reconnect" });
-	assert.deepEqual(
-		requests.map(({ path }) => path),
-		[route.refresh],
+	await a.pair();
+	releaseExpected = true;
+	const check = a.session.listTeams();
+	await released.waiting;
+	await b.session.restore();
+	assert.deepEqual(await b.session.listTeams(), [team]);
+	continueAfterRelease.release();
+	assert.deepEqual(await check, [team]);
+	assert.deepEqual(a.refreshBodies, [
+		{ refreshToken: initial.refreshToken },
+		{ refreshToken: rotated.refreshToken },
+	]);
+	assert.deepEqual(a.states, [{ kind: "connected" }]);
+	assert.equal(
+		a.requests.some(({ path }) => path === route.logout),
+		false,
 	);
 });
 
-await test("the limiter's untyped 503 is an ambiguous refresh failure", async () => {
-	const { session, requests, stored, states } = harness(
-		() =>
-			Response.json(
-				{
-					title: "Service Unavailable",
-					status: 503,
-					detail: "We could not check the request rate. Try again in a moment.",
-					instance: route.refresh,
-					requestId: "request-1",
-				},
-				{ status: 503, headers: { "Content-Type": "application/problem+json" } },
-			),
+await test("release is conditional on the same pairing, revision, spent mark, and secret", async () => {
+	const { store } = harness(() => Response.json([team]), clientStorage(initial));
+	assert.equal(await store.release(initial), false);
+	assert.equal(await store.spend(pairingId, initial.revision), true);
+	assert.equal(await store.release({ ...initial, refreshToken: rotated.refreshToken }), false);
+	assert.equal(await store.release({ ...initial, revision: 1 }), false);
+	assert.equal(await store.release(replacement), false);
+	assert.deepEqual(await store.read(), { ...initial, spent: true });
+	assert.equal(await store.release(initial), true);
+	assert.deepEqual(await store.read(), initial);
+});
+
+await test("a rate limit on restore keeps the saved connection when there is no access expiry", async () => {
+	const { session, requests, states, stored } = harness(
+		() => new Response(null, { status: 503 }),
 		clientStorage(initial),
 	);
 	await session.restore();
-	assert.equal(await session.listTeams(), undefined);
-	assert.equal(await session.listTeams(), undefined);
-	assert.equal(await stored(), undefined);
-	assert.deepEqual(states.at(-1), { kind: "reconnect" });
+	await assert.rejects(session.listTeams(), /could not check/u);
+	assert.deepEqual(states, [{ kind: "checking" }]);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
-		[route.refresh],
+		[route.refresh, route.refresh],
 	);
+	assert.deepEqual(await stored(), initial);
 });
 
 await test("an invalid successful refresh reply clears the attempted secret", async () => {
@@ -1180,7 +1384,7 @@ await test("pairing uses S256, polls and stores the grant, then sign-out ends it
 		if (redeems === 2) {
 			return new Response(null, { status: 429, headers: { "Retry-After": "9" } });
 		}
-		return Response.json(rotated);
+		return refreshReply(rotated);
 	});
 	await session.connect();
 	assert.deepEqual(states, [

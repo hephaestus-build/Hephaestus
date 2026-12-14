@@ -17,6 +17,7 @@ export interface SessionStore {
 	read: (after?: SessionOwner) => Promise<SavedSession | undefined>;
 	owns: (pairingId: string, revision?: number) => Promise<boolean>;
 	spend: (pairingId: string, revision: number) => Promise<boolean>;
+	release: (session: SavedSession) => Promise<boolean>;
 	write: (session: SavedSession, expectedRevision?: number) => Promise<boolean>;
 	clear: (pairingId: string, revision?: number) => Promise<void>;
 }
@@ -49,6 +50,7 @@ export type StorageCommand =
 	| { type: "session-load"; after?: SessionOwner }
 	| { type: "session-store"; session: SavedSession; expectedRevision?: number }
 	| { type: "session-spend"; pairingId: string; revision: number }
+	| { type: "session-release"; session: SavedSession }
 	| { type: "session-check" | "session-clear"; pairingId: string; revision?: number };
 
 export type SessionMessage =
@@ -58,7 +60,10 @@ export type SessionMessage =
 
 export type StorageResult =
 	| { type: "session-loaded"; session?: SavedSession }
-	| { type: "session-stored" | "session-checked" | "session-spent"; current: boolean }
+	| {
+			type: "session-stored" | "session-checked" | "session-spent" | "session-released";
+			current: boolean;
+	  }
 	| { type: "session-cleared" | "session-storage-error" };
 
 export type StorageReply = { id: number } & StorageResult;
@@ -94,6 +99,24 @@ function parseLoad(id: number, after: unknown): SessionMessage | undefined {
 	return undefined;
 }
 
+function parseWrite(
+	type: "session-store" | "session-release",
+	id: number,
+	session: unknown,
+	expectedRevision: unknown,
+): SessionMessage | undefined {
+	if (!isSavedSession(session)) {
+		return undefined;
+	}
+	if (type === "session-release") {
+		return { type, id, session: copySession(session) };
+	}
+	if (expectedRevision === undefined || isRevision(expectedRevision)) {
+		return { type, id, expectedRevision, session: copySession(session) };
+	}
+	return undefined;
+}
+
 export function parseSessionMessage(value: unknown): SessionMessage | undefined {
 	if (!isRecord(value)) {
 		return undefined;
@@ -121,12 +144,8 @@ export function parseSessionMessage(value: unknown): SessionMessage | undefined 
 	) {
 		return { type, id, pairingId, revision };
 	}
-	if (
-		type === "session-store" &&
-		isSavedSession(session) &&
-		(expectedRevision === undefined || isRevision(expectedRevision))
-	) {
-		return { type, id, expectedRevision, session: copySession(session) };
+	if (type === "session-store" || type === "session-release") {
+		return parseWrite(type, id, session, expectedRevision);
 	}
 	return undefined;
 }
@@ -146,7 +165,10 @@ export function parseStorageReply(value: unknown): StorageReply | undefined {
 		return undefined;
 	}
 	if (
-		(type === "session-stored" || type === "session-checked" || type === "session-spent") &&
+		(type === "session-stored" ||
+			type === "session-checked" ||
+			type === "session-spent" ||
+			type === "session-released") &&
 		typeof current === "boolean"
 	) {
 		return { type, id, current };
@@ -314,6 +336,22 @@ export function createClientSessionStore(
 				await storage.setAsync(revisionKey(current), copySession({ ...current, spent: true }));
 				return true;
 			}),
+		release: async ({ pairingId, revision, refreshToken }) =>
+			serial(async () => {
+				if (!(await isOpen(pairingId))) {
+					return false;
+				}
+				const current = await latest(pairingId);
+				if (
+					current?.revision !== revision ||
+					current.spent !== true ||
+					current.refreshToken !== refreshToken
+				) {
+					return false;
+				}
+				await storage.setAsync(revisionKey(current), { pairingId, revision, refreshToken });
+				return true;
+			}),
 		write: async (session, expectedRevision) =>
 			serial(async () => write(session, expectedRevision)),
 		clear: async (pairingId, revision) =>
@@ -362,6 +400,9 @@ export async function handleStorageCommand(
 				type: "session-spent",
 				current: await store.spend(command.pairingId, command.revision),
 			};
+		}
+		case "session-release": {
+			return { type: "session-released", current: await store.release(command.session) };
 		}
 		case "session-clear": {
 			await store.clear(command.pairingId, command.revision);

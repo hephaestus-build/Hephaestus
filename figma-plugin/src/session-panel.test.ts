@@ -18,7 +18,7 @@ const saved = {
 };
 const refreshed = {
 	accessToken: "sample-access-next",
-	accessTokenExpiresAt: "2026-12-10T12:15:00Z",
+	accessTokenExpiresAt: new Date(Date.now() + 900_000).toISOString(),
 	refreshToken: "sample-refresh-next",
 	sessionExpiresAt: "2027-01-09T12:00:00Z",
 };
@@ -49,6 +49,9 @@ function acknowledge(command: StorageCommand): StorageResult {
 		}
 		case "session-spend": {
 			return { type: "session-spent", current: true };
+		}
+		case "session-release": {
+			return { type: "session-released", current: true };
 		}
 		case "session-clear": {
 			return { type: "session-cleared" };
@@ -175,6 +178,25 @@ await test("the notice screen can sign out without retrying the check", async (t
 	assert.equal(commands.at(-1)?.type, "session-clear");
 });
 
+await test("a revoked session shows the signed-out screen with Reconnect", async (t) => {
+	const { action, status, paths } = mount(t, () => new Response(null, { status: 401 }));
+	await setImmediate();
+	assert.deepEqual(paths, [refreshPath]);
+	assert.equal(status.textContent, "You were signed out. Reconnect to continue.");
+	assert.equal(action.textContent, "Reconnect");
+	assert.equal(action.disabled, false);
+});
+
+await test("a refused call after refresh shows the signed-out screen", async (t) => {
+	const { action, status, paths } = mount(t, (path) =>
+		path === refreshPath ? Response.json(refreshed) : new Response(null, { status: 401 }),
+	);
+	await setImmediate();
+	assert.deepEqual(paths, [refreshPath, teamList]);
+	assert.equal(status.textContent, "You were signed out. Reconnect to continue.");
+	assert.equal(action.textContent, "Reconnect");
+});
+
 await test("a pairing that loses ownership shows a specific Reconnect message", async (t) => {
 	t.mock.timers.enable({ apis: ["setTimeout"] });
 	const pairingPath = "/api/host/pairings";
@@ -266,7 +288,7 @@ await test("a missing spent acknowledgment shows Reconnect without sending refre
 	t.mock.timers.tick(STORAGE_TIMEOUT_MS);
 	await setImmediate();
 	assert.equal(action.textContent, "Reconnect");
-	assert.match(status.textContent, /Your connection ended/u);
+	assert.equal(status.textContent, "You were signed out. Reconnect to continue.");
 	assert.deepEqual(paths, []);
 });
 

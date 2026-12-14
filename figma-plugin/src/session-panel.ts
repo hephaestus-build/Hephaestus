@@ -84,6 +84,13 @@ function panelStore(): SessionStore {
 			}
 			return reply.current;
 		},
+		async release(session) {
+			const reply = await ask({ type: "session-release", session });
+			if (reply.type !== "session-released") {
+				throw new Error("Figma could not clear the refresh token's spent mark.");
+			}
+			return reply.current;
+		},
 		async write(session, expectedRevision) {
 			const reply = await ask({ type: "session-store", session, expectedRevision });
 			if (reply.type !== "session-stored") {
@@ -169,7 +176,7 @@ export function mountSession({ status, action, link, signOut }: SessionControls)
 				status.textContent =
 					state.pairingChanged === true
 						? "Your connection changed while you were connecting. Select Reconnect to try again."
-						: "Your connection ended. Reconnect to keep using Hephaestus.";
+						: "You were signed out. Reconnect to continue.";
 				action.textContent = "Reconnect";
 				break;
 			}

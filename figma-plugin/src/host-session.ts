@@ -58,9 +58,35 @@ interface RequestRules {
 	owner?: { pairingId: string };
 }
 
-type PanelSession = SavedSession & { accessToken?: string };
+interface Access {
+	token: string;
+	expiresAt: number;
+}
+
+type PanelSession = SavedSession & { access?: Access };
 
 const revisionOf = (session: SavedSession) => `${session.pairingId}:${session.revision}`;
+
+function hasAccess(
+	value: unknown,
+): value is Record<string, unknown> &
+	Pick<HostSessionRefresh, "accessToken" | "accessTokenExpiresAt"> {
+	return (
+		isRecord(value) &&
+		isText(value.accessToken) &&
+		typeof value.accessTokenExpiresAt === "string" &&
+		Number.isFinite(Date.parse(value.accessTokenExpiresAt))
+	);
+}
+
+function accessOf(grant: Pick<HostSessionRefresh, "accessToken" | "accessTokenExpiresAt">): Access {
+	return { token: grant.accessToken, expiresAt: Date.parse(grant.accessTokenExpiresAt) };
+}
+
+function isRefreshThrottled(response: Response | undefined): response is Response {
+	// These refresh responses come from the limiter before the server uses the secret.
+	return response?.status === 429 || response?.status === 503;
+}
 
 function isTeam(value: unknown): value is HostTeam {
 	return (
@@ -219,6 +245,10 @@ export function createHostSession({
 		} catch {
 			// A lost acknowledgment can still mean the record was stored.
 		}
+		return readBack();
+	}
+
+	async function readBack() {
 		let current;
 		try {
 			current = await storage(async () => store.read());
@@ -226,6 +256,19 @@ export function createHostSession({
 			// Without a read-back, ownership is unknown.
 		}
 		return current;
+	}
+
+	async function revokeAndClear(held: SavedSession, signal: AbortSignal) {
+		try {
+			await endSession(held, signal);
+		} catch {
+			// The server expires a session whose logout does not arrive.
+		}
+		try {
+			await clear(held.pairingId);
+		} catch {
+			// The next storage command retries the clear.
+		}
 	}
 
 	async function loseOwnership(
@@ -241,23 +284,14 @@ export function createHostSession({
 		if (current === undefined || current.pairingId === held.pairingId) {
 			return;
 		}
-		try {
-			await endSession(held, signal);
-		} catch {
-			// Reconnect is already visible if the server does not answer.
-		}
-		try {
-			await clear(held.pairingId);
-		} catch {
-			// The next storage command retries the clear.
-		}
+		await revokeAndClear(held, signal);
 	}
 
-	async function install(saved: SavedSession, accessToken: string, signal: AbortSignal) {
+	async function install(saved: SavedSession, access: Access, signal: AbortSignal) {
 		const current = await storeAndRead(saved);
-		if (current?.pairingId === saved.pairingId && canRefresh(current)) {
-			tokens = current.revision === saved.revision ? { ...current, accessToken } : current;
-			show({ kind: tokens.accessToken === undefined ? "checking" : "connected" });
+		if (current?.pairingId === saved.pairingId) {
+			tokens = { ...current, access };
+			show({ kind: "connected" });
 			return;
 		}
 		await loseOwnership(saved, current, signal, true);
@@ -327,7 +361,7 @@ export function createHostSession({
 				if (pairingShouldWait(status, reply.error)) {
 					continue;
 				}
-				const granted = checked(reply, hasSessionTokens);
+				const granted = checked(reply, (value) => hasSessionTokens(value) && hasAccess(value));
 				const saved = {
 					pairingId,
 					revision: 0,
@@ -335,7 +369,7 @@ export function createHostSession({
 				};
 				// The panel can no longer cancel once the server has redeemed the pairing.
 				show({ kind: "connecting" });
-				await install(saved, granted.accessToken, signal);
+				await install(saved, accessOf(granted), signal);
 				return;
 			}
 			throw new PairingExpiredError();
@@ -363,8 +397,8 @@ export function createHostSession({
 		const current = await storage(async () => store.read());
 		signal.throwIfAborted();
 		if (current?.pairingId === pairingId) {
-			if (current.revision > held.revision) {
-				await refresh(held, signal);
+			if (current.revision > held.revision && tokens === held) {
+				tokens = { ...current, access: held.access };
 			}
 			return;
 		}
@@ -399,21 +433,10 @@ export function createHostSession({
 			signal,
 		);
 		signal.throwIfAborted();
-		return checked(
-			reply,
-			(value): value is HostSessionRefresh =>
-				isRecord(value) &&
-				isText(value.accessToken) &&
-				typeof value.accessTokenExpiresAt === "string" &&
-				Number.isFinite(Date.parse(value.accessTokenExpiresAt)) &&
-				typeof value.sessionExpiresAt === "string" &&
-				Number.isFinite(Date.parse(value.sessionExpiresAt)) &&
-				(value.refreshToken === undefined ||
-					(isText(value.refreshToken) && value.refreshToken !== old.refreshToken)),
-		);
+		return reply;
 	}
 
-	async function spend(old: SavedSession, signal: AbortSignal) {
+	async function spend(old: SavedSession) {
 		try {
 			if (await storage(async () => store.spend(old.pairingId, old.revision))) {
 				spent.add(revisionOf(old));
@@ -422,37 +445,143 @@ export function createHostSession({
 		} catch {
 			// Without an acknowledgment, the refresh must not be sent.
 		}
-		await loseOwnership(old, undefined, signal);
 		return false;
 	}
 
-	async function renew(previous: SavedSession, signal: AbortSignal, followNewer = true) {
-		const old = await storage(async () => store.read());
-		signal.throwIfAborted();
-		if (old && old.pairingId !== previous.pairingId) {
-			await loseOwnership(previous, old, signal);
-			return;
-		}
-		if (old === undefined || old.revision < previous.revision || !canRefresh(old)) {
-			await discard(previous, signal);
-			return;
-		}
-		if (old.revision > previous.revision) {
-			tokens = old;
-		}
-		if (!(await spend(old, signal))) {
-			return;
-		}
-		let refreshed;
+	async function release(old: SavedSession) {
 		try {
-			refreshed = await sendRefresh(old, signal);
+			if (await storage(async () => store.release(old))) {
+				spent.delete(revisionOf(old));
+				return true;
+			}
 		} catch {
-			await discard(old, signal);
+			// A failed acknowledgment leaves the revision unavailable for retry.
+		}
+		return false;
+	}
+
+	async function waitToRefresh(
+		old: SavedSession,
+		response: Response,
+		signal: AbortSignal,
+		expiry: number,
+		retryWithoutAccess: boolean,
+	) {
+		const delay = Math.max(1000, retryDelay(response.headers.get("Retry-After"), now()));
+		let released = false;
+		for (;;) {
+			if (!released) {
+				released = await release(old);
+			}
+			const remaining = expiry - now();
+			if (remaining > 0) {
+				await wait(Math.min(delay, remaining, 2_147_483_647), signal);
+			}
 			signal.throwIfAborted();
+			const current = await readBack();
+			if (current && current.pairingId !== old.pairingId) {
+				await loseOwnership(old, current, signal);
+				return false;
+			}
+			if (current && current.revision > old.revision) {
+				if (canRefresh(current)) {
+					return true;
+				}
+				if (expiry <= now()) {
+					tokens = current;
+					throw new Error("Another panel is refreshing this connection.");
+				}
+			}
+			if (expiry <= now()) {
+				await revokeAndClear(old, signal);
+				await loseOwnership(old, undefined, signal);
+				return false;
+			}
+			const canRetry = released && current !== undefined && canRefresh(current);
+			if (!current || (expiry === Infinity && (!retryWithoutAccess || !canRetry))) {
+				throw new Error("Hephaestus could not check this connection yet.");
+			}
+			if (canRetry) {
+				return true;
+			}
+		}
+	}
+
+	async function refreshAttempt(previous: PanelSession, signal: AbortSignal) {
+		let retryWithoutAccess = true;
+		for (;;) {
+			const old = await storage(async () => store.read());
+			signal.throwIfAborted();
+			if (old && old.pairingId !== previous.pairingId) {
+				await loseOwnership(previous, old, signal);
+				return;
+			}
+			if (!old || old.revision < previous.revision || !canRefresh(old)) {
+				await discard(previous, signal);
+				return;
+			}
+			if (!(await spend(old))) {
+				const current = await readBack();
+				if (
+					current?.pairingId === old.pairingId &&
+					current.revision > old.revision &&
+					canRefresh(current)
+				) {
+					continue;
+				}
+				await loseOwnership(old, current, signal);
+				return;
+			}
+			let reply;
+			try {
+				reply = await sendRefresh(old, signal);
+			} catch {
+				await discard(old, signal);
+				signal.throwIfAborted();
+				return;
+			}
+			if (isRefreshThrottled(reply.response)) {
+				if (
+					!(await waitToRefresh(
+						old,
+						reply.response,
+						signal,
+						previous.access?.expiresAt ?? Infinity,
+						retryWithoutAccess,
+					))
+				) {
+					return;
+				}
+				retryWithoutAccess = false;
+				continue;
+			}
+			try {
+				const refreshed = checked(
+					reply,
+					(value): value is HostSessionRefresh =>
+						hasAccess(value) &&
+						typeof value.sessionExpiresAt === "string" &&
+						Number.isFinite(Date.parse(value.sessionExpiresAt)) &&
+						(value.refreshToken === undefined ||
+							(isText(value.refreshToken) && value.refreshToken !== old.refreshToken)),
+				);
+				return { old, refreshed };
+			} catch {
+				await discard(old, signal);
+				return;
+			}
+		}
+	}
+
+	async function renew(previous: PanelSession, signal: AbortSignal) {
+		const result = await refreshAttempt(previous, signal);
+		if (!result) {
 			return;
 		}
+		const { old, refreshed } = result;
+		const access = accessOf(refreshed);
 		if (refreshed.refreshToken === undefined) {
-			tokens = { ...old, spent: true, accessToken: refreshed.accessToken };
+			tokens = { ...old, spent: true, access };
 			await clear(old.pairingId, old.revision);
 			return;
 		}
@@ -464,21 +593,15 @@ export function createHostSession({
 		const current = await storeAndRead(saved, old.revision);
 		if (current && current.pairingId !== saved.pairingId) {
 			await loseOwnership(saved, current, signal);
-		} else if (current && canRefresh(current) && current.revision >= saved.revision) {
-			if (current.revision === saved.revision && current.refreshToken === saved.refreshToken) {
-				tokens = { ...current, accessToken: refreshed.accessToken };
-			} else if (followNewer) {
-				tokens = current;
-				await renew(current, signal, false);
-			} else {
-				await loseOwnership(saved, current, signal);
-			}
+		} else if (current && current.revision >= saved.revision) {
+			tokens = { ...current, access };
 		} else {
-			await discard(old, signal);
+			await revokeAndClear(saved, signal);
+			await loseOwnership(saved, undefined, signal);
 		}
 	}
 
-	async function refresh(used: SavedSession, signal: AbortSignal) {
+	async function refresh(used: PanelSession, signal: AbortSignal) {
 		inFlightRefresh ??= (async () => {
 			// Publish the flight before any work can settle it.
 			await Promise.resolve();
@@ -496,21 +619,23 @@ export function createHostSession({
 	): Promise<Reply<T> | undefined> {
 		const used = tokens;
 		if (!used || !hasConnection()) {
-			return undefined;
+			return;
 		}
 		const { signal } = lifetime;
 		const { pairingId } = used;
 		const retryingNotice = phase === noticeState;
 		async function call(session: PanelSession | undefined) {
-			if (session?.pairingId !== pairingId || session.accessToken === undefined) {
+			if (session?.pairingId !== pairingId || session.access === undefined) {
 				return;
 			}
+			let sent: Access | undefined;
 			const reply = await request(
 				async () => {
-					if (tokens?.pairingId !== pairingId || tokens.accessToken === undefined) {
+					if (tokens?.pairingId !== pairingId || tokens.access === undefined) {
 						throw accountChanged;
 					}
-					return send(tokens.accessToken, signal);
+					sent = tokens.access;
+					return send(sent.token, signal);
 				},
 				signal,
 				{
@@ -524,32 +649,41 @@ export function createHostSession({
 			if (reply.response?.ok === true && retryingNotice && phase === noticeState) {
 				show({ kind: "connected" });
 			}
-			return reply;
+			return { reply, sent };
+		}
+
+		async function finish(result: Awaited<ReturnType<typeof call>>) {
+			if (result?.reply.response?.status === 401) {
+				if (tokens?.pairingId === pairingId && tokens.access === result.sent) {
+					await discard(tokens, signal);
+				}
+				return;
+			}
+			return result?.reply;
 		}
 
 		try {
-			const needsAccessToken = used.accessToken === undefined;
+			const needsAccessToken = used.access === undefined || used.access.expiresAt <= now();
 			if (needsAccessToken) {
 				await refresh(used, signal);
 				signal.throwIfAborted();
-				if (tokens?.accessToken !== undefined && phase.kind === "checking") {
+				if (tokens?.access !== undefined && phase.kind === "checking") {
 					show({ kind: "connected" });
 				}
 			}
-			const current = tokens;
-			const reply = await call(current);
-			if (current && reply?.response?.status === 401 && !needsAccessToken) {
+			const result = await call(tokens);
+			if (result?.reply.response?.status === 401 && !needsAccessToken) {
 				if (!retryingNotice && phase === noticeState) {
 					return undefined;
 				}
-				if (tokens === current) {
-					await refresh(current, signal);
+				if (tokens?.pairingId === pairingId && tokens.access === result.sent) {
+					await refresh(tokens, signal);
 				} else if (inFlightRefresh) {
 					await inFlightRefresh;
 				}
-				return await call(tokens);
+				return await finish(await call(tokens));
 			}
-			return reply;
+			return await finish(result);
 		} catch (error) {
 			if (error !== accountChanged) {
 				throw error;

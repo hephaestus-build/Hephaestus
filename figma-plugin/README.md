@@ -24,10 +24,11 @@ For a development import that uses staging, run `HEPHAESTUS_PLUGIN_ORIGIN=https:
 
 If Hephaestus asks you to review a notice, open it in your browser. After you finish, return to Figma and select **Try again**.
 
-If the panel is open in two Figma files at once, one of them can ask you to reconnect.
-Figma shares plugin storage across files, and it cannot check and save a connection in one step.
-The panel sends tokens only to your Hephaestus instance. It skips any refresh token it finds already marked as spent, even after you reopen the panel.
-If two panels start refreshing at the same time and an older request reaches Hephaestus after a second refresh, Hephaestus ends the session. Both panels then ask you to reconnect.
+### Limits
+
+When refreshing, a panel never sends a token it knows is spent. Two open Figma files share storage and can try to refresh at the same time.
+If Hephaestus detects that a refresh token was used twice, it ends the session. Both panels then ask you to reconnect.
+The panels send tokens only to your Hephaestus instance, so this race does not expose them elsewhere.
 
 ## Rules the code keeps
 
