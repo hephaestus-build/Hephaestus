@@ -1,0 +1,241 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+	checkRenders,
+	comparedCommits,
+	comparePair,
+	comparePixels,
+	pngCodec,
+	reviewRow,
+	renderFailure,
+	selectStories,
+} from "./visual-review.ts";
+
+function story(id: string, file: string, componentPath?: string) {
+	return [
+		id,
+		{ type: "story", title: "Components", name: id, importPath: file, componentPath },
+	] as const;
+}
+
+function module(id: string, ...importers: string[]) {
+	return { id, name: id, reasons: importers.map((moduleName) => ({ moduleName })) };
+}
+
+function build(entries: ReturnType<typeof story>[], modules: ReturnType<typeof module>[] = []) {
+	return { index: { entries: Object.fromEntries(entries) }, stats: { modules } };
+}
+
+const ids = (selection: ReturnType<typeof selectStories>) => selection.stories.map(({ id }) => id);
+
+void test("a component or play error in one head variant fails the required render check", async () => {
+	const catalog = build([story("button", "./src/button.stories.tsx")]);
+	const { stories } = selectStories(catalog, catalog, ["webapp/src/button.stories.tsx"]);
+	const completed = [
+		{ type: "storyRendered", storyId: "button" },
+		{ type: "storyFinished", storyId: "button" },
+	];
+	for (const type of [
+		"storyErrored",
+		"storyThrewException",
+		"playFunctionThrewException",
+		"unhandledErrorsWhilePlaying",
+	]) {
+		await assert.rejects(
+			checkRenders(stories, async (shots) => {
+				assert.equal(shots.length, 4);
+				const mobile = shots.find((shot) => shot.variant === "mobile-dark");
+				assert.ok(mobile);
+				assert.equal(mobile.build, "head");
+				const detail = await renderFailure(mobile.id, async () => [
+					{ type, message: "missing context" },
+					...completed,
+				]);
+				return detail === undefined ? [] : [{ ...mobile, detail }];
+			}),
+			(error) => {
+				assert.ok(error instanceof Error);
+				assert.ok(error.message.includes(`button (mobile-dark): ${type}: missing context`));
+				return true;
+			},
+		);
+	}
+	assert.equal(await renderFailure("button", async () => completed), undefined);
+	await checkRenders(stories, async () => []);
+});
+
+void test("selects a story that changed directly or names the changed component", () => {
+	const catalog = build([
+		story("direct", "./src/direct.stories.tsx"),
+		story("component", "./src/component.stories.tsx", "./src/component.tsx"),
+		story("other", "./src/other.stories.tsx"),
+	]);
+	assert.deepEqual(
+		ids(
+			selectStories(catalog, catalog, [
+				"webapp/src/direct.stories.tsx",
+				"webapp/src/component.tsx",
+			]),
+		),
+		["component", "direct"],
+	);
+});
+
+void test("follows transitive importers on both builds and ranks closer stories first", () => {
+	const stories = [story("far", "./src/far.stories.tsx"), story("near", "./src/near.stories.tsx")];
+	const base = build(stories, [
+		module("./src/primitive.tsx", "./src/bridge.tsx"),
+		module("./src/bridge.tsx", "./src/far.stories.tsx", "./src/primitive.tsx"),
+	]);
+	const head = build(stories, [module("./src/primitive.tsx", "./src/near.stories.tsx")]);
+	assert.deepEqual(ids(selectStories(base, head, ["webapp/src/primitive.tsx"])), ["near", "far"]);
+});
+
+void test("includes stories added to or removed from the index", () => {
+	const shared = story("shared", "./src/shared.stories.tsx");
+	const base = build([shared, story("old", "./src/shared.stories.tsx")]);
+	const head = build([shared, story("new", "./src/shared.stories.tsx")]);
+	assert.deepEqual(
+		selectStories(base, head, ["webapp/src/shared.stories.tsx"]).stories.map(({ id, presence }) => [
+			id,
+			presence,
+		]),
+		[
+			["new", "added"],
+			["old", "removed"],
+			["shared", "paired"],
+		],
+	);
+});
+
+void test("names each global input and selects the entire catalog up to the cap", () => {
+	const catalog = build(
+		Array.from({ length: 151 }, (_, index) =>
+			story(`story-${index}`, `./src/story-${index}.stories.tsx`),
+		),
+	);
+	for (const file of [
+		"pnpm-lock.yaml",
+		"webapp/package.json",
+		"webapp/vite.config.ts",
+		"webapp/vite.shared.ts",
+		"webapp/tsconfig.json",
+		"webapp/src/styles.css",
+		"webapp/.storybook/preview.tsx",
+	]) {
+		const selection = selectStories(catalog, catalog, [file, "webapp/src/story-99.stories.tsx"]);
+		assert.equal(selection.stories.length, 150);
+		assert.equal(selection.stories[0]?.id, "story-99");
+		assert.deepEqual(selection.cap, { limit: 150, omitted: 1, globalInputs: [file] });
+	}
+});
+
+void test("selects the entire catalog for a file that only the preview renders", () => {
+	const stories = Array.from({ length: 151 }, (_, index) =>
+		story(`story-${index}`, `./src/story-${index}.stories.tsx`),
+	);
+	const catalog = build(stories, [
+		module("./src/mocks/handlers.ts", "./.storybook/preview.tsx"),
+		module("./src/mocks/fixtures.ts", "./src/mocks/handlers.ts"),
+		module("./src/styles.css", "./.storybook/preview.tsx"),
+		module("./src/component.tsx", "./src/story-0.stories.tsx"),
+		module("./src/component.module.css", "./src/component.tsx"),
+	]);
+	// The stats do not record the `@import` of theme-tokens.css in styles.css.
+	for (const file of ["webapp/src/mocks/fixtures.ts", "webapp/src/styles/theme-tokens.css"]) {
+		const selection = selectStories(catalog, catalog, [file]);
+		assert.equal(selection.stories.length, 150, file);
+		assert.deepEqual(selection.cap, { limit: 150, omitted: 1, globalInputs: [file] });
+	}
+	const local = selectStories(catalog, catalog, ["webapp/src/component.module.css"]);
+	assert.deepEqual(ids(local), ["story-0"]);
+	assert.deepEqual(local.cap.globalInputs, []);
+});
+
+void test("caps transitive selection and reports the number of omitted stories", () => {
+	const files = Array.from({ length: 151 }, (_, index) => `./src/story-${index}.stories.tsx`);
+	const catalog = build(
+		files.map((file, index) => story(`story-${index}`, file)),
+		[module("./src/primitive.tsx", ...files)],
+	);
+	const selection = selectStories(catalog, catalog, [
+		"webapp/src/primitive.tsx",
+		"webapp/src/story-99.stories.tsx",
+	]);
+	assert.equal(selection.stories.length, 150);
+	assert.equal(selection.stories[0]?.id, "story-99");
+	assert.deepEqual(selection.cap, { limit: 150, omitted: 1, globalInputs: [] });
+});
+
+function fixture(width: number, height: number, changed = 0, gray = 0) {
+	const data = Buffer.alloc(width * height * 4, 255);
+	for (let index = 0; index < changed * 4; index += 4) {
+		data.fill(gray, index, index + 3);
+	}
+	const png = pngCodec();
+	return png.read(png.write({ width, height, data }));
+}
+
+void test("uses a per-pixel threshold of 0.1 and requires more than 50 changed pixels", () => {
+	const white = fixture(10, 10);
+	const subtle = comparePixels(white, fixture(10, 10, 100, 230));
+	assert.equal(subtle.changedPixels, 0);
+	const visible = comparePixels(white, fixture(10, 10, 51, 229), true);
+	assert.equal(visible.changedPixels, 51);
+	assert.equal(visible.differs, true);
+	assert.deepEqual(visible.diff?.data.subarray(0, 4), Buffer.from([220, 30, 68, 255]));
+	assert.equal(comparePixels(white, fixture(10, 10, 50)).differs, false);
+});
+
+void test("uses the percentage cutoff when it exceeds 50 pixels", () => {
+	const white = fixture(1000, 600);
+	assert.equal(comparePixels(white, fixture(1000, 600, 60)).differs, false);
+	assert.equal(comparePixels(white, fixture(1000, 600, 61)).differs, true);
+});
+
+void test("requests a second pair only if the first pair differs", () => {
+	const white = fixture(10, 10);
+	const first = comparePixels(white, white);
+	const verdict = comparePair(first, () => assert.fail("An unchanged pair requested another shot"));
+	assert.equal(verdict, "unchanged");
+});
+
+void test("reports a change only if both pairs differ and each build agrees with itself", () => {
+	const white = fixture(10, 10);
+	const black = fixture(10, 10, 100);
+	const gray = fixture(10, 10, 100, 128);
+	const first = comparePixels(white, black);
+	const compare = (base: typeof white, head: typeof black) =>
+		comparePair(first, () => ({
+			pairDiffers: comparePixels(base, head).differs,
+			baseDiffers: comparePixels(white, base).differs,
+			headDiffers: comparePixels(black, head).differs,
+		}));
+	assert.equal(compare(white, black), "changed");
+	assert.equal(compare(gray, black), "unstable");
+	assert.equal(compare(white, gray), "unstable");
+	assert.equal(compare(white, white), "unstable");
+});
+
+void test("each story section keeps its story ID as its anchor, which the PR comment links to", () => {
+	const row = {
+		id: "ui-button--default",
+		title: "UI/Button",
+		name: "Default",
+		presence: "paired" as const,
+		changes: [{ variant: "desktop-light" as const, changedPixels: 120 }],
+		unstableVariants: [],
+		failures: [],
+	};
+	assert.match(reviewRow(row), /^<section id="ui-button--default">/u);
+	assert.match(reviewRow({ ...row, id: "a&b" }), /^<section id="a&amp;b">/u);
+});
+
+void test("the report names the commits it compared, and takes only full SHAs", () => {
+	const base = "a".repeat(40);
+	const head = "b".repeat(40);
+	assert.deepEqual(comparedCommits(base, head), { base, head });
+	assert.throws(() => comparedCommits("abc1234", head), /base commit must be a full SHA/u);
+	assert.throws(() => comparedCommits(base, "HEAD"), /head commit must be a full SHA/u);
+});
