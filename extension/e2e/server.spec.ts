@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+
 import type { Frame, Locator, Page, Request } from "@playwright/test";
 
 import { required } from "~/testing/required";
@@ -7,6 +9,7 @@ import {
 	expect,
 	holdServer,
 	openInline,
+	recordBrowserTargets,
 	OPTIONS_URL,
 	providerPage,
 	removeSite,
@@ -119,11 +122,25 @@ test.describe("signing in", () => {
 		const issueFrame = await openInline(issue);
 		await expectWork(issueFrame, feedbackPage(ISSUE4_ITEM_ID));
 
-		await stopWorker(context, page);
-		const again = await providerPage(context);
-		await providerTab(again, GITLAB_MR5);
-		const againFrame = await openInline(again);
-		await expectWork(againFrame, MR5_TRACE);
+		// Records what happens to the browser's targets, so a rare failure here explains itself.
+		const targets = await recordBrowserTargets(context);
+		try {
+			await stopWorker(context, page);
+			targets.mark("new tab requested");
+			const again = await providerPage(context);
+			targets.mark("new tab ready");
+			await providerTab(again, GITLAB_MR5);
+			const againFrame = await openInline(again);
+			await expectWork(againFrame, MR5_TRACE);
+		} finally {
+			// The reporter prints only the first lines of an attachment; the job uploads the whole file.
+			const record = test.info().outputPath("browser-targets.txt");
+			await writeFile(record, targets.stop());
+			await test.info().attach("browser targets around the worker restart", {
+				path: record,
+				contentType: "text/plain",
+			});
+		}
 	});
 });
 

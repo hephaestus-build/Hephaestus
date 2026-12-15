@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -134,6 +135,68 @@ export async function withExtensionWindow(
 	} finally {
 		await devtools.close();
 	}
+}
+
+const targetMessage = z.object({
+	method: z.string(),
+	params: z
+		.object({
+			targetInfo: z.object({ targetId: z.string(), type: z.string(), url: z.string() }).optional(),
+			targetId: z.string().optional(),
+			status: z.string().optional(),
+		})
+		.optional(),
+});
+
+/**
+ * Records the browser's target lifecycle (created, changed, destroyed and crashed) with the time of each, and
+ * the marks the test adds. Its own DevTools connection only discovers targets and attaches to none, so it
+ * pauses and changes nothing. A second Playwright connection would attach to every page.
+ */
+export async function recordBrowserTargets(context: BrowserContext) {
+	const profile = required(profiles.get(context), "browser profile");
+	// Chrome writes the port and then the browser target's path to this file.
+	const activePort = await readFile(path.join(profile, "DevToolsActivePort"), "utf8");
+	const [port, browserPath] = activePort.split("\n");
+	const socket = new WebSocket(
+		`ws://127.0.0.1:${required(port, "DevTools port")}${required(browserPath, "DevTools browser path")}`,
+	);
+	const started = Date.now();
+	const lines: string[] = [];
+	const record = (line: string) => {
+		lines.push(`+${Date.now() - started}ms ${line}`);
+	};
+	socket.addEventListener("message", ({ data }) => {
+		const message = targetMessage.safeParse(JSON.parse(String(data)));
+		if (!message.success || message.data.params === undefined) {
+			return;
+		}
+		const { targetInfo, targetId, status } = message.data.params;
+		const target =
+			targetInfo === undefined
+				? targetId
+				: `${targetInfo.targetId} ${targetInfo.type} ${targetInfo.url}`;
+		record(`${message.data.method} ${target ?? ""}${status === undefined ? "" : ` ${status}`}`);
+	});
+	// `once` on an EventTarget never rejects, so the event that loses the race leaves nothing unhandled.
+	const settled = async (event: "open" | "error") => {
+		await once(socket, event);
+		return event;
+	};
+	if ((await Promise.race([settled("open"), settled("error")])) === "error") {
+		throw new Error("No DevTools connection for the target record");
+	}
+	socket.send(
+		JSON.stringify({ id: 1, method: "Target.setDiscoverTargets", params: { discover: true } }),
+	);
+	return {
+		mark: record,
+		/** Stops recording and returns one line per event. */
+		stop(): string {
+			socket.close();
+			return lines.join("\n");
+		},
+	};
 }
 
 export const test = base.extend<{ context: BrowserContext; worker: Worker }>({
