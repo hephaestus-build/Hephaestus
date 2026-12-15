@@ -21,12 +21,12 @@ conversation_entry
 conversation_turn
 feedback
 feedback_basis
+feedback_copied_identity
 feedback_copy
 feedback_decision
 feedback_response
 feedback_thread_resolution
 growth_point
-host_grant
 identity
 issued_jwt
 item
