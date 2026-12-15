@@ -712,7 +712,9 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("nextRunId") UUID nextRunId);
 
     @Query("SELECT DISTINCT j.reviewId FROM ReviewJob j"
-            + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND j.output IS NOT NULL")
+            + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND (j.output IS NOT NULL"
+            + " OR EXISTS (SELECT 1 FROM ReviewCompositionBasis b"
+            + " WHERE b.workspaceId = j.workspaceId AND b.jobId = j.id))")
     List<UUID> findReviewsHoldingOutput(
             @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 

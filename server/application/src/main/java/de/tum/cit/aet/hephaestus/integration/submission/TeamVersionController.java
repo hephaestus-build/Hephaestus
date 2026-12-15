@@ -37,8 +37,9 @@ public class TeamVersionController {
     @Operation(
             operationId = "withdrawTeamVersion",
             summary = "Withdraw a version of your team's work",
-            description = "Deletes the content of the version and what rests on it. This cannot be undone: submit the"
-                    + " work again. A version that has already ended stays as it is.")
+            description = "Deletes the content of the version at once. A cleanup that runs every hour deletes its"
+                    + " review results and the feedback that rests on them. The team's decisions stay. This cannot be"
+                    + " undone: submit the work again. A version that has already ended stays as it is.")
     @ApiResponse(responseCode = "204", description = "The version is withdrawn or had already ended")
     @ApiResponse(
             responseCode = "404",
