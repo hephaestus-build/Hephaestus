@@ -7,7 +7,7 @@
  * routine builder updates on its weekly schedule, after its minimum release age, and cannot write the
  * pins. This runs every hour. When the newest builder carries a JRE of the `.java-version` line that is
  * newer than the pin, it writes the builder digest and every changed pin, derived from the
- * `buildpack.toml` of the buildpack versions that the builder's metadata names.
+ * `buildpack.toml` of the buildpack images that the builder's metadata names (`scripts/lib/buildpack-image.ts`).
  *
  * It never removes a mitigation: gate:toolchain decides whether the new JRE still needs one.
  */
@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 
 import { commitInput, createCommit } from "./commit-via-api.ts";
+import { buildpackToml } from "./lib/buildpack-image.ts";
 import { isSet, requiredEnv } from "./lib/env.ts";
 import { asArray, asRecord, asString, parseJson } from "./lib/json.ts";
 import { output, run } from "./lib/process.ts";
@@ -22,7 +23,6 @@ import { pointBranch } from "./maintain-version-pr.ts";
 
 export const BRANCH = "automation/jre-update";
 const DESCRIPTOR = "server/application/project.toml";
-const TOML_LIMIT_BYTES = 4 * 1024 * 1024;
 
 export interface BuildpackDependency {
 	readonly id: string;
@@ -46,7 +46,10 @@ export function buildpackDependencies(toml: string): BuildpackDependency[] {
 			const id = value("id");
 			const version = value("version");
 			const uri = value("uri");
-			const sha256 = value("sha256");
+			// A buildpack names its digest `sha256` or `checksum`, with or without the `sha256:` prefix.
+			const sha256 = /^(?:sha256:)?(?<digest>[a-f0-9]{64})$/u.exec(
+				value("sha256") ?? value("checksum") ?? "",
+			)?.groups?.digest;
 			if (id === undefined || version === undefined || uri === undefined || sha256 === undefined) {
 				throw new Error(`a buildpack dependency lacks its id, version, uri or sha256:${own}`);
 			}
@@ -100,7 +103,11 @@ export function derivePin(
 	if (newest === undefined) {
 		throw new Error(`the buildpack declares no ${dependency} of line ${line}`);
 	}
-	const chosen = candidates.filter((entry) => entry.version === newest);
+	// The order of the assets is the order of ASSET_KEYS, whatever order the buildpack lists them in.
+	const order = (entry: BuildpackDependency) => Object.keys(ASSET_KEYS).indexOf(entry.arch ?? "");
+	const chosen = candidates
+		.filter((entry) => entry.version === newest)
+		.toSorted((left, right) => order(left) - order(right));
 	const directories = new Set(
 		chosen.map((entry) => entry.uri.slice(0, entry.uri.lastIndexOf("/") + 1)),
 	);
@@ -125,7 +132,7 @@ export const PINS = [
 	{
 		pin: "buildpack-liberica-jre",
 		buildpack: "paketo-buildpacks/bellsoft-liberica",
-		dependency: "jre",
+		dependency: "jre-bellsoft-liberica",
 	},
 	{
 		pin: "buildpack-spring-cloud-bindings",
@@ -152,23 +159,6 @@ export function builderBuildpacks(metadata: unknown): Map<string, string> {
 
 export function pullRequestTitle(jre: string): string {
 	return `fix(deps): the server image runs the Liberica JRE ${jre}`;
-}
-
-async function fetchText(url: string): Promise<string> {
-	const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
-	if (response.status !== 200 || response.body === null) {
-		throw new Error(`${url} answered ${response.status}`);
-	}
-	const chunks: Uint8Array[] = [];
-	let size = 0;
-	for await (const chunk of response.body) {
-		size += chunk.byteLength;
-		if (size > TOML_LIMIT_BYTES) {
-			throw new Error(`${url} exceeds ${TOML_LIMIT_BYTES} bytes`);
-		}
-		chunks.push(chunk);
-	}
-	return Buffer.concat(chunks).toString("utf8");
 }
 
 const pinFile = (id: string): string => `.github/ci-tools/${id}.json`;
@@ -259,10 +249,11 @@ async function main(): Promise<void> {
 		const current = await readPin(pin);
 		const line =
 			pin === "buildpack-liberica-jre" ? javaLine : (current.version.split(".")[0] ?? "");
-		const toml = await fetchText(
-			`https://raw.githubusercontent.com/${buildpack}/v${version}/buildpack.toml`,
+		const next = derivePin(
+			buildpackDependencies(await buildpackToml(buildpack, version)),
+			dependency,
+			line,
 		);
-		const next = derivePin(buildpackDependencies(toml), dependency, line);
 		if (JSON.stringify(next) !== JSON.stringify(current)) {
 			changes.push({ id: pin, from: current, to: next });
 		}
