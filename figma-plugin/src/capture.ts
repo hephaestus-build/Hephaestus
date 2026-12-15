@@ -49,6 +49,8 @@ export interface CaptureNode {
 	};
 	/** Where the node sits on the canvas, read only to place a note in a table cell. */
 	readonly absoluteBoundingBox?: Box | null;
+	/** Degrees. A rotated table's bounding box does not show where its cells are, so nothing is placed on it. */
+	readonly rotation?: number;
 	readonly connectorStart?: ConnectorEnd;
 	readonly connectorEnd?: ConnectorEnd;
 	/** A shape's fills, read only to tell a picture from a drawing. Figma gives a symbol for mixed fills. */
@@ -220,7 +222,14 @@ function gridOf(node: CaptureNode): Grid | null {
 	const { absoluteBoundingBox: box, cellAt } = node;
 	const rows = node.numRows ?? 0;
 	const columns = node.numColumns ?? 0;
-	if (box === undefined || box === null || cellAt === undefined || rows === 0 || columns === 0) {
+	if (
+		box === undefined ||
+		box === null ||
+		cellAt === undefined ||
+		rows === 0 ||
+		columns === 0 ||
+		(node.rotation ?? 0) % 360 !== 0
+	) {
 		return null;
 	}
 	const columnEdges = edges(

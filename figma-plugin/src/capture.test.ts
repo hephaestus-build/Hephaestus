@@ -333,7 +333,7 @@ await test("captureSelection: places a note in the one table cell under its cent
 	);
 });
 
-await test("captureSelection: places no note over two tables, a left-out cell or a table without sizes", () => {
+await test("captureSelection: places no note over two tables, a left-out cell, a table without sizes or a rotated table", () => {
 	const unsized: CaptureNode = {
 		...grid("9:3", 1000),
 		cellAt: () => ({ text: { characters: "" } }),
@@ -343,9 +343,11 @@ await test("captureSelection: places no note over two tables, a left-out cell or
 			grid("9:1"),
 			grid("9:2", 200),
 			unsized,
+			{ ...grid("9:4", 2000), rotation: 90 },
 			noteAt("both", 250, 25),
 			noteAt("left-out", 150, 25),
 			noteAt("unsized", 1050, 25),
+			noteAt("rotated", 2050, 25),
 		],
 		{ excluded: new Set(["9:1/0/1"]) },
 	);
@@ -353,6 +355,7 @@ await test("captureSelection: places no note over two tables, a left-out cell or
 		both: undefined,
 		"left-out": undefined,
 		unsized: undefined,
+		rotated: undefined,
 	});
 });
 
