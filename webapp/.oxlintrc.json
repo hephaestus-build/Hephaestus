@@ -337,18 +337,18 @@
 							},
 							{
 								"group": [
-									"@base-ui/*",
-									"@base-ui-components/*",
-									"@radix-ui/*",
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
 									"radix-ui",
 									"cmdk",
 									"vaul",
 									"sonner",
 									"react-aria",
 									"react-aria-components",
-									"@react-aria/*",
-									"@react-stately/*",
-									"@headlessui/*"
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
 								],
 								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
@@ -391,18 +391,18 @@
 							},
 							{
 								"group": [
-									"@base-ui/*",
-									"@base-ui-components/*",
-									"@radix-ui/*",
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
 									"radix-ui",
 									"cmdk",
 									"vaul",
 									"sonner",
 									"react-aria",
 									"react-aria-components",
-									"@react-aria/*",
-									"@react-stately/*",
-									"@headlessui/*"
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
 								],
 								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
@@ -447,18 +447,18 @@
 							},
 							{
 								"group": [
-									"@base-ui/*",
-									"@base-ui-components/*",
-									"@radix-ui/*",
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
 									"radix-ui",
 									"cmdk",
 									"vaul",
 									"sonner",
 									"react-aria",
 									"react-aria-components",
-									"@react-aria/*",
-									"@react-stately/*",
-									"@headlessui/*"
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
 								],
 								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
@@ -507,18 +507,18 @@
 							},
 							{
 								"group": [
-									"@base-ui/*",
-									"@base-ui-components/*",
-									"@radix-ui/*",
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
 									"radix-ui",
 									"cmdk",
 									"vaul",
 									"sonner",
 									"react-aria",
 									"react-aria-components",
-									"@react-aria/*",
-									"@react-stately/*",
-									"@headlessui/*"
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
 								],
 								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
@@ -567,18 +567,18 @@
 							},
 							{
 								"group": [
-									"@base-ui/*",
-									"@base-ui-components/*",
-									"@radix-ui/*",
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
 									"radix-ui",
 									"cmdk",
 									"vaul",
 									"sonner",
 									"react-aria",
 									"react-aria-components",
-									"@react-aria/*",
-									"@react-stately/*",
-									"@headlessui/*"
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
 								],
 								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
@@ -633,18 +633,18 @@
 							},
 							{
 								"group": [
-									"@base-ui/*",
-									"@base-ui-components/*",
-									"@radix-ui/*",
+									"@base-ui/**",
+									"@base-ui-components/**",
+									"@radix-ui/**",
 									"radix-ui",
 									"cmdk",
 									"vaul",
 									"sonner",
 									"react-aria",
 									"react-aria-components",
-									"@react-aria/*",
-									"@react-stately/*",
-									"@headlessui/*"
+									"@react-aria/**",
+									"@react-stately/**",
+									"@headlessui/**"
 								],
 								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
