@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Note;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.practices.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
@@ -118,6 +119,9 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewJobAssignments jobAssignments;
+
+    @Autowired
+    private TeamReviewObservations observations;
 
     private Workspace course;
     private long submitter;
@@ -271,8 +275,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         long staff = account(course, WorkspaceRole.ADMIN);
         resultsRequest(proof.review(), staff).expectStatus().isNotFound().expectBody(Void.class);
         teams.join(course, team, staff, Instant.now());
-        for (long reader : List.of(classmate, staff))
-            assertWithheld(readResults(proof.review(), reader), proof.result());
+        for (long reader : List.of(classmate, staff)) assertWithheld(proof.review(), reader);
         assertThat(assignmentSuppressionReason(proof)).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
     }
 
@@ -286,7 +289,7 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                 scenario, "TEAM", team, "SUBMITTED_VERSION", unownedItem, version.toString(), null, Instant.now());
         UUID sealed = seal(observation);
 
-        assertWithheld(readResults(sealed, classmate), observation);
+        assertWithheld(sealed, classmate);
     }
 
     /** T9: a team model, which a team submits but no review reads yet, has its owner and names its submitter too. */
@@ -337,6 +340,19 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         assertThat(assignmentSuppressionReason(proof)).isNull();
         assertThat(ids(readResults(proof.review(), classmate)))
                 .containsExactly(proof.result().toString());
+        assertThat(read("/team-projects/{team}/reviews/{review}/coverage", classmate, team, proof.review())
+                        .path("contentState")
+                        .asString())
+                .isEqualTo("SHOWN");
+        assertThat(read("/reviews/{review}/compare", classmate, proof.review())
+                        .path("comparison")
+                        .asString())
+                .isEqualTo("FIRST_REVIEW");
+        assertThat(observations
+                        .read(id(course), proof.review(), classmate, null, 10)
+                        .orElseThrow()
+                        .observations())
+                .hasSize(1);
     }
 
     /** T4: a version whose submitter was erased names no one, so that person's restriction does not reach it. */
@@ -523,12 +539,34 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
                 .exchange();
     }
 
-    /** The observation is listed, without its summary and its problems. */
-    private static void assertWithheld(JsonNode page, UUID observation) {
-        assertThat(ids(page)).containsExactly(observation.toString());
-        var row = page.path("content").get(0);
-        assertThat(row.path("summary").isNull()).isTrue();
-        assertThat(row.path("problems").size()).isZero();
+    /** The reader learns that the review exists, and nothing of its content: no observation, count or coverage. */
+    private void assertWithheld(UUID review, long reader) {
+        resultsRequest(review, reader).expectStatus().isEqualTo(410);
+        var coverage = read("/team-projects/{team}/reviews/{review}/coverage", reader, team, review);
+        assertThat(coverage.path("contentState").asString()).isEqualTo("UNAVAILABLE");
+        assertThat(coverage.path("practices").size()).isZero();
+        assertThat(coverage.path("files").size()).isZero();
+        assertThat(coverage.path("fileCount").isNumber()).isFalse();
+        var comparison = read("/reviews/{review}/compare", reader, review);
+        assertThat(comparison.path("comparison").asString()).isEqualTo("NOT_COMPARABLE");
+        assertThat(comparison.path("problems").size()).isZero();
+        var page = observations.read(id(course), review, reader, null, 10).orElseThrow();
+        assertThat(page.evidenceAvailable()).isFalse();
+        assertThat(page.observations()).isEmpty();
+    }
+
+    private JsonNode read(String route, long reader, Object... variables) {
+        var uri = new ArrayList<Object>(List.of(course.getWorkspaceSlug()));
+        uri.addAll(List.of(variables));
+        return Objects.requireNonNull(client.get()
+                .uri("/workspaces/{slug}" + route, uri.toArray())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + reader))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     private static List<String> ids(JsonNode page) {

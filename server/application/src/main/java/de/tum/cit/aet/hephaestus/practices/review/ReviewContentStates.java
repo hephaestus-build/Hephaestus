@@ -122,9 +122,11 @@ public class ReviewContentStates {
     }
 
     /**
-     * The reviews of {@code page} whose submitted version no longer reads {@code AVAILABLE}: one read of their items and
-     * one question to the port for the whole page, and none for a page without a review of a submitted version. A
-     * review whose item or version cannot be named is unavailable too: the read never shows content on a doubt.
+     * The reviews of {@code page} whose content no reader may see: the submitted version no longer reads
+     * {@code AVAILABLE}, or a restriction withholds the work's source. Every read of a review's content asks this one
+     * question, so none can show an outline, a count or coverage of withheld work. One read of their items and one
+     * question to the port for the whole page, and none for a page without a review of a submitted version. A review
+     * whose item or version cannot be named is unavailable too: the read never shows content on a doubt.
      */
     public Set<UUID> unavailable(long workspaceId, Collection<Review> page) {
         return unavailableOf(workspaceId, submitted(page));
@@ -135,7 +137,13 @@ public class ReviewContentStates {
      * columns only: a read that checks many reviews hydrates none of them.
      */
     public Set<UUID> unavailableOf(long workspaceId, Collection<SubmittedReview> reviews) {
-        return unavailable(workspaceId, reviews, refs(workspaceId, reviews));
+        var refs = refs(workspaceId, reviews);
+        var ended = unavailable(workspaceId, reviews, refs);
+        var withheld = withheldByAttribution(workspaceId, refs, ended);
+        if (withheld.isEmpty()) return ended;
+        var unavailable = new HashSet<>(ended);
+        unavailable.addAll(withheld);
+        return unavailable;
     }
 
     /**

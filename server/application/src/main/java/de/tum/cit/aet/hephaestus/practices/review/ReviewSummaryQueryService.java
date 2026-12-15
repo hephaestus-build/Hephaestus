@@ -241,7 +241,9 @@ public class ReviewSummaryQueryService {
                             Math.toIntExact(jobs.getOrDefault(ReviewJobStatus.QUEUED, 0L)
                                     + jobs.getOrDefault(ReviewJobStatus.RUNNING, 0L)),
                             model,
-                            reads.progress.get(review.getId()),
+                            // How far the run got counts the review's practices: no count of content that is not
+                            // available.
+                            state == ReviewContentState.UNAVAILABLE ? null : reads.progress.get(review.getId()),
                             Optional.ofNullable(review.getSetupId())
                                     .map(reads.setups::get)
                                     .orElse(null),

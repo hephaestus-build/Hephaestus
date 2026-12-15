@@ -51,8 +51,8 @@ public class TeamReviewOutputService {
     private final ReviewContentStates contentStates;
 
     /**
-     * One page of the review's observations, newest first. Once the reviewed version ended, the observations are gone
-     * for every reader: 410, with no cause.
+     * One page of the review's observations, newest first. Once the reviewed version ended, or while a restriction
+     * withholds its source, the observations are gone for every reader: 410, with no cause.
      */
     @Transactional(readOnly = true)
     public CursorPageDTO<ReviewResultDTO> results(
