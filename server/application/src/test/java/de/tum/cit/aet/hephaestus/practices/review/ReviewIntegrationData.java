@@ -181,7 +181,7 @@ public class ReviewIntegrationData {
     private JsonNode capturedSources(Scenario scenario, Set<SourceKind> kinds) {
         var item = productItems.require(
                 scenario.workspace().getId(), scenario.item().getId());
-        var sources = productItems.fingerprints(item, kinds, null);
+        var sources = productItems.read(item, kinds, null, null).fingerprints();
         var facts = json.createObjectNode();
         var fingerprints = facts.putObject("sourceFingerprints");
         sources.forEach((kind, fingerprint) -> fingerprints.put(kind.value(), fingerprint));

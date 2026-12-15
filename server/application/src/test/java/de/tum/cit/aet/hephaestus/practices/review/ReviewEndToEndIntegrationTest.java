@@ -351,6 +351,31 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldKeepTheLaterReviewsResultWhenAChangedPracticeReviewsTheSameSubmittedVersionAgain() {
+        var board = teamBoard();
+        var version = submit(board, null, "Return cups at the counter");
+        var firstReview = request(board, version);
+        var firstResult = measure(board, firstReview, version);
+        transactions.executeWithoutResult(status -> practiceVersions.append(
+                practices.findById(board.practice()).orElseThrow(),
+                DefinitionTestFixtures.withCriteria(DefinitionTestFixtures.teamBoard(), "Return every cup"),
+                null));
+
+        var secondReview = request(board, version);
+        assertThat(secondReview).isNotEqualTo(firstReview);
+        var secondResult = measure(board, secondReview, version);
+
+        assertThat(results.findByIdAndWorkspaceId(firstResult, board.workspace())
+                        .orElseThrow()
+                        .getEndReason())
+                .isEqualTo(ResultEndReason.REPLACED);
+        assertThat(results.findByIdAndWorkspaceId(secondResult, board.workspace())
+                        .orElseThrow()
+                        .getEndedAt())
+                .isNull();
+    }
+
+    @Test
     void shouldWithholdThePracticeWhenItsSubmittedVersionExpiresAfterCapture() {
         assertWithheldWhenVersionEndsAfterCapture(
                 "UPDATE team_item_version SET expires_at = clock_timestamp() WHERE workspace_id = ? AND id = ?");
