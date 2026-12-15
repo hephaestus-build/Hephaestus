@@ -1007,6 +1007,17 @@ export function workspaceHandlers() {
 		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}`, () =>
 			HttpResponse.json({ id: TEAM_PROJECT_ID, name: "Wayfinding", members: [] }),
 		),
+		http.get(`*/workspaces/${WORKSPACE}/admin/team-projects`, () =>
+			HttpResponse.json(
+				page([
+					{
+						id: TEAM_PROJECT_ID,
+						name: "Wayfinding",
+						members: [{ accountId: 1, displayName: "Ada Lovelace", login: "ada" }],
+					},
+				]),
+			),
+		),
 		http.get(
 			`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/reviews/${TEAM_REVIEW_ID}/coverage`,
 			() => HttpResponse.json(teamReviewCoverage),
