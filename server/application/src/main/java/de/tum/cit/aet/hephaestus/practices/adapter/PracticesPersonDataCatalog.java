@@ -272,9 +272,10 @@ public class PracticesPersonDataCatalog
                                 "",
                                 -220),
                         // A command the person confirmed on the card of their practice feedback.
-                        new JdbcPersonDataStore(
+                        new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
+                                identities,
                                 "card_command",
                                 "card_command",
                                 "t.feedback_id IN(" + FEEDBACK_IDS + ") OR t.copy_feedback_id IN(" + FEEDBACK_IDS + ")",
