@@ -126,6 +126,7 @@ export const Reflow = meta.story({
 
 /** Scrolling a long list leaves the title and the footer in view. */
 export const LongContent = meta.story({
+	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
 		<Dialog {...args}>
 			<DialogTrigger render={<Button variant="outline" />}>View repositories</DialogTrigger>
@@ -153,10 +154,15 @@ export const LongContent = meta.story({
 		const body = within(dialog).getByRole("region", { name: "Repositories" });
 		await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
 		const close = within(dialog).getByRole("button", { name: "Close" });
-		const { top } = close.getBoundingClientRect();
+		const title = within(dialog).getByRole("heading", { name: "Connected repositories" });
+		const { top } = title.getBoundingClientRect();
+		const { bottom } = close.getBoundingClientRect();
 		body.scrollTop = body.scrollHeight;
 		await expect(body.scrollTop).toBeGreaterThan(0);
 		await expect(dialog.scrollTop).toBe(0);
-		await expect(close.getBoundingClientRect().top).toBe(top);
+		await expect(title.getBoundingClientRect().top).toBe(top);
+		await expect(top).toBeGreaterThanOrEqual(0);
+		await expect(close.getBoundingClientRect().bottom).toBe(bottom);
+		await expect(bottom).toBeLessThanOrEqual(window.innerHeight);
 	},
 });

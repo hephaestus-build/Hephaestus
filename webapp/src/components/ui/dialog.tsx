@@ -18,6 +18,8 @@ import { DIALOG_MOTION } from "@/components/ui/popup-motion";
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
 /*
+ * Deliberate choices:
+ *
  * 1. `DialogContent` is height-bound and scrollable: upstream's popup is `fixed` with no
  *    `max-height`, and a fixed element taller than the viewport cannot be scrolled back into view
  *    (WCAG 2.2 SC 1.4.10).

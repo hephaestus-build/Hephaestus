@@ -17,6 +17,8 @@ import { DIALOG_MOTION } from "@/components/ui/popup-motion";
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
 /*
+ * Deliberate choices:
+ *
  * 1. `AlertDialogContent` gets a gutter (upstream's `w-full` runs edge to edge at exactly 320 px,
  *    where `max-w-xs` stops clamping) and the height bound `DialogContent` carries, for the same
  *    reason (WCAG 2.2 SC 1.4.10).
