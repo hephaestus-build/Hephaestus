@@ -198,8 +198,8 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "real recovery profile, manifest binding and lifecycle ordering before scheduler and consumer startup"),
             Map.entry(
                     "team-question-answers",
-                    "real question route, tenancy, locks and erasure with a recording mentor port, which no module"
-                            + " implements yet"),
+                    "real question route, tenancy, locks and erasure with a recording mentor port in place of the"
+                            + " mentor's own"),
             Map.entry(
                     "personal-goal-export-race",
                     "real account HTTP and export worker with a pause after assembling the export or reading the goal"),

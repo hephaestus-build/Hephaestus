@@ -460,15 +460,6 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
-    void shouldStoreNoQuestionWhileNothingAnswersOne() {
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", place.id());
-
-        assertThat(refusedQuestion(review)).isEqualTo(refusedQuestion(UUID.randomUUID()));
-        assertThat(count("thread_id", discussion)).isZero();
-        assertThat(lastSeq()).isZero();
-    }
-
-    @Test
     void shouldRecordNothingWhenItIsRead() {
         insert(onThread(member(1)));
         long before = lastSeq();
@@ -564,22 +555,6 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     private static String cursor(WebTestClient.BodyContentSpec body) {
         return new String(Objects.requireNonNull(body.returnResult().getResponseBody()), StandardCharsets.UTF_8)
                 .replaceAll(".*\"nextCursor\":\"([^\"]+)\".*", "$1");
-    }
-
-    private String refusedQuestion(UUID reviewId) {
-        return shapeOf(Objects.requireNonNull(web.post()
-                .uri(
-                        "/workspaces/{slug}/reviews/{id}/discussion/questions",
-                        place.workspace().getWorkspaceSlug(),
-                        reviewId)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + author))
-                .bodyValue(Map.of("requestKey", UUID.randomUUID(), "text", "Is the label clear?"))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody()
-                .returnResult()
-                .getResponseBody()));
     }
 
     private String notFound(long reader, UUID reviewId) {

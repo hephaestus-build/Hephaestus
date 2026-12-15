@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1797273312000-1" author="hephaestus">
+    <changeSet id="1797343200000-1" author="hephaestus">
         <comment>A member's question in a project team's thread names the team review that the thread discusses, on its request and on its source, so both go with that review (ADR 0167). A person's own question still names no review. Nothing writes a team's question yet. NOT VALID adds the checks and the key without a table scan; the next change set validates them.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
@@ -67,7 +67,7 @@ ALTER TABLE public.mentor_request
             ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="1797273312000-2" author="hephaestus">
+    <changeSet id="1797343200000-2" author="hephaestus">
         <comment>Validation reads every row of mentor_request and mentor_source without blocking reads or writes.</comment>
         <sql>
             SET LOCAL lock_timeout = '5s';

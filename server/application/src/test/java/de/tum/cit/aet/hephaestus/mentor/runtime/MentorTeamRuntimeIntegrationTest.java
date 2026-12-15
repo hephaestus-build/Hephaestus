@@ -208,23 +208,6 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(lines(question)).isEmpty();
     }
 
-    /** A person's question rules never admit a team's question, and its refusal is no review's ending. */
-    @Test
-    void shouldRefuseATeamQuestionThatNoRulesServe() {
-        var question = question(team, "now() + interval '1 hour'");
-        attempt(question, WorkClass.INTERACTIVE, "now() + interval '1 hour'");
-        var lease =
-                attempts.claim(team, WorkClass.INTERACTIVE, LIMIT, LEASE).getFirst();
-
-        assertThat(attempts.prepare(lease))
-                .isEqualTo(new PrepareResult.Refused(
-                        MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
-
-        assertThat(row("mentor_request", question.request())).containsEntry("end_reason", "NOT_ADMITTED");
-        assertThat(feedback(question)).isEmpty();
-        assertThat(lines(question)).isEmpty();
-    }
-
     /** V45: an ending that already committed is not written again: one record, one line, and the request stays. */
     @Test
     void shouldWriteAnEndingOnceWhenTheControlPassRunsAgain() {
@@ -639,15 +622,13 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         UUID review = review(owning.workspaceId(), owning);
         UUID source = UUID.randomUUID();
         long asker = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id, producer,
                     revision, state, transport, owner_kind, team_id, review_id)
                 VALUES (?, ?, ?, 'T1', ?, 'MENTOR', '1', 'LIVE', 'APP', 'TEAM', ?, ?)
                 """, source, asker, owning.workspaceId(), source.toString(), owning.teamId(), review);
         UUID request = UUID.randomUUID();
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
                     scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind, team_id,
