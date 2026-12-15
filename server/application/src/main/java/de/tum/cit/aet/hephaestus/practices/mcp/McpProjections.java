@@ -253,7 +253,7 @@ final class McpProjections {
              "properties": {
                "slug": {"type": "string"}, "name": {"type": ["string", "null"]}, "kind": {"type": "string"},
                "groupSlug": {"type": ["string", "null"]}, "versionNumber": {"type": "integer"},
-               "proposedVersionId": {"type": ["string", "null"], "description": "The version to try, or null if there is no proposal. The definition below is still current."},
+               "proposedVersionId": {"type": ["string", "null"], "description": "Only update_practice returns the ID of the proposal it saved. Pass that ID to try_practice. All other results return null, even when earlier proposals exist. The definition below is still current."},
                "expectedVersionId": {"type": "string", "description": "Send this with a change to the definition"},
                "feedbackMode": %s,
                "catalogState": {"type": "string"},
