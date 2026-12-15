@@ -10,30 +10,18 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { changeSourceInput } from "@/stories/change-source-input";
+import { contrastRatio } from "@/stories/contrast";
 import { expectSettledVisible } from "@/stories/overlay";
 
-/** Relative luminance of a computed colour. A canvas also converts the `oklch()` that tokens compute to. */
-function luminance(color: string) {
-	const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-	if (!context) {
-		throw new Error("No 2D canvas");
+/** The first painted background behind `element`: the colour its outline is seen against. */
+function groundOf(element: Element) {
+	for (let node = element.parentElement; node !== null; node = node.parentElement) {
+		const color = getComputedStyle(node).backgroundColor;
+		if (color !== "transparent" && color !== "rgba(0, 0, 0, 0)") {
+			return color;
+		}
 	}
-	context.fillStyle = color;
-	context.fillRect(0, 0, 1, 1);
-	const [red = 0, green = 0, blue = 0] = Array.from(
-		context.getImageData(0, 0, 1, 1).data,
-		(channel) => {
-			const value = channel / 255;
-			return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-		},
-	);
-	return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
-
-/** WCAG contrast ratio of two opaque colours. */
-function contrast(first: string, second: string) {
-	const [a, b] = [luminance(first), luminance(second)];
-	return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+	throw new Error("Nothing behind the element has a background.");
 }
 
 /** The spinner is decoration, hidden from assistive technology, so no query by role finds it. */
@@ -115,10 +103,7 @@ export const KeyboardHighlight = meta.story({
 		await waitFor(async () => expect(option).toHaveAttribute("data-highlighted"));
 		const outline = getComputedStyle(option);
 		await expect(outline.outlineStyle).toBe("solid");
-		const list = screen.getByRole("listbox");
-		await expect(
-			contrast(outline.outlineColor, getComputedStyle(list).backgroundColor),
-		).toBeGreaterThanOrEqual(3);
+		await expect(contrastRatio(outline.outlineColor, groundOf(option))).toBeGreaterThanOrEqual(3);
 	},
 });
 
