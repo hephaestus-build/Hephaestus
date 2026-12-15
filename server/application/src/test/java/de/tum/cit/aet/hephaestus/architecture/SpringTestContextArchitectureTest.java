@@ -55,6 +55,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("core.privacy.LeftoverOutlineErasureIntegrationTest", "outline-enabled"),
             assignment("conversation.OutlineSourceErasureIntegrationTest", "outline-enabled"),
             assignment("conversation.TeamQuestionIntegrationTest", "team-question-answers"),
+            assignment("mentor.runtime.TeamQuestionAnswerIntegrationTest", "team-question-answer-turn"),
             assignment("core.privacy.PrivacyJournalOutageIntegrationTest", "privacy-journal-bucket"),
             assignment("core.privacy.PrivacyJournalReplyIntegrationTest", "privacy-journal-bucket"),
             assignment(
@@ -200,6 +201,10 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "team-question-answers",
                     "real question route, tenancy, locks and erasure with a recording mentor port in place of the"
                             + " mentor's own"),
+            Map.entry(
+                    "team-question-answer-turn",
+                    "real claim, read, send fence and commit of a team question's answer, with one fixed review route"
+                            + " and a discussion port that hides a chosen result from the members"),
             Map.entry(
                     "personal-goal-export-race",
                     "real account HTTP and export worker with a pause after assembling the export or reading the goal"),

@@ -18,6 +18,10 @@ public enum MentorCount {
     TEAM_POST_NOTHING_TO_SAY(Meter.TEAM_POST, "outcome", "NOTHING_TO_SAY"),
     TEAM_POST_NOT_ENABLED(Meter.TEAM_POST, "outcome", "NOT_ENABLED"),
     TEAM_POST_TOO_LARGE(Meter.TEAM_POST, "outcome", "TOO_LARGE"),
+    // What became of a member's question in a team review's discussion, once its commit ended it.
+    TEAM_QUESTION_ANSWERED(Meter.TEAM_QUESTION, "outcome", "ANSWERED"),
+    TEAM_QUESTION_CANNOT_SAY(Meter.TEAM_QUESTION, "outcome", "CANNOT_SAY"),
+    TEAM_QUESTION_ANSWER_INVALID(Meter.TEAM_QUESTION, "outcome", "ANSWER_INVALID"),
     // A due revisit that a team post refused, by its reason.
     REVISIT_REFUSED_MALFORMED(Meter.REVISIT_REFUSED, "reason", "MALFORMED"),
     REVISIT_REFUSED_NO_CITATION(Meter.REVISIT_REFUSED, "reason", "NO_CITATION"),
@@ -42,6 +46,7 @@ public enum MentorCount {
         ANSWER_TEXT_MISSING,
         REVIEW_PASS_FAILURES,
         TEAM_POST,
+        TEAM_QUESTION,
         REVISIT_REFUSED,
         REVIEW_CALL_REFUSED
     }

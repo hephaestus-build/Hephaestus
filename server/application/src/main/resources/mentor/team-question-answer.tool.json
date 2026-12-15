@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "properties": {
+    "body": {
+      "type": "string",
+      "description": "The answer for the team, in Markdown, at most 2000 characters."
+    },
+    "citations": {
+      "type": "array",
+      "description": "The ids of the observations in EVIDENCE that the answer rests on, each once. Empty when cannotSay is true.",
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 8
+    },
+    "cannotSay": {
+      "type": "boolean",
+      "description": "True when the observations do not settle the question. The body then says what is not known."
+    }
+  },
+  "required": [
+    "body",
+    "citations",
+    "cannotSay"
+  ],
+  "additionalProperties": false
+}
