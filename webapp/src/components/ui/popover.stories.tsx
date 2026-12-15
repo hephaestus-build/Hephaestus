@@ -13,7 +13,7 @@ import {
 	PopoverDescription,
 	PopoverClose,
 } from "@/components/ui/popover";
-import { expectSettledVisible, settledPopup } from "@/stories/overlay";
+import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 function LinkAccess({
@@ -120,8 +120,18 @@ export const Sheet = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Who has access?" }));
-		await expectSettledVisible(await screen.findByRole("dialog", { name: "Link access" }));
-		await settledPopup();
+		const sheet = await screen.findByRole("dialog", { name: "Link access" });
+		// The sheet keeps its drag animation paused at the open position. Check its box instead.
+		await waitFor(async () => {
+			await expect(sheet).toHaveAttribute("data-open");
+			await expect(sheet.closest("[data-starting-style]")).toBeNull();
+			await expect(sheet).toBeVisible();
+			const { left, right, top, bottom } = sheet.getBoundingClientRect();
+			await expect(left).toBeGreaterThanOrEqual(-1);
+			await expect(right).toBeLessThanOrEqual(window.innerWidth + 1);
+			await expect(top).toBeGreaterThanOrEqual(-1);
+			await expect(bottom).toBeLessThanOrEqual(window.innerHeight + 1);
+		});
 		await expectNoPageOverflow();
 	},
 });
