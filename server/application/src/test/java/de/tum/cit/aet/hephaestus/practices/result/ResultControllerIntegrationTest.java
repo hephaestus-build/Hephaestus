@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.TeamContent;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ResultMarkDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -15,11 +15,13 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -265,17 +267,58 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void markedResultRemainsInHistory() {
-        var r = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
-        data.mark(r, ResultMarkKind.INCORRECT, scenarioAccountId);
-        get("/practices/results/" + r.getId())
+    void shouldShowOnlyTheOwnerTheReasonWhileTheIncorrectMarkIsActive() {
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var reason = "The change already has a regression test.";
+        var detailPath = "/practices/results/" + result.getId();
+        var marksPath = root() + "/practices/reviews/results/" + result.getId() + "/marks";
+        var created = http.post()
+                .uri(marksPath)
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .bodyValue(Map.of("kind", "INCORRECT", "reason", reason))
+                .exchange()
+                .expectStatus()
+                .isCreated()
+                .expectBody(ResultMarkDTO.class)
+                .returnResult()
+                .getResponseBody();
+        var mark = Objects.requireNonNull(created);
+
+        var other = data.member(scenario.workspace().getId());
+        http.get()
+                .uri(root() + detailPath)
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + other.getId()))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        get(detailPath)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.outcome")
                 .isEqualTo("NOT_MET")
                 .jsonPath("$.markedIncorrectAt")
-                .isNotEmpty();
+                .isNotEmpty()
+                .jsonPath("$.markedIncorrectReason")
+                .isEqualTo(reason);
+
+        http.method(HttpMethod.DELETE)
+                .uri(marksPath + "/" + mark.id())
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .bodyValue(Map.of("reason", "The mark was applied to the wrong observation."))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        get(detailPath)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.markedIncorrectAt")
+                .value(value -> assertThat(value).isNull())
+                .jsonPath("$.markedIncorrectReason")
+                .value(value -> assertThat(value).isNull());
     }
 
     @Test

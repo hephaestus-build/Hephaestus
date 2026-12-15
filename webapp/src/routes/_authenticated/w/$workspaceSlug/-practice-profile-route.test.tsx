@@ -1152,6 +1152,22 @@ describe("complete practice observations", () => {
 		).toBeNull();
 	});
 
+	it("shows the workspace admin’s reason in the open observation", async () => {
+		server.use(
+			http.get(`*/workspaces/acme/practices/results/${completeObservation.id}`, () =>
+				HttpResponse.json({
+					...completeObservation,
+					markedIncorrectAt: new Date(STORY_NOW).toISOString(),
+					markedIncorrectReason: "The change already has a regression test.",
+				}),
+			),
+		);
+		renderRouteAtWithRouter(observationPage());
+		const selected = await screen.findByRole("list", { name: "Reviews" }, ROUTE_RENDER_WAIT);
+		await within(selected).findByText("A workspace admin marked this observation as incorrect.");
+		await within(selected).findByText(/The change already has a regression test\./u);
+	});
+
 	it("does not read a closed older row until it is expanded", async () => {
 		const olderId = "00000000-0000-0000-0000-00000000abcd";
 		const reads: string[] = [];

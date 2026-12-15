@@ -175,6 +175,7 @@ function recorded(
 		unverifiableReason: null,
 		capturedAt: null,
 		markedIncorrectAt: null,
+		markedIncorrectReason: null,
 		acceptedAt: null,
 		practiceVersionId: "41",
 		practiceVersionNumber: 3,

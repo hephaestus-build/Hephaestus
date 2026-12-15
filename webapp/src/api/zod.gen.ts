@@ -8476,6 +8476,7 @@ export const zResultDetail = z.object({
 	item: zItemRef,
 	itemVersion: z.string().nullable(),
 	markedIncorrectAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	markedIncorrectReason: z.string().nullable(),
 	origin: zReviewOrigin,
 	outcome: zResultOutcome,
 	practiceName: z.string(),

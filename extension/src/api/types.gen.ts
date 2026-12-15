@@ -6778,6 +6778,10 @@ export type ResultDetail = {
 	item: ItemRef;
 	itemVersion: string | null;
 	markedIncorrectAt: string | null;
+	/**
+	 * The workspace admin's reason for the active incorrect mark. Null when there is no active incorrect mark.
+	 */
+	markedIncorrectReason: string | null;
 	origin: ReviewOrigin;
 	outcome: ResultOutcome;
 	practiceName: string;
