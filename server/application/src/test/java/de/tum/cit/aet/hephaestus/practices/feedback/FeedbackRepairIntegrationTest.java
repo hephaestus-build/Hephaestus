@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
@@ -51,6 +52,12 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     @Autowired
     PersonDataWriteFence privacy;
+
+    @Autowired
+    FeedbackCopiedIdentities copiedIdentities;
+
+    @Autowired
+    FeedbackCopiedIdentityRepository copiedRows;
 
     @Autowired
     FeedbackRetentionProperties retention;
@@ -102,6 +109,61 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 assertThat(copy.renderedBody()).contains("Provider rendered");
             });
         });
+    }
+
+    @Test
+    void shouldNameThePeopleOfTheCorrectedPieceOnItsEdit() {
+        var first = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var second = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false).withCopiedPeople(List.of(first))));
+        transport(false).sender().send(workspace.getId(), feedbackId);
+
+        UUID revision = edit(changed("Cover the exception path.").withCopiedPeople(List.of(second)));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(feedbackId, revision)))
+                .hasEntrySatisfying(feedbackId, people -> assertThat(people).containsExactly(first))
+                .hasEntrySatisfying(revision, people -> assertThat(people).containsExactlyInAnyOrder(first, second));
+        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
+                .isTrue();
+    }
+
+    /**
+     * The edit can keep words of a person whom neither record names, so its record stays incomplete. It still names the
+     * people of the corrected piece and those whom it read, also when no receipt of the review's jobs names them any more.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCarryTheKnownPeopleOnAnEditWhenSomePeopleAreNotKnown(boolean correctedIsRecorded) {
+        var corrected = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var read = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
+        store.prepareAll(
+                workspace.getId(),
+                reviewId,
+                List.of(draft(false).withCopiedPeople(correctedIsRecorded ? List.of(corrected) : null)));
+        if (!correctedIsRecorded)
+            // A person whom a receipt named when the corrected piece was prepared; no receipt names them now.
+            copiedRows.saveAndFlush(
+                    FeedbackCopiedIdentity.of(feedback.findById(feedbackId).orElseThrow(), corrected));
+        transport(false).sender().send(workspace.getId(), feedbackId);
+
+        UUID revision =
+                edit(changed("Cover the exception path.").withCopiedPeople(correctedIsRecorded ? null : List.of(read)));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(revision)))
+                .hasEntrySatisfying(
+                        revision,
+                        people -> assertThat(people)
+                                .containsExactlyInAnyOrderElementsOf(
+                                        correctedIsRecorded ? List.of(corrected) : List.of(corrected, read)));
+        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
+                .isFalse();
+    }
+
+    private UUID edit(FeedbackDraft proposal) {
+        return repairs.prepare(proposal, feedbackId, "checked-one")
+                .pieces()
+                .getFirst()
+                .feedbackId();
     }
 
     @Test

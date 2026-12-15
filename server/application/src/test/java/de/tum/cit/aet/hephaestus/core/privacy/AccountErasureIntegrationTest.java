@@ -2391,10 +2391,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         Map<String, Long> expectedReceipts = new TreeMap<>(counts);
         // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and
         // the copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
-        // of its review item already removed it. The result step's cascade already removed the advice sources, and the
+        // of its review item or feedback already removed it. The result step's cascade already removed the advice
+        // sources, and the
         // mentor request step's cascade the reply coverage. The team keeps the captured work of a submitted version.
         for (String store : List.of(
                 "review_item_copied_identity",
+                "feedback_copied_identity",
                 "practice_advice_source",
                 "identity_restriction",
                 "privacy_journal",

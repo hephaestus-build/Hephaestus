@@ -458,6 +458,17 @@ final class PersonErasureAllStoresFixture {
                 RETURNING id
                 """, Long.class, person.result(), workspace, workspace, account);
         seeded.add(new SeededRow("review_item_copied_identity", Map.of("id", Objects.requireNonNull(copiedIdentity))));
+        Long feedbackCopiedIdentity = jdbc.queryForObject("""
+                INSERT INTO feedback_copied_identity (workspace_id, feedback_id, provider_type, provider_origin, subject,
+                    team_id)
+                SELECT f.workspace_id, f.id, p.type, p.server_url, i.provider_user_key, NULL
+                FROM feedback f, identity i JOIN identity_provider p ON p.id=i.provider_id
+                WHERE f.id=? AND f.workspace_id=? AND i.account_id=? AND p.type IN ('GITHUB','GITLAB')
+                ORDER BY i.id LIMIT 1
+                RETURNING id
+                """, Long.class, person.feedback(), workspace, account);
+        seeded.add(new SeededRow(
+                "feedback_copied_identity", Map.of("id", Objects.requireNonNull(feedbackCopiedIdentity))));
         // Lineage compares two results of the person: an ended copy of the subject's result stands for the earlier one.
         // A review admits one claim per practice, item and developer, so the earlier result has a review of its own.
         UUID priorReview = UUID.randomUUID();
@@ -1746,7 +1757,7 @@ final class PersonErasureAllStoresFixture {
         for (var row : seeded) {
             var remaining = read(row);
             // A copied identity holds only a provider identity, so no canary or reference finds a kept one.
-            if (row.table().equals("review_item_copied_identity"))
+            if (row.table().endsWith("_copied_identity"))
                 assertThat(remaining).as("erased copied identity").isEmpty();
             for (String json : remaining) {
                 assertThat(json)

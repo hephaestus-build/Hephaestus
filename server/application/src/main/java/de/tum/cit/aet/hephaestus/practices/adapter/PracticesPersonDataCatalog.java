@@ -44,12 +44,14 @@ import tools.jackson.databind.ObjectMapper;
 // The stores delete the person's results and feedback through RESULT_IDS and FEEDBACK_IDS, and the result step also the
 // feedback composed after the admission. A basis row names the developer of its feedback
 // (sfk_feedback_basis_feedback_person).
-// A review item's copied identities are deleted by CopiedIdentityPersonDataStore, and with their review item.
+// The copied identities of a review item and of feedback are deleted by CopiedIdentityPersonDataStore, and with their
+// review item or feedback.
 @ErasesColumns({
     "result.person_account_id",
     "feedback.person_account_id",
     "feedback_basis.person_account_id",
     "review_item_copied_identity.subject",
+    "feedback_copied_identity.subject",
     "work_copy_generation.account_id"
 })
 @PersonDataStores({
@@ -63,6 +65,7 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_basis",
     "feedback_decision",
     "feedback",
+    "feedback_copied_identity",
     "result_mark",
     "review_item_copied_identity",
     "review_item",
@@ -109,17 +112,29 @@ public class PracticesPersonDataCatalog
                     + " OR id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND "
                     + COPIED_THE_PERSON + ")";
 
-    // Feedback keeps no record of the people whose words its composition read. So the feedback on every result that a
-    // job made goes when the job copied the person, also when the result itself stays.
+    // The results whose job copied the person. Advice keeps no record of the people whose words it copied, so the
+    // advice on each of these results goes, also when the result itself stays. Feedback without a complete record of
+    // its own goes by the same rule (FEEDBACK_IDS_OF_COPIES).
     private static final String RESULT_IDS_OF_COPYING_JOBS =
             "SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND " + FROM_COPYING_JOB;
+
+    /**
+     * The feedback whose composition read the person's words: the people that its record names decide. Feedback
+     * without a complete record also goes when the job of a result that it cites copied the person.
+     */
+    private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
+            + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
+            + CopiedIdentityMatch.PERSON
+            + " UNION SELECT b.feedback_id FROM feedback_basis b JOIN feedback f ON f.id=b.feedback_id"
+            + " AND f.workspace_id=b.workspace_id WHERE NOT f.copied_identities_recorded AND b.result_id IN("
+            + RESULT_IDS_OF_COPYING_JOBS + ")";
 
     /** Replaces an erased administrator's words where a constraint needs text; guard_feedback_history admits it. */
     private static final String REDACTED = "'Erased administrator text'";
 
     private static final String FEEDBACK_IDS =
             "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM feedback_basis WHERE"
-                    + " result_id IN(" + RESULT_IDS + ") OR result_id IN(" + RESULT_IDS_OF_COPYING_JOBS + "))";
+                    + " result_id IN(" + RESULT_IDS + ")) OR id IN(" + FEEDBACK_IDS_OF_COPIES + ")";
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final FeedbackCopyCleanupCustody custody;
@@ -349,10 +364,19 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "",
                                 -180),
+                        // Deleting the feedback deletes these rows (ON DELETE CASCADE); this step exports them.
+                        new CopiedIdentityPersonDataStore(
+                                jdbc, mapper, identities, "feedback_copied_identity", "feedback_id", 990),
                         // Last, after every store whose rows a copy authorizes: the copies that remain stay with
                         // their review items until then. A review item that an earlier store deletes takes its copies
                         // with it through the cascade, as its detail list did before the copies had their own table.
-                        new CopiedIdentityPersonDataStore(jdbc, mapper, identities, 1000),
+                        new CopiedIdentityPersonDataStore(
+                                jdbc,
+                                mapper,
+                                identities,
+                                "review_item_copied_identity",
+                                "review_id,practice_id,item_id",
+                                1000),
                         new ScanReportReferencePersonDataStore(
                                 reports,
                                 jdbc,
@@ -410,34 +434,51 @@ public class PracticesPersonDataCatalog
                                 "",
                                 -150) {
                             // In this step's transaction, before the delete: feedback and advice written from these
-                            // results, also after the request was admitted, go with them (#5350, ADR 0160). Those on a
-                            // result that stays go too when the result's job copied the person: their text can come
-                            // from what the job read later. The step's count includes that feedback, because no
-                            // feedback step selected it.
+                            // results, also after the request was admitted, go with them (#5350, ADR 0160). Feedback
+                            // that copied the person goes too when its results stay, and so does the advice on a result
+                            // that stays but whose job copied the person. The step's count includes that feedback,
+                            // because no feedback step selected it.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                                Map<Long, Set<UUID>> sources = new TreeMap<>();
+                                Map<Long, Set<UUID>> deleted = new TreeMap<>();
                                 for (var row : selection.rows())
-                                    sources.computeIfAbsent(
-                                                    Long.valueOf(Objects.requireNonNull(
-                                                            row.columns().get("workspace_id"))),
-                                                    workspace -> new LinkedHashSet<>())
+                                    ids(
+                                                    deleted,
+                                                    Long.parseLong(Objects.requireNonNull(
+                                                            row.columns().get("workspace_id"))))
                                             .add(UUID.fromString(Objects.requireNonNull(
                                                     row.columns().get("id"))));
+                                Map<Long, Set<UUID>> sources = new TreeMap<>();
+                                deleted.forEach((workspace, results) ->
+                                        ids(sources, workspace).addAll(results));
+                                var parameters = bindings(frozenScope);
                                 jdbc.query(
                                         "SELECT r.workspace_id,r.id FROM result r WHERE r.id IN("
                                                 + RESULT_IDS_OF_COPYING_JOBS + ")",
-                                        bindings(frozenScope),
+                                        parameters,
                                         row -> {
-                                            sources.computeIfAbsent(row.getLong(1), workspace -> new LinkedHashSet<>())
+                                            ids(sources, row.getLong(1))
+                                                    .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
+                                        });
+                                sources.forEach(lateFeedback::lockResults);
+                                Map<Long, Set<UUID>> copying = new TreeMap<>();
+                                deleted.keySet().forEach(workspace -> ids(copying, workspace));
+                                jdbc.query(
+                                        "SELECT f.workspace_id,f.id FROM feedback f WHERE f.id IN("
+                                                + FEEDBACK_IDS_OF_COPIES + ")",
+                                        parameters,
+                                        row -> {
+                                            ids(copying, row.getLong(1))
                                                     .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
                                         });
                                 long late = 0;
-                                for (var group : sources.entrySet()) {
-                                    late += lateFeedback.beforeResultsDeleted(group.getKey(), group.getValue());
-                                    advice.beforeResultsDeleted(
-                                            group.getKey(), group.getValue(), AdviceStaleCause.ERASURE);
-                                }
+                                for (var group : copying.entrySet())
+                                    late += lateFeedback.delete(
+                                            group.getKey(),
+                                            deleted.getOrDefault(group.getKey(), Set.of()),
+                                            group.getValue());
+                                sources.forEach((workspace, results) ->
+                                        advice.beforeResultsDeleted(workspace, results, AdviceStaleCause.ERASURE));
                                 return late + super.erase(selection, frozenScope);
                             }
                         },
@@ -497,5 +538,9 @@ public class PracticesPersonDataCatalog
                 .map(store ->
                         (PersonDataContributor) new CapturedPersonDataContributor(store, identities, jdbc, mapper))
                 .toList();
+    }
+
+    private static Set<UUID> ids(Map<Long, Set<UUID>> byWorkspace, long workspaceId) {
+        return byWorkspace.computeIfAbsent(workspaceId, workspace -> new LinkedHashSet<>());
     }
 }

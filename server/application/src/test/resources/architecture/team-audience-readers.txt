@@ -66,8 +66,8 @@ FeedbackRepository#hasOtherPostedFeedback ALL_ROWS NEVER_SERVED feedback outcome
 FeedbackRepository#lineageStartedBy ALL_ROWS NEVER_SERVED repair and send admission ask whether the edit target's oldest revision is past the retention cutoff; a boolean
 FeedbackRepository#lockAllByIdInAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock pieces before they change them
 FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer that locks a piece before it changes it
-FeedbackRepository#lockCitingResults ALL_ROWS NEVER_SERVED erasure locks the pieces that cite erased results
 FeedbackRepository#lockCorrectionFamily ALL_ROWS NEVER_SERVED the send transaction locks a correction's family of pieces
+FeedbackRepository#lockNamedOrCitingResults ALL_ROWS NEVER_SERVED erasure locks the pieces that cite erased results or copied the person
 FeedbackRepository#oldestWaitingOnWorkSeconds ALL_ROWS AGGREGATE_NO_TEXT a delivery freshness metric; a number, no text and no outcome
 FeedbackRepository#restoreCandidateAccounts ALL_ROWS AGGREGATE_NO_TEXT restore derives copy lanes from account ids only
 FeedbackRepository#workspacesWithExpiredFeedback ALL_ROWS NEVER_SERVED retention finds workspaces with expired pieces; ids only
@@ -75,7 +75,7 @@ FeedbackThreadResolutionRepository#findOwnedThreads ALL_ROWS NEVER_SERVED the th
 FeedbackThreadResolutionRepository#humanControlled ALL_ROWS NEVER_SERVED the thread resolver job asks whether a person controls a thread; a boolean
 ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops TEAM reviews with TeamAudience.REVIEW's text, which the guard cannot match once literals are blanked
 PracticesPersonDataCatalog#conversationCopies ALL_ROWS NEVER_SERVED the person-data stores find the conversation entries that hold the person's feedback copies; workspace and entry ids only
-PracticesPersonDataCatalog$3#erase ALL_ROWS NEVER_SERVED erasure finds every result of a job that copied the person, every audience; workspace and result ids only
+PracticesPersonDataCatalog$3#erase ALL_ROWS NEVER_SERVED erasure finds the results of a job that copied the person, and the pieces that copied them, every audience; ids only
 PracticesPrivacyRepository#chatCopiesOf ALL_ROWS NEVER_SERVED erasure finds the conversation copies of feedback it erases
 PracticesPrivacyRepository#conversationResultIds ALL_ROWS NEVER_SERVED erasure of conversation-derived results, every audience
 PracticesPrivacyRepository#conversationResultIdsForDeveloper ALL_ROWS NEVER_SERVED erasure of one person's conversation-derived results, every audience

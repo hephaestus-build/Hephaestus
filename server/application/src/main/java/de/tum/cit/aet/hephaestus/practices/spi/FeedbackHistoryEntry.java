@@ -12,6 +12,9 @@ import tools.jackson.databind.JsonNode;
  *
  * @param wordsAllowed whether the viewer may read the piece's words now: its support is complete and readable to them,
  *     and it is not withdrawn or marked incorrect. When it is false, {@code body} is null.
+ * @param copiedIdentities the people whose words its results copied, and those in the piece's own copy record
+ * @param copiesRecorded whether the piece has its own copy record. Without one, its composition can have read the words
+ *     of people whom {@code copiedIdentities} does not name.
  */
 public record FeedbackHistoryEntry(
         UUID feedbackId,
@@ -34,7 +37,8 @@ public record FeedbackHistoryEntry(
         @Nullable UUID threadId,
         boolean copyAuthorityComplete,
         @Nullable JsonNode publicHistory,
-        boolean wordsAllowed) {
+        boolean wordsAllowed,
+        boolean copiesRecorded) {
     public FeedbackHistoryEntry {
         resultIds = List.copyOf(resultIds);
         problemIds = List.copyOf(problemIds);

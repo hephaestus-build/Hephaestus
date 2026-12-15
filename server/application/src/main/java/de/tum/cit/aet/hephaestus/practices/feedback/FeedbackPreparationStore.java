@@ -47,6 +47,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -169,8 +170,22 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                         .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
                                 .isEmpty())) throw conflict("This review is no longer running.");
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
-        var pieces = drafts.stream()
-                .map(draft -> preparePiece(review, draft, acceptedAt, repair))
+        // Before any piece holds the recipient's identity: the receipt read waits for an erasure that owns the copies,
+        // and that erasure may wait for the identity. The proposal's basis is what its composition read. Support that a
+        // practice-page piece gains later in preparation was not read, and the review's own job receipt already names
+        // the people of the support that the composition read.
+        var copied = drafts.stream()
+                .map(draft -> ledger.copiedPeople(
+                        draft.workspaceId(),
+                        draft.reviewId(),
+                        draft.copiedPeople(),
+                        draft.basis().stream()
+                                .map(FeedbackBasisInput::resultId)
+                                .distinct()
+                                .toList()))
+                .toList();
+        var pieces = IntStream.range(0, drafts.size())
+                .mapToObj(index -> preparePiece(review, drafts.get(index), copied.get(index), acceptedAt, repair))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());
@@ -266,7 +281,12 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         return acceptedAt;
     }
 
-    private PreparedFeedback preparePiece(Review review, FeedbackDraft proposal, Instant preparedAt, boolean repair) {
+    private PreparedFeedback preparePiece(
+            Review review,
+            FeedbackDraft proposal,
+            FeedbackCopiedIdentities.CopiedPeople copied,
+            Instant preparedAt,
+            boolean repair) {
         var existing = feedback.findByIdAndWorkspaceId(proposal.id(), proposal.workspaceId());
         if (proposal.composition() != null) {
             var checks = (ObjectNode) review.getChecks().deepCopy();
@@ -380,7 +400,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (draft.state() != FeedbackState.WITHHELD
                 && !prepared.withheldCopies().isEmpty())
             throw conflict("Some entries are no longer publishable: " + prepared.withheldCopies());
-        ledger.record(row, edges, planned, draft.model(), preparedAt);
+        ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
         policy.prepared(row, repair ? null : copyDeadline(review, preparedAt));
         preparation.recorded(
                 prepared,

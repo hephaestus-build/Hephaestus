@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -44,6 +46,7 @@ public class FeedbackRepairService implements FeedbackRepair {
     private final ReviewRepository reviews;
     private final ResultRepository results;
     private final FeedbackReadbackRepeats repeats;
+    private final FeedbackCopiedIdentities copiedIdentities;
 
     @Override
     public FeedbackRepairStatus readback(long workspaceId, UUID reviewId, UUID targetId) {
@@ -182,6 +185,7 @@ public class FeedbackRepairService implements FeedbackRepair {
         var receipt = preparation.prepareRepair(draft.workspaceId(), draft.reviewId(), draft);
         var row =
                 feedback.lockByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow();
+        copiedIdentities.carry(row, targetId, proposal.copiedPeople());
         var state = (ObjectNode) row.getComposition().deepCopy();
         state.put("root", rootId.toString()).put("editOf", targetId.toString()).put("draftId", draftId);
         state.put("edits", edits + 1).put("latest", draft.id().toString());
@@ -301,7 +305,16 @@ public class FeedbackRepairService implements FeedbackRepair {
                 proposal.checks(),
                 proposal.composition(),
                 proposal.page(),
-                proposal.model());
+                proposal.model(),
+                copiedPeople(proposal, target));
+    }
+
+    /**
+     * An edit can keep words of the piece it corrects, so its record is complete only when that piece's record is complete
+     * too. {@link #prepare} adds that piece's people to the edit's record.
+     */
+    private static @Nullable List<PersonCopyIdentity> copiedPeople(FeedbackDraft proposal, Feedback target) {
+        return target.isCopiedIdentitiesRecorded() ? proposal.copiedPeople() : null;
     }
 
     @Override

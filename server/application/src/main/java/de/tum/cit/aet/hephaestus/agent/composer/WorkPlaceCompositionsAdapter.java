@@ -91,7 +91,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                 tool.parameters().toString(),
                 handoff.getPayloadDigest(),
                 publicHistory.toString(),
-                read.response().publicationContext()));
+                read.response().publicationContext(),
+                read.people()));
     }
 
     /**
@@ -154,7 +155,12 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                         var read = composition.readForPreparation(job, rows);
                         var built = FeedbackDraftBuilder.build(
                                 job, request, rows, read.support(), projection.anchors(rows, change));
-                        return new Built(built, read.copies());
+                        // The prompt holds the handoff and the public history, never the support that this read checks.
+                        return new Built(
+                                built.stream()
+                                        .map(draft -> draft.withCopiedPeople(prompt.historyPeople()))
+                                        .toList(),
+                                read.copies());
                     })),
                     built -> new AttemptCopyReceipts.LateCopies(built.copies()));
             var refused = refusals(job, drafts.drafts(), prompt.publicationContext());

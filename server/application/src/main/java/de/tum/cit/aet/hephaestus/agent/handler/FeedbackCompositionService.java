@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.ConversationEligibilityDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticePageSupportDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PrivateFeedbackHistoryDTO;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
@@ -69,7 +70,9 @@ public class FeedbackCompositionService {
             Read context,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             boolean publicAlreadyAccepted) {
-        var drafts = checkedDrafts(job, request, rows, context, anchors, publicAlreadyAccepted);
+        var drafts = checkedDrafts(job, request, rows, context, anchors, publicAlreadyAccepted).stream()
+                .map(draft -> draft.withCopiedPeople(context.copiedPeople()))
+                .toList();
         var prepared = feedback.prepareAll(job.getWorkspaceId(), job.getReviewId(), drafts);
         if (request.publicComposition()
                 && publicAlreadyAccepted
@@ -118,7 +121,7 @@ public class FeedbackCompositionService {
         if (!request.publicComposition() || request.editOf() == null) throw new AdmissionConflictException();
         var drafts = FeedbackDraftBuilder.build(job, request, rows, context.support(), anchors);
         if (drafts.size() != 1) throw new AdmissionConflictException();
-        var draft = drafts.getFirst();
+        var draft = drafts.getFirst().withCopiedPeople(context.copiedPeople());
         Long itemId = draft.itemId();
         if (draft.destination() != FeedbackDestination.ON_WORK || itemId == null)
             throw new AdmissionConflictException();
@@ -206,7 +209,7 @@ public class FeedbackCompositionService {
                 .distinct()
                 .toList();
         if (people.size() != 1 || people.getFirst() == null)
-            return new Read(new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of());
+            return new Read(new FeedbackCompositionContext(null, null), List.of(), List.of(), null, Map.of(), null);
         long developer = Objects.requireNonNull(people.getFirst());
         var context = feedback.compositionContext(
                 job.getWorkspaceId(),
@@ -273,7 +276,7 @@ public class FeedbackCompositionService {
                                 .distinct()
                                 .toList())
                 : Map.of();
-        return new Read(context, readCopies, retained, said, items);
+        return new Read(context, readCopies, retained, said, items, null);
     }
 
     /**
@@ -403,17 +406,24 @@ public class FeedbackCompositionService {
     /**
      * @param privateHistory null when it was not read: no single developer, no open private route, a preparation
      *     read, or no membership
+     * @param copiedPeople as {@link FeedbackDraft#copiedPeople()}, for every piece prepared from this read
      */
     public record Read(
             FeedbackCompositionContext context,
             List<HistoryCopy> copies,
             List<ResultHistoryEntry> support,
             @Nullable PrivateFeedbackHistory privateHistory,
-            Map<Long, ItemRefDTO> supportItems) {
+            Map<Long, ItemRefDTO> supportItems,
+            @Nullable List<PersonCopyIdentity> copiedPeople) {
         public Read {
             copies = List.copyOf(copies);
             support = List.copyOf(support);
             supportItems = Map.copyOf(supportItems);
+            copiedPeople = copiedPeople == null ? null : List.copyOf(copiedPeople);
+        }
+
+        Read withCopiedPeople(@Nullable List<PersonCopyIdentity> people) {
+            return new Read(context, copies, support, privateHistory, supportItems, people);
         }
     }
 }

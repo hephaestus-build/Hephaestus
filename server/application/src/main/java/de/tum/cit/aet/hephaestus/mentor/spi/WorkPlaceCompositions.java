@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.spi;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import java.util.List;
 import java.util.Optional;
@@ -44,6 +45,7 @@ public interface WorkPlaceCompositions {
      *
      * @param handoffDigest the digest of the handoff the session read, its basis edge
      * @param publicHistory the public history the session read, as the check reads it again
+     * @param historyPeople everyone whose words that history can hold; null when not all of them are known
      */
     record Prompt(
             String system,
@@ -53,8 +55,13 @@ public interface WorkPlaceCompositions {
             String toolParameters,
             String handoffDigest,
             String publicHistory,
-            @Nullable String publicationContext)
-            implements ReviewModelCalls.Prompt {}
+            @Nullable String publicationContext,
+            @Nullable List<PersonCopyIdentity> historyPeople)
+            implements ReviewModelCalls.Prompt {
+        public Prompt {
+            historyPeople = historyPeople == null ? null : List.copyOf(historyPeople);
+        }
+    }
 
     /** Why a work place has nothing to hand off. */
     enum Silence {

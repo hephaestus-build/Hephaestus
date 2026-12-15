@@ -19,6 +19,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -67,8 +68,10 @@ class MentorReviewRunnerTest {
     private static final UUID REVIEW = UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10");
     private static final UUID JOB = UUID.fromString("0f8b5d0e-4b9e-4a43-8f60-6c1f2b0e9a21");
     private static final FrozenRoute ROUTE = FrozenRoute.workspace(WORKSPACE, 11L, 12L);
+    private static final List<PersonCopyIdentity> COPIED =
+            List.of(new PersonCopyIdentity("GITHUB", "https://github.com", "42", null));
     private static final WorkPlaceCompositions.Prompt PROMPT = new WorkPlaceCompositions.Prompt(
-            "system", "input", "check_package", "Check the draft", "{}", "digest", "[]", null);
+            "system", "input", "check_package", "Check the draft", "{}", "digest", "[]", null, null);
 
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorWorkPlaceAttempts places = mock(MentorWorkPlaceAttempts.class);
@@ -136,10 +139,10 @@ class MentorReviewRunnerTest {
         var outcome = committed();
         assertThat(outcome.decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, ReviewOutcome.NO_CHECK_IN, null));
-        assertThat(outcome.work())
-                .singleElement()
-                .extracting(FeedbackDraft::model)
-                .isEqualTo("mentor-model");
+        assertThat(outcome.work()).singleElement().satisfies(draft -> {
+            assertThat(draft.model()).isEqualTo("mentor-model");
+            assertThat(draft.copiedPeople()).isEqualTo(COPIED);
+        });
     }
 
     /**
@@ -162,6 +165,7 @@ class MentorReviewRunnerTest {
                 List.of(),
                 List.of(),
                 Map.of(),
+                null,
                 null,
                 null,
                 null);
@@ -646,6 +650,7 @@ class MentorReviewRunnerTest {
                 Map.of(),
                 null,
                 null,
-                model);
+                model,
+                COPIED);
     }
 }

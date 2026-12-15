@@ -76,7 +76,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             "{\"type\":\"object\"}",
             "digest",
             "[]",
-            null);
+            null,
+            List.of());
 
     /** A tool call of {@code check_package}, with the usage that the ledger row records. */
     private static final String ANSWER = """

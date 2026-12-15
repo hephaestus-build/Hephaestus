@@ -107,7 +107,8 @@ class AdmissionResponseDTOTest {
                                 "https://github.com/acme/app/pull/7",
                                 "acme/app",
                                 null,
-                                null)));
+                                null)),
+                null);
         var problem = new AdmittedProblemDTO(
                 UUID.fromString("40000000-0000-4000-8000-000000000001"),
                 Severity.MAJOR,
@@ -183,6 +184,7 @@ class AdmissionResponseDTOTest {
                         null,
                         true,
                         null,
+                        true,
                         true),
                 List.of(new PrivateFeedbackHistory.Basis(earlier, "handles-errors", 7L, ResultOutcome.NOT_MET)),
                 currentness,

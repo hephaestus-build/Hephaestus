@@ -102,6 +102,9 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
                 .containsExactly(mapper.treeToValue(visible.publicHistory(), PublicFeedbackSnapshot.Entry.class));
         assertThat(read.copies())
                 .containsExactly(new HistoryCopy(true, List.of(), List.of(20L), visible.sourceJobIds()));
+        assertThat(read.people())
+                .as("the composition may have read the unlisted piece before its words were closed")
+                .isNull();
         assertThat(read.response().history().item()).satisfies(item -> {
             assertThat(item.id()).isEqualTo("2");
             assertThat(item.label()).isEqualTo("docs.document");
@@ -220,6 +223,7 @@ class ReviewHistoryContentSourceTest extends BaseUnitTest {
                 null,
                 complete,
                 projection,
+                true,
                 true);
     }
 }

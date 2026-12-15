@@ -889,8 +889,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Three reviews of one author, each of another pull request. A second person's words are in the first pull request
-     * only. When that person is erased, the first review's result goes, and the author keeps the two others: neither
-     * copied the person's words. The mentor's feedback on them goes, because its text came after the read of the first.
+     * only. When that person is erased, the first review's result and feedback go, and the author keeps those of the two
+     * others: neither copied the person's words. The mentor's feedback names the people that its own call read.
      */
     @ParameterizedTest
     @CsvSource({
@@ -926,7 +926,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                     if (reader == Reader.MENTOR_WORK_CALL)
                         assertThat(reviews.stream().map(this::feedbackLeft).toList())
                                 .as("feedback left of the three reviews")
-                                .containsExactly(0, 0, 0);
+                                .containsExactly(0, 1, 1);
                 }
             }
         }
@@ -934,8 +934,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The read after the seal puts the person on the job's receipt, and the receipt expires long before the feedback.
-     * The next review of the same work takes the person over from the receipt, so a later erasure still finds both
-     * reviews' feedback. It also deletes the next review's result, whose record now names the person.
+     * The next review of the same work takes the person over from the receipt, so a later erasure still finds its
+     * feedback and its result: their records now name the person. The second review's feedback stays: its own record
+     * names the people that its call read, as when the receipts are kept.
      */
     @Test
     void shouldDeleteTheFeedbackOfRepeatedReviewsAfterTheirReceiptsExpired() {
@@ -960,7 +961,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
                     assertThat(reviews.stream().map(this::feedbackLeft).toList())
                             .as("feedback left of the three reviews")
-                            .containsExactly(0, 0, 0);
+                            .containsExactly(0, 1, 0);
                     assertThat(reviews.stream().map(this::resultsLeft).toList())
                             .as("results left of the three reviews")
                             .containsExactly(0, 1, 0);
