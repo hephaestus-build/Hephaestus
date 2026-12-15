@@ -20953,6 +20953,20 @@ export const UpdatePracticeRequestSchema = {
 			type: "string",
 			pattern: "[1-9][0-9]*",
 		},
+		placement: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/BindPracticeGroupRequest",
+					description:
+						"Omit to keep the current group. Set groupSlug to null to unassign the practice.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Omit to keep the current group. Set groupSlug to null to unassign the practice.",
+		},
 	},
 	required: ["definition", "expectedVersionId"],
 } as const;

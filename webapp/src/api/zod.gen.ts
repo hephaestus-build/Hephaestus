@@ -7356,6 +7356,7 @@ export const zUpdatePracticeGroupRequest = z.object({
 export const zUpdatePracticeRequest = z.object({
 	definition: zPracticeDefinitionInput,
 	expectedVersionId: z.string().regex(/[1-9][0-9]*/),
+	placement: zBindPracticeGroupRequest.nullish(),
 });
 
 export const zUpdateProductFeedbackDestinations = z.object({

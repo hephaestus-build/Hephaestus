@@ -9656,6 +9656,10 @@ export type UpdatePracticeGroupRequest = {
 export type UpdatePracticeRequest = {
 	definition: PracticeDefinitionInput;
 	expectedVersionId: string;
+	/**
+	 * Omit to keep the current group. Set groupSlug to null to unassign the practice.
+	 */
+	placement?: BindPracticeGroupRequest | null;
 };
 
 /**
