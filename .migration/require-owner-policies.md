@@ -1,4 +1,4 @@
-#### 🔴 Stop all roles before you protect feedback card commands
+#### 🔴 Stop every role before you protect feedback card commands
 
 - **When:** in the window
 - **Action:** Take a verified backup, stop all roles, run the migration, then start all roles on the new version.

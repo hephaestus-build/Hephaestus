@@ -60,6 +60,15 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         String query = "SELECT operation_id FROM card_command WHERE operation_id=?";
         tx.executeWithoutResult(status -> {
             assertThat(jdbc.queryForList(query, UUID.class, id)).isEmpty();
+            String export = """
+                    SELECT item::text FROM public.card_command_export(jsonb_build_array(
+                        jsonb_build_object('operation_id', ?::uuid, 'workspace_id', ?::bigint))) item
+                    """;
+            assertThat(jdbc.queryForList(export, String.class, id, workspace.getId() + 1)).isEmpty();
+            assertThat(jdbc.queryForList(export, String.class, id, workspace.getId()))
+                    .singleElement()
+                    .satisfies(item -> assertThat(mapper.readTree(item).propertyNames())
+                            .containsExactlyInAnyOrder("operation_id", "workspace_id"));
             owners.ofWorkspaceJob(workspace.getId() + 1);
             assertThat(jdbc.queryForList(query, UUID.class, id)).isEmpty();
             assertThat(jdbc.update("DELETE FROM card_command WHERE operation_id=?", id)).isZero();
