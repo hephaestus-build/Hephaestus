@@ -28,13 +28,13 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SnapshotIndexer;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.CaptureRoute;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Note;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamPersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.practices.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;

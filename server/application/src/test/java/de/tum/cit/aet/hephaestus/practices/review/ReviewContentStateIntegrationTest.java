@@ -783,7 +783,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     void shouldWithholdTheContentOfARestrictedSubmittersWorkFromEveryTeamRead() {
         long submitter = Objects.requireNonNull(data.member(ws).getId());
         var identity = link(submitter);
-        var work = teamWork();
+        var work = teamWork(submitter);
+        rows.join(ws, work.team(), developer);
         var result = submitted(work, version(work, 1, submitter));
         var feedback = withheld(result);
         withheldAfterMerge(result);
