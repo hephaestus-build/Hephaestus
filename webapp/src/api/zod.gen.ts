@@ -1148,10 +1148,6 @@ export const zFeedbackLocation = z.enum([
 export const zFeedbackMode = z.enum(["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC"]);
 
 export const zFeedbackModeRollup = z.object({
-	approveFirst: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	automatic: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })

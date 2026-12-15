@@ -2572,7 +2572,6 @@ export type FeedbackModeAssignment = {
 };
 
 export type FeedbackModeRollup = {
-	approveFirst: number;
 	automatic: number;
 	automaticWorkCopyOff: number;
 	defaultMode: FeedbackMode;

@@ -5024,10 +5024,6 @@ export const FeedbackModeAssignmentSchema = {
 export const FeedbackModeRollupSchema = {
 	type: "object",
 	properties: {
-		approveFirst: {
-			type: "integer",
-			format: "int32",
-		},
 		automatic: {
 			type: "integer",
 			format: "int32",
@@ -5058,7 +5054,6 @@ export const FeedbackModeRollupSchema = {
 		},
 	},
 	required: [
-		"approveFirst",
 		"automatic",
 		"automaticWorkCopyOff",
 		"defaultMode",
