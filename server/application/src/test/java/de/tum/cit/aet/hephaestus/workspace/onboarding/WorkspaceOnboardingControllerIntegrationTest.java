@@ -545,6 +545,8 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
                 "onboarding-ask-states-" + tier.name().toLowerCase(Locale.ROOT).replace('_', '-'),
                 persistUser("testuser"));
         var binding = bindConversation(workspace, tier);
+        assertThat(state(workspace.getWorkspaceSlug()).conversationRefusal())
+                .isEqualTo(AiRefusalReason.CHOICE_REQUIRED);
         var initial =
                 choose(workspace.getWorkspaceSlug(), tier == DataHandlingTier.IN_HOUSE ? "IN_HOUSE_ONLY" : "CLOUD");
         assertThat(initial.conversationRefusal()).isNull();
@@ -572,12 +574,11 @@ class WorkspaceOnboardingControllerIntegrationTest extends AbstractWorkspaceInte
     }
 
     @Test
-    void shouldRefuseAMemberWithoutAChoiceAndAMemberWithNoAiWhileAModelIsReady() {
-        var workspace = workspace("onboarding-ask-required", persistUser("testuser"));
+    void shouldNotAskForAChoiceWhenTheOnlyConversationModelHasNoDeclaredTier() {
+        var workspace = workspace("onboarding-ask-undeclared", persistUser("testuser"));
         bindConversation(workspace, DataHandlingTier.UNDECLARED);
 
-        assertThat(state(workspace.getWorkspaceSlug()).conversationRefusal())
-                .isEqualTo(AiRefusalReason.CHOICE_REQUIRED);
+        assertThat(state(workspace.getWorkspaceSlug()).conversationRefusal()).isEqualTo(AiRefusalReason.UNAVAILABLE);
         assertThat(choose(workspace.getWorkspaceSlug(), "NO_AI").conversationRefusal())
                 .isEqualTo(AiRefusalReason.NO_AI);
         assertThat(choose(workspace.getWorkspaceSlug(), "CLOUD").conversationRefusal())
