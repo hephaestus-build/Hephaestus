@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.MovePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.SetFeedbackModeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.UpdatePracticeRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
@@ -456,6 +458,78 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .expectBody()
                 .jsonPath("$.groupSlug")
                 .isEmpty();
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldRefuseAnotherWorkspacesGroupWithoutChangingEitherWorkspace() {
+        var owner = persistUser("admin");
+        var local = createWorkspace("save-local", "Local", "save-local-org", AccountType.ORG, owner);
+        var foreign = createWorkspace("save-foreign", "Foreign", "save-foreign-org", AccountType.ORG, owner);
+        createGroup(local.getWorkspaceSlug(), "original");
+        createGroup(foreign.getWorkspaceSlug(), "foreign-only");
+        var definition = DefinitionTestFixtures.definition();
+        var localGroup =
+                groups.findByWorkspaceIdAndSlug(local.getId(), "original").orElseThrow();
+        var foreignGroup =
+                groups.findByWorkspaceIdAndSlug(foreign.getId(), "foreign-only").orElseThrow();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                local.getId(),
+                "local-practice",
+                new ItemKind("scm.pull_request"),
+                definition,
+                localGroup.getId(),
+                3,
+                null));
+        versions.create(new PracticeVersionService.NewPractice(
+                foreign.getId(),
+                "foreign-practice",
+                new ItemKind("scm.pull_request"),
+                definition,
+                foreignGroup.getId(),
+                0,
+                null));
+        var version =
+                Objects.requireNonNull(practice.getCurrentVersion().getId()).toString();
+        var uri = "/workspaces/" + local.getWorkspaceSlug() + "/practices/" + practice.getSlug();
+        var rename = DefinitionTestFixtures.authoring(DefinitionTestFixtures.rename(definition, "Revised practice"));
+
+        updatePractice(
+                        uri,
+                        new UpdatePracticeRequestDTO(rename, version, new BindPracticeGroupRequestDTO("foreign-only")))
+                .expectStatus()
+                .isNotFound();
+
+        client.get()
+                .uri(uri)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.currentVersion.id")
+                .isEqualTo(version)
+                .jsonPath("$.currentVersion.definition.name")
+                .isEqualTo(definition.name())
+                .jsonPath("$.groupSlug")
+                .isEqualTo("original")
+                .jsonPath("$.position")
+                .isEqualTo(3);
+        assertThat(presenter.history(practice)).hasSize(1);
+        assertThat(practices.findByWorkspaceIdAndGroupIdOrderByPositionAsc(foreign.getId(), foreignGroup.getId()))
+                .extracting(Practice::getSlug, Practice::getPosition)
+                .containsExactly(tuple("foreign-practice", 0));
+    }
+
+    private void createGroup(String workspaceSlug, String slug) {
+        client.post()
+                .uri("/workspaces/" + workspaceSlug + "/practice-groups")
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CreatePracticeGroupRequestDTO(slug, slug, null, null, null, null, true))
+                .exchange()
+                .expectStatus()
+                .isCreated();
     }
 
     private WebTestClient.ResponseSpec updatePractice(String uri, UpdatePracticeRequestDTO request) {
