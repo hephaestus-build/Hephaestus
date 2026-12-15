@@ -3,8 +3,11 @@ package de.tum.cit.aet.hephaestus.practices.result;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
 import java.time.Instant;
 import java.util.Collection;
@@ -16,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +32,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final ResultProofMapper proof;
     private final ItemIndexService items;
     private final SubmittedVersions versions;
+    private final SubmittedSnapshots storedSnapshots;
     private final PersonProcessingSuppression suppression;
     private final ProblemRepository problems;
 
@@ -74,14 +79,69 @@ public class SealedReviewReadsService implements SealedReviewReads {
                         .put(problem.getId(), identity);
             }
         }
+        var places = places(workspaceId, refs, snapshots);
         return linked.stream()
                 .map(result -> new SealedTeamResult(
                         Objects.requireNonNull(snapshots.get(result.getId())),
                         Objects.requireNonNull(refs.get(result.getId())).teamItemId(),
                         Objects.requireNonNull(refs.get(result.getId())).versionId(),
                         result.getRecordedAt(),
-                        identities.getOrDefault(result.getId(), Map.of())))
+                        identities.getOrDefault(result.getId(), Map.of()),
+                        places.getOrDefault(result.getId(), List.of())))
                 .toList();
+    }
+
+    /** Where each result and its problems point in the work, as far as the version that the result read stores it. */
+    private Map<UUID, List<Place>> places(
+            long workspaceId, Map<UUID, SubmittedVersions.Ref> refs, Map<UUID, AdmittedResultSnapshot> snapshots) {
+        Map<UUID, List<CitedElement>> cited = new HashMap<>();
+        snapshots.forEach((id, snapshot) -> {
+            var version = Objects.requireNonNull(refs.get(id)).versionId();
+            cited.put(
+                    id,
+                    Stream.concat(
+                                    snapshot.candidate().evidence().citations().stream(),
+                                    snapshot.problems().stream()
+                                            .flatMap(problem -> problem.candidate().citations().stream()))
+                            .map(EvidenceCitation::anchor)
+                            .filter(Objects::nonNull)
+                            .filter(anchor -> anchor.versionId().equals(version.toString()))
+                            .map(anchor -> new CitedElement(
+                                    new SubmittedSnapshots.SnapshotRef(version, anchor.snapshotKey()),
+                                    anchor.elementId()))
+                            .distinct()
+                            .toList());
+        });
+        var wanted = cited.values().stream()
+                .flatMap(List::stream)
+                .map(CitedElement::snapshot)
+                .collect(Collectors.toSet());
+        if (wanted.isEmpty()) return Map.of();
+        var ids = storedSnapshots.ids(workspaceId, wanted);
+        var stored = storedSnapshots
+                .labels(
+                        workspaceId,
+                        cited.values().stream()
+                                .flatMap(List::stream)
+                                .flatMap(element -> element.in(ids))
+                                .collect(Collectors.toSet()))
+                .keySet();
+        return cited.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> entry.getValue().stream()
+                                .flatMap(element -> element.in(ids))
+                                .filter(stored::contains)
+                                .map(element -> new Place(element.snapshotId(), element.elementId()))
+                                .toList()));
+    }
+
+    /** An element as a citation names it: by its snapshot's key, not by the stored snapshot's id. */
+    private record CitedElement(SubmittedSnapshots.SnapshotRef snapshot, String elementId) {
+        Stream<SubmittedSnapshots.ElementRef> in(Map<SubmittedSnapshots.SnapshotRef, UUID> ids) {
+            UUID id = ids.get(snapshot);
+            return id == null ? Stream.empty() : Stream.of(new SubmittedSnapshots.ElementRef(id, elementId));
+        }
     }
 
     @Override

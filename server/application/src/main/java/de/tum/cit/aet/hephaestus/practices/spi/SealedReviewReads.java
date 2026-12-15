@@ -49,17 +49,24 @@ public interface SealedReviewReads {
      * @param recordedAt when the review recorded the result
      * @param problemIdentities each problem's identity within its practice and item, for the problems that have one.
      *     It matches a problem to a decision and to an earlier choice, and never leaves the server.
+     * @param places the elements of the version that the result and then its problems cite, each once. An element that
+     *     the version does not store is left out: nothing could open it.
      */
     record SealedTeamResult(
             AdmittedResultSnapshot result,
             long teamItemId,
             UUID versionId,
             Instant recordedAt,
-            Map<UUID, String> problemIdentities) {
+            Map<UUID, String> problemIdentities,
+            List<Place> places) {
         public SealedTeamResult {
             problemIdentities = Map.copyOf(problemIdentities);
+            places = List.copyOf(places);
         }
     }
+
+    /** One element of one stored snapshot of the work. */
+    record Place(UUID snapshotId, String elementId) {}
 
     record PreviousTeamReview(UUID reviewId, Instant sealedAt, List<SealedTeamResult> results) {
         public PreviousTeamReview {
