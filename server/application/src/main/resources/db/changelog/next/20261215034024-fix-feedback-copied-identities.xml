@@ -104,6 +104,11 @@ EXCEPT
 SELECT workspace_id, feedback_id, provider_type, provider_origin, subject, team_id
 FROM public.feedback_copied_identity;
         ]]></sql>
-        <rollback/>
+        <!-- The rows of an incomplete record are the ones that this change set and the receipts give. Rolling back
+             change set -2 drops the whole table. -->
+        <rollback>
+            <sql>DELETE FROM public.feedback_copied_identity c USING public.feedback f
+WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id AND NOT f.copied_identities_recorded</sql>
+        </rollback>
     </changeSet>
 </databaseChangeLog>
