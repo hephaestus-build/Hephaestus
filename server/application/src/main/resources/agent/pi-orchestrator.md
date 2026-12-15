@@ -81,9 +81,12 @@ what the cited lines actually read: copy from that.
 - The repository: `sourceKind` `scm.repository.tree`, `sourcePath` the manifest's `.git/HEAD`, a
   repository-relative `path`, lines of the file at the reviewed commit; `commit` optionally names a
   full commit SHA from its history, and the file is then read at that commit.
-- Team work: `sourceKind` `team.work.elements`, `path` `context/snapshot/main.txt`. Every line belongs to
-  one element of the work, and a range can cross elements: each citation stays inside one element. A claim
-  that rests on two elements cites each in its own citation. Never cite the whole snapshot.
+- Team work: read the file `inputs/context/snapshot/main.txt`, which `<manifest>` lists for `team.work.elements`.
+  It is not under `<contextRoot>`. Cite it with `sourceKind` `team.work.elements`, `sourcePath`
+  `inputs/context/snapshot/main.txt` and `path` `context/snapshot/main.txt`. Every line belongs to one
+  element of the work, and each line starts with its element's label. A note with two lines repeats its label,
+  so two notes and one note of two lines look the same: cite one line per citation. A claim that rests on
+  several lines cites each line in its own citation. Never cite the whole snapshot.
 - Everything else: the captured file under `<contextRoot>` or `<historyRoot>`, with `path` naming the
   file or the record inside it. Quote the description from `description.md` and a linked issue from
   `linked_work_items/<n>.md`, never from an escaped `body` string in a JSON file. A linked issue's file states what

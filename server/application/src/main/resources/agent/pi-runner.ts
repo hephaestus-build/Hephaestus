@@ -373,7 +373,7 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	met_on_incomplete_capture:
 		"The capture left part of the work out or is partial, so no MET can speak for all of it or say that something is absent from it. Either keep the MET, remove the words that speak for the whole (every, each, all, only, no, none), also from any statement of what the review did not examine, and claim only what the cited elements show; or submit COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never as a fact about the work.",
 	citation_element_unresolved:
-		"Cite within one element: each citation stays inside the element that the claim rests on, and a claim that rests on two elements cites each in its own citation.",
+		"Cite within one element: the refusal names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
 	quote_unverified: "Quote the cited lines exactly as they read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
 	absence_not_searched:
