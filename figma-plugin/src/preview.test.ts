@@ -68,13 +68,13 @@ await test("previewOf: says what was left out and why", () => {
 	assert.deepStrictEqual(previewOf(DOCUMENT).notes, [
 		"1 hidden layer is left out.",
 		"2 items you left out.",
-		"3 images are not read.",
-		"1 video or GIF is not read.",
-		"2 embeds are not read.",
-		"1 widget is not read.",
-		"2 drawings are not read, so arrows drawn by hand do not count.",
-		"4 stamps are not read.",
-		"1 other item is not read.",
+		"3 images are left out.",
+		"1 video or GIF is left out.",
+		"2 embeds are left out.",
+		"1 widget is left out.",
+		"2 drawings are left out, so arrows drawn by hand do not count.",
+		"4 stamps are left out.",
+		"1 item of another kind is left out.",
 	]);
 });
 

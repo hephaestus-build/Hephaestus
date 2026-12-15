@@ -163,14 +163,15 @@ function rowText(
 const NOTE: Record<SelectionDocument["limitations"][number]["code"], (value: number) => string> = {
 	HIDDEN: (value) => `${count(value, "hidden layer is", "hidden layers are")} left out.`,
 	EXCLUDED: (value) => `${count(value, "item", "items")} you left out.`,
-	IMAGE: (value) => `${count(value, "image is", "images are")} not read.`,
-	MEDIA: (value) => `${count(value, "video or GIF is", "videos and GIFs are")} not read.`,
-	EMBED: (value) => `${count(value, "embed is", "embeds are")} not read.`,
-	WIDGET: (value) => `${count(value, "widget is", "widgets are")} not read.`,
+	IMAGE: (value) => `${count(value, "image is", "images are")} left out.`,
+	MEDIA: (value) => `${count(value, "video or GIF is", "videos and GIFs are")} left out.`,
+	EMBED: (value) => `${count(value, "embed is", "embeds are")} left out.`,
+	WIDGET: (value) => `${count(value, "widget is", "widgets are")} left out.`,
 	DRAWING: (value) =>
-		`${count(value, "drawing is", "drawings are")} not read, so arrows drawn by hand do not count.`,
-	STAMP: (value) => `${count(value, "stamp is", "stamps are")} not read.`,
-	NOT_CAPTURED: (value) => `${count(value, "other item is", "other items are")} not read.`,
+		`${count(value, "drawing is", "drawings are")} left out, so arrows drawn by hand do not count.`,
+	STAMP: (value) => `${count(value, "stamp is", "stamps are")} left out.`,
+	NOT_CAPTURED: (value) =>
+		`${count(value, "item of another kind is", "items of other kinds are")} left out.`,
 };
 
 /**
