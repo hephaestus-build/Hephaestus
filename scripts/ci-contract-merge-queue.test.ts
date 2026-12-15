@@ -2172,12 +2172,12 @@ function stepLabel(item: unknown): string {
 
 void test("the required stories job checks the built components without the preview service", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
-	const job = ["jobs", "webapp-stories"];
-	const render = namedStep(workflow, job, "Check affected story renders");
-	assert.equal(render.get("continue-on-error"), undefined);
-	assert.equal(render.get("if"), "inputs.light_tier != 'true'");
-	assert.equal(workflow.getIn([...job, "continue-on-error"]), undefined);
-	const command = runScript(workflow, job, "Check affected story renders");
+	const storiesPath = ["jobs", "webapp-stories"];
+	const renderStep = namedStep(workflow, storiesPath, "Check affected story renders");
+	assert.equal(renderStep.get("continue-on-error"), undefined);
+	assert.equal(renderStep.get("if"), "inputs.light_tier != 'true'");
+	assert.equal(workflow.getIn([...storiesPath, "continue-on-error"]), undefined);
+	const command = runScript(workflow, storiesPath, "Check affected story renders");
 	assert.match(command, /git diff --no-renames -z --name-only/u);
 	assert.match(
 		command.trim(),

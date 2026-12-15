@@ -453,8 +453,9 @@ async function capture(
 			}
 			checkedDark.add(shot.build);
 		}
-		if (file !== undefined)
+		if (file !== undefined) {
 			await page.screenshot({ path: file, animations: "disabled", caret: "hide", timeout: 30_000 });
+		}
 		return undefined;
 	} catch (error) {
 		if (error instanceof ThemeError) {
@@ -969,7 +970,7 @@ async function main(args: readonly string[]) {
 		console.log(
 			`Checking ${stories.length} affected stories in four variants. Omitted: ${cap.omitted}.`,
 		);
-		await checkRenders(stories, (shots) =>
+		await checkRenders(stories, async (shots) =>
 			captureShots(head, head, undefined, shots, captureConcurrency(options)),
 		);
 		return;
