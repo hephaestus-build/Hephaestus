@@ -103,7 +103,6 @@ export function GroupVisualPicker({
 								onChange({ color: nextColor });
 							}}
 							spacing={1}
-							role="toolbar"
 							aria-labelledby={colorLabelId}
 							className="grid w-full grid-cols-7 gap-1.5"
 						>
@@ -167,7 +166,6 @@ export function GroupVisualPicker({
 									onChange({ icon: nextIcon });
 								}}
 								spacing={1}
-								role="toolbar"
 								aria-labelledby={iconLabelId}
 								className="grid max-h-44 w-full grid-cols-7 gap-1 overflow-y-auto pr-1"
 							>
