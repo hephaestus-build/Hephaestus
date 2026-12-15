@@ -345,14 +345,22 @@ export interface Hold {
 /**
  * Holds matching responses after the real server answers. Signing out while they are held must
  * discard the old private data, even though those requests were authorized before revocation.
+ * With `workUrl`, only reads about that provider page are held, so a read about other work passes.
  */
-export async function holdServer(context: BrowserContext, pathPattern: RegExp): Promise<Hold> {
+export async function holdServer(
+	context: BrowserContext,
+	pathPattern: RegExp,
+	workUrl?: string,
+): Promise<Hold> {
 	const gate = Promise.withResolvers<undefined>();
 	const hits: string[] = [];
 	const deliveries: Promise<undefined>[] = [];
 	await context.route(`${SERVER_URL}/**`, async (route) => {
-		const { pathname } = new URL(route.request().url());
-		if (!pathPattern.test(pathname)) {
+		const { pathname, searchParams } = new URL(route.request().url());
+		if (
+			!pathPattern.test(pathname) ||
+			(workUrl !== undefined && searchParams.get("url") !== workUrl)
+		) {
 			await route.fallback();
 			return;
 		}
