@@ -314,10 +314,13 @@ This amends decisions 7 and 10 and the write tools in ADR 0110.
 - For a practice in use, `update_practice` saves the whole edit beside the current version when it changes the criteria, applicability, attribution, reads, script, scan or review limits.
   These fields decide which evidence counts and what judgement to make.
   The tool returns the current definition and a `proposedVersionId` to try.
-  Name, guidance, timing, line notes, reviewer choice and feedback mode can change directly. They present, schedule, switch or deliver the review.
+  Name, guidance, timing, line notes, reviewer choice and feedback mode can change directly.
+  The agent receives the name and `guidance.whyItMatters` as context. The review digest excludes both.
 - A workspace admin can create, edit or put a practice in use directly in the web app.
   Show whether the version finished a trial. Only its requester can read the outcome.
   Approval of a proposed definition appends a new current version. The immutable trial version stays out of history.
+  Show saved proposals that differ from the current definition, even after later edits.
+  A client that submits the same definition again gets the same version to try.
   The workspace lock serializes draft saves and activation. The web app names the version the admin saw.
 - Repository review authorizes the merged folder. Sync keeps its digest warning.
   Catalog adoption, reset and releases use the catalog's review. Existing practices, seeds and team review setup need no conversion.
