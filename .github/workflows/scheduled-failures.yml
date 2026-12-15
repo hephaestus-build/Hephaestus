@@ -4,6 +4,7 @@ on:
   workflow_run: # zizmor: ignore[dangerous-triggers] Trusted metadata only; no upstream code or artifacts run.
     workflows:
       - "CI/CD"
+      - "Cache / Gradle"
       - "Cache / Mirror pinned CI tools"
       - "CI / Kubernetes nightly"
       - "Security / Rescan images"
