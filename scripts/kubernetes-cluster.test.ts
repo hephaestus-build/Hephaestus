@@ -24,6 +24,7 @@ import {
 	devSummary,
 	drillLayer,
 	forwardedPort,
+	gatewayApi,
 	heldChecks,
 	trustSteps,
 	mergeSecret,
@@ -1578,4 +1579,85 @@ await test("every pass of the team proof must run the first pass's images", () =
 		sameImageChecks(first, other)[0]?.failure,
 		"-docker.io/server@sha256:aa, +docker.io/server@sha256:ff",
 	);
+});
+
+/**
+ * A kubectl stand-in for the Gateway API definitions. `k3sChart` says whether k3s's gateway-api-crd HelmChart
+ * exists; the definitions become Established after `pending` failed waits. It records each call.
+ */
+function gatewayKubectl(
+	k3sChart: boolean,
+	pending: number,
+): { calls: () => string[]; restore: () => void } {
+	const directory = mkdtempSync(path.join(tmpdir(), "fake-kubectl-"));
+	const log = path.join(directory, "calls");
+	const script = path.join(directory, "kubectl.mjs");
+	writeFileSync(log, "");
+	writeFileSync(
+		script,
+		`import { appendFileSync, readFileSync } from "node:fs";
+const call = process.argv.slice(2).join(" ");
+appendFileSync(${JSON.stringify(log)}, call + "\\n");
+if (call.includes("helmchart.helm.cattle.io/gateway-api-crd")) process.exit(${k3sChart ? 0 : 1});
+if (call.startsWith("wait ")) {
+	const waits = readFileSync(${JSON.stringify(log)}, "utf8").split("\\n").filter((line) => line.startsWith("wait ")).length;
+	process.exit(waits > ${pending} ? 0 : 1);
+}
+if (call === "get crd -o name") {
+	process.stdout.write("customresourcedefinition.apiextensions.k8s.io/httproutes.gateway.networking.k8s.io\\n");
+	process.exit(0);
+}
+process.exit(1);
+`,
+	);
+	const restore = useKubectl([process.execPath, script]);
+	return {
+		calls: () =>
+			readFileSync(log, "utf8")
+				.split("\n")
+				.filter((line) => line !== ""),
+		restore: () => {
+			restore();
+			rmSync(directory, { recursive: true, force: true });
+		},
+	};
+}
+
+await test("on k3s the Gateway API definitions wait for k3s's own chart and nothing is applied", async () => {
+	const fake = gatewayKubectl(true, 2);
+	try {
+		await gatewayApi(tmpdir(), 0);
+		const calls = fake.calls();
+		assert.equal(
+			calls.filter((call) => call.startsWith("wait --for=condition=Established")).length,
+			3,
+		);
+		assert.ok(!calls.some((call) => call.startsWith("apply")), calls.join("\n"));
+		assert.ok(!calls.includes("get crd -o name"), calls.join("\n"));
+	} finally {
+		fake.restore();
+	}
+});
+
+await test("k3s's chart that never establishes the definitions stops the install with its name", async () => {
+	const fake = gatewayKubectl(true, 100);
+	try {
+		await assert.rejects(gatewayApi(tmpdir(), 0), /gateway-api-crd/u);
+		assert.ok(!fake.calls().some((call) => call.startsWith("apply")));
+	} finally {
+		fake.restore();
+	}
+});
+
+await test("without k3s's chart, definitions that a cluster already has stay as they are", async () => {
+	const fake = gatewayKubectl(false, 0);
+	try {
+		await gatewayApi(tmpdir(), 0);
+		assert.deepEqual(fake.calls(), [
+			"-n kube-system get helmchart.helm.cattle.io/gateway-api-crd",
+			"get crd -o name",
+		]);
+	} finally {
+		fake.restore();
+	}
 });

@@ -286,6 +286,11 @@ async function kubectl(args: string[], input?: string, signal?: AbortSignal): Pr
 	});
 }
 
+async function kubectlSucceeds(args: string[]): Promise<boolean> {
+	const [command, ...prefix] = kubectlCommand;
+	return succeeds(command, [...prefix, ...args]);
+}
+
 /** Applies a manifest from standard input, so that no generated value appears in an argument list. */
 async function apply(manifest: unknown): Promise<void> {
 	await kubectl(
@@ -476,16 +481,37 @@ export async function lostCa(work: string): Promise<boolean> {
 	return !hasCa && Object.keys(await secretData(`${RELEASE}-postgresql-tls`, NAMESPACE)).length > 0;
 }
 
-/** Installs the pinned Gateway API definitions on a cluster that has none; a cluster's own stay as they are. */
-async function gatewayApi(work: string): Promise<void> {
-	const installed = await output("kubectl", ["get", "crd", "-o", "name"]);
+const HTTPROUTES =
+	"customresourcedefinition.apiextensions.k8s.io/httproutes.gateway.networking.k8s.io";
+
+/**
+ * Installs the pinned Gateway API definitions on a cluster that has none; a cluster's own stay as they are.
+ *
+ * k3s installs them through its bundled HelmChart `kube-system/gateway-api-crd`. Its Job can finish
+ * between a check for the definitions and an apply of ours. Helm's field manager then owns them, and
+ * the server-side apply fails with a conflict. So on k3s this waits for that chart and applies nothing.
+ * The chart adopts what it finds (takeOwnership), so a bundle that was applied before k3s created the
+ * chart does no harm.
+ */
+export async function gatewayApi(work: string, pause = 10_000): Promise<void> {
 	if (
-		installed
-			.split("\n")
-			.includes(
-				"customresourcedefinition.apiextensions.k8s.io/httproutes.gateway.networking.k8s.io",
-			)
+		await kubectlSucceeds(["-n", "kube-system", "get", "helmchart.helm.cattle.io/gateway-api-crd"])
 	) {
+		// `kubectl wait` fails at once while the definition does not exist yet, so a loop waits for it.
+		for (let attempt = 1; attempt <= 30; attempt += 1) {
+			if (
+				await kubectlSucceeds(["wait", "--for=condition=Established", HTTPROUTES, "--timeout=1s"])
+			) {
+				return;
+			}
+			await sleep(pause);
+		}
+		throw new Error(
+			"k3s installed no Gateway API definitions in 5 minutes. See kubectl -n kube-system get helmchart gateway-api-crd and the Job it names",
+		);
+	}
+	const installed = await kubectl(["get", "crd", "-o", "name"]);
+	if (installed.split("\n").includes(HTTPROUTES)) {
 		return;
 	}
 	const { bytes: body } = await resolveCiTool(await ciToolPin("gateway-api"));
@@ -788,8 +814,7 @@ const GATEWAY_TLS = "gateway-tls";
 export async function prepare(options: PrepareOptions): Promise<{ rotated: boolean }> {
 	await mkdir(options.work, { recursive: true, mode: 0o700 });
 	await chmod(options.work, 0o700);
-	// k3s installs the Gateway API definitions with Traefik, through a Helm chart that cannot adopt
-	// definitions that someone else installed first. `gateway` waits for them.
+	// With a Gateway of its own, the cluster brings the definitions, and `gateway` waits for them.
 	if (options.gateway === undefined) {
 		await gatewayApi(options.work);
 	}
