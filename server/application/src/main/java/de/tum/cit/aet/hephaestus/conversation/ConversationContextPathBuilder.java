@@ -277,6 +277,9 @@ public class ConversationContextPathBuilder {
                 }
                 appendText(rendered.path("message"), marker);
             }
+            if (!withoutReasoning(rendered.path("message"))) {
+                continue;
+            }
             if (head.id().equals(selection.summaryId())) {
                 // Pi keeps the entries from the one this names; an erased question there is not in the path.
                 rendered.put(
@@ -350,6 +353,29 @@ public class ConversationContextPathBuilder {
             return rendered;
         }
         return payload != null && payload.isObject() ? ((ObjectNode) payload).deepCopy() : null;
+    }
+
+    /**
+     * Leaves the model's reasoning out of the path: no later turn needs it, and the person never read it. A turn keeps its
+     * own reasoning in Pi's session while it calls tools, and the path holds only the turns before it. A message that held
+     * nothing else is left out.
+     *
+     * @return whether the message still holds content
+     */
+    private static boolean withoutReasoning(JsonNode message) {
+        if (!(message instanceof ObjectNode object)
+                || !"assistant".equals(object.path("role").asString(""))
+                || !(object.path("content") instanceof ArrayNode blocks)) {
+            return true;
+        }
+        ArrayNode kept = NODES.arrayNode();
+        for (JsonNode block : blocks) {
+            if (!"thinking".equals(block.path("type").asString(""))) {
+                kept.add(block);
+            }
+        }
+        object.set("content", kept);
+        return !kept.isEmpty();
     }
 
     /**

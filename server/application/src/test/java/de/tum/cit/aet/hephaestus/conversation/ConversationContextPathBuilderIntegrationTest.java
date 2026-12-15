@@ -307,6 +307,66 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
+    void shouldLeaveTheModelsReasoningOutOfEveryEarlierTurnWhenTheNextTurnIsSeeded() {
+        ask(main, "Look it up");
+        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ObjectNode step = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Let me look.");
+        ArrayNode stepContent = (ArrayNode) step.path("message").path("content");
+        stepContent.insert(0, reasoning("The step's reasoning."));
+        stepContent
+                .addObject()
+                .put("type", "toolCall")
+                .put("id", "call-1")
+                .put("name", "search_conversation")
+                .putObject("arguments")
+                .put("query", "rollback");
+        ((ObjectNode) step.path("message")).put("stopReason", "toolUse");
+        ObjectNode onlyReasoning = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "unused");
+        ArrayNode onlyReasoningContent =
+                (ArrayNode) onlyReasoning.path("message").path("content");
+        onlyReasoningContent.removeAll();
+        onlyReasoningContent.add(reasoning("Reasoning with no words after it."));
+        ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Found it.");
+        ((ArrayNode) answer.path("message").path("content"))
+                .insert(0, reasoning("The answer's reasoning.").put("thinkingSignature", "a-signature"));
+        turns.end(
+                turn.getWorkspaceId(),
+                turn.getId(),
+                turn.getAttempt(),
+                Objects.requireNonNull(turn.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                step,
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(),
+                                        "call-1",
+                                        "search_conversation",
+                                        "One message.",
+                                        false),
+                                onlyReasoning,
+                                answer),
+                        null,
+                        null));
+
+        List<ObjectNode> path = mainPath();
+
+        assertThat(path.toString())
+                .doesNotContain("The step's reasoning.")
+                .doesNotContain("Reasoning with no words after it.")
+                .doesNotContain("The answer's reasoning.")
+                .doesNotContain("a-signature");
+        assertThat(texts(path.subList(1, path.size()))).containsExactly("Let me look.", "One message.", "Found it.");
+        assertThat(path.get(1).path("message").path("content"))
+                .extracting(block -> block.path("type").asString())
+                .containsExactly("text", "toolCall");
+        for (int i = 1; i < path.size(); i++) {
+            assertThat(path.get(i).path("parentId").asString())
+                    .isEqualTo(path.get(i - 1).path("id").asString());
+        }
+    }
+
+    @Test
     void shouldMarkTheQuestionWhenTheDeveloperStoppedATurnBeforeItRan() {
         ConversationTurnService.Submission submission = ask(main, "Never mind");
         turns.stop(workspace.getId(), submission.turn().getId());
@@ -439,6 +499,11 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 .singleElement()
                 .satisfies(rendered ->
                         assertThat(rendered.path("replacement").toString()).contains(READ_NOTE));
+    }
+
+    /** A thinking block as Pi stores it in an assistant message. */
+    private static ObjectNode reasoning(String text) {
+        return JsonNodeFactory.instance.objectNode().put("type", "thinking").put("thinking", text);
     }
 
     private static final String READ_NOTE =

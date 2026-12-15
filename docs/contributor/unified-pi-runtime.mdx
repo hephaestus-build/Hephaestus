@@ -792,6 +792,11 @@ An erased answer or tool result keeps a Pi skeleton, so no tool call loses its r
 An erased question keeps its Pi entry id, so a summary that keeps the conversation from that question still finds its start.
 The path also leaves out each entry of unknown basis ([The basis](#the-basis)).
 
+The path leaves out the model's reasoning: the `thinking` blocks of each assistant message (`withoutReasoning`).
+A turn keeps its own reasoning in Pi's session between its tool calls.
+No later turn reads it.
+An assistant message that held only reasoning is not in the path.
+
 The server renders each question as a Pi user message with a prefix, for example `[Thu 2026-10-08 09:12 Europe/Berlin · Slack]`.
 The time zone is the developer's `account.time_zone`, or UTC.
 A stopped answer ends with `[stopped by the developer]`.
