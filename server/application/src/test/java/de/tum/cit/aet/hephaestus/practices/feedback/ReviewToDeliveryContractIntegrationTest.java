@@ -1067,6 +1067,80 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    @Test
+    void shouldPlaceALineNoteFromTheHandoffAfterTheJobRemovedItsCompositionInputs() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), true)) {
+            var staged = request(review);
+            var citation = (ObjectNode) staged.results()
+                    .getFirst()
+                    .candidate()
+                    .path("problems")
+                    .path(0)
+                    .path("citations")
+                    .path(0);
+            citation.put("sourceKind", TREE_SOURCE)
+                    .put("sourcePath", TREE_HEAD)
+                    .put("path", TREE_FILE)
+                    .put("commit", "a".repeat(40))
+                    .put("startLine", 2)
+                    .put("endLine", 2);
+            var sealed = composerHandoff(review, staged);
+            // The job removes its composition inputs when its attempt ends, before the mentor checks an answer.
+            jdbc.update(
+                    "DELETE FROM review_composition_basis WHERE workspace_id=? AND job_id=?",
+                    review.workspaceId(),
+                    review.identity().jobId());
+            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var parameters = mapper.readTree(prompt.toolParameters()).path("properties");
+            var resultIds = parameters
+                    .path("decisions")
+                    .path("items")
+                    .path("properties")
+                    .path("resultId")
+                    .path("enum");
+            var problemIds = parameters
+                    .path("inline")
+                    .path("items")
+                    .path("properties")
+                    .path("anchor")
+                    .path("properties")
+                    .path("problemId")
+                    .path("enum");
+            assertThat(resultIds.size()).isOne();
+            assertThat(problemIds.size()).isOne();
+            String problemId = problemIds.get(0).asString();
+            var answer = mapper.createObjectNode();
+            answer.putArray("decisions")
+                    .addObject()
+                    .put("resultId", resultIds.get(0).asString())
+                    .put("disposition", "RAISE");
+            answer.putNull("summary");
+            var note = answer.putArray("inline").addObject();
+            note.putArray("basedOn").add(problemId);
+            note.put("body", "Rethrow the failure with its cause, so that an operator can trace a failed export.");
+            note.putObject("anchor").put("problemId", problemId).put("citationIndex", 0);
+
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", answer.toString()))
+                    .isInstanceOfSatisfying(
+                            WorkPlaceCompositions.Check.Checked.class,
+                            checked -> assertThat(checked.drafts())
+                                    .filteredOn(draft -> draft.destination() == FeedbackDestination.ON_WORK)
+                                    .singleElement()
+                                    .satisfies(draft -> {
+                                        assertThat(draft.state()).isEqualTo(FeedbackState.READY);
+                                        assertThat(draft.copies())
+                                                .singleElement()
+                                                .satisfies(copy -> {
+                                                    assertThat(copy.kind()).isEqualTo(FeedbackCopyKind.LINE_NOTE);
+                                                    assertThat(copy.path()).isEqualTo(TREE_FILE);
+                                                    assertThat(copy.startLine()).isEqualTo(2);
+                                                    assertThat(copy.endLine()).isEqualTo(2);
+                                                    assertThat(copy.side()).isEqualTo(CitationSide.NEW);
+                                                });
+                                    }));
+        }
+    }
+
     /**
      * The late-read row (decision 4) and follow-up 20: the mentor's prompt carries the work's public history to the
      * provider, and its read indexes those copies on the sealed job's receipt, as the legacy composer's late reads do.
@@ -1244,7 +1318,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     /** Seals the review for the mentor, which hands its work place to the composer. */
     private SealedReviewRef composerHandoff(ClaimedReview review) {
-        unpinnedAndStaged(review);
+        return composerHandoff(review, request(review));
+    }
+
+    private SealedReviewRef composerHandoff(ClaimedReview review, AdmissionRequestDTO staged) {
+        unpinnedAndStaged(review, staged);
         withMentorSelected(review, () -> seal(review));
         assertThat(jdbc.queryForObject(
                         "SELECT producer FROM work_place_handoff WHERE workspace_id=? AND review_id=?",

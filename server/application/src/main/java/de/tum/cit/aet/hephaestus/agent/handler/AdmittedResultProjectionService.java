@@ -121,8 +121,22 @@ public class AdmittedResultProjectionService {
     }
 
     public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(ReviewJob job, List<AdmittedResultSnapshot> rows) {
+        return anchors(rows, inlineAnchors.placement(job));
+    }
+
+    /**
+     * The anchors that a copied change file permits, such as the one a work-place handoff carries: the job removes its
+     * own composition inputs when its attempt ends, before the mentor checks an answer.
+     */
+    public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(
+            List<AdmittedResultSnapshot> rows, byte @Nullable [] change) {
+        return anchors(rows, inlineAnchors.placement(change));
+    }
+
+    /** The anchors of the rows' problems that {@code placement} permits; none when nothing pins the placement. */
+    private Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(
+            List<AdmittedResultSnapshot> rows, @Nullable PinnedInlineAnchors placement) {
         var anchors = new LinkedHashMap<ComposedFeedback.Anchor, FeedbackAnchor>();
-        var placement = inlineAnchors.placement(job);
         for (var row : rows)
             for (var problem : row.problems()) {
                 var citations = projected(problem.candidate().citations(), placement);
