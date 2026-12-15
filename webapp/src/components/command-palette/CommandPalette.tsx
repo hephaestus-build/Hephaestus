@@ -1,4 +1,3 @@
-import { createCommandController } from "@ui-sdk/react/command";
 import {
 	Activity,
 	ArrowRightLeft,
@@ -42,6 +41,7 @@ import { Fragment, type ReactNode, useRef, useState } from "react";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { GitHubIcon } from "@/components/icons/brand";
 import {
+	Command as CommandRoot,
 	CommandDialog,
 	CommandEmpty,
 	CommandGroup,
@@ -53,7 +53,7 @@ import {
 	CommandList,
 	CommandSeparator,
 	CommandShortcut,
-	Command as CommandRoot,
+	createCommandController,
 } from "@/components/ui/command";
 import { COMMAND_GROUPS, type Command } from "@/lib/commands/command-list";
 import { shortcutAria, shortcutLabel } from "@/lib/keyboard-shortcuts";

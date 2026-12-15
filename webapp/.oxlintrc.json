@@ -334,6 +334,27 @@
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/*",
+									"@base-ui-components/*",
+									"@radix-ui/*",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/*",
+									"@react-stately/*",
+									"@headlessui/*"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
+							},
+							{
+								"group": ["@ui-sdk/react/*", "!@ui-sdk/react/primitive"],
+								"message": "A product component renders UI SDK through `@/components/ui/`, so a fix there reaches it. Add a missing part to `ui/` first. `@ui-sdk/react/primitive` and `@ui-sdk/core` stay open for `definePrimitive` (DESIGN.md § Layers)."
 							}
 						]
 					}
@@ -367,6 +388,23 @@
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/*",
+									"@base-ui-components/*",
+									"@radix-ui/*",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/*",
+									"@react-stately/*",
+									"@headlessui/*"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
 							{
 								"group": ["@/components/**"],
@@ -406,6 +444,23 @@
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/*",
+									"@base-ui-components/*",
+									"@radix-ui/*",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/*",
+									"@react-stately/*",
+									"@headlessui/*"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
 							{
 								"group": ["@/components/**"],
@@ -451,6 +506,23 @@
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
 							},
 							{
+								"group": [
+									"@base-ui/*",
+									"@base-ui-components/*",
+									"@radix-ui/*",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/*",
+									"@react-stately/*",
+									"@headlessui/*"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
+							},
+							{
 								"group": ["@/routes/**"],
 								"message": "A UI primitive cannot depend on a route. Take what it needs as a prop."
 							},
@@ -492,6 +564,89 @@
 							{
 								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
 								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/*",
+									"@base-ui-components/*",
+									"@radix-ui/*",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/*",
+									"@react-stately/*",
+									"@headlessui/*"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
+							},
+							{
+								"group": ["@ui-sdk/react/*", "!@ui-sdk/react/primitive"],
+								"message": "A product component renders UI SDK through `@/components/ui/`, so a fix there reaches it. Add a missing part to `ui/` first. `@ui-sdk/react/primitive` and `@ui-sdk/core` stay open for `definePrimitive` (DESIGN.md § Layers)."
+							},
+							{
+								"group": ["@/routes/**"],
+								"message": "A component cannot import a route; routes compose components."
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			// The product parts that `ui/` cannot render yet, each named in DESIGN.md § Layers. Shrink-only:
+			// a file leaves this list when its part lands in `ui/`.
+			"files": [
+				"src/components/onboarding/AiChoiceCards.tsx",
+				"src/components/onboarding/WorkspaceOnboardingPage.tsx",
+				"src/components/settings/AiChoiceSection.tsx",
+				"src/components/practice-vocabulary/PracticeFeedbackCard.tsx",
+				"src/components/product-feedback/ProductFeedbackDialog.tsx"
+			],
+			"rules": {
+				"no-restricted-imports": [
+					"error",
+					{
+						"paths": [
+							{
+								"name": "react",
+								"importNames": ["useMemo", "useCallback", "memo", "forwardRef"],
+								"allowTypeImports": true,
+								"message": "React Compiler memoises at build time; `ref` is a plain prop in React 19."
+							},
+							{
+								"name": "@ui-sdk/react/toast",
+								"allowTypeImports": true,
+								"message": "Send messages through `@/lib/toast` so errors and warnings stay until dismissed."
+							}
+						],
+						"patterns": [
+							{
+								"group": ["@ui-sdk/*/agent"],
+								"message": "Only `src/lib/page-tools/` creates the agent bridge, with the one `allow` (ADR 0170 decision 1). Import from there."
+							},
+							{
+								"group": ["@ui-sdk/web", "@ui-sdk/web/**", "@ui-sdk/core/web.css"],
+								"message": "web.css loads once, from src/styles.css after Tailwind; from a script, Tailwind's base resets it. The web components have no JSX types. DESIGN.md § Behavior layer."
+							},
+							{
+								"group": [
+									"@base-ui/*",
+									"@base-ui-components/*",
+									"@radix-ui/*",
+									"radix-ui",
+									"cmdk",
+									"vaul",
+									"sonner",
+									"react-aria",
+									"react-aria-components",
+									"@react-aria/*",
+									"@react-stately/*",
+									"@headlessui/*"
+								],
+								"message": "UI SDK is the only source of primitives (ADR 0171). Use the part in `@/components/ui/`, or build a missing one with `definePrimitive` (DESIGN.md § Behavior layer)."
 							},
 							{
 								"group": ["@/routes/**"],
