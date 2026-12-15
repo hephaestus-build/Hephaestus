@@ -116,7 +116,12 @@ export async function rescanReleaseImages(directory: string, reports: string, re
 			archiveAssurance = { status: "pass" };
 		} catch (error) {
 			const detail = error instanceof Error ? error.message : String(error);
-			process.stderr.write(`${detail}\n`);
+			// The detail can name an image that fails the policy. A private run keeps it in release-rescan.json.
+			process.stderr.write(
+				process.env.VULNERABILITY_FINDINGS_PRIVATE === "true"
+					? "The release evidence did not verify; release-rescan.json has the detail.\n"
+					: `${detail}\n`,
+			);
 			archiveAssurance = { status: "fail", error: detail };
 		}
 	}

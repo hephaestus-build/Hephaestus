@@ -39,7 +39,7 @@ jobs:
   rescan-freshness:
     name: The deployed image rescan passed within 36 hours
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       actions: read
       contents: read
