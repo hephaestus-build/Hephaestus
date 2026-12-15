@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestions;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
@@ -40,9 +41,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -88,6 +92,9 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorDispatchFence fence;
+
+    @Autowired
+    private TeamQuestionAnswers answers;
 
     @Autowired
     private MentorReviewSealedIntake intake;
@@ -465,6 +472,76 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
                         .doesNotContain(canary)
                         .doesNotContain(NAME)
                         .doesNotContain("mentor-review-author-"));
+    }
+
+    /**
+     * The asker takes the question back while the provider still holds the call open. The withdrawal waits for no
+     * model call, and the answer that comes late is not posted.
+     */
+    @Test
+    void shouldWithdrawWhileTheCallIsOpenAndPostNoLateAnswer() {
+        UUID question = ask(QUESTION);
+        var withdrawn = new AtomicBoolean();
+        gateway.reply(() -> {
+            var withdrawing = CompletableFuture.runAsync(() -> new TransactionTemplate(transactions)
+                    .executeWithoutResult(status -> answers.withdraw(workspace, team.teamId(), question, student)));
+            // The provider has not answered yet: this thread is the open call.
+            withdrawing.orTimeout(20, TimeUnit.SECONDS).join();
+            withdrawn.set(true);
+            return reply(ANSWER, false, result);
+        });
+
+        var settled = run();
+
+        assertThat(withdrawn).isTrue();
+        assertThat(settled).isInstanceOf(CommitResult.Lost.class);
+        assertThat(gateway.sent).hasValue(1);
+        assertThat(requestRow()).containsEntry("state", "STOPPED").containsEntry("end_reason", "SOURCE_DELETED");
+        assertThat(owner.queryForList(
+                        "SELECT state || ':' || end_reason FROM mentor_attempt WHERE team_id = ?",
+                        String.class,
+                        team.teamId()))
+                .containsExactly("ENDED:FENCED");
+        assertThat(messageKinds()).containsExactly("MEMBER");
+        assertThat(states(question)).containsEntry(question, TeamQuestionAnswers.AnswerState.NOT_ANSWERED);
+    }
+
+    /** A withdrawal of a question that is answered, or of another member's question, changes nothing. */
+    @Test
+    void shouldLeaveAnAnsweredQuestionAndAnotherMembersQuestionAsTheyAre() {
+        UUID question = ask(QUESTION);
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> answers.withdraw(workspace, team.teamId(), question, classmate));
+        assertThat(requestRow()).containsEntry("state", "OPEN");
+        gateway.reply(() -> reply(ANSWER, false, result));
+        run();
+
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(status -> answers.withdraw(workspace, team.teamId(), question, student));
+
+        assertThat(requestRow()).containsEntry("state", "ANSWERED");
+    }
+
+    /** What the team can still expect: an answer while it can come, none once it came, and no answer once it ended. */
+    @Test
+    void shouldTellTheTeamWhatItCanStillExpectForEachQuestion() {
+        UUID answered = ask(QUESTION);
+        assertThat(states(answered)).containsExactly(Map.entry(answered, TeamQuestionAnswers.AnswerState.WAITING));
+        gateway.reply(() -> reply(ANSWER, false, result));
+        run();
+        assertThat(states(answered)).isEmpty();
+
+        UUID failed = ask("And the entrance?");
+        teamAi(false);
+        assertThat(claim()).isEmpty();
+
+        assertThat(states(answered, failed, UUID.randomUUID()))
+                .containsExactly(Map.entry(failed, TeamQuestionAnswers.AnswerState.NOT_ANSWERED));
+    }
+
+    private Map<UUID, TeamQuestionAnswers.AnswerState> states(UUID... questions) {
+        return Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> answers.states(workspace, team.teamId(), List.of(questions))));
     }
 
     private CommitResult run() {

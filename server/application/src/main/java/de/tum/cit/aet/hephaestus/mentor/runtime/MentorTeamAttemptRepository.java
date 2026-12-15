@@ -321,6 +321,20 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
             """, nativeQuery = true)
     Optional<UUID> lockOwner(@Param("workspace") long workspace, @Param("team") UUID team);
 
+    /** The request that answers the asker's question in the team's discussion. It takes no lock. */
+    @Query(value = """
+            SELECT r.id FROM mentor_source s
+            JOIN mentor_request r ON r.source_id = s.id AND r.workspace_id = s.workspace_id AND r.team_id = s.team_id
+            WHERE s.workspace_id = :workspace AND s.team_id = :team AND s.owner_kind = 'TEAM' AND s.transport = 'APP'
+                AND s.native_message_id = :message AND s.account_id = :asker
+                AND r.owner_kind = 'TEAM' AND r.kind = 'MESSAGE'
+            """, nativeQuery = true)
+    Optional<UUID> questionRequest(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("message") String message,
+            @Param("asker") long asker);
+
     /** The request, whatever its state, held against every other transition. */
     @Query(value = """
             SELECT id FROM mentor_request

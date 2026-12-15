@@ -200,6 +200,33 @@ public class MentorTeamAttempts {
     }
 
     /**
+     * Stops the request that answers the asker's question in the team's discussion, so that no attempt writes an answer
+     * to it. A live attempt ends {@code FENCED}; one that a claim or a renewal holds just now is skipped, and its commit
+     * then finds the request stopped and writes nothing. A request that has ended keeps its state.
+     *
+     * <p>Lock order: the team's owner row, then the request, then its live attempts, skipping a held one. It waits for
+     * no model call: a call holds none of these rows while the provider answers, and a send holds them only until the
+     * request body is handed to the connection. The caller holds the workspace and the asker's account.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void withdraw(ReviewScope.Team team, UUID message, long asker) {
+        long workspace = team.workspaceId();
+        UUID id = team.teamId();
+        owners.ofTeamJob(workspace, id);
+        if (attempts.lockOwner(workspace, id).isEmpty()) return;
+        UUID request = attempts.questionRequest(workspace, id, message.toString(), asker)
+                .orElse(null);
+        if (request == null || attempts.lockRequest(workspace, id, request).isEmpty()) return;
+        var _ = attempts.endLiveOrSkip(workspace, id, request, MentorAttempt.EndReason.FENCED.name());
+        var _ = attempts.settle(
+                workspace,
+                id,
+                request,
+                MentorRequest.State.STOPPED.name(),
+                MentorRequest.EndReason.SOURCE_DELETED.name());
+    }
+
+    /**
      * The control pass over one team's live requests of one kind (R2 § 2.2), with the personal precedence: a request
      * whose deadline passed expires; one whose current attempt ran out of work time, or out of claims after its lease
      * lapsed, fails. Its attempts end first, and the request settles only once none is left. A review request records
