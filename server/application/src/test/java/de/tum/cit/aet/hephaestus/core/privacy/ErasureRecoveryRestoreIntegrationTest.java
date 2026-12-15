@@ -1249,6 +1249,33 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(membership(member)).extractingByKey("left_at").isNull();
     }
 
+    /** After a restore, new accounts never reuse an ID that the privacy journal names. */
+    @Test
+    void shouldGiveANewAccountAnIdAboveEveryAccountThatTheManifestNames() throws Exception {
+        long named = member() + 1000;
+
+        recover(membershipEnded(named, ""));
+        // A later manifest that names a lower account does not move the sequence back.
+        recover(membershipEnded(named - 500, ""));
+
+        assertThat(member()).isGreaterThan(named);
+    }
+
+    /** A research release names the accounts of its subjects, and a new account takes none of their IDs. */
+    @Test
+    void shouldGiveANewAccountAnIdAboveEveryAccountThatAReleaseNames() throws Exception {
+        long named = member() + 1000;
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"RESEARCH_DATASET_RELEASED","refs":{"datasetId":"%s","workspaceId":%d,
+                  "receiptDigest":"%s","releasedAt":"2026-01-02T00:00:00Z","useUntil":"2026-03-02T00:00:00Z",
+                  "subjectLinks":[{"accountId":%d,"rowKey":"row-1","grantId":1}]}}]}
+                """.formatted(UUID.randomUUID(), workspace.getId(), "a".repeat(64), named));
+
+        assertThat(member()).isGreaterThan(named);
+    }
+
     /** Row 31, the removal that the research steward owed and recorded after the recovery point. */
     @Test
     void shouldOweAndRecordTheRemovalOfAReleasedRowAgain() throws Exception {

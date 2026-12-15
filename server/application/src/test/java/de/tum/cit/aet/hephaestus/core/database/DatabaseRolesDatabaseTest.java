@@ -792,6 +792,10 @@ class DatabaseRolesDatabaseTest {
                     Long.class);
             assertThat(asApplication.queryForObject("SELECT count(*) FROM auth_event WHERE id = ?", Long.class, id))
                     .isEqualTo(1L);
+            // Erasure recovery moves the account sequence past the accounts that its manifest names.
+            assertThat(asApplication.queryForObject(
+                            "SELECT has_sequence_privilege('public.account_id_seq', 'UPDATE')", Boolean.class))
+                    .isTrue();
         }
     }
 

@@ -60,6 +60,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         MANIFEST_INVALID,
         IDENTITY_INVALID,
         JOURNAL_STEP_MISSING,
+        ACCOUNT_IDS,
         ERASURE_INCOMPLETE
     }
 
@@ -189,6 +190,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             Long administrator = manifest.administratorAccountId();
             if (subjects.stream().anyMatch(Subject::needsAdministrator)
                     && (administrator == null || administrator <= 0)) throw new IllegalStateException();
+            reason = FailureReason.ACCOUNT_IDS;
+            journal.reserveAccountIds(declared);
             reason = FailureReason.ERASURE_INCOMPLETE;
             steps.reapply(replays, manifest.restorePoint());
             int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());

@@ -1,13 +1,16 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRecovery.Replay;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ResearchSubjectReference;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
@@ -49,6 +52,35 @@ class RecoveryJournal {
                     return prunedBefore == null || recordedAt == null || !recordedAt.isBefore(prunedBefore);
                 })
                 .toList());
+    }
+
+    /**
+     * Moves the account ID sequence past every account that a fact names. The restore undid those accounts, but the
+     * privacy journal still names their IDs, so a new account must never take one. The sequence only moves forward.
+     */
+    void reserveAccountIds(List<Replay> declared) {
+        long highest = declared.stream()
+                .flatMap(replay -> accountIds(replay.refs()))
+                .mapToLong(Long::longValue)
+                .max()
+                .orElse(0);
+        if (highest == 0) return;
+        jdbc.queryForObject(
+                "SELECT setval('public.account_id_seq', GREATEST(?, (SELECT last_value FROM public.account_id_seq)))",
+                Long.class,
+                highest);
+    }
+
+    /** The accounts that a fact's references name: its own account, and the subjects of a research release. */
+    private static Stream<Long> accountIds(Map<String, Object> refs) {
+        Stream<?> links = refs.get("subjectLinks") instanceof List<?> list ? list.stream() : Stream.empty();
+        return Stream.concat(
+                Stream.ofNullable(refs.get("accountId"))
+                        .filter(Long.class::isInstance)
+                        .map(Long.class::cast),
+                links.<Long>mapMulti((link, accounts) -> {
+                    if (link instanceof ResearchSubjectReference subject) accounts.accept(subject.accountId());
+                }));
     }
 
     /**
