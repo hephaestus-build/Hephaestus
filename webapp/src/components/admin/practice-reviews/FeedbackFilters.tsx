@@ -2,7 +2,7 @@ import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import { ReferenceFilterPill } from "@/components/common/ReferenceFilterPill";
 import { definitionFor, statusFacetOptions } from "@/components/common/status-def";
 import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
-import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
+import { REVIEW_FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/components/practice-vocabulary/feedback-location-defs";
 import { WITHHOLDING_FAMILY_DEFS } from "@/components/practice-vocabulary/withholding-defs";
 import { nonEmpty } from "@/lib/search-params";
@@ -15,9 +15,7 @@ import { ReviewFilterBar } from "./ReviewFilterBar";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
 
 const STATE_OPTIONS = statusFacetOptions(DELIVERY_STATE_DEFS);
-const DESTINATION_OPTIONS = statusFacetOptions(FEEDBACK_DESTINATION_DEFS).filter(
-	({ value }) => value !== "CONVERSATION",
-);
+const DESTINATION_OPTIONS = statusFacetOptions(REVIEW_FEEDBACK_DESTINATION_DEFS);
 const WITHHELD_FAMILY_OPTIONS = statusFacetOptions(WITHHOLDING_FAMILY_DEFS);
 
 /**

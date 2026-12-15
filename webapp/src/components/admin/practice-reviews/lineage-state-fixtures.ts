@@ -794,7 +794,7 @@ const resultCases: LineageStateCase[] = [
 			],
 		}),
 	),
-	withCase("not-met-silent", "Not met, and no feedback written from it", chain({ feedback: [] })),
+	withCase("not-met-silent", "Not met, with no feedback listed", chain({ feedback: [] })),
 	withCase("empty", "Complete with no observation", chain({ results: [], feedback: [] })),
 	{
 		key: "many-results",

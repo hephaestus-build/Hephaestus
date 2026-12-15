@@ -15,7 +15,7 @@ public record FeedbackAnswerDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Only for a disagreement, and only for 30 days after the developer gave it")
+                description = "A private comment that staff feedback reads never return")
         @Nullable
         String comment,
 

@@ -66,17 +66,17 @@ describe("traceVerdict on a review", () => {
 	it("says how long a review took and how much of its feedback reached the developer", () => {
 		expect(verdictOf("complete")).toMatchObject({
 			sentence:
-				"This review completed after 9 min and composed 1 piece of feedback; it reached the developer.",
+				"This review completed after 9 min, and the one listed piece of feedback reached the developer.",
 			end: { kind: "delivered", reason: "it reached the developer on GitHub" },
 		});
 		expect(verdictOf("many-feedback").sentence).toBe(
-			"This review completed after 9 min and composed 10 pieces of feedback; all 10 reached the developer.",
+			"This review completed after 9 min, and all 10 listed pieces of feedback reached the developer.",
 		);
 	});
 
-	it("says a stopped review ended before it composed feedback", () => {
+	it("reports the review stopping without inferring what it sent", () => {
 		expect(verdictOf("failed").sentence).toBe(
-			"This review failed after 9 min and recorded 1 observation, but composed no feedback.",
+			"This review failed after 9 min and recorded 1 observation, with no feedback listed here.",
 		);
 		expect(verdictOf("cancelled")).toMatchObject({
 			sentence: "This review was cancelled after 1 min with nothing recorded.",
@@ -86,7 +86,7 @@ describe("traceVerdict on a review", () => {
 
 	it("says a partial review closed as partial, not that it stopped or what it left out", () => {
 		expect(verdictOf("scan-many-jobs").sentence).toMatch(
-			/^This review closed as partial after .+ and recorded \d+ observations, but composed no feedback\.$/u,
+			/^This review closed as partial after .+ and recorded \d+ observations, with no feedback listed here\.$/u,
 		);
 	});
 
@@ -99,7 +99,7 @@ describe("traceVerdict on a review", () => {
 
 	it("counts only the review's own results, not an earlier review's", () => {
 		expect(verdictOf("answered-earlier").sentence).toBe(
-			"This review completed after 9 min and composed 1 piece of feedback; it reached the developer.",
+			"This review completed after 9 min, and the one listed piece of feedback reached the developer.",
 		);
 	});
 
@@ -133,18 +133,25 @@ describe("traceVerdict on a review", () => {
 });
 
 describe("traceVerdict on a result", () => {
-	it("says a not met result with no feedback left the developer untold", () => {
+	it("leaves delivery unknown for a review and a result with no listed feedback", () => {
+		const end = { kind: "none", label: "No feedback listed" };
+		expect(verdictOf("not-met-silent").end).toMatchObject(end);
 		expect(verdictOf("not-met-silent", resultNode(STATE_RESULT_ID))).toMatchObject({
-			sentence:
-				"The practice was not met, but no feedback was written, so the developer was not told.",
-			end: { kind: "lost" },
+			sentence: "The practice was not met, and this trace lists no feedback for the observation.",
+			end,
 		});
+	});
+
+	it("limits the delivery verdict to the one withheld piece the trace lists", () => {
+		expect(verdictOf("origin-backfill").sentence).toContain(
+			"the one listed piece of feedback has not reached the developer",
+		);
 	});
 
 	it("counts many different ends by kind, with the best one naming the path", () => {
 		expect(verdictOf("delivery-states", resultNode(STATE_RESULT_ID))).toMatchObject({
 			sentence:
-				"This observation led to 8 pieces of feedback; one was delivered, two are still open, four did not arrive, and one has no known end.",
+				"This trace lists 8 pieces of feedback for the observation, of which one was delivered, two are still open, four did not arrive, and one has no known end.",
 			end: { kind: "delivered" },
 		});
 	});
@@ -178,13 +185,13 @@ describe("traceVerdict on a result", () => {
 		}
 	});
 
-	it("says a met result needed no feedback", () => {
+	it("reports the recorded outcome for a met practice", () => {
 		const { results } = lineageRecords(lineageStateCase("not-met-silent").lineage);
 		const met = results.find((entry) => entry.outcome === "MET");
 		assert(met !== undefined);
 		expect(verdictOf("not-met-silent", resultNode(met.id)).end).toMatchObject({
 			kind: "none",
-			reason: "it was met, so nothing had to be sent",
+			reason: "the practice was met",
 		});
 	});
 });

@@ -2443,7 +2443,7 @@ export type FeedbackAccountRef = {
  */
 export type FeedbackAnswer = {
 	/**
-	 * Only for a disagreement, and only for 30 days after the developer gave it
+	 * A private comment that staff feedback reads never return
 	 */
 	comment: string | null;
 	createdAt: string;
