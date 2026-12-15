@@ -60,17 +60,18 @@ public class FeedbackRestoreCheck {
         if (workspaceId == null) return new CheckResult.Unknown();
         var reader = this.reader;
         if (reader == null || generations.isEmpty()) return new CheckResult.Unknown();
+        boolean reconciling = check.payload().hasNonNull("reconciles");
         var snapshot = lookup.snapshot(
                         workspaceId,
                         FeedbackSendQueue.feedbackOf(check.idempotencyKey()),
                         check.deliveryKey(),
-                        check.payload().hasNonNull("reconciles"))
+                        reconciling)
                 .orElse(null);
         if (snapshot == null) return new CheckResult.Unknown();
         var target = new DeliveryMarkers.WorkItem(snapshot.providerTarget());
         var read = reader.read(workspaceId, target);
         if (!(read instanceof DeliveryMarkers.Complete complete)) return new CheckResult.Unknown();
-        return inspect(workspaceId, check.deliveryKey(), snapshot, complete.markers());
+        return inspect(workspaceId, check.deliveryKey(), snapshot, reconciling, complete.markers());
     }
 
     public void apply(ActionCheck check, RestoreFollowUp.Data data) {
@@ -81,6 +82,7 @@ public class FeedbackRestoreCheck {
             long workspaceId,
             String deliveryKey,
             FeedbackRestoreLookup.Snapshot snapshot,
+            boolean reconciling,
             List<DeliveryMarkers.Marker> markers) {
         var accounts = new HashMap<String, Long>();
         for (long accountId : snapshot.candidateAccounts())
@@ -125,7 +127,8 @@ public class FeedbackRestoreCheck {
         var floors = new ArrayList<Floor>();
         maximums.forEach((lane, generation) ->
                 floors.add(new Floor(Objects.requireNonNull(accounts.get(lane)), lane, generation)));
-        return decide(deliveryKey, snapshot, ownLane, maximums.getOrDefault(ownLane, 0), floors, exact, newest);
+        return decide(
+                deliveryKey, snapshot, reconciling, ownLane, maximums.getOrDefault(ownLane, 0), floors, exact, newest);
     }
 
     private static DeliveryMarkers.Marker newer(DeliveryMarkers.Marker left, DeliveryMarkers.Marker right) {
@@ -135,6 +138,7 @@ public class FeedbackRestoreCheck {
     private static CheckResult decide(
             String deliveryKey,
             FeedbackRestoreLookup.Snapshot snapshot,
+            boolean reconciling,
             String lane,
             int maximum,
             List<Floor> floors,
@@ -155,8 +159,10 @@ public class FeedbackRestoreCheck {
         if (!exact.isEmpty() && exact.keySet().containsAll(snapshot.expectedParts())) {
             var summary = exact.get("summary");
             var review = summary == null ? exact.get("package") : summary;
+            // A reconciling send expects only the started copies: they prove the earlier write. Its planned copies were
+            // not read, so they still need their own send.
             return result(
-                    new CheckResult.Found(review == null ? null : review.nativeRef()),
+                    new CheckResult.Found(review == null ? null : review.nativeRef(), !reconciling),
                     snapshot,
                     floors,
                     recovered,

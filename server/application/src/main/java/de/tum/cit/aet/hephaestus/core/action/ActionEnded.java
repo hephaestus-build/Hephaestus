@@ -7,7 +7,8 @@ import org.jspecify.annotations.Nullable;
  * An action that ended, as its adapter learns it in the transaction that ended it.
  *
  * @param readbackRef the provider's name for the effect, when it is {@link ActionState#DONE}
- * @param foundDuringRestore a restore check ended the action after proving its provider effect
+ * @param foundDuringRestore a restore check ended the action after proving its own provider effect
+ *     ({@link CheckResult.Found#ownEffect})
  */
 public record ActionEnded(
         UUID id,

@@ -90,7 +90,7 @@ public class RestoreCheckStore {
         };
         return switch (decision) {
             case CheckResult.Found found ->
-                ended(barrier.found(claim.id(), claim.token(), found.readbackRef()), true, finish);
+                ended(barrier.found(claim.id(), claim.token(), found.readbackRef()), found.ownEffect(), finish);
             case CheckResult.Unprovable unprovable ->
                 ended(barrier.endUnproven(claim.id(), "UNPROVEN", claim.token(), unprovable.reason()), false, finish);
             case CheckResult.Located located ->

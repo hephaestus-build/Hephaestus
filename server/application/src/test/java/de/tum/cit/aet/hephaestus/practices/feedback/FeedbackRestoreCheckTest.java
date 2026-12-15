@@ -79,6 +79,39 @@ class FeedbackRestoreCheckTest {
     }
 
     @Test
+    void shouldProveOnlyTheEarlierWriteWhenAReconcilingCheckFindsItsStartedCopies() {
+        var reconciling = new ActionCheck(
+                action.id(),
+                WS,
+                ActionKind.DELIVER_FEEDBACK,
+                action.idempotencyKey(),
+                KEY,
+                JsonNodeFactory.instance
+                        .objectNode()
+                        .put("reconciles", UUID.randomUUID().toString()),
+                null,
+                null,
+                Instant.EPOCH);
+        // The planned line note is not expected: a reconciling check reads only the started summary.
+        when(lookup.snapshot(WS, feedbackId, KEY, true))
+                .thenReturn(Optional.of(new FeedbackRestoreLookup.Snapshot(
+                        TARGET,
+                        feedbackId,
+                        SUBJECT,
+                        List.of(SUBJECT),
+                        List.of("summary"),
+                        Set.of(KEY),
+                        1,
+                        Set.of(),
+                        Map.of())));
+        when(markers.read(WS, new DeliveryMarkers.WorkItem(TARGET)))
+                .thenReturn(new DeliveryMarkers.Complete(List.of(marker(KEY, "summary", lane(WS, SUBJECT), 1, false))));
+
+        assertThat(((CheckResult.WithFollowUp) restore.check(reconciling)).decision())
+                .isEqualTo(new CheckResult.Found("ref-" + KEY, false));
+    }
+
+    @Test
     void shouldFindOneMultipartWriteWhenItsPartsShareAKey() {
         stub(
                 List.of("summary", "line-1"),

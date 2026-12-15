@@ -18,8 +18,16 @@ public sealed interface CheckResult {
         }
     }
 
-    /** The effect exists. The action ends {@link ActionState#DONE}, and its adapter's {@code ended} hook runs. */
-    record Found(@Nullable String readbackRef) implements Decision {}
+    /**
+     * The effect exists. The action ends {@link ActionState#DONE}, and its adapter's {@code ended} hook runs.
+     *
+     * @param ownEffect whether the check proved this action's own effect, not only an earlier write that it reconciles
+     */
+    record Found(@Nullable String readbackRef, boolean ownEffect) implements Decision {
+        public Found(@Nullable String readbackRef) {
+            this(readbackRef, true);
+        }
+    }
 
     /**
      * The check located the target. The action is still live and can run after the barrier lifts.

@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
@@ -331,6 +332,33 @@ class WorkCopyAdoptionTest extends AbstractFeedbackDeliveryIntegrationTest {
                 .containsExactly(FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
         newSender().send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).isZero();
+    }
+
+    @Test
+    void queuesThePlannedCopiesWhenARestoreCheckProvesOnlyAnEarlierWrite() {
+        prepare(true);
+        var attempt = claimSend(feedbackId);
+        ActionTestSupport.expireLease(jdbc, executionLane(feedbackId));
+        UUID token = UUID.randomUUID();
+        assertThat(jdbc.update("""
+            UPDATE agent_action
+               SET restore_barrier_at = clock_timestamp(), restore_outcome = 'PENDING',
+                   check_token = ?, check_leased_until = clock_timestamp() + interval '1 minute'
+             WHERE id = ?
+            """, token, attempt.id())).isEqualTo(1);
+
+        assertThat(ActionTestSupport.recordRestoreFound(
+                        context, attempt, token, new CheckResult.Found("provider-summary", false)))
+                .isTrue();
+
+        assertThat(jdbc.queryForMap("SELECT state, restore_outcome FROM agent_action WHERE id = ?", attempt.id()))
+                .containsEntry("state", "DONE")
+                .containsEntry("restore_outcome", "FOUND");
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        // The check read only the earlier write, so the planned copies get a send of their own.
+        assertThat(newestAction()).isNotEqualTo(attempt.id());
     }
 
     @Test
