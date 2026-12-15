@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.feedback.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
@@ -44,12 +43,6 @@ public record FeedbackCopyDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         String externalRef,
 
-        @Schema(
-                requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "The Hephaestus answer that showed a conversation copy")
-        @Nullable
-        UUID conversationEntryId,
-
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant postedAt,
 
@@ -60,26 +53,4 @@ public record FeedbackCopyDTO(
         String lastError,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        FeedbackCopyReadback readback) {
-
-    public static FeedbackCopyDTO from(FeedbackCopy copy) {
-        return new FeedbackCopyDTO(
-                copy.getId(),
-                copy.getKind(),
-                copy.getPosition(),
-                copy.getBody(),
-                copy.getPath(),
-                copy.getStartLine(),
-                copy.getEndLine(),
-                copy.getSide(),
-                copy.getState(),
-                copy.getWriteStartedAt(),
-                copy.getExternalUrl(),
-                copy.getExternalRef(),
-                copy.getConversationEntryId(),
-                copy.getPostedAt(),
-                copy.getStopReason(),
-                copy.getLastError(),
-                copy.getReadback());
-    }
-}
+        FeedbackCopyReadback readback) {}

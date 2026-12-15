@@ -25370,12 +25370,6 @@ components:
           type:
           - string
           - "null"
-        conversationEntryId:
-          type:
-          - string
-          - "null"
-          format: uuid
-          description: The Hephaestus answer that showed a conversation copy
         endLine:
           type:
           - "null"
@@ -25436,7 +25430,6 @@ components:
           format: date-time
       required:
       - body
-      - conversationEntryId
       - endLine
       - externalRef
       - externalUrl

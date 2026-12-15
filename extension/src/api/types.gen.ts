@@ -2511,10 +2511,6 @@ export type FeedbackClosedBy = "WORK" | "DEVELOPER" | "PRACTICE_CHANGED";
 
 export type FeedbackCopy = {
 	body: string | null;
-	/**
-	 * The Hephaestus answer that showed a conversation copy
-	 */
-	conversationEntryId: string | null;
 	endLine: null | number;
 	externalRef: string | null;
 	externalUrl: string | null;

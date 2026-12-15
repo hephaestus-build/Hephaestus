@@ -2006,10 +2006,6 @@ function copiesOf(review: ReviewSpec, spec: FeedbackSpec): FeedbackCopy[] {
 				posted && onWork && hasText(review.item.url)
 					? `${review.item.url}#issuecomment-${ref}`
 					: null,
-			conversationEntryId:
-				copy.kind === "CHAT_TURN" && copy.state !== "PLANNED"
-					? `${spec.id.slice(0, -3)}f${String(position).padStart(2, "0")}`
-					: null,
 			stopReason: copy.state === "WITHHELD" ? (spec.stopReason ?? null) : null,
 			lastError: copy.lastError ?? null,
 			readback: null,

@@ -15,7 +15,9 @@ import { ReviewFilterBar } from "./ReviewFilterBar";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
 
 const STATE_OPTIONS = statusFacetOptions(DELIVERY_STATE_DEFS);
-const DESTINATION_OPTIONS = statusFacetOptions(FEEDBACK_DESTINATION_DEFS);
+const DESTINATION_OPTIONS = statusFacetOptions(FEEDBACK_DESTINATION_DEFS).filter(
+	({ value }) => value !== "CONVERSATION",
+);
 const WITHHELD_FAMILY_OPTIONS = statusFacetOptions(WITHHOLDING_FAMILY_DEFS);
 
 /**

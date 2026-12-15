@@ -37,6 +37,7 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -81,6 +82,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .exists()
                 .jsonPath("$.copies[0].externalRef")
                 .isEmpty()
+                .jsonPath("$.copies[0].conversationEntryId")
+                .doesNotHaveJsonPath()
                 .jsonPath("$.textHidden")
                 .isEqualTo(true)
                 .jsonPath("$.body")
@@ -451,18 +454,14 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .expectBody(Void.class);
     }
 
-    /**
-     * The staff review locates feedback for a developer's conversation without reading that conversation: one location,
-     * whether an answer in the app or in Slack raised it, or none did yet. The developer is another account than the
-     * admin who reads. The trace covers the statements that each request prepares on its own thread, the page count
-     * included.
-     */
+    /** A delivery in the app or in Slack must leave the entire staff response unchanged (ADR 0125). */
     @Test
     @WithAdminUser
-    void shouldLocateConversationFeedbackWithoutReadingTheDevelopersConversation() {
+    void shouldKeepConversationDeliveryOutOfStaffReadsAndActions() {
         long developer =
                 Objects.requireNonNull(persistAccount("Conversation developer").getId());
         workspaceMembershipService.createMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
+        var before = staffAnswers();
         var inApp = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
         var inSlack = piece(FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, AT);
         var waiting = piece(FeedbackDestination.CONVERSATION, FeedbackState.READY, null);
@@ -478,11 +477,17 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 developer,
                 Timestamp.from(AT),
                 Timestamp.from(AT));
+        assertThat(staffAnswers()).as("before any chat copy is posted").isEqualTo(before);
         shownIn(inApp, conversation, 1, "APP");
         shownIn(inSlack, conversation, 2, "SLACK");
 
+        assertThat(staffAnswers())
+                .as("after the app and Slack copies are posted")
+                .isEqualTo(before);
+        selects("?developerId=" + developer + "&location=CONVERSATION&state=DELIVERED", 0);
+        selects("?destination=CONVERSATION", 0);
         readsNoConversation(
-                "the first page of one, which counts the rest",
+                "the filtered page and its count",
                 requests.measure(
                                 client,
                                 http -> http.get()
@@ -493,9 +498,9 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                                         .isOk()
                                         .expectBody()
                                         .jsonPath("$.totalElements")
-                                        .isEqualTo(3)
-                                        .jsonPath("$.content[*].location")
-                                        .isEqualTo(List.of("CONVERSATION")))
+                                        .isEqualTo(0)
+                                        .jsonPath("$.content")
+                                        .isEmpty())
                         .sql());
         readsNoConversation(
                 "the location counts",
@@ -509,11 +514,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                                         .isOk()
                                         .expectBody()
                                         .jsonPath("$.length()")
-                                        .isEqualTo(1)
-                                        .jsonPath("$[0].reason")
-                                        .isEqualTo("CONVERSATION")
-                                        .jsonPath("$[0].count")
-                                        .isEqualTo(3))
+                                        .isEqualTo(0))
                         .sql());
         readsNoConversation(
                 "the reason counts",
@@ -537,10 +538,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                                             .headers(TestAuthUtils.withCurrentUser())
                                             .exchange()
                                             .expectStatus()
-                                            .isOk()
-                                            .expectBody()
-                                            .jsonPath("$.location")
-                                            .isEqualTo("CONVERSATION"))
+                                            .isNotFound()
+                                            .expectBody(Void.class))
                             .sql());
             readsNoConversation(
                     "the decisions of " + piece.getId(),
@@ -551,7 +550,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                                             .headers(TestAuthUtils.withCurrentUser())
                                             .exchange()
                                             .expectStatus()
-                                            .isOk()
+                                            .isNotFound()
                                             .expectBody(Void.class))
                             .sql());
             readsNoConversation(
@@ -565,9 +564,19 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                                             .headers(TestAuthUtils.withCurrentUser())
                                             .exchange()
                                             .expectStatus()
-                                            .isOk()
+                                            .isNotFound()
                                             .expectBody(Void.class))
                             .sql());
+            for (var action : List.of("/decisions", "/retry", "/recheck"))
+                client.post()
+                        .uri(route() + "/" + piece.getId() + action)
+                        .headers(TestAuthUtils.withCurrentUser())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(action.equals("/decisions") ? Map.of("action", "WITHDRAW") : Map.of())
+                        .exchange()
+                        .expectStatus()
+                        .isNotFound()
+                        .expectBody(Void.class);
         }
         readsNoConversation(
                 "the review's feedback checks",
@@ -690,7 +699,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isOk()
                 .expectBody()
                 .jsonPath("$.totalElements")
-                .isEqualTo(3);
+                .isEqualTo(2);
         client.get()
                 .uri(route() + "/locations?partlyDelivered=true")
                 .headers(TestAuthUtils.withCurrentUser())
