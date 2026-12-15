@@ -279,6 +279,20 @@ void test("a team review's brief shows the board's snapshot whole, with its line
 			),
 			false,
 		);
+		const cut = buildBrief(root, paths, team, {
+			filePerChars: 10,
+			diffChars: 20,
+			totalChars: 160_000,
+		});
+		assert.equal(cut.text.includes("Hills are hard"), false);
+		assert.deepStrictEqual(cut.sources, [
+			{
+				path: file,
+				supplied: false,
+				bytes: Buffer.byteLength(`${board}\n`),
+				omitted: "file-limit",
+			},
+		]);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

@@ -21,10 +21,10 @@ const DEFAULT_BRIEF_LIMITS: BriefLimits = {
 };
 
 /**
- * Where a team source stages the work under review, outside the context root (TeamItemSource.SNAPSHOT_PREFIX on the
- * server). It is the whole work, as the diff is for a change, so it shares the diff's larger bound.
+ * The source kind of a team's work under review, as the source-use catalog names it. It is the whole work, as the diff
+ * is for a change, so it shares the diff's larger bound.
  */
-const TEAM_SNAPSHOT_ROOT = "inputs/context/snapshot/";
+const TEAM_ELEMENTS = "team.work.elements";
 
 export interface BriefPaths {
 	contextRoot: string;
@@ -120,14 +120,11 @@ function candidates(
 	].filter((candidate) => candidate.kind !== undefined && scope.declared.has(candidate.kind));
 }
 
-/** The team's snapshots, the main one first: the work a team review judges. */
+/** The team's snapshot files: the work a team review judges. */
 function teamSnapshots(root: string, limits: BriefLimits, scope: BriefScope): Candidate[] {
 	return [...scope.fileKinds]
-		.filter(([label]) => label.startsWith(TEAM_SNAPSHOT_ROOT))
-		.toSorted(
-			([a], [b]) =>
-				Number(b.endsWith("/main.txt")) - Number(a.endsWith("/main.txt")) || a.localeCompare(b),
-		)
+		.filter(([, kind]) => kind === TEAM_ELEMENTS)
+		.toSorted(([a], [b]) => a.localeCompare(b))
 		.map(([label, kind]) => ({
 			layer: "core",
 			label,
