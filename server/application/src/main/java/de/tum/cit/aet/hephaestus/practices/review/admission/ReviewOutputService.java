@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceAuthority;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +64,7 @@ public class ReviewOutputService {
             CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
             CandidateRefusal.ABSENCE_NOT_SEARCHED,
             CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
+            CandidateRefusal.ABSENCE_UNBOUNDED,
             CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
 
     private final CandidateEvidenceVerifier verifier;
@@ -296,6 +299,10 @@ public class ReviewOutputService {
         if (search != null) sources.addAll(search.consulted());
         var gaps = new ArrayList<String>();
         for (var source : sources) {
+            // A Met over the text, that names what the capture did not read, speaks only for the text.
+            var unread = captured.unreadOnly(source);
+            if (unread != null
+                    && UnreadBoundary.unnamed(unread, candidate, source).isEmpty()) continue;
             var gap = captured.gap(source);
             if (gap != null) gaps.add(gap);
         }
@@ -388,15 +395,32 @@ public class ReviewOutputService {
                 .filter(kind -> catalogs.requireSource(kind).authority() == SourceAuthority.UPSTREAM_SNAPSHOT)
                 .toList();
         // The checkout has its own rule below: a search of it can still run to the end.
-        var cut = consulted.stream()
-                .filter(kind -> !checkouts.contains(kind) && captured.leftPartOut(kind))
-                .findFirst();
-        if (cut.isPresent())
-            throw new CandidateEvidenceVerifier.Unverified(
-                    CandidateRefusal.SOURCE_UNAVAILABLE,
-                    "The result names " + cut.get().value() + " as consulted, but its capture left part of it out, "
-                            + "so it cannot show that something is absent",
-                    null);
+        var bounded = new LinkedHashMap<SourceKind, Set<UnreadContent>>();
+        for (var kind : consulted) {
+            if (checkouts.contains(kind) || !captured.leftPartOut(kind)) continue;
+            // Only a search can bound its claim to the text. A warrant that the practice does not apply speaks for
+            // the whole work, and the content left out may be the very work it says is not there.
+            boolean warranted =
+                    inapplicability != null && inapplicability.consulted().contains(kind);
+            var unread = warranted ? null : captured.unreadOnly(kind);
+            if (unread == null)
+                throw new CandidateEvidenceVerifier.Unverified(
+                        CandidateRefusal.SOURCE_UNAVAILABLE,
+                        "The result names " + kind.value() + " as consulted, but its capture left part of it out, "
+                                + "so it cannot show that something is absent",
+                        null);
+            bounded.put(kind, unread);
+        }
+        for (var entry : bounded.entrySet()) {
+            var unnamed = UnreadBoundary.unnamed(entry.getValue(), candidate, entry.getKey());
+            if (!unnamed.isEmpty())
+                throw new CandidateEvidenceVerifier.Unverified(
+                        CandidateRefusal.ABSENCE_UNBOUNDED,
+                        "The result names " + entry.getKey().value() + " as consulted, but its capture did not read "
+                                + UnreadBoundary.words(unnamed) + ", and the result does not name them as the limit"
+                                + " of what it says is absent",
+                        null);
+        }
         var named = consulted.stream().filter(checkouts::contains).findFirst().orElse(null);
         if (named == null && (checkouts.isEmpty() || !claimed)) return;
         var searchable = named == null ? checkouts : List.of(named);

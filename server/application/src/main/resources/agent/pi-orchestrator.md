@@ -46,7 +46,10 @@ find a problem is not proof that the standard is met. A MET that says every, eac
 no X, needs every X in the capture. When the capture names what it left out, or is partial, admission
 refuses such a MET, and it reads every word, also a statement of what you did not examine. Claim only what the cited elements show, without the words that speak for the whole; or submit
 COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never
-as a fact about the work. The runner measures what your reads reached: a
+as a fact about the work. When a source's only limitations are `IMAGE`, `MEDIA`, `EMBED` or `WIDGET`, its whole
+text was read: a claim about that text may still say that something is absent or holds throughout, if it names
+the unread kinds as its limit, in `evidence.search.boundary` and in the summary or the problem's explanation,
+for example "among the text on the board; images were not read". Any other limitation still refuses such a claim. The runner measures what your reads reached: a
 read cut short or failed leaves MET unavailable until you read the rest. COULD_NOT_DETERMINE requires
 `evidence.openQuestions` (each open question, what would settle it, and the line it arises at when one
 does); a NOT_MET may list open questions beside its problems. DOES_NOT_APPLY uses its own warrant

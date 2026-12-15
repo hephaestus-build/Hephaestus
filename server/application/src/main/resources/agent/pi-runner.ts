@@ -379,6 +379,8 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	absence_not_searched:
 		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
 	absence_hits_unexplained: "Say in the result what the matches of the search are.",
+	absence_unbounded:
+		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary and in the summary or the problem\'s explanation, for example "among the text on the board; images were not read". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
 
 function correctionText(refusals: ResultCheck["refusals"]): string {
@@ -865,9 +867,14 @@ async function runReview(): Promise<void> {
 		availableSourceKinds,
 		completeSourceKinds,
 		partialSourceKinds,
+		unreadOnlySourceKinds,
 		sourceFileSources,
 		citationCapabilities,
 	} = folderCitationIndex(folderIndex);
+	/** A search can bound its claim to the text of a source whose capture left out only unread content. */
+	const unboundedSourceKinds = new Set(
+		[...partialSourceKinds].filter((kind) => !unreadOnlySourceKinds.has(kind)),
+	);
 	const capturedTexts = citableTextIndex(folderIndex);
 	const availableSourceKindValues = [...availableSourceKinds].toSorted();
 	const practiceIndex = readPracticeIndex();
@@ -1313,7 +1320,7 @@ async function runReview(): Promise<void> {
 			submission,
 			practiceExhaustiveSources.get(slug) ?? new Set(),
 			availableSourceKinds,
-			partialSourceKinds,
+			unboundedSourceKinds,
 		);
 		validateInapplicabilityScope(submission, availableSourceKinds, partialSourceKinds);
 		const assignment = assignedInputs.get(slug);

@@ -1378,6 +1378,110 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 List.of());
     }
 
+    /**
+     * A Not met on a journey map that says the Environmental Impact row names no impact, searched over the board's
+     * text. The summary is also the problem's explanation; each test names the unread kinds there and in the boundary,
+     * or leaves them out.
+     */
+    private AdmissionRequestDTO missingImpact(String summary, String boundary) {
+        var candidate = (ObjectNode) mapper.readTree("""
+            {"outcome":"NOT_MET",
+             "summary":"%s",
+             "explanation":"The map shows user actions in each phase.",
+             "citations":[],
+             "problems":[{"key":"q1-specific-impact-in-each-row","severity":"MINOR",
+               "summary":"The Environmental Impact row describes no specific impact yet",
+               "explanation":"%s",
+               "citations":[{"sourceKind":"team.work.elements","sourcePath":"inputs/context/snapshot/main.txt",
+                 "path":"context/snapshot/main.txt","startLine":4,"endLine":4,
+                 "quote":"Row 6, column 1: Environmental Impact"}],
+               "basis":{"type":"duty","criterionQuote":"at least one specifically described impact","event":0,
+                 "explanation":"The row holds a heading only"}}],
+             "evidence":{"search":{"consulted":["team.work.elements"],
+               "lookedFor":"an environmental impact entry","boundary":"%s"}},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],
+               "complete":true}}
+            """.formatted(summary, summary, boundary));
+        return submitted(candidate);
+    }
+
+    @Test
+    void shouldAdmitAnAbsenceOverABoardWhoseImagesItNamesAsTheLimit() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE", "WIDGET"));
+        var request = missingImpact(
+                "Among the text on the board, no environmental impact is named; images and widgets were not read",
+                "the text on the board; 2 images and 1 widget were not read");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged)
+                .singleElement()
+                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    /** Each place must name each kind: the boundary for admission, the reader's text for the team. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "No environmental impact is named | the text on the board; images were not read | images",
+                "Among the text, no environmental impact is named; images were not read | the text on the board"
+                        + " | images",
+                "Among the text, no environmental impact is named; images were not read"
+                        + " | the text on the board; images were not read | widgets"
+            })
+    void shouldOfferACorrectionForAnAbsenceOverUnreadContentThatItDoesNotName(
+            String summary, String boundary, String unnamed) {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, unnamed.equals("widgets") ? List.of("IMAGE", "WIDGET") : List.of("IMAGE"));
+        var request = missingImpact(summary, boundary);
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message())
+                    .isEqualTo("The result names team.work.elements as consulted, but its capture did not read "
+                            + unnamed + ", and the result does not name them as the limit of what it says is absent");
+        });
+        prepare(job, request).record(job);
+        assertWithheldAs(CandidateRefusal.ABSENCE_UNBOUNDED, "did not read " + unnamed);
+    }
+
+    /** A drawing can be the arrow that a claim calls absent, and a hidden layer can hold any text. */
+    @ParameterizedTest
+    @ValueSource(strings = {"DRAWING", "HIDDEN", "NOT_CAPTURED"})
+    void shouldWithholdAnAbsenceOverABoardThatLeftOutMoreThanUnreadContent(String code) {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE", code));
+        var request = missingImpact(
+                "Among the text, no environmental impact is named; images were not read",
+                "the text on the board; images were not read");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+        assertWithheldAs(
+                CandidateRefusal.SOURCE_UNAVAILABLE,
+                "The result names team.work.elements as consulted, but its capture left part of it out");
+    }
+
+    @Test
+    void shouldAdmitAUniversalMetOverTheTextThatNamesTheImagesItDidNotRead() {
+        var bounded = universalMet(
+                TEAM_ELEMENTS, "Every phase among the text on the board has a user action; images were not read");
+        var unbounded = universalMet(TEAM_ELEMENTS, "Every phase has a user action");
+        var images = CapturedEvidence.of(manifestOf(TEAM_ELEMENTS, SourceCompleteness.PARTIAL, List.of("IMAGE")));
+        var drawings =
+                CapturedEvidence.of(manifestOf(TEAM_ELEMENTS, SourceCompleteness.PARTIAL, List.of("IMAGE", "DRAWING")));
+
+        assertThat(ReviewOutputService.incompleteCapture(bounded, images)).isNull();
+        assertThat(ReviewOutputService.incompleteCapture(unbounded, images))
+                .contains("team.work.elements left out IMAGE");
+        assertThat(ReviewOutputService.incompleteCapture(bounded, drawings))
+                .contains("team.work.elements left out IMAGE, DRAWING");
+    }
+
     /** A live candidate exactly as the runner submitted it. */
     private ObjectNode live(String reviewId) {
         try (var in =
