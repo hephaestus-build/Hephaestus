@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ModelAssignment, AvailableLlmModel } from "@/api/types.gen";
 
+import { renderWithRouter } from "@/test/router-harness";
+
 import { ModelAssignmentsPage, type ModelAssignmentsPageProps } from "./ModelAssignmentsPage";
 
 const inHouseModel: AvailableLlmModel = {
@@ -89,6 +91,33 @@ const timeoutInput = (scope: Scope) =>
 	scope.getByLabelText<HTMLInputElement>(/^Timeout \(seconds\)/u);
 
 describe("ModelAssignmentsPage", () => {
+	it("shows the saved Cloud model instead of its In-house fallback while reviews are off", async () => {
+		await renderWithRouter(
+			<Page
+				practicesEnabled={false}
+				bindings={[
+					inHouseBinding,
+					{
+						...inHouseBinding,
+						dataHandlingTier: "CLOUD",
+						instanceModelId: cloudModel.id,
+						ready: false,
+						servedTiers: [],
+					},
+				]}
+			/>,
+			"/w/demo/admin/models",
+		);
+		const summary = await screen.findByRole("button", { name: rowName("Practice reviews") });
+		const cells = within(summary);
+		cells.getByText(inHouseModel.displayName);
+		cells.getByText(cloudModel.displayName);
+		expect(cells.getAllByText("(not used while practice reviews are off)")).toHaveLength(2);
+		cells.getByText("none");
+		cells.getByText("Off");
+		expect(summary.getAttribute("aria-expanded")).toBe("false");
+	});
+
 	it("renders one row per tier under each purpose, with the undeclared row last", () => {
 		renderPage();
 		const reviews = purposeRegion("Practice reviews");
