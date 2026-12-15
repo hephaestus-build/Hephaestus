@@ -161,6 +161,8 @@ That step also deletes the feedback written from those results after you confirm
 After the first temporary database failure, the request stays in `ERASING` with `STORE_ERASURE_RETRY_PENDING`, and the job tries again on its next pass.
 A repeated or permanent failure stops the request in `FAILED` with `STORE_ERASURE_FAILED`.
 The page shows **Erasure stopped**.
+While the request is in `ERASING` or `FAILED`, history does not show the results of migrated history in the workspaces where the person was active.
+When the erasure completes, history shows them again without their text.
 
 A store that waits too long for a row that another transaction holds, for example during a workspace purge, does not stop the request.
 The request stays in `ERASING`, and a later pass continues from that store.
