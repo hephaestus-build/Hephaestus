@@ -1431,12 +1431,20 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 "Among the text, no environmental impact is named; images were not read | the text on the board"
                         + " | images",
                 "Among the text, no environmental impact is named; images were not read"
-                        + " | the text on the board; images were not read | widgets"
+                        + " | the text on the board; images were not read | widgets",
+                "Among the text, no environmental impact is named; images were not read"
+                        + " | the text on the board; images were not read | embeds"
             })
     void shouldOfferACorrectionForAnAbsenceOverUnreadContentThatItDoesNotName(
             String summary, String boundary, String unnamed) {
         teamPractice();
-        captureOf(TEAM_ELEMENTS, unnamed.equals("widgets") ? List.of("IMAGE", "WIDGET") : List.of("IMAGE"));
+        captureOf(
+                TEAM_ELEMENTS,
+                switch (unnamed) {
+                    case "widgets" -> List.of("IMAGE", "WIDGET");
+                    case "embeds" -> List.of("IMAGE", "EMBED");
+                    default -> List.of("IMAGE");
+                });
         var request = missingImpact(summary, boundary);
 
         assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
