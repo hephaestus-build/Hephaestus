@@ -16,10 +16,10 @@ import { cn } from "cn";
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-/**
- * ⚠️ Diverges from the shadcn registry — `shadcn add drawer` drops the following; re-apply them.
+/*
+ * Deliberate choices:
  *
- * 1. `DrawerContent` takes `size`: `default` is upstream's width, `detail` a panel that replaces a
+ * 1. `DrawerContent` takes `size`: `default` is the standard width, `detail` a panel that replaces a
  *    page, `panel` a fixed tool column beside one. Each owns its width and `--peek`.
  * 2. `DrawerContent` takes `dimWhenNested`, documented at its definition.
  * 3. `DrawerBody`, the scrollable middle, keyboard-focusable so a submitting form's disabled
@@ -51,6 +51,15 @@ const SIDES = { down: "bottom", up: "top", left: "left", right: "right" } as con
 /** Critically damped, so a panel never overshoots, and about as quick as `--drawer-enter`. */
 const PHYSICS = { response: 0.3, dampingRatio: 1 };
 
+/**
+ * **Use it** to inspect details or use a tool while keeping the page in view.
+ * **Not for** a short task that needs full attention. Use Dialog. Give a destination its own route.
+ *
+ * Do: keep a visible close action and put long content in DrawerBody.
+ * Don't: rely on a swipe as the only way back.
+ *
+ * [APG modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/components/drawer)
+ */
 function Drawer({
 	modal = true,
 	showSwipeHandle = false,
@@ -67,10 +76,12 @@ function Drawer({
 	);
 }
 
+/** Opens the drawer and receives focus when it closes. */
 function DrawerTrigger(props: ComponentProps<typeof DrawerTriggerPrimitive>) {
 	return <DrawerTriggerPrimitive {...props} />;
 }
 
+/** Closes the current level. */
 function DrawerClose(props: ComponentProps<typeof DrawerClosePrimitive>) {
 	return <DrawerClosePrimitive {...props} />;
 }
@@ -109,12 +120,8 @@ const DrawerTitleContext = createContext<{
 	setTitleId: (id: string | undefined) => void;
 } | null>(null);
 
-/**
- * `dimWhenNested` is a deliberate departure from the upstream shadcn drawer, which fades a covered
- * drawer's content to nothing. That reads correctly for a bottom sheet, where only a sliver
- * of the parent shows; a wide side panel leaves a real column of the parent on screen, and an empty
- * column is worse than a readable one.
- */
+/* A covered bottom sheet shows only a sliver. Keep the exposed column of a wide side panel readable with dimWhenNested={false}. */
+/** Holds the panel and determines how much of a covered level stays visible. */
 function DrawerContent({
 	className,
 	children,
@@ -171,6 +178,7 @@ function DrawerContent({
 	);
 }
 
+/** Keeps the title and description above the scrolling body. */
 function DrawerHeader({ className, ...props }: ComponentProps<"div">) {
 	return (
 		// `shrink-0`: `DrawerBody` is `flex-1` off a zero basis, so the header is what would be squashed.
@@ -182,10 +190,11 @@ function DrawerHeader({ className, ...props }: ComponentProps<"div">) {
 	);
 }
 
-/**
+/*
  * The scrollable middle of a drawer. `min-h-0` is load-bearing — a flex item's automatic minimum
  * size is its content, so without it the body refuses to shrink and the panel overflows.
  */
+/** Provides a keyboard-accessible scroll region named by the title. */
 function DrawerBody({ className, tabIndex = 0, ...props }: ComponentProps<"div">) {
 	const titleId = useContext(DrawerTitleContext)?.titleId;
 	// Only a Tab stop needs a name. A body that its caller takes out of the Tab order, such as a
@@ -216,6 +225,7 @@ const drawerFooterVariants = cva(
 	},
 );
 
+/** Keeps actions in reach below the body. */
 function DrawerFooter({
 	className,
 	tone,
@@ -231,6 +241,7 @@ function DrawerFooter({
 	);
 }
 
+/** Names the panel and its scrollable body. */
 function DrawerTitle({ className, ...props }: Styled<ComponentProps<typeof DrawerTitlePrimitive>>) {
 	const setTitleId = useContext(DrawerTitleContext)?.setTitleId;
 	return (
@@ -246,6 +257,7 @@ function DrawerTitle({ className, ...props }: Styled<ComponentProps<typeof Drawe
 	);
 }
 
+/** Describes the panel to readers and screen readers. */
 function DrawerDescription({
 	className,
 	...props

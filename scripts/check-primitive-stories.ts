@@ -30,7 +30,6 @@ export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"combobox",
 	"command",
 	"dialog",
-	"drawer",
 	"hover-card",
 	"label",
 	"listbox",
@@ -38,7 +37,6 @@ export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"radio-group",
 	"sheet",
 	"tabs",
-	"tooltip",
 ]);
 
 /** The primitives with a story that did not meet the docs standard when it started. */
