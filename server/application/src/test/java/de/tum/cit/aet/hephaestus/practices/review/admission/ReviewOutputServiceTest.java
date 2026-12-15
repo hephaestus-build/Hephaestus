@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -1351,9 +1352,16 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     private void teamPractice() {
         var base = RuntimeReviewTestData.assignment(5L, null);
         var pinned = base.practice();
+        var item = base.item();
         var team = new ReviewAssignmentSnapshot(
                 base.id(),
-                base.item(),
+                new ItemRef(
+                        item.workspaceId(),
+                        item.itemId(),
+                        new ItemKind("team.board"),
+                        item.sourceId(),
+                        item.parentId(),
+                        item.path()),
                 base.version(),
                 base.developerId(),
                 base.practiceSlug(),
@@ -1384,6 +1392,15 @@ class ReviewOutputServiceTest extends BaseUnitTest {
      * or leaves them out.
      */
     private AdmissionRequestDTO missingImpact(String summary, String boundary) {
+        return boardNotMet(summary, """
+                {"type":"duty","criterionQuote":"at least one specifically described impact","event":0,
+                 "explanation":"The row holds a heading only"}""", """
+                {"search":{"consulted":["team.work.elements"],"lookedFor":"an environmental impact entry",
+                 "boundary":"%s"}}""".formatted(boundary));
+    }
+
+    /** A Not met on the Environmental Impact row with this basis and evidence; the summary is also the explanation. */
+    private AdmissionRequestDTO boardNotMet(String summary, String basis, String evidence) {
         var candidate = (ObjectNode) mapper.readTree("""
             {"outcome":"NOT_MET",
              "summary":"%s",
@@ -1395,13 +1412,11 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                "citations":[{"sourceKind":"team.work.elements","sourcePath":"inputs/context/snapshot/main.txt",
                  "path":"context/snapshot/main.txt","startLine":4,"endLine":4,
                  "quote":"Row 6, column 1: Environmental Impact"}],
-               "basis":{"type":"duty","criterionQuote":"at least one specifically described impact","event":0,
-                 "explanation":"The row holds a heading only"}}],
-             "evidence":{"search":{"consulted":["team.work.elements"],
-               "lookedFor":"an environmental impact entry","boundary":"%s"}},
+               "basis":%s}],
+             "evidence":%s,
              "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],
                "complete":true}}
-            """.formatted(summary, summary, boundary));
+            """.formatted(summary, summary, basis, evidence));
         return submitted(candidate);
     }
 
@@ -1420,6 +1435,82 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertThat(staged)
                 .singleElement()
                 .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    private static final String DUTY = """
+            {"type":"duty","criterionQuote":"at least one specifically described impact","event":0,
+             "explanation":"The row holds a heading only"}""";
+    private static final String INTRODUCED = """
+            {"type":"introduced","head":0,"explanation":"The row names a feeling where the criteria ask for an impact"}""";
+
+    /** A duty that the board lacks is an absence: over unread images it needs a search whose boundary names them. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "No environmental impact is named",
+                "Among the text on the board, no environmental impact is named; images were not read"
+            })
+    void shouldOfferACorrectionForADutyThatTheBoardLacksWithoutASearch(String summary) {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE"));
+        var request = boardNotMet(summary, DUTY, "{}");
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message())
+                    .isEqualTo("The result says that what team.work.elements shows lacks a duty of the criteria, but"
+                            + " its capture did not read images, and the result names no search of it whose boundary"
+                            + " names them");
+        });
+    }
+
+    @Test
+    void shouldAdmitADutyThatTheBoardLacksWhenItsSearchNamesTheImagesItDidNotRead() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE"));
+        var request = boardNotMet(
+                "Among the text on the board, no environmental impact is named; images were not read", DUTY, """
+                {"search":{"consulted":["team.work.elements"],"lookedFor":"an environmental impact entry",
+                 "boundary":"the text on the board; images were not read"}}""");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged)
+                .singleElement()
+                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    /** A drawing can hold what the duty asks for, so no wording makes the claim true. */
+    @Test
+    void shouldWithholdADutyThatTheBoardLacksWhenItsCaptureLeftOutADrawing() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE", "DRAWING"));
+        var request = boardNotMet(
+                "Among the text on the board, no environmental impact is named; images were not read", DUTY, "{}");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        assertWithheldAs(
+                CandidateRefusal.SOURCE_UNAVAILABLE,
+                "The result says that what team.work.elements shows lacks a duty of the criteria, but its capture"
+                        + " left part of it out");
+    }
+
+    /** A problem with what the board holds speaks only for the lines it cites, as on any other work. */
+    @ParameterizedTest
+    @ValueSource(strings = {"IMAGE", "DRAWING", "HIDDEN"})
+    void shouldAdmitAProblemWithWhatTheBoardHoldsWhateverItsCaptureLeftOut(String code) {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of(code));
+        var request = boardNotMet("The Environmental Impact row names a feeling", INTRODUCED, "{}");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
     }
 
     /** Each place must name each kind: the boundary for admission, the reader's text for the team. */
