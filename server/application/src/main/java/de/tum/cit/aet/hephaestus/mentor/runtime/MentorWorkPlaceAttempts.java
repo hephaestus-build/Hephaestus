@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
+
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -362,10 +364,6 @@ public class MentorWorkPlaceAttempts {
         owners.ofWorkPlaceJob(place.workspaceId(), place.workPlaceId());
         var _ = rows.lock(place.workspaceId(), place.workPlaceId());
         return true;
-    }
-
-    private static double seconds(Duration duration) {
-        return duration.toMillis() / 1000.0;
     }
 
     private record Holding(

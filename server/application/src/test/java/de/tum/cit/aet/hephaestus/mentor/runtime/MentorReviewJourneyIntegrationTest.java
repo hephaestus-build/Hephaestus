@@ -360,7 +360,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
-                mock(TeamReviewWork.class));
+                mock(TeamReviewWork.class),
+                mock(TeamQuestionWork.class));
     }
 
     @AfterEach

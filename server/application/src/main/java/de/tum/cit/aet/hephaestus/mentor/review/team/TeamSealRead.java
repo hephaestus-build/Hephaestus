@@ -219,6 +219,15 @@ class TeamSealRead {
      * provider's login and display name. Two reads, whatever the team's size.
      */
     TeamSealReply.MemberNames names(List<Long> members) {
+        return names(members, accounts, identities, providers);
+    }
+
+    /** {@link #names(List)}, for another read of the team's members. */
+    static TeamSealReply.MemberNames names(
+            List<Long> members,
+            AccountSummaryQuery accounts,
+            AccountIdentityQuery identities,
+            GitProviderRegistry providers) {
         var displayNames = new LinkedHashSet<String>();
         var logins = new LinkedHashSet<String>();
         accounts.findAllByIds(members).values().forEach(account -> displayNames.add(account.displayName()));

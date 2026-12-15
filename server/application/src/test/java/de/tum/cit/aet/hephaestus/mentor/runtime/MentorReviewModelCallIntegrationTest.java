@@ -250,7 +250,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
-                mock(TeamReviewWork.class));
+                mock(TeamReviewWork.class),
+                mock(TeamQuestionWork.class));
 
         review = seeds.sealed("MENTOR");
         seeds.event(review, "now()");

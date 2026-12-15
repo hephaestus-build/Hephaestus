@@ -65,6 +65,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -200,7 +201,14 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         personalAdmission = mock(PersonalModelAdmission.class);
         when(personalAdmission.admit(anyLong())).thenAnswer(call -> personalDecision);
         when(personalAdmission.authorizeResult(any())).thenAnswer(call -> resultAuthority);
-        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
+        intake = new MentorIntake(
+                rows,
+                fence,
+                owners,
+                authorization,
+                mock(MentorEffects.class),
+                mock(MentorTeamAttempts.class),
+                Clock.systemUTC());
         attempts = wiring(authorization, store(), List.of());
     }
 
