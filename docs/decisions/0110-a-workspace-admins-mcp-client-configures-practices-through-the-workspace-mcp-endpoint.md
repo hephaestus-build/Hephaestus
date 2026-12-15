@@ -461,8 +461,10 @@ Three facts keep the grant away from instance administration:
 
 **Decision.** On one person's work, a trial tool returns trial output only to that person, when that person chose **Cloud**. Any other caller gets the status, the reason code and the outcome, with `detailWithheld` set, whatever the person chose. Work of two or more people and a team's board keep the rules of the update of 2026-11-16 and of ADR 0118.
 
-**Reason.** On one person's work, trial output that follows that person's AI choice would tell the caller that choice, and a person's own settings are private ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 4).
+**Reason.** On one person's work, trial output that follows that person's AI choice would tell the caller that choice, and staff get no per-person path ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1).
 
 **What stays.** The trial still runs, and it still gives its status and outcome. The web app's trial view is unchanged.
 
-**Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an admin who runs a trial on another person's work gets trial output for any AI choice of that person, or when that person does not get it after choosing **Cloud**.
+**A trial that cannot run.** When the person's AI choice allows no ready model, another caller gets the refusal of a trial in which no eligible person holds the role. When the choice changes after the trial starts, the trial ends as one that had no model. Both answers have other causes too. Only the person reads the cause.
+
+**Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an admin who runs a trial on another person's work gets trial output for any AI choice of that person, or when that person does not get it after choosing **Cloud**. `ReviewRequestRejectedTest` fails when the refusal of a trial on another person's work names the AI choice.

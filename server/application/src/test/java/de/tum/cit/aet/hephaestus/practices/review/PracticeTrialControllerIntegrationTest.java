@@ -245,7 +245,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     /**
      * ADR 0110, update of 2026-12-15: on one person's work, the detail would tell an admin that person's AI choice,
-     * which is private (ADR 0125 decision 4). The admin gets the same answer whatever the person chose.
+     * which no staff path may show (ADR 0125 decision 1). The admin gets the same answer whatever the person chose.
      */
     @Test
     void shouldGiveTheDetailOfOnePersonsWorkOnlyToThatPerson() {

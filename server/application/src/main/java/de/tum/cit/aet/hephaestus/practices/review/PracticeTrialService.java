@@ -146,7 +146,8 @@ public class PracticeTrialService {
      * Whether the admin may read what the trial found through an MCP client, which sends what it reads to the admin's
      * own model (ADR 0110, update of 2026-11-16): the admin started the trial, and every person whose work it read
      * chose Cloud and is not suppressed. On one person's work, only that person reads it (ADR 0110, update of
-     * 2026-12-15). For a team's submitted work, the team AI rule permits it instead (ADR 0118, amendment of 2026-12-09). The people are those the review attributes the item to, as model routing
+     * 2026-12-15). For a team's submitted work, the team AI rule permits it instead (ADR 0118, amendment of
+     * 2026-12-09). The people are those the review attributes the item to, as model routing
      * reads them. Work attributed to nobody, or to an account that is gone, has no one who chose Cloud. It runs with no
      * transaction: a preference read that finds no account must not mark a surrounding one rollback-only.
      */
@@ -171,8 +172,8 @@ public class PracticeTrialService {
             people.add(developer.longValue());
         }
         if (people.isEmpty()) return false;
-        // On one person's work, the answer would tell the caller that person's AI choice, which is private (ADR 0125
-        // decision 4). Only that person reads it.
+        // On one person's work, the answer would tell the caller that person's AI choice, which no staff path may
+        // show (ADR 0125 decision 1). Only that person reads it.
         if (people.size() == 1 && !people.contains(accountId)) return false;
         return people.stream().allMatch(person -> chosenCloud(workspaceId, person));
     }
