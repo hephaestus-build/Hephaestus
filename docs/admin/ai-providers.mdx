@@ -281,7 +281,9 @@ The server fails a call whose stream sends nothing for 2 minutes.
 
 Some model servers make a model think unless the request turns thinking off with a field of their own, such as Qwen3 on vLLM.
 Hephaestus sends only the standard reasoning effort, so **None** does not turn that thinking off.
-The model can spend its whole output limit on thinking, and the turn fails.
+The model can spend its whole output limit on thinking before it writes an answer.
+A conversation turn then asks the model once more, with the least thinking.
+If the model again writes no answer, the turn fails.
 
 1. Set the default chat template arguments of the model server so that `enable_thinking` is `false`.
 2. Restart the model server.

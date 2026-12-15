@@ -76,6 +76,12 @@ public class ConversationTurnCompletion {
     static final String UNVERIFIABLE = "Hephaestus could not check whether its answer showed the feedback.";
     static final String SLACK_PARTLY = "Slack showed only part of what Hephaestus's answer showed of the feedback.";
 
+    /**
+     * The {@code detail} of an ended turn that its sandbox did not report a kind of failure for. Every series of the
+     * completed counter carries the tag, so its values stay the sandbox's closed failure details and this one.
+     */
+    static final String NO_DETAIL = "none";
+
     private @Nullable EvaluationObservations evaluation;
 
     @Autowired(required = false)
@@ -164,6 +170,7 @@ public class ConversationTurnCompletion {
         long workspaceId = turn.getWorkspaceId();
         UUID turnId = turn.getId();
         String status = turn.getStatus().name().toLowerCase(Locale.ROOT);
+        String detail = null;
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "conversation.turn.ended")
                 .addKeyValue(StructuredLogKeys.WORKSPACE_ID, workspaceId)
@@ -174,6 +181,7 @@ public class ConversationTurnCompletion {
                 .log("Conversation turn ended"));
         if (turn.getStatus() == ConversationTurn.Status.FAILED) {
             String failureCause = ending.cause() == null ? turn.getFailureCause() : ending.cause();
+            detail = ConversationTurn.sandboxDetail(failureCause);
             ModelCallFailure lastFailedCall = ending.lastFailedCall();
             turns.recordFailure(
                     turn,
@@ -206,7 +214,8 @@ public class ConversationTurnCompletion {
                         case STOPPED -> "stopped";
                         case FAILED -> "failed";
                         default -> "success";
-                    });
+                    },
+                    detail);
         Instant started = turn.getStartedAt();
         Instant finished = turn.getFinishedAt();
         if (turn.getSurface() != ConversationTurn.Surface.SYSTEM && started != null && finished != null) {
@@ -295,7 +304,7 @@ public class ConversationTurnCompletion {
                 && turn.getStatus() == ConversationTurn.Status.QUEUED) {
             meters.counter(AgentMetrics.CONVERSATION_TURN_RETRIED).increment();
         }
-        if (turn.getSurface() != ConversationTurn.Surface.SYSTEM) completed("lease_expired");
+        if (turn.getSurface() != ConversationTurn.Surface.SYSTEM) completed("lease_expired", null);
     }
 
     /**
@@ -313,8 +322,13 @@ public class ConversationTurnCompletion {
                         () -> bill(taken.workspaceId(), taken.turnId(), taken.attempt()));
     }
 
-    private void completed(String outcome) {
-        meters.counter(AgentMetrics.CONVERSATION_TURN_COMPLETED, "outcome", outcome)
+    private void completed(String outcome, @Nullable String detail) {
+        meters.counter(
+                        AgentMetrics.CONVERSATION_TURN_COMPLETED,
+                        "outcome",
+                        outcome,
+                        "detail",
+                        detail == null ? NO_DETAIL : detail)
                 .increment();
     }
 

@@ -57,6 +57,7 @@ import {
 	reasoningSetting,
 	registerHephaestusProvider,
 	registerRunProvider,
+	type SessionThinkingLevel,
 } from "./pi-provider.ts";
 import { openRunSession } from "./pi-session.ts";
 import { AGENT_DIR, WORKSPACE } from "./sandbox-paths.ts";
@@ -93,6 +94,14 @@ const RETRY_DELAYS_MS = [1000, 2000, 4000];
 
 /** Pi requires a type for a custom message; the cache breakpoint finds the situation by its `<situation>` text. */
 const SITUATION_TYPE = "turn-situation";
+
+/** The custom message that asks once more for an answer that the output limit cut off before its first word. */
+const CUT_OFF_TYPE = "turn-cut-off";
+
+/** What the model reads after its answer was cut off before any words: its thinking took the room of the answer. */
+export const CUT_OFF_STEER =
+	"Your reply was cut off at the output limit before any words. Answer now, briefly, from what you have " +
+	"already read. Call no tool.";
 
 /** The stage label when no tool runs, and for a tool no label names. */
 export const THINKING_STAGE = "conversation.stage.thinking";
@@ -682,11 +691,19 @@ function contextTokens(session: AgentSession): number {
 }
 
 /**
- * Writes every summary with thinking off: a reasoning model would spend Pi's summary output cap on thinking and leave
- * the summary unfinished. Pi reads the session's level when it asks for a summary, so the level is `off` for the span
- * of a compaction and restored after it. Pi maps `off` to each API's own control and sends no provider-specific field;
- * a model server that thinks by default keeps thinking (`docs/admin/ai-providers.mdx`). The level goes on the agent's
- * state, not through setThinkingLevel, which would store the change in the conversation.
+ * The least thinking that a call asks for. Pi maps `off` to each API's own control: the Messages API receives
+ * `thinking: { type: "disabled" }`, the Responses API `reasoning: { effort: "none" }`, and chat completions no
+ * `reasoning_effort`, so the model server's default applies. The accepted efforts of a chat completions server are not
+ * known here, and a value that the model does not accept fails the call. A route without an effort sends none of these
+ * fields. A model server that thinks by default keeps thinking (`docs/admin/ai-providers.mdx`). The level goes on the
+ * agent's state, not through setThinkingLevel, which would store the change in the conversation.
+ */
+const LOWEST_THINKING: SessionThinkingLevel = "off";
+
+/**
+ * Writes every summary with the least thinking: a reasoning model would spend Pi's summary output cap on thinking and
+ * leave the summary unfinished. Pi reads the session's level when it asks for a summary, so the level is
+ * `LOWEST_THINKING` for the span of a compaction and restored after it.
  */
 function summaryThinkingOff(session: AgentSession) {
 	let restore: (() => void) | null = null;
@@ -695,7 +712,7 @@ function summaryThinkingOff(session: AgentSession) {
 			if (event.type === "compaction_start") {
 				const { state } = session.agent;
 				const level = state.thinkingLevel;
-				state.thinkingLevel = "off";
+				state.thinkingLevel = LOWEST_THINKING;
 				restore = () => {
 					state.thinkingLevel = level;
 				};
@@ -1580,11 +1597,17 @@ export async function runTurn(
 	let appended: { manager: SessionManager; stored: number } | null = null;
 	// Whether the worker took the turn's end: a turn abandoned to a lost lease is the reaper's to end.
 	let ended = false;
+	// An answer cut off before its first word and the request for another, which no later turn reads.
+	const leftOut = new Set<string>();
 	let partials: PartialStream | null = null;
 	// The only write of the turn's entries (ConversationTurnService.end).
 	const end: Ending = async (outcome, reason, detail, failure) => {
 		const turnEntries =
-			appended === null ? [] : withoutOmitted(appended.manager.getEntries().slice(appended.stored));
+			appended === null
+				? []
+				: withoutOmitted(appended.manager.getEntries().slice(appended.stored)).filter(
+						(entry) => !leftOut.has(entry.id),
+					);
 		const entries = outcome === "FAILED" ? summariesOf(turnEntries) : turnEntries;
 		if (outcome === "FAILED") {
 			// A thrown failure's summary is its kind, which is `detail`, with the worker's status when it answered.
@@ -1700,6 +1723,36 @@ export async function runTurn(
 			// own calls never ran, and later turns read the answer without them
 			// (ConversationContextPathBuilder.keepCutOffAnswer).
 			await agent.waitForIdle();
+			// A reasoning model can spend the whole output limit on thinking. Its answer then gets one more call with
+			// the least thinking, as a review's cut-off call gets one steer (pi-runner.ts); a second cut ends the turn.
+			const answered = withoutOmitted(sessionManager.getEntries().slice(stored));
+			if (
+				!stopped(state) &&
+				calls < MAX_TURN_MODEL_CALLS &&
+				unanswered(answered) === "output_limit"
+			) {
+				log(
+					`turn ${turnId} attempt ${state.attempt}: its answer was cut off before any words; asked again`,
+				);
+				const cut = answered.findLast(
+					(entry) => entry.type === "message" && entry.message.role === "assistant",
+				);
+				if (cut !== undefined) {
+					leftOut.add(cut.id);
+				}
+				// The session ends with the turn, so the level is not restored.
+				agent.agent.state.thinkingLevel = LOWEST_THINKING;
+				await agent.sendCustomMessage(
+					{ customType: CUT_OFF_TYPE, content: CUT_OFF_STEER, display: false },
+					{ triggerTurn: true },
+				);
+				await agent.waitForIdle();
+				for (const entry of sessionManager.getEntries().slice(stored)) {
+					if (entry.type === "custom_message" && entry.customType === CUT_OFF_TYPE) {
+						leftOut.add(entry.id);
+					}
+				}
+			}
 			partials.stop();
 			await partials.settled();
 			if (stopped(state)) {
