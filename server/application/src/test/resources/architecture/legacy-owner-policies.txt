@@ -8,6 +8,7 @@ agent_sandbox
 basis_advice_edge
 basis_edge
 basis_source_edge
+card_command
 client_session
 client_sign_in_handoff
 composer_transcript_part
