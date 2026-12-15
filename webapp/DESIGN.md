@@ -537,9 +537,8 @@ A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@u
 - **A component that UI SDK does not ship is a primitive.** Write it with `definePrimitive` and render it with `createParts` from `@ui-sdk/react/primitive`. Do not hand-roll `role="toolbar"`, `"listbox"`, `"tree"`, `"radiogroup"` or `"dialog"` in markup.
 
 `src/styles.css` imports `@ui-sdk/core/layer.css` first, so our styles win over the CSS that UI SDK adds.
-Our classes style every part today.
-ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with our tokens.
-That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.
+Our tokens and classes style every part, and they own the base look (ADR 0171, update of 2026-12-15).
+`@ui-sdk/core/web.css` is an optional trial. ADR 0171 names what the trial compares before the webapp adopts it.
 
 - A part keeps its own `role`, `data-slot` and state attributes over a prop. To give the element another role, pass it on the element in `render`. Never select on a slot name that a part overwrites.
 - A boolean state attribute has no value. Tailwind's `data-selected:` matches it.
