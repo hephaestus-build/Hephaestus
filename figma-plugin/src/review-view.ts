@@ -50,21 +50,23 @@ export function showSamples(root: Document, notes: string[]) {
  * list and the reading position where they were.
  */
 export function reviewRenderer(root: Document) {
+	// A live iframe has its own element constructors. DOMParser documents use the caller's.
+	const dom = root.defaultView ?? window;
 	const controls = {
-		section: byId("review", HTMLElement, root),
-		noTeams: byId("review-no-teams", HTMLParagraphElement, root),
-		form: byId("review-form", HTMLElement, root),
-		team: byId("review-team", HTMLSelectElement, root),
-		target: byId("review-target", HTMLSelectElement, root),
-		destination: byId("review-destination", HTMLParagraphElement, root),
-		submit: byId("review-submit", HTMLElement, root),
-		back: byId("review-back", HTMLButtonElement, root),
-		message: byId("review-message", HTMLParagraphElement, root),
-		retry: byId("review-retry", HTMLButtonElement, root),
-		latest: byId("review-latest", HTMLButtonElement, root),
-		checkAgain: byId("review-check", HTMLButtonElement, root),
-		announcement: byId("review-announcement", HTMLParagraphElement, root),
-		result: byId("review-result", HTMLElement, root),
+		section: byId("review", dom.HTMLElement, root),
+		noTeams: byId("review-no-teams", dom.HTMLParagraphElement, root),
+		form: byId("review-form", dom.HTMLElement, root),
+		team: byId("review-team", dom.HTMLSelectElement, root),
+		target: byId("review-target", dom.HTMLSelectElement, root),
+		destination: byId("review-destination", dom.HTMLParagraphElement, root),
+		submit: byId("review-submit", dom.HTMLElement, root),
+		back: byId("review-back", dom.HTMLButtonElement, root),
+		message: byId("review-message", dom.HTMLParagraphElement, root),
+		retry: byId("review-retry", dom.HTMLButtonElement, root),
+		latest: byId("review-latest", dom.HTMLButtonElement, root),
+		checkAgain: byId("review-check", dom.HTMLButtonElement, root),
+		announcement: byId("review-announcement", dom.HTMLParagraphElement, root),
+		result: byId("review-result", dom.HTMLElement, root),
 	};
 	const { section, message } = controls;
 	const drawn = new Map<string, string>();
@@ -97,8 +99,12 @@ export function reviewRenderer(root: Document) {
 		const noTeams = view.teams.every(({ value }) => value === "");
 		section.hidden = !view.visible;
 		controls.noTeams.hidden = !noTeams;
-		controls.form.hidden = noTeams || view.checkAgain;
 		setHidden(controls.back, !view.checkAgain);
+		if (view.checkAgain && controls.form.contains(root.activeElement)) {
+			// The loading message clears after the first read. Back remains available throughout.
+			controls.back.focus();
+		}
+		controls.form.hidden = noTeams || view.checkAgain;
 		select(controls.team, view.teams, view.team);
 		select(controls.target, view.targets, view.target);
 		controls.destination.textContent = view.destination;

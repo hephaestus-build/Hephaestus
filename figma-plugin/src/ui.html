@@ -18,7 +18,7 @@
 		}
 		.figma-dark { color-scheme: dark; }
 		* { box-sizing: border-box; }
-		[hidden], p:empty, ul:empty, label:has(select[hidden]) { display: none !important; }
+		[hidden], p:empty:not([role="status"]), ul:empty, label:has(select[hidden]) { display: none !important; }
 		body { background:var(--background);color:var(--foreground);font:13px/1.48 Inter, system-ui, sans-serif;margin:0;padding:16px 20px 26px;overflow-wrap:anywhere; }
 		button, select { font:inherit; color:inherit; border:1px solid var(--border); background:var(--background); border-radius:7px; padding:6px 10px; min-height:32px; cursor:pointer; }
 		button:hover, summary:hover { background:var(--muted); }
@@ -59,6 +59,7 @@
 		#preview-rows li { white-space:pre-line; margin:4px 0; }
 		.headers { border:0; }
 		#review-message { margin:12px 0; }
+		p[role="status"]:empty { margin:0; }
 		#review-result { margin-block:12px; }
 		#review-result p, aside { white-space:pre-line; }
 		article { border:1px solid var(--border);padding:14px;margin:12px 0;border-radius:10px; }

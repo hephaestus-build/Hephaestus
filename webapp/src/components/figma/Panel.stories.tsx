@@ -37,6 +37,19 @@ function panel(state: State, dark = false) {
 	if (state === "empty") {
 		byId("selection", HTMLElement, root).textContent = "Select the work you want feedback on.";
 	}
+	drawReview(root, state);
+	return (
+		<iframe
+			title="FigJam panel"
+			sandbox="allow-same-origin"
+			width="400"
+			height="520"
+			srcDoc={root.documentElement.outerHTML}
+		/>
+	);
+}
+
+function drawReview(root: Document, state: State) {
 	const messages = {
 		connect: "",
 		empty: "",
@@ -83,15 +96,6 @@ function panel(state: State, dark = false) {
 					]
 				: [],
 	});
-	return (
-		<iframe
-			title="FigJam panel"
-			sandbox="allow-same-origin"
-			width="400"
-			height="520"
-			srcDoc={root.documentElement.outerHTML}
-		/>
-	);
 }
 
 export const Connect = meta.story({ render: () => panel("connect") });
@@ -114,6 +118,15 @@ export const Ready = meta.story({
 		});
 		await userEvent.click(summary);
 		await expect(summary.parentElement).toHaveAttribute("open");
+		const root = summary.ownerDocument;
+		const submit = root.querySelector<HTMLButtonElement>("#review-submit button");
+		submit?.focus();
+		await expect(root.activeElement).toBe(submit);
+		drawReview(root, "waiting");
+		await expect(root.activeElement).toBe(root.getElementById("review-back"));
+		drawReview(root, "feedback");
+		await expect(root.activeElement).toBe(root.getElementById("review-back"));
+		drawReview(root, "ready");
 	},
 });
 export const Feedback = meta.story({ render: () => panel("feedback") });
