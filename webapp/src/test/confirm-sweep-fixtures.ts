@@ -5,6 +5,7 @@ import type {
 	ActivityCounts,
 	ConsentStatus,
 	IdentityView,
+	HostPairingRequest,
 	NotificationPreferences,
 	PasskeyStatus,
 	ProductFeedbackSharing,
@@ -103,6 +104,7 @@ import {
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
 import { profileReviews } from "@/stories/profile-reviews-story-mock-data";
+import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { ConversationFake } from "@/test/conversation-server";
 
 /**
@@ -121,6 +123,7 @@ export const GITLAB_WORKSPACE = "lrz";
 
 /** A pending request of an MCP client to act for the reader in `acme`. */
 export const MCP_REQUEST = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
+export const PAIRING_REQUEST = "4b8f0c1e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 
 /**
  * The join page reads its link's token from this tab, only for the arrival in its URL (`?arrival=`).
@@ -386,6 +389,16 @@ export const accountHandlers = [
 				"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 			],
 		} satisfies TeamProjectJoinPreview),
+	),
+	http.get(`*/user/host-pairings/${PAIRING_REQUEST}`, () =>
+		HttpResponse.json({
+			pairingId: PAIRING_REQUEST,
+			clientKind: "FIGMA_PLUGIN",
+			deviceLabel: "Maple’s editor",
+			createdAt: minutesBefore(1).toISOString(),
+			expiresAt: minutesAfter(4).toISOString(),
+			codeChoices: ["BCDFGHJK", "LMNPQRST", "VWXZBCDF"],
+		} satisfies Wire<HostPairingRequest>),
 	),
 	http.get("*/user/slack/preferences", () =>
 		HttpResponse.json({

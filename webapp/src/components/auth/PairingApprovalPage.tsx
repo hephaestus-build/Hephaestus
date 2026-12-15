@@ -24,9 +24,11 @@ export type PairingRequestView = HostPairingRequest;
  * that the server no longer has, with a wrong pick among the causes, is the `unavailable` step instead.
  */
 export type PairingAnswerRefusal =
+	| "ACCOUNT_CHANGED"
 	| "ACCOUNT_NOT_ACTIVE"
 	| "ATTEMPT_LIMIT"
 	| "RATE_LIMITED"
+	| "REQUEST_CHANGED"
 	| "FAILED";
 
 export type PairingApprovalState =
@@ -34,14 +36,22 @@ export type PairingApprovalState =
 	| { step: "no-request" }
 	| { step: "loading" }
 	/** `retryAt` is the time that `Retry-After` of a 429 names. */
-	| { step: "error"; error: unknown; pending: boolean; onRetry: () => void; retryAt?: Date }
+	| {
+			step: "error";
+			error: unknown;
+			pending: boolean;
+			onRetry: () => void;
+			retryAt?: Date;
+			retryDisabled?: boolean;
+	  }
 	/** No pending request has this id: it ended, expired, was answered, or the pick was wrong. */
 	| { step: "unavailable" }
 	| {
 			step: "request";
 			request: PairingRequestView;
 			pending?: "approve" | "refuse";
-			refusal?: { reason: PairingAnswerRefusal; retryAt?: Date };
+			answerDisabled?: boolean;
+			refusal?: { reason: Exclude<PairingAnswerRefusal, "ACCOUNT_CHANGED">; retryAt?: Date };
 			onApprove: (userCode: string) => void;
 			onRefuse: () => void;
 	  }
@@ -50,6 +60,7 @@ export type PairingApprovalState =
 
 export interface PairingApprovalPageProps {
 	state: PairingApprovalState;
+	account?: { name: string; refusal?: Extract<PairingAnswerRefusal, "ACCOUNT_CHANGED"> };
 }
 
 /** The editor shows its code as two groups of four, so the page shows the choices the same way. */
@@ -62,7 +73,7 @@ function formatCode(code: string): string {
  * The editor opens this page for its own request. The member picks the code that the editor shows
  * from three: a link that someone else sends names their request, whose code the member's editor does not show.
  */
-export function PairingApprovalPage({ state }: PairingApprovalPageProps) {
+export function PairingApprovalPage({ state, account }: PairingApprovalPageProps) {
 	const id = useId();
 	return (
 		<PageLayout className="max-w-xl py-10">
@@ -75,6 +86,20 @@ export function PairingApprovalPage({ state }: PairingApprovalPageProps) {
 				<h1 id={`${id}-heading`} className="text-2xl font-semibold">
 					Connect an editor
 				</h1>
+				{account?.refusal === "ACCOUNT_CHANGED" ? (
+					<Alert variant="warning" urgent>
+						<AlertTitle>Your signed-in account changed</AlertTitle>
+						<AlertDescription>
+							Signed in as <bdi>{account.name}</bdi>.
+						</AlertDescription>
+					</Alert>
+				) : (
+					account !== undefined && (
+						<p className="text-sm text-muted-foreground">
+							Signed in as <bdi>{account.name}</bdi>.
+						</p>
+					)
+				)}
 				<Step state={state} />
 			</section>
 		</PageLayout>
@@ -106,13 +131,6 @@ function NoLongerAvailable() {
 	);
 }
 
-function TryAgainAfter({ retryAt }: { retryAt: Date }) {
-	const now = useNow();
-	return retryAt.getTime() > now ? (
-		<p className="text-sm text-muted-foreground">Try again after {formatTime(retryAt)}.</p>
-	) : null;
-}
-
 function Step({ state }: PairingApprovalPageProps) {
 	switch (state.step) {
 		case "no-request": {
@@ -133,9 +151,14 @@ function Step({ state }: PairingApprovalPageProps) {
 						error={state.error}
 						title="We could not load this request"
 						pending={state.pending}
+						retryDisabled={state.retryDisabled}
 						onRetry={state.onRetry}
 					/>
-					{state.retryAt !== undefined && <TryAgainAfter retryAt={state.retryAt} />}
+					{state.retryAt !== undefined && state.retryDisabled === true && (
+						<p className="text-sm text-muted-foreground">
+							Try again after {formatTime(state.retryAt)}.
+						</p>
+					)}
 				</div>
 			);
 		}
@@ -183,6 +206,9 @@ function refusalNotice(
 		case "RATE_LIMITED": {
 			return { title: "Too many requests", text: later };
 		}
+		case "REQUEST_CHANGED": {
+			return { title: "This request changed", text: "Pick the code again." };
+		}
 		case "FAILED": {
 			return { title: "We could not send your answer", text: "Try again." };
 		}
@@ -192,6 +218,7 @@ function refusalNotice(
 function RequestStep({
 	request,
 	pending,
+	answerDisabled,
 	refusal,
 	onApprove,
 	onRefuse,
@@ -199,7 +226,7 @@ function RequestStep({
 	const id = useId();
 	const now = useNow();
 	const [userCode, setUserCode] = useState<string | null>(null);
-	const busy = pending !== undefined;
+	const busy = pending !== undefined || answerDisabled === true;
 	if (now >= request.expiresAt.getTime()) {
 		return <NoLongerAvailable />;
 	}
@@ -250,9 +277,10 @@ function RequestStep({
 				editor shows none of these codes, decline.
 			</p>
 			<p className="text-sm text-muted-foreground">
-				The editor can then submit your work. It can read your feedback and your team’s feedback,
-				and talk with the mentor, in every team that you belong to. It can do nothing else in
-				Hephaestus. You can sign it out in Settings, under Active sessions.
+				The editor can then submit your work. Only current members of your team can see what it
+				submits. It can also read your feedback and your team’s feedback, and talk with the mentor,
+				in every team that you belong to. It can do nothing else in Hephaestus. You can sign it out
+				in Settings, under Active sessions.
 			</p>
 			<AlertRegion>
 				{notice !== undefined && (
