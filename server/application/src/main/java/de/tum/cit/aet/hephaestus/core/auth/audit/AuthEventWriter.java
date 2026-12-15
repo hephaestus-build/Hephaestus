@@ -43,12 +43,18 @@ public class AuthEventWriter {
         return persist(data);
     }
 
-    /**
-     * Stages the event atomically with its owning operation; the caller owns the commit. The insert runs now, not at
-     * the commit, so a failed insert is counted here and the caller can refuse its operation with its own answer.
-     */
+    /** Stages the event atomically with its owning operation; the caller owns the commit. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean writeInCurrentTransaction(AuthEventData data) {
+        return persist(data, false);
+    }
+
+    /**
+     * Stages the event like {@link #writeInCurrentTransaction} and inserts it now, not at the commit, so a failed
+     * insert is counted here and the caller can refuse its operation with its own answer.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean writeNowInCurrentTransaction(AuthEventData data) {
         return persist(data, true);
     }
 

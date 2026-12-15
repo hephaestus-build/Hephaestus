@@ -34,6 +34,8 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +46,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 @WorkspaceAgnostic("Session lifecycle is account-scoped, not workspace-scoped")
 public class AuthSessionService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthSessionService.class);
 
     // Reissue covers concurrent refresh responses. A later renewal must evict a successor that another holder obtained
     // first.
@@ -286,8 +290,10 @@ public class AuthSessionService {
                 .account(accountId)
                 .actingAccount(accountId)
                 .details(details)
-                .recordInCurrentTransaction();
+                .recordNowInCurrentTransaction();
         if (!staged) {
+            // The writer logged the database error. This line says what the person was refused; it names no session.
+            log.error("auth.session: sign-out refused because its audit row could not be written; accountId={}", accountId);
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
         }

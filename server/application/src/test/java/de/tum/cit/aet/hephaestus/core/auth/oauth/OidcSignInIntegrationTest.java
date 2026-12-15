@@ -336,7 +336,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     void shouldClearAnInvalidIdentifierAndStillSignIn() {
         String registration = providerWithClaim("invalid-claim", "uid");
         List<Object> invalidValues = List.of(
-                "", "z".repeat(65), "zz00 aaa", "zz00\u00a0aaa", "zz00\u0001aaa", List.of("zz00aaa"), 12.5, true);
+                "", "z".repeat(65), "zz00 aaa", "zz00\u00a0aaa", "zz00\u0001aaa", List.of("zz00aaa"), 12.5, 123.0, true);
         for (Object invalid : invalidValues) {
             SignIn first = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
             assertThat(onlyIdentity(registration, first.subject()).identifier()).isEqualTo("zz00aaa");

@@ -81,7 +81,7 @@ public class AuthEventLogger {
          *     their operation
          */
         public boolean record() {
-            return record(false);
+            return record(Mode.INDEPENDENT);
         }
 
         /**
@@ -89,10 +89,18 @@ public class AuthEventLogger {
          * A successful return does not mean that the owning transaction has committed.
          */
         public boolean recordInCurrentTransaction() {
-            return record(true);
+            return record(Mode.STAGED);
         }
 
-        private boolean record(boolean currentTransaction) {
+        /**
+         * Stages the event like {@link #recordInCurrentTransaction} and inserts it at once, so a false return covers a
+         * failed insert too, and the caller can refuse its operation before the commit.
+         */
+        public boolean recordNowInCurrentTransaction() {
+            return record(Mode.INSERTED_NOW);
+        }
+
+        private boolean record(Mode mode) {
             try {
                 var data = new AuthEventData(
                         type,
@@ -111,12 +119,22 @@ public class AuthEventLogger {
                         // can forget the
                         // flag or assert one it did not earn.
                         WorkspaceElevationContext.isElevated(workspaceId));
-                return currentTransaction ? writer.writeInCurrentTransaction(data) : writer.write(data);
+                return switch (mode) {
+                    case INDEPENDENT -> writer.write(data);
+                    case STAGED -> writer.writeInCurrentTransaction(data);
+                    case INSERTED_NOW -> writer.writeNowInCurrentTransaction(data);
+                };
             } catch (RuntimeException e) {
                 // The writer proxy can fail when joining or committing its transaction.
                 log.warn("auth.audit: {} event could not be committed", type, e);
                 return false;
             }
         }
+    }
+
+    private enum Mode {
+        INDEPENDENT,
+        STAGED,
+        INSERTED_NOW
     }
 }

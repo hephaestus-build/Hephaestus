@@ -292,24 +292,31 @@ export const MixedList = meta.story({
 
 const figmaSessions = storySessions.flatMap((session) =>
 	session.client === "FIGMA_PLUGIN"
-		? [session, { ...session, sessionId: "sess-figma-007", issuedAt: daysBefore(2) }]
+		? [
+				session,
+				{ ...session, sessionId: "sess-figma-007", issuedAt: daysBefore(2) },
+				{ ...session, sessionId: "sess-figma-008" },
+			]
 		: [],
 );
 
-/** Two sessions of one product: the sign-in time that each row shows tells its Sign out apart by name. */
-export const TwoFigmaPlugins = meta.story({
+/**
+ * Three sessions of one product. The time that each row shows tells two apart; the two with the same time are
+ * told apart by their place in the list.
+ */
+export const ThreeFigmaPlugins = meta.story({
 	args: { state: { ...ready, sessions: figmaSessions } },
 	play: async ({ canvas, userEvent }) => {
-		const signOuts = canvas.getAllByRole("button", {
-			name: /^Sign out Figma plugin, signed in \d/u,
-		});
-		const names = signOuts.map((button) => button.getAttribute("aria-label"));
-		await expect(new Set(names).size).toBe(2);
+		const signOuts = canvas.getAllByRole("button", { name: /^Sign out Figma plugin, signed in /u });
+		const names = signOuts.map((button) => button.getAttribute("aria-label") ?? "");
+		await expect(new Set(names).size).toBe(3);
+		await expect(names.filter((name) => / \([12] of 2\)$/u.test(name))).toHaveLength(2);
 		// The editor wrote its label, so it tells no row apart by name.
 		await expect(names.join(" ")).not.toContain("Ada");
-		const older = canvas.getByRole("listitem", { name: names[1]?.replace("Sign out ", "") });
-		await userEvent.click(within(older).getByRole("button"));
-		await expect(ready.onRevoke).toHaveBeenCalledWith("sess-figma-007");
+		await expect(canvas.getByText("Figma plugin (2 of 2)")).toBeVisible();
+		const tied = canvas.getByRole("listitem", { name: /\(2 of 2\)$/u });
+		await userEvent.click(within(tied).getByRole("button"));
+		await expect(ready.onRevoke).toHaveBeenCalledWith("sess-figma-008");
 	},
 });
 

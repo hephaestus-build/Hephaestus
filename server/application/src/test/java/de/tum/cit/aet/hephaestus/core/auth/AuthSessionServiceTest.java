@@ -75,7 +75,7 @@ class AuthSessionServiceTest extends BaseUnitTest {
         jwtIssuer = mock(HephaestusJwtIssuer.class);
         AuthProperties properties = mock(AuthProperties.class);
         authEventWriter = mock(AuthEventWriter.class);
-        lenient().when(authEventWriter.writeInCurrentTransaction(any())).thenReturn(true);
+        lenient().when(authEventWriter.writeNowInCurrentTransaction(any())).thenReturn(true);
         AuthEventLogger eventLogger = new AuthEventLogger(authEventWriter);
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         meterRegistry = new SimpleMeterRegistry();
@@ -143,7 +143,7 @@ class AuthSessionServiceTest extends BaseUnitTest {
     /** The event that was staged with the sign-out, not written beside it. */
     private AuthEventData stagedEvent() {
         ArgumentCaptor<AuthEventData> captor = ArgumentCaptor.forClass(AuthEventData.class);
-        verify(authEventWriter).writeInCurrentTransaction(captor.capture());
+        verify(authEventWriter).writeNowInCurrentTransaction(captor.capture());
         verify(authEventWriter, never()).write(any());
         return captor.getValue();
     }
@@ -246,7 +246,7 @@ class AuthSessionServiceTest extends BaseUnitTest {
     void shouldRefuseBothSignOutsWhenTheAuditRowCannotBeStaged() {
         UUID sid = UUID.randomUUID();
         when(clientSessionService.isSessionOf(ACCOUNT_ID, sid)).thenReturn(true);
-        when(authEventWriter.writeInCurrentTransaction(any())).thenReturn(false);
+        when(authEventWriter.writeNowInCurrentTransaction(any())).thenReturn(false);
 
         assertThatThrownBy(() -> service.revokeSession(ACCOUNT_ID, sid))
                 .isInstanceOfSatisfying(
