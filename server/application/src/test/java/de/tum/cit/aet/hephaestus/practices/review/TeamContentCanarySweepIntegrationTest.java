@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceOwner;
 import java.lang.reflect.AnnotatedElement;
 import java.sql.Timestamp;
@@ -347,6 +348,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         boolean staffOnly() {
             for (var element : List.<AnnotatedElement>of(handler.getMethod(), handler.getBeanType())) {
                 if (AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
+                        || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceAdminMembership.class)
                         || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceOwner.class)) return true;
                 var rule = AnnotatedElementUtils.findMergedAnnotation(element, PreAuthorize.class);
                 if (rule != null) return INSTANCE_ADMIN.equals(rule.value().strip());

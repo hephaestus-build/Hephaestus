@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
@@ -74,6 +77,9 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
+
+    @Autowired
+    private AccountRepository accounts;
 
     private Scenario scm;
     private Scenario teamWork;
@@ -294,6 +300,97 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
+    /**
+     * An instance admin who enters by elevation reads no feedback about a person's work, its decisions, its checks or
+     * its counts (ADR 0164, amendment of 2026-12-06). An instance admin whose own membership is a plain member reads
+     * none either, and neither can decide, retry or recheck it. The owner, and a workspace admin by explicit
+     * membership, read it, and team feedback only as a member of the team. An instance admin who holds the admin role
+     * reads it too, until the role is taken away.
+     */
+    @Test
+    void shouldServePersonalFeedbackOnlyToAnExplicitWorkspaceAdmin() {
+        var content = List.of(
+                "/practices/reviews/feedback?size=100",
+                "/practices/reviews/feedback/" + shownOnWork,
+                "/practices/reviews/feedback/" + shownOnWork + "/decisions",
+                "/practices/reviews/" + shown.getReviewId() + "/feedback-checks",
+                "/practices/reviews/feedback/reasons",
+                "/practices/reviews/feedback/locations");
+        var elevated = "mock-jwt-admin-"
+                + accounts.save(new Account("Elevated instance admin")).getId();
+        var memberOnly = "mock-jwt-admin-" + data.member(ws).getId();
+
+        assertSoftly(softly -> {
+            for (var token : List.of(elevated, memberOnly))
+                for (var path : content) {
+                    var read = get(path, token).expectBody(String.class).returnResult();
+                    // A refusal's problem instance echoes the requested path, ids included.
+                    softly.assertThat(Objects.requireNonNullElse(read.getResponseBody(), "")
+                                    .replaceAll("\"instance\":\"[^\"]*\"", ""))
+                            .as(path)
+                            .doesNotContain(shownOnWork.toString(), shownPage.toString(), "WORKSPACE_DELIVERY_PAUSED");
+                    softly.assertThat(read.getStatus().value()).as(path).isEqualTo(403);
+                }
+        });
+        for (var token : List.of(elevated, memberOnly))
+            get("/practices/reviews/queue", token).expectStatus().isOk().expectBody(Void.class);
+
+        var before = feedbackState(shownOnWork);
+        for (var token : List.of(elevated, memberOnly))
+            for (var write : List.of("/decisions", "/retry", "/recheck"))
+                send(
+                                HttpMethod.POST,
+                                "/practices/reviews/feedback/" + shownOnWork + write,
+                                write.equals("/decisions") ? Map.of("action", "WITHDRAW") : Map.of(),
+                                token)
+                        .expectStatus()
+                        .isForbidden()
+                        .expectBody(Void.class);
+        assertThat(feedbackState(shownOnWork))
+                .as("the feedback after the refused writes")
+                .isEqualTo(before);
+
+        assertThat(body("/practices/reviews/feedback?size=100")).as("the owner").contains(shownOnWork.toString());
+
+        long admin = Objects.requireNonNull(data.member(ws).getId());
+        role(admin, "ADMIN");
+        var explicit = "mock-jwt-member-" + admin;
+        var instanceAdmin = "mock-jwt-admin-" + admin;
+        assertThat(body("/practices/reviews/feedback?size=100", explicit))
+                .contains(shownOnWork.toString())
+                .doesNotContain(teamOnWork.toString());
+        assertThat(body("/practices/reviews/feedback?size=100", instanceAdmin))
+                .as("an instance admin who holds the admin role")
+                .contains(shownOnWork.toString());
+        rows.join(ws, team, admin);
+        assertThat(body("/practices/reviews/feedback?size=100", explicit))
+                .contains(shownOnWork.toString(), teamOnWork.toString());
+
+        role(admin, "MEMBER");
+        for (var token : List.of(explicit, instanceAdmin))
+            get("/practices/reviews/feedback?size=100", token)
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody(Void.class);
+    }
+
+    private void role(long account, String role) {
+        jdbc.sql("UPDATE membership SET role = :role WHERE workspace_id = :ws AND account_id = :account")
+                .param("role", role)
+                .param("ws", ws)
+                .param("account", account)
+                .update();
+    }
+
+    /** The feedback row and its decisions, as text, to compare before and after a write. */
+    private String feedbackState(UUID feedback) {
+        return jdbc.sql("SELECT row_to_json(f)::text || (SELECT count(*) FROM feedback_decision d"
+                        + " WHERE d.feedback_id = f.id) FROM feedback f WHERE f.id = :id")
+                .param("id", feedback)
+                .query(String.class)
+                .single();
+    }
+
     /** A team row's id reads as an unknown id does: the same status and the same body, but for the id and request. */
     private void readsAsUnknown(String path, UUID teamId) {
         UUID unknown = UUID.randomUUID();
@@ -334,6 +431,15 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .replaceAll("\"requestId\":\"[^\"]*\"", "");
     }
 
+    private String body(String path, String token) {
+        return Objects.requireNonNull(get(path, token)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
     private String body(String path) {
         return Objects.requireNonNull(get(path)
                 .expectStatus()
@@ -344,18 +450,26 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec send(HttpMethod method, String path, Map<String, String> body) {
+        return send(method, path, body, ReviewIntegrationData.memberToken(scm));
+    }
+
+    private WebTestClient.ResponseSpec send(HttpMethod method, String path, Map<String, String> body, String token) {
         return http.method(method)
                 .uri(root() + path)
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
+                .headers(h -> h.setBearerAuth(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(body)
                 .exchange();
     }
 
     private WebTestClient.ResponseSpec get(String path) {
+        return get(path, ReviewIntegrationData.memberToken(scm));
+    }
+
+    private WebTestClient.ResponseSpec get(String path, String token) {
         return http.get()
                 .uri(root() + path)
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scm)))
+                .headers(h -> h.setBearerAuth(token))
                 .exchange();
     }
 

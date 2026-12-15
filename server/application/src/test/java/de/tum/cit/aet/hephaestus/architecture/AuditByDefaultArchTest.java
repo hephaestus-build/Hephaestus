@@ -205,7 +205,9 @@ class AuditByDefaultArchTest extends HephaestusArchitectureTest {
     private static boolean hasWorkspaceAdminGate(HasAnnotations<?> element) {
         return element.getAnnotations().stream()
                 .map(a -> a.getRawType().getSimpleName())
-                .anyMatch(n -> n.equals("RequireAtLeastWorkspaceAdmin") || n.equals("RequireWorkspaceOwner"));
+                .anyMatch(n -> n.equals("RequireAtLeastWorkspaceAdmin")
+                        || n.equals("RequireWorkspaceAdminMembership")
+                        || n.equals("RequireWorkspaceOwner"));
     }
 
     private static boolean isInstanceAdminGated(HasAnnotations<?> element) {

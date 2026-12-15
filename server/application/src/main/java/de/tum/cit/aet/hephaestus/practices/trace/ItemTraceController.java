@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.trace;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.trace.dto.ItemTraceDTO;
 import de.tum.cit.aet.hephaestus.practices.trace.dto.OwnItemTraceDTO;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -28,7 +28,7 @@ public class ItemTraceController {
     private final OwnItemTraceQueryService own;
 
     @GetMapping("/{itemId}/trace")
-    @RequireAtLeastWorkspaceAdmin
+    @RequireWorkspaceAdminMembership
     @Operation(operationId = "getItemTrace", summary = "Trace reviews of an item")
     public ItemTraceDTO trace(WorkspaceContext ws, @PathVariable long itemId) {
         return query.trace(ws.id(), itemId);
