@@ -493,7 +493,7 @@ public class ReviewOutputService {
     /** How the result relies on a source: it names it as consulted, or a duty that team work lacks cites it. */
     private static String restsOn(SourceKind kind, Set<SourceKind> cited) {
         return cited.contains(kind)
-                ? "The result says that what " + kind.value() + " shows lacks a duty of the criteria"
+                ? "The result says that what " + kind.value() + " shows lacks what a duty of the criteria asks for"
                 : "The result names " + kind.value() + " as consulted";
     }
 

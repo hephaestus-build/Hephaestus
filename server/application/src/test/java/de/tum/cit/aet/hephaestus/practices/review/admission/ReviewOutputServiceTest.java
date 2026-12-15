@@ -69,6 +69,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -85,6 +86,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 class ReviewOutputServiceTest extends BaseUnitTest {
@@ -1305,19 +1307,44 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     private static final SourceKind TEAM_ELEMENTS = new SourceKind("team.work.elements");
+    private static final SourceKind TEAM_SUPPORTING = new SourceKind("team.work.supporting");
     private static final SourceKind DOCUMENT = new SourceKind("docs.document.core");
     /** What the live Design capture of drill-design-labels left out (FIGMA-DESIGN, JAR b517a490e7). */
     private static final List<String> DESIGN_LIMITS = List.of("HIDDEN", "IMAGE", "PROTOTYPE");
 
     /** One source captured whole, or with {@code limitations} left out; the verifier passes every citation. */
     private void captureOf(SourceKind source, List<String> limitations) {
+        captureOf(manifestOf(
+                source, limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL, limitations));
+    }
+
+    /** The board's elements and its supporting files, each captured whole or with its limitations left out. */
+    private void captureOfBoard(List<String> elements, List<String> supporting) {
+        var both = manifestOf(TEAM_ELEMENTS, SourceCompleteness.COMPLETE, List.of());
+        var captures = new ArrayList<SourceCapture>();
+        for (var source : List.of(TEAM_ELEMENTS, TEAM_SUPPORTING)) {
+            var limitations = source.equals(TEAM_ELEMENTS) ? elements : supporting;
+            captures.add(manifestOf(
+                            source,
+                            limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
+                            limitations)
+                    .sources()
+                    .getFirst());
+        }
+        captureOf(new JobFolderIndex(
+                both.contractVersion(),
+                both.catalogDigest(),
+                both.itemKind(),
+                both.capturedAt(),
+                captures,
+                both.refusals(),
+                both.files(),
+                both.citableTexts()));
+    }
+
+    private void captureOf(JobFolderIndex manifest) {
         var capture = mapper.createObjectNode();
-        capture.set(
-                "manifest",
-                mapper.valueToTree(manifestOf(
-                        source,
-                        limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
-                        limitations)));
+        capture.set("manifest", mapper.valueToTree(manifest));
         job.setCapture(capture);
         var real = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
         when(catalogs.requireSource(any())).thenAnswer(invocation -> real.requireSource(invocation.getArgument(0)));
@@ -1350,6 +1377,31 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
     /** A team practice with no special definition: it reads the team's elements, as drill-design-labels does. */
     private void teamPractice() {
+        teamPractice(DefinitionTestFixtures.teamBoard());
+    }
+
+    /** The team board practice, also reading the team's supporting files. */
+    private void teamPracticeWithSupporting() {
+        var board = DefinitionTestFixtures.teamBoard();
+        teamPractice(new PracticeDefinition(
+                board.name(),
+                board.reviewOn(),
+                board.appliesWhen(),
+                board.about(),
+                new PracticeReads(
+                        board.reads().contract(),
+                        List.of(
+                                new PracticeReadSource(TEAM_ELEMENTS, ReadNeed.REQUIRED),
+                                new PracticeReadSource(TEAM_SUPPORTING, ReadNeed.OPTIONAL))),
+                board.reviewedBy(),
+                board.criteria(),
+                board.script(),
+                board.scan(),
+                board.lineNotes(),
+                board.guidance()));
+    }
+
+    private void teamPractice(PracticeDefinition definition) {
         var base = RuntimeReviewTestData.assignment(5L, null);
         var pinned = base.practice();
         var item = base.item();
@@ -1368,7 +1420,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 new PinnedPractice(
                         pinned.practiceId(),
                         pinned.practiceVersionId(),
-                        DefinitionTestFixtures.teamBoard(),
+                        definition,
                         pinned.reviewDigest(),
                         pinned.method(),
                         pinned.level()));
@@ -1458,9 +1510,10 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
             assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
             assertThat(refused.message())
-                    .isEqualTo("The result says that what team.work.elements shows lacks a duty of the criteria, but"
-                            + " its capture did not read images, and the result names no search of it whose boundary"
-                            + " names them");
+                    .isEqualTo(
+                            "The result says that what team.work.elements shows lacks what a duty of the criteria asks for, but"
+                                    + " its capture did not read images, and the result names no search of it whose boundary"
+                                    + " names them");
         });
     }
 
@@ -1482,11 +1535,12 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
     }
 
-    /** A drawing can hold what the duty asks for, so no wording makes the claim true. */
-    @Test
-    void shouldWithholdADutyThatTheBoardLacksWhenItsCaptureLeftOutADrawing() {
+    /** A drawing or a hidden, excluded or other node can hold what the duty asks for, so no wording makes it true. */
+    @ParameterizedTest
+    @ValueSource(strings = {"DRAWING", "HIDDEN", "EXCLUDED", "NOT_CAPTURED"})
+    void shouldWithholdADutyThatTheBoardLacksWhenItsCaptureLeftOutMoreThanUnreadContent(String code) {
         teamPractice();
-        captureOf(TEAM_ELEMENTS, List.of("IMAGE", "DRAWING"));
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE", code));
         var request = boardNotMet(
                 "Among the text on the board, no environmental impact is named; images were not read", DUTY, "{}");
 
@@ -1495,7 +1549,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
         assertWithheldAs(
                 CandidateRefusal.SOURCE_UNAVAILABLE,
-                "The result says that what team.work.elements shows lacks a duty of the criteria, but its capture"
+                "The result says that what team.work.elements shows lacks what a duty of the criteria asks for, but its capture"
                         + " left part of it out");
     }
 
@@ -1511,6 +1565,50 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         prepare(job, request).record(job);
 
         verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged)
+                .singleElement()
+                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    /** A duty cites the board and its supporting file: only the one whose capture is partial needs a search. */
+    @Test
+    void shouldAskForASearchOnlyOfTheCitedSourceWhoseCaptureIsPartial() {
+        teamPracticeWithSupporting();
+        captureOfBoard(List.of(), List.of("IMAGE"));
+        var request = boardNotMet("No environmental impact is named", DUTY, "{}");
+        var problem = (ObjectNode)
+                request.results().getFirst().candidate().path("problems").get(0);
+        ((ArrayNode) problem.path("citations"))
+                .addObject()
+                .put("sourceKind", TEAM_SUPPORTING.value())
+                .put("sourcePath", "inputs/context/supporting/brief.txt")
+                .put("path", "context/supporting/brief.txt")
+                .put("startLine", 1)
+                .put("endLine", 1)
+                .put("quote", "Brief: the station serves the whole street");
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message()).startsWith("The result says that what team.work.supporting shows lacks");
+        });
+    }
+
+    /** A search of another source does not bound the duty's claim about the board. */
+    @Test
+    void shouldAskForASearchOfTheBoardWhenTheResultSearchedOnlyAnotherSource() {
+        teamPracticeWithSupporting();
+        captureOfBoard(List.of("IMAGE"), List.of());
+        var request = boardNotMet(
+                "Among the text on the board, no environmental impact is named; images were not read", DUTY, """
+                {"search":{"consulted":["team.work.supporting"],"lookedFor":"an environmental impact entry",
+                 "boundary":"the supporting files; images were not read"}}""");
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message())
+                    .startsWith("The result says that what team.work.elements shows lacks")
+                    .endsWith("the result names no search of it whose boundary names them");
+        });
     }
 
     /** Each place must name each kind: the boundary for admission, the reader's text for the team. */
