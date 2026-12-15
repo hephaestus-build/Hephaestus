@@ -157,7 +157,8 @@ void test("code scanning gets each finding once per report, and a finding on two
 	assert.deepEqual(listed[0]?.sources, ["production/server-linux-amd64", source]);
 	assert.match(renderExposureBody(listed, context), /\| CRITICAL \| 1 \|/u);
 	const sarif = exposureSarif(listed, context);
-	const [run] = sarif.runs;
+	const run = sarif.runs.at(0);
+	assert.ok(run !== undefined);
 	assert.equal(run.tool.driver.name, SARIF_TOOL);
 	assert.equal(run.automationDetails.id, "deployed-images/");
 	assert.deepEqual(
