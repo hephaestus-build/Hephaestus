@@ -9,6 +9,8 @@ import type { ComponentProps } from "react";
  * **Use it** for optional details that expand in place below a trigger.
  * **Not for** several related sections that open independently. Use Accordion.
  *
+ * The panel content supplies any empty, loading or error message. The trigger can be disabled.
+ *
  * Do: label the trigger with the subject, such as “Review details”.
  * Don't: hide the only explanation of an error in a closed panel.
  *

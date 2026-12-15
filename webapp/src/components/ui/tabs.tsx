@@ -22,6 +22,8 @@ import { cn } from "cn";
  * **Use it** for related views of the same subject, such as a review summary and its files.
  * **Not for** a choice that a form submits. Use RadioGroup.
  *
+ * Panels supply their own empty, loading and error messages. Tabs can have no selection.
+ *
  * Do: give the list an accessible name and each tab a short label.
  * Don't: use tabs for links that navigate to unrelated pages.
  *

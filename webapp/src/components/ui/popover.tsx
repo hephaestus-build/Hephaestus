@@ -22,6 +22,8 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * **Use it** for a short explanation or action next to the control that opens it.
  * **Not for** a plain hint on focus. Use Tooltip for a hint or Dialog for a focused task.
  *
+ * The content supplies any empty, loading or error message. Disable the trigger when the action is unavailable.
+ *
  * Do: give the popup a title and an action that closes it.
  * Don't: put a long workflow in a panel that closes when focus leaves.
  *

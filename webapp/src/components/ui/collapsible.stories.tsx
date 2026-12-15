@@ -31,7 +31,7 @@ export const Default = meta.story({
 /** Enter reveals the panel and Space closes it without moving focus. */
 export const Keyboard = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		const trigger = canvas.getByRole("button");
+		const trigger = canvas.getByRole("button", { name: "Review details" });
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
 		await userEvent.tab();
 		await userEvent.keyboard("{Enter}");
@@ -52,7 +52,10 @@ export const Expanded = meta.story({
 	args: { defaultOpen: true },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button")).toHaveAttribute("aria-expanded", "true");
+		await expect(canvas.getByRole("button", { name: "Review details" })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
 		await expect(canvas.getByText(/Two reviewers/u)).toBeVisible();
 		await expectNoPageOverflow();
 	},
@@ -62,7 +65,7 @@ export const Expanded = meta.story({
 export const Disabled = meta.story({
 	args: { disabled: true },
 	play: async ({ canvas, args, userEvent }) => {
-		const trigger = canvas.getByRole("button");
+		const trigger = canvas.getByRole("button", { name: "Review details" });
 		await userEvent.tab();
 		await expect(trigger).toHaveFocus();
 		await userEvent.keyboard("{Enter}");
@@ -86,3 +89,26 @@ export const KeptMounted = meta.story({
 
 /** The expanded panel uses the page's dark surface. */
 export const DarkMode = meta.story({ ...Expanded.input, globals: { theme: "dark" } });
+
+/** A full SHA-256 digest wraps without pushing the disclosure past the page edge. */
+export const LongContent = meta.story({
+	args: { defaultOpen: true },
+	globals: { viewport: { value: "reflow" } },
+	render: (args) => (
+		<Collapsible {...args}>
+			<CollapsibleTrigger render={<Button variant="outline" />}>File checksum</CollapsibleTrigger>
+			<CollapsibleContent>
+				<code className="wrap-anywhere">
+					e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+				</code>
+			</CollapsibleContent>
+		</Collapsible>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "File checksum" })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
+		await expectNoPageOverflow();
+	},
+});

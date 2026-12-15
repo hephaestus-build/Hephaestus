@@ -68,7 +68,7 @@ export const Default = meta.story({
 /** Escape reports the dismissal and restores focus to the trigger. */
 export const Keyboard = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
-		const trigger = canvas.getByRole("button");
+		const trigger = canvas.getByRole("button", { name: "Who has access?" });
 		await userEvent.tab();
 		await userEvent.keyboard("{Enter}");
 		await expect(await screen.findByRole("dialog")).toBeVisible();
@@ -87,7 +87,7 @@ export const Fade = meta.story({
 	args: { openOnHover: true, delay: 0 },
 	render: (args) => <LinkAccess {...args} motion="fade" />,
 	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.hover(canvas.getByRole("button"));
+		await userEvent.hover(canvas.getByRole("button", { name: "Who has access?" }));
 		await expect(await screen.findByRole("dialog")).toBeVisible();
 		await expect(args.onOpenChange).toHaveBeenCalledWith(
 			true,
@@ -100,7 +100,7 @@ export const Fade = meta.story({
 export const Modal = meta.story({
 	args: { modal: true },
 	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button"));
+		await userEvent.click(canvas.getByRole("button", { name: "Who has access?" }));
 		await userEvent.click(await screen.findByRole("button", { name: "Got it" }));
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 		await expect(args.onOpenChange).toHaveBeenLastCalledWith(
@@ -115,7 +115,7 @@ export const Sheet = meta.story({
 	args: { presentation: "sheet" },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button"));
+		await userEvent.click(canvas.getByRole("button", { name: "Who has access?" }));
 		await expect(await screen.findByRole("dialog", { name: "Link access" })).toBeVisible();
 		await expectNoPageOverflow();
 	},
@@ -123,3 +123,26 @@ export const Sheet = meta.story({
 
 /** The popup surface remains distinct from the dark page. */
 export const DarkMode = meta.story({ ...Fade.input, globals: { theme: "dark" } });
+
+/** The unavailable trigger announces its state and ignores the keyboard. */
+export const Disabled = meta.story({
+	render: (args) => (
+		<Popover {...args}>
+			<PopoverTrigger disabled focusableWhenDisabled render={<Button variant="outline" />}>
+				Who has access?
+			</PopoverTrigger>
+			<PopoverContent>
+				<PopoverTitle>Link access</PopoverTitle>
+			</PopoverContent>
+		</Popover>
+	),
+	play: async ({ canvas, userEvent, args }) => {
+		const trigger = canvas.getByRole("button", { name: "Who has access?" });
+		await userEvent.tab();
+		await expect(trigger).toHaveFocus();
+		await expect(trigger).toHaveAttribute("aria-disabled", "true");
+		await userEvent.keyboard("{Enter}");
+		await expect(screen.queryByRole("dialog")).toBeNull();
+		await expect(args.onOpenChange).not.toHaveBeenCalled();
+	},
+});
