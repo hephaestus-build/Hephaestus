@@ -70,7 +70,12 @@ export function TeamProjectCard({
 			{team.members.length === 0 ? (
 				<p className="text-sm text-muted-foreground">No members yet. Add one below.</p>
 			) : (
-				<ul aria-label={`Members of Team ${team.name}`} className="flex flex-col gap-2">
+				// Names of other people, and controls that grant or take back access to the team (ADR 0170 decision 4).
+				<ul
+					aria-label={`Members of Team ${team.name}`}
+					className="flex flex-col gap-2"
+					data-agent-hidden
+				>
 					{team.members.map((member) => (
 						<li key={member.accountId} className="flex items-center gap-2 text-sm">
 							<Avatar className="size-6">
@@ -92,7 +97,7 @@ export function TeamProjectCard({
 				</ul>
 			)}
 			{items.length > 0 && (
-				<div className="flex flex-wrap items-center gap-2">
+				<div className="flex flex-wrap items-center gap-2" data-agent-hidden>
 					<Select<string> value={chosen} items={items} disabled={pending} onValueChange={setChosen}>
 						<SelectTrigger
 							size="sm"
@@ -129,6 +134,8 @@ export function TeamProjectCard({
 				variant="ghost"
 				size="sm"
 				className="w-fit text-destructive"
+				// A removed team project cannot come back.
+				data-agent-hidden
 				disabled={pending}
 				onClick={() => onRemoveTeam(team)}
 			>
