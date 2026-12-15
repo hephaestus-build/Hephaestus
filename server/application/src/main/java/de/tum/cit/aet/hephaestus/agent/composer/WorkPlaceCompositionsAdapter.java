@@ -251,7 +251,8 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                 publicationContext,
                 WorkPlaceComposer.publicBasis(scope));
         try {
-            return Optional.of(new WorkPlaceCompositions.Session.Quiet(build(job, request, scope, kept, historyPeople)));
+            return Optional.of(
+                    new WorkPlaceCompositions.Session.Quiet(build(job, request, scope, kept, historyPeople)));
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
                 | EvidenceReceipts.CopyUnavailableException e) {

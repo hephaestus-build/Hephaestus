@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceVerifier;
-import de.tum.cit.aet.hephaestus.core.time.TimeBucketParams;
 import de.tum.cit.aet.hephaestus.core.time.TimeRangeFilterParams;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
@@ -999,16 +998,15 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var workspaceContext = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var from = clock.instant().minus(Duration.ofDays(90));
         var to = clock.instant().plus(Duration.ofDays(1));
+        var range = new TimeRangeFilterParams(from, to);
         output.set(
                 "overview",
-                mapper.valueToTree(
-                        admin.getPracticeReviewOverview(workspaceContext, new TimeBucketParams(from, to, "UTC"), false)
-                                .getBody()));
+                mapper.valueToTree(admin.getPracticeReviewOverview(workspaceContext, range, false)
+                        .getBody()));
         output.set(
                 "timing",
-                mapper.valueToTree(
-                        admin.getPracticeReviewTiming(workspaceContext, new TimeRangeFilterParams(from, to), false)
-                                .getBody()));
+                mapper.valueToTree(admin.getPracticeReviewTiming(workspaceContext, range, false)
+                        .getBody()));
         output.set("resultList", mapper.valueToTree(result));
         output.set("review", mapper.valueToTree(reviewReads.detail(ws, card.reviewId())));
         output.set("occurrenceReview", mapper.valueToTree(reviewReads.detail(ws, occurrence.getReviewId())));
