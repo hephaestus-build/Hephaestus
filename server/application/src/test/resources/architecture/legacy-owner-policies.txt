@@ -104,6 +104,7 @@ team_item_version
 team_join_block
 team_message
 team_message_source
+team_project_work_end
 team_result
 team_snapshot
 team_thread
