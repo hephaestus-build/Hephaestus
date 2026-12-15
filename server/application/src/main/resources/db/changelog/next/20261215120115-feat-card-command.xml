@@ -16,16 +16,16 @@ CREATE TABLE card_command (
     settled_at timestamp(6) with time zone,
     CONSTRAINT "card_commandPK" PRIMARY KEY (operation_id),
     CONSTRAINT sfk_card_command_workspace FOREIGN KEY (workspace_id) REFERENCES workspace(id) ON DELETE CASCADE,
-    CONSTRAINT sfk_card_command_feedback FOREIGN KEY (feedback_id) REFERENCES feedback(id) ON DELETE CASCADE,
-    CONSTRAINT sfk_card_command_copy_feedback FOREIGN KEY (copy_feedback_id) REFERENCES feedback(id) ON DELETE CASCADE,
+    CONSTRAINT sfk_card_command_feedback FOREIGN KEY (feedback_id, workspace_id) REFERENCES feedback(id, workspace_id) ON DELETE CASCADE,
+    CONSTRAINT sfk_card_command_copy_feedback FOREIGN KEY (copy_feedback_id, workspace_id) REFERENCES feedback(id, workspace_id) ON DELETE CASCADE,
     CONSTRAINT ck_card_command_command CHECK (command IN ('WITHDRAW','POST_EXACT','REQUEST_NEW_COPY','EXCLUDE_PROBLEM','INCLUDE_PROBLEM')),
     CONSTRAINT ck_card_command_state CHECK (state IN ('PENDING','DONE','REFUSED')),
     CONSTRAINT ck_card_command_reason CHECK (reason IS NULL OR reason IN ('ATTEMPT_LIMIT','DEADLINE','WORK_MOVED_ON','RESTORED')),
     CONSTRAINT ck_card_command_settled CHECK ((state = 'PENDING') = (settled_at IS NULL) AND (state = 'REFUSED') = (reason IS NOT NULL))
 );
 CREATE INDEX idx_card_command_workspace ON card_command (workspace_id);
-CREATE INDEX idx_card_command_feedback ON card_command (feedback_id);
-CREATE INDEX idx_card_command_copy_feedback ON card_command (copy_feedback_id);
+CREATE INDEX idx_card_command_feedback ON card_command (feedback_id, workspace_id);
+CREATE INDEX idx_card_command_copy_feedback ON card_command (copy_feedback_id, workspace_id);
 CREATE UNIQUE INDEX uk_card_command_pending ON card_command (copy_feedback_id) WHERE state = 'PENDING';
 ]]></sql>
         <rollback>
