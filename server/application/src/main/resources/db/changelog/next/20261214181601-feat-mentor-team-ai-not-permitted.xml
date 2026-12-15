@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796147208304-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.mentor_request'::regclass AND conname = 'ck_mentor_request_end_reason' AND pg_get_constraintdef(oid) LIKE '%''TEAM_AI_NOT_PERMITTED''%'</sqlCheck>
+        </preConditions>
+        <comment>A mentor request also ends as TEAM_AI_NOT_PERMITTED: a team review whose workspace's team AI rule does not let a model read it. NOT VALID adds the check without a table scan; the next change set validates it.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE mentor_request DROP CONSTRAINT ck_mentor_request_end_reason, ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN ('STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE', 'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED', 'TEAM_AI_NOT_PERMITTED')) NOT VALID;</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+UPDATE mentor_request SET end_reason = 'NOT_ADMITTED' WHERE end_reason = 'TEAM_AI_NOT_PERMITTED';
+ALTER TABLE mentor_request DROP CONSTRAINT ck_mentor_request_end_reason, ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN ('STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE', 'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED')) NOT VALID;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796147208304-2" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE mentor_request VALIDATE CONSTRAINT ck_mentor_request_end_reason;</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+UPDATE mentor_request SET end_reason = 'NOT_ADMITTED' WHERE end_reason = 'TEAM_AI_NOT_PERMITTED';
+ALTER TABLE mentor_request DROP CONSTRAINT ck_mentor_request_end_reason, ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN ('STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE', 'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED')) NOT VALID;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -34,12 +34,16 @@ export function problemDetailOf(
  * the server sends, and a test holds each slug here to that list.
  */
 export const PROBLEM_TYPE_SLUGS = [
+	"account-changed",
 	"account-erasure-accepted",
+	"account-not-active",
+	"attempt-limit",
 	"changed-since-shown",
+	"concurrent-modification",
 	"csrf-token-rejected",
 	"feedback-withheld",
-	"grant-unavailable",
 	"journal-pending",
+	"pairing-unavailable",
 	"passkey-required",
 	"research-too-few-participants",
 	"step-up-required",

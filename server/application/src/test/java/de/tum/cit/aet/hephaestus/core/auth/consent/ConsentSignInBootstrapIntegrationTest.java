@@ -2,14 +2,25 @@ package de.tum.cit.aet.hephaestus.core.auth.consent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.core.auth.web.AccountWebController;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
+import de.tum.cit.aet.hephaestus.project.HostSessionClient;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +30,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -38,6 +50,18 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private ConsentService consentService;
+
+    @Autowired
+    private HostSessions hostSessions;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private MembershipService memberships;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
@@ -162,6 +186,72 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
         assertThat(currentUser(session).consent().completed()).isTrue();
     }
 
+    // ADR 0175 rule 12, case table G1 and G2: the notice gates an editor host's calls like the app's
+    @Test
+    void shouldGateAHostSessionOnTheNoticeExceptAtPairingRefreshAndLogout() {
+        var host = new HostSessionClient(client, cookieName);
+        Workspace course = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
+                "host-" + UUID.randomUUID().toString().substring(0, 8)));
+        UUID team = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, ?, now())",
+                team,
+                course.getId(),
+                "Cup return");
+        String teamRoute = "/workspaces/" + course.getWorkspaceSlug() + "/host/teams/" + team;
+        var pending = hostSession(host, "host-pending", course, team, false);
+        var completed = hostSession(host, "host-completed", course, team, true);
+
+        host.get(completed.accessToken(), teamRoute).expectStatus().isOk().expectBody(Void.class);
+        host.get(completed.accessToken(), "/host/teams").expectStatus().isOk().expectBody(Void.class);
+        host.get(pending.accessToken(), teamRoute)
+                .expectStatus()
+                .isEqualTo(428)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.NOTICE_REQUIRED.uri().toString());
+        host.get(pending.accessToken(), "/host/teams")
+                .expectStatus()
+                .isEqualTo(428)
+                .expectBody(Void.class);
+
+        // Pairing, refresh and logout name no session of the account, so the notice does not gate them.
+        host.create();
+        var refreshed = Objects.requireNonNull(host.refresh(pending.refreshToken())
+                .expectStatus()
+                .isOk()
+                .expectBody(HostSessionClient.PROBLEM)
+                .returnResult()
+                .getResponseBody());
+        host.logout((String) Objects.requireNonNull(refreshed.get("refreshToken")))
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+    }
+
+    private HostSessions.Tokens hostSession(
+            HostSessionClient host, String name, Workspace course, UUID team, boolean noticeCompleted) {
+        String cookie = host.signIn(name);
+        long account = McpAuthorizationFlow.accountId(cookie);
+        memberships.createMembership(course, account, WorkspaceRole.MEMBER);
+        jdbc.update(
+                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
+                course.getId(),
+                team,
+                account);
+        if (noticeCompleted) {
+            String organization = consentService.status(account).researchOrganization();
+            consentService.completeFirstLogin(
+                    account,
+                    new ConsentService.FirstLoginConsentDTO(
+                            ConsentService.WORDING_VERSION, true, organization == null ? null : false, organization));
+        }
+        return hostSessions
+                .open(account, InstalledClientKind.FIGMA_PLUGIN, name, null)
+                .orElseThrow();
+    }
+
     private AccountWebController.CurrentUserViewDTO currentUser(String cookie) {
         return Objects.requireNonNull(client.get()
                 .uri("/user")
@@ -193,6 +283,8 @@ class ConsentSignInBootstrapIntegrationTest extends RealAuthIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isEqualTo(428)
-                .expectBody(Void.class);
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.NOTICE_REQUIRED.uri().toString());
     }
 }

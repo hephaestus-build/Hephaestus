@@ -8,8 +8,6 @@ de.tum.cit.aet.hephaestus.mentor.contact.MentorContactSettings | Contact policy 
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckInOccurrence | The check-in history maps one outcome per due date. No writer was detected.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorMessage | The place history maps questions and answers. No message writer was detected.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlace | The history model needs a place for each conversation. No place writer was detected.
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwner | Team claims lock an existing owner row. The missing production writer still blocks claims.
 de.tum.cit.aet.hephaestus.practices.growth.GrowthPoint | The growth history maps one outcome per practice and work item. No writer was detected.
-de.tum.cit.aet.hephaestus.project.HostGrant | The paired editor checks the stored team grant. No issuer was detected.
 de.tum.cit.aet.hephaestus.project.ProjectTeamPlacement | The placement mapping tracks pending team assignments. No writer was detected.
 de.tum.cit.aet.hephaestus.project.RepositoryMapping | The team audience lookup needs the repository mapping before the mapping writer lands.

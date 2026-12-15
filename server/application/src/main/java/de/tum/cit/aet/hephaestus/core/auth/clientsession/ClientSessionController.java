@@ -187,7 +187,7 @@ public class ClientSessionController {
             @Valid @RequestBody ClientRefreshRequestDTO body, HttpServletRequest request) {
         refuseCookieSession(request);
         return sessionService
-                .refresh(body.refreshToken(), request)
+                .refresh(body.refreshToken(), null, request)
                 .map(ClientSessionController::tokens)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "The session has ended."));
     }

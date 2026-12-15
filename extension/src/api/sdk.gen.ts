@@ -355,9 +355,6 @@ import type {
 	DeleteReviewScheduleData,
 	DeleteReviewScheduleErrors,
 	DeleteReviewScheduleResponses,
-	DisconnectHostGrantData,
-	DisconnectHostGrantErrors,
-	DisconnectHostGrantResponses,
 	DismissMemberOnboardingData,
 	DismissMemberOnboardingErrors,
 	DismissMemberOnboardingResponses,
@@ -463,6 +460,8 @@ import type {
 	GetHostPairingData,
 	GetHostPairingErrors,
 	GetHostPairingResponses,
+	GetHostTeamData,
+	GetHostTeamErrors,
 	GetInstanceCatalogData,
 	GetInstanceCatalogErrors,
 	GetInstanceCatalogResponses,
@@ -786,9 +785,9 @@ import type {
 	ListHiddenContributorsData,
 	ListHiddenContributorsErrors,
 	ListHiddenContributorsResponses,
-	ListHostGrantsData,
-	ListHostGrantsErrors,
-	ListHostGrantsResponses,
+	ListHostTeamsData,
+	ListHostTeamsErrors,
+	ListHostTeamsResponses,
 	ListIdentityProvidersData,
 	ListIdentityProvidersErrors,
 	ListIdentityProvidersResponses,
@@ -936,6 +935,9 @@ import type {
 	LogoutClientSessionResponses,
 	LogoutData,
 	LogoutErrors,
+	LogoutHostSessionData,
+	LogoutHostSessionErrors,
+	LogoutHostSessionResponses,
 	LogoutResponses,
 	MakeMyProductFeedbackPrivateData,
 	MakeMyProductFeedbackPrivateErrors,
@@ -955,6 +957,9 @@ import type {
 	PreviewGroupAdoptionData,
 	PreviewGroupAdoptionErrors,
 	PreviewGroupAdoptionResponses,
+	PreviewHostSubmissionData,
+	PreviewHostSubmissionErrors,
+	PreviewHostSubmissionResponses,
 	PreviewPracticeAdoptionData,
 	PreviewPracticeAdoptionErrors,
 	PreviewPracticeAdoptionResponses,
@@ -988,11 +993,17 @@ import type {
 	RecoverPasskeysData,
 	RecoverPasskeysErrors,
 	RecoverPasskeysResponses,
+	RedeemHostPairingData,
+	RedeemHostPairingErrors,
+	RedeemHostPairingResponses,
 	RefreshClientSessionData,
 	RefreshClientSessionErrors,
 	RefreshClientSessionResponses,
 	RefreshData,
 	RefreshErrors,
+	RefreshHostSessionData,
+	RefreshHostSessionErrors,
+	RefreshHostSessionResponses,
 	RefreshResponses,
 	RefuseHostPairingData,
 	RefuseHostPairingErrors,
@@ -1105,9 +1116,6 @@ import type {
 	RetryProductFeedbackFilingData,
 	RetryProductFeedbackFilingErrors,
 	RetryProductFeedbackFilingResponses,
-	RevokeHostGrantData,
-	RevokeHostGrantErrors,
-	RevokeHostGrantResponses,
 	RevokeMcpClientGrantData,
 	RevokeMcpClientGrantErrors,
 	RevokeMcpClientGrantResponses,
@@ -1168,6 +1176,9 @@ import type {
 	SubmitConversationTurnData,
 	SubmitConversationTurnErrors,
 	SubmitConversationTurnResponses,
+	SubmitHostVersionData,
+	SubmitHostVersionErrors,
+	SubmitHostVersionResponses,
 	SubmitInstanceProductFeedbackData,
 	SubmitInstanceProductFeedbackErrors,
 	SubmitInstanceProductFeedbackResponses,
@@ -4036,33 +4047,9 @@ export const claimGitHubInstallation = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Disconnect this host
- *
- * Ends the team grant that the request carries. Every later request with it is refused.
- */
-export const disconnectHostGrant = <ThrowOnError extends boolean = false>(
-	options?: Options<DisconnectHostGrantData, ThrowOnError>,
-): RequestResult<DisconnectHostGrantResponses, DisconnectHostGrantErrors, ThrowOnError> =>
-	(options?.client ?? client).delete<
-		DisconnectHostGrantResponses,
-		DisconnectHostGrantErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "hostGrant",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/host/grant",
-		...options,
-	});
-
-/**
  * Ask a member to pair this host
  *
- * Answers a code that lives 5 minutes. The host shows it and opens the pairing page of Hephaestus without it. The member types the code there.
+ * Answers a request that lives 5 minutes and the code the host shows. The host opens the pairing page of Hephaestus with the request id, never the code. There the member picks that code among three.
  */
 export const createHostPairing = <ThrowOnError extends boolean = false>(
 	options: Options<CreateHostPairingData, ThrowOnError>,
@@ -4078,6 +4065,89 @@ export const createHostPairing = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Redeem an approved pairing for a host session
+ *
+ * Redeems the request once. The session covers every team of the member who approved it. With the right verifier, ask again after 5 seconds while approval is pending or the account is changing.
+ */
+export const redeemHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<RedeemHostPairingData, ThrowOnError>,
+): RequestResult<RedeemHostPairingResponses, RedeemHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RedeemHostPairingResponses,
+		RedeemHostPairingErrors,
+		ThrowOnError
+	>({
+		url: "/host/pairings/{pairingId}/session",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * End the host session its refresh secret belongs to
+ *
+ * Takes the current secret or one that a refresh replaced. A secret of another kind of client and an unknown secret end nothing, and answer the same.
+ */
+export const logoutHostSession = <ThrowOnError extends boolean = false>(
+	options: Options<LogoutHostSessionData, ThrowOnError>,
+): RequestResult<LogoutHostSessionResponses, LogoutHostSessionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		LogoutHostSessionResponses,
+		LogoutHostSessionErrors,
+		ThrowOnError
+	>({
+		url: "/host/session/logout",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Rotate the host session's access token and refresh secret
+ *
+ * The session ends 30 days after its last refresh and 90 days after pairing. A refresh secret that an earlier refresh replaced ends the session, except the one that the last refresh replaced, for 60 seconds: that answers a new access token and no refresh secret, and the secret does not rotate. The host then keeps the newest secret that it has stored.
+ */
+export const refreshHostSession = <ThrowOnError extends boolean = false>(
+	options: Options<RefreshHostSessionData, ThrowOnError>,
+): RequestResult<RefreshHostSessionResponses, RefreshHostSessionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RefreshHostSessionResponses,
+		RefreshHostSessionErrors,
+		ThrowOnError
+	>({
+		url: "/host/session/refresh",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List the team projects this session may act for
+ *
+ * The teams of the session's account that are not removed, in active workspaces where the account is still a member, in name order.
+ */
+export const listHostTeams = <ThrowOnError extends boolean = false>(
+	options?: Options<ListHostTeamsData, ThrowOnError>,
+): RequestResult<ListHostTeamsResponses, ListHostTeamsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<ListHostTeamsResponses, ListHostTeamsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/host/teams",
+		...options,
 	});
 
 /**
@@ -4979,45 +5049,9 @@ export const answerFirstAgreement = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List your connected editor hosts
- */
-export const listHostGrants = <ThrowOnError extends boolean = false>(
-	options?: Options<ListHostGrantsData, ThrowOnError>,
-): RequestResult<ListHostGrantsResponses, ListHostGrantsErrors, ThrowOnError> =>
-	(options?.client ?? client).get<ListHostGrantsResponses, ListHostGrantsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/host-grants",
-		...options,
-	});
-
-/**
- * Disconnect an editor host from your account
- */
-export const revokeHostGrant = <ThrowOnError extends boolean = false>(
-	options: Options<RevokeHostGrantData, ThrowOnError>,
-): RequestResult<RevokeHostGrantResponses, RevokeHostGrantErrors, ThrowOnError> =>
-	(options.client ?? client).delete<RevokeHostGrantResponses, RevokeHostGrantErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/host-grants/{grantId}",
-		...options,
-	});
-
-/**
  * Read an editor's pending pairing request
  *
- * Answers the host kind, when the request was made, the three codes to pick from, and the caller's current team projects. A read spends no attempt.
+ * Answers the host kind and label, when the request was made and the three codes to pick from. A read spends no attempt.
  */
 export const getHostPairing = <ThrowOnError extends boolean = false>(
 	options: Options<GetHostPairingData, ThrowOnError>,
@@ -5032,6 +5066,34 @@ export const getHostPairing = <ThrowOnError extends boolean = false>(
 		],
 		url: "/user/host-pairings/{pairingId}",
 		...options,
+	});
+
+/**
+ * Approve an editor's pairing request by picking its code
+ *
+ * The editor can then redeem the request once for a session of the caller's account. A wrong pick ends the request and counts against the caller's attempt limit.
+ */
+export const approveHostPairing = <ThrowOnError extends boolean = false>(
+	options: Options<ApproveHostPairingData, ThrowOnError>,
+): RequestResult<ApproveHostPairingResponses, ApproveHostPairingErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ApproveHostPairingResponses,
+		ApproveHostPairingErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/user/host-pairings/{pairingId}/approval",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -5056,6 +5118,10 @@ export const refuseHostPairing = <ThrowOnError extends boolean = false>(
 		],
 		url: "/user/host-pairings/{pairingId}/refusal",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -7212,26 +7278,74 @@ export const updateFeatures = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Approve an editor's pairing request for one team project
+ * Read one team project of this session
  *
- * The editor can then redeem the request once for a team grant. A wrong pick ends the request and counts against the caller's attempt limit.
+ * Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
  */
-export const approveHostPairing = <ThrowOnError extends boolean = false>(
-	options: Options<ApproveHostPairingData, ThrowOnError>,
-): RequestResult<ApproveHostPairingResponses, ApproveHostPairingErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		ApproveHostPairingResponses,
-		ApproveHostPairingErrors,
-		ThrowOnError
-	>({
+export const getHostTeam = <ThrowOnError extends boolean = false>(
+	options: Options<GetHostTeamData, ThrowOnError>,
+): RequestResult<unknown, GetHostTeamErrors, ThrowOnError> =>
+	(options.client ?? client).get<unknown, GetHostTeamErrors, ThrowOnError>({
 		security: [
 			{
-				key: "bearerAuth",
+				key: "hostSession",
 				scheme: "bearer",
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/host-pairings/{pairingId}/approval",
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamId}",
+		...options,
+	});
+
+/**
+ * Preview work captured in an editor
+ *
+ * Reads the draft as a submission would and stores nothing.
+ */
+export const previewHostSubmission = <ThrowOnError extends boolean = false>(
+	options: Options<PreviewHostSubmissionData, ThrowOnError>,
+): RequestResult<PreviewHostSubmissionResponses, PreviewHostSubmissionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		PreviewHostSubmissionResponses,
+		PreviewHostSubmissionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Submit a version of work captured in an editor
+ *
+ * Stores the draft as a version of the team project's item. The same requestKey with the same draft answers the version it stored, with created false. The same requestKey with another draft is refused (request-key-reused).
+ */
+export const submitHostVersion = <ThrowOnError extends boolean = false>(
+	options: Options<SubmitHostVersionData, ThrowOnError>,
+): RequestResult<SubmitHostVersionResponses, SubmitHostVersionErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		SubmitHostVersionResponses,
+		SubmitHostVersionErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "hostSession",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

@@ -4,21 +4,44 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
-@WorkspaceAgnostic("A pairing request precedes any workspace; only its approval names one team project (ADR 0175)")
+@WorkspaceAgnostic("A pairing request precedes any workspace, and the session it opens covers every team (ADR 0175)")
 public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> {
+
+    record RedemptionCandidate(
+            HostPairing.Status status,
+            String codeChallenge,
+            @Nullable Long accountId) {}
+
+    /** Reads the request without putting an unlocked pairing in the persistence context. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.project.HostPairingRepository$RedemptionCandidate(
+            p.status, p.codeChallenge, p.approvedAccountId)
+        FROM HostPairing p WHERE p.id = :id AND p.expiresAt > :now
+        """)
+    Optional<RedemptionCandidate> findLiveForRedemption(@Param("id") UUID id, @Param("now") Instant now);
+
+    /** A wrong verifier refuses an approved request without taking any lock but the row's. */
+    @Modifying
+    @Query(value = "DELETE FROM host_pairing WHERE id = :id AND status = 'APPROVED'", nativeQuery = true)
+    void refuseApproved(@Param("id") UUID id);
+
+    /** The caller holds the approver's account first, then locks the approved row. */
+    @Query(value = "SELECT * FROM host_pairing WHERE id = :id AND status = 'APPROVED' FOR UPDATE", nativeQuery = true)
+    Optional<HostPairing> lockForRedemption(@Param("id") UUID id);
 
     /** Stores a new request; nothing when another request, live or expired, holds the same code. */
     @Modifying
     @Query(value = """
         INSERT INTO host_pairing(
-            id, code_hash, code_choices, code_challenge, host_kind, status, created_at, expires_at)
-        VALUES (:id, :codeHash, :codeChoices, :challenge, :hostKind, 'PENDING', :createdAt, :expiresAt)
+            id, code_hash, code_choices, code_challenge, client_kind, device_label, status, created_at, expires_at)
+        VALUES (:id, :codeHash, :codeChoices, :challenge, :clientKind, :deviceLabel, 'PENDING', :createdAt, :expiresAt)
         ON CONFLICT (code_hash) DO NOTHING
         """, nativeQuery = true)
     int insertIfAbsent(
@@ -26,7 +49,8 @@ public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> 
             @Param("codeHash") String codeHash,
             @Param("codeChoices") String codeChoices,
             @Param("challenge") String challenge,
-            @Param("hostKind") String hostKind,
+            @Param("clientKind") String clientKind,
+            @Param("deviceLabel") String deviceLabel,
             @Param("createdAt") Instant createdAt,
             @Param("expiresAt") Instant expiresAt);
 
@@ -47,14 +71,14 @@ public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> 
     int deleteExpired(@Param("now") Instant now, @Param("batch") int batch);
 
     /**
-     * Approves a pending request for one team project. The update locks the row and checks it again after the lock, so
-     * of two approvals at once the second changes nothing.
+     * Approves a pending request. The update locks the row and checks it again after the lock, so of two approvals at
+     * once the second changes nothing.
      */
     @Modifying
     @Query("""
         UPDATE HostPairing p
         SET p.status = de.tum.cit.aet.hephaestus.project.HostPairing.Status.APPROVED,
-            p.approvedAccountId = :accountId, p.workspaceId = :workspaceId, p.teamId = :teamId
+            p.approvedAccountId = :accountId
         WHERE p.id = :id AND p.codeHash = :codeHash AND p.expiresAt > :now
           AND p.status = de.tum.cit.aet.hephaestus.project.HostPairing.Status.PENDING
         """)
@@ -62,9 +86,7 @@ public interface HostPairingRepository extends JpaRepository<HostPairing, UUID> 
             @Param("id") UUID id,
             @Param("codeHash") String codeHash,
             @Param("now") Instant now,
-            @Param("accountId") long accountId,
-            @Param("workspaceId") long workspaceId,
-            @Param("teamId") UUID teamId);
+            @Param("accountId") long accountId);
 
     /**
      * Whether this account already approved the request with this code: a repeated approval of its own (a double

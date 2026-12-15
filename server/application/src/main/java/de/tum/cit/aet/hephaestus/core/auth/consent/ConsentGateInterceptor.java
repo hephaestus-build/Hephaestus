@@ -1,13 +1,12 @@
 package de.tum.cit.aet.hephaestus.core.auth.consent;
 
-import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.core.exception.NoticeRequiredException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 @Component
@@ -22,15 +21,15 @@ class ConsentGateInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        Long accountId = CurrentAccount.idOrNull();
+        // An app session or an editor host's session: both name an account, and both owe the current notice.
+        Long accountId = SecurityUtils.getCurrentAccountId().orElse(null);
         // Only the API holds the account's application data; the error page and the other roots are not gated.
         String path = ApiPath.relative(request);
         if (accountId == null || path == null || isAllowedBeforeConsent(request.getMethod(), path)) {
             return true;
         }
         if (!service.hasCompletedCurrentNotice(accountId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.PRECONDITION_REQUIRED, "Complete the current transparency notice first");
+            throw new NoticeRequiredException();
         }
         return true;
     }
@@ -49,7 +48,20 @@ class ConsentGateInterceptor implements HandlerInterceptor {
                         && (path.equals("/auth/logout")
                                 || path.equals("/auth/refresh")
                                 || path.equals("/auth/dev-login")
+                                // An editor host that pairs, refreshes or signs out holds no session of the account.
+                                || path.equals("/host/session/refresh")
+                                || path.equals("/host/session/logout")
+                                || path.equals("/host/pairings")
+                                || isHostPairingRedemption(path)
                                 // A fault on the notice page itself must still reach the operator.
                                 || path.equals("/browser-faults")));
+    }
+
+    private static boolean isHostPairingRedemption(String path) {
+        String prefix = "/host/pairings/";
+        String suffix = "/session";
+        return path.startsWith(prefix)
+                && path.endsWith(suffix)
+                && path.indexOf('/', prefix.length()) == path.length() - suffix.length();
     }
 }

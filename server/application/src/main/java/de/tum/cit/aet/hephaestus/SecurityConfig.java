@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.core.web.ProblemResponse;
 import de.tum.cit.aet.hephaestus.core.web.RequestReference;
 import de.tum.cit.aet.hephaestus.core.webapp.WebAppRequests;
-import de.tum.cit.aet.hephaestus.project.HostGrantAuthenticator;
+import de.tum.cit.aet.hephaestus.project.HostSessionAuthenticator;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
@@ -29,8 +29,11 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -237,29 +240,41 @@ public class SecurityConfig {
     }
 
     /**
-     * The two host routes that a host calls before it holds a grant (ADR 0166 rule 7): creating a pairing request and
-     * redeeming it. Exact patterns, so no other method or path shape inherits the exemption.
+     * The host routes that a host calls without an access token (ADR 0166 rule 7): creating a pairing request, redeeming
+     * it, and refreshing or ending a session by its refresh secret in the body. Exact patterns, so no other method or
+     * path shape inherits the exemption.
      */
-    private static final RequestMatcher HOST_PAIRING_WITHOUT_GRANT = new OrRequestMatcher(
+    private static final RequestMatcher HOST_WITHOUT_TOKEN = new OrRequestMatcher(
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/pairings"),
-            ApiPath.matchers().matcher(HttpMethod.POST, "/host/pairings/{pairingId}/grant"));
+            ApiPath.matchers().matcher(HttpMethod.POST, "/host/pairings/{pairingId}/session"),
+            ApiPath.matchers().matcher(HttpMethod.POST, "/host/session/refresh"),
+            ApiPath.matchers().matcher(HttpMethod.POST, "/host/session/logout"));
+
+    /** The host API: the account's own routes, and the routes of a workspace. */
+    private static final String[] HOST_PATHS = {ApiPath.of("/host/**"), ApiPath.of("/workspaces/*/host/**")};
+
+    /** A host route of a workspace, with its slug. */
+    private static final Pattern HOST_WORKSPACE_PATH = Pattern.compile("^/workspaces/([^/]+)/host(?:/.*)?$");
+
+    /** A host route that names its team: {@code /workspaces/{slug}/host/teams/{teamId}} and everything below it. */
+    private static final Pattern HOST_TEAM_PATH = Pattern.compile("^/workspaces/([^/]+)/host/teams/([^/]+)(?:/.*)?$");
 
     /**
-     * The host API (ADR 0166 rules 1, 5 and 7): one path prefix that accepts a team grant only as {@code Authorization:
-     * Bearer}. A request that carries the session cookie is refused before any credential is read. Any origin may call
-     * it, without credentials. Every request but {@link #HOST_PAIRING_WITHOUT_GRANT} needs a grant: CORS answers a
-     * preflight before authorization. Without the authenticator (no server role) it denies everything. No other chain
-     * authenticates with a team grant: the app chain's decoder reads only its own JWTs.
+     * The host API (ADR 0166 rules 1, 5 and 7): {@link #HOST_PATHS}, which accept a host session only as {@code
+     * Authorization: Bearer}. A request that carries the session cookie is refused before any credential is read. Any
+     * origin may call it, without credentials. Every request but {@link #HOST_WITHOUT_TOKEN} needs a session token: CORS
+     * answers a preflight before authorization. Without the authenticator (no server role) it denies everything. No
+     * other chain accepts a host token: the app chain's decoder refuses its audience and its {@code scope} claim.
      */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 7)
     SecurityFilterChain hostSecurityFilterChain(
             HttpSecurity http,
-            ObjectProvider<HostGrantAuthenticator> authenticatorProvider,
+            ObjectProvider<HostSessionAuthenticator> authenticatorProvider,
             ObjectProvider<AuthRateLimitFilter> authRateLimitFilterProvider)
             throws Exception {
-        HostGrantAuthenticator authenticator = authenticatorProvider.getIfAvailable();
-        http.securityMatcher(ApiPath.of("/host/**"))
+        HostSessionAuthenticator authenticator = authenticatorProvider.getIfAvailable();
+        http.securityMatcher(HOST_PATHS)
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(hostCorsConfigurationSource()))
@@ -270,7 +285,7 @@ public class SecurityConfig {
                         requests.anyRequest().denyAll();
                         return;
                     }
-                    requests.requestMatchers(HOST_PAIRING_WITHOUT_GRANT).permitAll();
+                    requests.requestMatchers(HOST_WITHOUT_TOKEN).permitAll();
                     requests.anyRequest().authenticated();
                 })
                 // Before CORS, which answers a preflight itself and ends it: a preflight with the cookie is refused
@@ -278,7 +293,8 @@ public class SecurityConfig {
                 .addFilterBefore(new HostSessionCookieRefusal(authCookieName), CorsFilter.class);
         if (authenticator != null) {
             // After CORS, so a refused grant still carries the CORS headers that let the host read the problem.
-            http.addFilterBefore(new HostGrantAuthenticationFilter(authenticator), AnonymousAuthenticationFilter.class);
+            http.addFilterBefore(
+                    new HostSessionAuthenticationFilter(authenticator), AnonymousAuthenticationFilter.class);
         }
         AuthRateLimitFilter authRateLimitFilter = authRateLimitFilterProvider.getIfAvailable();
         if (authRateLimitFilter != null) {
@@ -288,7 +304,7 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /** Any origin, no credentials: a plugin iframe has origin {@code null}, and the grant is never a cookie. */
+    /** Any origin, no credentials: a plugin iframe has origin {@code null}, and the session token is never a cookie. */
     private static CorsConfigurationSource hostCorsConfigurationSource() {
         var configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(List.of("*"));
@@ -298,13 +314,15 @@ public class SecurityConfig {
         configuration.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
         configuration.setMaxAge(Duration.ofHours(1));
         var source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration(ApiPath.of("/host/**"), configuration);
+        for (String path : HOST_PATHS) {
+            source.registerCorsConfiguration(path, configuration);
+        }
         return source;
     }
 
     private static void refuseGrant(HttpServletResponse response) throws IOException {
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
-        ProblemResponse.write(response, HostGrantAuthenticator.invalidGrant());
+        ProblemResponse.write(response, HostSessionAuthenticator.invalidGrant());
     }
 
     /** Refuses a host request that carries the account session cookie, whatever else it carries (rule 7). */
@@ -321,7 +339,7 @@ public class SecurityConfig {
             Cookie[] cookies = request.getCookies();
             if (cookies != null
                     && Arrays.stream(cookies).anyMatch(cookie -> sessionCookieName.equals(cookie.getName()))) {
-                ProblemResponse.write(response, HostGrantAuthenticator.sessionRefused());
+                ProblemResponse.write(response, HostSessionAuthenticator.sessionRefused());
                 return;
             }
             chain.doFilter(request, response);
@@ -329,16 +347,19 @@ public class SecurityConfig {
     }
 
     /**
-     * Reads the team grant from {@code Authorization: Bearer} and checks rule 5 at this request. A request without the
-     * header is left to the entry point (401). A pairing route never reads it: a host that pairs again may still send
-     * the grant that ended. An ended or unknown grant answers 401, a grant whose account is no
-     * longer a member answers like an unknown team (404), and a standing grant becomes the request's principal.
+     * Reads the host session token from {@code Authorization: Bearer} and checks rule 5 at this request. A request
+     * without the header is left to the entry point (401). A route that a host calls without a token never reads it: a
+     * host that pairs again may still send the token of the session that ended. An ended, unknown or foreign token
+     * answers 401. A workspace's host route answers like an unknown team (404) unless it names, under the current slug
+     * of its workspace, a team that the account is a member of: this runs before the workspace context filter, so that
+     * filter never redirects an old slug or tells a host which workspaces exist. A standing session becomes the
+     * request's principal, with the scopes of its kind as authorities.
      */
-    private static final class HostGrantAuthenticationFilter extends OncePerRequestFilter {
+    private static final class HostSessionAuthenticationFilter extends OncePerRequestFilter {
         private static final String BEARER = "bearer ";
-        private final HostGrantAuthenticator authenticator;
+        private final HostSessionAuthenticator authenticator;
 
-        private HostGrantAuthenticationFilter(HostGrantAuthenticator authenticator) {
+        private HostSessionAuthenticationFilter(HostSessionAuthenticator authenticator) {
             this.authenticator = authenticator;
         }
 
@@ -346,21 +367,33 @@ public class SecurityConfig {
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
             String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-            if (HOST_PAIRING_WITHOUT_GRANT.matches(request)
+            if (HOST_WITHOUT_TOKEN.matches(request)
                     || header == null
                     || header.length() <= BEARER.length()
                     || !header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
                 chain.doFilter(request, response);
                 return;
             }
-            switch (authenticator.authenticate(header.substring(BEARER.length()).strip())) {
-                case HostGrantAuthenticator.Outcome.Invalid invalid -> refuseGrant(response);
-                case HostGrantAuthenticator.Outcome.NotMember notMember ->
-                    ProblemResponse.write(response, HostGrantAuthenticator.unknownTeam());
-                case HostGrantAuthenticator.Outcome.Granted granted -> {
+            String path = Objects.requireNonNullElse(ApiPath.relative(request), "");
+            boolean ofWorkspace = HOST_WORKSPACE_PATH.matcher(path).matches();
+            var team = teamPath(path);
+            switch (authenticator.authenticate(header.substring(BEARER.length()).strip(), team)) {
+                case HostSessionAuthenticator.Outcome.Invalid invalid -> refuseGrant(response);
+                case HostSessionAuthenticator.Outcome.NotMember notMember ->
+                    ProblemResponse.write(response, HostSessionAuthenticator.unknownTeam());
+                // A workspace has no host route beside its teams'.
+                case HostSessionAuthenticator.Outcome.Granted granted
+                when ofWorkspace && team == null ->
+                    ProblemResponse.write(response, HostSessionAuthenticator.unknownTeam());
+                case HostSessionAuthenticator.Outcome.Granted granted -> {
+                    var principal = granted.principal();
                     var context = SecurityContextHolder.createEmptyContext();
                     context.setAuthentication(new PreAuthenticatedAuthenticationToken(
-                            granted.principal(), null, List.of(new SimpleGrantedAuthority("HOST_GRANT"))));
+                            principal,
+                            null,
+                            principal.clientKind().scopes().stream()
+                                    .map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope.value()))
+                                    .toList()));
                     SecurityContextHolder.setContext(context);
                     try {
                         chain.doFilter(request, response);
@@ -368,6 +401,19 @@ public class SecurityConfig {
                         SecurityContextHolder.clearContext();
                     }
                 }
+            }
+        }
+
+        /** The team that a path names; null for a path that names none, or none that can be a team's id. */
+        private static HostSessionAuthenticator.@Nullable TeamPath teamPath(String path) {
+            var team = HOST_TEAM_PATH.matcher(path);
+            if (!team.matches()) {
+                return null;
+            }
+            try {
+                return new HostSessionAuthenticator.TeamPath(team.group(1), UUID.fromString(team.group(2)));
+            } catch (IllegalArgumentException notATeamId) {
+                return null;
             }
         }
     }
@@ -698,7 +744,10 @@ public class SecurityConfig {
                 // Every endpoint that hands out an ETag reads it back from If-Match (EntityTagPrecondition); a
                 // header not listed here never leaves the browser when the SPA runs on another origin, as in dev.
                 HttpHeaders.IF_MATCH));
-        configuration.setExposedHeaders(List.of(RequestReference.HEADER, ConversationController.SCOPE_EPOCH_HEADER));
+        // Retry-After tells the SPA how long a refused editor or sign-in call must wait; a browser hides it from
+        // a cross-origin script unless it is listed.
+        configuration.setExposedHeaders(
+                List.of(RequestReference.HEADER, ConversationController.SCOPE_EPOCH_HEADER, HttpHeaders.RETRY_AFTER));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

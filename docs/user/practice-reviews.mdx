@@ -1,6 +1,6 @@
 ---
 title: Practice reviews and feedback mode
-description: Turn on practice reviews, choose the work they cover and how feedback is sent, and approve, correct, or withdraw feedback.
+description: Turn on practice reviews, choose the work they cover and how feedback is sent, and correct or withdraw feedback.
 page_type: feature
 ---
 
@@ -57,7 +57,6 @@ You can set a different mode for one group or one practice.
 
 To return a group or a practice to the default, select **Use the default** in its row.
 To show only the rows with their own mode, turn on the **Set by hand** filter.
-A change of mode never approves feedback that already waits.
 
 ## Turn on practice reviews
 
@@ -104,7 +103,7 @@ Past approval decisions stay in the history of the feedback.
 
 These switches are in **Sending feedback**, under **Feedback mode**:
 
-- **Send feedback** pauses all comments and feedback from Hephaestus. Reviews and in-app feedback continue. Automatic feedback is not kept for later.
+- **Send feedback** pauses all new feedback from Hephaestus: on the work, on practice pages and in conversations. Reviews continue, and feedback that was delivered before stays readable. When you turn sending back on, feedback withheld during the pause is not sent.
 - **Post feedback after merge** lets feedback post on work that is merged or closed. It is off by default.
 
 A draft pull request or merge request gets no feedback on the work.
@@ -229,9 +228,12 @@ If the page says **We could not confirm that you joined**, select **Join** again
 You may be a member already, and joining again changes nothing.
 
 If the page says **Open the link again**, open the link that you got once more.
-The page no longer holds the link.
-The cause can be a wait of more than 30 minutes, a newer link to the same workspace, or another account in the same tab.
-The link itself may still work.
+The page does not hold the link.
+The link can have lost its last part, for example when it was copied.
+Other causes are a wait of more than 30 minutes, a newer link to the same workspace, or another account in the same tab.
+In these cases the link itself may still work.
+
+You also see this text when you reload a page that said **This link does not work**. Then ask for a new link.
 
 If the page says **This link does not work**, ask the person who sent it for a new link.
 The page gives the same answer for every reason, so it never shows whether a team or a workspace exists.

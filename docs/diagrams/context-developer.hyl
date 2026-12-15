@@ -66,7 +66,7 @@ umlDiagram(showComponentKeyword = false) {
     }
     admin --> hephaestus with {
         over = start(0.0).line(apos(-90, 329.375)).line(end(0.3522727))
-        label("approves copies, sets mode", 0.25, 20)
+        label("sets mode, Post on the work", 0.25, 20)
     }
     slack --> hephaestus with {
         over = start(0.9375).line(end(0.53125))

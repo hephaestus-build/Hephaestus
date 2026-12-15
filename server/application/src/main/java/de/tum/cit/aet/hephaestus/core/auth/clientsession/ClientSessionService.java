@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.auth.clientsession;
 
 import de.tum.cit.aet.hephaestus.core.ControlledClock;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.core.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrant;
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpClientGrantRepository;
+import de.tum.cit.aet.hephaestus.core.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -22,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +62,8 @@ public class ClientSessionService {
     private final McpClientGrantRepository grantRepository;
     private final Clock clock;
     private final PrivacyJournal journal;
+    private final String hostAudience;
+    private final AuthMetrics metrics;
 
     public ClientSessionService(
             ClientSessionRepository sessionRepository,
@@ -70,7 +75,9 @@ public class ClientSessionService {
             AuthEventLogger authEventLogger,
             McpClientGrantRepository grantRepository,
             Clock clock,
-            PrivacyJournal journal) {
+            PrivacyJournal journal,
+            AuthProperties authProperties,
+            AuthMetrics metrics) {
         this.sessionRepository = sessionRepository;
         this.handoffRepository = handoffRepository;
         this.issuedJwtRepository = issuedJwtRepository;
@@ -81,6 +88,8 @@ public class ClientSessionService {
         this.grantRepository = grantRepository;
         this.clock = ControlledClock.operationalClock(clock);
         this.journal = journal;
+        this.hostAudience = HostTokenValidators.audience(authProperties);
+        this.metrics = metrics;
     }
 
     /** The tokens a client holds after a sign-in or a rotation; they travel only in a response body. */
@@ -233,51 +242,81 @@ public class ClientSessionService {
                 handoff.getClientKind(),
                 handoff.getClientId(),
                 handoff.getSessionExpiresAt(),
-                handoff.getAuthTime()));
+                handoff.getAuthTime(),
+                null));
         if (grant != null) {
             grant.activate(session.getId(), now);
         }
         return Optional.of(issue(session, grant, request));
     }
 
-    /**
-     * Rotates a session: the presented secret's token is revoked and a new token and secret are issued,
-     * both capped at the unchanged session deadline. Empty means the session has ended and the client
-     * must sign in again.
-     *
-     * <p>Rotation is strict. A secret that belongs to the session but was already rotated away means two
-     * holders have the family; the whole session ends. A client whose refresh response was lost signs in
-     * again.
-     */
-    @Transactional
-    public Optional<ClientTokens> refresh(String refreshToken, @Nullable HttpServletRequest request) {
-        return rotate(refreshToken, null, request);
+    /** What a refresh did. Only {@link Issued} rotates the secret; {@link AccessOnly} and {@link Refused} do not. */
+    sealed interface Refresh {
+        record Issued(ClientTokens tokens) implements Refresh {}
+
+        /**
+         * The previous secret came again within its kind's grace: another instance of the same host rotated first.
+         * It gets an access token of the session and no refresh secret, so the newest secret stays the only one.
+         */
+        record AccessOnly(String accessToken, Instant accessTokenExpiresAt, Instant sessionExpiresAt)
+                implements Refresh {}
+
+        /** The session has ended or never was this door's. Sign in again. */
+        record Refused() implements Refresh {}
     }
 
     /**
-     * Rotates a session at its own door: a first-party session ({@code mcpClientId} null) at
+     * Rotates a session: the presented secret's token is revoked and a new token and secret are issued,
+     * both capped at the session deadline. Empty means the session has ended and the client must sign in again.
+     *
+     * <p>Rotation is strict. A secret that belongs to the session but was already rotated away means two
+     * holders have the family; the whole session ends. A client whose refresh response was lost signs in
+     * again. An editor host has a grace, see {@link #refreshHost}.
+     *
+     * <p>A session rotates at its own door: a first-party session ({@code mcpClientId} null) at
      * {@code /auth/client/refresh}, an MCP client session at the MCP token endpoint, presenting its client id
      * (OAuth 2.1 § 4.3.1). A session presented at the other door is refused without a change.
      */
     @Transactional
     public Optional<ClientTokens> refresh(
             String refreshToken, @Nullable String mcpClientId, @Nullable HttpServletRequest request) {
-        return rotate(refreshToken, mcpClientId, request);
+        return issued(rotate(
+                refreshToken,
+                mcpClientId == null ? InstalledClientKind.Door.FIRST_PARTY : InstalledClientKind.Door.MCP,
+                mcpClientId,
+                request));
     }
 
-    private Optional<ClientTokens> rotate(
-            String refreshToken, @Nullable String mcpClientId, @Nullable HttpServletRequest request) {
+    /**
+     * Rotates an editor-host session at {@code /host/session/refresh}. The previous secret within the kind's grace is
+     * {@link Refresh.AccessOnly}: two instances of one host refreshed at once, and nothing rotates or ends. Every other
+     * reuse ends the session.
+     */
+    @Transactional
+    public Refresh refreshHost(String refreshToken, @Nullable HttpServletRequest request) {
+        return rotate(refreshToken, InstalledClientKind.Door.EDITOR_HOST, null, request);
+    }
+
+    private static Optional<ClientTokens> issued(Refresh refresh) {
+        return refresh instanceof Refresh.Issued issued ? Optional.of(issued.tokens()) : Optional.empty();
+    }
+
+    private Refresh rotate(
+            String refreshToken,
+            InstalledClientKind.Door door,
+            @Nullable String mcpClientId,
+            @Nullable HttpServletRequest request) {
         String presentedHash = Pkce.hash(refreshToken);
         ClientSession session = lockSessionOf(presentedHash).orElse(null);
         if (session == null
                 || session.getRevokedAt() != null
                 || !accountRepository.lockForIssuance(session.getAccountId())) {
-            return Optional.empty();
+            return new Refresh.Refused();
         }
-        boolean mcpSession = session.getClientKind() == InstalledClientKind.MCP_CLIENT;
-        if (mcpSession != (mcpClientId != null)
-                || (mcpClientId != null && !mcpClientId.equals(session.getClientId()))) {
-            return Optional.empty();
+        InstalledClientKind kind = session.getClientKind();
+        boolean mcpSession = kind == InstalledClientKind.MCP_CLIENT;
+        if (kind.door() != door || (mcpClientId != null && !mcpClientId.equals(session.getClientId()))) {
+            return new Refresh.Refused();
         }
         Instant now = clock.instant();
         if (!now.isBefore(session.getSessionExpiresAt())) {
@@ -286,9 +325,18 @@ public class ClientSessionService {
                 grantRepository.findActiveBySession(session.getId()).ifPresent(grant -> grant.expire(now));
             }
             end(session.getId(), IssuedJwt.RevokedReason.LOGOUT, now);
-            return Optional.empty();
+            return new Refresh.Refused();
         }
         if (issuedJwtRepository.rotate(presentedHash, session.getId(), now) != 1) {
+            // Within the kind's grace only the secret rotated away last is a second window of the same holder.
+            if (!kind.refreshGrace().isZero()
+                    && session.isPreviousSecret(presentedHash, now.minus(kind.refreshGrace()))) {
+                metrics.recordClientRotationGrace(kind);
+                HephaestusJwtIssuer.Token access = jwtIssuer.issueForClientSession(
+                        session.getAccountId(), constraints(session, null), null, request);
+                recordRefresh(session);
+                return new Refresh.AccessOnly(access.value(), access.expiresAt(), session.getSessionExpiresAt());
+            }
             // Two holders have the family: the session ends, and with it the MCP grant that it holds.
             McpClientGrant reused = mcpSession
                     ? grantRepository.findActiveBySession(session.getId()).orElse(null)
@@ -303,42 +351,92 @@ public class ClientSessionService {
             }
             reuse.record();
             log.warn("auth.client: rotated refresh secret presented again; session ended");
-            return Optional.empty();
+            return new Refresh.Refused();
         }
         McpClientGrant grant = null;
         if (mcpSession) {
             grant = grantRepository.findActiveBySession(session.getId()).orElse(null);
             if (grant == null) {
                 end(session.getId(), IssuedJwt.RevokedReason.LOGOUT, now);
-                return Optional.empty();
+                return new Refresh.Refused();
             }
             grantRepository.markUsed(grant.getWorkspaceId(), grant.getId(), now, now);
             session.extendTo(now.plus(McpClientGrant.IDLE_LAPSE));
+        } else if (kind.isEditorHost()) {
+            session.extendTo(hostDeadline(kind, now, session.getAuthTime()));
+        }
+        if (!kind.refreshGrace().isZero()) {
+            // The access tokens of the grace answers end with the secret generation that they came from.
+            issuedJwtRepository.revokeAccessOnly(session.getId(), now);
+            // Under the session lock: the secret that this rotation replaced is the one that the grace admits.
+            session.recordRotation(presentedHash, now);
         }
         ClientTokens tokens = issue(session, grant, request);
+        recordRefresh(session);
+        return new Refresh.Issued(tokens);
+    }
+
+    private void recordRefresh(ClientSession session) {
         authEventLogger
                 .event(AuthEvent.EventType.TOKEN_REFRESH, AuthEvent.Result.SUCCESS)
                 .account(session.getAccountId())
                 .record();
-        return Optional.of(tokens);
+    }
+
+    /** An editor host's session ends {@code idleLapse} after its last use, and never later than its absolute end. */
+    private static Instant hostDeadline(InstalledClientKind kind, Instant now, Instant authTime) {
+        Instant idle = now.plus(kind.idleLapse());
+        Instant absolute = authTime.plus(kind.absoluteLifetime());
+        return idle.isBefore(absolute) ? idle : absolute;
+    }
+
+    /**
+     * Opens the session of an approved editor-host pairing (ADR 0175): one person on one install, for every team they
+     * belong to. The caller holds the pairing row; the account's issuance lock is taken here. Empty when the account
+     * may not sign in.
+     */
+    @Transactional
+    public Optional<ClientTokens> openHostSession(
+            long accountId, InstalledClientKind kind, String deviceLabel, @Nullable HttpServletRequest request) {
+        if (!kind.isEditorHost()) {
+            throw new IllegalArgumentException(kind + " is not an editor host");
+        }
+        if (!accountRepository.lockForIssuance(accountId)) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant();
+        ClientSession session = sessionRepository.saveAndFlush(new ClientSession(
+                UUID.randomUUID(), accountId, kind, kind.name(), hostDeadline(kind, now, now), now, deviceLabel));
+        return Optional.of(issue(session, null, request));
+    }
+
+    /** As {@link #logout}, for an editor-host session only: a secret of another kind ends nothing. */
+    @Transactional
+    public void logoutHost(String refreshToken) {
+        lockSessionOf(Pkce.hash(refreshToken))
+                .filter(session -> session.getClientKind().isEditorHost())
+                .ifPresent(session -> endLoggedOut(session));
+    }
+
+    private void endLoggedOut(ClientSession session) {
+        if (endAndRecord(session.getAccountId(), session.getId(), IssuedJwt.RevokedReason.LOGOUT, clock.instant())) {
+            authEventLogger
+                    .event(AuthEvent.EventType.LOGOUT, AuthEvent.Result.SUCCESS)
+                    .account(session.getAccountId())
+                    .record();
+        }
     }
 
     /**
      * Ends the session a refresh secret belongs to, current or rotated away: a client may have queued its
      * sign-out before a refresh whose answer it never saw. Unknown secrets are ignored so the call
-     * reveals nothing.
+     * reveals nothing, and so is an editor host's secret: that kind signs out at its own door.
      */
     @Transactional
     public void logout(String refreshToken) {
-        lockSessionOf(Pkce.hash(refreshToken)).ifPresent(session -> {
-            if (endAndRecord(
-                    session.getAccountId(), session.getId(), IssuedJwt.RevokedReason.LOGOUT, clock.instant())) {
-                authEventLogger
-                        .event(AuthEvent.EventType.LOGOUT, AuthEvent.Result.SUCCESS)
-                        .account(session.getAccountId())
-                        .record();
-            }
-        });
+        lockSessionOf(Pkce.hash(refreshToken))
+                .filter(session -> !session.getClientKind().isEditorHost())
+                .ifPresent(this::endLoggedOut);
     }
 
     /** Whether {@code accountId} signed in this installed-client session, live or ended. */
@@ -347,6 +445,15 @@ public class ClientSessionService {
         return sessionRepository
                 .findById(sessionId)
                 .map(session -> session.getAccountId().equals(accountId))
+                .orElse(false);
+    }
+
+    /** Whether the installed-client session is one of an editor host. */
+    @Transactional(readOnly = true)
+    public boolean isEditorHostSession(UUID sessionId) {
+        return sessionRepository
+                .findById(sessionId)
+                .map(session -> session.getClientKind().isEditorHost())
                 .orElse(false);
     }
 
@@ -421,20 +528,38 @@ public class ClientSessionService {
         return sessionRepository.lockById(sessionId);
     }
 
-    /** The session kind shapes the token: an MCP client session's token names only its grant's resource. */
+    /**
+     * The session kind shapes the token: an MCP client session's token names only its grant's resource, and an
+     * editor host's names only the host audience, with the kind's scopes.
+     */
     private ClientTokens issue(
             ClientSession session, @Nullable McpClientGrant grant, @Nullable HttpServletRequest request) {
         String refreshToken = Pkce.newSecret();
-        TokenConstraints constraints = grant == null
-                ? TokenConstraints.clientSession(session.getId(), session.getSessionExpiresAt(), session.getAuthTime())
-                : TokenConstraints.mcpClientSession(
+        HephaestusJwtIssuer.Token token = jwtIssuer.issueForClientSession(
+                session.getAccountId(), constraints(session, grant), Pkce.hash(refreshToken), request);
+        return new ClientTokens(token.value(), token.expiresAt(), refreshToken, session.getSessionExpiresAt());
+    }
+
+    private TokenConstraints constraints(ClientSession session, @Nullable McpClientGrant grant) {
+        InstalledClientKind kind = session.getClientKind();
+        return grant != null
+                ? TokenConstraints.scopedClientSession(
                         session.getId(),
                         session.getSessionExpiresAt(),
                         session.getAuthTime(),
-                        new TokenConstraints.McpAudience(grant.getResource(), grant.getScopes()));
-        HephaestusJwtIssuer.Token token =
-                jwtIssuer.issueForClientSession(session.getAccountId(), constraints, Pkce.hash(refreshToken), request);
-        return new ClientTokens(token.value(), token.expiresAt(), refreshToken, session.getSessionExpiresAt());
+                        new TokenConstraints.ScopedAudience(grant.getResource(), grant.getScopes()))
+                : kind.isEditorHost()
+                        ? TokenConstraints.scopedClientSession(
+                                session.getId(),
+                                session.getSessionExpiresAt(),
+                                session.getAuthTime(),
+                                new TokenConstraints.ScopedAudience(
+                                        hostAudience,
+                                        kind.scopes().stream()
+                                                .map(HostScope::value)
+                                                .collect(Collectors.joining(" "))))
+                        : TokenConstraints.clientSession(
+                                session.getId(), session.getSessionExpiresAt(), session.getAuthTime());
     }
 
     /**

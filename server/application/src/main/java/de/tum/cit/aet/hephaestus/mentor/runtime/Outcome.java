@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import java.util.List;
@@ -36,6 +37,16 @@ public sealed interface Outcome {
         /** A decision that submits nothing for the work. */
         public Reviewed(ReviewDecision decision) {
             this(decision, List.of());
+        }
+    }
+
+    /**
+     * A team review's seal post, written in the commit's transaction with the decision, and the changes of the team's
+     * guidance from the same reply, which the commit writes before the post.
+     */
+    record TeamReviewed(ReviewDecision decision, TeamPost post, List<TeamGuidanceChange> guidance) implements Outcome {
+        public TeamReviewed {
+            guidance = List.copyOf(guidance);
         }
     }
 }

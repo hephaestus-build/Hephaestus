@@ -13,7 +13,7 @@ import type {
 /**
  * Ask a member to pair this host
  *
- * Answers a code that lives 5 minutes. The host shows it and opens the pairing page of Hephaestus without it. The member types the code there.
+ * Answers a request that lives 5 minutes and the code the host shows. The host opens the pairing page of Hephaestus with the request id, never the code. There the member picks that code among three.
  */
 export const createHostPairing = <ThrowOnError extends boolean = false>(
 	options: Options<CreateHostPairingData, ThrowOnError>,

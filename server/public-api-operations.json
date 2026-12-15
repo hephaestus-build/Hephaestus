@@ -32,19 +32,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /host/grant",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /mcp/oauth/requests/{requestId}",
 		"access": "internal"
 	},
 	{
 		"operation": "DELETE /user",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /user/host-grants/{grantId}",
 		"access": "internal"
 	},
 	{
@@ -418,6 +410,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /host/teams",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /identity-providers",
 		"access": "public",
 		"callers": [
@@ -517,10 +513,6 @@
 	},
 	{
 		"operation": "GET /user/first-agreement",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /user/host-grants",
 		"access": "internal"
 	},
 	{
@@ -716,6 +708,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/conversation/entries/{entryId}/thread",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/teams/{teamId}",
 		"access": "internal"
 	},
 	{
@@ -1514,6 +1510,18 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /host/pairings/{pairingId}/session",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /host/session/logout",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /host/session/refresh",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /mcp/oauth/token",
 		"access": "internal"
 	},
@@ -1555,6 +1563,10 @@
 	},
 	{
 		"operation": "POST /user/exports",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /user/host-pairings/{pairingId}/approval",
 		"access": "internal"
 	},
 	{
@@ -1652,7 +1664,11 @@
 		]
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/host-pairings/{pairingId}/approval",
+		"operation": "POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions",
 		"access": "internal"
 	},
 	{

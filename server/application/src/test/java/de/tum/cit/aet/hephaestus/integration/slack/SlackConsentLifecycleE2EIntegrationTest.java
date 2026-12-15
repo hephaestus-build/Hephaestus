@@ -9,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.slack.api.model.Message;
 import de.tum.cit.aet.hephaestus.agent.adapter.ReviewJobService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
@@ -56,6 +57,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.identity.SlackRosterIdentityR
 import de.tum.cit.aet.hephaestus.integration.slack.interactivity.SlackInteractivityHandler;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackInteractiveReplyAdapter;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.integration.slack.onboarding.SlackAppHomeService;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackRetentionSweeper;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -76,11 +78,14 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -471,6 +476,108 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         ingestService.ingestChannelMessage(
                 TEAM, C1, SlackTs.ofInstant(postedAt.minusSeconds(1800)), null, "U1", "before the notice");
         assertThat(messageCount(C1)).isEqualTo(1);
+    }
+
+    @Test
+    void aRetryFindsTheAnnouncementOfTheActivationThatFailedAndPostsNoOther() {
+        var slackChannel = new ArrayList<Message>();
+        var readable = new AtomicBoolean();
+        loseTheReceiptOfEveryPost(slackChannel, readable);
+        consentService.register(workspaceId, C1, "general");
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "pilot go");
+        runUntilTheActivationEnds();
+        assertThat(currentChannel(C1).getConsentState()).isEqualTo(ConsentState.FAILED);
+        assertThat(slackChannel).hasSize(1);
+
+        readable.set(true);
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "history permission restored");
+        runUntilTheActivationEnds();
+
+        assertThat(slackChannel).hasSize(1);
+        String postedTs = slackChannel.getFirst().getTs();
+        var active = currentChannel(C1);
+        assertThat(active.getConsentState()).isEqualTo(ConsentState.ACTIVE);
+        assertThat(SlackTs.ofInstant(Objects.requireNonNull(active.getConsentAnnouncedAt())))
+                .isEqualTo(postedTs);
+        verify(slackMessageService).updateOwnMessage(eq(workspaceId), eq(TEAM), eq(C1), eq(postedTs), any(), any());
+    }
+
+    @Test
+    void aRetryThatCannotReadTheHistoryPostsNothingAndStaysFailed() {
+        var slackChannel = new ArrayList<Message>();
+        loseTheReceiptOfEveryPost(slackChannel, new AtomicBoolean());
+        consentService.register(workspaceId, C1, "general");
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "pilot go");
+        runUntilTheActivationEnds();
+
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "retry");
+        runUntilTheActivationEnds();
+
+        assertThat(slackChannel).hasSize(1);
+        assertThat(currentChannel(C1).getConsentState()).isEqualTo(ConsentState.FAILED);
+        assertThat(currentChannel(C1).getIngestAfter()).isNull();
+    }
+
+    @Test
+    void aRetryIgnoresTheAnnouncementFromBeforeTheChannelWasRemoved() {
+        var slackChannel = new ArrayList<Message>();
+        var readable = new AtomicBoolean();
+        loseTheReceiptOfEveryPost(slackChannel, readable);
+        consentService.register(workspaceId, C1, "general");
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "pilot go");
+        runUntilTheActivationEnds();
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(
+                        status -> consentService.transition(workspaceId, C1, ConsentState.REVOKED, "removed"));
+        consentService.register(workspaceId, C1, "general");
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "added again");
+        runUntilTheActivationEnds();
+        assertThat(slackChannel).hasSize(2);
+
+        readable.set(true);
+        consentService.transition(workspaceId, C1, ConsentState.ACTIVE, "retry");
+        runUntilTheActivationEnds();
+
+        assertThat(slackChannel).hasSize(2);
+        assertThat(currentChannel(C1).getConsentState()).isEqualTo(ConsentState.ACTIVE);
+        assertThat(SlackTs.ofInstant(Objects.requireNonNull(currentChannel(C1).getConsentAnnouncedAt())))
+                .isEqualTo(slackChannel.getLast().getTs());
+    }
+
+    /** Slack stores each post and loses its answer. A search runs the real predicate on what Slack stored. */
+    private void loseTheReceiptOfEveryPost(List<Message> slackChannel, AtomicBoolean readable) {
+        when(slackMessageService.postAdmitted(eq(workspaceId), any(), any())).thenAnswer(admittedPost(inv -> {
+            var message = new Message();
+            message.setTs((Instant.now().getEpochSecond() + slackChannel.size()) + ".123456");
+            message.setMetadata(
+                    inv.getArgument(1, SlackMessageService.Outgoing.class).metadata());
+            slackChannel.add(message);
+            throw new SlackSendException(workspaceId, C1, "transport_failure");
+        }));
+        when(slackMessageService.readWorkspaceMessages(eq(workspaceId), eq(C1), any(), any(), any(), eq(20)))
+                .thenAnswer(inv -> {
+                    if (!readable.get()) throw new SlackSendException(workspaceId, C1, "missing_scope");
+                    Predicate<Message> matches = inv.getArgument(4);
+                    return new SlackMessageService.Matches(
+                            slackChannel.stream()
+                                    .filter(matches)
+                                    .map(Message::getTs)
+                                    .toList(),
+                            false);
+                });
+    }
+
+    /** Runs every attempt of the action without the wait between them. */
+    private void runUntilTheActivationEnds() {
+        for (int attempt = 0;
+                attempt < 5 && currentChannel(C1).getConsentState() == ConsentState.ACTIVATING;
+                attempt++) {
+            jdbcTemplate.update(
+                    "UPDATE agent_action SET leased_until = now() - interval '1 second', next_attempt_at = now()"
+                            + " WHERE workspace_id = ? AND state = 'EXECUTING'",
+                    workspaceId);
+            ActionTestSupport.drain(consentExecutor, jdbcTemplate);
+        }
     }
 
     @Test

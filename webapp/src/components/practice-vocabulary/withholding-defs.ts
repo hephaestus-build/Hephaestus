@@ -134,7 +134,7 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	FEEDBACK_ON_REQUEST:
 		"The practice’s feedback mode is On request, so its feedback is not sent on its own.",
 	WORKSPACE_DISABLED: "Practice feedback is not enabled for this workspace.",
-	WORKSPACE_DELIVERY_PAUSED: "Feedback on the work is paused for this workspace.",
+	WORKSPACE_DELIVERY_PAUSED: "Sending feedback is paused for this workspace.",
 	STALE_ROLLOUT_REVISION:
 		"Review settings changed after this review started, so its feedback was not sent.",
 	OUTSIDE_CURRENT_SCOPE:

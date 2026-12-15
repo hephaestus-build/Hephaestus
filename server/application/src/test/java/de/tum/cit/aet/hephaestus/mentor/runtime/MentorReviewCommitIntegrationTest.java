@@ -190,7 +190,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 onWork,
                 copies,
                 new TransactionTemplate(transactions),
-                clock);
+                clock,
+                mock(MentorTeamAttempts.class));
     }
 
     /** The review kind on this test's route port and team AI rule, submitting through {@code feedback}. */
@@ -208,7 +209,13 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
             }
         };
         return new ReviewKindRules(
-                reviewRows, placeRows, authority, routes, feedback, (workspace, review) -> teamAiPermits);
+                reviewRows,
+                placeRows,
+                authority,
+                routes,
+                feedback,
+                (workspace, review) -> teamAiPermits,
+                mock(TeamSealCommit.class));
     }
 
     private MentorAttempts runtime(ReviewKindRules rules) {

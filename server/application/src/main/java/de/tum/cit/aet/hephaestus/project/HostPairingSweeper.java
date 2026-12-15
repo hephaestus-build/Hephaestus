@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.core.ControlledClock;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.function.IntSupplier;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -14,13 +13,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Deletes pairing requests past their end, and team grants that ended more than a day ago (ADR 0166). Anyone may
- * create a pairing request, so the table must not keep what nobody redeems. Each batch commits on its own; one run
- * deletes at most {@link #MAX_BATCHES} batches of each, and the next run takes the rest.
+ * Deletes pairing requests past their end (ADR 0166). Anyone may create a pairing request, so the table must not keep
+ * what nobody redeems. Each batch commits on its own; one run deletes at most {@link #MAX_BATCHES} batches, and the next
+ * run takes the rest. The sessions that redemption opens are the client-session cleanup's.
  */
 @Component
 @ConditionalOnServerRole
-@WorkspaceAgnostic("The expiry sweep deletes ended pairing requests and grants of every workspace")
+@WorkspaceAgnostic("The expiry sweep deletes ended pairing requests of every account")
 class HostPairingSweeper {
 
     private static final Logger log = LoggerFactory.getLogger(HostPairingSweeper.class);
@@ -28,16 +27,11 @@ class HostPairingSweeper {
     static final int BATCH = 500;
     static final int MAX_BATCHES = 100;
 
-    /** How long a grant stays after it expired or was revoked (H1c case G2). */
-    static final Duration ENDED_GRANT_KEPT = Duration.ofDays(1);
-
     private final HostPairingRepository pairings;
-    private final HostGrantRepository grants;
     private final Clock clock;
 
-    HostPairingSweeper(HostPairingRepository pairings, HostGrantRepository grants, Clock clock) {
+    HostPairingSweeper(HostPairingRepository pairings, Clock clock) {
         this.pairings = pairings;
-        this.grants = grants;
         this.clock = ControlledClock.operationalClock(clock);
     }
 
@@ -51,9 +45,8 @@ class HostPairingSweeper {
     void sweepNow() {
         Instant now = clock.instant();
         int requests = drain(() -> pairings.deleteExpired(now, BATCH));
-        int ended = drain(() -> grants.deleteEndedBefore(now.minus(ENDED_GRANT_KEPT), BATCH));
-        if (requests + ended > 0) {
-            log.info("host.sweep: deleted {} pairing request(s) and {} ended grant(s)", requests, ended);
+        if (requests > 0) {
+            log.info("host.sweep: deleted {} pairing request(s)", requests);
         }
     }
 

@@ -192,18 +192,6 @@ public class ScmFeedbackFormatter {
         return BLANK_LINES.matcher(String.join("\n", words)).replaceAll("\n\n").strip() + "\n\0" + markers;
     }
 
-    private static final Pattern APPROVAL_LANGUAGE = Pattern.compile(
-            "^\\s*(?:LGTM|(?:looks good to me)|(?:approved)|(?:ready to merge)|(?:ship it)|(?:approved by\\b[^\\n]*))[.!?]*\\s*$",
-            Pattern.CASE_INSENSITIVE | Pattern.MULTILINE);
-
-    /**
-     * Whether a text carries a standalone approval line. A composed text that does is refused whole
-     * before it is published, never shortened: the words around such a line were written with it.
-     */
-    public static boolean speaksApproval(String body) {
-        return APPROVAL_LANGUAGE.matcher(body).find();
-    }
-
     // Hephaestus appends its markers as the last lines of each copy; a marker-shaped comment earlier in the text,
     // such as one quoted in code, is not one of them.
     private static final Pattern MARKER_LINE = Pattern.compile("<!--[ ]*hephaestus[^<>]*-->");

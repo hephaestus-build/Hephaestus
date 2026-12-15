@@ -3196,8 +3196,13 @@ export const CreateFeedbackDecisionRequestSchema = {
 
 export const CreateHostPairingRequestSchema = {
 	type: "object",
-	description: "An editor host's request to pair with a member's team project",
+	description: "An editor host's request to pair with a member's account",
 	properties: {
+		clientKind: {
+			$ref: "#/components/schemas/InstalledClientKind",
+			description: "What the host is. A kind that is not an editor host is refused.",
+			enum: ["FIGMA_PLUGIN"],
+		},
 		codeChallenge: {
 			type: "string",
 			description: "The base64url SHA-256 of the host's code verifier, without padding (RFC 7636)",
@@ -3209,11 +3214,14 @@ export const CreateHostPairingRequestSchema = {
 			enum: ["S256"],
 			pattern: "S256",
 		},
-		hostKind: {
-			$ref: "#/components/schemas/HostKind",
+		deviceLabel: {
+			type: "string",
+			description:
+				"What the member calls this install, such as the editor and the device. The Settings list of sessions shows it. Letters, digits, spaces and . _ ( ) ' , - only; at most 64. Not only spaces.",
+			pattern: "(?=.*[^ ])[\\p{L}\\p{N} ._()',-]{1,64}",
 		},
 	},
-	required: ["codeChallenge", "codeChallengeMethod", "hostKind"],
+	required: ["clientKind", "codeChallenge", "codeChallengeMethod", "deviceLabel"],
 } as const;
 
 export const CreateLlmConnectionRequestSchema = {
@@ -5865,66 +5873,6 @@ export const HostCoverageSchema = {
 	],
 } as const;
 
-export const HostGrantSchema = {
-	type: "object",
-	properties: {
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-		},
-		grantId: {
-			type: "string",
-			format: "uuid",
-		},
-		hostKind: {
-			$ref: "#/components/schemas/HostKind",
-		},
-		issuedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		team: {
-			$ref: "#/components/schemas/HostGrantTeam",
-		},
-		workspace: {
-			$ref: "#/components/schemas/HostGrantWorkspace",
-		},
-	},
-	required: ["expiresAt", "grantId", "hostKind", "issuedAt", "team", "workspace"],
-} as const;
-
-export const HostGrantTeamSchema = {
-	type: "object",
-	properties: {
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		name: {
-			type: "string",
-		},
-	},
-	required: ["id", "name"],
-} as const;
-
-export const HostGrantWorkspaceSchema = {
-	type: "object",
-	properties: {
-		name: {
-			type: "string",
-		},
-		slug: {
-			type: "string",
-		},
-	},
-	required: ["name", "slug"],
-} as const;
-
-export const HostKindSchema = {
-	type: "string",
-	enum: ["FIGJAM", "FIGMA_DESIGN", "APOLLON"],
-} as const;
-
 export const HostPairingSchema = {
 	type: "object",
 	description: "A new pairing request. The host shows the code; a member types it in Hephaestus",
@@ -5947,11 +5895,13 @@ export const HostPairingSchema = {
 
 export const HostPairingApprovalRequestSchema = {
 	type: "object",
-	description: "The code that the member picked, and the one team project the editor may act for",
+	description: "The code that the member picked, and the account that the page showed",
 	properties: {
-		teamId: {
-			type: "string",
-			format: "uuid",
+		expectedAccountId: {
+			type: "integer",
+			format: "int64",
+			description:
+				"The account that the approval page showed when the member picked the code. The approval changes nothing when the signed-in account is another one (account-changed).",
 		},
 		userCode: {
 			type: "string",
@@ -5960,13 +5910,30 @@ export const HostPairingApprovalRequestSchema = {
 			minLength: 0,
 		},
 	},
-	required: ["teamId", "userCode"],
+	required: ["expectedAccountId", "userCode"],
+} as const;
+
+export const HostPairingRefusalRequestSchema = {
+	type: "object",
+	description: "The account that the approval page showed",
+	properties: {
+		expectedAccountId: {
+			type: "integer",
+			format: "int64",
+			description:
+				"The account that the approval page showed when the member refused. The refusal changes nothing when the signed-in account is another one (account-changed).",
+		},
+	},
+	required: ["expectedAccountId"],
 } as const;
 
 export const HostPairingRequestSchema = {
 	type: "object",
 	description: "A pending pairing request, as the approval page shows it",
 	properties: {
+		clientKind: {
+			$ref: "#/components/schemas/InstalledClientKind",
+		},
 		codeChoices: {
 			type: "array",
 			description:
@@ -5979,30 +5946,268 @@ export const HostPairingRequestSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		deviceLabel: {
+			type: "string",
+			description: "What the host calls this install",
+		},
 		expiresAt: {
 			type: "string",
 			format: "date-time",
-		},
-		hostKind: {
-			$ref: "#/components/schemas/HostKind",
 		},
 		pairingId: {
 			type: "string",
 			format: "uuid",
 		},
-		teams: {
+	},
+	required: ["clientKind", "codeChoices", "createdAt", "deviceLabel", "expiresAt", "pairingId"],
+} as const;
+
+export const HostSessionSchema = {
+	type: "object",
+	description: "The session of a paired editor host. The tokens travel only in this body.",
+	properties: {
+		accessToken: {
+			type: "string",
+			description: "Sent as Authorization: Bearer on every host call",
+		},
+		accessTokenExpiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		refreshToken: {
+			type: "string",
+			description: "Rotates at each refresh; keep only the newest",
+		},
+		sessionExpiresAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the session ends unless it is refreshed; never later than 90 days after pairing",
+		},
+	},
+	required: ["accessToken", "accessTokenExpiresAt", "refreshToken", "sessionExpiresAt"],
+} as const;
+
+export const HostSessionRefreshSchema = {
+	type: "object",
+	description:
+		"What a host holds after a refresh. <code>refreshToken</code> is absent when the previous secret came again within the\n rotation grace: the secret is unchanged, and the host keeps the newest one that it has stored.",
+	properties: {
+		accessToken: {
+			type: "string",
+		},
+		accessTokenExpiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		refreshToken: {
+			type: "string",
+		},
+		sessionExpiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["accessToken", "accessTokenExpiresAt", "sessionExpiresAt"],
+} as const;
+
+export const HostSubmissionDraftSchema = {
+	type: "object",
+	description:
+		"Work that an editor host captured, as it sends it for a preview or a submission. The path names the team project;\n <code>itemId</code> names an item of that team that this is the next version of, or is absent for new work.\n\n <p>The title and the note are bounded in UTF-16 units, at twice their limit in code points, so no code point limit\n that the port applies refuses less than this does.",
+	properties: {
+		document: {
+			type: "string",
+			format: "byte",
+		},
+		itemId: {
+			type: "integer",
+			format: "int64",
+		},
+		kind: {
+			type: "string",
+		},
+		liveLink: {
+			type: "string",
+			format: "uri",
+			description:
+				"Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.",
+		},
+		normalizer: {
+			type: "string",
+		},
+		note: {
+			$ref: "#/components/schemas/HostSubmissionNote",
+		},
+		title: {
+			type: "string",
+			maxLength: 400,
+			minLength: 0,
+		},
+	},
+	required: ["document", "kind", "normalizer"],
+} as const;
+
+export const HostSubmissionElementSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		parentId: {
+			type: "string",
+		},
+		text: {
 			type: "array",
-			description: "The member's current team projects, in active workspaces",
 			items: {
-				$ref: "#/components/schemas/HostPairingTeam",
+				type: "string",
 			},
 		},
 	},
-	required: ["codeChoices", "createdAt", "expiresAt", "hostKind", "pairingId", "teams"],
+	required: ["id", "kind", "label", "text"],
 } as const;
 
-export const HostPairingTeamSchema = {
+export const HostSubmissionLimitationSchema = {
 	type: "object",
+	properties: {
+		code: {
+			type: "string",
+		},
+		count: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: ["code", "count"],
+} as const;
+
+export const HostSubmissionNoteSchema = {
+	type: "object",
+	properties: {
+		sharedWithReview: {
+			type: "boolean",
+		},
+		text: {
+			type: "string",
+			maxLength: 20000,
+			minLength: 0,
+		},
+	},
+	required: ["sharedWithReview", "text"],
+} as const;
+
+export const HostSubmissionPreviewSchema = {
+	type: "object",
+	description:
+		"What a submission of the draft would store, read by the same indexer; a preview stores nothing.",
+	properties: {
+		elements: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostSubmissionElement",
+			},
+		},
+		limitations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostSubmissionLimitation",
+			},
+		},
+		liveLink: {
+			type: "string",
+			format: "uri",
+		},
+		note: {
+			$ref: "#/components/schemas/HostSubmissionNote",
+		},
+		title: {
+			type: "string",
+		},
+	},
+	required: ["elements", "limitations"],
+} as const;
+
+export const HostSubmitRequestSchema = {
+	type: "object",
+	description:
+		"A draft and the key that the host made for this one submission. A retry with the same key and draft answers the\n version that the first attempt stored; the same key with another draft is refused.",
+	properties: {
+		document: {
+			type: "string",
+			format: "byte",
+		},
+		itemId: {
+			type: "integer",
+			format: "int64",
+		},
+		kind: {
+			type: "string",
+		},
+		liveLink: {
+			type: "string",
+			format: "uri",
+			description:
+				"Optional. Where the team opens the work today: HTTPS on figma.com or www.figma.com for the Figma plugin.",
+		},
+		normalizer: {
+			type: "string",
+		},
+		note: {
+			$ref: "#/components/schemas/HostSubmissionNote",
+		},
+		requestKey: {
+			type: "string",
+			format: "uuid",
+		},
+		title: {
+			type: "string",
+		},
+	},
+	required: ["document", "kind", "normalizer", "requestKey"],
+} as const;
+
+export const HostSubmittedVersionSchema = {
+	type: "object",
+	description:
+		"The version that holds a submission: the new one, or the one that already held the same draft.",
+	properties: {
+		created: {
+			type: "boolean",
+		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+		},
+		itemId: {
+			type: "integer",
+			format: "int64",
+		},
+		sequence: {
+			type: "integer",
+			format: "int32",
+		},
+		submittedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["created", "expiresAt", "itemId", "sequence", "submittedAt", "versionId"],
+} as const;
+
+export const HostTeamSchema = {
+	type: "object",
+	description:
+		"A team project that an editor host's session may act for, with the workspace that owns it",
 	properties: {
 		teamId: {
 			type: "string",
@@ -6162,6 +6367,11 @@ export const InitiateConnectionResponseTypeSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
 	examples: ["REDIRECT", "LINKED"],
+} as const;
+
+export const InstalledClientKindSchema = {
+	type: "string",
+	enum: ["BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"],
 } as const;
 
 export const InstanceLlmSettingsSchema = {
@@ -11291,6 +11501,14 @@ export const ProblemDetailSchema = {
 				$ref: "#/components/schemas/PracticeFileProblem",
 			},
 		},
+		reason: {
+			type: "string",
+			description: "Which refusal of a team submission this is, such as ITEM_UNAVAILABLE",
+		},
+		refusal: {
+			type: "string",
+			description: "Why the indexer refused the submitted document, such as TOO_LARGE",
+		},
 		requestId: {
 			type: "string",
 			description: "The request's trace id, the same as the X-Request-Id header",
@@ -11368,6 +11586,7 @@ export const ProblemTypeSchema = {
 		"Extensible enum: a client accepts a value that the examples do not name. The problem's kind. A client branches on it, never on the title or the detail. A problem without a type is about:blank: its status is its kind.",
 	examples: [
 		"about:blank",
+		"https://docs.hephaestus.build/contributor/api-error-handling#account-changed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-erasure-accepted",
 		"https://docs.hephaestus.build/contributor/api-error-handling#account-not-active",
 		"https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit",
@@ -11375,9 +11594,10 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification",
 		"https://docs.hephaestus.build/contributor/api-error-handling#csrf-token-rejected",
+		"https://docs.hephaestus.build/contributor/api-error-handling#document-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#feedback-withheld",
 		"https://docs.hephaestus.build/contributor/api-error-handling#grant-invalid",
-		"https://docs.hephaestus.build/contributor/api-error-handling#grant-unavailable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#invalid-input",
 		"https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-in-use",
 		"https://docs.hephaestus.build/contributor/api-error-handling#llm-call-pool-slug-conflict",
@@ -11394,19 +11614,27 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#turned-off",
 		"https://docs.hephaestus.build/contributor/api-error-handling#no-model",
 		"https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected",
+		"https://docs.hephaestus.build/contributor/api-error-handling#notice-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-pending",
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
+		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
+		"https://docs.hephaestus.build/contributor/api-error-handling#retention-ended",
 		"https://docs.hephaestus.build/contributor/api-error-handling#retention-shortens",
 		"https://docs.hephaestus.build/contributor/api-error-handling#session-refused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-batch-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#review-schedule-conflict",
 		"https://docs.hephaestus.build/contributor/api-error-handling#step-up-required",
+		"https://docs.hephaestus.build/contributor/api-error-handling#submission-busy",
 		"https://docs.hephaestus.build/contributor/api-error-handling#sync-not-supported",
 		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-outline-collection",
+		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-item",
+		"https://docs.hephaestus.build/contributor/api-error-handling#unknown-team",
+		"https://docs.hephaestus.build/contributor/api-error-handling#unsupported-kind",
 		"https://docs.hephaestus.build/contributor/api-error-handling#workspace-budget-exceeded",
 		"https://docs.hephaestus.build/contributor/api-error-handling#workspace-owner-required",
 	],
@@ -12637,6 +12865,21 @@ export const RecoverPasskeyRequestSchema = {
 		},
 	},
 	required: ["code"],
+} as const;
+
+export const RedeemHostPairingRequestSchema = {
+	type: "object",
+	description: "The editor's proof that it created the pairing request",
+	properties: {
+		codeVerifier: {
+			type: "string",
+			description: "The code verifier that the host used for the S256 challenge (RFC 7636)",
+			maxLength: 128,
+			minLength: 43,
+			pattern: "^[A-Za-z0-9._~-]{43,128}$",
+		},
+	},
+	required: ["codeVerifier"],
 } as const;
 
 export const ReflectionScheduleSchema = {
@@ -17896,7 +18139,7 @@ export const SearchWarrantSchema = {
 
 export const SessionClientSchema = {
 	type: "string",
-	enum: ["WEB", "BROWSER_EXTENSION", "MCP_CLIENT"],
+	enum: ["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"],
 } as const;
 
 export const SessionViewSchema = {
@@ -17908,6 +18151,10 @@ export const SessionViewSchema = {
 		},
 		current: {
 			type: "boolean",
+		},
+		deviceLabel: {
+			type: "string",
+			description: "what the person calls an editor-host install; absent for the other clients",
 		},
 		expiresAt: {
 			type: "string",
@@ -17921,6 +18168,14 @@ export const SessionViewSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		scopes: {
+			type: "array",
+			description:
+				"what an editor-host session may do, fixed by its kind; empty for the other clients",
+			items: {
+				type: "string",
+			},
+		},
 		sessionId: {
 			type: "string",
 			format: "uuid",
@@ -17930,7 +18185,7 @@ export const SessionViewSchema = {
 			type: "string",
 		},
 	},
-	required: ["client", "current", "expiresAt", "sessionId"],
+	required: ["client", "current", "expiresAt", "scopes", "sessionId"],
 } as const;
 
 export const SetCatalogStatusRequestSchema = {

@@ -126,8 +126,8 @@ sequenceDiagram
   `session_id` and a unique `refresh_token_hash` for as long as the session exists, so any refresh
   secret, JTI or logout secret the session ever issued resolves the family.
 - **Strict rotation.** Only the current refresh secret renews. Presenting an earlier one revokes the
-  session (`REFRESH_REUSE`) and records an auth event; there is no grace window. Copying a secret is
-  detected only when a stale one is presented.
+  session (`REFRESH_REUSE`) and records an auth event; there is no grace window, except for an editor
+  host (below). Copying a secret is detected only when a stale one is presented.
 - **Lock order account → session → issued_jwt.** Every issuance takes `account FOR SHARE` and
   re-checks the account is active; refresh, logout and single-session revoke then lock the session.
   `SessionRevocation` takes `account FOR UPDATE` before ending client sessions and bulk-revoking issued
@@ -138,6 +138,32 @@ sequenceDiagram
 - **Visible and revocable.** The session list shows a client session once, as its client kind, with its
   `session_id`. A sign-out by that id ends the session and every token of its family. Cleanup removes expired handoffs and
   sessions past their deadline or revoked for a day, with their token rows.
+
+### Editor hosts
+
+An editor host, such as the Figma plugin, has no redirect and no browser of its own. It pairs
+([ADR 0175](decisions/0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md)):
+the host creates a pairing request, the member approves it in the web app by picking the code the host
+shows, and the host redeems it with its PKCE verifier for a client session of kind `FIGMA_PLUGIN`.
+
+- **Own audience and scopes.** The token has the web audience with the suffix `-host`, a `scope` claim
+  fixed by the kind (`InstalledClientKind`, `HostScope`) and no roles. Only the host chain
+  (`/api/host/` and `/api/workspaces/{workspaceSlug}/host/`) decodes it, and that chain accepts no other
+  kind. The REST decoder refuses it by its `scope` claim.
+- **No admin rights.** The host principal is an `AccountPrincipal`: it names the account for membership
+  checks. It is not the app session's JWT, so it never counts as an instance admin.
+- **Team in the path.** `/api/workspaces/{workspaceSlug}/host/teams/{teamId}/…`. Each call checks the
+  session, the account, that the workspace is active, and the current membership of the team and its
+  workspace (`HostSessionAuthenticator`). A failed check or an old slug answers 404, an ended session 401.
+  `GET /api/host/teams` lists the account's team projects across workspaces.
+- **Grace of 60 seconds.** The secret that the last refresh replaced answers `200` with an access token
+  only: no new refresh secret, no rotation. That token's `issued_jwt` row has no refresh hash, and the
+  next rotation revokes it. `auth.client_session.rotation_grace` counts each such answer. After the grace,
+  and for any older secret, reuse ends the session. The other kinds have no grace.
+- **Lifetime.** The idle deadline `session_expires_at` moves to 30 days after each refresh and never
+  passes 90 days after `auth_time`.
+- **Redemption lock order.** Account share lock (without waiting), then the pairing row, then the new
+  session; the pairing is deleted in the same transaction.
 
 ## MCP clients
 

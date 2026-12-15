@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.ratelimit;
 
 import de.tum.cit.aet.hephaestus.core.auth.metrics.AuthMetrics;
+import de.tum.cit.aet.hephaestus.core.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicUsageReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.core.security.HostAddresses;
@@ -73,6 +74,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         REFRESH("refresh", true, true),
         // Installed-client token, refresh and logout: body-authenticated by design, so keyed by IP.
         CLIENT_SESSION("client-session", false, true),
+        // An editor host's redemption, refresh and logout, in its own bucket: a host polls its redemption, which must
+        // not spend the budget of the other clients. Like the pairing limits, it refuses when the store cannot answer.
+        HOST_SESSION("host-session", false, false, true, true),
         DELETE_USER("delete-user", true, true),
         // GDPR Art. 20 export: cap POST /user/exports (the async assembly). Account-scoped (JWT sub)
         // with IP fallback — the route requires isAuthenticated(), so sub is normally present.
@@ -94,7 +98,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         // limits refuse when the store cannot answer: a request that passed unchecked could guess codes.
         HOST_PAIRING("host-pairing", false, false, true, true),
         // A member's pairing page: the read, the approval and the refusal of a pairing request.
-        HOST_CODE_ENTRY("host-code-entry", true, false, true, true);
+        HOST_CODE_ENTRY("host-code-entry", true, false, true, true),
+        // An editor host's previews and submissions of team work, keyed by the session's account (ADR 0175).
+        HOST_SUBMISSION("host-submission", true, false);
 
         private final String namespace;
         /** Whether the limit keys by account (with IP fallback) vs. always by IP. */
@@ -213,6 +219,12 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                         || path.equals("/auth/client/logout"))) {
             return Endpoint.CLIENT_SESSION;
         }
+        if ("POST".equals(method)
+                && (path.matches("/host/pairings/[^/]+/session")
+                        || path.equals("/host/session/refresh")
+                        || path.equals("/host/session/logout"))) {
+            return Endpoint.HOST_SESSION;
+        }
         if ("DELETE".equals(method) && path.equals("/user")) {
             return Endpoint.DELETE_USER;
         }
@@ -250,8 +262,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ((("GET".equals(method) || "HEAD".equals(method)) && path.matches("/user/host-pairings/[^/]+"))
                 || ("POST".equals(method)
                         && (path.matches("/user/host-pairings/[^/]+/refusal")
-                                || path.matches("/workspaces/[^/]+/host-pairings/[^/]+/approval")))) {
+                                || path.matches("/user/host-pairings/[^/]+/approval")))) {
             return Endpoint.HOST_CODE_ENTRY;
+        }
+        if ("POST".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/(previews|submissions)")) {
+            return Endpoint.HOST_SUBMISSION;
         }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {
             return Endpoint.BROWSER_REPORTS;
@@ -277,6 +292,8 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case BROWSER_REPORTS -> properties.browserReports();
             case HOST_PAIRING -> properties.hostPairing();
             case HOST_CODE_ENTRY -> properties.hostCodeEntry();
+            case HOST_SESSION -> properties.hostSession();
+            case HOST_SUBMISSION -> properties.hostSubmission();
         };
     }
 
@@ -302,6 +319,10 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if (auth instanceof JwtAuthenticationToken token) {
             Jwt jwt = token.getToken();
             return Optional.ofNullable(jwt.getSubject());
+        }
+        // An editor host's session names its account as a JWT subject does, so one account has one budget.
+        if (auth != null && auth.getPrincipal() instanceof AccountPrincipal account) {
+            return Optional.of(Long.toString(account.accountId()));
         }
         return Optional.empty();
     }

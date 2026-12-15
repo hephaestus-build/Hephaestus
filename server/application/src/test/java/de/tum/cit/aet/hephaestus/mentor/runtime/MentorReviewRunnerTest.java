@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -8,12 +9,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -44,7 +49,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -65,7 +72,6 @@ class MentorReviewRunnerTest {
 
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorWorkPlaceAttempts places = mock(MentorWorkPlaceAttempts.class);
-    private final MentorReviewRepository reviews = mock(MentorReviewRepository.class);
     private final MentorReviewIntakePass intake = mock(MentorReviewIntakePass.class);
     private final WorkPlaceCompositions workPlaces = mock(WorkPlaceCompositions.class);
     private final ReviewModelCalls calls = mock(ReviewModelCalls.class);
@@ -77,18 +83,20 @@ class MentorReviewRunnerTest {
         }
     };
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
+    private final TeamReviewWork teamWork = mock(TeamReviewWork.class);
     private final MentorReviewRunner runner = new MentorReviewRunner(
             attempts,
             places,
-            reviews,
             intake,
-            mock(OwnerScope.class),
             transactions,
             workPlaces,
             calls,
             onWork,
             new MentorReviewProperties(true),
-            meters);
+            meters,
+            teamAttempts,
+            teamWork);
     private final AttemptLease lease = new AttemptLease(
             ACCOUNT,
             UUID.randomUUID(),
@@ -104,12 +112,7 @@ class MentorReviewRunnerTest {
         when(attempts.claim(ACCOUNT, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
                 .thenReturn(List.of(lease));
         when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
-        var sealed = mock(MentorReviewRepository.Sealed.class);
-        when(sealed.getWorkspaceId()).thenReturn(WORKSPACE);
-        when(sealed.getReviewId()).thenReturn(REVIEW);
-        when(sealed.getJobId()).thenReturn(JOB);
-        when(sealed.getAdmissionDigest()).thenReturn("admission");
-        when(reviews.sealedOf(ACCOUNT, lease.requestId())).thenReturn(Optional.of(sealed));
+        when(intake.sealed(lease)).thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
         when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
         when(attempts.commit(any(), any()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
@@ -316,7 +319,7 @@ class MentorReviewRunnerTest {
         verify(places).commit(eq(placeLease), outcome.capture());
         assertThat(((Outcome.Reviewed) outcome.getValue()).decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null));
-        verifyNoInteractions(attempts, reviews);
+        verifyNoInteractions(attempts, intake);
     }
 
     /**
@@ -411,8 +414,6 @@ class MentorReviewRunnerTest {
     /** Each value of the refusal counter reads 0 from start, so its alert has a series before the first refusal. */
     @Test
     void shouldRegisterEveryRefusalAtZeroWhenItStarts() {
-        runner.registerRefusals();
-
         var tags = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.REVIEW_CALL_REFUSED).counters()) {
             assertThat(counter.count()).isZero();
@@ -463,12 +464,25 @@ class MentorReviewRunnerTest {
         }
     }
 
-    /** 1b-1 review note: a tick whose listing fails counts it as the step run, starts nothing, and returns. */
-    @Test
-    void shouldCountAFailedListingAndStartNothing() {
-        when(intake.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
+    /**
+     * A tick whose owner listing fails counts it as the step run and starts no listed owner. The team pass still runs in
+     * the free slots, so a failing listing cannot leave the teams' work to expire.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCountAFailedListingAndStillRunTheTeams(boolean accountsFail) {
+        if (accountsFail)
+            when(intake.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
+        else when(places.due(MentorReviewRunner.SLOTS * 4)).thenThrow(new IllegalStateException("listing"));
+        var team = new ReviewScope.Team(1L, UUID.randomUUID());
+        when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
+        var claimed = teamLease(team);
+        when(teamAttempts.claim(team, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(claimed));
 
         runner.tick();
+
+        verify(teamWork, timeout(5_000)).run(claimed);
 
         assertThat(meters.find(MentorMetrics.REVIEW_PASS_FAILURES)
                         .tag("step", "run")
@@ -484,19 +498,123 @@ class MentorReviewRunnerTest {
         var off = new MentorReviewRunner(
                 attempts,
                 places,
-                reviews,
                 intake,
-                mock(OwnerScope.class),
                 transactions,
                 workPlaces,
                 calls,
                 onWork,
                 new MentorReviewProperties(false),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                teamAttempts,
+                teamWork);
 
         off.tick();
 
-        verifyNoInteractions(intake, reviews, places);
+        verifyNoInteractions(intake, places);
+    }
+
+    /** Each listed team gets at most one claimed attempt, on its own thread; one team's failure does not stop the next. */
+    @Test
+    void shouldRunOneClaimedReviewPerTeamAndGoOnWhenOneTeamsWorkFails() {
+        var first = new ReviewScope.Team(1L, UUID.randomUUID());
+        var second = new ReviewScope.Team(1L, UUID.randomUUID());
+        when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(first, second));
+        var failing = teamLease(first);
+        var running = teamLease(second);
+        when(teamAttempts.claim(first, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(failing));
+        when(teamAttempts.claim(second, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(running));
+        when(teamWork.run(failing)).thenThrow(new IllegalStateException("work"));
+
+        runner.tick();
+
+        verify(teamWork, timeout(5_000)).run(failing);
+        verify(teamWork, timeout(5_000)).run(running);
+    }
+
+    /** A failed account attempt logs its failure's class and stack; a model reply quoted in its message stays out. */
+    @Test
+    void shouldLogAFailedAccountAttemptWithoutItsMessage() {
+        when(intake.due(MentorReviewRunner.SLOTS * 4)).thenReturn(List.of(ACCOUNT));
+        var failure = new IllegalStateException("reply: private work text", new RuntimeException("cause text"));
+        when(attempts.claim(ACCOUNT, MentorRequest.Kind.REVIEW, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenThrow(failure);
+        var logger = (Logger) LoggerFactory.getLogger(MentorReviewRunner.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            runner.tick();
+
+            var logged = await().atMost(Duration.ofSeconds(5))
+                    .until(
+                            () -> logged(appender).stream()
+                                    .filter(event -> event.getMessage().contains("failed for one owner"))
+                                    .findFirst(),
+                            Optional::isPresent)
+                    .orElseThrow();
+            assertThat(logged.getLevel()).isEqualTo(Level.WARN);
+            var thrown = Objects.requireNonNull(logged.getThrowableProxy());
+            assertThat(thrown.getMessage()).isEqualTo(IllegalStateException.class.getName());
+            assertThat(thrown.getCause()).isNull();
+            assertThat(thrown.getStackTraceElementProxyArray()).hasSameSizeAs(failure.getStackTrace());
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    /** A failed team attempt logs its failure's class and stack; a model reply quoted in its message stays out. */
+    @Test
+    void shouldLogAFailedTeamAttemptWithoutItsMessage() {
+        var team = new ReviewScope.Team(1L, UUID.randomUUID());
+        when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
+        var lease = teamLease(team);
+        when(teamAttempts.claim(team, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(lease));
+        var failure = new IllegalStateException("reply: private work text", new RuntimeException("cause text"));
+        when(teamWork.run(lease)).thenThrow(failure);
+        var logger = (Logger) LoggerFactory.getLogger(MentorReviewRunner.class);
+        var appender = new ListAppender<ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            runner.tick();
+
+            var logged = await().atMost(Duration.ofSeconds(5))
+                    .until(
+                            () -> logged(appender).stream()
+                                    .filter(event -> event.getMessage().contains("failed for one team"))
+                                    .findFirst(),
+                            Optional::isPresent)
+                    .orElseThrow();
+            assertThat(logged.getLevel()).isEqualTo(Level.WARN);
+            var thrown = Objects.requireNonNull(logged.getThrowableProxy());
+            assertThat(thrown.getMessage()).isEqualTo(IllegalStateException.class.getName());
+            assertThat(thrown.getCause()).isNull();
+            assertThat(thrown.getStackTraceElementProxyArray()).hasSameSizeAs(failure.getStackTrace());
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    /** A copy of what the appender holds. Logback appends under the appender's lock, so the copy takes it too. */
+    private static List<ILoggingEvent> logged(ListAppender<ILoggingEvent> appender) {
+        synchronized (appender) {
+            return List.copyOf(appender.list);
+        }
+    }
+
+    private static TeamAttemptLease teamLease(ReviewScope.Team team) {
+        return new TeamAttemptLease(
+                team,
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                1,
+                WorkClass.BACKGROUND,
+                1,
+                UUID.randomUUID(),
+                Instant.now());
     }
 
     private long settled(ReviewOutcome work) {

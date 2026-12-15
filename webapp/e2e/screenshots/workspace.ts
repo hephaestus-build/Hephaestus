@@ -505,12 +505,13 @@ const agents: ModelAssignment[] = [
 	},
 ];
 
-/** The workspace keeps Approve first; one group sends its feedback without approval. */
+/** The workspace default is Automatic with Post on the work on; one group turns feedback off. */
 const feedbackModes = buildFeedbackModeFixture({
+	workspaceDefault: "AUTOMATIC",
 	groups: groups.map((group) => ({
 		slug: group.slug,
 		name: group.name,
-		...(group.slug === "acting-on-review-feedback" ? { override: "AUTOMATIC" as const } : {}),
+		...(group.slug === "acting-on-review-feedback" ? { override: "OFF" as const } : {}),
 		practices: group.practices.map((practice) => ({ name: practice.name })),
 	})),
 });

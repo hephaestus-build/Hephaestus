@@ -19,12 +19,15 @@ import org.springframework.validation.annotation.Validated;
  *   <li>{@code GET /oauth2/authorization/*} — keyed by client IP</li>
  *   <li>{@code POST /auth/refresh} — keyed by account (JWT sub; IP fallback)</li>
  *   <li>{@code POST /auth/client/token|refresh|logout} — keyed by client IP</li>
+ *   <li>The redemption of a host pairing and {@code POST /host/session/refresh|logout} — keyed by client IP, an
+ *       IPv6 client by its /64</li>
  *   <li>{@code DELETE /user} — keyed by account</li>
  *   <li>{@code POST /user/exports} — keyed by account</li>
  *   <li>{@code GET /public/usage} and {@code GET /public/usage/*} — keyed by client IP</li>
  *   <li>{@code POST /web-vitals} and {@code POST /browser-faults} — keyed by account, IP fallback</li>
  *   <li>{@code POST /host/pairings} — keyed by client IP, an IPv6 client by its /64</li>
  *   <li>a member's pairing page: read, approval and refusal — keyed by account, IP fallback</li>
+ *   <li>an editor host's previews and submissions of team work — keyed by the session's account</li>
  * </ul>
  *
  * <p>Set {@code enabled=false} to bypass the filter entirely (e.g. load tests). The limits are
@@ -57,7 +60,9 @@ public record AuthRateLimitProperties(
         @Valid @NotNull Limit publicUsage,
         @Valid @NotNull Limit browserReports,
         @Valid @NotNull Limit hostPairing,
-        @Valid @NotNull Limit hostCodeEntry) {
+        @Valid @NotNull Limit hostCodeEntry,
+        @Valid @NotNull Limit hostSession,
+        @Valid @NotNull Limit hostSubmission) {
 
     /**
      * A single token-bucket limit: {@code capacity} requests per {@code period}.

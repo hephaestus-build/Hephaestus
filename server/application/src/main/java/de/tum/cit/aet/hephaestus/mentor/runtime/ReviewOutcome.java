@@ -24,5 +24,7 @@ public enum ReviewOutcome {
     NO_CHECK_IN,
     ANSWER_INVALID,
     DIGEST_CONFLICT,
-    NOT_RUN
+    NOT_RUN,
+    /** Not one of the review's own observations fits the mentor's input budget, so nothing could rest on them. */
+    TOO_LARGE
 }

@@ -10,6 +10,6 @@
 	"networkAccess": {
 		"allowedDomains": ["https://hephaestus.build"],
 		"devAllowedDomains": ["https://staging.hephaestus.build"],
-		"reasoning": "The plugin sends the selection that the member previews to their Hephaestus instance, and reads the team's review of it."
+		"reasoning": "The plugin connects to your Hephaestus account and checks which teams you can use."
 	}
 }

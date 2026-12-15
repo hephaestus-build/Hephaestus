@@ -61,9 +61,8 @@ public class WorkspaceScopedTables {
             // account-scoped like issued_jwt
             "client_session",
             "client_sign_in_handoff",
-            // An editor host's pairing request precedes any workspace (ADR 0166). Once approved it names the chosen
-            // team
-            // and its workspace, which the database ties to the team; its team grant is the scoped row
+            // An editor host's pairing request precedes any workspace (ADR 0166). Approved, it names only the account:
+            // the session it opens is a client session, which covers every team of the account.
             "host_pairing",
             // Passkey credentials, challenges, and recovery hashes belong to an account across workspaces.
             "passkey_credential",

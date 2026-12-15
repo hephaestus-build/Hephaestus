@@ -127,6 +127,9 @@ GitLabProjectDTO.id  # identifier
 HostCoverage.failedReads
 HostCoverage.reads
 HostCoverage.truncatedReads
+HostSubmissionLimitationDTO.count  # capture elements affected by the limitation
+HostSubmittedVersionDTO.itemId  # identifier
+HostSubmittedVersionDTO.sequence  # version number
 IdentityDTO.providerId  # identifier
 IdentityViewDTO.id  # identifier
 InitiateConnectionResponseDTO.connectionId  # identifier

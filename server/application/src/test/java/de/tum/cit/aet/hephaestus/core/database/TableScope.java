@@ -117,7 +117,6 @@ enum TableScope {
                         "feedback_decision",
                         "feedback_response",
                         "feedback_thread_resolution",
-                        "host_grant",
                         "item",
                         "item_event",
                         "llm_model_workspace_grant",

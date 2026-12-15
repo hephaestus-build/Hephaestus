@@ -283,9 +283,9 @@ export function PracticeFeedbackModePage({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Send feedback automatically?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Set {automaticPromotionLabel(automaticPromotion)} to Automatic. New feedback can then
-							be sent without approval, as long as delivery policy allows it. Feedback already
-							waiting for approval does not change.
+							Set {automaticPromotionLabel(automaticPromotion)} to Automatic. New feedback that
+							passes all checks can then reach practice pages and conversations. A copy appears on
+							the work only while Post on the work is on.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

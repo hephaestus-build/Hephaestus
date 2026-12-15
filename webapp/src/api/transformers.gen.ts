@@ -129,7 +129,6 @@ import type {
 	ListedScanReportItem,
 	ListFeedbackDecisionsResponse,
 	ListGitHubInstallationsResponse,
-	ListHostGrantsResponse,
 	ListInstallationDeadLettersResponse,
 	ListInstanceProviderRepairsResponse,
 	ListLinkedIdentitiesResponse,
@@ -178,7 +177,9 @@ import type {
 	ReadSupportShareResponse,
 	RecheckFeedbackDeliveryResponse,
 	RecordTeamDecisionResponse,
+	RedeemHostPairingResponse,
 	RefreshClientSessionResponse,
+	RefreshHostSessionResponse,
 	RegisterOutlineCollectionResponse,
 	RegisterSlackChannelResponse,
 	RemoveLabelFromTeamResponse,
@@ -205,6 +206,7 @@ import type {
 	StartPracticeTrialResponse,
 	StartScanResponse,
 	SubmitConversationTurnResponse,
+	SubmitHostVersionResponse,
 	SubmitInstanceProductFeedbackResponse,
 	SubmitWorkspaceProductFeedbackResponse,
 	SyncPracticeRepositoryResponse,
@@ -813,6 +815,32 @@ export const createHostPairingResponseTransformer = async (
 	return data;
 };
 
+const hostSessionSchemaResponseTransformer = (data: any) => {
+	data.accessTokenExpiresAt = new Date(data.accessTokenExpiresAt);
+	data.sessionExpiresAt = new Date(data.sessionExpiresAt);
+	return data;
+};
+
+export const redeemHostPairingResponseTransformer = async (
+	data: any,
+): Promise<RedeemHostPairingResponse> => {
+	data = hostSessionSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostSessionRefreshSchemaResponseTransformer = (data: any) => {
+	data.accessTokenExpiresAt = new Date(data.accessTokenExpiresAt);
+	data.sessionExpiresAt = new Date(data.sessionExpiresAt);
+	return data;
+};
+
+export const refreshHostSessionResponseTransformer = async (
+	data: any,
+): Promise<RefreshHostSessionResponse> => {
+	data = hostSessionRefreshSchemaResponseTransformer(data);
+	return data;
+};
+
 const feedbackReceiptSchemaResponseTransformer = (data: any) => {
 	if (data.filedAfter) {
 		data.filedAfter = new Date(data.filedAfter);
@@ -1104,19 +1132,6 @@ export const answerFirstAgreementResponseTransformer = async (
 	data: any,
 ): Promise<AnswerFirstAgreementResponse> => {
 	data = firstAgreementAnswerSchemaResponseTransformer(data);
-	return data;
-};
-
-const hostGrantSchemaResponseTransformer = (data: any) => {
-	data.expiresAt = new Date(data.expiresAt);
-	data.issuedAt = new Date(data.issuedAt);
-	return data;
-};
-
-export const listHostGrantsResponseTransformer = async (
-	data: any,
-): Promise<ListHostGrantsResponse> => {
-	data = data.map((item: any) => hostGrantSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -1918,6 +1933,19 @@ export const updateFeaturesResponseTransformer = async (
 	data: any,
 ): Promise<UpdateFeaturesResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostSubmittedVersionSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	data.submittedAt = new Date(data.submittedAt);
+	return data;
+};
+
+export const submitHostVersionResponseTransformer = async (
+	data: any,
+): Promise<SubmitHostVersionResponse> => {
+	data = hostSubmittedVersionSchemaResponseTransformer(data);
 	return data;
 };
 

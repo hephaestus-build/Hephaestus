@@ -203,7 +203,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                     }
                 },
                 onWork,
-                (workspaceId, reviewId) -> true));
+                (workspaceId, reviewId) -> true,
+                mock(TeamSealCommit.class)));
         var routes = mock(MentorReviewRouteAdapter.class);
         when(routes.current(any(), any(), any()))
                 .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
@@ -232,22 +233,23 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                         onWork,
                         copies,
                         new TransactionTemplate(transactions),
-                        clock),
+                        clock,
+                        mock(MentorTeamAttempts.class)),
                 routes,
                 () -> policyRefusal);
         callEnded = gateway.callEnded();
         runner = new MentorReviewRunner(
                 attempts,
                 places,
-                reviewRows,
                 intake,
-                owners,
                 new TransactionTemplate(transactions),
                 workPlaces,
                 gateway.calls(),
                 onWork,
                 new MentorReviewProperties(true),
-                meters);
+                meters,
+                mock(MentorTeamAttempts.class),
+                mock(TeamReviewWork.class));
 
         review = seeds.sealed("MENTOR");
         seeds.event(review, "now()");
@@ -398,6 +400,23 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "PROVIDER_UNAVAILABLE")
                 .containsEntry("work_outcome", "NOT_RUN");
         assertThat(refusals()).containsExactly(Map.entry("provider_unavailable", 1.0));
+    }
+
+    /** The reason of a refusal comes from Hephaestus's own checks: a provider's server error passes. */
+    @Test
+    void shouldTakeTheReasonOfARefusalFromItsOwnChecks() {
+        upstream.enqueue(new MockResponse.Builder()
+                .code(502)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Hephaestus-Proxy-Refusal", "BUDGET")
+                .body("{}")
+                .build());
+
+        runner.run(seeds.account());
+
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(attempt()).containsEntry("state", "LEASED");
+        assertThat(refusals()).containsExactly(Map.entry("passing", 1.0));
     }
 
     /**
@@ -575,11 +594,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         return (UUID) Objects.requireNonNull(row.get("id"), "id");
     }
 
-    /** The refused review calls, by what each became. */
+    /** The refused review calls, by what each became, without the series that still read 0. */
     private Map<String, Double> refusals() {
         var counted = new TreeMap<String, Double>();
-        meters.find(MentorMetrics.REVIEW_CALL_REFUSED)
-                .counters()
+        meters.find(MentorMetrics.REVIEW_CALL_REFUSED).counters().stream()
+                .filter(counter -> counter.count() > 0)
                 .forEach(counter ->
                         counted.put(Objects.requireNonNull(counter.getId().getTag("refusal")), counter.count()));
         return counted;

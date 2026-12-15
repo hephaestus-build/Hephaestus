@@ -383,7 +383,7 @@ A named reference beside it must still resolve.
 Existing gaps live in `scripts/baselines/adr-confirmation.json`.
 Each entry names its owner, reason and removal condition.
 New debt fails even when the total count stays the same.
-The gate also compares the baseline with the base branch and refuses new entries.
+The gate also compares the baseline with the commit where your branch left `main`, and refuses new entries.
 When a check exists, delete its stale baseline entry.
 The first PR for a baseline establishes its ceiling.
 

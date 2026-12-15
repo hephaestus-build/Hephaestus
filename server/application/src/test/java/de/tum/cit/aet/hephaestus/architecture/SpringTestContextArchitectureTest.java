@@ -69,8 +69,12 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("core.auth.dev.DevLoginIntegrationTest", "dev-login"),
             assignment("core.auth.oauth.OidcSignInIntegrationTest", "oidc-test-issuer"),
             assignment("core.auth.mcp.McpAuthorizationConformanceIntegrationTest", "dev-login"),
+            assignment("project.HostClientSessionIntegrationTest", "dev-login"),
             assignment("project.HostPairingIntegrationTest", "dev-login"),
             assignment("project.HostPairingRateLimitIntegrationTest", "host-pairing-rate-limits"),
+            assignment("project.HostSessionRotationIntegrationTest", "dev-login"),
+            assignment("project.HostSubmissionControllerIntegrationTest", "dev-login"),
+            assignment("project.HostSubmissionRateLimitIntegrationTest", "host-submission-rate-limits"),
             assignment("core.auth.mcp.McpPasskeyConsentIntegrationTest", "required-passkeys"),
             assignment("core.auth.mcp.McpTokenRestRefusalIntegrationTest", "mcp-audience-overlap"),
             assignment("practices.mcp.McpInsightToolsIntegrationTest", "dev-login"),
@@ -210,6 +214,11 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "host-pairing-rate-limits",
                     "the auth rate limits on, with a small pairing and code entry budget, which the test profile turns"
                             + " off for every other class"),
+            Map.entry(
+                    "host-submission-rate-limits",
+                    "the auth rate limits on and dev login, with a small budget for the editor host acts of one"
+                            + " signed-in account; a pairing budget this small would refuse the sign-ins of the"
+                            + " test"),
             Map.entry(
                     "mcp-audience-overlap",
                     "a web-app audience equal to one workspace's MCP resource, to prove that the REST API refuses MCP"
@@ -407,8 +416,12 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "core.auth.mcp.McpAuthorizationConformanceIntegrationTest",
             "core.auth.mcp.McpPasskeyConsentIntegrationTest",
             "core.auth.mcp.McpTokenRestRefusalIntegrationTest",
+            "project.HostClientSessionIntegrationTest",
             "project.HostPairingIntegrationTest",
             "project.HostPairingRateLimitIntegrationTest",
+            "project.HostSessionRotationIntegrationTest",
+            "project.HostSubmissionControllerIntegrationTest",
+            "project.HostSubmissionRateLimitIntegrationTest",
             "core.privacy.PersonOutlineCopiesIntegrationTest",
             "core.privacy.LeftoverOutlineErasureIntegrationTest",
             "conversation.OutlineSourceErasureIntegrationTest",

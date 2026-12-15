@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
@@ -52,8 +53,8 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactions;
 
-    @Autowired
-    private MentorTeamAttempts teamAttempts;
+    /** No team: the team pass would end other tests' team rows in the shared database. */
+    private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
 
     @Autowired
     private MentorWorkPlaceAttempts placeAttempts;

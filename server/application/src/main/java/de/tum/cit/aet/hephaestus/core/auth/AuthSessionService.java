@@ -198,6 +198,7 @@ public class AuthSessionService {
      * @param sessionId  the id that stays while the session's tokens rotate: the installed-client session, or
      *                   the browser session
      * @param clientKind the installed client, or null for a browser session
+     * @param deviceLabel what the person calls an editor-host install, or null
      */
     public record SessionEntry(
             UUID jti,
@@ -206,7 +207,8 @@ public class AuthSessionService {
             @Nullable String userAgent,
             @Nullable String ip,
             UUID sessionId,
-            @Nullable InstalledClientKind clientKind) {}
+            @Nullable InstalledClientKind clientKind,
+            @Nullable String deviceLabel) {}
 
     /** Every signed-in place of an account: active browser tokens and live installed-client sessions. */
     @Transactional(readOnly = true)
@@ -224,6 +226,7 @@ public class AuthSessionService {
                         token.getUserAgent(),
                         token.getIpInet(),
                         Objects.requireNonNull(token.getBrowserSessionId()),
+                        null,
                         null));
             }
         }
@@ -240,7 +243,8 @@ public class AuthSessionService {
                             token.getUserAgent(),
                             token.getIpInet(),
                             session.getId(),
-                            session.getClientKind()));
+                            session.getClientKind(),
+                            session.getDeviceLabel()));
                 }
             }
         }
@@ -257,19 +261,24 @@ public class AuthSessionService {
         boolean revoked;
         if (clientSessionService.isSessionOf(accountId, sessionId)) {
             revoked = clientSessionService.endSession(accountId, sessionId, RevokedReason.SELF_REVOKE);
+            // A retry of a revoke that already ended the session ends nothing, so it keeps a newer approval.
+            if (revoked && clientSessionService.isEditorHostSession(sessionId)) {
+                // The pairing that the person approved for another install must not outlive the sign-out of this one.
+                sessionRevocation.refuseApprovedPairings(accountId);
+            }
         } else if (issuedJwtRepository.existsByAccountIdAndBrowserSessionId(accountId, sessionId)) {
             revoked = endBrowserSession(accountId, sessionId, RevokedReason.SELF_REVOKE) > 0;
         } else {
             throw new EntityNotFoundException("Session", sessionId.toString());
         }
-        if (revoked) {
-            authEventLogger
-                    .event(AuthEvent.EventType.JWT_REVOKED, AuthEvent.Result.SUCCESS)
-                    .account(accountId)
-                    .actingAccount(accountId)
-                    .details("{\"reason\":\"SELF_REVOKE\"}")
-                    .record();
-        }
+        // Every answered revoke leaves its row: a retry that finds the session already ended says so.
+        authEventLogger
+                .event(AuthEvent.EventType.JWT_REVOKED, AuthEvent.Result.SUCCESS)
+                .account(accountId)
+                .actingAccount(accountId)
+                .details(
+                        revoked ? "{\"reason\":\"SELF_REVOKE\"}" : "{\"reason\":\"SELF_REVOKE\",\"alreadyEnded\":true}")
+                .record();
     }
 
     private int endBrowserSession(Long accountId, UUID browserSessionId, RevokedReason reason) {
