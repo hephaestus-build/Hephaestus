@@ -69,7 +69,7 @@ class LlmModelResolverTest extends BaseUnitTest {
         Workspace workspace = new Workspace();
         workspace.setId(30L);
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         return binding;
     }
@@ -190,15 +190,36 @@ class LlmModelResolverTest extends BaseUnitTest {
         owner.setId(31L);
         WorkspaceLlmConnection workspaceConnection = new WorkspaceLlmConnection();
         workspaceConnection.setId(11L);
-        workspaceConnection.setWorkspace(owner);
+        workspaceConnection.setWorkspaceId(owner.getId());
         workspaceConnection.setEnabled(true);
         WorkspaceLlmModel workspaceModel = new WorkspaceLlmModel();
         workspaceModel.setId(21L);
-        workspaceModel.setWorkspace(owner);
+        workspaceModel.setWorkspaceId(owner.getId());
         workspaceModel.setConnection(workspaceConnection);
         workspaceModel.setEnabled(true);
         var ref = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 11L, 21L, 30L);
         assertThat(resolver.resolveProxyCredential(ref)).isNull();
+    }
+
+    @Test
+    void shouldRefuseABindingToAWorkspaceModelOfAnotherWorkspace() {
+        WorkspaceLlmConnection workspaceConnection = new WorkspaceLlmConnection();
+        workspaceConnection.setId(11L);
+        workspaceConnection.setWorkspaceId(31L);
+        workspaceConnection.setEnabled(true);
+        WorkspaceLlmModel workspaceModel = new WorkspaceLlmModel();
+        workspaceModel.setId(21L);
+        workspaceModel.setWorkspaceId(31L);
+        workspaceModel.setConnection(workspaceConnection);
+        workspaceModel.setEnabled(true);
+        WorkspaceModelAssignment binding = binding();
+        binding.setWorkspaceModel(workspaceModel);
+
+        assertThat(resolver.isAvailable(binding)).isFalse();
+
+        workspaceConnection.setWorkspaceId(30L);
+        workspaceModel.setWorkspaceId(30L);
+        assertThat(resolver.isAvailable(binding)).isTrue();
     }
 
     @Test

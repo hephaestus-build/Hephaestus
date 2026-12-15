@@ -536,7 +536,7 @@ class LlmCallPoolAdminControllerIntegrationTest extends AbstractWorkspaceIntegra
 
     private WorkspaceLlmModel workspaceModel(Workspace workspace) {
         WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
-        connection.setWorkspace(workspace);
+        connection.setWorkspaceId(workspace.getId());
         connection.setSlug("pool-ws-conn-" + System.nanoTime());
         connection.setDisplayName("Course gateway");
         connection.setBaseUrl(LlmCatalogTestFixtures.PUBLIC_BASE_URL);
@@ -544,7 +544,7 @@ class LlmCallPoolAdminControllerIntegrationTest extends AbstractWorkspaceIntegra
         connection.setEnabled(true);
         connection = workspaceConnections.save(connection);
         WorkspaceLlmModel model = new WorkspaceLlmModel();
-        model.setWorkspace(workspace);
+        model.setWorkspaceId(workspace.getId());
         model.setConnection(connection);
         model.setSlug("pool-ws-model-" + System.nanoTime());
         model.setDisplayName("Course model");

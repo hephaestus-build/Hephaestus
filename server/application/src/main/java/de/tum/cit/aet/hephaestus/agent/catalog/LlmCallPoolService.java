@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.spi.LlmSettingsAudit;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -37,6 +39,7 @@ public class LlmCallPoolService {
     private final ObjectProvider<LlmSettingsAudit> audit;
     private final LlmCallPermitRepository permits;
     private final LlmCallPoolProperties properties;
+    private final WorkspaceSummaryQuery workspaceSummaries;
 
     @Transactional(readOnly = true)
     public List<LlmCallPool> list() {
@@ -108,14 +111,20 @@ public class LlmCallPoolService {
                     null,
                     model.getCallPoolId()));
         }
-        for (WorkspaceLlmModel model : workspaceModels.findAllForCallPools()) {
+        List<WorkspaceLlmModel> own = workspaceModels.findAllForCallPools();
+        var workspaces = workspaceSummaries.findAllByIds(
+                own.stream().map(WorkspaceLlmModel::getWorkspaceId).collect(Collectors.toSet()));
+        for (WorkspaceLlmModel model : own) {
+            // A workspace erased between the two reads takes its models with it.
+            var workspace = workspaces.get(model.getWorkspaceId());
+            if (workspace == null) continue;
             models.add(new LlmCallPoolModelDTO(
                     UsageFundingSource.WORKSPACE,
                     model.getId(),
                     model.getDisplayName(),
                     model.getConnection().getDisplayName(),
                     host(model.getConnection().getBaseUrl()),
-                    model.getWorkspace().getWorkspaceSlug(),
+                    workspace.slug(),
                     model.getCallPoolId()));
         }
         return models;

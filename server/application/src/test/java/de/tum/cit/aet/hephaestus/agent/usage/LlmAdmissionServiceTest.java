@@ -72,7 +72,7 @@ class LlmAdmissionServiceTest extends BaseUnitTest {
         workspace.setId(30L);
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();
         binding.setId(1L);
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(purpose);
         binding.setEnabled(true);
         binding.setInstanceModel(instanceModel());

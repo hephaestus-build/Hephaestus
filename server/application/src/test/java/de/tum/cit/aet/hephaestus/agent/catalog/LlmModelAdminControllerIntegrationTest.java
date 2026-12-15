@@ -527,7 +527,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         Workspace workspace =
                 createWorkspace("delete-guard-ws", "Delete Guard", "delete-guard-org", AccountType.ORG, owner);
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setInstanceModel(llmModelFromRepository(model.id()));
         modelAssignmentRepository.save(binding);

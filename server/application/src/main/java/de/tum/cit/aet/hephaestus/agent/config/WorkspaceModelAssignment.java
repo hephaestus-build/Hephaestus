@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.agent.catalog.ModelBindingSource;
 import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -56,13 +55,8 @@ public class WorkspaceModelAssignment implements ModelBindingSource {
     @EqualsAndHashCode.Include
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(
-            name = "workspace_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_workspace_model_assignment_workspace"))
-    @ToString.Exclude
-    private Workspace workspace;
+    @Column(name = "workspace_id", nullable = false)
+    private long workspaceId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "purpose", nullable = false, length = 32)

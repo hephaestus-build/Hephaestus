@@ -163,9 +163,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     void setUp() throws Exception {
         upstream.start();
         seeds = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
-        var workspace = workspaces.findById(seeds.workspace()).orElseThrow();
         var connection = new WorkspaceLlmConnection();
-        connection.setWorkspace(workspace);
+        connection.setWorkspaceId(seeds.workspace());
         connection.setSlug("mentor-" + UUID.randomUUID());
         connection.setDisplayName("Scripted provider");
         connection.setBaseUrl(upstream.url("/").toString());
@@ -173,7 +172,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         connection.setEnabled(true);
         connection = connections.saveAndFlush(connection);
         var model = new WorkspaceLlmModel();
-        model.setWorkspace(workspace);
+        model.setWorkspaceId(seeds.workspace());
         model.setConnection(connection);
         model.setSlug("mentor-" + UUID.randomUUID());
         model.setDisplayName("Scripted model");

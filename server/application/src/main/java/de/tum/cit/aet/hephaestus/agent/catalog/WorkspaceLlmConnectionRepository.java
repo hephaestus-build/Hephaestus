@@ -12,7 +12,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface WorkspaceLlmConnectionRepository extends JpaRepository<WorkspaceLlmConnection, Long> {
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM WorkspaceLlmConnection c WHERE c.workspace.id = :workspaceId")
+    @Query("DELETE FROM WorkspaceLlmConnection c WHERE c.workspaceId = :workspaceId")
     int deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
     List<WorkspaceLlmConnection> findByWorkspaceId(Long workspaceId);
@@ -27,13 +27,13 @@ public interface WorkspaceLlmConnectionRepository extends JpaRepository<Workspac
      * that cleared the API key, leaving live a credential the admin believes they deleted.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM WorkspaceLlmConnection c WHERE c.id = :id AND c.workspace.id = :workspaceId")
+    @Query("SELECT c FROM WorkspaceLlmConnection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     Optional<WorkspaceLlmConnection> findByIdAndWorkspaceIdForUpdate(
             @Param("id") Long id, @Param("workspaceId") Long workspaceId);
 
     @Query("SELECT new de.tum.cit.aet.hephaestus.agent.catalog.SealedProbeTarget("
-            + "c.baseUrl, c.authMode, c.sealedApiKey, c.apiProtocol, c.workspace.id, c.slug) "
-            + "FROM WorkspaceLlmConnection c WHERE c.id = :id AND c.workspace.id = :workspaceId")
+            + "c.baseUrl, c.authMode, c.sealedApiKey, c.apiProtocol, c.workspaceId, c.slug) "
+            + "FROM WorkspaceLlmConnection c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     Optional<SealedProbeTarget> findProbeTargetByIdAndWorkspaceId(
             @Param("id") Long id, @Param("workspaceId") Long workspaceId);
 

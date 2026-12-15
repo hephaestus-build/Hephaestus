@@ -148,7 +148,7 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
 
     private AgentData seedAgentData(Workspace workspace, String suffix) {
         WorkspaceLlmConnection connection = new WorkspaceLlmConnection();
-        connection.setWorkspace(workspace);
+        connection.setWorkspaceId(workspace.getId());
         connection.setSlug("connection-" + suffix);
         connection.setDisplayName("Connection " + suffix);
         connection.setBaseUrl(LlmCatalogTestFixtures.BASE_URL);
@@ -158,7 +158,7 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
         connection = connectionRepository.save(connection);
 
         WorkspaceLlmModel model = new WorkspaceLlmModel();
-        model.setWorkspace(workspace);
+        model.setWorkspaceId(workspace.getId());
         model.setConnection(connection);
         model.setSlug("model-" + suffix);
         model.setDisplayName("Model " + suffix);
@@ -167,7 +167,7 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
         model = modelRepository.save(model);
 
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setWorkspaceModel(model);
         bindingRepository.save(binding);

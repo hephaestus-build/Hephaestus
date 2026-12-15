@@ -34,7 +34,7 @@ public final class AdmittedReviewJobFixtures {
         var connection = connections.save(LlmCatalogTestFixtures.connection(slug));
         var model = models.save(LlmCatalogTestFixtures.model(connection, slug, "test-model"));
         var binding = new WorkspaceModelAssignment();
-        binding.setWorkspace(workspace);
+        binding.setWorkspaceId(workspace.getId());
         binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
         binding.setInstanceModel(model);
         return ConfigSnapshot.from(bindings.saveAndFlush(binding), resolver).toJson(mapper);
@@ -50,7 +50,7 @@ public final class AdmittedReviewJobFixtures {
                         workspace.getId(), ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED)
                 .orElseThrow();
         var conversation = new WorkspaceModelAssignment();
-        conversation.setWorkspace(workspace);
+        conversation.setWorkspaceId(workspace.getId());
         conversation.setPurpose(ModelPurpose.CONVERSATION);
         conversation.setInstanceModel(review.getInstanceModel());
         conversation.setWorkspaceModel(review.getWorkspaceModel());

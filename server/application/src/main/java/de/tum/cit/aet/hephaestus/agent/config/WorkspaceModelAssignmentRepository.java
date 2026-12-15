@@ -14,7 +14,7 @@ import org.springframework.data.repository.query.Param;
 /** Access to the per-purpose {@link WorkspaceModelAssignment}s of a workspace. */
 public interface WorkspaceModelAssignmentRepository extends JpaRepository<WorkspaceModelAssignment, Long> {
     @Modifying(flushAutomatically = true)
-    @Query("DELETE FROM WorkspaceModelAssignment b WHERE b.workspace.id = :workspaceId")
+    @Query("DELETE FROM WorkspaceModelAssignment b WHERE b.workspaceId = :workspaceId")
     int deleteAllByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
     List<WorkspaceModelAssignment> findByWorkspaceId(Long workspaceId);
@@ -26,23 +26,23 @@ public interface WorkspaceModelAssignmentRepository extends JpaRepository<Worksp
     @Query("SELECT b FROM WorkspaceModelAssignment b "
             + "LEFT JOIN FETCH b.instanceModel im LEFT JOIN FETCH im.connection "
             + "LEFT JOIN FETCH b.workspaceModel wm LEFT JOIN FETCH wm.connection "
-            + "WHERE b.workspace.id = :workspaceId")
+            + "WHERE b.workspaceId = :workspaceId")
     List<WorkspaceModelAssignment> findByWorkspaceIdWithModels(@Param("workspaceId") Long workspaceId);
 
     /** Every slot of one purpose, model graph fetched, for the router to pick within a ceiling. */
     @Query("SELECT b FROM WorkspaceModelAssignment b LEFT JOIN FETCH b.instanceModel im LEFT JOIN FETCH im.connection "
             + "LEFT JOIN FETCH b.workspaceModel wm LEFT JOIN FETCH wm.connection "
-            + "WHERE b.workspace.id = :workspaceId AND b.purpose = :purpose")
+            + "WHERE b.workspaceId = :workspaceId AND b.purpose = :purpose")
     List<WorkspaceModelAssignment> findByWorkspaceIdAndPurpose(Long workspaceId, ModelPurpose purpose);
 
     @Query("SELECT b FROM WorkspaceModelAssignment b LEFT JOIN FETCH b.instanceModel im LEFT JOIN FETCH im.connection "
             + "LEFT JOIN FETCH b.workspaceModel wm LEFT JOIN FETCH wm.connection "
-            + "WHERE b.workspace.id = :workspaceId AND b.purpose = :purpose AND b.dataHandlingTier = :tier")
+            + "WHERE b.workspaceId = :workspaceId AND b.purpose = :purpose AND b.dataHandlingTier = :tier")
     Optional<WorkspaceModelAssignment> findByWorkspaceIdAndPurposeAndDataHandlingTier(
             Long workspaceId, ModelPurpose purpose, DataHandlingTier tier);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT b FROM WorkspaceModelAssignment b WHERE b.workspace.id = :workspaceId AND b.id = :id")
+    @Query("SELECT b FROM WorkspaceModelAssignment b WHERE b.workspaceId = :workspaceId AND b.id = :id")
     Optional<WorkspaceModelAssignment> findByWorkspaceIdAndIdForUpdate(Long workspaceId, Long id);
 
     @WorkspaceAgnostic("Instance-admin delete guard: a catalog model is in use if ANY workspace binds it")

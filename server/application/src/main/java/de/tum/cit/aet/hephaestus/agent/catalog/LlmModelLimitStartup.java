@@ -64,7 +64,7 @@ public class LlmModelLimitStartup {
         for (WorkspaceLlmModel model : workspaceModelRepository.findAllEnabledWithEnabledConnection())
             if (!model.limits().bounded())
                 workspaceConnections.add(new WorkspaceConnection(
-                        model.getWorkspace().getId(), model.getConnection().getId()));
+                        model.getWorkspaceId(), model.getConnection().getId()));
         for (WorkspaceConnection target : workspaceConnections) {
             try {
                 discovery.probeWorkspaceConnection(target.workspaceId(), target.connectionId());
