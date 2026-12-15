@@ -2138,7 +2138,7 @@ function parsedBody(body: string): Record<string, unknown> {
 	return isRecord(parsed) ? parsed : {};
 }
 
-void test("an answer cut off before any words gets one more call with the least thinking, and only its answer is stored", async () => {
+void test("an answer cut off before any words gets one more call with thinking stopped, and only its answer is stored", async () => {
 	const bodies: Record<string, unknown>[] = [];
 	const proxy = await fakeProxy(async (_request, body) => {
 		bodies.push(parsedBody(body));
@@ -2157,11 +2157,7 @@ void test("an answer cut off before any words gets one more call with the least 
 		const [first, second] = bodies;
 		assert.ok(first !== undefined && second !== undefined);
 		assert.equal(first.reasoning_effort, "high");
-		assert.equal(
-			"reasoning_effort" in second,
-			false,
-			"the second call asks for the least thinking",
-		);
+		assert.equal(second.reasoning_effort, "none", "the second call stops the thinking");
 		assert.ok(!JSON.stringify(first.messages).includes(CUT_OFF_STEER));
 		assert.ok(JSON.stringify(second.messages).includes(CUT_OFF_STEER));
 		// Later turns read one answer: neither the cut answer nor the request for another is stored.
@@ -2185,13 +2181,34 @@ void test("an answer cut off before any words a second time fails the turn at th
 		return { thinkingCutOff: "Let me weigh every file once more." };
 	});
 	try {
-		const end = await turnAgainst(proxy.url);
+		const context = contextOf([], "Is the release ready?");
+		context.model.reasoningEffort = "HIGH";
+		const end = await runTurn(fakeWorker(context), proxyModels(proxy.url, AGENT_DIR));
 
 		assert.equal(end.outcome, "FAILED");
 		assert.equal(end.reason, "ERROR");
 		assert.equal(end.detail, "output_limit");
 		assert.deepEqual(end.entries, []);
 		assert.equal(calls, 2, "a turn asks once more, not twice");
+	} finally {
+		proxy.close();
+	}
+});
+
+void test("an answer cut off before any words on a route at the provider's default effort fails the turn at once", async () => {
+	let calls = 0;
+	const proxy = await fakeProxy(async () => {
+		calls += 1;
+		return { thinkingCutOff: "Let me weigh every file once more." };
+	});
+	try {
+		const end = await turnAgainst(proxy.url);
+
+		assert.equal(end.outcome, "FAILED");
+		assert.equal(end.reason, "ERROR");
+		assert.equal(end.detail, "output_limit");
+		assert.deepEqual(end.entries, []);
+		assert.equal(calls, 1, "no effort to lower, so no second call");
 	} finally {
 		proxy.close();
 	}

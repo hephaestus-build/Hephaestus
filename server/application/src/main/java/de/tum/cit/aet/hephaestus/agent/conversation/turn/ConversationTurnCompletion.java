@@ -181,7 +181,7 @@ public class ConversationTurnCompletion {
                 .log("Conversation turn ended"));
         if (turn.getStatus() == ConversationTurn.Status.FAILED) {
             String failureCause = ending.cause() == null ? turn.getFailureCause() : ending.cause();
-            detail = ConversationTurn.sandboxDetail(failureCause);
+            detail = turns.sandboxDetail(failureCause);
             ModelCallFailure lastFailedCall = ending.lastFailedCall();
             turns.recordFailure(
                     turn,

@@ -692,13 +692,22 @@ function contextTokens(session: AgentSession): number {
 
 /**
  * The least thinking that a call asks for. Pi maps `off` to each API's own control: the Messages API receives
- * `thinking: { type: "disabled" }`, the Responses API `reasoning: { effort: "none" }`, and chat completions no
- * `reasoning_effort`, so the model server's default applies. The accepted efforts of a chat completions server are not
- * known here, and a value that the model does not accept fails the call. A route without an effort sends none of these
- * fields. A model server that thinks by default keeps thinking (`docs/admin/ai-providers.mdx`). The level goes on the
- * agent's state, not through setThinkingLevel, which would store the change in the conversation.
+ * `thinking: { type: "disabled" }`, the Responses API `reasoning: { effort: "none" }`, and chat completions the model's
+ * `off` entry as `reasoning_effort`, or none. A summary sends no `reasoning_effort` on chat completions: a server
+ * that does not take `none` would fail the summary. A route without an effort sends none of these fields. The level
+ * goes on the agent's state, not through setThinkingLevel, which would store the change in the conversation.
  */
 const LOWEST_THINKING: SessionThinkingLevel = "off";
+
+/**
+ * The turn's model for the call after a cut answer. On chat completions `off` then sends `reasoning_effort: "none"`,
+ * the effort that stops a thinking model's thinking (ReasoningEffort.NONE); the other APIs already stop it at `off`.
+ */
+function withThinkingStopped(model: AgentSession["agent"]["state"]["model"]) {
+	return model.api === "openai-completions"
+		? { ...model, thinkingLevelMap: { ...model.thinkingLevelMap, off: "none" } }
+		: model;
+}
 
 /**
  * Writes every summary with the least thinking: a reasoning model would spend Pi's summary output cap on thinking and
@@ -1723,11 +1732,13 @@ export async function runTurn(
 			// own calls never ran, and later turns read the answer without them
 			// (ConversationContextPathBuilder.keepCutOffAnswer).
 			await agent.waitForIdle();
-			// A reasoning model can spend the whole output limit on thinking. Its answer then gets one more call with
-			// the least thinking, as a review's cut-off call gets one steer (pi-runner.ts); a second cut ends the turn.
+			// A reasoning model can spend the whole output limit on thinking. On a route with an effort, its answer then
+			// gets one more call with thinking stopped, as a review's cut-off call gets one steer (pi-runner.ts); a second
+			// cut ends the turn. A route at the provider's default has no effort to lower, so its cut ends the turn.
 			const answered = withoutOmitted(sessionManager.getEntries().slice(stored));
 			if (
 				!stopped(state) &&
+				asReasoningEffort(context.model.reasoningEffort) !== undefined &&
 				calls < MAX_TURN_MODEL_CALLS &&
 				unanswered(answered) === "output_limit"
 			) {
@@ -1740,17 +1751,20 @@ export async function runTurn(
 				if (cut !== undefined) {
 					leftOut.add(cut.id);
 				}
-				// The session ends with the turn, so the level is not restored.
+				// The session ends with the turn, so neither is restored.
+				agent.agent.state.model = withThinkingStopped(agent.agent.state.model);
 				agent.agent.state.thinkingLevel = LOWEST_THINKING;
 				await agent.sendCustomMessage(
 					{ customType: CUT_OFF_TYPE, content: CUT_OFF_STEER, display: false },
 					{ triggerTurn: true },
 				);
 				await agent.waitForIdle();
-				for (const entry of sessionManager.getEntries().slice(stored)) {
-					if (entry.type === "custom_message" && entry.customType === CUT_OFF_TYPE) {
-						leftOut.add(entry.id);
-					}
+				const steers = sessionManager
+					.getEntries()
+					.slice(stored)
+					.filter((entry) => entry.type === "custom_message" && entry.customType === CUT_OFF_TYPE);
+				for (const steer of steers) {
+					leftOut.add(steer.id);
 				}
 			}
 			partials.stop();

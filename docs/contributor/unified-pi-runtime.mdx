@@ -234,12 +234,16 @@ One exception applies: the turn showed words or the `text` of an admitted link c
 After them, it called only `link_result`, `link_problem` or `show_feedback`, and the server admitted each call.
 The prompt asks Hephaestus to end there without more text, so that turn ends done.
 
-A last message with no words that stopped at the output limit (`output_limit`) gets one more model call first.
+A last message with no words that stopped at the output limit (`output_limit`) gets one more model call first, if the route has a reasoning effort.
 A reasoning model can spend the whole limit on thinking.
+A route at the provider's default has no effort to lower, so its first cut ends the turn with `output_limit`.
+On a route with an effort, a second cut ends the turn with `output_limit`.
+
 The loop sets the least thinking level on the agent state (`LOWEST_THINKING` in `turn.ts`) and sends a custom message that asks for a short answer without tools (`CUT_OFF_STEER`).
+On chat completions, the call sends `reasoning_effort: "none"` (`withThinkingStopped`).
+The other APIs stop thinking at that level.
 The call counts toward the call limit and the deadline.
 The turn stores neither the cut message nor the custom message, so later turns read one answer.
-A second cut ends the turn with `output_limit`.
 The same level writes each summary ([Compaction](#compaction)).
 
 An attempt that loses its lease does not fail by itself.
