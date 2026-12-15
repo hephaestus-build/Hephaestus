@@ -190,6 +190,16 @@ const server = createServer((request, response) => {
 				assert.ok(typeof practiceSlug === "string");
 				response.writeHead(200, { "content-type": "application/json" });
 				response.end(JSON.stringify({ practiceSlug, current: true }));
+			} else if (request.url === "/v1/check-result") {
+				// Admission's read-only check of a result before staging, answered as when it would refuse nothing.
+				const results: unknown = Reflect.get(body, "results");
+				const practiceSlug: unknown = Array.isArray(results)
+					? Reflect.get(Object(results[0]), "practiceSlug")
+					: undefined;
+				assert.ok(typeof practiceSlug === "string");
+				response
+					.writeHead(200, { "content-type": "application/json" })
+					.end(JSON.stringify({ practiceSlug, correctable: false, refusals: [] }));
 			} else if (request.url === "/v1/stage-result") {
 				staged += 1;
 				response
