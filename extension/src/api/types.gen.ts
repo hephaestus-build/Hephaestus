@@ -2286,6 +2286,13 @@ export type DeliveryEvidence = {
 	deliveryStatus: PracticeDeliveryStatus;
 };
 
+/**
+ * The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.
+ */
+export type DismissRestoreNoticeRequest = {
+	restoredAt: string;
+};
+
 export type DispatchHoldEvidence = {
 	admitted: number;
 	congested: number;
@@ -6901,6 +6908,16 @@ export type ResourceCounts = {
 	 * Total resources known to this connection
 	 */
 	total: number;
+};
+
+/**
+ * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
+ * and whether they dismissed the notice for this restore.
+ */
+export type RestoreNotice = {
+	dismissed: boolean;
+	restorePoint: string;
+	restoredAt: string;
 };
 
 export type ResultCoverage = {
@@ -17645,6 +17662,74 @@ export type AnswerPublicActivityOnboardingResponses = {
 
 export type AnswerPublicActivityOnboardingResponse =
 	AnswerPublicActivityOnboardingResponses[keyof AnswerPublicActivityOnboardingResponses];
+
+export type GetRestoreNoticeData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/restore-notice";
+};
+
+export type GetRestoreNoticeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetRestoreNoticeError = GetRestoreNoticeErrors[keyof GetRestoreNoticeErrors];
+
+export type GetRestoreNoticeResponses = {
+	/**
+	 * The notice
+	 */
+	200: RestoreNotice;
+	/**
+	 * The instance was never restored, or the account is newer than the restore
+	 */
+	204: void;
+};
+
+export type GetRestoreNoticeResponse = GetRestoreNoticeResponses[keyof GetRestoreNoticeResponses];
+
+export type DismissRestoreNoticeData = {
+	body: DismissRestoreNoticeRequest;
+	path?: never;
+	query?: never;
+	url: "/user/restore-notice";
+};
+
+export type DismissRestoreNoticeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DismissRestoreNoticeError =
+	DismissRestoreNoticeErrors[keyof DismissRestoreNoticeErrors];
+
+export type DismissRestoreNoticeResponses = {
+	/**
+	 * The notice
+	 */
+	200: RestoreNotice;
+	/**
+	 * The instance was never restored, or the account is newer than the restore
+	 */
+	204: void;
+};
+
+export type DismissRestoreNoticeResponse =
+	DismissRestoreNoticeResponses[keyof DismissRestoreNoticeResponses];
 
 export type RevokeOtherSessionsData = {
 	body?: never;
