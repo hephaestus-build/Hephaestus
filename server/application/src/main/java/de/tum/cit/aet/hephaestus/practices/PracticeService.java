@@ -293,7 +293,8 @@ public class PracticeService {
      * Reviewed by Nobody, takes it out of use.
      */
     @Transactional
-    public Practice activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId, boolean requireTrial) {
+    public Practice activate(
+            WorkspaceContext ctx, String slug, @Nullable String expectedVersionId, boolean requireTrial) {
         lock(ctx);
         Practice practice = draft(ctx, slug);
         long versionId = Objects.requireNonNull(practice.getCurrentVersion().getId());
