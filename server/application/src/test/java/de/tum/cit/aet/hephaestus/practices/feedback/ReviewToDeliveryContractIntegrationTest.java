@@ -1043,7 +1043,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldNameTheStepThatRefusedARaisedAnswerOnTheWorkPlace() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var sealed = composerHandoff(review);
-            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var prompt = opened(sealed);
             var resultIds = mapper.readTree(prompt.toolParameters())
                     .path("properties")
                     .path("decisions")
@@ -1066,7 +1066,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     prompt.handoffDigest(),
                     prompt.publicHistory(),
                     "stale",
-                    prompt.historyPeople());
+                    prompt.historyPeople(),
+                    prompt.answerCutoff());
             assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, stale, "check_package", raise(resultIds, SUMMARY)))
                     .isEqualTo(new WorkPlaceCompositions.Check.Refused(
                             WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED,
