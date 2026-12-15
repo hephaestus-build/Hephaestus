@@ -254,7 +254,7 @@ public class FeedbackRepairService implements FeedbackRepair {
             throw refused("Provider readback is unavailable. Read back this copy before editing it.");
         for (var read : replay ? List.<JsonNode>of() : observed) {
             var fact = mapper.treeToValue(read, CopyReadback.class);
-            if (fact.status() != CopyReadback.Status.FOUND || fact.resolved() || fact.outdated())
+            if (!fact.allowsEdit())
                 throw refused(
                         "A person's state or unavailable provider proof prevents this edit. Leave the copy as it is.");
         }

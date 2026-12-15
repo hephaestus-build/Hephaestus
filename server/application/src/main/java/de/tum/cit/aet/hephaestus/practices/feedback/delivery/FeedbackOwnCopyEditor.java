@@ -97,16 +97,13 @@ public class FeedbackOwnCopyEditor {
             var observed = proof.getFirst();
             if (!observed.copyId().equals(copy.getId())) continue;
             if (started) {
-                if (observed.status() == CopyReadback.Status.FOUND) confirmed(copy, prior, owner);
+                if (observed.status().confirmed()) confirmed(copy, prior, owner);
                 else if (observed.status() == CopyReadback.Status.GONE)
                     transactions.absent(workspace, feedbackId, owner, copy.getId(), readAt);
                 // The old marker cannot prove whether an ambiguous edit reached the provider. Never write again.
                 continue;
             }
-            if (observed.status() != CopyReadback.Status.FOUND
-                    || observed.resolved()
-                    || observed.outdated()
-                    || !Objects.equals(observed.anchor(), anchor(prior))) {
+            if (!observed.allowsEdit() || !Objects.equals(observed.anchor(), anchor(prior))) {
                 // The cutoff can pass during the read; then the closed lineage is why no edit follows.
                 var reason = visibility.closedToEdits(workspace, previous)
                         ? FeedbackStopReason.LINEAGE_CLOSED
