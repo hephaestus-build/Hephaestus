@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -201,6 +202,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
@@ -225,6 +227,7 @@ import org.springframework.core.retry.RetryListener;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 import org.springframework.core.retry.Retryable;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -4313,6 +4316,83 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             jdbc.update("DELETE FROM identity_restriction WHERE id=?", restriction);
         }
         assertThat(source.capture(pinned, request).files()).containsKey("context/metadata.json");
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldPinTheOriginalOccasionWhenItsSourceBecomesReady(IdentityProviderType type) {
+        var prepared = prepare(type, false);
+        var fence = source.pendingFence(prepared.item()).orElseThrow();
+        var sourceReady = new AtomicBoolean();
+        doAnswer(call -> {
+                    if (!sourceReady.get())
+                        throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Source unavailable");
+                    return call.callRealMethod();
+                })
+                .when(scmItems)
+                .pin(prepared.item(), null);
+
+        publish(prepared);
+        var pending = onlyEvent(prepared);
+        assertThat(pending.getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(pending.getItemVersion()).isNull();
+        assertThat(pending.getPendingFence()).isEqualTo(fence);
+
+        publish(prepared);
+        var stillPending = onlyEvent(prepared);
+        assertThat(stillPending.getId()).isEqualTo(pending.getId());
+        assertThat(stillPending.getState()).isEqualTo(ItemEventState.RECORDED);
+        assertThat(stillPending.getItemVersion()).isNull();
+
+        sourceReady.set(true);
+        publish(prepared);
+        var pinned = onlyEvent(prepared);
+        assertThat(pinned.getId()).isEqualTo(pending.getId());
+        assertThat(pinned.getItemVersion()).isEqualTo(prepared.version().value());
+        assertThat(source.pinOccasion(prepared.item(), prepared.version(), pinned.getId())
+                        .version())
+                .isEqualTo(prepared.version());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "GITHUB, VERSION_UNAVAILABLE",
+        "GITHUB, SOURCE_NOT_READY",
+        "GITLAB, VERSION_UNAVAILABLE",
+        "GITLAB, SOURCE_NOT_READY"
+    })
+    void shouldWithholdTheOccasionWhenItsVersionAndFenceAreUnavailable(
+            IdentityProviderType type, ItemCaptureCode failure) {
+        var prepared = prepare(type, false);
+        jdbc.update(
+                "UPDATE issue SET head_ref_oid = NULL WHERE id = ?",
+                prepared.item().sourceId());
+        if (failure == ItemCaptureCode.SOURCE_NOT_READY)
+            doThrow(new ItemCaptureException(failure, "Source unavailable"))
+                    .when(scmItems)
+                    .pin(prepared.item(), null);
+
+        var opened = (ScmDomainEvent.PullRequestCreated) prepared.event();
+        var delivery = new ScmDomainEvent.PullRequestCreated(
+                opened.pullRequest(), opened.context().withSourceKey("test-opened"));
+        transactions.executeWithoutResult(ignored -> publisher.publishEvent(delivery));
+        transactions.executeWithoutResult(ignored -> publisher.publishEvent(delivery));
+
+        var withheld = onlyEvent(prepared);
+        assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
+        assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
+        assertThat(withheld.getDecidedAt()).isNotNull();
+        assertThat(withheld.getItemVersion()).isNull();
+        assertThat(withheld.getPendingFence()).isNull();
+        assertThat(withheld.getRetryAt()).isNull();
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE item_event SET state = 'RECORDED' WHERE workspace_id = ? AND id = ?",
+                        withheld.getWorkspaceId(),
+                        withheld.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_item_event_version_or_fence");
     }
 
     @Test

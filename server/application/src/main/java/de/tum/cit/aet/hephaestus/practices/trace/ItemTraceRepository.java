@@ -49,6 +49,7 @@ public interface ItemTraceRepository extends Repository<Review, UUID> {
 
         String getName();
 
+        @Nullable
         String getItemVersion();
 
         Instant getOccurredAt();

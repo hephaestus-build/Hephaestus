@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796888168350-1" author="hephaestus">
+    <comment>Only an occasion withheld because its evidence is unavailable can have no version and no fence. Add the check without a table scan to limit the time it locks the ledger.</comment>
+    <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.item_event
+    DROP CONSTRAINT ck_item_event_version_or_fence,
+    ADD CONSTRAINT ck_item_event_version_or_fence CHECK (
+        item_version IS NOT NULL OR pending_fence IS NOT NULL
+        OR (state = 'WITHHELD' AND reason IS NOT DISTINCT FROM 'OCCASION_EVIDENCE_UNAVAILABLE')
+    ) NOT VALID;</sql>
+    <rollback>
+      <stop>Restore the verified database backup taken before the occasion constraint change.</stop>
+    </rollback>
+  </changeSet>
+    <changeSet id="1796888168350-2" author="hephaestus">
+    <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.item_event VALIDATE CONSTRAINT ck_item_event_version_or_fence;</sql>
+    <rollback>
+      <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.item_event
+    DROP CONSTRAINT ck_item_event_version_or_fence,
+    ADD CONSTRAINT ck_item_event_version_or_fence CHECK (
+        item_version IS NOT NULL OR pending_fence IS NOT NULL
+        OR (state = 'WITHHELD' AND reason IS NOT DISTINCT FROM 'OCCASION_EVIDENCE_UNAVAILABLE')
+    ) NOT VALID;</sql>
+    </rollback>
+  </changeSet>
+</databaseChangeLog>
