@@ -465,6 +465,63 @@ describe("team projects admin page", () => {
 			);
 
 			within(wayfinding).getByText("Your last change to this team was not saved. Try again.");
+			expect(
+				within(screen.getByRole("article", { name: "Team Canteen" })).queryByText(
+					"Your last change to this team was not saved. Try again.",
+				),
+			).toBeNull();
+		});
+
+		it("clears a team's failed change when its next change is saved", async () => {
+			const user = userEvent.setup();
+			const acme: Acme = { mentorOn: true, teams: [WAYFINDING_WITH_ALAN], members: [[ADA, ALAN]] };
+			serveAcme(acme);
+			server.use(
+				http.delete(
+					`${TEAMS}/${WAYFINDING.id}/members/:accountId`,
+					() =>
+						HttpResponse.json(
+							{ status: 409, type: problemType("concurrent-modification") },
+							{ status: 409 },
+						),
+					{ once: true },
+				),
+				http.delete(`${TEAMS}/${WAYFINDING.id}/members/:accountId`, () => {
+					acme.teams = [{ ...WAYFINDING, members: [] }];
+					return new HttpResponse(null, { status: 204 });
+				}),
+			);
+			renderRouteAt(PATH);
+			const wayfinding = await screen.findByRole(
+				"article",
+				{ name: "Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+			const removeAlan = async () => {
+				await user.click(
+					within(wayfinding).getByRole("button", {
+						name: "Remove Alan Turing from Team Wayfinding",
+					}),
+				);
+				await user.click(await screen.findByRole("button", { name: "Remove from team" }));
+			};
+
+			await removeAlan();
+			await within(wayfinding).findByText(
+				"Your last change to this team was not saved. Try again.",
+				undefined,
+				ROUTE_RENDER_WAIT,
+			);
+			await removeAlan();
+
+			await within(wayfinding).findByText(
+				"No members yet. Add one below.",
+				undefined,
+				ROUTE_RENDER_WAIT,
+			);
+			expect(
+				within(wayfinding).queryByText("Your last change to this team was not saved. Try again."),
+			).toBeNull();
 		});
 	});
 
