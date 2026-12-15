@@ -333,7 +333,7 @@ await test("captureSelection: places a note in the one table cell under its cent
 	);
 });
 
-await test("captureSelection: places no note over two tables, a left-out cell, a table without sizes or a rotated table", () => {
+await test("captureSelection: places no note over two tables, a left-out cell, a table without sizes or a turned table", () => {
 	const unsized: CaptureNode = {
 		...grid("9:3", 1000),
 		cellAt: () => ({ text: { characters: "" } }),
@@ -343,11 +343,27 @@ await test("captureSelection: places no note over two tables, a left-out cell, a
 			grid("9:1"),
 			grid("9:2", 200),
 			unsized,
-			{ ...grid("9:4", 2000), rotation: 90 },
+			// Turned 90° about its corner: the bounding box is unchanged, the cells are not where it says.
+			{
+				...grid("9:4", 2000),
+				absoluteTransform: [
+					[0, -1, 2000],
+					[1, 0, 0],
+				],
+			},
+			// A full turn leaves float noise and still places notes.
+			{
+				...grid("9:5", 3000),
+				absoluteTransform: [
+					[1, -2.4e-16, 3000],
+					[2.4e-16, 1, 0],
+				],
+			},
 			noteAt("both", 250, 25),
 			noteAt("left-out", 150, 25),
 			noteAt("unsized", 1050, 25),
 			noteAt("rotated", 2050, 25),
+			noteAt("full-turn", 3150, 25),
 		],
 		{ excluded: new Set(["9:1/0/1"]) },
 	);
@@ -356,6 +372,7 @@ await test("captureSelection: places no note over two tables, a left-out cell, a
 		"left-out": undefined,
 		unsized: undefined,
 		rotated: undefined,
+		"full-turn": "9:5/0/1",
 	});
 });
 

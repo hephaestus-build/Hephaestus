@@ -16,6 +16,9 @@ interface Box {
 }
 
 /** A connector end is attached to a node, or only placed on the canvas. */
+/** A 2 × 3 affine matrix, as Figma gives it. */
+type Matrix = readonly [readonly [number, number, number], readonly [number, number, number]];
+
 type ConnectorEnd =
 	| { readonly endpointNodeId: string }
 	| { readonly position: { readonly x: number; readonly y: number } };
@@ -49,8 +52,11 @@ export interface CaptureNode {
 	};
 	/** Where the node sits on the canvas, read only to place a note in a table cell. */
 	readonly absoluteBoundingBox?: Box | null;
-	/** Degrees. A rotated table's bounding box does not show where its cells are, so nothing is placed on it. */
-	readonly rotation?: number;
+	/**
+	 * Where the node sits on the canvas, with the turns of its parents. A table node has no `rotation`.
+	 * A turned table's bounding box does not show where its cells are, so nothing is placed on it.
+	 */
+	readonly absoluteTransform?: Matrix;
 	readonly connectorStart?: ConnectorEnd;
 	readonly connectorEnd?: ConnectorEnd;
 	/** A shape's fills, read only to tell a picture from a drawing. Figma gives a symbol for mixed fills. */
@@ -218,6 +224,15 @@ function edges(start: number, sizes: readonly (number | undefined)[]): number[] 
 	return result;
 }
 
+/** True when the transform neither turns nor mirrors the node. A full turn leaves float noise, hence the tolerance. */
+function upright(transform: Matrix | undefined): boolean {
+	if (transform === undefined) {
+		return true;
+	}
+	const [[xx, xy], [yx, yy]] = transform;
+	return xx > 0 && yy > 0 && Math.abs(xy) < 1e-6 && Math.abs(yx) < 1e-6;
+}
+
 function gridOf(node: CaptureNode): Grid | null {
 	const { absoluteBoundingBox: box, cellAt } = node;
 	const rows = node.numRows ?? 0;
@@ -228,7 +243,7 @@ function gridOf(node: CaptureNode): Grid | null {
 		cellAt === undefined ||
 		rows === 0 ||
 		columns === 0 ||
-		(node.rotation ?? 0) % 360 !== 0
+		!upright(node.absoluteTransform)
 	) {
 		return null;
 	}
