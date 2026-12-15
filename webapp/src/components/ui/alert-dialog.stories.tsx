@@ -156,3 +156,21 @@ export const DarkMode = meta.story({
 });
 /** The actions stay in reach at 320 px. */
 export const Reflow = meta.story({ ...DarkMode.input, globals: { viewport: { value: "reflow" } } });
+
+/** A press outside the alert leaves the decision open. Cancel dismisses it. */
+export const OutsidePress = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		const trigger = canvas.getByRole("button", { name: "Discard draft" });
+		await userEvent.click(trigger);
+		const dialog = await screen.findByRole("alertdialog");
+		const backdrop = document.querySelector<HTMLElement>('[data-slot="alert-dialog-backdrop"]');
+		if (!backdrop) {
+			throw new Error("Missing alert dialog backdrop");
+		}
+		await userEvent.click(backdrop);
+		await expect(dialog).toHaveAttribute("data-open");
+		await userEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+		await waitFor(async () => expect(screen.queryByRole("alertdialog")).toBeNull());
+		await expect(trigger).toBeVisible();
+	},
+});

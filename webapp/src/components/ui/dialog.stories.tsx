@@ -123,3 +123,40 @@ export const Reflow = meta.story({
 	...FooterClose.input,
 	globals: { viewport: { value: "reflow" } },
 });
+
+/** Scrolling a long list leaves the title and the footer in view. */
+export const LongContent = meta.story({
+	render: (args) => (
+		<Dialog {...args}>
+			<DialogTrigger render={<Button variant="outline" />}>View repositories</DialogTrigger>
+			<DialogContent showCloseButton={false}>
+				<DialogHeader>
+					<DialogTitle>Connected repositories</DialogTitle>
+					<DialogDescription>
+						These repositories supply work for practice reviews.
+					</DialogDescription>
+				</DialogHeader>
+				<DialogBody role="region" aria-label="Repositories">
+					<ul>
+						{Array.from({ length: 100 }, (_, index) => (
+							<li key={index + 1}>atlas/course-project-{index + 1}</li>
+						))}
+					</ul>
+				</DialogBody>
+				<DialogFooter showCloseButton />
+			</DialogContent>
+		</Dialog>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "View repositories" }));
+		const dialog = await screen.findByRole("dialog", { name: "Connected repositories" });
+		const body = within(dialog).getByRole("region", { name: "Repositories" });
+		await expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+		const close = within(dialog).getByRole("button", { name: "Close" });
+		const { top } = close.getBoundingClientRect();
+		body.scrollTop = body.scrollHeight;
+		await expect(body.scrollTop).toBeGreaterThan(0);
+		await expect(dialog.scrollTop).toBe(0);
+		await expect(close.getBoundingClientRect().top).toBe(top);
+	},
+});
