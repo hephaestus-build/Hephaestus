@@ -1849,7 +1849,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .when(routingService)
                     .sendMentorRequest(any(), any());
             var prompt = new WorkPlaceCompositions.Prompt(
-                    "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null);
+                    "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null, null);
 
             var answer = new MentorReviewCallAdapter(streamingController, routes, OBJECT_MAPPER)
                     .ask(new ReviewModelCalls.Call(
