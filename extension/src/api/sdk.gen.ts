@@ -651,6 +651,9 @@ import type {
 	GetReviewFileCoverageData,
 	GetReviewFileCoverageErrors,
 	GetReviewFileCoverageResponses,
+	GetReviewHealthData,
+	GetReviewHealthErrors,
+	GetReviewHealthResponses,
 	GetReviewLineageData,
 	GetReviewLineageErrors,
 	GetReviewLineageResponses,
@@ -10011,6 +10014,24 @@ export const retryFeedback = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/retry",
+		...options,
+	});
+
+/**
+ * Show current practice review health problems
+ */
+export const getReviewHealth = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewHealthData, ThrowOnError>,
+): RequestResult<GetReviewHealthResponses, GetReviewHealthErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewHealthResponses, GetReviewHealthErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/health",
 		...options,
 	});
 

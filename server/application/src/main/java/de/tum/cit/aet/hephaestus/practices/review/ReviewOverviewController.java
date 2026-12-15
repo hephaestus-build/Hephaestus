@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.time.TimeBucketParams;
 import de.tum.cit.aet.hephaestus.core.time.TimeBuckets;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
 import de.tum.cit.aet.hephaestus.core.time.TimeRangeFilterParams;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewOverviewDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTimingDTO;
@@ -47,6 +48,7 @@ public class ReviewOverviewController {
     private final ReviewOverviewService overviewService;
     private final ReviewTimingService timingService;
     private final ReviewQueueService queueService;
+    private final ReviewHealthService healthService;
     private final Clock clock;
 
     @GetMapping("/overview")
@@ -111,5 +113,12 @@ public class ReviewOverviewController {
     @ApiResponse(responseCode = "200", description = "Practice review queue returned")
     public ResponseEntity<ReviewQueueDTO> getPracticeReviewQueue(WorkspaceContext workspaceContext) {
         return ResponseEntity.ok(queueService.queue(workspaceContext.id()));
+    }
+
+    @GetMapping("/health")
+    @Operation(summary = "Show current practice review health problems", operationId = "getReviewHealth")
+    @ApiResponse(responseCode = "200", description = "Practice review health problems returned")
+    public ResponseEntity<ReviewHealthDTO> getPracticeReviewHealth(WorkspaceContext workspaceContext) {
+        return ResponseEntity.ok(new ReviewHealthDTO(healthService.health(workspaceContext)));
     }
 }

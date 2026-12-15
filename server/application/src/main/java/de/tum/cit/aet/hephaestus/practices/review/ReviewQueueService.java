@@ -29,6 +29,18 @@ public class ReviewQueueService {
     private final TeamReaders readers;
 
     @Transactional(readOnly = true)
+    public ReviewQueueTotals totals(long workspaceId) {
+        var asOf = clock.instant();
+        var all = runtime.queue(workspaceId, asOf, 0, reviews.findActiveIds(workspaceId));
+        var readable = runtime.queue(
+                workspaceId,
+                asOf,
+                0,
+                reviews.findReadableActiveIds(workspaceId, TeamReaders.parameter(readers.readableTeams(workspaceId))));
+        return new ReviewQueueTotals(all, readable.oldestWaitingSince());
+    }
+
+    @Transactional(readOnly = true)
     public ReviewQueueDTO queue(long workspaceId) {
         // A hidden team review's jobs count, but take no place in line (ADR 0125 decision 14).
         var readable =

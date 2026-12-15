@@ -16540,6 +16540,41 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - feedback-review
+  /workspaces/{workspaceSlug}/practices/reviews/health:
+    get:
+      operationId: getReviewHealth
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewHealth"
+          description: Practice review health problems returned
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Show current practice review health problems
+      tags:
+      - Practice reviews
   /workspaces/{workspaceSlug}/practices/reviews/lineage:
     get:
       operationId: getReviewLineage
@@ -24429,6 +24464,37 @@ components:
       - deliveredAt
       - id
       - practices
+    DeliveryEvidence:
+      type: object
+      properties:
+        deliveryStatus:
+          $ref: "#/components/schemas/PracticeDeliveryStatus"
+      required:
+      - deliveryStatus
+    DispatchHoldEvidence:
+      type: object
+      properties:
+        admitted:
+          type: integer
+          format: int64
+        congested:
+          type: integer
+          format: int64
+        full:
+          type: integer
+          format: int64
+        spacing:
+          type: integer
+          format: int64
+        starting:
+          type: integer
+          format: int64
+      required:
+      - admitted
+      - congested
+      - full
+      - spacing
+      - starting
     DutyBasis:
       allOf:
       - $ref: "#/components/schemas/ClaimBasis"
@@ -25144,6 +25210,18 @@ components:
       - source
       - workCopyEnabled
       - workCopyInEffect
+    FeedbackModeEvidence:
+      type: object
+      properties:
+        practicesInUse:
+          type: integer
+          format: int64
+        practicesOff:
+          type: integer
+          format: int64
+      required:
+      - practicesInUse
+      - practicesOff
     FeedbackModeRollup:
       type: object
       properties:
@@ -31727,6 +31805,46 @@ components:
           pattern: "\\d{4}-(04|10)"
       required:
       - period
+    QueueBudgetEvidence:
+      type: object
+      properties:
+        heldForBudget:
+          type: integer
+          format: int64
+      required:
+      - heldForBudget
+    QueueStallEvidence:
+      type: object
+      properties:
+        dispatch:
+          anyOf:
+          - $ref: "#/components/schemas/DispatchHoldEvidence"
+          - type: "null"
+        finishedLastHour:
+          type: integer
+          format: int64
+        oldestWaitSeconds:
+          type:
+          - number
+          - "null"
+          format: double
+          description: "How long the oldest waiting review has waited, among the reviews\
+            \ that the reader may read. Null when none of them waits. A waiting team\
+            \ review that the reader may not read counts in waiting, but not here."
+        queueP90Seconds:
+          type:
+          - number
+          - "null"
+          format: double
+        waiting:
+          type: integer
+          format: int64
+      required:
+      - dispatch
+      - finishedLastHour
+      - oldestWaitSeconds
+      - queueP90Seconds
+      - waiting
     RateLimitSnapshot:
       type: object
       description: "Vendor API rate-limit observation, read from in-memory trackers\
@@ -33756,6 +33874,52 @@ components:
       - reviewId
       - status
       - truncated
+    ReviewHealth:
+      type: object
+      description: Current problems with review operation or workspace configuration
+      properties:
+        problems:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewHealthProblem"
+      required:
+      - problems
+    ReviewHealthCode:
+      type: string
+      enum:
+      - QUEUE_STALLED
+      - QUEUE_HELD_FOR_BUDGET
+      - DELIVERY_PAUSED
+      - FEEDBACK_OFF
+      - NOTHING_IN_SCOPE
+    ReviewHealthEvidence:
+      oneOf:
+      - $ref: "#/components/schemas/QueueStallEvidence"
+      - $ref: "#/components/schemas/QueueBudgetEvidence"
+      - $ref: "#/components/schemas/DeliveryEvidence"
+      - $ref: "#/components/schemas/FeedbackModeEvidence"
+      - $ref: "#/components/schemas/ScopeEvidence"
+    ReviewHealthProblem:
+      type: object
+      properties:
+        code:
+          $ref: "#/components/schemas/ReviewHealthCode"
+        drillDown:
+          type: string
+        evidence:
+          $ref: "#/components/schemas/ReviewHealthEvidence"
+        severity:
+          $ref: "#/components/schemas/ReviewHealthSeverity"
+      required:
+      - code
+      - drillDown
+      - evidence
+      - severity
+    ReviewHealthSeverity:
+      type: string
+      enum:
+      - CRITICAL
+      - WARNING
     ReviewItemCounts:
       type: object
       description: |-
@@ -36119,6 +36283,18 @@ components:
       - practiceCount
       - repository
       - status
+    ScopeEvidence:
+      type: object
+      properties:
+        selectedPeople:
+          type: integer
+          format: int32
+        selectedRepositories:
+          type: integer
+          format: int32
+      required:
+      - selectedPeople
+      - selectedRepositories
     ScriptKind:
       type: string
       enum:

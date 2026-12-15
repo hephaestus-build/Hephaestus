@@ -600,6 +600,10 @@ export {
 	getReviewFileCoverageQueryKey,
 } from "./react-query/getReviewFileCoverage.gen.js";
 export {
+	getReviewHealthOptions,
+	getReviewHealthQueryKey,
+} from "./react-query/getReviewHealth.gen.js";
+export {
 	getReviewLineageOptions,
 	getReviewLineageQueryKey,
 } from "./react-query/getReviewLineage.gen.js";

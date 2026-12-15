@@ -522,8 +522,10 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role
-                    "LlmCallPoolService" // Same port as InstanceLlmSettingsService; the ungated
+                    "LlmCallPoolService", // Same port as InstanceLlmSettingsService; the ungated
                     // WorkspaceLlmModelController reads a model's pool on every runtime role
+                    "ReviewHealthService" // ReviewDispatchHolds is agent-runtime only; a server without the agent
+                    // runtime reports the queue stall without its dispatch hold counts
                     );
 
             ArchCondition<JavaField> beJustifiedProvider =

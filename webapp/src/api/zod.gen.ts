@@ -892,6 +892,14 @@ export const zDeliveredFeedbackPractice = z.object({
 	slug: z.string(),
 });
 
+export const zDispatchHoldEvidence = z.object({
+	admitted: z.int(),
+	congested: z.int(),
+	full: z.int(),
+	spacing: z.int(),
+	starting: z.int(),
+});
+
 export const zDutyBasis = zClaimBasis.and(
 	z.object({
 		criterionQuote: z.string().optional(),
@@ -1146,6 +1154,11 @@ export const zFeedbackLocation = z.enum([
 ]);
 
 export const zFeedbackMode = z.enum(["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC"]);
+
+export const zFeedbackModeEvidence = z.object({
+	practicesInUse: z.int(),
+	practicesOff: z.int(),
+});
 
 export const zFeedbackModeRollup = z.object({
 	automatic: z
@@ -3033,6 +3046,10 @@ export const zCatalogOrigin = z.object({
 
 export const zPracticeDeliveryStatus = z.enum(["ACTIVE", "PAUSED"]);
 
+export const zDeliveryEvidence = z.object({
+	deliveryStatus: zPracticeDeliveryStatus,
+});
+
 export const zPracticeEditedIn = z.enum(["HEPHAESTUS", "REPOSITORY"]);
 
 /**
@@ -3858,6 +3875,18 @@ export const zPublicUsage = z.object({
 	periods: z.array(zPublicUsagePeriod),
 });
 
+export const zQueueBudgetEvidence = z.object({
+	heldForBudget: z.int(),
+});
+
+export const zQueueStallEvidence = z.object({
+	dispatch: zDispatchHoldEvidence.nullable(),
+	finishedLastHour: z.int(),
+	oldestWaitSeconds: z.number().nullable(),
+	queueP90Seconds: z.number().nullable(),
+	waiting: z.int(),
+});
+
 /**
  * Vendor API rate-limit observation, read from in-memory trackers (not persisted across restarts). Every field except observedAt is present only if the vendor actually reported it.
  */
@@ -4577,6 +4606,16 @@ export const zReviewFeedbackCounts = z.object({
 });
 
 export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
+
+export const zReviewHealthCode = z.enum([
+	"QUEUE_STALLED",
+	"QUEUE_HELD_FOR_BUDGET",
+	"DELIVERY_PAUSED",
+	"FEEDBACK_OFF",
+	"NOTHING_IN_SCOPE",
+]);
+
+export const zReviewHealthSeverity = z.enum(["CRITICAL", "WARNING"]);
 
 /**
  * The planned pairs of one practice, or of one practice level, by what became of them. Each planned pair is reviewed,
@@ -5631,6 +5670,39 @@ export const zScanReport = z.object({
 	removalGuard: zRemovalGuard,
 	scan: zScanSummary,
 	withheldReasons: z.array(zReasonCount),
+});
+
+export const zScopeEvidence = z.object({
+	selectedPeople: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	selectedRepositories: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zReviewHealthEvidence = z.union([
+	zQueueStallEvidence,
+	zQueueBudgetEvidence,
+	zDeliveryEvidence,
+	zFeedbackModeEvidence,
+	zScopeEvidence,
+]);
+
+export const zReviewHealthProblem = z.object({
+	code: zReviewHealthCode,
+	drillDown: z.string(),
+	evidence: zReviewHealthEvidence,
+	severity: zReviewHealthSeverity,
+});
+
+/**
+ * Current problems with review operation or workspace configuration
+ */
+export const zReviewHealth = z.object({
+	problems: z.array(zReviewHealthProblem),
 });
 
 export const zScriptKind = z.enum(["BUILTIN", "CUSTOM"]);

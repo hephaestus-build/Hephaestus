@@ -49,6 +49,7 @@ class McpServerConfiguration {
     static final String INSTRUCTIONS = """
             Hephaestus reviews a team's work against the engineering practices the workspace adopted, and delivers \
             practice feedback. This endpoint acts for one workspace admin in one workspace.
+            - Start with get_review_health to see what needs attention. Follow the tool named in each problem.
             - Use get_review_queue to see what runs or waits now. Use get_review_timing to see how long each stage took.
             - Review status: list_reviews finds reviews by status, queue state, item, practice or time; get_review \
             explains one review practice by practice, with reason codes.
