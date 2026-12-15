@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.project.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots.ElementRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
@@ -14,6 +15,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 class HostReviewDTOTest {
@@ -38,6 +41,35 @@ class HostReviewDTOTest {
         assertThat(HostReviewDTO.text("status", "COMPLETE")).isEqualTo("Review complete");
         assertThat(HostReviewDTO.text("outcome", "NOT_MET")).isEqualTo("Not met");
         assertThat(HostReviewDTO.text("severity", "MAJOR")).isEqualTo("Major");
+    }
+
+    @Test
+    void shouldPublishExactlyTheNamesTheReviewPortSupplies() {
+        assertThat(HostReviewDTO.Outcome.values())
+                .extracting(Enum::name)
+                .containsExactlyInAnyOrderElementsOf(TeamReviewObservations.OUTCOMES);
+        assertThat(HostReviewDTO.Severity.values())
+                .extracting(Enum::name)
+                .containsExactlyInAnyOrderElementsOf(TeamReviewObservations.SEVERITIES);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"UNKNOWN,MAJOR,outcome", "NOT_MET,UNKNOWN,severity"})
+    void shouldRefuseAnUnknownNameBeforeLookingUpItsText(String outcome, String severity, String field) {
+        var observation = new TeamReviewObservations.Observation(
+                UUID.randomUUID(),
+                "cup-return",
+                "Cup return",
+                outcome,
+                null,
+                RECORDED,
+                List.of(new TeamReviewObservations.Problem(UUID.randomUUID(), severity, null)),
+                List.of());
+
+        assertThatThrownBy(() -> HostReviewObservationDTO.from(observation, Map.of()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining(field)
+                .hasMessageContaining("UNKNOWN");
     }
 
     @Test
@@ -81,10 +113,12 @@ class HostReviewDTOTest {
                         List.of(new HostReviewObservationDTO(
                                 observation,
                                 "Cup return",
+                                HostReviewDTO.Outcome.NOT_MET,
                                 "Not met",
                                 "The board names no owner.",
                                 RECORDED,
-                                List.of(new HostReviewProblemDTO(problem, "Major", "No owner")),
+                                List.of(new HostReviewProblemDTO(
+                                        problem, HostReviewDTO.Severity.MAJOR, "Major", "No owner")),
                                 List.of(
                                         new HostObservationCitationDTO(
                                                 VERSION, SNAPSHOT, "1:2", "Who returns the mugs"),

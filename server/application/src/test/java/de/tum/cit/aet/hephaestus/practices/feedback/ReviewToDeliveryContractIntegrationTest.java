@@ -995,10 +995,16 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(),
                             review.reviewId()));
             assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", "{}"))
-                    .isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
-            // Follow-up 15: an answer that is not JSON is refused, not thrown.
-            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", "{\"summary\": "))
-                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The answer is not JSON")));
+                    .isInstanceOfSatisfying(
+                            WorkPlaceCompositions.Check.Refused.class,
+                            refused -> assertThat(refused.reason())
+                                    .isEqualTo(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+            // Follow-up 15: an answer that is not JSON, such as blank tool arguments, is refused, not thrown.
+            for (var arguments : List.of("{\"summary\": ", "", "  "))
+                assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", arguments))
+                        .as("%s", arguments)
+                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                                WorkPlaceCompositions.CheckRefusal.NOT_JSON, List.of("The answer is not JSON")));
             var changed = new WorkPlaceCompositions.Prompt(
                     prompt.system(),
                     prompt.input(),
@@ -1010,8 +1016,65 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     prompt.publicationContext(),
                     prompt.historyPeople());
             assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, changed, "check_package", "{}"))
-                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of("The review's work place is gone")));
+                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                            WorkPlaceCompositions.CheckRefusal.PLACE_GONE, List.of("The review's work place is gone")));
         }
+    }
+
+    /**
+     * A raised answer that preparation or publication refuses names the step that refused it: the text policy, or a
+     * public history that changed since the prompt read it.
+     */
+    @Test
+    void shouldNameTheStepThatRefusedARaisedAnswerOnTheWorkPlace() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            var sealed = composerHandoff(review);
+            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var resultIds = mapper.readTree(prompt.toolParameters())
+                    .path("properties")
+                    .path("decisions")
+                    .path("items")
+                    .path("properties")
+                    .path("resultId")
+                    .path("enum");
+
+            // The draft check applies preparation's text rules with only the handoff's quotes, so it refuses first.
+            assertThat(workPlaces.call(
+                            PlaceKind.WORK_PLACE, sealed, prompt, "check_package", raise(resultIds, "Ask <@U0123>.")))
+                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID, List.of("MENTION in summary")));
+            var stale = new WorkPlaceCompositions.Prompt(
+                    prompt.system(),
+                    prompt.input(),
+                    prompt.toolName(),
+                    prompt.toolDescription(),
+                    prompt.toolParameters(),
+                    prompt.handoffDigest(),
+                    prompt.publicHistory(),
+                    "stale",
+                    prompt.historyPeople());
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, stale, "check_package", raise(resultIds, SUMMARY)))
+                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                            WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED,
+                            List.of("PUBLIC_HISTORY_CHANGED")));
+        }
+    }
+
+    /** An answer that raises the first result in a summary with this body and leaves every other result below the bar. */
+    private String raise(JsonNode resultIds, String body) {
+        var decisions = mapper.createArrayNode();
+        for (int index = 0; index < resultIds.size(); index++)
+            decisions
+                    .addObject()
+                    .put("resultId", resultIds.get(index).asString())
+                    .put("disposition", index == 0 ? "RAISE" : "BELOW_BAR");
+        var answer = mapper.createObjectNode();
+        answer.set("decisions", decisions);
+        var summary = answer.putObject("summary");
+        summary.putArray("basedOn").add(resultIds.get(0).asString());
+        summary.put("body", body);
+        answer.putArray("inline");
+        return answer.toString();
     }
 
     /**
@@ -1451,6 +1514,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     assertThat(workPlaces.call(PlaceKind.WORK_PLACE, ref, prompt, "check_package", "{}"))
                             .as("%s", ref)
                             .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                                    WorkPlaceCompositions.CheckRefusal.PLACE_GONE,
                                     List.of("The review's work place is gone")));
                 }
             }
@@ -1464,10 +1528,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
                 assertThat(workPlaces.call(PlaceKind.CHANNEL_THREAD, sealed, prompt, "check_package", "{}"))
                         .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                                WorkPlaceCompositions.CheckRefusal.TOOL_NOT_BOUND,
                                 List.of("There is no tool named check_package; this turn has no tools.")));
                 assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "publish_package", "{}"))
-                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(List.of(
-                                "There is no tool named publish_package; the tools of this turn are check_package.")));
+                        .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                                WorkPlaceCompositions.CheckRefusal.TOOL_NOT_BOUND,
+                                List.of("There is no tool named publish_package; the tools of this turn are"
+                                        + " check_package.")));
             }
         }
     }

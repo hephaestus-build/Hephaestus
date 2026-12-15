@@ -160,12 +160,14 @@ function isObservation(value: unknown) {
 	return (
 		isRecord(value) &&
 		typeof value.practiceName === "string" &&
+		isText(value.outcome) &&
 		typeof value.outcomeText === "string" &&
 		isOptionalText(value.summary) &&
 		isList(value.problems) &&
 		value.problems.every(
 			(problem) =>
 				isRecord(problem) &&
+				isText(problem.severity) &&
 				typeof problem.severityText === "string" &&
 				isOptionalText(problem.summary),
 		) &&

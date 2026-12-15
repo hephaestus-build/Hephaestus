@@ -248,14 +248,63 @@ class MentorReviewRunnerTest {
                 .thenReturn(new ReviewModelCalls.Answer.NoCall());
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()))
-                .thenReturn(new WorkPlaceCompositions.Check.Refused(List.of("no support")));
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED, List.of("no support")));
 
         runner.run(ACCOUNT);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
+        assertThat(committed().decision().workRefusal()).isNull();
         runner.run(ACCOUNT);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.CHECK_REFUSED);
+        assertThat(committed().decision().workRefusal())
+                .isEqualTo(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED);
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED))
+                .isOne();
         runner.run(ACCOUNT);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
+        assertThat(committed().decision().workRefusal()).isNull();
+    }
+
+    /**
+     * A refused answer whose commit records nothing, as when a newer claim holds the attempt, is not counted, and its line
+     * says that the commit did not record it.
+     */
+    @Test
+    void shouldNotCountARefusalWhenTheCommitDoesNotRecordIt() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.NOT_JSON, List.of("not json")));
+        when(attempts.commit(any(), any())).thenReturn(new CommitResult.Lost());
+        var logger = (Logger) LoggerFactory.getLogger(MentorReviewRunner.class);
+        var lines = new ListAppender<ILoggingEvent>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            runner.run(ACCOUNT);
+        } finally {
+            logger.detachAppender(lines);
+        }
+
+        assertThat(committed().decision().workRefusal()).isEqualTo(WorkPlaceCompositions.CheckRefusal.NOT_JSON);
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.NOT_JSON)).isZero();
+        assertThat(lines.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .contains("The work place refused the mentor's answer; the commit did not record it");
+    }
+
+    /** Each step that can refuse an answer has its own series, which reads 0 before the first refusal. */
+    @Test
+    void shouldCountEachCheckRefusalFromZero() {
+        for (var refusal : WorkPlaceCompositions.CheckRefusal.values())
+            assertThat(checkRefused(refusal)).as("%s", refusal).isZero();
+    }
+
+    private double checkRefused(WorkPlaceCompositions.CheckRefusal refusal) {
+        return meters.get(MentorMetrics.CHECK_REFUSED)
+                .tag("refusal", refusal.name())
+                .counter()
+                .count();
     }
 
     /** V21 (work): an expired handoff, or a refused copy authority, gives no session, and no model is called. */
@@ -324,6 +373,38 @@ class MentorReviewRunnerTest {
         assertThat(((Outcome.Reviewed) outcome.getValue()).decision())
                 .isEqualTo(new ReviewDecision(ReviewOutcome.SUBMITTED, null, null, null));
         verifyNoInteractions(attempts, intake);
+    }
+
+    /** A work place agrees no check-in, so its refused answer names the step beside the work outcome alone. */
+    @Test
+    void shouldNameTheStepThatRefusedAWorkPlacesAnswer() {
+        var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
+        var placeLease = new WorkPlaceAttemptLease(
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+        when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
+        when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
+        when(places.sealed(placeLease))
+                .thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
+        when(places.commit(any(), any()))
+                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID, List.of("no support")));
+
+        runner.run(place);
+
+        var outcome = ArgumentCaptor.forClass(Outcome.class);
+        verify(places).commit(eq(placeLease), outcome.capture());
+        assertThat(((Outcome.Reviewed) outcome.getValue()).decision())
+                .isEqualTo(new ReviewDecision(
+                        ReviewOutcome.CHECK_REFUSED,
+                        null,
+                        null,
+                        null,
+                        WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .isOne();
     }
 
     /**

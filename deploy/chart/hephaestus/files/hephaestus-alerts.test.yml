@@ -3795,9 +3795,9 @@ tests:
   - name: failing conversation turns fire, stopped turns do not
     interval: 1m
     input_series:
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed",detail="output_limit"}'
         values: "0+1x60"
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success",detail="none"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 5m
@@ -3815,9 +3815,9 @@ tests:
   - name: turns that the developer stopped do not fire
     interval: 1m
     input_series:
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="stopped"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="stopped",detail="none"}'
         values: "0+1x60"
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success",detail="none"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 50m
@@ -3827,7 +3827,7 @@ tests:
   - name: one failed turn in a quiet hour does not fire
     interval: 1m
     input_series:
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed",detail="output_limit"}'
         values: "0x30 1x30"
     alert_rule_test:
       - eval_time: 50m

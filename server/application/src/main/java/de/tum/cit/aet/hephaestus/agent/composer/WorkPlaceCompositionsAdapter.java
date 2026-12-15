@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -128,11 +129,11 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     @Override
     public Check call(PlaceKind place, SealedReviewRef review, Prompt prompt, String tool, String arguments) {
         var unbound = PlaceTools.refusal(place, List.of(prompt.toolName()), tool);
-        if (unbound != null) return new Check.Refused(List.of(unbound));
+        if (unbound != null) return new Check.Refused(CheckRefusal.TOOL_NOT_BOUND, List.of(unbound));
         var handoff = handoff(review);
         var job = job(review);
         if (handoff == null || job == null || !handoff.getPayloadDigest().equals(prompt.handoffDigest()))
-            return new Check.Refused(List.of("The review's work place is gone"));
+            return new Check.Refused(CheckRefusal.PLACE_GONE, List.of("The review's work place is gone"));
         var scoped = WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest());
         var session = WorkPlaceComposer.session(scoped, mapper.readTree(prompt.publicHistory()));
         // The handoff's change file pinned which citations the prompt offered as anchors.
@@ -141,11 +142,13 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         try {
             answer = mapper.readTree(arguments);
         } catch (JacksonException malformed) {
-            return new Check.Refused(List.of("The answer is not JSON"));
+            return new Check.Refused(CheckRefusal.NOT_JSON, List.of("The answer is not JSON"));
         }
+        // Jackson reads blank arguments as a missing node, not as an error.
+        if (answer.isMissingNode()) return new Check.Refused(CheckRefusal.NOT_JSON, List.of("The answer is not JSON"));
         var checked = WorkPlaceComposer.check(session, answer);
         var composed = checked.draft();
-        if (composed == null) return new Check.Refused(checked.errors());
+        if (composed == null) return new Check.Refused(CheckRefusal.DRAFT_INVALID, checked.errors());
         var request = CompositionPackages.review(composed, prompt.publicationContext());
         var kept = WorkPlaceScope.receipts(handoff.getPayload(), handoff.getPayloadDigest());
         try {
@@ -180,13 +183,34 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                                     tool,
                                     arguments),
                             drafts.drafts())
-                    : new Check.Refused(refused);
+                    : new Check.Refused(
+                            publicationRefusal(refused),
+                            refused.stream().map(Enum::name).toList());
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
                 | EvidenceReceipts.CopyUnavailableException e) {
-            return new Check.Refused(List.of(
-                    Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName())));
+            return new Check.Refused(
+                    preparationRefusal(e),
+                    List.of(Objects.requireNonNullElse(
+                            e.getMessage(), e.getClass().getSimpleName())));
         }
+    }
+
+    /** The step of the draft's preparation that refused the answer. */
+    static CheckRefusal preparationRefusal(RuntimeException refused) {
+        return switch (refused) {
+            case FeedbackTextRefusedException _ -> CheckRefusal.TEXT_REFUSED;
+            case AdmissionConflictException _ -> CheckRefusal.ADMISSION_CONFLICT;
+            case EvidenceReceipts.CopyUnavailableException _ -> CheckRefusal.COPY_UNAVAILABLE;
+            default -> throw new IllegalArgumentException("Not a preparation refusal: " + refused.getClass());
+        };
+    }
+
+    /** A public piece whose delivery is unresolved outranks one whose history changed since the prompt read it. */
+    static CheckRefusal publicationRefusal(List<FeedbackStopReason> refused) {
+        return refused.contains(FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED)
+                ? CheckRefusal.PUBLIC_DELIVERY_UNRESOLVED
+                : CheckRefusal.PUBLIC_HISTORY_CHANGED;
     }
 
     @Override
@@ -220,8 +244,9 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     }
 
     /** A public piece composed from a history that changed since the prompt read it cannot be prepared. */
-    private List<String> refusals(ReviewJob job, List<FeedbackDraft> drafts, @Nullable String publicationContext) {
-        var refused = new ArrayList<String>();
+    private List<FeedbackStopReason> refusals(
+            ReviewJob job, List<FeedbackDraft> drafts, @Nullable String publicationContext) {
+        var refused = new ArrayList<FeedbackStopReason>();
         for (var draft : drafts) {
             Long itemId = draft.itemId();
             if (draft.destination() != FeedbackDestination.ON_WORK
@@ -231,7 +256,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
             publication
                     .publicationRefusal(
                             job.getWorkspaceId(), itemId, job.getReviewId(), draft.developerId(), publicationContext)
-                    .ifPresent(reason -> refused.add(reason.name()));
+                    .ifPresent(refused::add);
         }
         return refused;
     }

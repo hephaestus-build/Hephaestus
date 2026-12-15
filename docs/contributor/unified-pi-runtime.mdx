@@ -234,6 +234,18 @@ One exception applies: the turn showed words or the `text` of an admitted link c
 After them, it called only `link_result`, `link_problem` or `show_feedback`, and the server admitted each call.
 The prompt asks Hephaestus to end there without more text, so that turn ends done.
 
+A last message with no words that stopped at the output limit (`output_limit`) gets one more model call first, if the route has a reasoning effort.
+A reasoning model can spend the whole limit on thinking.
+A route at the provider's default has no effort to lower, so its first cut ends the turn with `output_limit`.
+On a route with an effort, a second cut ends the turn with `output_limit`.
+
+The loop sets the least thinking level on the agent state (`LOWEST_THINKING` in `turn.ts`) and sends a custom message that asks for a short answer without tools (`CUT_OFF_STEER`).
+On chat completions, the call sends `reasoning_effort: "none"` (`withThinkingStopped`).
+The other APIs stop thinking at that level.
+The call counts toward the call limit and the deadline.
+The turn stores neither the cut message nor the custom message, so later turns read one answer.
+The same level writes each summary ([Compaction](#compaction)).
+
 An attempt that loses its lease does not fail by itself.
 The loop stops it without a call to the server, and the reaper decides (see [Leases and retries](#leases-and-retries)).
 
@@ -973,7 +985,7 @@ A `fetch_context` result that a development build stored before this change is n
 Hephaestus uses Pi's own compaction, with Pi's default summary prompt.
 
 - **Before the prompt.** Above the working trigger, the loop compacts the stored conversation before it sends the question. The trigger is 49,152 tokens, or less for a small window. The status line shows *Thinking…* while the loop compacts, and the summary call counts against the turn. If the conversation stays too long, the turn fails.
-- **Thinking off.** Every summary call runs with thinking off. A reasoning model would otherwise spend Pi's summary output limit on thinking and leave the summary unfinished. The loop sets the level on the agent state for the summary only, so the conversation stores no level change. Pi maps the level to each API's standard reasoning control and sends no provider-specific field. A model server that thinks by default keeps thinking ([AI providers](/admin/ai-providers#models-that-think-by-default)).
+- **Thinking off.** Every summary call runs with the least thinking level (`LOWEST_THINKING` in `turn.ts`). A reasoning model would otherwise spend Pi's summary output limit on thinking and leave the summary unfinished. The loop sets the level on the agent state for the summary only, so the conversation stores no level change. Pi maps the level to each API's standard reasoning control and sends no provider-specific field. A model server that thinks by default keeps thinking ([AI providers](/admin/ai-providers#models-that-think-by-default)).
 - **A failed summary.** If Pi cannot write the summary, the history stays whole. The question goes out while the conversation fits the model's window, and the next turn compacts again. Thus, one failed summary never fails every later question of the conversation.
 - **The trigger.** `conversationCompaction` starts with a reserve of min(16,384, a quarter of the window). The trigger is the smaller of 49,152 tokens and the window less that reserve. Pi's reserve is then the window less the trigger. For a window of 128,000 tokens, it is 78,848 tokens. The reserve also caps the summary's output.
 - **Recent messages.** Pi keeps recent messages up to a target. The target is the smallest of 20,000 tokens, half the trigger and a sixth of the window. It is not a bound. Pi keeps a message whole and a tool call with its results. Thus, one long message can exceed the target.

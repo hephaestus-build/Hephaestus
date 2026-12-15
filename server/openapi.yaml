@@ -26560,8 +26560,8 @@ components:
     HostReview:
       type: object
       description: |-
-        A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
-         no status, outcome or severity name.
+        A team review as an editor host shows it. A host can use the outcome and severity codes to style the
+         server's text. It shows the text even when it does not recognize a code.
       properties:
         audienceText:
           type: string
@@ -26615,6 +26615,8 @@ components:
         observationId:
           type: string
           format: uuid
+        outcome:
+          $ref: "#/components/schemas/HostReviewOutcome"
         outcomeText:
           type: string
         practiceName:
@@ -26631,22 +26633,35 @@ components:
       required:
       - citations
       - observationId
+      - outcome
       - outcomeText
       - practiceName
       - problems
       - recordedAt
+    HostReviewOutcome:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - MET
+      - NOT_MET
+      - DOES_NOT_APPLY
+      - COULD_NOT_DETERMINE
     HostReviewProblem:
       type: object
       properties:
         problemId:
           type: string
           format: uuid
+        severity:
+          $ref: "#/components/schemas/HostReviewSeverity"
         severityText:
           type: string
         summary:
           type: string
       required:
       - problemId
+      - severity
       - severityText
     HostReviewRequest:
       type: object
@@ -26660,6 +26675,15 @@ components:
           format: uuid
       required:
       - versionId
+    HostReviewSeverity:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - CRITICAL
+      - MAJOR
+      - MINOR
+      - TRIVIAL
     HostReviewStarted:
       type: object
       description: "The team's review of the version: the one this request started,\
