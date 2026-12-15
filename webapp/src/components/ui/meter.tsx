@@ -15,7 +15,10 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
 
 /**
  * **Use it** for a measurement within a known range, such as storage used out of a quota.
- * **Not for** a task in progress. Use Progress for that, or Slider for a value someone can set.
+ * **Not for** a task in progress. Use Progress for that, or a slider for a value someone can set.
+ *
+ * With no children, Meter supplies the track and indicator. If you add a label or value,
+ * include MeterTrack with MeterIndicator or your own segments.
  *
  * Do: name the measurement with MeterLabel or aria-label and give the reading a unit.
  * Don't: rely on the length or color of the fill to tell someone how much remains.
