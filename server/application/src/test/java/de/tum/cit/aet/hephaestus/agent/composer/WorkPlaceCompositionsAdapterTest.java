@@ -221,6 +221,19 @@ class WorkPlaceCompositionsAdapterTest {
                 .doesNotContain(FeedbackStopReason.REACTED_DISAGREE, FeedbackStopReason.REACTED_NOT_APPLICABLE);
     }
 
+    @Test
+    void shouldRefuseAQuietDraftWhenTheCaptureIsLostAfterReadingHistory() throws IOException {
+        var rows = sealedPullRequest(Set.of(DROPPED_FAILURE, NO_REASON));
+        var capture = sealed().root();
+        when(receipts.vouchesForOriginalCopy(capture.copyId(), JOB, WORKSPACE, capture.attempt()))
+                .thenReturn(true, false);
+
+        assertThat(adapter.prompt(SEALED)).isEmpty();
+
+        verify(projection).answeredProblems(any(), eq(rows), eq(CUTOFF));
+        verify(composition, never()).readForPreparation(any(), any());
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private static WorkPlaceCompositions.Prompt open(Optional<WorkPlaceCompositions.Session> session) {
@@ -245,7 +258,8 @@ class WorkPlaceCompositionsAdapterTest {
      * @return the sealed attempt's admitted results
      */
     private List<AdmittedResultSnapshot> sealedPullRequest(Set<UUID> answered) throws IOException {
-        var scoped = WorkPlaceScope.of(sealed()).orElseThrow();
+        var input = sealed();
+        var scoped = WorkPlaceScope.of(input).orElseThrow();
         var row = mock(WorkPlaceHandoffRow.class);
         when(row.getJobId()).thenReturn(JOB);
         when(row.getPayload()).thenReturn(scoped.payload());
@@ -255,7 +269,7 @@ class WorkPlaceCompositionsAdapterTest {
                 .thenReturn(Optional.of(row));
         when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job()));
         when(jobs.databaseClock()).thenReturn(CUTOFF);
-        var capture = Objects.requireNonNull(WorkPlaceScope.receipts(scoped.payload(), scoped.digest()).capture());
+        var capture = input.root();
         when(receipts.vouchesForOriginalCopy(capture.copyId(), JOB, WORKSPACE, capture.attempt()))
                 .thenReturn(true);
         when(receipts.indexLateRead(any(), any(), any()))
