@@ -204,7 +204,7 @@
   "work.reason.not-permitted": "Der Arbeitsbereich lässt diese Änderung nicht zu.",
   "work.reason.not-requested": "Feedback für Teams gibt es nur auf Anfrage.",
   "work.reason.not-run": "Die Prüfung der Praktik wurde nicht abgeschlossen.",
-  "work.reason.not-sent-again": "Das Feedback wurde nicht erneut gesendet.",
+  "work.reason.not-sent-again": "Das Feedback wurde nicht gesendet.",
   "work.reason.not-started": "Der Lauf konnte nicht rechtzeitig starten.",
   "work.reason.nothing-new": "Es gibt kein neues Feedback.",
   "work.reason.off-format": "Das Skript hat ein unerwartetes Format zurückgegeben.",

@@ -4557,6 +4557,8 @@ export const FeedbackCheckSchema = {
 
 export const FeedbackCheckFactsSchema = {
 	type: "object",
+	description:
+		"The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 4).",
 	properties: {
 		admittedRolloutRevision: {
 			type: "string",
@@ -4565,9 +4567,6 @@ export const FeedbackCheckFactsSchema = {
 			type: "boolean",
 		},
 		currentVersion: {
-			type: "boolean",
-		},
-		deliveryEnabled: {
 			type: "boolean",
 		},
 		evaluatedRolloutRevision: {
@@ -4582,9 +4581,6 @@ export const FeedbackCheckFactsSchema = {
 		incorrectBasis: {
 			type: "boolean",
 		},
-		modelAllowed: {
-			type: "boolean",
-		},
 		writeStarted: {
 			type: "boolean",
 		},
@@ -4593,12 +4589,10 @@ export const FeedbackCheckFactsSchema = {
 		"admittedRolloutRevision",
 		"approvalCurrent",
 		"currentVersion",
-		"deliveryEnabled",
 		"evaluatedRolloutRevision",
 		"evidenceAllowed",
 		"inScope",
 		"incorrectBasis",
-		"modelAllowed",
 		"writeStarted",
 	],
 } as const;

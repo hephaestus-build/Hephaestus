@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.spi;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The membership reasons for which Hephaestus withholds a practice on purpose, by a policy decision, not a failure.
@@ -118,6 +119,14 @@ public final class ReviewWithholdings {
                     DELIBERATE.stream(),
                     Stream.of(ReviewStopReason.PERSON_DATA_ERASED.name(), ReviewStopReason.CANCELLED_BY_ADMIN.name()))
             .toList());
+
+    /**
+     * The reason as staff read it. What a person set for themselves is private (ADR 0125 decision 4), so a consent that is
+     * not in place reads as a role that no eligible person holds.
+     */
+    public static @Nullable String shownToStaff(@Nullable String stored) {
+        return CONSENT_WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
+    }
 
     private ReviewWithholdings() {}
 }

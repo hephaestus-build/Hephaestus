@@ -153,7 +153,7 @@ public class ItemTraceQueryService {
                         row.getOccurredAt(),
                         row.getFoundBy(),
                         row.getState(),
-                        row.getReason(),
+                        ItemEventDTO.shownToStaff(row.getReason()),
                         row.getDecidedAt(),
                         row.getReviewId()));
     }

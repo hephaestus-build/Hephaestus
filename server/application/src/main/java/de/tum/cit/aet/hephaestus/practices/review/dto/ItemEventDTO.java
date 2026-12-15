@@ -32,4 +32,13 @@ public record ItemEventDTO(
         Instant decidedAt,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        UUID reviewId) {}
+        UUID reviewId) {
+
+    /**
+     * The reason as staff read it. A member's AI choice is private (ADR 0125 decision 4), so it reads as an event that
+     * no practice could review.
+     */
+    public static @Nullable ReviewRequestReason shownToStaff(@Nullable ReviewRequestReason stored) {
+        return stored == ReviewRequestReason.MEMBER_AI_DECLINED ? ReviewRequestReason.NO_ACTIVE_PRACTICE : stored;
+    }
+}

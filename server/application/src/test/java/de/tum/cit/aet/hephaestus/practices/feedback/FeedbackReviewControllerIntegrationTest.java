@@ -29,6 +29,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -154,8 +155,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
             detail(parent)
                     .jsonPath("$.stopReason")
                     .isEqualTo("NOT_SENT_AGAIN")
-                    .jsonPath("$.checks[0].reason")
-                    .isEqualTo("NOT_SENT_AGAIN");
+                    .jsonPath("$.checks.length()")
+                    .isEqualTo(0);
         }
         detail(capped)
                 .jsonPath("$.stopReason")
@@ -181,6 +182,67 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo(3)
                 .jsonPath("$[1].reason")
                 .isEqualTo("VOLUME_CAPPED");
+    }
+
+    /**
+     * ADR 0125 decision 4: what a person set for themselves is private. The same feedback, with only its stored reason
+     * changed, gives staff the same bytes on every route, and a filter by the stored reason finds nothing.
+     */
+    @Test
+    @WithAdminUser
+    void shouldGiveStaffTheSameAnswersWhicheverPrivateReasonHeldFeedbackBack() {
+        var held = withheld(FeedbackStopReason.COMPOSER_WITHHELD);
+        var sent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var copy = summary(sent, FeedbackCopyState.WITHHELD, FeedbackStopReason.COMPOSER_WITHHELD);
+        var expected = staffAnswers(held, sent);
+        assertThat(expected.get("/reasons")).contains("NOT_SENT_AGAIN").doesNotContain("COMPOSER_WITHHELD");
+
+        for (var reason : StaffStopReasons.NOT_SENT_AGAIN) {
+            jdbc.update(
+                    "UPDATE feedback SET stop_reason = ?, checks = ?::jsonb WHERE id = ?",
+                    reason.name(),
+                    mapper.writeValueAsString(Map.of(FeedbackCheckStage.AUTOMATIC, refusal(reason))),
+                    held.getId());
+            jdbc.update(
+                    "UPDATE feedback SET checks = ?::jsonb WHERE id = ?",
+                    mapper.writeValueAsString(Map.of(FeedbackCheckStage.AUTOMATIC, refusal(reason))),
+                    sent.getId());
+            jdbc.update(
+                    "UPDATE feedback_copy SET stop_reason = ?, last_error = ? WHERE id = ?",
+                    reason.name(),
+                    reason.name(),
+                    copy.getId());
+
+            assertThat(staffAnswers(held, sent)).as(reason.name()).isEqualTo(expected);
+            selects("?stopReason=" + reason.name(), 0);
+        }
+    }
+
+    private Map<String, String> staffAnswers(Feedback... pieces) {
+        var answers = new TreeMap<String, String>();
+        for (String path : List.of("", "?stopReason=NOT_SENT_AGAIN", "/reasons", "/locations"))
+            answers.put(path, body(route() + path));
+        for (var piece : pieces) {
+            answers.put("/" + piece.getId(), body(route() + "/" + piece.getId()));
+            answers.put("/" + piece.getId() + "/decisions", body(route() + "/" + piece.getId() + "/decisions"));
+        }
+        answers.put(
+                "/feedback-checks",
+                body("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/reviews/" + reviewId
+                        + "/feedback-checks"));
+        return answers;
+    }
+
+    private String body(String uri) {
+        return Objects.requireNonNull(client.get()
+                .uri(uri)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     /** Staff see that a copy was not sent, never an answer as the reason why. */

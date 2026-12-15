@@ -413,13 +413,16 @@ The choice is none made, No AI, or a tier that no ready model is within:
 
 - Admission refuses with `MEMBER_AI_DECLINED`.
 - A request answers 422, and a trial carries `withheldReason`.
+  Only a requester who is the one person of the review reads the AI choice as the cause.
+  Any other requester reads what they read when no practice can review the work.
 - A batch skips the item.
 - An event is withheld for good, with that reason, and no retry follows.
   A person who sets their AI choice after the event is reviewed on the next event of that item.
 - A comment request gets a public reply on the work.
   A person's AI choice is private, so both stops get the same reply.
   The reply is "an AI review is not available for this pull request now".
-  An admin reads the real reason in the item events and the job views.
+  Staff do not read the real reason on any screen.
+  [What staff read of a private reason](#what-staff-read-of-a-private-reason) gives the mapping.
 - A retry cannot pass until the person chooses.
 
 The check for the choice is false for a person under erasure.
@@ -430,6 +433,23 @@ The claim then cancels the job with the erasure reason.
 The claim uses the same check when a choice changes after admission.
 A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
 A composition withholds with `NO_AI`.
+
+### What staff read of a private reason
+
+What a person answered or set for themselves is private
+([ADR 0125](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md)).
+The rows keep the exact reason, and the person reads it on their own pages.
+A staff read replaces it with a reason that also has other causes:
+
+| Stored | Staff read | Where |
+| --- | --- | --- |
+| The feedback reasons in `StaffStopReasons` | `NOT_SENT_AGAIN` | Feedback lists, filters, counts and detail |
+| `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
+| `MEMBER_AI_DECLINED` of an event | `NO_ACTIVE_PRACTICE` | Item traces and review events |
+| `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
+
+Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
+Add a new private reason to the mapping in the change that adds the reason.
 
 ## Team work and AI models
 

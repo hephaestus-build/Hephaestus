@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
 import java.util.List;
 import java.util.Objects;
@@ -136,7 +137,7 @@ public class PracticeTrialService {
                 review.getItemVersion(),
                 review.getCreatedAt(),
                 review.getCompletedAt(),
-                member == null ? null : member.getReason(),
+                member == null ? null : ReviewWithholdings.shownToStaff(member.getReason()),
                 candidate == null ? null : outcome(candidate),
                 outcomeRemoved);
     }

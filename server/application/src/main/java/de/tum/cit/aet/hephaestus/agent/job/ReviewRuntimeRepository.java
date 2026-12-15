@@ -25,11 +25,17 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @Transactional(readOnly = true)
 public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
-    // Runtime reads must not hydrate the capture, input, config snapshot, or output JSON.
+    // Runtime reads must not hydrate the capture, input, config snapshot, or output JSON. Staff read these rows, and a
+    // person's AI choice is private (ADR 0125 decision 4), so a job that it stopped reads as one without a model.
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.spi.ReviewJobSnapshot(
           j.id,j.status,j.attempt,j.processingStatus,j.availableAt,j.startedAt,j.completedAt,
-          j.exitCode,j.errorMessage,j.traceId)
+          j.exitCode,
+          CASE WHEN j.cancellationReason IN (
+              de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason.MEMBER_AI_DECLINED,
+              de.tum.cit.aet.hephaestus.agent.job.ReviewJobCancellationReason.MODEL_UNAVAILABLE)
+            THEN 'No review model was available for this work.' ELSE j.errorMessage END,
+          j.traceId)
         FROM ReviewJob j WHERE j.workspaceId=:workspaceId AND j.reviewId=:reviewId
         ORDER BY j.availableAt,j.id
         """)

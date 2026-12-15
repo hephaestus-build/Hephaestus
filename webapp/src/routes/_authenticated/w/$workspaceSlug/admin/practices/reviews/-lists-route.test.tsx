@@ -419,13 +419,13 @@ describe("practice review list routes", () => {
 		const { feedbackUrls } = recordRequests();
 
 		renderRouteAtWithRouter(
-			'/w/acme/admin/practices/reviews/feedback?withheldFamily=["HOUSEKEEPING"]',
+			'/w/acme/admin/practices/reviews/feedback?withheldFamily=["NOT_SHOWN"]',
 		);
 		await screen.findByText("No feedback matches these filters", undefined, ROUTE_RENDER_WAIT);
 
 		const reasons = values(feedbackUrls.at(-1), "stopReason");
-		expect(reasons).toContain("NOTHING_NEW");
-		expect(reasons).not.toContain("HOUSEKEEPING");
+		expect(reasons).toContain("NOT_SENT_AGAIN");
+		expect(reasons).not.toContain("NOT_SHOWN");
 		expect(feedbackUrls.at(-1)?.searchParams.get("withheldFamily")).toBeNull();
 	});
 

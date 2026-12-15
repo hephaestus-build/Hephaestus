@@ -53,14 +53,14 @@ describe("withheldByReason", () => {
 			[
 				{ reason: "ITEM_MERGED", description: "", count: 2 },
 				{ reason: "ITEM_CLOSED", description: "", count: 1 },
-				{ reason: "DELIVERY_OFF", description: "", count: 1 },
+				{ reason: "NOT_SENT_AGAIN", description: "", count: 1 },
 			],
 			{ rejected: 2 },
 			SCOPE,
 		);
 		expect(rows.map((row) => [row.key, row.def.label, row.count])).toStrictEqual([
 			["WORK_MOVED_ON", "The work moved on", 3],
-			["DEVELOPER_CHOICE", "The developer’s choice", 1],
+			["NOT_SHOWN", "Reason not shown", 1],
 			["REJECTED", "Rejected", 2],
 		]);
 		expect(rows[0]?.target?.search).toStrictEqual({

@@ -204,7 +204,7 @@
   "work.reason.not-permitted": "The workspace does not allow this change.",
   "work.reason.not-requested": "Team feedback requires a request.",
   "work.reason.not-run": "The practice check did not finish.",
-  "work.reason.not-sent-again": "The feedback was not sent again.",
+  "work.reason.not-sent-again": "The feedback was not sent.",
   "work.reason.not-started": "The run could not start in time.",
   "work.reason.nothing-new": "There is no new feedback.",
   "work.reason.off-format": "The script returned an unexpected format.",

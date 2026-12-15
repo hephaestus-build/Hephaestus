@@ -1,0 +1,3 @@
+# ADR 0125 decision 4: the facts of a feedback check no longer include two fields about a person's own settings.
+# .changeset/staff-read-one-reason-for-personal-settings.md tells API clients.
+in API POST /workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/recheck removed the required property `checks/items/facts/modelAllowed` from the response with the `202` status

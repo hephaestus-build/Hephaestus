@@ -131,7 +131,11 @@ public class FeedbackReviewController {
             var refused = new ResponseStatusException(
                     HttpStatus.CONFLICT, "The publication context does not permit approval.");
             refused.getBody().setType(ProblemType.FEEDBACK_WITHHELD.uri());
-            refused.getBody().setProperty("withholdingReason", refusal.name());
+            refused.getBody()
+                    .setProperty(
+                            "withholdingReason",
+                            Objects.requireNonNull(StaffStopReasons.shown(refusal))
+                                    .name());
             refused.getBody().setProperty("state", outcome.state().name());
             throw refused;
         }

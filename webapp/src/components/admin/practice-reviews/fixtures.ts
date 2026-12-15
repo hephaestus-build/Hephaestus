@@ -999,7 +999,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "The description could say what was slow before the cache went in.",
 				destination: "ON_WORK",
 				state: "WITHHELD",
-				stopReason: "NOTHING_NEW",
+				stopReason: "NOT_SENT_AGAIN",
 				composedAt: "2026-07-28T13:41:00Z",
 				from: ["88888888-8888-8888-8888-888888888888"],
 			},
@@ -1468,7 +1468,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "Each retry test is named for the rule it pins down, so a red build points at which of the four broke.",
 				destination: "ON_WORK",
 				state: "WITHHELD",
-				stopReason: "PERSON_SUPPRESSED",
+				stopReason: "NOT_SENT_AGAIN",
 				composedAt: "2026-07-29T08:19:00Z",
 				from: ["55555555-7777-7777-7777-777777777777"],
 			},
@@ -2170,8 +2170,6 @@ const ALLOWED_FACTS: FeedbackCheckFacts = {
 	evaluatedRolloutRevision: "5",
 	inScope: true,
 	evidenceAllowed: true,
-	modelAllowed: true,
-	deliveryEnabled: true,
 	incorrectBasis: false,
 	currentVersion: true,
 	approvalCurrent: true,
@@ -2179,6 +2177,10 @@ const ALLOWED_FACTS: FeedbackCheckFacts = {
 };
 
 function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
+	// The server lists no checks for feedback whose reason staff do not read.
+	if (spec.stopReason === "NOT_SENT_AGAIN") {
+		return [];
+	}
 	const composed = new Date(spec.composedAt);
 	const check = (
 		stage: FeedbackCheck["stage"],
@@ -2197,7 +2199,6 @@ function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
 		checks.push(
 			check("AUTOMATIC", 5, spec.stopReason, {
 				incorrectBasis: spec.stopReason === "RESULT_MARKED_INCORRECT",
-				deliveryEnabled: spec.stopReason !== "FEEDBACK_OFF",
 			}),
 		);
 		return checks;
