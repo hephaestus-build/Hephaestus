@@ -2867,6 +2867,22 @@ function mockTakeBack(answer: () => Response) {
 	return sent;
 }
 
+/**
+ * Serves the discussion only when the test releases it, so a test sees what the page shows before its read again
+ * answers.
+ */
+function holdDiscussion(entries: Wire<TeamEntry>[]) {
+	const release = deferred();
+	server.use(
+		http.get(DISCUSSION, async ({ params }) => {
+			reads.push(`discussion ${String(params.reviewId)}`);
+			await release.promise;
+			return HttpResponse.json(discussion(entries));
+		}),
+	);
+	return release;
+}
+
 async function takeBack(user: ReturnType<typeof userEvent.setup>, region: HTMLElement) {
 	await user.click(
 		await within(region).findByRole("button", { name: "Take back" }, ROUTE_RENDER_WAIT),
@@ -2895,8 +2911,8 @@ describe("taking back a question", () => {
 		const region = await openDiscussion();
 		await within(region).findByText("Did we test the lane?", {}, ROUTE_RENDER_WAIT);
 		const before = reads.length;
-		// The server's view after the take-back.
-		serve([{ ...own, member: { deleted: true } }]);
+		// The server's view after the take-back, held so that the removal shows before the read again answers.
+		const readAgain = holdDiscussion([{ ...own, member: { deleted: true } }]);
 
 		await takeBack(user, region);
 
@@ -2904,6 +2920,7 @@ describe("taking back a question", () => {
 		expect(within(region).queryByText("Did we test the lane?")).toBeNull();
 		expect(sent).toStrictEqual([own.id]);
 		await waitFor(() => expect(reads.length).toBeGreaterThan(before));
+		readAgain.resolve();
 	});
 
 	it("sends nothing when the member cancels", async () => {
@@ -2933,12 +2950,33 @@ describe("taking back a question", () => {
 		);
 		const region = await openDiscussion();
 		await within(region).findByText("Did we test the lane?", {}, ROUTE_RENDER_WAIT);
-		serve([{ ...own, member: { deleted: true } }]);
+		const readAgain = holdDiscussion([{ ...own, member: { deleted: true } }]);
 
 		await takeBack(user, region);
 
 		await within(region).findByText("This message was removed", {}, ROUTE_RENDER_WAIT);
+		expect(within(region).queryByText("Did we test the lane?")).toBeNull();
 		expect(within(region).queryByText(/could not confirm/u)).toBeNull();
+		readAgain.resolve();
+	});
+
+	it("makes no claim on a 503 that is not journal-pending", async () => {
+		const user = userEvent.setup();
+		serve([own]);
+		mockTakeBack(() => problem(503));
+		const region = await openDiscussion();
+		await within(region).findByText("Did we test the lane?", {}, ROUTE_RENDER_WAIT);
+		const readAgain = holdDiscussion([own]);
+
+		await takeBack(user, region);
+
+		await within(region).findByText(
+			"We could not confirm that your question was taken back. Try again.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		within(region).getByText("Did we test the lane?");
+		readAgain.resolve();
 	});
 
 	it("reads the discussion again on 404 and shows no error", async () => {
