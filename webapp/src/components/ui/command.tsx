@@ -229,3 +229,5 @@ export {
 	CommandSeparator,
 	CommandShortcut,
 };
+
+export { createCommandController } from "@ui-sdk/react/command";
