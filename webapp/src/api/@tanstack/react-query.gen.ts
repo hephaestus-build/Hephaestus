@@ -973,6 +973,7 @@ export {
 	previewGroupAdoptionOptions,
 	previewGroupAdoptionQueryKey,
 } from "./react-query/previewGroupAdoption.gen.js";
+export { previewHostSubmissionMutation } from "./react-query/previewHostSubmission.gen.js";
 export {
 	previewPracticeAdoptionOptions,
 	previewPracticeAdoptionQueryKey,
@@ -1057,6 +1058,7 @@ export { setTeamWorkRetentionMutation } from "./react-query/setTeamWorkRetention
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen.js";
 export { startScanMutation } from "./react-query/startScan.gen.js";
 export { submitConversationTurnMutation } from "./react-query/submitConversationTurn.gen.js";
+export { submitHostVersionMutation } from "./react-query/submitHostVersion.gen.js";
 export { submitInstanceProductFeedbackMutation } from "./react-query/submitInstanceProductFeedback.gen.js";
 export { submitWorkspaceProductFeedbackMutation } from "./react-query/submitWorkspaceProductFeedback.gen.js";
 export { syncPracticeRepositoryMutation } from "./react-query/syncPracticeRepository.gen.js";

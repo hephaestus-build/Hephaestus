@@ -420,6 +420,12 @@ public class OpenAPIConfiguration {
         for (String id : List.of("scanId", "activeScanId")) {
             members.put(id, new StringSchema().format("uuid"));
         }
+        members.put(
+                "reason",
+                new StringSchema().description("Which refusal of a team submission this is, such as ITEM_UNAVAILABLE"));
+        members.put(
+                "refusal",
+                new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
         for (String text : List.of(
                 "by",
                 "callbackError",
