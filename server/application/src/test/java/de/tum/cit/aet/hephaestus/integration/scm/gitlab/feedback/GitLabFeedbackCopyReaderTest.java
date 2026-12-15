@@ -64,6 +64,45 @@ class GitLabFeedbackCopyReaderTest {
     }
 
     @Test
+    void shouldConfirmANoteThatGitLabMovedToAnotherHeadButKeptItsPostedRange() {
+        var actual = moved(note(), 12, 14);
+
+        assertThat(actual.status()).isEqualTo(CopyReadback.Status.MOVED_BY_PROVIDER);
+        assertThat(actual.outdated()).isTrue();
+        assertThat(actual.anchor()).isEqualTo(CITED);
+        assertThat(actual.allowsEdit()).isTrue();
+        assertThat(moved(note().put("resolved", true), 12, 14).allowsEdit()).isFalse();
+        assertThat(moved(note().put("body", "No marker"), 12, 14).status()).isEqualTo(CopyReadback.Status.NOT_OWNED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"11,14", "12,16", "14,16"})
+    void shouldRefuseAChangedRangeEvenWhenTheNewEndMatchesTheVisibleLine(int start, int end) {
+        assertThat(moved(note(), start, end)).isEqualTo(CopyReadback.refused(COPY, CopyReadback.Status.UNAVAILABLE));
+    }
+
+    private static CopyReadback moved(ObjectNode note, int start, int end) {
+        var rest = rest();
+        String head = "c".repeat(40);
+        ((ObjectNode) note.path("position")).put("newLine", 16);
+        ((ObjectNode) note.path("position").path("diffRefs")).put("headSha", head);
+        var position = (ObjectNode) rest.path("position");
+        position.put("head_sha", head).put("new_line", 16);
+        ((ObjectNode) position.path("line_range").path("start")).put("new_line", start);
+        ((ObjectNode) position.path("line_range").path("end")).put("new_line", end);
+        return read(data(note), rest);
+    }
+
+    @Test
+    void shouldRefuseAnInconsistentRangeOnTheReviewedHead() {
+        var note = note();
+        var rest = rest();
+        ((ObjectNode) note.path("position")).put("newLine", 16);
+        ((ObjectNode) rest.path("position")).put("new_line", 16);
+        assertThat(read(data(note), rest).status()).isEqualTo(CopyReadback.Status.UNAVAILABLE);
+    }
+
+    @Test
     void shouldRefusePositionFactsFromAnotherReadOfTheNote() {
         var changed = rest().put("updated_at", "2026-01-01T00:00:01.000Z");
         assertThat(read(data(note()), changed)).isEqualTo(CopyReadback.refused(COPY, CopyReadback.Status.UNAVAILABLE));

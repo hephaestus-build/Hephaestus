@@ -576,7 +576,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
 
     // A range copy names its placement; a body without it is an end-line copy, as written before ranges.
     private String lineBody(Footer footer, LineNote item) {
-        if (!GitLabDiscussionNotes.ranged(item.anchor())) return postedBody(footer, item);
+        if (!item.anchor().ranged()) return postedBody(footer, item);
         return footer.appendLineNotePrompt(PostedText.of(item.body()))
                 + "\n"
                 + ScmFeedbackFormatter.provenanceLine(item.provenance())

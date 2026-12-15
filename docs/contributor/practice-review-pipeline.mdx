@@ -1464,6 +1464,16 @@ A private destination accepts all its pieces in one transaction.
 
 The review on the work also has `edit_own` for a checked quiet correction.
 After a send settles, its tools return the provider readback recorded under that send's lease.
+
+After a push, a provider can move a note with the lines it cites.
+Hephaestus records `MOVED_BY_PROVIDER` only when the owned note still carries its marker and the provider confirms the posted path, side and range.
+GitLab can update the head and the visible line while it keeps the original range.
+GitHub must show a current thread with the original range and both ends shifted by the same number of lines.
+
+The note keeps its posted anchor for a quiet edit or withdrawal.
+If the range no longer matches, the edit stops.
+Hephaestus does not post another note.
+
 An approval wait can resume the same admitted composition from its retained inputs.
 [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) owns the correction budgets, immutable revisions, approval and human-thread-state rules.
 [Data retention](/admin/data-retention) owns the capsule and tool trace's expiry.

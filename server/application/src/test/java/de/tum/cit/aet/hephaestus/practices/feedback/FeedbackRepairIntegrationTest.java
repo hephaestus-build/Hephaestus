@@ -63,6 +63,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     FeedbackRetentionProperties retention;
 
     private boolean readbackUnavailable;
+    private boolean movedByProvider;
 
     /** Runs once, at the start of the next provider read. */
     private @Nullable Runnable duringRead;
@@ -735,6 +736,37 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
     }
 
+    @Test
+    void shouldEditAndWithdrawAnOutdatedNoteWithAConfirmedProviderMoveWithoutPostingAgain() {
+        prepare(true);
+        movedByProvider = true;
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var posted = children().get(1);
+        var readback = repairs.status(workspace.getId(), reviewId).copies().get(1);
+        assertThat(readback.status()).isEqualTo(CopyReadback.Status.MOVED_BY_PROVIDER);
+        assertThat(readback.outdated()).isTrue();
+
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "moved-note")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        transport.sender().send(workspace.getId(), revision);
+        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                .get(1);
+        assertThat(edited.getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(edited.getExternalRef()).isEqualTo(posted.getExternalRef());
+
+        store.decide(
+                workspace.getId(),
+                revision,
+                developerId,
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance.", null));
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(provider.retracted).contains(edited.getId());
+        assertThat(provider.noteCreates).isEqualTo(1);
+    }
+
     /** The provider shows the note's range from another first line. The edit would change a note that moved. */
     @Test
     void shouldNotEditANoteWhoseRangeStartsOnAnotherLine() {
@@ -846,14 +878,15 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         if (body == null) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
                         if (!copy.writeMarker().equals(provider.markers.get(external)))
                             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
+                        boolean moved = movedByProvider && copy.anchor() != null;
                         return new CopyReadback(
                                 copy.copyId(),
-                                CopyReadback.Status.FOUND,
+                                moved ? CopyReadback.Status.MOVED_BY_PROVIDER : CopyReadback.Status.FOUND,
                                 body + "\n" + provider.markers.get(external),
                                 "<p>Provider rendered: " + body + "</p>",
                                 copy.anchor() == null || movedTo == null ? copy.anchor() : movedTo,
                                 false,
-                                false);
+                                moved);
                     })
                     .toList();
         });
