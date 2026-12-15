@@ -102,9 +102,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(queue.path("waiting").asLong()).isOne();
         assertThat(queue.path("heldForBudget").asLong()).isOne();
         assertThat(queue.path("oldestWaitingSince").asString()).isEqualTo(since.toString());
-        assertThat(queue.path("finishedLastHour").asLong()).isOne();
-        assertThat(queue.path("finishedLastDay").asLong()).isOne();
-        assertThat(queue.path("finishedPerHourLastDay").asDouble()).isEqualTo(1 / 24.0);
+        // One finished review is below the floor: two reads around it would tell when it finished.
+        assertThat(queue.path("finishedLastHour").isNull()).isTrue();
+        assertThat(queue.path("finishedLastDay").isNull()).isTrue();
+        assertThat(queue.path("finishedPerHourLastDay").isNull()).isTrue();
         JsonNode head = queue.path("head");
         assertThat(head.size()).isEqualTo(3);
         JsonNode first = head.path(0);

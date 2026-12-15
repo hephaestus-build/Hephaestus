@@ -226,3 +226,15 @@ The insights follow the accepted protections of [ADR 0125](0125-hephaestus-is-ne
 
 - `PracticeInsightServiceTest` fails when a cell of fewer than 5 people goes out, the reader's own work included, when a unanimous cell goes out, or when a released week changes.
 - `McpExplainReviewIntegrationTest` fails when `explain_review` returns a result outside a required validation or a correction, the reader's own review included.
+
+## Amendment of 2026-12-15: finished reviews follow the floor
+
+**Status of this amendment:** Accepted (coordinator, 2026-12-14). The rest of this ADR stays as it is.
+
+`get_review_queue` and `GET /practices/reviews/queue` show the reviews finished in the last hour and the last day only when each count is 0 or at least 5. A count of 1 to 4 is null, and the rate per hour is null when the count of the last day is null.
+
+- **Reason.** One review is one person's work. A difference of one between two reads tells when that review finished, so the counts follow the floor of [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 14 (`SmallCounts`).
+- **What stays.** The running, waiting and held-for-budget counts, the oldest wait, and the head of the queue stay as decision 1 describes them.
+- **This replaces this clause:** decision 1, `get_review_queue`, "reviews finished in the last hour and day, and the rate per hour" now reads "reviews finished in the last hour and day, and the rate per hour, each null for 1 to 4 reviews".
+
+**Confirmation of this amendment:** `ReviewQueueServiceTest` fails when a count of 1 to 4 finished reviews, or a rate from one, goes out.

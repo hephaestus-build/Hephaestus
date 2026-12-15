@@ -86,4 +86,23 @@ class ReviewQueueServiceTest extends BaseUnitTest {
                 null,
                 null);
     }
+
+    /** ADR 0172 decision 1: two reads around one finished review must not tell when it finished. */
+    @Test
+    void shouldShowNoCountOfOneToFourFinishedReviews() {
+        for (long finished : new long[] {1, 4}) {
+            when(runtime.queue(eq(WORKSPACE), eq(now), eq(ReviewQueueService.HEAD_SIZE), any()))
+                    .thenReturn(new ReviewQueueSnapshot(now, 0, 0, null, 0, List.of(), finished, finished));
+            var queue = service.queue(WORKSPACE);
+            assertThat(queue.finishedLastHour()).as("%d", finished).isNull();
+            assertThat(queue.finishedLastDay()).as("%d", finished).isNull();
+            assertThat(queue.finishedPerHourLastDay()).as("%d", finished).isNull();
+        }
+        when(runtime.queue(eq(WORKSPACE), eq(now), eq(ReviewQueueService.HEAD_SIZE), any()))
+                .thenReturn(new ReviewQueueSnapshot(now, 0, 0, null, 0, List.of(), 0, 48));
+        var queue = service.queue(WORKSPACE);
+        assertThat(queue.finishedLastHour()).isZero();
+        assertThat(queue.finishedLastDay()).isEqualTo(48);
+        assertThat(queue.finishedPerHourLastDay()).isEqualTo(2.0);
+    }
 }

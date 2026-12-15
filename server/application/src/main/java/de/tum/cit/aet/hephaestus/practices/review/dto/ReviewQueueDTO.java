@@ -28,9 +28,25 @@ public record ReviewQueueDTO(
                         + " but is not here.")
         List<ReviewQueueItemDTO> head,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long finishedLastHour,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long finishedLastDay,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) double finishedPerHourLastDay) {
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Reviews finished in the last hour. Null for 1 to 4: two reads around one review would"
+                        + " tell when it finished.")
+        @Nullable
+        Integer finishedLastHour,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "Reviews finished in the last 24 hours. Null for 1 to 4, as finishedLastHour.")
+        @Nullable
+        Integer finishedLastDay,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The average of reviews finished per hour over the last 24 hours. Null while"
+                        + " finishedLastDay is null.")
+        @Nullable
+        Double finishedPerHourLastDay) {
     public ReviewQueueDTO {
         head = List.copyOf(head);
     }

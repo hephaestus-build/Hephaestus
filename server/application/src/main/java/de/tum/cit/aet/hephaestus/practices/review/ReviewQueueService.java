@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
+import de.tum.cit.aet.hephaestus.core.SmallCounts;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueDTO;
@@ -63,6 +64,9 @@ public class ReviewQueueService {
                         job.since(),
                         progress.get(job.reviewId())))
                 .toList();
+        // The floor of a count of people holds for these counts of reviews too: a difference of one between two reads
+        // tells when one review, and with it one person's work, finished.
+        var finishedLastDay = SmallCounts.shown(Math.toIntExact(snapshot.finishedLastDay()));
         return new ReviewQueueDTO(
                 snapshot.asOf(),
                 snapshot.running(),
@@ -70,8 +74,8 @@ public class ReviewQueueService {
                 snapshot.oldestWaitingSince(),
                 snapshot.heldForBudget(),
                 head,
-                snapshot.finishedLastHour(),
-                snapshot.finishedLastDay(),
-                snapshot.finishedLastDay() / 24.0);
+                SmallCounts.shown(Math.toIntExact(snapshot.finishedLastHour())),
+                finishedLastDay,
+                finishedLastDay == null ? null : finishedLastDay / 24.0);
     }
 }
