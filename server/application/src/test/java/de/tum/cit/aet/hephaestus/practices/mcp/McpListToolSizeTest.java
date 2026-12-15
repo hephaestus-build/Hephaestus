@@ -81,7 +81,15 @@ class McpListToolSizeTest {
                         UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, true, item, AT, null))
                 .toList();
         var queue = GetReviewQueueTool.Result.of(new ReviewQueueDTO(
-                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Integer.MAX_VALUE, Integer.MAX_VALUE, 1e17));
+                AT,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                AT,
+                Long.MAX_VALUE,
+                rows,
+                Integer.MAX_VALUE,
+                Integer.MAX_VALUE,
+                1e17));
 
         assertThat(queue.head())
                 .hasSize(5)

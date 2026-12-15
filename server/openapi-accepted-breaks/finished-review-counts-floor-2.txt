@@ -1,0 +1,4 @@
+# ADR 0172 amendment of 2026-12-15: the review queue shows reviews finished in the last hour and day only
+# when each count is 0 or at least 5, so a count of 1 to 4 and the rate from it are null.
+# .changeset/finished-review-counts-follow-the-floor.md tells API clients.
+in API GET /workspaces/{workspaceSlug}/practices/reviews/queue the response property `finishedLastHour` became nullable for the status `200`

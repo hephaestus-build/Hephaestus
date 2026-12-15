@@ -15979,16 +15979,21 @@ export const ReviewQueueSchema = {
 			format: "date-time",
 		},
 		finishedLastDay: {
-			type: "integer",
-			format: "int64",
+			type: ["null", "integer"],
+			format: "int32",
+			description: "Reviews finished in the last 24 hours. Null for 1 to 4, as finishedLastHour.",
 		},
 		finishedLastHour: {
-			type: "integer",
-			format: "int64",
+			type: ["null", "integer"],
+			format: "int32",
+			description:
+				"Reviews finished in the last hour. Null for 1 to 4: two reads around one review would tell when it finished.",
 		},
 		finishedPerHourLastDay: {
-			type: "number",
+			type: ["number", "null"],
 			format: "double",
+			description:
+				"The average of reviews finished per hour over the last 24 hours. Null while finishedLastDay is null.",
 		},
 		head: {
 			type: "array",

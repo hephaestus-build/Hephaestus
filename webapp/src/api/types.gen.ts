@@ -7391,9 +7391,18 @@ export type ReviewProgress = {
 
 export type ReviewQueue = {
 	asOf: Date;
-	finishedLastDay: number;
-	finishedLastHour: number;
-	finishedPerHourLastDay: number;
+	/**
+	 * Reviews finished in the last 24 hours. Null for 1 to 4, as finishedLastHour.
+	 */
+	finishedLastDay: null | number;
+	/**
+	 * Reviews finished in the last hour. Null for 1 to 4: two reads around one review would tell when it finished.
+	 */
+	finishedLastHour: null | number;
+	/**
+	 * The average of reviews finished per hour over the last 24 hours. Null while finishedLastDay is null.
+	 */
+	finishedPerHourLastDay: number | null;
 	/**
 	 * The jobs that have waited longest, among the reviews that the reader may read. A job of a team review that the reader may not read counts in running, waiting and heldForBudget, but is not here.
 	 */
