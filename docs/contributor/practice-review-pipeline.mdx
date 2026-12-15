@@ -846,6 +846,8 @@ A search over that text can then back an absence, if the result names each unrea
 The search `boundary` must name each kind.
 The summary, the explanation or a problem must name each kind too, for example "among the text on the board (images were not read)".
 Otherwise admission withholds the result as `absence_unbounded`, and a correction can add the names.
+Admission checks only that a whole word for each kind is present (`UnreadBoundary`).
+It does not parse what the text says about the kind.
 A Met that speaks for the whole of such a source follows the same rule.
 
 An inapplicability warrant over such a source stays withheld, because the unread content can be the work that it calls absent.
@@ -863,7 +865,7 @@ A Met can say that every, each or all of something holds, that only one thing ex
 Such a Met speaks for the whole of what it judges.
 When the capture of a source that it cites or consults names what it left out, or is partial, admission withholds the Met as `met_on_incomplete_capture`.
 A Met that names the unread content of its source as its limit is the exception given above.
-Examples of such limitations are `HIDDEN`, `IMAGE` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
+Examples of such limitations are `HIDDEN`, `DRAWING` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
 
 A partial capture or one of unknown completeness counts even when it names no code.
 A truncated Slack thread and a cut list of checks are partial without a code, and linked work items are always partial.

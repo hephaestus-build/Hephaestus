@@ -380,7 +380,7 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
 	absence_hits_unexplained: "Say in the result what the matches of the search are.",
 	absence_unbounded:
-		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary and in the summary or the problem\'s explanation, for example "among the text on the board; images were not read". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
+		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary and in the summary or the problem\'s explanation, for example "among the text on the board (images were not read)". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
 
 function correctionText(refusals: ResultCheck["refusals"]): string {

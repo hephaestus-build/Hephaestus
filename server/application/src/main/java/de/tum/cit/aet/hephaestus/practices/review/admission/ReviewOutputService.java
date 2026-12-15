@@ -286,8 +286,9 @@ public class ReviewOutputService {
      * judges, or that something is not there ({@link WholeScopeClaims}), speaks for the whole of its sources. When a
      * source it cites or consulted names what its capture left out, the capture cannot show that, so admission refuses
      * the Met: the capture limit is never read as a claim about the work. The message names the words and the kinds
-     * left out, or that the capture is partial, never how many, since the capture does not count them. A Not met, a Met
-     * bounded to what its citations show, and any result on a whole capture are unaffected.
+     * left out, or that the capture is partial, never how many, since the capture does not count them. A source that
+     * left out only {@link UnreadContent} is an exception when the Met names each unread kind ({@link UnreadBoundary}).
+     * A Not met, a Met bounded to what its citations show, and any result on a whole capture are unaffected.
      */
     static @Nullable String incompleteCapture(Candidate candidate, CapturedEvidence captured) {
         if (!candidate.outcome().isMet()) return null;
@@ -373,10 +374,11 @@ public class ReviewOutputService {
      * Refuses a result that says a checkout lacks something: it names the checkout as searched, or its words say the
      * repository beyond its citations lacks something ({@link AbsenceClaims}), and its receipts hold no search of the
      * whole checkout that ran to the end, captured complete at the searched commit, or none that names what it says is
-     * absent. A complete read of one file is a
-     * complete source of that file, not of the checkout (ADR 0064 § Absence). Every other source is staged as captured
-     * in the job folder, so one whose capture names a gap cannot be named as consulted either. A checkout that the capture did not hold whole is a capture limit, so no search could support
-     * the claim. A could-not-determine result says nothing about the work. A command in the sandbox can change the
+     * absent. A complete read of one file is a complete source of that file, not of the checkout (ADR 0064 § Absence).
+     * Every other source is staged as captured in the job folder, so one whose capture names a gap cannot be named as
+     * consulted either. The exception is a search over a source that left out only {@link UnreadContent}: it is
+     * admitted when the result names each unread kind ({@link UnreadBoundary}). A checkout that the capture did not
+     * hold whole is a capture limit, so no search could support the claim. A could-not-determine result says nothing about the work. A command in the sandbox can change the
      * sandbox's checkout, so a search counts only when the digest of the bytes it searched equals the digest of the
      * captured checkout ({@code searchedAsCaptured}, ADR 0079 § Evidence authority).
      */

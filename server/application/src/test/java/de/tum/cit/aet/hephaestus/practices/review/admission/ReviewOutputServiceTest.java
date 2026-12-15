@@ -1474,6 +1474,27 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 "The result names team.work.elements as consulted, but its capture left part of it out");
     }
 
+    /** A warrant speaks for the whole work, so it cannot bound itself to the text even when it names the images. */
+    @Test
+    void shouldWithholdAnInapplicabilityWarrantOverABoardWithUnreadImages() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE"));
+        var request = missingImpact(
+                "Among the text, the map has no impact rows; images were not read",
+                "the text on the board; images were not read");
+        var candidate =
+                absenceOutcome((ObjectNode) request.results().getFirst().candidate(), ResultOutcome.DOES_NOT_APPLY);
+        ((ObjectNode) candidate.path("evidence").path("inapplicability"))
+                .put("ruledOutBy", "Among the text on the board, no row is an impact row; images were not read")
+                .putArray("consulted")
+                .add(TEAM_ELEMENTS.value());
+
+        prepare(job, request).record(job);
+        assertWithheldAs(
+                CandidateRefusal.SOURCE_UNAVAILABLE,
+                "The result names team.work.elements as consulted, but its capture left part of it out");
+    }
+
     @Test
     void shouldAdmitAUniversalMetOverTheTextThatNamesTheImagesItDidNotRead() {
         var bounded = universalMet(
