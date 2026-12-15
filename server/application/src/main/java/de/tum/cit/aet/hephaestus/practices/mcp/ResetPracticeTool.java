@@ -49,7 +49,7 @@ class ResetPracticeTool implements McpTool {
                                 + " since the preview, it changes nothing. It also moves the practice back into its"
                                 + " catalog group. Before you reset, keep what get_practice returns: undo the reset with"
                                 + " update_practice and that definition, and with move_practice_to_group and that"
-                                + " groupSlug."),
+                                + " groupSlug. Ask an admin to apply any proposed version in the web app."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,
                 McpTools.Effect.REPLACES);

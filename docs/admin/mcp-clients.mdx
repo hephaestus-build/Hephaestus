@@ -11,7 +11,11 @@ The client signs in with OAuth through Hephaestus, and the admin approves it onc
 The client reads practice settings, review settings, the members' provider logins, and review status and timing.
 With the scope to change, it also adds, changes and removes practices, sets feedback modes, chooses the repositories and people that Hephaestus reviews, and pauses feedback.
 It can also export a practice as [practice files](/user/practice-files), check a practice folder, read the practice repository with its last sync report, and sync practices from it.
-It can save a practice folder as a draft practice, list the drafts of the workspace, and put a draft in use.
+A new practice starts as a draft.
+The client can put it in use only after a trial of the current draft version returns a result.
+If you see `TRIAL_REQUIRED`, run `try_practice` on that version and wait for the result.
+For a practice in use, a change to the criteria saves the whole edit as a proposal.
+Pass the returned `proposedVersionId` to `try_practice` and review the change in the web app.
 It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.

@@ -106,8 +106,13 @@ final class McpProjections {
             String catalogState,
             List<String> localEdits,
             String editedIn,
-            @Nullable PracticeDefinition definition) {
+            @Nullable PracticeDefinition definition,
+            @Nullable String proposedVersionId) {
         static Practice of(PracticeDTO practice) {
+            return of(practice, null);
+        }
+
+        static Practice of(PracticeDTO practice, @Nullable String proposedVersionId) {
             var version = practice.currentVersion();
             return new Practice(
                     practice.slug(),
@@ -122,7 +127,7 @@ final class McpProjections {
                             .map(Enum::name)
                             .toList(),
                     practice.editedIn().name(),
-                    version.definition());
+                    version.definition(), proposedVersionId);
         }
     }
 
@@ -247,6 +252,7 @@ final class McpProjections {
              "properties": {
                "slug": {"type": "string"}, "name": {"type": ["string", "null"]}, "kind": {"type": "string"},
                "groupSlug": {"type": ["string", "null"]}, "versionNumber": {"type": "integer"},
+               "proposedVersionId": {"type": ["string", "null"], "description": "When present, the proposal to try. The definition below is still current."},
                "expectedVersionId": {"type": "string", "description": "Send this with a change to the definition"},
                "feedbackMode": %s,
                "catalogState": {"type": "string"},

@@ -48,6 +48,7 @@ public class PracticeService {
     private final PracticeGroupService placement;
     private final WorkspaceQueries workspaces;
     private final PracticeVersionService versions;
+    private final PracticeVersionRepository versionRows;
     private final WorkspaceReviewDefaultsProvider defaults;
     private final ConfigAuditPort audit;
     private final JsonMapper mapper;
@@ -79,6 +80,11 @@ public class PracticeService {
 
     @Transactional
     public Practice createPractice(WorkspaceContext ctx, @Valid CreatePracticeRequestDTO request) {
+        return createPractice(ctx, request, PracticeState.ACTIVE);
+    }
+
+    @Transactional
+    Practice createPractice(WorkspaceContext ctx, @Valid CreatePracticeRequestDTO request, PracticeState state) {
         return create(
                 ctx,
                 request.slug(),
@@ -89,7 +95,7 @@ public class PracticeService {
                 null,
                 SecurityUtils.getCurrentAccountId().orElseThrow(),
                 null,
-                PracticeState.ACTIVE,
+                state,
                 null);
     }
 
@@ -166,6 +172,17 @@ public class PracticeService {
 
     @Transactional
     public Practice updatePractice(WorkspaceContext ctx, String slug, @Valid UpdatePracticeRequestDTO request) {
+        return update(ctx, slug, request, false).practice();
+    }
+
+    public record ClientEdit(Practice practice, @Nullable String proposedVersionId) {}
+
+    @Transactional
+    public ClientEdit updateFromClient(WorkspaceContext ctx, String slug, @Valid UpdatePracticeRequestDTO request) {
+        return update(ctx, slug, request, true);
+    }
+
+    private ClientEdit update(WorkspaceContext ctx, String slug, UpdatePracticeRequestDTO request, boolean fromClient) {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
         PracticeEditing.requireEditedInHephaestus(practice);
@@ -175,17 +192,21 @@ public class PracticeService {
             throw new StalePracticeVersionException(
                     Objects.requireNonNull(practice.getCurrentVersion().getId()).toString());
         }
+        var definition = request.definition().toDefinition();
+        var actor = SecurityUtils.getCurrentAccountId().orElseThrow();
+        if (fromClient && definition.changesCriteriaOf(versions.definitionOf(practice.getCurrentVersion()))) {
+            var proposal = versions.tryOut(practice, definition, actor);
+            recordUnchanged(ctx, practice);
+            return new ClientEdit(practice, String.valueOf(proposal.getId()));
+        }
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
-        versions.append(
-                practice,
-                request.definition().toDefinition(),
-                SecurityUtils.getCurrentAccountId().orElseThrow());
+        versions.append(practice, definition, actor);
         if (request.placement() != null) {
             placement.bindWithinCallerTransaction(
                     ctx, practice, request.placement().groupSlug());
         }
         record(ctx, practice, before);
-        return practice;
+        return new ClientEdit(practice, null);
     }
 
     @Transactional
@@ -283,9 +304,15 @@ public class PracticeService {
      * Reviewed by Nobody, takes it out of use.
      */
     @Transactional
-    public Practice activate(WorkspaceContext ctx, String slug) {
+    Practice activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId, boolean requireTrial) {
         lock(ctx);
         Practice practice = draft(ctx, slug);
+        long versionId = Objects.requireNonNull(practice.getCurrentVersion().getId());
+        if (expectedVersionId != null && !expectedVersionId.equals(Long.toString(versionId)))
+            throw new StalePracticeVersionException(Long.toString(versionId));
+        if (requireTrial && !versionRows.hasFinishedTrial(ctx.id(), versionId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "TRIAL_REQUIRED. Run try_practice on the current draft version and wait for a result before putting it in use.");
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
         practice.activate();
         practice.setFeedbackMode(FeedbackMode.OFF);
@@ -475,7 +502,7 @@ public class PracticeService {
                         .orElseThrow(() -> new EntityNotFoundException("Practice group", slug));
     }
 
-    private void lock(WorkspaceContext ctx) {
+    void lock(WorkspaceContext ctx) {
         if (workspaces.findByIdForUpdate(ctx.id()).isEmpty())
             throw new EntityNotFoundException("Workspace", ctx.slug());
     }

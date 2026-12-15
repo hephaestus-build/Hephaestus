@@ -303,6 +303,28 @@ Not enforced yet. The pull request that runs a case as a trial adds these checks
 the CHECK row tests, EnumCheckConstraintsMigrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.
 It also adds a refusal test for each write on a `CASE` review, and a test that a case trial never seals.
 
+## Amendment of 2026-12-15: an MCP client proposes changes to review criteria
+
+A client receives write access when it connects. An admin can miss a change to the evidence or the judgement in a later call.
+This amends decisions 7 and 10 and the write tools in ADR 0110.
+
+- `create_practice` returns a draft, as a new folder does. Undo it with `remove_practice_draft`.
+  Only a complete trial with a finished practice assignment (`TRIAL`, `COMPLETE`, `DONE`) on the exact current version permits `put_practice_in_use`.
+  A matching digest alone does not qualify. Clearing the report does not undo a trial.
+- For a practice in use, `update_practice` saves the whole edit beside the current version when it changes the criteria, applicability, attribution, reads, script, scan or review limits.
+  These fields decide which evidence counts and what judgement to make.
+  The tool returns the current definition and a `proposedVersionId` to try.
+  Name, guidance, timing, line notes, reviewer choice and feedback mode can change directly. They present, schedule, switch or deliver the review.
+- A workspace admin can create, edit or put a practice in use directly in the web app.
+  Show whether the version finished a trial. Only its requester can read the outcome.
+  Approval of a proposed definition appends a new current version. The immutable trial version stays out of history.
+  The workspace lock serializes draft saves and activation. The web app names the version the admin saw.
+- Repository review authorizes the merged folder. Sync keeps its digest warning.
+  Catalog adoption, reset and releases use the catalog's review. Existing practices, seeds and team review setup need no conversion.
+
+`McpWriteToolsIntegrationTest` checks the version, isolation of trial details and the live definition.
+`PracticeDraftControllerIntegrationTest` checks workspace isolation and stale approval.
+
 ## Revisit trigger
 
 Revisit when:

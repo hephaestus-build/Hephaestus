@@ -31,6 +31,14 @@ Reviewed by retains the human explanation and limits.
 About can be null when no developer is judged.
 The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns applicability checks and capture refusal behavior.
 
+## Workspace practice edits
+
+The web app saves an admin's edits directly.
+An MCP client creates a draft and needs a finished trial of that version to put it in use.
+For a practice in use, the client saves changes to the review criteria beside the current version.
+The admin can save that definition as a new current version.
+[ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) lists the fields and the exceptions.
+
 ## Workspace adoption lifecycle
 
 Adoption copies the selected instance definition into a new workspace practice version.
