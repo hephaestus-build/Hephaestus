@@ -52,6 +52,24 @@ class RecoveryJournal {
     }
 
     /**
+     * Moves the account ID sequence past every account that a fact names. The restore undid those accounts, but the
+     * privacy journal still names their IDs, so a new account must never take one. The sequence only moves forward.
+     */
+    void reserveAccountIds(List<Replay> declared) {
+        long highest = declared.stream()
+                .map(replay -> replay.refs().get("accountId"))
+                .filter(Long.class::isInstance)
+                .mapToLong(Long.class::cast)
+                .max()
+                .orElse(0);
+        if (highest == 0) return;
+        jdbc.queryForObject(
+                "SELECT setval('public.account_id_seq', GREATEST(?, (SELECT last_value FROM public.account_id_seq)))",
+                Long.class,
+                highest);
+    }
+
+    /**
      * The replay record: each replayed fact becomes a journal row with its own entry ID. A restore of a later backup
      * finds it and does not replay the fact again, also after a new account or workspace took the same ID. A restart
      * before this commit replays every fact again, which is safe because each step is idempotent.

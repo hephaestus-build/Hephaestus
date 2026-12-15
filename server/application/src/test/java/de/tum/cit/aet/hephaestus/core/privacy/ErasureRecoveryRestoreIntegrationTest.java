@@ -1249,6 +1249,18 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(membership(member)).extractingByKey("left_at").isNull();
     }
 
+    /** After a restore, new accounts never reuse an ID that the privacy journal names. */
+    @Test
+    void shouldGiveANewAccountAnIdAboveEveryAccountThatTheManifestNames() throws Exception {
+        long named = member() + 1000;
+
+        recover(membershipEnded(named, ""));
+        // A later manifest that names a lower account does not move the sequence back.
+        recover(membershipEnded(named - 500, ""));
+
+        assertThat(member()).isGreaterThan(named);
+    }
+
     /** Row 31, the removal that the research steward owed and recorded after the recovery point. */
     @Test
     void shouldOweAndRecordTheRemovalOfAReleasedRowAgain() throws Exception {
