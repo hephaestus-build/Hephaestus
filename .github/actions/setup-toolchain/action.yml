@@ -94,14 +94,26 @@ runs:
           ~/setup-pnpm/pnpm.exe
         key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm.outputs.version }}
     # Both modes end here: pnpm/setup installs a Node runtime of its own, so the pinned one is
-    # selected last to win on PATH. setup-node reads `pnpm store path`, which needs pnpm installed.
+    # selected last to win on PATH.
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-      env:
-        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
       with:
         node-version-file: package.json
-        cache: ${{ inputs.install == 'frozen' && 'pnpm' || '' }}
-        cache-dependency-path: pnpm-lock.yaml
+    # setup-node's own pnpm cache saves on every miss, so each merge-queue ref published a store
+    # that no other ref can read. The store is restored everywhere and saved only by a main push.
+    - name: Locate pnpm store
+      id: pnpm-store
+      if: inputs.install == 'frozen'
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: Restore pnpm store
+      id: pnpm-store-cache
+      if: inputs.install == 'frozen'
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-store-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
     # setup-node caches package bytes, not pnpm's content-and-policy-validated verification record.
     # Without the latter, even a fully warm store repeats registry metadata checks on every runner.
     - name: Locate pnpm verification cache
@@ -153,6 +165,16 @@ runs:
       run: |
         node -e 'if (!require("node:fs").statSync(process.argv[1]).isFile()) process.exit(1)' "$PNPM_VERIFICATION_CACHE"
         echo "Verified native cache file: $PNPM_VERIFICATION_CACHE"
+    - name: Save pnpm store
+      if: >-
+        inputs.install == 'frozen' && steps.pnpm-install.outcome == 'success' &&
+        steps.pnpm-store-cache.outputs.cache-hit != 'true' &&
+        github.event_name == 'push' &&
+        github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: pnpm-store-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
     # Only a successful default-branch push install publishes a reusable policy verdict.
     # pnpm itself checks the lockfile content and policy again before accepting a restored record.
     - name: Save pnpm verification cache

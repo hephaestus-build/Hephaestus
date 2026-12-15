@@ -2015,6 +2015,94 @@ void test("pnpm reuses only trusted native verification verdicts and still runs 
 	}
 });
 
+void test("only a successful main push saves the pnpm store, and setup-node saves none", async () => {
+	const action = parseDocument(
+		await readFile(".github/actions/setup-toolchain/action.yml", "utf8"),
+	);
+	const actionPath = ["runs"];
+	const steps = action.getIn(["runs", "steps"]);
+	assert.ok(isSeq(steps));
+	const node = steps.items.find(
+		(entry) => isMap(entry) && String(entry.get("uses")).startsWith("actions/setup-node@"),
+	);
+	assert.ok(isMap(node));
+	assert.equal(stepInputs(node).has("cache"), false, "setup-node saves its cache from any ref");
+	const locate = namedStep(action, actionPath, "Locate pnpm store");
+	const restore = namedStep(action, actionPath, "Restore pnpm store");
+	const install = namedStep(action, actionPath, "Install dependencies");
+	const save = namedStep(action, actionPath, "Save pnpm store");
+	assert.ok(steps.items.indexOf(node) < steps.items.indexOf(locate));
+	assert.ok(steps.items.indexOf(locate) < steps.items.indexOf(restore));
+	assert.ok(steps.items.indexOf(restore) < steps.items.indexOf(install));
+	assert.ok(steps.items.indexOf(install) < steps.items.indexOf(save));
+	assert.equal(restore.get("if"), "inputs.install == 'frozen'");
+	assert.match(String(restore.get("uses")), /^actions\/cache\/restore@/u);
+	assert.match(String(save.get("uses")), /^actions\/cache\/save@/u);
+	assert.deepEqual(stepInputs(save).toJSON(), stepInputs(restore).toJSON());
+	const parsed = new Parser(
+		new Lexer(String(save.get("if"))).lex().tokens,
+		["inputs", "steps", "github"],
+		[],
+	).parse();
+	for (const [event, ref, outcome, hit, mode, expected] of [
+		["push", "refs/heads/main", "success", "false", "frozen", true],
+		["push", "refs/heads/main", "success", "true", "frozen", false],
+		["push", "refs/heads/main", "failure", "false", "frozen", false],
+		["push", "refs/heads/main", "success", "false", "none", false],
+		["push", "refs/heads/topic", "success", "false", "frozen", false],
+		["merge_group", "refs/heads/gh-readonly-queue/main/pr-1", "success", "false", "frozen", false],
+		["pull_request", "refs/pull/1/merge", "success", "false", "frozen", false],
+		["workflow_dispatch", "refs/heads/main", "success", "false", "frozen", false],
+	] as const) {
+		const context: unknown = JSON.parse(
+			JSON.stringify({
+				inputs: { install: mode },
+				steps: {
+					"pnpm-install": { outcome },
+					"pnpm-store-cache": { outputs: { "cache-hit": hit } },
+				},
+				github: { ref, event_name: event, event: { repository: { default_branch: "main" } } },
+			}),
+			data.reviver,
+		);
+		assert.ok(context instanceof data.Dictionary);
+		assert.equal(
+			new Evaluator(parsed, context).evaluate().coerceString(),
+			String(expected),
+			`${event} ${ref} ${outcome} ${hit} ${mode}`,
+		);
+	}
+});
+
+void test("a pinned CI tool is saved only from the default branch", async () => {
+	const action = parseDocument(await readFile(".github/actions/setup-ci-tool/action.yml", "utf8"));
+	const save = namedStep(action, ["runs"], "Save verified tool bytes");
+	const parsed = new Parser(
+		new Lexer(String(save.get("if"))).lex().tokens,
+		["inputs", "steps", "github"],
+		[],
+	).parse();
+	for (const [ref, expected] of [
+		["refs/heads/main", true],
+		["refs/heads/gh-readonly-queue/main/pr-1", false],
+		["refs/pull/1/merge", false],
+	] as const) {
+		const context: unknown = JSON.parse(
+			JSON.stringify({
+				inputs: { cache: "true" },
+				steps: {
+					resolve: { outputs: { verified: "true", cacheable: "true", source: "upstream" } },
+					restore: { outputs: { "cache-hit": "false" } },
+				},
+				github: { ref, event: { repository: { default_branch: "main" } } },
+			}),
+			data.reviver,
+		);
+		assert.ok(context instanceof data.Dictionary);
+		assert.equal(new Evaluator(parsed, context).evaluate().coerceString(), String(expected), ref);
+	}
+});
+
 void test(
 	"Stories final verdict follows the interaction tests and a Chromatic build with errors",
 	{ skip: !bashRunsRunnerSteps() },
