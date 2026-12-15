@@ -109,7 +109,8 @@ public class Feedback {
 
     /**
      * Whether {@link FeedbackCopiedIdentity} names every person whose words this feedback's composition read. When not,
-     * the people whom it names are those that were known. Only {@link FeedbackCopiedIdentities} sets it.
+     * the people whom it names are everyone whose words the piece may hold. Only {@link FeedbackCopiedIdentities} sets
+     * it.
      */
     @ColumnDefault("false")
     @Column(name = "copied_identities_recorded", nullable = false)
