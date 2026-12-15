@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemCopiedIdentityRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import java.util.Collection;
 import java.util.List;
@@ -75,7 +74,10 @@ public class FeedbackCopiedIdentities {
         // vouch. A cited result's own complete record covers its words. Retention deletes a job and its receipt long
         // before the results that it wrote.
         boolean vouched = !ownJobs.isEmpty()
-                && ownJobs.stream().allMatch(job -> found.get(job) instanceof HistoryCustody each && each.complete())
+                && ownJobs.stream().allMatch(job -> {
+                    var each = found.get(job);
+                    return each != null && each.complete();
+                })
                 && own.stream().noneMatch(item -> item.getResultId() != null && item.getJobId() == null);
         if (vouched) return new CopiedPeople(false, people.toList());
         return new CopiedPeople(
