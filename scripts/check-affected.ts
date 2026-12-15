@@ -91,6 +91,9 @@ export function isMigrationFragment(file: string): boolean {
 	return /^\.migration\/(?!README\.md$)[^/]+\.md$/u.test(file);
 }
 
+// The native apps build with their own Xcode and Gradle runners; no repository gate checks them.
+const nativeAppPath = /^(?:ios|android)\//u;
+
 export function scopesFor(paths: string[]): Scope[] {
 	if (
 		paths.some(
@@ -100,7 +103,7 @@ export function scopesFor(paths: string[]): Scope[] {
 		return ["full"];
 	}
 	const scopes = new Set<Scope>();
-	for (const file of paths) {
+	for (const file of paths.filter((changed) => !nativeAppPath.test(changed))) {
 		if (isMigrationFragment(file)) {
 			scopes.add("changesets");
 			scopes.add("docs");

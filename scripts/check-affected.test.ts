@@ -285,6 +285,16 @@ await test("selects the tooling scope for the Figma plugin, whose gates and test
 	assert.ok(globs.includes("figma-plugin/**"), "the CI tooling filter must run the plugin's gates");
 });
 
+await test("selects no scope for the native apps, which build outside the repository gates", () => {
+	assert.deepEqual(
+		scopesFor(["ios/Hephaestus/Hephaestus/ContentView.swift", "android/app/build.gradle.kts"]),
+		[],
+	);
+	assert.deepEqual(scopesFor(["android/app/src/main/AndroidManifest.xml", "docs/index.mdx"]), [
+		"docs",
+	]);
+});
+
 await test("selects the tooling tests for the bundled catalog and guidance they judge", async () => {
 	const globs = await filterGlobs("tooling");
 	const practices = "server/application/src/main/resources/practices/";
