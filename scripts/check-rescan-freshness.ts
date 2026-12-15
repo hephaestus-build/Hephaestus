@@ -81,7 +81,7 @@ export function planFreshness(
 }
 
 /** The completion time of the newest passed deployed job in the given runs, newest run first. */
-async function lastPassed(repository: string): Promise<Date | undefined> {
+async function readLastPassed(repository: string): Promise<Date | undefined> {
 	const runs = asArray(
 		asRecord(
 			parseJson(
@@ -95,7 +95,7 @@ async function lastPassed(repository: string): Promise<Date | undefined> {
 		"workflow_runs",
 	);
 	for (const value of runs) {
-		const id = asRecord(value, "workflow run").id;
+		const { id } = asRecord(value, "workflow run");
 		const jobs = asArray(
 			asRecord(
 				parseJson(
@@ -116,7 +116,7 @@ async function lastPassed(repository: string): Promise<Date | undefined> {
 if (import.meta.main) {
 	const repository = requiredEnv(process.env, "GITHUB_REPOSITORY");
 	const server = process.env.GITHUB_SERVER_URL ?? "https://github.com";
-	const passed = await lastPassed(repository);
+	const passed = await readLastPassed(repository);
 	const open = workflowIssues(
 		parseJson(
 			await output("gh", [

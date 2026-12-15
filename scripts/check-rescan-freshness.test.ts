@@ -20,7 +20,6 @@ void test("a deployed rescan that passed within 36 hours needs nothing", () => {
 
 void test("a silent rescan opens one issue, stays quiet while silent and closes when a rescan passes", () => {
 	const plan = planFreshness([], { checkedAt, lastPassed: hoursAgo(MAX_AGE_HOURS + 1), runsUrl });
-	assert.equal(plan.kind, "create");
 	assert.ok(plan.kind === "create");
 	assert.equal(plan.title, STALE_TITLE);
 	assert.ok(plan.body.startsWith(`<!-- ${STALE_MARKER} `));

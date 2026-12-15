@@ -158,14 +158,14 @@ void test("code scanning gets each finding once per report, and a finding on two
 	assert.match(renderExposureBody(listed, context), /\| CRITICAL \| 1 \|/u);
 	const sarif = exposureSarif(listed, context);
 	const [run] = sarif.runs;
-	assert.equal(run?.tool.driver.name, SARIF_TOOL);
-	assert.equal(run?.automationDetails.id, "deployed-images/");
+	assert.equal(run.tool.driver.name, SARIF_TOOL);
+	assert.equal(run.automationDetails.id, "deployed-images/");
 	assert.deepEqual(
-		run?.tool.driver.rules.map((rule) => rule.id),
+		run.tool.driver.rules.map((rule) => rule.id),
 		["CVE-2026-114938", "CVE-2026-2"],
 	);
 	assert.deepEqual(
-		run?.results.map((result) => [
+		run.results.map((result) => [
 			result.ruleId,
 			result.level,
 			result.locations[0]?.physicalLocation.artifactLocation.uri,
@@ -177,8 +177,8 @@ void test("code scanning gets each finding once per report, and a finding on two
 			["CVE-2026-2", "error", `deployed/${source}`],
 		],
 	);
-	assert.match(run?.results[1]?.message.text ?? "", new RegExp(`${subject} \\(${source}\\)`, "u"));
-	const fingerprints = run?.results.map(
+	assert.match(run.results[1]?.message.text ?? "", new RegExp(`${subject} \\(${source}\\)`, "u"));
+	const fingerprints = run.results.map(
 		(result) => result.partialFingerprints.primaryLocationLineHash,
 	);
 	assert.equal(new Set(fingerprints).size, 4);
