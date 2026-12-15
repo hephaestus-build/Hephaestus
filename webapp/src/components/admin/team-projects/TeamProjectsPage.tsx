@@ -3,10 +3,13 @@ import { type SubmitEvent, useState } from "react";
 
 import { EmptyState } from "@/components/common/EmptyState";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { PageLayout } from "@/components/layout/PageLayout";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { hasText } from "@/lib/text";
 
 import type { TeamProjectPerson, TeamProjectRow } from "./team-projects";
@@ -15,6 +18,8 @@ import { TeamProjectCard, type TeamProjectCardProps } from "./TeamProjectCard";
 export type TeamProjectsState =
 	| { status: "loading"; rows: number }
 	| { status: "error"; error: unknown; pending: boolean; onRetry?: () => void }
+	/** The team mentor is off, so the workspace has no team projects to show or create. */
+	| { status: "off" }
 	| {
 			status: "ready";
 			teams: readonly TeamProjectRow[];
@@ -22,11 +27,21 @@ export type TeamProjectsState =
 			workspaceMembers: readonly TeamProjectPerson[];
 	  };
 
+/** The workspace's team mentor switch, as saved. */
+export interface TeamMentorSetting {
+	enabled: boolean;
+	/** A change is being saved. */
+	pending: boolean;
+	onChange: (enabled: boolean) => void;
+}
+
 export interface TeamProjectsPageProps extends Pick<
 	TeamProjectCardProps,
 	"onAddMember" | "onRemoveMember" | "onRemoveTeam"
 > {
 	state: TeamProjectsState;
+	/** Absent while the workspace's setting is not known yet. */
+	mentor?: TeamMentorSetting;
 	onCreate: (name: string) => void;
 	creating?: boolean;
 	/** The team whose change is in flight. */
@@ -60,12 +75,38 @@ function CreateTeamProject({
 	);
 }
 
+function TeamMentorSwitch({ enabled, pending, onChange }: TeamMentorSetting) {
+	return (
+		<Field orientation="horizontal" className="rounded-lg border p-4">
+			<FieldContent>
+				<FieldLabel>Team mentor</FieldLabel>
+				<FieldDescription>
+					While it is on, an AI model can read the work that a team submits, and you can create team
+					projects here.
+				</FieldDescription>
+			</FieldContent>
+			<Switch
+				checked={enabled}
+				disabled={pending}
+				data-agent-confirm="Turns the team mentor on or off in this workspace. While it is on, an AI model can read the work that a team submits."
+				// The switch shows the saved value, so it refuses the change and asks for it instead.
+				onCheckedChange={(checked, details) => {
+					details.cancel();
+					onChange(checked);
+				}}
+			/>
+		</Field>
+	);
+}
+
 /**
- * The workspace admin's team projects: create one, and add or remove its members from the current workspace members.
- * The admin sees each team, its members and its counts, never its content, and the page says so.
+ * The workspace admin's team projects: turn the team mentor on or off, create a team project, and add or remove its
+ * members from the current workspace members. The admin sees each team and its members, never its content, and the
+ * page says so.
  */
 export function TeamProjectsPage({
 	state,
+	mentor,
 	onCreate,
 	creating = false,
 	onAddMember,
@@ -75,20 +116,21 @@ export function TeamProjectsPage({
 	failedTeamId,
 }: TeamProjectsPageProps) {
 	return (
-		<section aria-labelledby="team-projects-heading" className="flex flex-col gap-4">
-			<div className="flex flex-col gap-1">
-				<h2 id="team-projects-heading" className="text-lg font-semibold">
-					Team projects
-				</h2>
-				<p className="text-sm text-muted-foreground">
-					Only a team’s current members read its discussion, decisions and reviewed versions.
-					Workspace admins see each team, its members and its counts.
-				</p>
-				<p className="text-sm text-muted-foreground">
-					A member you remove loses access to the team at once.
-				</p>
-			</div>
-			<CreateTeamProject onCreate={onCreate} creating={creating} />
+		<PageLayout>
+			<PageHeader
+				icon={<UsersIcon />}
+				title="Team projects"
+				description="Only a team’s current members read its discussion, decisions and reviewed versions. Workspace admins see each team and its members."
+			/>
+			{mentor !== undefined && <TeamMentorSwitch {...mentor} />}
+			{state.status === "ready" && (
+				<>
+					<p className="text-sm text-muted-foreground">
+						A member you remove loses access to the team at once.
+					</p>
+					<CreateTeamProject onCreate={onCreate} creating={creating} />
+				</>
+			)}
 			<TeamProjectsBody
 				state={state}
 				onAddMember={onAddMember}
@@ -97,7 +139,7 @@ export function TeamProjectsPage({
 				pendingTeamId={pendingTeamId}
 				failedTeamId={failedTeamId}
 			/>
-		</section>
+		</PageLayout>
 	);
 }
 
@@ -131,13 +173,23 @@ function TeamProjectsBody({
 				/>
 			);
 		}
+		case "off": {
+			return (
+				<EmptyState
+					icon={<UsersIcon />}
+					title="The team mentor is off"
+					headingLevel={2}
+					description="Turn on the team mentor to create team projects and add their members."
+				/>
+			);
+		}
 		case "ready": {
 			if (state.teams.length === 0) {
 				return (
 					<EmptyState
 						icon={<UsersIcon />}
 						title="No team projects yet"
-						headingLevel={3}
+						headingLevel={2}
 						description="Create a team project, then add its members from this workspace."
 					/>
 				);

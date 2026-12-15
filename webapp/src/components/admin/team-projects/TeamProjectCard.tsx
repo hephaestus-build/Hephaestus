@@ -32,7 +32,7 @@ export interface TeamProjectCardProps {
 }
 
 /**
- * One team project on the staff screen: its members and its review count, adding or removing a member, and removing
+ * One team project on the staff screen: its members, adding or removing a member, and removing
  * the team. A change that was not saved says so here, on the team it concerns.
  */
 export function TeamProjectCard({
@@ -53,12 +53,11 @@ export function TeamProjectCard({
 	return (
 		<article aria-label={`Team ${team.name}`} className="flex flex-col gap-3 rounded-lg border p-4">
 			<div className="flex flex-wrap items-baseline justify-between gap-2">
-				<h3 className="text-base font-semibold">
+				<h2 className="text-base font-semibold">
 					Team <bdi>{team.name}</bdi>
-				</h3>
+				</h2>
 				<p className="text-sm text-muted-foreground">
-					{formatNumber(team.members.length)} {team.members.length === 1 ? "member" : "members"} ·{" "}
-					{formatNumber(team.reviewCount)} {team.reviewCount === 1 ? "review" : "reviews"}
+					{formatNumber(team.members.length)} {team.members.length === 1 ? "member" : "members"}
 				</p>
 			</div>
 			{writeError && (
