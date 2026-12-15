@@ -150,3 +150,20 @@ export const SettingUnknown = meta.story({
 		await expect(canvas.queryByRole("switch")).toBeNull();
 	},
 });
+
+/** Each team shows its own change in flight and its own failure, whatever the other teams do. */
+export const ChangesToSeveralTeams = meta.story({
+	args: {
+		pendingTeamIds: new Set([WAYFINDING.id]),
+		failedTeamIds: new Set([EMPTY_TEAM.id]),
+	},
+	play: async ({ canvas }) => {
+		const wayfinding = within(canvas.getByRole("article", { name: "Team Wayfinding" }));
+		await expect(wayfinding.getByRole("button", { name: "Remove team project" })).toBeDisabled();
+		const empty = within(canvas.getByRole("article", { name: `Team ${EMPTY_TEAM.name}` }));
+		await expect(
+			empty.getByText("Your last change to this team was not saved. Try again."),
+		).toBeVisible();
+		await expect(empty.getByRole("button", { name: "Remove team project" })).toBeEnabled();
+	},
+});
