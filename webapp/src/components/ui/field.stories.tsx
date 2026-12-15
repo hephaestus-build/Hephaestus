@@ -107,7 +107,8 @@ const MODELS = [
 
 /**
  * An open select is a child of its field while it shows. It keeps its trigger's width, so neither the
- * open list nor the closing one covers the switch beside it.
+ * open list nor the closing one covers the switch beside it. A chosen model, as on the AI models page,
+ * opens the list over the trigger's row: an empty select opens it below, where it covers nothing.
  */
 export const SelectBesideSwitch = meta.story({
 	parameters: { layout: "padded" },
@@ -115,7 +116,7 @@ export const SelectBesideSwitch = meta.story({
 		<div className="flex items-end gap-6">
 			<Field className="w-64">
 				<FieldLabel>Model</FieldLabel>
-				<Select items={MODELS}>
+				<Select items={MODELS} defaultValue="small">
 					<SelectTrigger aria-label="Model" className="w-full">
 						<SelectValue placeholder="Select a model…" />
 					</SelectTrigger>
