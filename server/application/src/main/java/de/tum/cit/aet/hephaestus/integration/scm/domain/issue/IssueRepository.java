@@ -264,6 +264,28 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("deletedAt") Instant deletedAt);
 
     /**
+     * Tombstones the issue at {@code number} only while it is the item {@code nativeId}: a hook about one item never
+     * removes another item that GitLab created at the same number.
+     *
+     * @return the number of rows newly tombstoned
+     */
+    @WorkspaceAgnostic("A confidential issue hook marks the shared mirror row of its own issue as deleted")
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.deletedAt = :deletedAt
+        WHERE TYPE(i) = Issue AND i.repository.id = :repositoryId AND i.number = :number
+            AND i.provider.id = :providerId AND i.nativeId = :nativeId
+            AND i.deletedAt IS NULL
+        """)
+    int tombstoneIssueOfNativeId(
+            @Param("repositoryId") long repositoryId,
+            @Param("number") int number,
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId,
+            @Param("deletedAt") Instant deletedAt);
+
+    /**
      * Tombstones the given <em>pull-request / merge-request</em> numbers of one repository in a single
      * statement. Counterpart to {@link #tombstoneIssuesByRepositoryIdAndNumbers}; {@code TYPE(i) =
      * PullRequest} keeps the pure-issue rows out of the write for the same separate-namespace reason.
@@ -346,7 +368,11 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
      * <b>Note:</b> This only handles scalar fields and FK references. ManyToMany relationships
      * (labels, assignees) must be handled separately after calling this method.
      *
-     * @return 1 if inserted or updated, 0 when a newer stored version prevents the write
+     * @param sameItemOnly whether the write leaves a row alone that holds another native ID. GitLab sets it: an admin
+     *     can create an issue at the number of a deleted one, whose row the mirror still holds. GitHub never reuses a
+     *     number, and it promotes an issue row to a pull request row under another native ID, so it does not.
+     * @return 1 if inserted or updated, 0 when a newer stored version or, with {@code sameItemOnly}, another item
+     *     prevents the write
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
@@ -391,7 +417,9 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             -- a quoted range it never finds the end of, and the whole ApplicationContext fails to
             -- start. NativeQueryCommentArchTest enforces this.
             deleted_at = NULL
-        WHERE issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at
+        WHERE (issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at)
+            -- A GitLab number can name another item later, so a GitLab write updates only the row of its own item.
+            AND (NOT CAST(:sameItemOnly AS boolean) OR (issue.provider_id = EXCLUDED.provider_id AND issue.native_id = EXCLUDED.native_id))
         """, nativeQuery = true)
     int upsertCore(
             @Param("nativeId") Long nativeId,
@@ -415,5 +443,6 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("parentIssueId") @Nullable Long parentIssueId,
             @Param("subIssuesTotal") @Nullable Integer subIssuesTotal,
             @Param("subIssuesCompleted") @Nullable Integer subIssuesCompleted,
-            @Param("subIssuesPercentCompleted") @Nullable Integer subIssuesPercentCompleted);
+            @Param("subIssuesPercentCompleted") @Nullable Integer subIssuesPercentCompleted,
+            @Param("sameItemOnly") boolean sameItemOnly);
 }

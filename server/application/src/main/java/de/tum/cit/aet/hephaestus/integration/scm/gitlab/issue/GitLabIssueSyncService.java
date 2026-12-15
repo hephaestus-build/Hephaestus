@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncException;
@@ -469,7 +470,8 @@ public class GitLabIssueSyncService {
      * When nested collections (labels, assignees) overflow their initial page,
      * follow-up queries are issued to fetch the remaining items.
      *
-     * @return the persisted Issue, or {@code null} if the issue was skipped (e.g. confidential)
+     * @return the persisted Issue, or {@code null} if the issue was skipped (e.g. confidential) or refused because
+     *     its number holds another issue
      */
     @SuppressWarnings("unchecked")
     @Nullable
@@ -592,13 +594,15 @@ public class GitLabIssueSyncService {
                 milestoneIid,
                 typeName,
                 closedAsDuplicateOfGid);
-        Issue issue = admission
+        GitLabItemWrite<Issue> write = admission
                 .write(
                         read,
                         () -> issueProcessor.processFromSync(
                                 syncData,
                                 ProcessingContext.forSync(scopeId, repository).withObservedAt(observedAt)))
                 .orElse(null);
+        // A refused issue is not synced and has no notes to read: its number holds another issue.
+        Issue issue = write instanceof GitLabItemWrite.Stored<Issue> stored ? stored.item() : null;
 
         // Sync notes for this issue if it has comments and wasn't skipped
         if (issue != null && userNotesCount != null && userNotesCount > 0) {
