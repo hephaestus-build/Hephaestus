@@ -263,30 +263,23 @@ describe("the editor pairing route", () => {
 		const answeredAt = new Date();
 		await userEvent.click(screen.getByRole("button", { name: "Decline" }));
 		await screen.findByText("Too many requests", undefined, ROUTE_RENDER_WAIT);
+		const answerLimit = screen.getByText(/^Try again after /u).textContent;
 		expect(read).not.toHaveBeenCalled();
 
 		await waitFor(() => expect(read).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
 		expect(readAt.getTime() - answeredAt.getTime()).toBeGreaterThanOrEqual(1000);
 		await waitFor(() => expect(queryClient.isFetching()).toBe(0), ROUTE_RENDER_WAIT);
-		try {
-			await act(async () => {
-				focusManager.setFocused(false);
-				focusManager.setFocused(true);
-			});
-			expect(screen.getByRole("radio", { name: "LMNP-QRST", checked: true })).toBe(code);
-			screen.getByText("Too many requests");
-			screen.getByText(/^Try again after /u);
-			expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(
-				true,
-			);
-			expect(screen.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled).toBe(
-				true,
-			);
-			expect(read).toHaveBeenCalledOnce();
-			expect(answer).toHaveBeenCalledOnce();
-		} finally {
-			act(() => focusManager.setFocused(undefined));
-		}
+		// The notice now names the read's limit, 10 minutes after the answer's.
+		await waitFor(
+			() => expect(screen.getByText(/^Try again after /u).textContent).not.toBe(answerLimit),
+			ROUTE_RENDER_WAIT,
+		);
+		screen.getByText("Too many requests");
+		expect(screen.getByRole("radio", { name: "LMNP-QRST", checked: true })).toBe(code);
+		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(true);
+		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled).toBe(true);
+		expect(read).toHaveBeenCalledOnce();
+		expect(answer).toHaveBeenCalledOnce();
 	});
 
 	it("clears the answer backoff timer when leaving the request and resumes it on return", async () => {
