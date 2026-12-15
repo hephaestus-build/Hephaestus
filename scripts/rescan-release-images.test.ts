@@ -473,23 +473,17 @@ void test(
 	},
 );
 
-for (const failure of [
-	"changed asset",
-	"uncovered inventory",
-	"uncovered manifest",
-	"unsigned checksums",
+for (const { failure, covered } of [
+	{ failure: "changed asset", covered: undefined },
+	{ failure: "uncovered inventory", covered: ["manifest.json"] },
+	{ failure: "uncovered manifest", covered: ["platform-images.json"] },
+	{ failure: "unsigned checksums", covered: undefined },
 ] as const) {
 	void test(
 		`platform evidence with ${failure} fails authentication and starts no scan`,
 		{ skip: process.platform === "win32" },
 		async () => {
-			const f = await platformFixture(
-				failure === "uncovered inventory"
-					? ["manifest.json"]
-					: failure === "uncovered manifest"
-						? ["platform-images.json"]
-						: undefined,
-			);
+			const f = await platformFixture(covered && [...covered]);
 			if (failure === "unsigned checksums") {
 				await rm(path.join(f.evidence, "SHA256SUMS.sigstore.json"));
 			}
