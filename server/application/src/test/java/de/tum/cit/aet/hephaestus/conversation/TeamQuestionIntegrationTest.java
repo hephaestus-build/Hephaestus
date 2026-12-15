@@ -62,6 +62,9 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
     private RestoredMessageDeletions restored;
 
     @Autowired
+    private TeamQuestionWithdrawals withdrawals;
+
+    @Autowired
     private ObjectMapper mapper;
 
     private long classmate;
@@ -566,6 +569,23 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(row(question)).containsEntry("body", null);
+    }
+
+    @Test
+    void shouldAnswerTheAuthorsRetryAsTheFirstWithdrawalThatItWaitedFor() throws Exception {
+        accepted(author, UUID.randomUUID(), TEXT);
+        UUID question = answers.only().messageId();
+        // The first request holds its withdrawal uncommitted, so the retry still finds the question with its author.
+        var first = HeldTransaction.holdIn(
+                transactions, jdbc, () -> withdrawals.withdraw(place.id(), review, question, author));
+        var retry = CompletableFuture.runAsync(() ->
+                withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class));
+
+        first.commitAfter(retry, () -> assertThat(retry).isNotDone());
+        retry.get(20, TimeUnit.SECONDS);
+
+        assertThat(row(question)).containsEntry("body", null);
+        assertThat(withdrawalFacts(question)).isOne();
     }
 
     @Test

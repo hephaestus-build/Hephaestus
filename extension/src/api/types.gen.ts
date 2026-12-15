@@ -26931,7 +26931,7 @@ export type WithdrawTeamQuestionData = {
 
 export type WithdrawTeamQuestionErrors = {
 	/**
-	 * No question of yours in this discussion: you are not a current member of the review's team, or someone else asked it
+	 * No question of yours in this discussion: you are not a current member of the review's team, someone else asked it, or it is empty and the journal keeps no record of your withdrawal
 	 */
 	404: ProblemDetail;
 	/**
@@ -26953,7 +26953,7 @@ export type WithdrawTeamQuestionError =
 
 export type WithdrawTeamQuestionResponses = {
 	/**
-	 * The question is empty. Your repeat for your question that is empty already answers the same
+	 * The question is empty. A repeat by its author answers the same while the journal keeps the record of the withdrawal
 	 */
 	204: void;
 };

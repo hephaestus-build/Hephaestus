@@ -370,8 +370,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /**
      * A team member took back their question about a team review, and was erased later. A backup from before both
-     * holds the question with its words. Recovery empties it again, and the replayed facts of that account hold ids
-     * only.
+     * holds the question with its words. Recovery empties it again, the erasure keeps the stored withdrawal, and the
+     * facts of that account hold ids only.
      */
     @Test
     void shouldKeepATakenBackTeamQuestionEmptyAfterItsAuthorWasErased() throws Exception {
@@ -418,6 +418,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                 "created_at", now)))
                 .restore();
         assertThat(teamQuestion(question)).containsEntry("body", "Words to take back");
+        // The withdrawal as the journal already holds it, shipped: the replayed erasure of its author must keep it.
+        UUID stored = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO privacy_journal(entry_id, kind, refs, recorded_at, requires_shipping, shipped_at)"
+                        + " VALUES (?, 'ENTRY_DELETED', CAST(? AS jsonb), now(), false, now())",
+                stored,
+                "{\"workspaceId\": %d, \"entryId\": \"%s\", \"accountId\": %d}"
+                        .formatted(workspace.getId(), question, author));
 
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
@@ -439,11 +447,15 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .as("the replayed facts of the account hold ids only")
                 .noneMatch(refs -> refs.contains("Words to take back"));
         assertThat(jdbc.queryForList(
-                        "SELECT jsonb_object_keys(refs) FROM privacy_journal"
+                        "SELECT DISTINCT jsonb_object_keys(refs) FROM privacy_journal"
                                 + " WHERE kind = 'ENTRY_DELETED' AND refs->>'entryId' = ?",
                         String.class,
                         question.toString()))
                 .containsExactlyInAnyOrder("workspaceId", "entryId", "accountId");
+        assertThat(jdbc.queryForObject(
+                        "SELECT refs->>'accountId' FROM privacy_journal WHERE entry_id = ?", String.class, stored))
+                .as("the erasure of the author keeps the stored withdrawal")
+                .isEqualTo(Long.toString(author));
 
         recover(manifest);
         assertThat(teamQuestion(question)).containsEntry("body", null).containsEntry("author_account_id", null);

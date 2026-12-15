@@ -61,18 +61,18 @@ public class TeamQuestionWithdrawals {
         // The account tells a repeat by the author apart from a request by anyone else.
         var fact = Map.<String, Object>of("workspaceId", workspaceId, "entryId", messageId, "accountId", asker);
         if (!store.existsMemberMessage(workspaceId, thread.id(), messageId, asker)) {
-            // A repeat by the author, also one after a 503 while the recovery record waited, confirms that record and
-            // answers as the first request did. Anyone else learns nothing about the question.
-            if (!store.existsEmptyMemberMessage(workspaceId, thread.id(), messageId)
-                    || !journal.confirmIfRecorded(null, PrivacyJournalKind.ENTRY_DELETED, fact))
-                throw notFound(reviewId);
+            repeat(workspaceId, reviewId, thread.id(), messageId, fact);
             return;
         }
         answering.ifAvailable(answers -> answers.withdraw(workspaceId, thread.teamId(), messageId, asker));
         if (!teams.lockCurrentMember(workspaceId, thread.teamId(), asker)) throw notFound(reviewId);
         redaction.take(TeamRedactionLock.Taker.TEAM_QUESTION_WITHDRAWAL);
-        // A second withdrawal beside this one can have emptied the question while this one waited.
-        if (store.emptyMemberMessage(workspaceId, thread.teamId(), messageId, asker) == 0) throw notFound(reviewId);
+        // A second withdrawal by the author beside this one can have emptied the question while this one waited. This
+        // statement sees what that one committed, so it answers as a repeat.
+        if (store.emptyMemberMessage(workspaceId, thread.teamId(), messageId, asker) == 0) {
+            repeat(workspaceId, reviewId, thread.id(), messageId, fact);
+            return;
+        }
         // A member's own words, taken back as a conversation message is deleted: recovery treats both alike.
         journal.record(PrivacyJournalKind.ENTRY_DELETED, fact);
         // The keys are literals, as for a deleted conversation message; they hold ids, never words.
@@ -98,6 +98,15 @@ public class TeamQuestionWithdrawals {
                 answers -> answers.withdraw(workspaceId, question.teamId(), messageId, question.authorAccountId()));
         redaction.take(TeamRedactionLock.Taker.TEAM_QUESTION_WITHDRAWAL);
         return store.emptyMemberMessage(workspaceId, question.teamId(), messageId, question.authorAccountId()) == 1;
+    }
+
+    /**
+     * A repeat by the author, also one after a 503 while the recovery record waited, confirms that record and answers
+     * as the first request did. Anyone else, and a question without the author's record, learns nothing about it.
+     */
+    private void repeat(long workspaceId, UUID reviewId, UUID threadId, UUID messageId, Map<String, Object> fact) {
+        if (!store.existsEmptyMemberMessage(workspaceId, threadId, messageId)
+                || !journal.confirmIfRecorded(null, PrivacyJournalKind.ENTRY_DELETED, fact)) throw notFound(reviewId);
     }
 
     private static EntityNotFoundException notFound(UUID reviewId) {

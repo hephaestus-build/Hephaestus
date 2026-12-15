@@ -125,7 +125,8 @@ public class TeamDiscussionController {
                     + " answer to it loses its content. The empty message keeps its place.")
     @ApiResponse(
             responseCode = "204",
-            description = "The question is empty. Your repeat for your question that is empty already answers the same")
+            description = "The question is empty. A repeat by its author answers the same while the journal keeps the"
+                    + " record of the withdrawal")
     @ApiResponse(
             responseCode = "503",
             description = "The question is empty and its recovery record is pending (journal-pending)",
@@ -133,7 +134,7 @@ public class TeamDiscussionController {
     @ApiResponse(
             responseCode = "404",
             description = "No question of yours in this discussion: you are not a current member of the review's team,"
-                    + " or someone else asked it",
+                    + " someone else asked it, or it is empty and the journal keeps no record of your withdrawal",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

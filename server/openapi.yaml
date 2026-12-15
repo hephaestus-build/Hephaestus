@@ -19297,15 +19297,16 @@ paths:
           format: uuid
       responses:
         "204":
-          description: The question is empty. Your repeat for your question that is
-            empty already answers the same
+          description: The question is empty. A repeat by its author answers the same
+            while the journal keeps the record of the withdrawal
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "No question of yours in this discussion: you are not a current\
-            \ member of the review's team, or someone else asked it"
+            \ member of the review's team, someone else asked it, or it is empty and\
+            \ the journal keeps no record of your withdrawal"
         "4XX":
           content:
             application/problem+json:
