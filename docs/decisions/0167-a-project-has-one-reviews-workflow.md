@@ -199,3 +199,15 @@ Each review that contributes to an outcome, feedback or timing figure is one tha
 - The outcome, feedback, and marked incorrect queries apply the team and ended-review filters. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewOverviewRepository.java)
 - The timing query leaves out hidden reviews, and the timing service leaves out ended reviews. [`ReviewTimingRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewTimingRepository.java) and [`ReviewTimingFactsQueryService.window`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewTimingFactsQueryService.java)
 - `waitingLong` is operational status. A `HIDDEN` review already shows its operational status. [`ReviewContentState`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/dto/ReviewContentState.java)
+
+## Update — 2026-12-15: counts by location and by reason
+
+The counts of feedback by location (`/practices/reviews/feedback/locations`) and by reason (`/practices/reviews/feedback/reasons`) stay exact, also for fewer than 5 reviews.
+The [practice review figures rule](0125-hephaestus-is-never-a-performance-instrument.md#update--2026-12-12-practice-review-figures) does not withhold them.
+
+- Each count groups the rows of the feedback list, with the same filter and for the same reader. The list total with that filter gives the same number. [`FeedbackQueryRepository.counts`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/feedback/FeedbackQueryRepository.java)
+- A floor on these counts would thus hide nothing from the reader.
+- In the API, an exact count can stand beside an overview total that the floor withholds. The overview page then shows **Not shown** in place of the rows of that total.
+- If the list stops showing a row to a reader, these counts must also leave it out, or get the floor.
+
+**Confirmation:** `TeamReviewFeedbackReadersIntegrationTest` checks that each count by location and by reason equals the list total with the same filter. It checks this for a workspace owner outside the team and again after the owner joins the team.
