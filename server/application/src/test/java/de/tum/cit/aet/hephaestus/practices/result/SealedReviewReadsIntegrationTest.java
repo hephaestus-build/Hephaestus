@@ -274,6 +274,24 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
+    /** The previous review is read as {@code forTeam} reads it, so a restriction withholds it too. */
+    @Test
+    void shouldReadNoPreviousReviewWhileTheSubmitterIsRestricted() {
+        Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+        UUID previous = review("TEAM", version, first);
+        link(result(previous, null, true));
+        UUID current = review("TEAM", version(teamItem, student), first.plus(1, ChronoUnit.HOURS));
+        link(result(current, null, false));
+        assertThat(reads.previousForTeam(id(course), team, current)).isPresent();
+
+        UUID restriction = restrict(student);
+        assertThat(reads.previousForTeam(id(course), team, current)).isEmpty();
+
+        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
+        assertThat(reads.previousForTeam(id(course), team, current))
+                .hasValueSatisfying(read -> assertThat(read.reviewId()).isEqualTo(previous));
+    }
+
     @Test
     void shouldReadNoOlderReviewWhenThePreviousOneReadsNothing() {
         Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
