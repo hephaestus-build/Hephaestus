@@ -32,6 +32,15 @@ public enum MentorCount {
     REVISIT_REFUSED_MISSING(Meter.REVISIT_REFUSED, "reason", "MISSING"),
     REVISIT_REFUSED_LEFT_OUT(Meter.REVISIT_REFUSED, "reason", "LEFT_OUT"),
     REVISIT_REFUSED_UNEARNED_CONCLUSION(Meter.REVISIT_REFUSED, "reason", "UNEARNED_CONCLUSION"),
+
+    // A team post's reply that its check refused, by reason. NO_CALL: the model answered without the tool. MISSING,
+    // LEFT_OUT and UNEARNED_CONCLUSION refuse one revisit only, never a whole reply.
+    TEAM_REPLY_REFUSED_MALFORMED(Meter.TEAM_REPLY_REFUSED, "reason", "MALFORMED"),
+    TEAM_REPLY_REFUSED_NO_CITATION(Meter.TEAM_REPLY_REFUSED, "reason", "NO_CITATION"),
+    TEAM_REPLY_REFUSED_UNKNOWN_CITATION(Meter.TEAM_REPLY_REFUSED, "reason", "UNKNOWN_CITATION"),
+    TEAM_REPLY_REFUSED_MEMBER_NAME(Meter.TEAM_REPLY_REFUSED, "reason", "MEMBER_NAME"),
+    TEAM_REPLY_REFUSED_GRADE_WORD(Meter.TEAM_REPLY_REFUSED, "reason", "GRADE_WORD"),
+    TEAM_REPLY_REFUSED_NO_CALL(Meter.TEAM_REPLY_REFUSED, "reason", "NO_CALL"),
     // A review call that the model gateway refused, for any owner, by what the attempt ended with.
     REVIEW_CALL_REFUSED_PASSING(Meter.REVIEW_CALL_REFUSED, "refusal", "passing"),
     REVIEW_CALL_REFUSED_CONSENT_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "consent_changed"),
@@ -49,6 +58,7 @@ public enum MentorCount {
         TEAM_POST,
         TEAM_QUESTION,
         REVISIT_REFUSED,
+        TEAM_REPLY_REFUSED,
         REVIEW_CALL_REFUSED
     }
 
