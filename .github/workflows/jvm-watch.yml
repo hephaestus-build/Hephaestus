@@ -34,6 +34,28 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/watch-jvm-advisories.ts
 
+  # The deployed image rescan runs once a day. This hourly schedule notices when it stops passing or
+  # stops starting, which the rescan cannot report itself.
+  rescan-freshness:
+    name: The deployed image rescan passed within 36 hours
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "none"
+      - name: Open or close the stale-rescan issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/check-rescan-freshness.ts
+
   jre-update:
     name: Propose the newer JRE that the newest builder ships
     runs-on: ubuntu-latest
