@@ -1,5 +1,6 @@
 /* The state variants and utilities that `src/components/ui/` uses and Tailwind does not ship.
-   Adapted from shadcn/ui's `tailwind.css` (MIT License, Copyright (c) 2023 shadcn).
+   Adapted from shadcn/ui's `tailwind.css` (MIT License, Copyright (c) 2023 shadcn,
+   https://github.com/shadcn-ui/ui/blob/main/LICENSE.md).
    The variants wrap their selector in `:where()`, so a state adds no specificity and a later
    `focus-visible:` or `aria-invalid:` class still wins over `data-checked:`. They match UI SDK's
    boolean attributes, and an attribute set to "false" does not match. `data-horizontal:` and

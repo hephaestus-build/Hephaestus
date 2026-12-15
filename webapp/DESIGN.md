@@ -190,7 +190,6 @@ Check: the docgen output lists each story file. An entry with no component is a 
 ## Styling
 
 Compose Tailwind utilities with `import { cn } from "cn"` directly. Do not add a local wrapper.
-`components.json` sets `aliases.utils` to `cn` so registry installs use the same package import.
 Prefer a semantic token from the `--color-*` block in `src/styles/theme-tokens.css` (shared with the
 Chrome extension. Provider colors stay in `src/styles.css`) over a hard-coded value.
 `text-muted-foreground`, `text-foreground`, `bg-background`, and `border-border` carry most of the tree.
