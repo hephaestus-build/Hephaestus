@@ -30,9 +30,9 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 			row.versionId === selection?.versionId &&
 			row.expectedVersionId === selection.expectedVersionId,
 	);
-	const current = practices.data?.find(
-		(row) => row.slug === selected?.slug && row.currentVersion.id === selected.expectedVersionId,
-	)?.currentVersion.definition;
+	const versions = Object.fromEntries(
+		(practices.data ?? []).map(({ currentVersion }) => [currentVersion.id, currentVersion]),
+	);
 	const trialId = selected?.ownTrialId;
 	const [result] = useQueries({
 		queries: (trialId === undefined ? [] : [trialId]).map((id) => ({
@@ -84,7 +84,7 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 			<WorkspacePracticeProposals
 				state={panelState(proposals, (rows) => ({ status: "ready" as const, proposals: rows }))}
 				selected={selected}
-				current={current ?? undefined}
+				versions={versions}
 				result={result && panelState(result, (trial) => ({ status: "ready" as const, trial }))}
 				pending={publish.isPending}
 				onSelect={select}

@@ -22,9 +22,9 @@ const proposal: PracticeProposal = {
 	tried: false,
 };
 
-async function review(saved: PracticeProposal) {
+async function review(saved: PracticeProposal, versionNumber = 1) {
 	const writes: unknown[] = [];
-	const practice = wirePractice({ slug: saved.slug, definition: definitionOf() });
+	const practice = wirePractice({ slug: saved.slug, definition: definitionOf(), versionNumber });
 	const draft = saved.state === "DRAFT";
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([])),
@@ -49,6 +49,9 @@ async function review(saved: PracticeProposal) {
 	);
 	renderRouteAt(path);
 	fireEvent.click(await screen.findByRole("button", { name: "Review drafts" }, ROUTE_RENDER_WAIT));
+	if (versionNumber > saved.versionNumber) {
+		fireEvent.click(await screen.findByText("Earlier versions", {}, ROUTE_RENDER_WAIT));
+	}
 	fireEvent.click(
 		await screen.findByRole("button", { name: /Review version 5/u }, ROUTE_RENDER_WAIT),
 	);
@@ -94,6 +97,16 @@ it("shows the outcome for the selected proposal and pins the version it replaces
 	screen.getByText(definitionOf().criteria);
 	expect(writes).toStrictEqual([]);
 	fireEvent.click(screen.getByRole("button", { name: "Make current" }));
+	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
+	expect(writes).toStrictEqual([{ definition: proposal.definition, expectedVersionId: "501" }]);
+});
+
+it("keeps a previously applied definition out of new proposals after a later edit", async () => {
+	const writes = await review(proposal, 7);
+	expect(screen.queryByText(/Saved change/u)).toBeNull();
+	expect(screen.queryByRole("button", { name: "Make current" })).toBeNull();
+	screen.getByText("This replaces the whole definition, including any newer edits.");
+	fireEvent.click(screen.getByRole("button", { name: "Restore this definition" }));
 	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
 	expect(writes).toStrictEqual([{ definition: proposal.definition, expectedVersionId: "501" }]);
 });

@@ -32,7 +32,7 @@ const meta = preview.meta({
 	args: {
 		state: { status: "ready", proposals: [proposal] },
 		selected: proposal,
-		current: definitionOf(),
+		versions: { "501": { definition: definitionOf(), number: 1 } },
 		result: {
 			status: "ready",
 			trial: {
@@ -65,13 +65,26 @@ export const NoTrial = meta.story({
 	args: {
 		state: { status: "ready", proposals: [draft] },
 		selected: draft,
-		current: undefined,
+		versions: {},
 		result: undefined,
 	},
 	play: async ({ canvas, args }) => {
 		await expect(canvas.getByText("No finished trial for this version.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Put in use" }));
 		await expect(args.onPublish).toHaveBeenCalledWith(draft);
+	},
+});
+export const EarlierVersion = meta.story({
+	args: { versions: { "501": { definition: definitionOf(), number: 7 } } },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByText("Earlier versions"));
+		await expect(canvas.getByRole("button", { name: "Restore this definition" })).toBeVisible();
+	},
+});
+export const CurrentVersionChanged = meta.story({
+	args: { versions: { "501": undefined } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Make current" })).toBeDisabled();
 	},
 });
 export const Empty = meta.story({ args: { state: { status: "ready", proposals: [] } } });
