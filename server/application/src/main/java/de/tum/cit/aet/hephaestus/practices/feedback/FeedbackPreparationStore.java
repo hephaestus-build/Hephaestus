@@ -171,7 +171,9 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                                 .isEmpty())) throw conflict("This review is no longer running.");
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         // Before any piece holds the recipient's identity: the receipt read waits for an erasure that owns the copies,
-        // and that erasure may wait for the identity. Preparation only narrows a proposal's basis.
+        // and that erasure may wait for the identity. The proposal's basis is what its composition read. Support that a
+        // practice-page piece gains later in preparation was not read, and the review's own job receipt already names
+        // the people of the support that the composition read.
         var copied = drafts.stream()
                 .map(draft -> ledger.copiedPeople(
                         draft.workspaceId(),
