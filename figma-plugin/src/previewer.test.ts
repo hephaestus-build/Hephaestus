@@ -75,7 +75,7 @@ await test("previewer: keeps the choices while only the member's choices change"
 	assert.deepStrictEqual(result.document.limitations, [{ code: "EXCLUDED", count: 1 }]);
 });
 
-await test("previewer: sends the headers that the panel shows, also when a header cell or a note is left out", () => {
+await test("previewer: sends the headers that the panel shows, also when a header cell is left out", () => {
 	const grid = [
 		["", "Do"],
 		["Pains", "slow"],

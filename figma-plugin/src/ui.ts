@@ -132,7 +132,8 @@ function previewStatusText(elements: number, tooLarge: boolean): string {
 	return `${count(elements, "item", "items")} included.`;
 }
 
-// The member's choices for this selection. A new selection starts again with everything included and no headers.
+// The member's choices for this selection. A new selection starts again with everything included and the headers that
+// the preview detects.
 const excluded = new Set<string>();
 const headers = new Map<string, { row: boolean; column: boolean }>();
 // The main thread answers synchronously, in order. A newer request invalidates earlier replies.

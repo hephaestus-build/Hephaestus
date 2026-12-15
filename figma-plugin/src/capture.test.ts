@@ -333,7 +333,7 @@ await test("captureSelection: places a note in the one table cell under its cent
 	);
 });
 
-await test("captureSelection: places no note over two tables, a left-out cell, a table without sizes or a turned table", () => {
+await test("captureSelection: places no note over two tables, a left-out cell, a table without sizes or a turned or mirrored table", () => {
 	const unsized: CaptureNode = {
 		...grid("9:3", 1000),
 		cellAt: () => ({ text: { characters: "" } }),
@@ -351,6 +351,21 @@ await test("captureSelection: places no note over two tables, a left-out cell, a
 					[1, 0, 0],
 				],
 			},
+			// A half turn and a mirror keep the axes but not their direction.
+			{
+				...grid("9:6", 4000),
+				absoluteTransform: [
+					[-1, 0, 4300],
+					[0, -1, 100],
+				],
+			},
+			{
+				...grid("9:7", 5000),
+				absoluteTransform: [
+					[-1, 0, 5300],
+					[0, 1, 0],
+				],
+			},
 			// A full turn leaves float noise and still places notes.
 			{
 				...grid("9:5", 3000),
@@ -363,6 +378,8 @@ await test("captureSelection: places no note over two tables, a left-out cell, a
 			noteAt("left-out", 150, 25),
 			noteAt("unsized", 1050, 25),
 			noteAt("rotated", 2050, 25),
+			noteAt("half-turn", 4150, 25),
+			noteAt("mirrored", 5150, 25),
 			noteAt("full-turn", 3150, 25),
 		],
 		{ excluded: new Set(["9:1/0/1"]) },
@@ -372,6 +389,8 @@ await test("captureSelection: places no note over two tables, a left-out cell, a
 		"left-out": undefined,
 		unsized: undefined,
 		rotated: undefined,
+		"half-turn": undefined,
+		mirrored: undefined,
 		"full-turn": "9:5/0/1",
 	});
 });

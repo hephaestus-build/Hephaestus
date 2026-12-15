@@ -15,10 +15,10 @@ interface Box {
 	readonly height: number;
 }
 
-/** A connector end is attached to a node, or only placed on the canvas. */
 /** A 2 × 3 affine matrix, as Figma gives it. */
 type Matrix = readonly [readonly [number, number, number], readonly [number, number, number]];
 
+/** A connector end is attached to a node, or only placed on the canvas. */
 type ConnectorEnd =
 	| { readonly endpointNodeId: string }
 	| { readonly position: { readonly x: number; readonly y: number } };
