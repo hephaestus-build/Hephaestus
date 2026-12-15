@@ -385,7 +385,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                 advice_outcome = CASE WHEN kind = 'REVIEW'
                     THEN COALESCE(CAST(:#{#d?.advice()?.name()} AS varchar), 'NOT_RUN') END,
                 contact_outcome = CASE WHEN kind = 'REVIEW'
-                    THEN COALESCE(CAST(:#{#d?.contact()?.name()} AS varchar), 'NOT_RUN') END
+                    THEN COALESCE(CAST(:#{#d?.contact()?.name()} AS varchar), 'NOT_RUN') END,
+                work_refusal = CASE WHEN kind = 'REVIEW' THEN CAST(:#{#d?.workRefusal()?.name()} AS varchar) END
             WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND state IN ('OPEN', 'RUNNING')
             """, nativeQuery = true)
     int settle(

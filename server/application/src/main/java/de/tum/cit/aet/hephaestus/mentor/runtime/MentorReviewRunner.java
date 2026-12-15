@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
@@ -284,7 +285,7 @@ class MentorReviewRunner {
             case ReviewModelCalls.Answer.NoCall ignoredCall -> decide(lease, ReviewOutcome.ANSWER_INVALID);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
                 switch (workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments)) {
-                    case WorkPlaceCompositions.Check.Refused ignoredCheck -> decide(lease, ReviewOutcome.CHECK_REFUSED);
+                    case WorkPlaceCompositions.Check.Refused refused -> checkRefused(lease, review, refused.reason());
                     case WorkPlaceCompositions.Check.Checked(String ignoredDraftId, List<FeedbackDraft> drafts) ->
                         drafts.isEmpty()
                                 ? decide(lease, ReviewOutcome.NOTHING_TO_SAY)
@@ -322,6 +323,36 @@ class MentorReviewRunner {
         return commit(lease, new Outcome.Reviewed(decision(lease, work)));
     }
 
+    /**
+     * A refused answer: the request stores {@code CHECK_REFUSED} with the step that refused it, when the commit answers
+     * the request. The counter counts only a stored step; the line also says when the commit did not record it, as when
+     * a newer claim holds the attempt.
+     * What the step said can quote the model's answer, so it is not logged.
+     */
+    private CommitResult checkRefused(Work lease, SealedReviewRef review, CheckRefusal reason) {
+        var result = commit(lease, new Outcome.Reviewed(decision(lease, ReviewOutcome.CHECK_REFUSED, reason)));
+        boolean stored =
+                result instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
+        if (stored) counts.checkRefused(reason);
+        log.atWarn()
+                .addKeyValue("event.name", "mentor.review.check_refused")
+                .addKeyValue("workspace.id", review.workspaceId())
+                .addKeyValue("review.id", review.reviewId())
+                .addKeyValue("mentor.attempt.id", lease.attemptId())
+                .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
+                .addKeyValue("mentor.check.refusal", reason.name())
+                .addKeyValue(
+                        "mentor.attempt.end_reason",
+                        result instanceof CommitResult.Settled settled
+                                ? settled.end().name()
+                                : "NONE")
+                .log(
+                        stored
+                                ? "The work place refused the mentor's answer; the request records why"
+                                : "The work place refused the mentor's answer; the commit did not record it");
+        return result;
+    }
+
     /** The commit, counted when it settled the request: a fenced or stale attempt settled nothing. */
     private CommitResult commit(Work lease, Outcome outcome) {
         var result = lease.commit().apply(outcome);
@@ -347,9 +378,13 @@ class MentorReviewRunner {
      * contact, so its decision names the work outcome alone.
      */
     private static ReviewDecision decision(Work lease, ReviewOutcome work) {
+        return decision(lease, work, null);
+    }
+
+    private static ReviewDecision decision(Work lease, ReviewOutcome work, @Nullable CheckRefusal refusal) {
         return lease.scope() instanceof ReviewScope.WorkPlace
-                ? new ReviewDecision(work, null, null, null)
-                : new ReviewDecision(work, null, ReviewOutcome.NO_CHECK_IN, null);
+                ? new ReviewDecision(work, null, null, null, refusal)
+                : new ReviewDecision(work, null, ReviewOutcome.NO_CHECK_IN, null, refusal);
     }
 
     /**

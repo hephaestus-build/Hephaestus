@@ -49,5 +49,8 @@ public final class MentorMetrics {
     /** A revisit of a team decision that a posted reply left out or that failed its check, by {@code reason}. */
     public static final String REVISIT_REFUSED = "mentor.review.revisit.refused";
 
+    /** A mentor answer that the work place refused, by {@code refusal}: the step that refused it. */
+    public static final String CHECK_REFUSED = "mentor.review.check.refused";
+
     private MentorMetrics() {}
 }

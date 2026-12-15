@@ -137,7 +137,7 @@ public class MentorPersonDataCatalog implements PersonDataCatalog {
                                 + "version,state,audience_transport,audience_container_id,audience_thread_root,"
                                 + "scope_authority,scope_native_actor_id,opened_at,deadline,admitted_revision,"
                                 + "delivery_fence,end_reason,settled_at,work_outcome,advice_outcome,"
-                                + "contact_outcome,post_outcome,audience_connection_id,"
+                                + "contact_outcome,post_outcome,work_refusal,audience_connection_id,"
                                 + "scope_account_generation,scope_reader_epoch,scope_consent_epoch,"
                                 + "scope_workspace_id,scope_workspace_generation,scope_binding_id,"
                                 + "scope_binding_generation,admitted_source_ref,delivery_generation,work_place_id",

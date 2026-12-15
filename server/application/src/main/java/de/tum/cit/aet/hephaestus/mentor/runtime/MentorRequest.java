@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -162,6 +163,11 @@ public class MentorRequest {
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
     private @Nullable ReviewOutcome postOutcome;
+
+    /** The step that refused the mentor's answer, only beside the work outcome {@code CHECK_REFUSED}. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private @Nullable CheckRefusal workRefusal;
 
     /**
      * Raised under the request lock by a Stop, a delete, or an unauthorized edit, whether the request is live or

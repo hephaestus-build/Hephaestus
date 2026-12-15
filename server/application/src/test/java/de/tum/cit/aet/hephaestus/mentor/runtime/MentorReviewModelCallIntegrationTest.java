@@ -275,7 +275,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(request())
                 .containsEntry("state", "ANSWERED")
                 .containsEntry("end_reason", "REVIEWED")
-                .containsEntry("work_outcome", "NOTHING_TO_SAY");
+                .containsEntry("work_outcome", "NOTHING_TO_SAY")
+                .containsEntry("work_refusal", null);
         var calls = calls(id(attempt));
         assertThat(calls).hasSize(1);
         var call = calls.getFirst();
@@ -284,6 +285,26 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(number(call, "input_tokens")).isEqualTo(120L);
         assertThat(number(call, "output_tokens")).isEqualTo(30L);
         assertThat(refusals()).isEmpty();
+    }
+
+    /**
+     * An answer that the work place refuses settles the request as {@code CHECK_REFUSED}, and the request stores the
+     * step that refused it beside that outcome: a stop must keep its own reason.
+     */
+    @Test
+    void shouldStoreTheStepThatRefusedTheAnswer() throws Exception {
+        upstream.enqueue(answer());
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED, List.of("PUBLIC_HISTORY_CHANGED")));
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("work_outcome", "CHECK_REFUSED")
+                .containsEntry("work_refusal", "PUBLIC_HISTORY_CHANGED");
     }
 
     /**
