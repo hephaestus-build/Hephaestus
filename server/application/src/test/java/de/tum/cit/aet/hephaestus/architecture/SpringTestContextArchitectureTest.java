@@ -156,6 +156,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.review.feedbackmode.FeedbackModeReviewIntegrationTest", "review-feedbackmodereview"),
             assignment("practices.scan.ScanReportIntegrationTest", "review-scanreport"),
             assignment("practices.review.TeamContentCanarySweepIntegrationTest", "review-content-canary-sweep"),
+            assignment("practices.review.ReviewContentStateIntegrationTest", "review-detail-version-race"),
             assignment("observability.ScrapeContractIntegrationTest", "scrape-contract"),
             assignment("performance.SignedInApiReadCostIntegrationTest", "signed-in-read-cost"),
             assignment("productfeedback.ProductFeedbackEmailIntegrationTest", "email-capture"),
@@ -200,6 +201,10 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "team-question-answers",
                     "real question route, tenancy, locks and erasure with a recording mentor port, which no module"
                             + " implements yet"),
+            Map.entry(
+                    "review-detail-version-race",
+                    "real review detail route with person-data suppression spied to end the submitted version between"
+                            + " the detail's availability read and its attribution check"),
             Map.entry(
                     "personal-goal-export-race",
                     "real account HTTP and export worker with a pause after assembling the export or reading the goal"),

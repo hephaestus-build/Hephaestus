@@ -167,7 +167,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         member = account();
         teammate = account();
         team = team(member, teammate);
-        teamItem = teamItem(team);
+        teamItem = teamItem(team, "team.board");
         version = submitted(teamItem, teammate);
         item = item(teamItem);
         observation = teamObservation(version);
@@ -239,6 +239,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         NON_CANONICAL_VERSION_ID,
         REVISION_DIFFERS,
         OBSERVATION_FROZEN,
+        WORK_SUBMITTER_RESTRICTED,
+        WORK_KIND_WITHOUT_OWNER,
         TEAM_MENTOR_OFF,
         ELEMENT_NOT_IN_THE_VERSION,
         ELEMENT_FORGED_FROM_A_STICKY,
@@ -292,6 +294,15 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                                 UUID.randomUUID().toString(),
                                 team));
             case OBSERVATION_FROZEN -> freeze(observation, "ERASING");
+            case WORK_SUBMITTER_RESTRICTED -> {
+                restrictSubmitter();
+                anchors = List.of(anchors.getFirst());
+            }
+            case WORK_KIND_WITHOUT_OWNER -> {
+                long unownedItem = teamItem(team, "team.unowned");
+                UUID unownedVersion = version(unownedItem, teammate);
+                anchors = List.of(work(String.valueOf(unownedItem), unownedVersion.toString()));
+            }
             case TEAM_MENTOR_OFF -> teamMentor(false);
             case ELEMENT_NOT_IN_THE_VERSION -> anchors = List.of(anchors.getFirst(), element("99:99", version));
             case ELEMENT_FORGED_FROM_A_STICKY -> anchors = List.of(anchors.getFirst(), element(FORGED_CELL, version));
@@ -313,7 +324,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
             }
             case ELEMENT_OF_ANOTHER_TEAMS_VERSION, ELEMENT_OF_ANOTHER_TEAMS_VERSION_NAMING_THAT_TEAM -> {
                 UUID otherTeam = team(teammate);
-                long otherItem = teamItem(otherTeam);
+                long otherItem = teamItem(otherTeam, "team.board");
                 UUID otherVersion = submitted(otherItem, teammate, "11:500");
                 // The element exists in that team's version: only the team boundary can refuse it.
                 assertThat(snapshotElements.elements(
@@ -349,6 +360,33 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                                 + " WHERE c.workspace_id = ? AND c.account_id = ?",
                         reader))
                 .isZero();
+    }
+
+    @Test
+    void shouldWithholdAStoredWorkOnlyAnchorWhenItsSubmitterBecomesRestricted() {
+        var submitted = ask(member, List.of(evidence().getFirst()));
+        assertThat(situation(member, submitted).orElseThrow()).contains(TITLE);
+        answer(submitted);
+        assertThat(used(member))
+                .extracting(ConversationAnchorUseDTO::available, ConversationAnchorUseDTO::label)
+                .containsExactly(tuple(true, TITLE));
+
+        UUID restriction = restrictSubmitter();
+
+        assertUnavailable(member, submitted);
+        assertThat(used(member))
+                .extracting(ConversationAnchorUseDTO::available, ConversationAnchorUseDTO::label)
+                .containsExactly(tuple(false, null));
+
+        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
+        assertThat(situation(member, submitted).orElseThrow()).contains(TITLE);
+        assertThat(used(member))
+                .extracting(ConversationAnchorUseDTO::available, ConversationAnchorUseDTO::label)
+                .containsExactly(tuple(true, TITLE));
+    }
+
+    private UUID restrictSubmitter() {
+        return databaseTestUtils.erase(provider, "ask-" + teammate, "");
     }
 
     enum Ended {
@@ -931,13 +969,13 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
-    private long teamItem(UUID teamId) {
+    private long teamItem(UUID teamId, String kind) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
-                        + " RETURNING id",
+                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, ?, now()) RETURNING id",
                 Long.class,
                 id(course),
-                teamId));
+                teamId,
+                kind));
     }
 
     /** The Practice Review item of a team item: its kind and the team item's id as its source. */

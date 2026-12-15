@@ -134,6 +134,18 @@ class ScanBudgetTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCarryAnUnattributedSourceToTheScanWithItsOwnCause() {
+        when(runtime.spent(1L, scan.review().id()))
+                .thenReturn(new ReviewRuntimeRepository.Spend(BigDecimal.ZERO, true));
+        var unattributed = new ReviewMemberAiPolicy.SourceAttributionUnknown();
+        when(policy.binding(1L, scan.review().id(), List.of(assignment.id()))).thenThrow(unattributed);
+
+        assertThatThrownBy(() -> budget.permits(scan, List.of(assignment)))
+                .isInstanceOf(ScanAttributionUnknownException.class)
+                .hasCause(unattributed);
+    }
+
+    @Test
     void reservesTheHighestCacheRateAsAnInputBound() {
         var price = new LlmPriceSnapshot(
                 UsageFundingSource.INSTANCE,

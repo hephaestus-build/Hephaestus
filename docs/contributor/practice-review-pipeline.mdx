@@ -490,6 +490,20 @@ Settlement does not read the rule. It takes the team reason only from a record.
 Nothing creates team work yet.
 A stage that calls a model for a review must ask the check before the first release that creates team work.
 
+### Live checks on team work
+
+The server withholds a team item while a restriction applies to any submitter of that item.
+The same rule applies when the server cannot identify whose data the item kind can hold.
+The server checks before it accepts a conversation attachment, builds a turn's context, or shows the attachment in the conversation.
+
+The team mentor also checks the sources of sealed review proof and guidance when it reads them.
+One withheld source keeps the whole proof packet or guidance revision out of the read.
+When the restriction ends, the evidence is available again if it still passes the other checks.
+
+If a scan job's claim records `PERSON_ATTRIBUTION_UNKNOWN`, the scan closes with that reason after the job settles.
+The scan ends partial if it already has a judged or reused result.
+Otherwise, it ends cancelled.
+
 ## Capture evidence
 
 The domain source supplies the pinned record, version, roles and authorized material.

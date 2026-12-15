@@ -35938,6 +35938,7 @@ components:
       - NOT_RUN
       - AUTHORITY_CHANGED
       - TEAM_AI_NOT_PERMITTED
+      - PERSON_ATTRIBUTION_UNKNOWN
     ReviewSummary:
       type: object
       properties:

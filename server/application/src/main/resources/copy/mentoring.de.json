@@ -221,6 +221,7 @@
   "work.reason.owner-refused": "Diese Aktion ist für dieses Konto nicht verfügbar.",
   "work.reason.owner-unavailable": "Das Konto für diese Anfrage ist nicht verfügbar.",
   "work.reason.paused": "Nachrichten sind pausiert.",
+  "work.reason.person-attribution-unknown": "Hephaestus konnte nicht bestätigen, wessen Daten diese Arbeit enthält, und hat sie deshalb nicht geprüft.",
   "work.reason.person-data-erased": "Die Daten für diese Prüfung wurden gelöscht.",
   "work.reason.person-suppressed": "Die Zustellung an dieses Konto ist ausgesetzt.",
   "work.reason.practice-requires-approval": "Diese Praktik erfordert eine Freigabe vor der Zustellung.",

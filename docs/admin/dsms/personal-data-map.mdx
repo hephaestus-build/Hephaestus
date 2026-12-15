@@ -36,9 +36,15 @@ their deliveries, are selected only when the person is the developer they are ab
 
 Provider-owned source attribution is shared by scope selection and processing suppression:
 `server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/scm/ScmPersonSourceIdentityContributor.java`,
-`server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/slack/SlackPersonSourceIdentityContributor.java`
-and `server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/outline/OutlinePersonSourceIdentityContributor.java`.
+`server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/slack/SlackPersonSourceIdentityContributor.java`,
+`server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/outline/OutlinePersonSourceIdentityContributor.java`
+and `server/application/src/main/java/de/tum/cit/aet/hephaestus/integration/submission/adapter/TeamPersonSourceIdentityContributor.java`.
 Each guard checks the requesting workspace in SQL. Mirror sync cannot bypass a native-identity control.
+
+A team item names each person who submitted a version of it, in any state, for processing suppression only.
+It names the person's account and every identity link of that account, so an account under erasure also suppresses it.
+It adds no source to a person's scope, because the team keeps its work after an erasure.
+An item kind without an owner suppresses all of its sources.
 
 OAuth state nonces record only a new exact initiating account. Exports omit the nonce capability, and erasure deletes its row. Older rows have no inferred account attribution.
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.project;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -67,6 +68,18 @@ public interface TeamDecisionRepository extends Repository<TeamDecision, UUID> {
             String state,
             @Nullable String note,
             long decidedBy) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.project.TeamDecisionRepository$DecisionVersion(d.id, d.versionId)
+        FROM TeamDecision d
+        WHERE d.workspaceId = :workspaceId AND d.teamId = :teamId AND d.id IN :recordIds
+        """)
+    List<DecisionVersion> findVersions(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("recordIds") Collection<UUID> recordIds);
+
+    record DecisionVersion(UUID decisionId, UUID versionId) {}
 
     /**
      * The current record of one chain. {@code decidedBy} is null once an erasure removed the author; the port for other
