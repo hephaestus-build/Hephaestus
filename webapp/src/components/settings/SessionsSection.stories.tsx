@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import { storySessions } from "@/stories/sessions-story-mock-data";
 import { Stateful } from "@/stories/stateful";
-import { daysBefore } from "@/stories/story-clock";
+import { daysBefore, hoursBefore, secondsAfter } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 
 import { SessionsSection, type SessionsSectionProps, type SessionsState } from "./SessionsSection";
@@ -290,12 +290,15 @@ export const MixedList = meta.story({
 	},
 });
 
+/** The start of a minute five hours ago, so that a time 30 seconds later shows the same minute. */
+const minuteStart = new Date(Math.floor(hoursBefore(5).getTime() / 60_000) * 60_000);
+
 const figmaSessions = storySessions.flatMap((session) =>
 	session.client === "FIGMA_PLUGIN"
 		? [
-				session,
+				{ ...session, issuedAt: minuteStart },
 				{ ...session, sessionId: "sess-figma-007", issuedAt: daysBefore(2) },
-				{ ...session, sessionId: "sess-figma-008" },
+				{ ...session, sessionId: "sess-figma-008", issuedAt: secondsAfter(minuteStart, 30) },
 			]
 		: [],
 );
