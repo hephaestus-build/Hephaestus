@@ -1324,7 +1324,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         var slug = "conversation-" + UUID.randomUUID();
         var connection = context.getBean(LlmConnectionRepository.class).save(LlmCatalogTestFixtures.connection(slug));
         var model = context.getBean(LlmModelRepository.class)
-                .save(LlmCatalogTestFixtures.model(connection, slug, "contract-model"));
+                .save(LlmCatalogTestFixtures.cloudModel(connection, slug, "contract-model"));
         context.getBean(WorkspaceModelAssignmentRepository.class)
                 .saveAndFlush(LlmCatalogTestFixtures.conversationBinding(workspace, model));
     }

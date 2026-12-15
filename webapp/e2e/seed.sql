@@ -26,7 +26,7 @@ INSERT INTO workspace_model_assignment (id, workspace_id, purpose, instance_mode
 VALUES (2, 1, 'CONVERSATION', 2, true, 300, now(), now())
 ON CONFLICT (id) DO NOTHING;
 
--- Model 3 answers the test developer's questions under the In-house choice.
+-- Model 3 is the only declared conversation model in the packaged suite.
 INSERT INTO llm_model (id, connection_id, slug, display_name, upstream_model_id, context_window, max_output_tokens, visibility, enabled, operated_by, created_at)
 VALUES (3, 1, 'in-house-model', 'In-house model', 'in-house-model', 128000, 32000, 'PUBLIC', true, 'OWN_ORGANISATION', now())
 ON CONFLICT (id) DO NOTHING;
@@ -55,7 +55,8 @@ ON CONFLICT DO NOTHING;
 INSERT INTO membership (workspace_id, account_id, role)
 SELECT 1, id, 'ADMIN' FROM account WHERE primary_email = 'e2e@dev.invalid'
 ON CONFLICT DO NOTHING;
-UPDATE account SET ai_choice = 'IN_HOUSE_ONLY', ai_choice_at = now()
+-- The synthetic account can use the in-house model and the optional live suite's Cloud model.
+UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now()
 WHERE primary_email = 'e2e@dev.invalid' AND ai_choice IS NULL;
 
 -- One answered exchange in the e2e developer's conversation: `conversation.spec.ts` votes on the answer. The

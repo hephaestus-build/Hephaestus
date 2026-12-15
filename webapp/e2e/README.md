@@ -59,8 +59,9 @@ E2E_LLM_BASE_URL=https://llm.example/v1 E2E_LLM_KEY=... E2E_MODEL=... \
 
 The live spec keeps one instance connection, `e2e-live-llm`. Each run sets its key again, so a rotated key
 takes effect. If its base URL, protocol or auth mode differ from the variables, the run stops and says so,
-because the server cannot change them. Delete the connection to switch providers. The spec binds the model to
-Hephaestus in the `e2e` workspace and binds the seeded model again when it ends.
+because the server cannot change them. Delete the connection to switch providers. The synthetic account needs
+the Cloud choice from the seed. The spec assigns the provider model to the empty Cloud slot in the `e2e`
+workspace and removes that assignment when it ends. The seeded in-house model stays in place.
 
 `accessibility.spec.ts` is the integrated half of the accessibility evaluation: axe on every route in both
 colour schemes, a Tab walk, reflow, menus, dialogs and three keyboard-only processes. It needs only the
