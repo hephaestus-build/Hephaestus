@@ -26,9 +26,7 @@ INSERT INTO workspace_model_assignment (id, workspace_id, purpose, instance_mode
 VALUES (2, 1, 'CONVERSATION', 2, true, 300, now(), now())
 ON CONFLICT (id) DO NOTHING;
 
--- The Hephaestus page offers Hephaestus once a model is ready under some AI choice, and a developer who has not chosen is
--- answered from the undeclared slot, which holds only a model with undeclared data handling. Model 3 declares
--- that it runs in house and fills the in-house slot.
+-- Model 3 answers the test developer's questions under the In-house choice.
 INSERT INTO llm_model (id, connection_id, slug, display_name, upstream_model_id, context_window, max_output_tokens, visibility, enabled, operated_by, created_at)
 VALUES (3, 1, 'in-house-model', 'In-house model', 'in-house-model', 128000, 32000, 'PUBLIC', true, 'OWN_ORGANISATION', now())
 ON CONFLICT (id) DO NOTHING;
@@ -57,6 +55,8 @@ ON CONFLICT DO NOTHING;
 INSERT INTO membership (workspace_id, account_id, role)
 SELECT 1, id, 'ADMIN' FROM account WHERE primary_email = 'e2e@dev.invalid'
 ON CONFLICT DO NOTHING;
+UPDATE account SET ai_choice = 'IN_HOUSE_ONLY', ai_choice_at = now()
+WHERE primary_email = 'e2e@dev.invalid' AND ai_choice IS NULL;
 
 -- One answered exchange in the e2e developer's conversation: `conversation.spec.ts` votes on the answer. The
 -- question is older than anything a test asks, so every test's own messages are the newest.

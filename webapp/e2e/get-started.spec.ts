@@ -134,7 +134,7 @@ test("at 320 px Get started is a line in the page, and the example keeps to its 
 	await page.clock.setFixedTime(NOW);
 
 	await page.goto(PROFILE);
-	const entry = page.getByRole("link", { name: /^Get started 0 of 1 done/u });
+	const entry = page.getByRole("link", { name: /^Get started 1 of 2 done/u });
 	await expect(entry).toBeVisible();
 	// Nothing floats: no sidebar button on a narrow window.
 	await expect(page.getByRole("button", { name: /^Get started/u })).toHaveCount(0);
@@ -150,6 +150,7 @@ test("at 320 px Get started is a line in the page, and the example keeps to its 
 	const sectionHeading = section.getByRole("heading", { level: 2, name: "Get started" });
 	await expect(sectionHeading).toBeFocused();
 	await expect(sectionHeading).toBeInViewport();
+	await expect(section.getByText("You chose In-house.", { exact: true })).toBeVisible();
 	await shot(page, "320-get-started-page");
 
 	const example = section.getByRole("link", { name: "Follow an example of feedback" });
@@ -195,7 +196,7 @@ test("on a wide window the sidebar button opens the list, covers nothing, and Es
 	await page.clock.setFixedTime(NOW);
 
 	await page.goto(PROFILE);
-	const button = page.getByRole("button", { name: "Get started 0 of 1 done" });
+	const button = page.getByRole("button", { name: "Get started 1 of 2 done" });
 	// The button sits in the sidebar's footer, its own column: in view at the page's top and end.
 	await page.evaluate(() => window.scrollTo(0, 0));
 	await expect(button).toBeInViewport({ ratio: 1 });
@@ -208,6 +209,7 @@ test("on a wide window the sidebar button opens the list, covers nothing, and Es
 	await page.keyboard.press("Enter");
 	const list = page.getByRole("dialog", { name: "Get started" });
 	await expect(list).toBeVisible();
+	await expect(list.getByText("You chose In-house.", { exact: true })).toBeVisible();
 	await expect(list).toBeInViewport({ ratio: 1 });
 	await expect(button).toBeInViewport({ ratio: 1 });
 	await expect(
