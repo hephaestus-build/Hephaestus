@@ -5873,6 +5873,32 @@ export const HostCoverageSchema = {
 	],
 } as const;
 
+export const HostObservationCitationSchema = {
+	type: "object",
+	description:
+		"An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never\n by the node that the editor holds now, which may have changed or gone.",
+	properties: {
+		elementId: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+			description:
+				"The element as the reviewed version's index named it; absent when the version has ended or its index holds no such element.",
+		},
+		snapshotId: {
+			type: "string",
+			format: "uuid",
+			description: "Absent once the version's snapshot is gone.",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["elementId", "versionId"],
+} as const;
+
 export const HostPairingSchema = {
 	type: "object",
 	description: "A new pairing request. The host shows the code; a member types it in Hephaestus",
@@ -5960,6 +5986,177 @@ export const HostPairingRequestSchema = {
 		},
 	},
 	required: ["clientKind", "codeChoices", "createdAt", "deviceLabel", "expiresAt", "pairingId"],
+} as const;
+
+export const HostReviewSchema = {
+	type: "object",
+	description:
+		"A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets\n no status, outcome or severity name.",
+	properties: {
+		audienceText: {
+			type: "string",
+		},
+		evidenceAvailable: {
+			type: "boolean",
+			description: "False once the reviewed version has ended: the review shows no observation.",
+		},
+		evidenceText: {
+			type: "string",
+			description:
+				"What a host shows in place of the observations once the reviewed version has ended; absent while the evidence is available.",
+		},
+		itemId: {
+			type: "integer",
+			format: "int64",
+			description: "The team item of the reviewed version",
+		},
+		observations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostReviewObservation",
+			},
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		sequence: {
+			type: "integer",
+			format: "int32",
+			description: "The number of the reviewed version in its item",
+		},
+		statusText: {
+			type: "string",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: [
+		"audienceText",
+		"evidenceAvailable",
+		"itemId",
+		"observations",
+		"reviewId",
+		"sequence",
+		"statusText",
+		"versionId",
+	],
+} as const;
+
+export const HostReviewObservationSchema = {
+	type: "object",
+	description:
+		"One observation. The summaries are absent where its sources may not be used for delivered feedback, and so are\n its citations.",
+	properties: {
+		citations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostObservationCitation",
+			},
+		},
+		observationId: {
+			type: "string",
+			format: "uuid",
+		},
+		outcomeText: {
+			type: "string",
+		},
+		practiceName: {
+			type: "string",
+		},
+		problems: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/HostReviewProblem",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		summary: {
+			type: "string",
+		},
+	},
+	required: ["citations", "observationId", "outcomeText", "practiceName", "problems", "recordedAt"],
+} as const;
+
+export const HostReviewProblemSchema = {
+	type: "object",
+	properties: {
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+		severityText: {
+			type: "string",
+		},
+		summary: {
+			type: "string",
+		},
+	},
+	required: ["problemId", "severityText"],
+} as const;
+
+export const HostReviewRequestSchema = {
+	type: "object",
+	description:
+		"An editor host asks for the review of a version that its team project submitted, under the review setup that staff\n offered the team now. It needs no request key: each version has one review for each setup and set of practice\n versions, so a repeat returns the same review.",
+	properties: {
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["versionId"],
+} as const;
+
+export const HostReviewStartedSchema = {
+	type: "object",
+	description:
+		"The team's review of the version: the one this request started, or the one the version already had.",
+	properties: {
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["reviewId"],
+} as const;
+
+export const HostReviewSummarySchema = {
+	type: "object",
+	description: "A review as a host lists it. A host reads its observations with the review read.",
+	properties: {
+		evidenceAvailable: {
+			type: "boolean",
+			description:
+				"False once the reviewed version has ended: the review read shows no observation.",
+		},
+		requestedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		sequence: {
+			type: "integer",
+			format: "int32",
+			description: "The number of the reviewed version in its item",
+		},
+		statusText: {
+			type: "string",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["evidenceAvailable", "requestedAt", "reviewId", "sequence", "statusText", "versionId"],
 } as const;
 
 export const HostSessionSchema = {
@@ -6224,6 +6421,70 @@ export const HostTeamSchema = {
 		},
 	},
 	required: ["teamId", "teamName", "workspaceName", "workspaceSlug"],
+} as const;
+
+export const HostTeamDetailSchema = {
+	type: "object",
+	description: "A team project that an editor host's session acts for, with the team's items",
+	properties: {
+		items: {
+			type: "array",
+			description:
+				"The team's items that have a version to read, the item with the newest submission first",
+			items: {
+				$ref: "#/components/schemas/HostTeamItem",
+			},
+		},
+		teamId: {
+			type: "string",
+			format: "uuid",
+		},
+		teamName: {
+			type: "string",
+		},
+		workspaceName: {
+			type: "string",
+		},
+		workspaceSlug: {
+			type: "string",
+		},
+	},
+	required: ["items", "teamId", "teamName", "workspaceName", "workspaceSlug"],
+} as const;
+
+export const HostTeamItemSchema = {
+	type: "object",
+	description: "A team item, with its newest version that can still be read.",
+	properties: {
+		itemId: {
+			type: "integer",
+			format: "int64",
+		},
+		kind: {
+			type: "string",
+		},
+		latestReview: {
+			$ref: "#/components/schemas/HostReviewSummary",
+			description:
+				"The review asked for last on the highest version of the item that has a review that the member may read. A later review of a lower version does not replace it. Absent while the item has no such review, and on each item after the first 50.",
+		},
+		newestSequence: {
+			type: "integer",
+			format: "int32",
+		},
+		newestSubmittedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		newestVersionId: {
+			type: "string",
+			format: "uuid",
+		},
+		title: {
+			type: "string",
+		},
+	},
+	required: ["itemId", "kind", "newestSequence", "newestSubmittedAt", "newestVersionId"],
 } as const;
 
 export const IdentitySchema = {

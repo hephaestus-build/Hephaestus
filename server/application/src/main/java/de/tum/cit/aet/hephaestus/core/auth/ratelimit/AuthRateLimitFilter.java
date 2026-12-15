@@ -100,7 +100,9 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         // A member's pairing page: the read, the approval and the refusal of a pairing request.
         HOST_CODE_ENTRY("host-code-entry", true, false, true, true),
         // An editor host's previews and submissions of team work, keyed by the session's account (ADR 0175).
-        HOST_SUBMISSION("host-submission", true, false);
+        HOST_SUBMISSION("host-submission", true, false),
+        // An editor host's reads of a review and of its team's items, which a plugin polls while the review runs.
+        HOST_REVIEW_READ("host-review-read", true, false);
 
         private final String namespace;
         /** Whether the limit keys by account (with IP fallback) vs. always by IP. */
@@ -241,7 +243,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/conversation/turns")) {
             return Endpoint.CONVERSATION_TURNS;
         }
-        if ("POST".equals(method) && path.matches("/workspaces/[^/]+/practices/review-requests")) {
+        // An editor host's review request spends the same budget of the account as a personal one from the app. They
+        // share one bucket only while the app token's subject is the account id, which the host session's key uses.
+        if ("POST".equals(method)
+                && (path.matches("/workspaces/[^/]+/practices/review-requests")
+                        || path.matches("/workspaces/[^/]+/host/teams/[^/]+/reviews"))) {
             return Endpoint.REVIEW_REQUEST;
         }
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/mcp")) {
@@ -267,6 +273,11 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         }
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/(previews|submissions)")) {
             return Endpoint.HOST_SUBMISSION;
+        }
+        // A plugin polls a review and its team's items, each with the account's own budget of host reads.
+        if (("GET".equals(method) || "HEAD".equals(method))
+                && path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+)?")) {
+            return Endpoint.HOST_REVIEW_READ;
         }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {
             return Endpoint.BROWSER_REPORTS;
@@ -294,6 +305,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
             case HOST_CODE_ENTRY -> properties.hostCodeEntry();
             case HOST_SESSION -> properties.hostSession();
             case HOST_SUBMISSION -> properties.hostSubmission();
+            case HOST_REVIEW_READ -> properties.hostReviewRead();
         };
     }
 

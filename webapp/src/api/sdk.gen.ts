@@ -170,6 +170,7 @@ export { getFeedbackModeRollup } from "./sdk/getFeedbackModeRollup.gen.js";
 export { getFirstAgreement } from "./sdk/getFirstAgreement.gen.js";
 export { getGitLabRepositorySelection } from "./sdk/getGitLabRepositorySelection.gen.js";
 export { getHostPairing } from "./sdk/getHostPairing.gen.js";
+export { getHostReview } from "./sdk/getHostReview.gen.js";
 export { getHostTeam } from "./sdk/getHostTeam.gen.js";
 export { getInstanceCatalog } from "./sdk/getInstanceCatalog.gen.js";
 export { getInstanceDefinitionOptions } from "./sdk/getInstanceDefinitionOptions.gen.js";
@@ -378,6 +379,7 @@ export { replayInstallationDeadLetter } from "./sdk/replayInstallationDeadLetter
 export { reportBrowserFaults } from "./sdk/reportBrowserFaults.gen.js";
 export { reportWebVitals } from "./sdk/reportWebVitals.gen.js";
 export { requestDataExport } from "./sdk/requestDataExport.gen.js";
+export { requestHostReview } from "./sdk/requestHostReview.gen.js";
 export { requestReview } from "./sdk/requestReview.gen.js";
 export { requestTeamReview } from "./sdk/requestTeamReview.gen.js";
 export { resetCatalogGroup } from "./sdk/resetCatalogGroup.gen.js";

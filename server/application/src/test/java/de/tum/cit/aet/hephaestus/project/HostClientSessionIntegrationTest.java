@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.project.dto.HostSessionDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostTeamDTO;
+import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -34,6 +35,7 @@ import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -232,8 +234,9 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
         host.get(session.accessToken(), teamPath(course, team))
                 .expectStatus()
                 .isOk()
-                .expectBody(HostTeamDTO.class)
-                .isEqualTo(new HostTeamDTO(team, "Cup return", course.getWorkspaceSlug(), course.getDisplayName()));
+                .expectBody(HostTeamDetailDTO.class)
+                .isEqualTo(new HostTeamDetailDTO(
+                        team, "Cup return", course.getWorkspaceSlug(), course.getDisplayName(), List.of()));
     }
 
     // B3: a team the member is not in, of another workspace, a removed team, an unknown id and a non-id: one body
@@ -569,6 +572,51 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .isZero();
     }
 
+    // The list and the team's read agree: a workspace without the team mentor answers its team like an unknown team
+    @Test
+    void shouldAnswerTheReadOfATeamOfAWorkspaceWithoutTheTeamMentorLikeAnUnknownTeam() {
+        var unknown = unknownTeam();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = FALSE WHERE id = ?", course.getId());
+
+        var refused = problem(host.get(session.accessToken(), teamPath(course, team)), HttpStatus.NOT_FOUND);
+
+        assertThat(stable(refused)).isEqualTo(unknown);
+    }
+
+    // ... and leaves that team out of the list, beside a team of a workspace with the team mentor on
+    @Test
+    void shouldLeaveATeamOfAWorkspaceWithoutTheTeamMentorOutOfTheList() {
+        Workspace off = workspace(member);
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = FALSE WHERE id = ?", off.getId());
+        team(off, "Mentor off", member);
+
+        assertThat(list(session))
+                .containsExactly(
+                        new HostTeamDTO(team, "Cup return", course.getWorkspaceSlug(), course.getDisplayName()));
+    }
+
+    // ... and so do both review routes, the read of a review and the request of one
+    @Test
+    void shouldAnswerBothReviewRoutesOfATeamOfAWorkspaceWithoutTheTeamMentorLikeAnUnknownTeam() {
+        var unknown = unknownTeam();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = FALSE WHERE id = ?", course.getId());
+
+        var reading = problem(
+                host.get(session.accessToken(), teamPath(course, team) + "/reviews/" + UUID.randomUUID()),
+                HttpStatus.NOT_FOUND);
+        var asking = problem(
+                http.post()
+                        .uri(teamPath(course, team) + "/reviews")
+                        .headers(h -> h.setBearerAuth(session.accessToken()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(Map.of("versionId", UUID.randomUUID()))
+                        .exchange(),
+                HttpStatus.NOT_FOUND);
+
+        assertThat(stable(reading)).isEqualTo(unknown);
+        assertThat(stable(asking)).isEqualTo(unknown);
+    }
+
     // E1: the session list shows the host session with its kind, label and scopes; a web session has no scopes
     @Test
     void shouldListTheHostSessionWithItsDeviceLabelAndScopesInTheSettings() {
@@ -633,6 +681,8 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
     private Workspace workspace(long... accounts) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
                 "host-" + UUID.randomUUID().toString().substring(0, 8)));
+        // A team's read lists its items, which a workspace without the team mentor refuses as an unknown team.
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", workspace.getId());
         for (long account : accounts) {
             memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
         }

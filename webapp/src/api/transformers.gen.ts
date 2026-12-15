@@ -70,6 +70,8 @@ import type {
 	GetDataExportStatusResponse,
 	GetFirstAgreementResponse,
 	GetHostPairingResponse,
+	GetHostReviewResponse,
+	GetHostTeamResponse,
 	GetIntegrationCatalogResponse,
 	GetItemFactsResponse,
 	GetItemTraceResponse,
@@ -1933,6 +1935,48 @@ export const updateFeaturesResponseTransformer = async (
 	data: any,
 ): Promise<UpdateFeaturesResponse> => {
 	data = workspaceSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostReviewSummarySchemaResponseTransformer = (data: any) => {
+	data.requestedAt = new Date(data.requestedAt);
+	return data;
+};
+
+const hostTeamItemSchemaResponseTransformer = (data: any) => {
+	if (data.latestReview) {
+		data.latestReview = hostReviewSummarySchemaResponseTransformer(data.latestReview);
+	}
+	data.newestSubmittedAt = new Date(data.newestSubmittedAt);
+	return data;
+};
+
+const hostTeamDetailSchemaResponseTransformer = (data: any) => {
+	data.items = data.items.map((item: any) => hostTeamItemSchemaResponseTransformer(item));
+	return data;
+};
+
+export const getHostTeamResponseTransformer = async (data: any): Promise<GetHostTeamResponse> => {
+	data = hostTeamDetailSchemaResponseTransformer(data);
+	return data;
+};
+
+const hostReviewObservationSchemaResponseTransformer = (data: any) => {
+	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
+const hostReviewSchemaResponseTransformer = (data: any) => {
+	data.observations = data.observations.map((item: any) =>
+		hostReviewObservationSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const getHostReviewResponseTransformer = async (
+	data: any,
+): Promise<GetHostReviewResponse> => {
+	data = hostReviewSchemaResponseTransformer(data);
 	return data;
 };
 

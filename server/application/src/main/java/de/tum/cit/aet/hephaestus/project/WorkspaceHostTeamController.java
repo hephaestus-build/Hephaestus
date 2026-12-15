@@ -1,7 +1,12 @@
 package de.tum.cit.aet.hephaestus.project;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissionRefusedException;
-import de.tum.cit.aet.hephaestus.project.dto.HostTeamDTO;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Item;
+import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
+import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO;
+import de.tum.cit.aet.hephaestus.project.dto.HostTeamDetailDTO.HostTeamItemDTO;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -33,19 +38,31 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class WorkspaceHostTeamController {
 
     private final ProjectTeamRepository teams;
+    private final TeamSubmissions submissions;
+    private final TeamReviewObservations reviews;
 
     @GetMapping("/{teamId}")
     @Operation(
             operationId = "getHostTeam",
-            summary = "Read one team project of this session",
-            description = "Answers like an unknown team when the session's account is not a current member of the team"
+            summary = "Read one team project of this session, with its items",
+            description = "Each item has its newest version and its latest review that the member may read."
+                    + " Answers like an unknown team when the session's account is not a current member of the team"
                     + " and of its workspace, the team is removed, or the path names another slug than the current one"
                     + " of the team's workspace.")
+    @ApiResponse(responseCode = "200", description = "The team project and its items", useReturnTypeSchema = true)
+    @ApiResponse(
+            responseCode = "401",
+            description = "The session is not valid (grant-invalid)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description = "No such team for this account (unknown-team)",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public HostTeamDTO read(
+    @ApiResponse(
+            responseCode = "429",
+            description = "This account read its teams and reviews too often. Retry-After says when to read again.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    public HostTeamDetailDTO read(
             @AuthenticationPrincipal HostSessionPrincipal session,
             WorkspaceContext workspace,
             @PathVariable UUID teamId) {
@@ -54,6 +71,23 @@ public class WorkspaceHostTeamController {
         String name = teams.findStandingName(workspace.id(), scope.teamId())
                 .orElseThrow(
                         () -> new TeamSubmissionRefusedException(TeamSubmissionRefusedException.Reason.UNAVAILABLE));
-        return new HostTeamDTO(scope.teamId(), name, workspace.slug(), workspace.displayName());
+        // The items' read checks the membership again, as a submission does.
+        var items = submissions.items(new Sender(workspace.id(), scope.teamId(), session.accountId()));
+        var latest = reviews.latest(
+                workspace.id(),
+                scope.teamId(),
+                session.accountId(),
+                items.stream()
+                        .limit(HostTeamDetailDTO.REVIEWED_ITEMS)
+                        .map(Item::itemId)
+                        .toList());
+        return new HostTeamDetailDTO(
+                scope.teamId(),
+                name,
+                workspace.slug(),
+                workspace.displayName(),
+                items.stream()
+                        .map(item -> HostTeamItemDTO.from(item, latest.get(item.itemId())))
+                        .toList());
     }
 }

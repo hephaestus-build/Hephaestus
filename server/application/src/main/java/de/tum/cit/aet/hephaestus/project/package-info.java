@@ -18,6 +18,7 @@
             "core::runtime",
             "core::web",
             "integration.core::spi",
+            "practices::spi",
             "workspace::authorization",
             "workspace::context",
             "workspace::spi"

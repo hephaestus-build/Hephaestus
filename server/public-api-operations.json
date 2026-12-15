@@ -715,6 +715,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/integrations/dead-letters",
 		"access": "public",
 		"callers": [
@@ -1665,6 +1669,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews",
 		"access": "internal"
 	},
 	{

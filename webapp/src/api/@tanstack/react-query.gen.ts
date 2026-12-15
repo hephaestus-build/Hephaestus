@@ -387,6 +387,7 @@ export {
 	getGitLabRepositorySelectionQueryKey,
 } from "./react-query/getGitLabRepositorySelection.gen.js";
 export { getHostPairingOptions, getHostPairingQueryKey } from "./react-query/getHostPairing.gen.js";
+export { getHostReviewOptions, getHostReviewQueryKey } from "./react-query/getHostReview.gen.js";
 export { getHostTeamOptions, getHostTeamQueryKey } from "./react-query/getHostTeam.gen.js";
 export {
 	getInstanceCatalogOptions,
@@ -1021,6 +1022,7 @@ export { replayInstallationDeadLetterMutation } from "./react-query/replayInstal
 export { reportBrowserFaultsMutation } from "./react-query/reportBrowserFaults.gen.js";
 export { reportWebVitalsMutation } from "./react-query/reportWebVitals.gen.js";
 export { requestDataExportMutation } from "./react-query/requestDataExport.gen.js";
+export { requestHostReviewMutation } from "./react-query/requestHostReview.gen.js";
 export { requestReviewMutation } from "./react-query/requestReview.gen.js";
 export { requestTeamReviewMutation } from "./react-query/requestTeamReview.gen.js";
 export { resetCatalogGroupMutation } from "./react-query/resetCatalogGroup.gen.js";

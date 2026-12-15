@@ -3059,6 +3059,23 @@ export type HostCoverage = Omit<ResultCoverage, "source"> & {
 };
 
 /**
+ * An element of the reviewed version that the observation cites. A host names the element by <code>label</code>, never
+ * by the node that the editor holds now, which may have changed or gone.
+ */
+export type HostObservationCitation = {
+	elementId: string;
+	/**
+	 * The element as the reviewed version's index named it; absent when the version has ended or its index holds no such element.
+	 */
+	label?: string;
+	/**
+	 * Absent once the version's snapshot is gone.
+	 */
+	snapshotId?: string;
+	versionId: string;
+};
+
+/**
  * A new pairing request. The host shows the code; a member types it in Hephaestus
  */
 export type HostPairing = {
@@ -3110,6 +3127,88 @@ export type HostPairingRequest = {
 	deviceLabel: string;
 	expiresAt: Date;
 	pairingId: string;
+};
+
+/**
+ * A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
+ * no status, outcome or severity name.
+ */
+export type HostReview = {
+	audienceText: string;
+	/**
+	 * False once the reviewed version has ended: the review shows no observation.
+	 */
+	evidenceAvailable: boolean;
+	/**
+	 * What a host shows in place of the observations once the reviewed version has ended; absent while the evidence is available.
+	 */
+	evidenceText?: string;
+	/**
+	 * The team item of the reviewed version
+	 */
+	itemId: number;
+	observations: Array<HostReviewObservation>;
+	reviewId: string;
+	/**
+	 * The number of the reviewed version in its item
+	 */
+	sequence: number;
+	statusText: string;
+	versionId: string;
+};
+
+/**
+ * One observation. The summaries are absent where its sources may not be used for delivered feedback, and so are
+ * its citations.
+ */
+export type HostReviewObservation = {
+	citations: Array<HostObservationCitation>;
+	observationId: string;
+	outcomeText: string;
+	practiceName: string;
+	problems: Array<HostReviewProblem>;
+	recordedAt: Date;
+	summary?: string;
+};
+
+export type HostReviewProblem = {
+	problemId: string;
+	severityText: string;
+	summary?: string;
+};
+
+/**
+ * An editor host asks for the review of a version that its team project submitted, under the review setup that staff
+ * offered the team now. It needs no request key: each version has one review for each setup and set of practice
+ * versions, so a repeat returns the same review.
+ */
+export type HostReviewRequest = {
+	versionId: string;
+};
+
+/**
+ * The team's review of the version: the one this request started, or the one the version already had.
+ */
+export type HostReviewStarted = {
+	reviewId: string;
+};
+
+/**
+ * A review as a host lists it. A host reads its observations with the review read.
+ */
+export type HostReviewSummary = {
+	/**
+	 * False once the reviewed version has ended: the review read shows no observation.
+	 */
+	evidenceAvailable: boolean;
+	requestedAt: Date;
+	reviewId: string;
+	/**
+	 * The number of the reviewed version in its item
+	 */
+	sequence: number;
+	statusText: string;
+	versionId: string;
 };
 
 /**
@@ -3229,6 +3328,36 @@ export type HostTeam = {
 	teamName: string;
 	workspaceName: string;
 	workspaceSlug: string;
+};
+
+/**
+ * A team project that an editor host's session acts for, with the team's items
+ */
+export type HostTeamDetail = {
+	/**
+	 * The team's items that have a version to read, the item with the newest submission first
+	 */
+	items: Array<HostTeamItem>;
+	teamId: string;
+	teamName: string;
+	workspaceName: string;
+	workspaceSlug: string;
+};
+
+/**
+ * A team item, with its newest version that can still be read.
+ */
+export type HostTeamItem = {
+	itemId: number;
+	kind: string;
+	/**
+	 * The review asked for last on the highest version of the item that has a review that the member may read. A later review of a lower version does not replace it. Absent while the item has no such review, and on each item after the first 50.
+	 */
+	latestReview?: HostReviewSummary;
+	newestSequence: number;
+	newestSubmittedAt: Date;
+	newestVersionId: string;
+	title?: string;
 };
 
 export type Identity = {
@@ -20004,9 +20133,17 @@ export type GetHostTeamData = {
 
 export type GetHostTeamErrors = {
 	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
 	 * No such team for this account (unknown-team)
 	 */
 	404: ProblemDetail;
+	/**
+	 * This account read its teams and reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -20018,6 +20155,15 @@ export type GetHostTeamErrors = {
 };
 
 export type GetHostTeamError = GetHostTeamErrors[keyof GetHostTeamErrors];
+
+export type GetHostTeamResponses = {
+	/**
+	 * The team project and its items
+	 */
+	200: HostTeamDetail;
+};
+
+export type GetHostTeamResponse = GetHostTeamResponses[keyof GetHostTeamResponses];
 
 export type PreviewHostSubmissionData = {
 	body: HostSubmissionDraft;
@@ -20075,6 +20221,110 @@ export type PreviewHostSubmissionResponses = {
 
 export type PreviewHostSubmissionResponse =
 	PreviewHostSubmissionResponses[keyof PreviewHostSubmissionResponses];
+
+export type RequestHostReviewData = {
+	body: HostReviewRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews";
+};
+
+export type RequestHostReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such team project for this session (unknown-team), or no version of it that the member can ask a review for, or no review setup for the team
+	 */
+	404: ProblemDetail;
+	/**
+	 * The team or the version changed while the request ran, so no review was started
+	 */
+	409: ProblemDetail;
+	/**
+	 * The version was withdrawn or has expired, or the workspace reviews no such work now
+	 */
+	422: ProblemDetail;
+	/**
+	 * The member's review requests or the workspace's AI budget are used up. Retry-After, where present, says when to ask again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type RequestHostReviewError = RequestHostReviewErrors[keyof RequestHostReviewErrors];
+
+export type RequestHostReviewResponses = {
+	/**
+	 * The review of the version
+	 */
+	200: HostReviewStarted;
+};
+
+export type RequestHostReviewResponse =
+	RequestHostReviewResponses[keyof RequestHostReviewResponses];
+
+export type GetHostReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}";
+};
+
+export type GetHostReviewErrors = {
+	/**
+	 * The session is not valid (grant-invalid)
+	 */
+	401: ProblemDetail;
+	/**
+	 * No such team project for this session (unknown-team), or no review of it that the member can read
+	 */
+	404: ProblemDetail;
+	/**
+	 * This account read its teams and reviews too often. Retry-After says when to read again.
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetHostReviewError = GetHostReviewErrors[keyof GetHostReviewErrors];
+
+export type GetHostReviewResponses = {
+	/**
+	 * The review and its newest observations
+	 */
+	200: HostReview;
+};
+
+export type GetHostReviewResponse = GetHostReviewResponses[keyof GetHostReviewResponses];
 
 export type SubmitHostVersionData = {
 	body: HostSubmitRequest;

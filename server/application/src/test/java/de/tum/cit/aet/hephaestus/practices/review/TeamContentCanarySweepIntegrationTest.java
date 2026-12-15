@@ -11,11 +11,13 @@ import static org.mockito.Mockito.doReturn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.core.auth.export.AccountExportRepository;
 import de.tum.cit.aet.hephaestus.core.auth.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
@@ -50,6 +52,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -121,6 +124,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
     private static final String INSTANCE_ADMIN = "hasAuthority('app_admin')";
+    /**
+     * The paths of the host API, which take an editor host's session and refuse an app sign-in (SecurityConfig
+     * HOST_PATHS, ADR 0175). The sweep reads them with each reader's own host session.
+     */
+    private static final Pattern HOST_PATH = Pattern.compile("/(workspaces/[^/]+/)?host/.*");
+
     /** A problem body repeats the requested path, which may hold an id the reader sent. */
     private static final Pattern INSTANCE = Pattern.compile("\"instance\":\"[^\"]*\"");
 
@@ -223,9 +232,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "/product-feedback/mine",
                     "MyProductFeedbackDTO: the person's own reports about the product, tied to no review."),
             Map.entry("/product-feedback/sharing", "ProductFeedbackSharingDTO: consent flags and a repository name."),
-            Map.entry(
-                    W + "/host/teams/{teamId}",
-                    "HostTeamDTO: one team's and workspace's names; the host chain refuses account readers."),
             Map.entry(W + "/team-projects/mine", "TeamProjectRefDTO: the reader's own team projects, by id and name."),
             Map.entry(
                     W + "/team-projects/{teamId}",
@@ -315,7 +321,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     Set.of(
                             W + "/reviews/{reviewId}",
                             W + "/reviews/{reviewId}/results",
-                            W + "/reviews/{reviewId}/compare"),
+                            W + "/reviews/{reviewId}/compare",
+                            W + "/host/teams/{teamProjectId}/reviews/{reviewId}",
+                            W + "/host/teams/{teamId}"),
             Reader.ADMIN_MEMBER,
                     Set.of(W + "/practices/reviews/results/{resultId}", W + "/practices/reviews/problems/{problemId}"));
 
@@ -395,6 +403,12 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ObjectProvider<McpTool> mcpTools;
+
+    @Autowired
+    private HostSessions hostSessions;
+
+    /** Each reader's editor-host session, by account, opened at the first read of a host route. */
+    private final Map<Long, String> hostTokens = new HashMap<>();
 
     @Autowired
     private ConversationService conversations;
@@ -522,6 +536,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         Set<String> staffOnly = new TreeSet<>();
         Set<String> probedRoutes = new TreeSet<>();
         List<String> leaks = new ArrayList<>();
+        // Host routes that answer a reader's app sign-in, which is no host session, with anything but 401.
+        List<String> unsessioned = new ArrayList<>();
+        int hostProbes = 0;
         Set<String> leakRoutes = new TreeSet<>();
         int probed = 0;
         for (Route route : routes()) {
@@ -550,8 +567,15 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     probes.add(new Probe(reader + "(member's)", reader, seeded.memberExportValues(reader)));
             for (Probe probe : probes) {
                 if (!resolvable(route, probe.values())) continue;
-                var response = get(fill(route, probe.values()), seeded.account(probe.reader()));
+                String filled = fill(route, probe.values());
+                var response = get(filled, seeded.account(probe.reader()));
                 if (route.path().equals("/user/work")) assertOwnWorkTrace(probe.reader(), response);
+                if (HOST_PATH.matcher(filled).matches()) {
+                    hostProbes++;
+                    var appOnly = read(filled, appToken(seeded.account(probe.reader())));
+                    if (appOnly.status() != 401)
+                        unsessioned.add(probe.label() + " " + route.path() + " " + appOnly.status());
+                }
                 String body = response.body();
                 answers.computeIfAbsent(route.path(), path -> new ArrayList<>())
                         .add(probe.label() + " " + response.status() + " "
@@ -598,6 +622,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         unprobedListed.removeAll(probedRoutes);
 
         int probes = probed;
+        int hostRouteProbes = hostProbes;
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(leaks)
                     .as(
@@ -617,6 +642,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     .isEmpty();
 
             softly.assertThat(probes).as("probes").isGreaterThan(100);
+            softly.assertThat(hostRouteProbes).as("probes of host routes").isPositive();
+            softly.assertThat(unsessioned)
+                    .as("host routes that answer a reader without a host session with anything but 401")
+                    .isEmpty();
             softly.assertThat(ownSeen)
                     .as("only the removed member's own export holds what the team's review addressed to them")
                     .contains(OWN_EXPORT)
@@ -846,16 +875,34 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     /** One reader's read of every route, with the ids that fill it. */
     private record Probe(String label, Reader reader, Map<String, String> values) {}
 
+    /** The reader's read: with their own host session on a host route, else with their app sign-in. */
     private Response get(String path, long account) {
+        return read(path, HOST_PATH.matcher(path).matches() ? hostToken(account) : appToken(account));
+    }
+
+    private static String appToken(long account) {
+        return "mock-jwt-member-" + account;
+    }
+
+    private Response read(String path, String bearer) {
         var result = client.get()
                 .uri(path)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + account))
+                .headers(headers -> headers.setBearerAuth(bearer))
                 .exchange()
                 .expectBody(String.class)
                 .returnResult();
         return new Response(
                 result.getStatus().value(),
                 Optional.ofNullable(result.getResponseBody()).orElse(""));
+    }
+
+    private String hostToken(long account) {
+        return hostTokens.computeIfAbsent(
+                account,
+                reader -> hostSessions
+                        .open(reader, InstalledClientKind.FIGMA_PLUGIN, "Figma", null)
+                        .orElseThrow()
+                        .accessToken());
     }
 
     /** Each reader's status and the start of the body on {@code routes}, for an assertion's message. */

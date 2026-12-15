@@ -72,6 +72,8 @@ public class TeamReviewOutputService {
      * ({@code TeamReviewObservations}) serve. Empty for a review that the reader may not read, as for an unknown one.
      */
     public record MemberPage(
+            UUID teamId,
+            @Nullable String itemVersion,
             ReviewStatus status,
             boolean evidenceAvailable,
             List<ReviewResultDTO> observations,
@@ -85,8 +87,10 @@ public class TeamReviewOutputService {
         var found = teamReviews.findReadable(workspaceId, reviewId, accountId);
         if (found.isEmpty()) return Optional.empty();
         var review = found.orElseThrow();
+        UUID team = Objects.requireNonNull(review.getAudienceTeamId(), "a readable team review has a team");
         if (!contentStates.unavailable(workspaceId, List.of(review)).isEmpty())
-            return Optional.of(new MemberPage(review.getStatus(), false, List.of(), null));
+            return Optional.of(
+                    new MemberPage(team, review.getItemVersion(), review.getStatus(), false, List.of(), null));
         var after = ResultCursor.decode(cursor);
         var rows = after == null
                 ? output.findFirst(workspaceId, reviewId, size + 1)
@@ -99,8 +103,11 @@ public class TeamReviewOutputService {
         // The version is read again after the rows: an end is permanent, so a version that ended during this read,
         // and whose rows the hourly job deleted, reads as gone, never as a short page.
         if (!contentStates.unavailable(workspaceId, List.of(review)).isEmpty())
-            return Optional.of(new MemberPage(review.getStatus(), false, List.of(), null));
+            return Optional.of(
+                    new MemberPage(team, review.getItemVersion(), review.getStatus(), false, List.of(), null));
         return Optional.of(new MemberPage(
+                team,
+                review.getItemVersion(),
                 review.getStatus(),
                 true,
                 presentation.memberResults(workspaceId, ordered),

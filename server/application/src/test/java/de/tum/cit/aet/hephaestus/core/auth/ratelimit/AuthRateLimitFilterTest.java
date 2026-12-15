@@ -166,6 +166,26 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         assertThat(store).containsOnlyKeys("host-code-entry:acct:" + ACCOUNT_CANARY);
     }
 
+    // Spring answers HEAD with the handler of GET, so a HEAD costs the same reads.
+    @ParameterizedTest
+    @CsvSource({
+        "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "GET, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed",
+        "HEAD, /api/workspaces/demo/host/teams/7c9e6679-7425-40de-944b-e07fc1f90ae7/reviews/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"
+    })
+    void shouldLimitTheReadsOfAnEditorHostByAccount(String method, String path) throws Exception {
+        authenticateAs(ACCOUNT_CANARY);
+
+        filter(props())
+                .doFilter(
+                        new MockHttpServletRequest(method, path),
+                        new MockHttpServletResponse(),
+                        mock(FilterChain.class));
+
+        assertThat(store).containsOnlyKeys("host-review-read:acct:" + ACCOUNT_CANARY);
+    }
+
     // Both pairing limits refuse while the bucket store cannot answer, unlike the sign-in limits
     @ParameterizedTest
     @CsvSource({
@@ -208,7 +228,8 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 defaults.hostPairing(),
                 defaults.hostCodeEntry(),
                 defaults.hostSession(),
-                defaults.hostSubmission());
+                defaults.hostSubmission(),
+                defaults.hostReviewRead());
         var limited = filter(configured);
         limited.doFilter(
                 new MockHttpServletRequest("GET", "/api/public/workspaces/alpha/activity"),
@@ -283,6 +304,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(2, Duration.ofMinutes(1)));
     }
 
@@ -330,6 +352,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(60, Duration.ofMinutes(1)),
+                new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),
                 new AuthRateLimitProperties.Limit(1, Duration.ofMinutes(1)),

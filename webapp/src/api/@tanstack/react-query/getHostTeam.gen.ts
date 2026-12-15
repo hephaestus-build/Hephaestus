@@ -5,18 +5,23 @@ import { queryOptions } from "@tanstack/react-query";
 import { createQueryKey } from "../react-query.gen.js";
 import type { Options } from "../../sdk.gen.js";
 import { getHostTeam } from "../../sdk/getHostTeam.gen.js";
-import type { GetHostTeamData, GetHostTeamError } from "../../types.gen.js";
+import type { GetHostTeamData, GetHostTeamError, GetHostTeamResponse } from "../../types.gen.js";
 
 export const getHostTeamQueryKey = (options: Options<GetHostTeamData>) =>
 	createQueryKey("getHostTeam", options, false, ["Host"]);
 
 /**
- * Read one team project of this session
+ * Read one team project of this session, with its items
  *
- * Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
+ * Each item has its newest version and its latest review that the member may read. Answers like an unknown team when the session's account is not a current member of the team and of its workspace, the team is removed, or the path names another slug than the current one of the team's workspace.
  */
 export const getHostTeamOptions = (options: Options<GetHostTeamData>) =>
-	queryOptions<unknown, GetHostTeamError, unknown, ReturnType<typeof getHostTeamQueryKey>>({
+	queryOptions<
+		GetHostTeamResponse,
+		GetHostTeamError,
+		GetHostTeamResponse,
+		ReturnType<typeof getHostTeamQueryKey>
+	>({
 		queryFn: async ({ queryKey, signal }) => {
 			const { data } = await getHostTeam({
 				...options,
