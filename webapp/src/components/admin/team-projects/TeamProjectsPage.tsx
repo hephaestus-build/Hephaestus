@@ -93,8 +93,10 @@ function TeamMentorSwitch({ enabled, pending, onChange }: TeamMentorSetting) {
 			<Switch
 				checked={enabled}
 				disabled={pending}
-				// It decides whether an AI model reads team work, so only the person changes it (ADR 0170 decision 4).
+				// It decides whether an AI model reads team work, so page tools cannot reach it (ADR 0170
+				// decision 4). The sentence still says what it saves (decision 3).
 				data-agent-hidden
+				data-agent-confirm="Turns the team mentor on or off in this workspace. While it is on, an AI model can read the work that a team submits."
 				// The switch shows the saved value, so it refuses the change and asks for it instead.
 				onCheckedChange={(checked, details) => {
 					details.cancel();
