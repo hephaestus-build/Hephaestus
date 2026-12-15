@@ -3292,11 +3292,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         rolledBack.executeWithoutResult(status -> {
             status.setRollbackOnly();
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            jdbc.update(
-                    "UPDATE feedback f SET person_account_id=? FROM card_command c"
-                            + " WHERE c.operation_id=? AND f.id=c.feedback_id AND f.workspace_id=c.workspace_id",
+            ownerScope.ofJob(Objects.requireNonNull(frozen.accountId()));
+            assertThat(jdbc.update(
+                    "UPDATE feedback SET person_account_id=? WHERE id=? AND workspace_id=?",
                     otherAccount,
-                    UUID.fromString(first.path("operation_id").asString()));
+                    UUID.fromString(first.path("feedback_id").asString()),
+                    first.path("workspace_id").asLong())).isOne();
             assertThat(store.export(new PersonDataSelection(List.of(key)), frozen))
                     .singleElement()
                     .satisfies(row ->

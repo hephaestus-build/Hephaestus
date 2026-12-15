@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
@@ -32,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -44,6 +47,28 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     WebTestClient client;
+
+    @Autowired
+    OwnerScope owners;
+
+    @Test
+    void shouldShowACommandOnlyInTheWorkspaceOfItsFeedback() {
+        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var copy = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        var id = openCommand(page, copy);
+        var tx = new TransactionTemplate(transactionManager);
+        String query = "SELECT operation_id FROM card_command WHERE operation_id=?";
+        tx.executeWithoutResult(status -> {
+            assertThat(jdbc.queryForList(query, UUID.class, id)).isEmpty();
+            owners.ofWorkspaceJob(workspace.getId() + 1);
+            assertThat(jdbc.queryForList(query, UUID.class, id)).isEmpty();
+            assertThat(jdbc.update("DELETE FROM card_command WHERE operation_id=?", id)).isZero();
+        });
+        tx.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspace.getId());
+            assertThat(jdbc.queryForList(query, UUID.class, id)).containsExactly(id);
+        });
+    }
 
     @Test
     void shouldReadNoneWithoutACopyOnTheWorkAndRecordNothing() {
@@ -243,7 +268,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         UUID first = openCommand(page, onWork);
         var before = read(page);
 
-        jdbc.update("UPDATE card_command SET state='DONE', settled_at=now() WHERE operation_id=?", first);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE card_command SET state='DONE', settled_at=now() WHERE operation_id=?", first);
         UUID second = openCommand(page, onWork);
 
         var after = read(page);
@@ -1083,7 +1109,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     /** A command that the person confirmed on the card and that has not settled. */
     private UUID openCommand(Feedback page, Feedback onWork) {
         UUID operationId = UUID.randomUUID();
-        jdbc.update(
+        PostgreSQLTestContainer.ownerJdbc().update(
                 "INSERT INTO card_command(operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,confirmed_at)"
                         + " VALUES (?,?,?,?,'WITHDRAW','PENDING',now())",
                 operationId,

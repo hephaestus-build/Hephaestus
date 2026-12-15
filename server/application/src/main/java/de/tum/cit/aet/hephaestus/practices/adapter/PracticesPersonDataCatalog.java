@@ -271,18 +271,7 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "",
                                 -220),
-                        // A command the person confirmed on the card of their practice feedback.
-                        new CopyingPersonDataStore(
-                                jdbc,
-                                mapper,
-                                identities,
-                                "card_command",
-                                "card_command",
-                                "t.feedback_id IN(" + FEEDBACK_IDS + ") OR t.copy_feedback_id IN(" + FEEDBACK_IDS + ")",
-                                "operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,reason,confirmed_at,settled_at",
-                                "operation_id,workspace_id",
-                                "",
-                                -221),
+                        new CardCommandPersonDataStore(jdbc, mapper, identities, FEEDBACK_IDS),
                         // A thread resolution goes with the developer's copy.
                         new CopyingPersonDataStore(
                                 jdbc,
