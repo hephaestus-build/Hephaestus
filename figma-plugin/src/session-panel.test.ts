@@ -107,14 +107,15 @@ function mount(
 		signOut: new Control(),
 	};
 	let teamRows: readonly string[] | undefined;
-	mountSession({
+	const { session } = mountSession({
 		...controls,
-		showTeams: (rows) => {
-			teamRows = rows;
+		showTeams: (teams) => {
+			teamRows = teams?.map(({ teamName, workspaceName }) => `${teamName} (${workspaceName})`);
 		},
 	});
 	return {
 		...controls,
+		session,
 		panel,
 		document,
 		paths,
@@ -149,6 +150,63 @@ await test("the panel lists teams across workspaces and clears the list on sign-
 	assert.equal(teamRows(), undefined);
 	await setImmediate();
 	assert.deepEqual(paths, [refreshPath, teamList, logoutPath]);
+});
+
+await test("a refresh in the middle of a session keeps the team list", async (t) => {
+	let refreshes = 0;
+	let reads = 0;
+	let stored = saved;
+	// The record advances with each refresh, as Figma's storage does.
+	const advancing = (command: StorageCommand): StorageResult => {
+		if (command.type === "session-store") {
+			stored = command.session;
+			return { type: "session-stored", current: true };
+		}
+		return command.type === "session-load"
+			? { type: "session-loaded", session: stored }
+			: acknowledge(command);
+	};
+	const { session, teamRows, status } = mount(
+		t,
+		(path) => {
+			if (path === refreshPath) {
+				refreshes += 1;
+				return Response.json({
+					...refreshed,
+					accessToken: `access-${refreshes}`,
+					refreshToken: `refresh-${refreshes}`,
+				});
+			}
+			if (path === teamList) {
+				return Response.json([
+					{
+						teamId: "team-1",
+						teamName: "Studio",
+						workspaceSlug: "autumn",
+						workspaceName: "Autumn",
+					},
+				]);
+			}
+			reads += 1;
+			return reads === 1
+				? new Response(null, { status: 401 })
+				: Response.json({
+						teamId: "team-1",
+						teamName: "Studio",
+						workspaceSlug: "autumn",
+						workspaceName: "Autumn",
+						items: [],
+					});
+		},
+		advancing,
+	);
+	await setImmediate();
+	assert.deepEqual(teamRows(), ["Studio (Autumn)"]);
+	const answer = await session.getTeam({ teamId: "team-1", workspaceSlug: "autumn" });
+	assert.equal(answer?.ok, true);
+	assert.equal(refreshes, 2);
+	assert.deepEqual(teamRows(), ["Studio (Autumn)"]);
+	assert.equal(status.textContent, "Connected to Hephaestus");
 });
 
 function notice() {
@@ -384,4 +442,69 @@ await test("a stalled logout leaves Signing out and clears the local connection"
 	assert.equal(action.textContent, "Connect to Hephaestus");
 	assert.deepEqual(paths, [refreshPath, teamList, logoutPath]);
 	assert.equal(commands.at(-1)?.type, "session-clear");
+});
+
+const studio = {
+	teamId: "team-1",
+	teamName: "Studio",
+	workspaceSlug: "autumn",
+	workspaceName: "Autumn",
+};
+
+await test("a refused sign-out shows the teams again", async (t) => {
+	const { action, status, teamRows } = mount(t, (path) => {
+		if (path === refreshPath) {
+			return Response.json(refreshed);
+		}
+		return path === teamList ? Response.json([studio]) : new Response(null, { status: 503 });
+	});
+	await setImmediate();
+	action.click();
+	assert.equal(teamRows(), undefined);
+	await setImmediate();
+	assert.deepEqual(teamRows(), ["Studio (Autumn)"]);
+	assert.equal(status.textContent, "We could not sign out. Try again.");
+	assert.equal(action.textContent, "Sign out");
+});
+
+await test("a team list that arrives after the connection ended never shows", async (t) => {
+	let stored: typeof saved | undefined = saved;
+	let finish: ((response: Response) => void) | undefined;
+	const { action, paths, session, teamRows } = mount(
+		t,
+		async (path) => {
+			if (path === refreshPath) {
+				return Response.json(refreshed);
+			}
+			if (path === teamList && finish === undefined) {
+				// oxlint-disable-next-line promise/avoid-new -- Hold the first list until the connection ended.
+				return new Promise<Response>((resolve) => {
+					finish = resolve;
+				});
+			}
+			return path === teamList
+				? Response.json([{ ...studio, teamName: "Workshop" }])
+				: new Response(null, { status: 500 });
+		},
+		(command) => {
+			if (command.type === "session-store") {
+				stored = command.session;
+			}
+			return command.type === "session-load"
+				? { type: "session-loaded", session: stored }
+				: acknowledge(command);
+		},
+	);
+	await setImmediate();
+	assert.deepEqual(paths, [refreshPath, teamList]);
+	// Another panel paired another account, which this panel finds at its next call.
+	stored = { ...saved, pairingId: "20e2a861-3c36-46e6-957f-5b2745342543" };
+	assert.equal(await session.getTeam(studio), undefined);
+	assert.equal(action.textContent, "Reconnect");
+	action.click();
+	await setImmediate();
+	assert.deepEqual(teamRows(), ["Workshop (Autumn)"]);
+	finish?.(Response.json([studio]));
+	await setImmediate();
+	assert.deepEqual(teamRows(), ["Workshop (Autumn)"]);
 });

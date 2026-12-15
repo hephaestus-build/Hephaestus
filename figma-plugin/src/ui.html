@@ -13,6 +13,10 @@
 			#preview ul { list-style: none; margin: 8px 0; padding: 0; max-height: 180px; overflow: auto; }
 			#preview li { white-space: pre-line; overflow-wrap: anywhere; padding: 2px 0; }
 			#preview .headers { padding-inline-start: 20px; color: #6b6b6b; border: 0; margin: 0; }
+			button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+			select { font: inherit; max-width: 100%; }
+			#review-result h3 { font-size: 13px; margin: 12px 0 4px; }
+			#review-result p { white-space: pre-line; overflow-wrap: anywhere; }
 			.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 			#preview .headers label { display: block; }
 		</style>
@@ -25,11 +29,6 @@
 			<a id="session-link" target="_blank" rel="noopener noreferrer" hidden></a>
 			<button id="session-sign-out" type="button" hidden>Sign out</button>
 		</p>
-		<section id="session-teams" aria-labelledby="session-teams-heading" hidden>
-			<h2 id="session-teams-heading">Your teams</h2>
-			<p id="session-teams-empty" hidden>You have no teams in Hephaestus.</p>
-			<ul id="session-team-list" hidden></ul>
-		</section>
 		<p id="selection" role="status" aria-live="polite"></p>
 		<p class="quiet">Nothing leaves this file until you choose Request review.</p>
 		<button id="preview-show" type="button">Preview</button>
@@ -39,6 +38,22 @@
 			<p id="preview-status" role="status" aria-live="polite"></p>
 			<ul id="preview-rows"></ul>
 			<ul id="preview-notes" class="quiet"></ul>
+		</section>
+		<section id="review" aria-labelledby="review-heading" hidden>
+			<h2 id="review-heading">Request a review</h2>
+			<p id="review-no-teams" hidden>You have no teams in Hephaestus.</p>
+			<div id="review-form">
+				<p><label for="review-team">Team</label><br /><select id="review-team"></select></p>
+				<p><label for="review-target">Submit as</label><br /><select id="review-target"></select></p>
+				<p id="review-destination" class="quiet"></p>
+				<button id="review-submit" type="button" aria-disabled="true">Request review</button>
+			</div>
+			<p id="review-message" role="status" aria-live="polite" tabindex="-1"></p>
+			<button id="review-retry" type="button" hidden>Try again</button>
+			<button id="review-latest" type="button" hidden>Show the latest review</button>
+			<p id="review-announcement" class="sr-only" role="status" aria-live="polite"></p>
+			<div id="review-result" hidden></div>
+			<button id="review-check" type="button" hidden>Check again</button>
 		</section>
 		<details>
 			<summary>For instructors: a button on this section</summary>

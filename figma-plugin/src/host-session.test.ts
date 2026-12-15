@@ -12,11 +12,14 @@ import {
 	parseSessionMessage,
 	parseStorageReply,
 	type SavedSession,
+	isRecord,
 } from "./session-storage.ts";
 import { generatedClientLoader } from "./test-client-loader.ts";
 
 const loader = generatedClientLoader();
-const { createHostSession, SESSION_REQUEST_TIMEOUT_MS } = await import("./host-session.ts");
+const { createHostSession, SESSION_REQUEST_TIMEOUT_MS, SUBMIT_TIMEOUT_MS } =
+	await import("./host-session.ts");
+const { createReviewFlow } = await import("./review-flow.ts");
 loader.deregister();
 
 const origin = "https://example.test";
@@ -1487,7 +1490,7 @@ await test("each team call uses the workspace slug returned by the list", async 
 		if (path === route.list) {
 			return Response.json([team, otherTeam]);
 		}
-		return Response.json(path === paths[0] ? team : otherTeam);
+		return Response.json({ ...(path === paths[0] ? team : otherTeam), items: [] });
 	});
 	await pair();
 	const teams = await session.listTeams();
@@ -1497,7 +1500,10 @@ await test("each team call uses the workspace slug returned by the list", async 
 		requests.map(({ path }) => path),
 		[route.list, ...paths],
 	);
-	assert.deepEqual(details, [team, otherTeam]);
+	assert.deepEqual(details, [
+		{ ok: true, value: { ...team, items: [] } },
+		{ ok: true, value: { ...otherTeam, items: [] } },
+	]);
 });
 
 for (const header of ["7", "Thu, 10 Dec 2026 12:00:07 GMT"]) {
@@ -1705,4 +1711,259 @@ await test("Web Crypto supplies the verifier in a frame without subtle crypto", 
 	assert.notEqual(createCodePair(globalThis.crypto).verifier, verifier);
 	assert.throws(() => createCodePair(undefined), /Web Crypto/u);
 	assert.equal(new URL(pairingLink(origin, pairingId)).search, `?request=${pairingId}`);
+});
+
+const teamPath = "/api/workspaces/autumn-course/host/teams/team-1";
+const versionId = "6f1f4f55-f0e5-45fc-b4f6-51c1c5fd6c11";
+const reviewId = "a2f4a5f0-8a36-4a3e-9d58-3c0a7d4b7a2e";
+const submitted = {
+	created: true,
+	expiresAt: "2027-03-01T00:00:00Z",
+	itemId: 7,
+	sequence: 2,
+	submittedAt: "2026-12-10T12:00:00Z",
+	versionId,
+};
+const problemBody = (slug: string, status: number, detail = "The server's words.") => ({
+	type: `https://docs.hephaestus.build/contributor/api-error-handling#${slug}`,
+	title: "Problem",
+	status,
+	detail,
+});
+const problem = (slug: string, status: number, headers: Record<string, string> = {}) =>
+	Response.json(problemBody(slug, status), {
+		status,
+		headers: { "Content-Type": "application/problem+json", ...headers },
+	});
+
+await test("the team read returns the items and refuses an answer that is not a team read", async () => {
+	const item = {
+		itemId: 7,
+		kind: "team.board",
+		newestSequence: 2,
+		newestVersionId: versionId,
+		newestSubmittedAt: "2026-12-10T12:00:00Z",
+	};
+	const answers = [{ ...team, items: [item] }, { ...team }, { ...team, items: [{ itemId: "7" }] }];
+	const { session, pair } = harness(() => Response.json(answers.shift()));
+	await pair();
+	assert.deepEqual(await session.getTeam(team), { ok: true, value: { ...team, items: [item] } });
+	await assert.rejects(session.getTeam(team), /expected response/u);
+	await assert.rejects(session.getTeam(team), /expected response/u);
+});
+
+await test("a submission sends the draft with its request key and returns the stored version", async () => {
+	const bodies: unknown[] = [];
+	const { session, pair, requests } = harness(async (_path, request) => {
+		bodies.push(await request.json());
+		assert.equal(request.headers.get("Authorization"), `Bearer ${initialAccess}`);
+		return Response.json(submitted, { status: 201 });
+	});
+	await pair();
+	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
+	assert.deepEqual(await session.submitVersion(team, { ...draft, itemId: 7 }), {
+		ok: true,
+		value: submitted,
+	});
+	assert.deepEqual(bodies, [{ ...draft, itemId: 7 }]);
+	assert.deepEqual(
+		requests.map(({ path }) => path),
+		[`${teamPath}/submissions`],
+	);
+});
+
+await test("a refused call returns its kind, the server's detail and when to ask again", async () => {
+	const answers = [
+		() => problem("request-key-reused", 409),
+		() => problem("too-many-requests", 429, { "Retry-After": "30" }),
+		// Spring leaves out the type `about:blank`, so most refusals of a review request have no `type`.
+		() =>
+			Response.json(
+				{ title: "Unprocessable Content", status: 422, detail: "The setup was withdrawn." },
+				{ status: 422 },
+			),
+		() => Response.json({ message: "not a problem" }, { status: 502 }),
+	];
+	const { session, pair, now } = harness(
+		() => answers.shift()?.() ?? new Response(null, { status: 500 }),
+	);
+	await pair();
+	const asked = now();
+	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
+	assert.deepEqual(await session.submitVersion(team, draft), {
+		ok: false,
+		problem: { status: 409, slug: "request-key-reused", detail: "The server's words." },
+	});
+	const limited = await session.requestReview(team, versionId);
+	assert.deepEqual(limited, {
+		ok: false,
+		problem: {
+			status: 429,
+			slug: "too-many-requests",
+			detail: "The server's words.",
+			retryAfterMs: 30_000,
+		},
+	});
+	assert.equal(now(), asked, "the caller gets the 429 at once");
+	assert.deepEqual(await session.requestReview(team, versionId), {
+		ok: false,
+		problem: { status: 422, detail: "The setup was withdrawn." },
+	});
+	assert.deepEqual(await session.readReview(team, reviewId), {
+		ok: false,
+		problem: { status: 502 },
+	});
+});
+
+await test("a review request and a review read check what the server answers", async () => {
+	const review = {
+		reviewId,
+		versionId,
+		itemId: 7,
+		sequence: 2,
+		statusText: "Ready",
+		audienceText: "Your team",
+		evidenceAvailable: true,
+		observations: [],
+	};
+	const answers = [{ reviewId }, {}, review, { ...review, observations: [{ practiceName: "x" }] }];
+	const { session, pair, requests } = harness(() => Response.json(answers.shift()));
+	await pair();
+	assert.deepEqual(await session.requestReview(team, versionId), { ok: true, value: { reviewId } });
+	await assert.rejects(session.requestReview(team, versionId), /expected response/u);
+	assert.deepEqual(await session.readReview(team, reviewId), { ok: true, value: review });
+	await assert.rejects(session.readReview(team, reviewId), /expected response/u);
+	assert.deepEqual(
+		requests.map(({ path }) => path),
+		[
+			`${teamPath}/reviews`,
+			`${teamPath}/reviews`,
+			`${teamPath}/reviews/${reviewId}`,
+			`${teamPath}/reviews/${reviewId}`,
+		],
+	);
+});
+
+await test("a call that is canceled while the token refreshes is never sent", async () => {
+	const cancel = new AbortController();
+	const { session, pair, requests } = harness((path) => {
+		if (path === route.refresh) {
+			cancel.abort();
+			return refreshReply(rotated);
+		}
+		return new Response(null, { status: 401 });
+	});
+	await pair();
+	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
+	assert.deepEqual(await session.submitVersion(team, draft, cancel.signal), {
+		ok: false,
+		problem: { status: 0, slug: "not-sent" },
+	});
+	assert.deepEqual(
+		requests.map(({ path }) => path),
+		[`${teamPath}/submissions`, route.refresh],
+	);
+});
+
+await test("a submission that gets no answer ends after its deadline", async (t) => {
+	const { session, pair } = harness(
+		async () =>
+			// oxlint-disable-next-line promise/avoid-new -- A server that never answers.
+			new Promise<Response>(() => {
+				/* The answer never comes. */
+			}),
+	);
+	await pair();
+	t.mock.timers.enable({ apis: ["setTimeout"] });
+	const draft = { requestKey: versionId, kind: "team.board", normalizer: "n/1", document: "e30=" };
+	const pending = assert.rejects(session.submitVersion(team, draft), /Session request stopped/u);
+	await setImmediate();
+	t.mock.timers.tick(SUBMIT_TIMEOUT_MS);
+	await pending;
+});
+
+function flowOn(session: ReturnType<typeof harness>["session"]) {
+	let keys = 0;
+	const flow = createReviewFlow({
+		session,
+		render() {
+			/* These tests read the view. */
+		},
+		reloadTeams() {
+			/* These tests set the teams. */
+		},
+		now: Date.now,
+		wait: async () =>
+			// oxlint-disable-next-line promise/avoid-new -- The poll never wakes in these tests.
+			new Promise<void>(() => {
+				/* The poll never wakes. */
+			}),
+		newKey: () => `key-${(keys += 1)}`,
+	});
+	return {
+		flow,
+		show: (text: string) => {
+			flow.setPreview({
+				document: {
+					normalizer: "figma-selection/1",
+					elements: [{ id: "1:2", kind: "sticky", parent: null, text }],
+					limitations: [],
+				},
+				tooLarge: false,
+			});
+		},
+		connect: async (teams: HostTeam[]) => {
+			flow.setTeams(teams);
+			await setImmediate();
+		},
+	};
+}
+
+await test("a submission keeps its request key when its reply and then the session are lost", async () => {
+	const keys: unknown[] = [];
+	let down = false;
+	const { session, pair } = harness(async (path, request) => {
+		if (path.endsWith("/submissions")) {
+			const body: unknown = await request.json();
+			keys.push(isRecord(body) && body.requestKey);
+			down = keys.length === 1;
+		}
+		if (down) {
+			throw new Error("The network is down.");
+		}
+		return path.endsWith("/submissions")
+			? Response.json(submitted, { status: 201 })
+			: Response.json({ ...team, items: [] });
+	});
+	const { flow, show, connect } = flowOn(session);
+	await pair();
+	await connect([team]);
+	show("The goal");
+	await flow.submit();
+	assert.match(flow.view().message, /could not reach Hephaestus/u);
+	flow.setTeams(undefined);
+	down = false;
+	await connect([team]);
+	await flow.submit();
+	assert.deepEqual(keys, ["key-1", "key-1"]);
+});
+
+await test("a limited submission is refused at once and is never sent later to the old team", async () => {
+	const { session, pair, requests, now } = harness((path) =>
+		path.endsWith("/submissions")
+			? problem("too-many-requests", 429, { "Retry-After": "600" })
+			: Response.json({ ...team, items: [] }),
+	);
+	const { flow, show, connect } = flowOn(session);
+	await pair();
+	const started = now();
+	await connect([team]);
+	show("The goal and a private note");
+	await flow.submit();
+	assert.match(flow.view().message, /Try again in 10 minutes\./u);
+	assert.equal(flow.view().canSubmit, true);
+	show("The goal");
+	await connect([otherTeam]);
+	assert.equal(requests.filter(({ path }) => path.endsWith("/submissions")).length, 1);
+	assert.equal(now(), started);
 });

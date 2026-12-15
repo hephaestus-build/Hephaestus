@@ -1,13 +1,24 @@
 import { createClient } from "./api/client/index.ts";
 import {
 	createHostPairing,
+	getHostReview,
 	getHostTeam,
 	listHostTeams,
 	logoutHostSession,
 	redeemHostPairing,
 	refreshHostSession,
+	requestHostReview,
+	submitHostVersion,
 } from "./api/sdk.gen.ts";
-import type { HostSessionRefresh, HostTeam } from "./api/types.gen.ts";
+import type {
+	HostReview,
+	HostReviewStarted,
+	HostSessionRefresh,
+	HostSubmitRequest,
+	HostSubmittedVersion,
+	HostTeam,
+	HostTeamDetail,
+} from "./api/types.gen.ts";
 import {
 	createCodePair,
 	isPairingId,
@@ -45,6 +56,8 @@ export class PairingExpiredError extends Error {
 }
 
 export const SESSION_REQUEST_TIMEOUT_MS = 15_000;
+/** A submission carries up to 2.8 MB, and its request key makes a repeat safe. */
+export const SUBMIT_TIMEOUT_MS = 120_000;
 const MIN_RETRY_DELAY_MS = 1000;
 const MAX_REFRESH_RETRY_DELAY_MS = 30_000;
 const NOTICE_REQUIRED_TYPE =
@@ -60,6 +73,15 @@ interface RequestRules {
 	expiresAt?: number;
 	poll?: boolean;
 	owner?: { pairingId: string };
+	/** The caller gets a 429 at once and says when to try again, so a limit never holds the panel. */
+	direct?: boolean;
+}
+
+interface CallRules {
+	direct?: boolean;
+	/** Ends the call while it is not sent yet. A call that is on its way still returns its answer. */
+	cancel?: AbortSignal;
+	timeout?: number;
 }
 
 interface Access {
@@ -102,6 +124,109 @@ function isTeam(value: unknown): value is HostTeam {
 	);
 }
 
+const isNumber = (value: unknown): value is number => typeof value === "number";
+
+const isOptionalText = (value: unknown) => value === undefined || typeof value === "string";
+
+const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+
+function isTeamItem(value: unknown) {
+	return (
+		isRecord(value) &&
+		isNumber(value.itemId) &&
+		isText(value.kind) &&
+		isNumber(value.newestSequence) &&
+		isText(value.newestVersionId) &&
+		typeof value.newestSubmittedAt === "string" &&
+		Number.isFinite(Date.parse(value.newestSubmittedAt)) &&
+		isOptionalText(value.title) &&
+		(value.latestReview === undefined ||
+			(isRecord(value.latestReview) &&
+				isText(value.latestReview.reviewId) &&
+				typeof value.latestReview.statusText === "string"))
+	);
+}
+
+const isTeamDetail = (value: unknown): value is HostTeamDetail =>
+	isTeam(value) && "items" in value && isList(value.items) && value.items.every(isTeamItem);
+
+const isSubmitted = (value: unknown): value is HostSubmittedVersion =>
+	isRecord(value) && isNumber(value.itemId) && isNumber(value.sequence) && isText(value.versionId);
+
+const isStarted = (value: unknown): value is HostReviewStarted =>
+	isRecord(value) && isText(value.reviewId);
+
+function isObservation(value: unknown) {
+	return (
+		isRecord(value) &&
+		typeof value.practiceName === "string" &&
+		typeof value.outcomeText === "string" &&
+		isOptionalText(value.summary) &&
+		isList(value.problems) &&
+		value.problems.every(
+			(problem) =>
+				isRecord(problem) &&
+				typeof problem.severityText === "string" &&
+				isOptionalText(problem.summary),
+		) &&
+		isList(value.citations) &&
+		value.citations.every((citation) => isRecord(citation) && isOptionalText(citation.label))
+	);
+}
+
+const isReview = (value: unknown): value is HostReview =>
+	isRecord(value) &&
+	isText(value.reviewId) &&
+	isNumber(value.sequence) &&
+	typeof value.statusText === "string" &&
+	typeof value.audienceText === "string" &&
+	typeof value.evidenceAvailable === "boolean" &&
+	isOptionalText(value.evidenceText) &&
+	isList(value.observations) &&
+	value.observations.every(isObservation);
+
+/** What a refused call tells the panel. `detail` is set only when the answer has the documented problem shape. */
+export interface Problem {
+	/** 0 when no answer arrived. */
+	status: number;
+	/** `not-sent` when the caller canceled the call before it left the panel. */
+	slug?: string;
+	detail?: string;
+	retryAfterMs?: number;
+}
+
+export type Answer<T> = { ok: true; value: T } | { ok: false; problem: Problem };
+
+function problemOf(response: Response, error: unknown, now: number): Problem {
+	const { status } = response;
+	const retryAfter = response.headers.get("Retry-After");
+	// A problem without a `type` is one of the type `about:blank` (RFC 9457), and its detail counts as much.
+	const documented =
+		isRecord(error) &&
+		isOptionalText(error.type) &&
+		typeof error.title === "string" &&
+		error.status === status &&
+		typeof error.detail === "string";
+	const slug = documented ? pairingProblemSlug(error) : undefined;
+	const detail = documented && typeof error.detail === "string" ? error.detail : undefined;
+	return {
+		status,
+		...(slug === undefined ? {} : { slug }),
+		...(detail === undefined ? {} : { detail }),
+		...(retryAfter === null ? {} : { retryAfterMs: retryDelay(retryAfter, now) }),
+	};
+}
+
+function answered<T>(reply: Reply<unknown>, valid: (value: unknown) => value is T, now: number) {
+	const { response } = reply;
+	if (response === undefined) {
+		throw new Error("Hephaestus did not answer.");
+	}
+	return response.ok
+		? ({ ok: true, value: checked(reply, valid) } as const)
+		: ({ ok: false, problem: problemOf(response, reply.error, now) } as const);
+}
+
 function checked<T>(reply: Reply<unknown>, valid: (value: unknown) => value is T): T {
 	if (reply.response?.ok !== true || !valid(reply.data)) {
 		throw new Error("Hephaestus did not return the expected response.");
@@ -109,7 +234,11 @@ function checked<T>(reply: Reply<unknown>, valid: (value: unknown) => value is T
 	return reply.data;
 }
 
-async function sessionDeadline<T>(send: (signal: AbortSignal) => Promise<T>, signal: AbortSignal) {
+async function sessionDeadline<T>(
+	send: (signal: AbortSignal) => Promise<T>,
+	signal: AbortSignal,
+	timeout = SESSION_REQUEST_TIMEOUT_MS,
+) {
 	signal.throwIfAborted();
 	const deadline = new AbortController();
 	const requestSignal = AbortSignal.any([signal, deadline.signal]);
@@ -119,7 +248,7 @@ async function sessionDeadline<T>(send: (signal: AbortSignal) => Promise<T>, sig
 			once: true,
 		});
 	});
-	const timer = setTimeout(() => deadline.abort(), SESSION_REQUEST_TIMEOUT_MS);
+	const timer = setTimeout(() => deadline.abort(), timeout);
 	try {
 		return await Promise.race([send(requestSignal), canceled]);
 	} finally {
@@ -151,6 +280,7 @@ export function createHostSession({
 	const spent = new Set<string>();
 	const pendingClears = new Set<{ pairingId: string; revision?: number }>();
 	const accountChanged = new Error("The stored connection changed.");
+	const notSent = new Error("The call was canceled before it was sent.");
 	const canRefresh = (session: SavedSession) =>
 		session.spent !== true && !spent.has(revisionOf(session));
 
@@ -185,13 +315,13 @@ export function createHostSession({
 	async function request<T>(
 		send: () => Promise<Reply<T>>,
 		signal: AbortSignal,
-		{ expiresAt = Infinity, poll = false, owner }: RequestRules = {},
+		{ expiresAt = Infinity, poll = false, owner, direct = false }: RequestRules = {},
 	) {
 		let retry = false;
 		for (;;) {
 			signal.throwIfAborted();
 			const time = now();
-			const start = Math.max(time, rateLimitedUntil);
+			const start = direct ? time : Math.max(time, rateLimitedUntil);
 			if (start >= expiresAt) {
 				throw new PairingExpiredError();
 			}
@@ -201,14 +331,14 @@ export function createHostSession({
 			}
 			if (owner) {
 				await requireCurrent(owner.pairingId, signal);
-				if (rateLimitedUntil > now()) {
+				if (!direct && rateLimitedUntil > now()) {
 					continue;
 				}
 			}
 			const reply = await send();
 			signal.throwIfAborted();
 			const { response } = reply;
-			if (response?.status === 429) {
+			if (response?.status === 429 && !direct) {
 				const delay = retryDelay(response.headers.get("Retry-After"), now());
 				rateLimitedUntil = Math.max(
 					rateLimitedUntil,
@@ -646,6 +776,7 @@ export function createHostSession({
 
 	async function withAccess<T>(
 		send: (auth: string, signal: AbortSignal) => Promise<Reply<T>>,
+		{ direct, cancel, timeout }: CallRules = {},
 	): Promise<Reply<T> | undefined> {
 		const used = tokens;
 		if (!used || !hasConnection()) {
@@ -664,13 +795,19 @@ export function createHostSession({
 					if (tokens?.pairingId !== pairingId || tokens.access === undefined) {
 						throw accountChanged;
 					}
+					if (cancel?.aborted === true) {
+						throw notSent;
+					}
 					sent = tokens.access;
-					return send(sent.token, signal);
+					const { token } = sent;
+					return sessionDeadline(
+						async (requestSignal) => send(token, requestSignal),
+						signal,
+						timeout,
+					);
 				},
 				signal,
-				{
-					owner: { pairingId },
-				},
+				{ owner: { pairingId }, direct },
 			);
 			if (
 				reply.response?.status === 428 &&
@@ -719,10 +856,29 @@ export function createHostSession({
 			}
 			return await finish(result);
 		} catch (error) {
-			if (error !== accountChanged) {
-				throw error;
+			if (error === accountChanged) {
+				return undefined;
 			}
-			return undefined;
+			// A sign-out ends the call with its own reason, not with the one of the request it stopped.
+			signal.throwIfAborted();
+			throw error;
+		}
+	}
+
+	/** A call of the review flow: a refusal, a 429 and a cancellation are answers. */
+	async function ask<T>(
+		valid: (value: unknown) => value is T,
+		send: (auth: string, signal: AbortSignal) => Promise<Reply<unknown>>,
+		rules: Omit<CallRules, "direct"> = {},
+	): Promise<Answer<T> | undefined> {
+		try {
+			const reply = await withAccess(send, { ...rules, direct: true });
+			return reply && answered(reply, valid, now());
+		} catch (error) {
+			if (error === notSent) {
+				return { ok: false, problem: { status: 0, slug: "not-sent" } };
+			}
+			throw error;
 		}
 	}
 
@@ -734,11 +890,54 @@ export function createHostSession({
 		);
 	}
 
-	async function getTeam({ teamId, workspaceSlug }: Pick<HostTeam, "teamId" | "workspaceSlug">) {
-		const reply = await withAccess(async (auth, signal) =>
+	type TeamRef = Pick<HostTeam, "teamId" | "workspaceSlug">;
+
+	async function getTeam({ teamId, workspaceSlug }: TeamRef) {
+		return ask(isTeamDetail, async (auth, signal) =>
 			getHostTeam({ client, auth, signal, path: { workspaceSlug, teamId } }),
 		);
-		return reply && checked(reply, isTeam);
+	}
+
+	async function submitVersion(
+		{ teamId, workspaceSlug }: TeamRef,
+		body: HostSubmitRequest,
+		cancel?: AbortSignal,
+	) {
+		return ask(
+			isSubmitted,
+			async (auth, signal) =>
+				submitHostVersion({
+					client,
+					auth,
+					signal,
+					body,
+					path: { workspaceSlug, teamProjectId: teamId },
+				}),
+			{ cancel, timeout: SUBMIT_TIMEOUT_MS },
+		);
+	}
+
+	async function requestReview({ teamId, workspaceSlug }: TeamRef, versionId: string) {
+		return ask(isStarted, async (auth, signal) =>
+			requestHostReview({
+				client,
+				auth,
+				signal,
+				body: { versionId },
+				path: { workspaceSlug, teamProjectId: teamId },
+			}),
+		);
+	}
+
+	async function readReview({ teamId, workspaceSlug }: TeamRef, reviewId: string) {
+		return ask(isReview, async (auth, signal) =>
+			getHostReview({
+				client,
+				auth,
+				signal,
+				path: { workspaceSlug, teamProjectId: teamId, reviewId },
+			}),
+		);
 	}
 
 	async function logout() {
@@ -773,5 +972,17 @@ export function createHostSession({
 		}
 	}
 
-	return { restore, connect, cancelPairing, listTeams, getTeam, logout };
+	return {
+		restore,
+		connect,
+		cancelPairing,
+		listTeams,
+		getTeam,
+		submitVersion,
+		requestReview,
+		readReview,
+		logout,
+	};
 }
+
+export type HostSession = ReturnType<typeof createHostSession>;
