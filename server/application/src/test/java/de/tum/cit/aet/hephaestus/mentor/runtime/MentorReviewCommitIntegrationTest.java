@@ -64,6 +64,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * A personal review request's prepare, dispatch fence and commit (RV3 § 3, rows V4, V5, V9 to V12, V19, V21, V26 and
@@ -629,9 +630,16 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = leased();
         prepare(lease);
         String subject = "erased-after-the-read-" + UUID.randomUUID();
-        UUID receipt = seeds.receipt(
-                sealedJob, List.of(new PersonCopyIdentity("GITHUB", "https://github.com", subject, null)));
-        owner.update("DELETE FROM person_evidence_copy WHERE job_id = ? AND id <> ?", sealedJob, receipt);
+        // The handoff names the sealed job's receipt; the read indexed this person on it.
+        UUID receipt = Objects.requireNonNull(
+                owner.queryForObject("SELECT id FROM person_evidence_copy WHERE job_id = ?", UUID.class, sealedJob));
+        owner.update(
+                "UPDATE person_evidence_copy SET payload = jsonb_set(payload, '{identities}', CAST(? AS jsonb))"
+                        + " WHERE id = ?",
+                new JsonMapper()
+                        .writeValueAsString(
+                                List.of(new PersonCopyIdentity("GITHUB", "https://github.com", subject, null))),
+                receipt);
         var sent = new AtomicInteger();
         Runnable send = sent::incrementAndGet;
         assertThat(dispatch.send(lease.attemptId(), lease.leaseEpoch(), 11L, 12L, send))
