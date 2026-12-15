@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 /**
  * Keeps one GitLab item out of the row of another. GitLab lets an admin create an issue at the number of a deleted one
  * (<a href="https://docs.gitlab.com/api/issues/#create-an-issue">create an issue</a>), and the mirror still holds the
- * row of the deleted item, tombstoned or not yet swept. Its feedback, events and references belong to the deleted item,
+ * row of the deleted item, tombstoned or still live. Its feedback, events and references belong to the deleted item,
  * so the new item is refused and stays unstored. Each refusal writes one log record that names the repository, the
  * number and both native IDs, and counts on {@value GitLabMetrics#SCM_ITEM_IDENTITY_REFUSALS} by the path that refused.
  */
@@ -52,7 +52,7 @@ public class GitLabItemIdentity {
             refusals.put(
                     path,
                     Counter.builder(GitLabMetrics.SCM_ITEM_IDENTITY_REFUSALS)
-                            .description("GitLab items left unstored because a row of another item holds their number")
+                            .description("GitLab writes refused because the row at the number holds another item")
                             .tag("provider", "gitlab")
                             .tag("path", path.tag())
                             .register(meters));

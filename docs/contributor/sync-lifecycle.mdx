@@ -542,7 +542,8 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   GitLab webhooks still select a project by its path, so a reused GitLab path has the same hazard.
 - **A reused GitLab number.** GitLab can give the number of a deleted issue or merge request to a new item.
   An admin can create an issue with an explicit number.
-  The row at that number still holds the deleted item, tombstoned or not yet swept.
+  The row at that number still holds the deleted item, tombstoned or still live.
+  The deletion sweep compares numbers, so it does not tombstone a row whose number another item now holds.
   A GitLab core write updates only the row of its own native ID (`sameItemOnly` in `upsertCore`).
   Issue and merge request webhooks and syncs compare the stored native ID first, under the row lock.
   Thus an older, an equal or a newer read of the new item changes nothing, and no follow-up read runs.
