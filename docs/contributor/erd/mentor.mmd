@@ -9,14 +9,6 @@ erDiagram
 
     direction LR
 
-    MentorAnswerVote {
-        UUID id PK
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID answer_id FK,UK "NOT NULL"
-        VARCHAR(16) vote "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
     MentorAttempt {
         UUID id PK,UK
         BIGINT account_id FK,UK
@@ -89,17 +81,6 @@ erDiagram
         BIGINT revision "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
-    MentorCheckInOccurrence {
-        UUID id PK
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID check_in_id FK,UK "NOT NULL"
-        VARCHAR(64) due_key UK "NOT NULL"
-        TIMESTAMPTZ due_at "NOT NULL"
-        VARCHAR(16) outcome "NOT NULL"
-        VARCHAR(64) reason
-        TIMESTAMPTZ created_at "NOT NULL"
     }
 
     MentorContactSetting {
@@ -276,7 +257,6 @@ erDiagram
 
     %% Relationships
     %% One-to-One relationships
-    MentorMessage ||--|| MentorAnswerVote : references
     MentorAttempt ||--|| MentorAttemptBasi : account_id
     MentorAttempt ||--|| MentorAttemptBasi : team_id
     Account ||--|| MentorContactSetting : has
@@ -291,7 +271,6 @@ erDiagram
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : account_id
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : team_id
     Account ||--o{ MentorCheckIn : has
-    MentorCheckIn ||--o{ MentorCheckInOccurrence : references
     MentorEffect ||--o{ MentorEffect : account_id
     MentorEffect ||--o{ MentorEffect : team_id
     MentorRequest ||--o{ MentorEffect : account_id

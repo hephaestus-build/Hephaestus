@@ -13,12 +13,6 @@ Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.pause(
 Static Initializer <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
 de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization -> org.slf4j.Logger x1
 
-# Owner: mentor.runtime.MentorAnswerVotes
-Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVotes.busy(java.util.UUID)> calls method <org.slf4j.Logger.debug(java.lang.String, java.lang.Object)> x1
-Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVotes.refused(java.util.UUID, java.lang.String)> calls method <org.slf4j.Logger.debug(java.lang.String, java.lang.Object, java.lang.Object)> x1
-Static Initializer <de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVotes.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorAnswerVotes -> org.slf4j.Logger x1
-
 # Owner: mentor.runtime.MentorEffectProofs
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs.check(de.tum.cit.aet.hephaestus.mentor.spi.EffectRef, de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation)> calls method <org.slf4j.Logger.atError()> x1 | the missing answer error record carries only its event name and the effect ID; mentor has no typed log until #6310
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs.check(de.tum.cit.aet.hephaestus.mentor.spi.EffectRef, de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation)> calls method <org.slf4j.spi.LoggingEventBuilder.addKeyValue(java.lang.String, java.lang.Object)> x2 | the missing answer error record carries only its event name and the effect ID; mentor has no typed log until #6310

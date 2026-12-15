@@ -1179,7 +1179,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("mentor_effect", Map.of("id", effect)));
     }
 
-    /** The person's app place in the workspace, with the question that opened their request, its answer and a vote. */
+    /** The person's app place in the workspace, with the question that opened their request and its answer. */
     private void mentorPlace(long account, long workspace, UUID request) {
         UUID place = UUID.randomUUID();
         owner.update("""
@@ -1199,12 +1199,6 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, ?, 'ANSWER', ?, ?, ?, now())
                 """, answer, account, place, answer.toString(), request, CANARY + "-answer");
         seeded.add(new SeededRow("mentor_message", Map.of("id", answer)));
-        UUID vote = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_answer_vote(id, account_id, answer_id, vote, updated_at)
-                VALUES (?, ?, ?, 'HELPFUL', now())
-                """, vote, account, answer);
-        seeded.add(new SeededRow("mentor_answer_vote", Map.of("id", vote)));
     }
 
     /** Another person's own mentor question, with the Slack post that answers it. */
@@ -1298,10 +1292,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("mentor_contact_settings", Map.of("account_id", person.account())));
     }
 
-    /**
-     * The person's agreed check-in and one of its occurrences. Row-level security hides these rows from an unbound
-     * application role, so the table owner writes and reads them.
-     */
+    /** The person's agreed check-in. Row-level security hides the row from an unbound application role. */
     private void seedMentorCheckIn(Subject person) {
         UUID checkIn = UUID.randomUUID();
         owner.update("""
@@ -1310,12 +1301,6 @@ final class PersonErasureAllStoresFixture {
                 VALUES (?, ?, gen_random_uuid(), 'MONDAY', '09:00', 'Europe/Berlin', 'ACTIVE', 1, now(), now())
                 """, checkIn, person.account());
         seeded.add(new SeededRow("mentor_check_in", Map.of("id", checkIn)));
-        UUID occurrence = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_check_in_occurrence(id, account_id, check_in_id, due_key, due_at, outcome, reason, created_at)
-                VALUES (?, ?, ?, ?, now(), 'SILENCE', 'paused', now())
-                """, occurrence, person.account(), checkIn, CANARY + "-" + occurrence);
-        seeded.add(new SeededRow("mentor_check_in_occurrence", Map.of("id", occurrence)));
     }
 
     /** A queued activity fact that names {@code actor}; person erasure deletes it. */

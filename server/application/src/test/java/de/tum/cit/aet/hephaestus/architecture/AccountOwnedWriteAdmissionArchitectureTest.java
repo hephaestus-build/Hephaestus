@@ -111,8 +111,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
                         "mentor_check_in",
-                        "mentor_check_in_occurrence",
-                        "mentor_answer_vote",
                         "mentor_message",
                         "mentor_place",
                         "mentor_contact_settings",
