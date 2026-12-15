@@ -17,7 +17,7 @@ type SectionOpening = Parameters<Agent["act"]>[0]["steps"][number] & { label: st
 
 /**
  * How many closed places one call of `query` opens before it stops without a report: `reach` in
- * `dist/page/agent/agent.js` of `@ui-sdk/core` 0.1.0-beta.24 (ADR 0170 § Confirmation).
+ * `dist/page/agent/agent.js` of `@ui-sdk/core` 0.1.0-beta.25 (ADR 0170 § Confirmation).
  */
 const QUERY_REACH = 24;
 

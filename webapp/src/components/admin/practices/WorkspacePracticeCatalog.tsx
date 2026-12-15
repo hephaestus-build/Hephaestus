@@ -453,7 +453,8 @@ function GroupActions({
 						</Button>
 					}
 				/>
-				<DropdownMenuContent align="end">
+				{/* Outside the row: `CatalogMoveActions` says why. */}
+				<DropdownMenuContent align="end" container={document.body}>
 					<DropdownMenuItem disabled={pending} onSelect={onRename}>
 						Rename
 					</DropdownMenuItem>
@@ -532,7 +533,8 @@ function PracticeActions({
 					</Button>
 				}
 			/>
-			<DropdownMenuContent align="end">
+			{/* Outside the row: `CatalogMoveActions` says why. */}
+			<DropdownMenuContent align="end" container={document.body}>
 				{editedInRepository ? (
 					<DropdownMenuGroup>
 						<DropdownMenuLabel id={reasonId}>Edited in the practice repository</DropdownMenuLabel>

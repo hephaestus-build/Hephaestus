@@ -35,6 +35,11 @@ export interface SortableCatalogEntry {
 /** Restores focus to the control that started a move, after the move remounts it. */
 export type ActionTriggerRef = (node: HTMLButtonElement | null) => void;
 
+/**
+ * A menu that calls these renders outside the row, with `container`. UI SDK's `move` puts focus back
+ * on the control at the same place in the moved row, and counts the items of a menu open in the row,
+ * which are gone once the menu closes.
+ */
 export interface CatalogMoveActions {
 	canMoveDown: boolean;
 	canMoveUp: boolean;
