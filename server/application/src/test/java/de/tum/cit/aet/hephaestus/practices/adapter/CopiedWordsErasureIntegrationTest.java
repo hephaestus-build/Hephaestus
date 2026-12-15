@@ -1,0 +1,317 @@
+package de.tum.cit.aet.hephaestus.practices.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Which results of another developer a person's erasure deletes (#6506). A result whose own copy record is complete goes
+ * only when that record names the person. The receipt of its job can name them too, because the job read more after the
+ * result was admitted; then only the feedback on the result goes. Without a complete record, the job decides.
+ */
+class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
+    private static final String SUBJECT = "4242";
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private PracticesPersonDataCatalog practices;
+
+    private Scenario scenario;
+    private IdentityProvider provider;
+    private Result result;
+    private UUID job;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://copied-words.example"));
+        scenario = data.scenario(DefinitionTestFixtures.definition());
+        result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)));
+        job = data.job(result);
+    }
+
+    @Test
+    void shouldKeepAResultWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThemLater() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        UUID feedback = feedback();
+
+        erase(person(job));
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(count("SELECT count(*) FROM review_item WHERE result_id=?", result.getId()))
+                .as("the review item that holds the result's copy record")
+                .isOne();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback))
+                .as("the feedback was written after the later read, and no record says what it copied")
+                .isZero();
+    }
+
+    @Test
+    void shouldKeepAResultWhoseCompleteRecordOnlyListsAJobThatCopiedThePerson() {
+        UUID source = UUID.randomUUID();
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\",\"" + source + "\"]}");
+
+        erase(person(source));
+
+        assertThat(resultIsKept()).isTrue();
+    }
+
+    @Test
+    void shouldDeleteAResultWhoseOwnRecordNamesThePersonWhenNoReceiptDoes() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        copied(SUBJECT);
+        UUID feedback = feedback();
+
+        erase(person());
+
+        assertThat(resultIsKept()).isFalse();
+        assertThat(count("SELECT count(*) FROM review_item WHERE review_id=?", result.getReviewId()))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
+    }
+
+    @Test
+    void shouldKeepAnotherResultOfTheJobWhoseResultCopiedThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        copied("another-person");
+        var copying = data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
+        record(copying, job, "{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        copied(copying, SUBJECT);
+
+        erase(person());
+
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", copying.getId()))
+                .isZero();
+        assertThat(resultIsKept()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "{}",
+                "{\"custody\":{\"complete\":false,\"refused\":false,\"sourceJobIds\":[]}}",
+                "{\"custody\":{\"complete\":false,\"refused\":true,\"sourceJobIds\":[]}}"
+            })
+    void shouldDeleteAResultWithoutACompleteRecordWhenItsJobCopiedThePerson(String detail) {
+        detail(result, job, detail);
+
+        erase(person(job));
+
+        assertThat(resultIsKept()).isFalse();
+    }
+
+    @Test
+    void shouldDeleteAResultWithoutACompleteRecordWhenItCopiedAJobThatCopiedThePerson() {
+        UUID source = UUID.randomUUID();
+        recorded("{\"complete\":false,\"sourceJobIds\":[\"" + source + "\"]}");
+
+        erase(person(source));
+
+        assertThat(resultIsKept()).isFalse();
+    }
+
+    @Test
+    void shouldDeleteAResultFromBeforeTheCurrentResultModelWhenItsReviewCopiedThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        asOwnerOfHistory(() -> jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", result.getId()));
+
+        erase(person(result.getReviewId()));
+
+        assertThat(resultIsKept()).isFalse();
+    }
+
+    @Test
+    void shouldDeleteFeedbackWrittenAfterTheAdmissionOnAResultThatStays() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        var person = person(job);
+        var frozen = select(person);
+        UUID late = feedback();
+
+        var erased = eraseInOrder(frozen, person);
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
+        assertThat(erased.get("result"))
+                .as("the result step counts the feedback that no feedback step selected")
+                .isOne();
+    }
+
+    /** An upgrade in the middle of an erasure: the previous release froze the result by its job. */
+    @Test
+    void shouldDeleteEveryFrozenRowWhenThePreviousReleaseSelectedTheResultByItsJob() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        var person = person(job);
+        var frozen = new HashMap<>(select(person));
+        assertThat(Objects.requireNonNull(frozen.get("result")).rows()).isEmpty();
+        String workspace = Long.toString(result.getWorkspaceId());
+        frozen.put(
+                "result",
+                new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
+                        Map.of("id", result.getId().toString(), "workspace_id", workspace)))));
+        frozen.put(
+                "review_item",
+                new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
+                        "workspace_id",
+                        workspace,
+                        "review_id",
+                        result.getReviewId().toString(),
+                        "practice_id",
+                        Long.toString(result.getPracticeId()),
+                        "item_id",
+                        Long.toString(result.getItemId()))))));
+
+        eraseInOrder(frozen, person);
+
+        assertThat(resultIsKept()).isFalse();
+    }
+
+    private boolean resultIsKept() {
+        return count("SELECT count(*) FROM result WHERE id=?", result.getId()) == 1;
+    }
+
+    /** The person as the resolver finds them: their GitLab identity and the jobs whose receipts name them. */
+    private PersonScope person(UUID... jobsNamingThem) {
+        return new PersonScope(
+                null,
+                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), SUBJECT, null)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(jobsNamingThem));
+    }
+
+    private void recorded(String custody) {
+        record(result, job, custody);
+    }
+
+    private void record(Result of, UUID producedBy, String custody) {
+        detail(of, producedBy, "{\"custody\":" + custody + "}");
+    }
+
+    private void detail(Result of, @Nullable UUID producedBy, String detail) {
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE review_item SET job_id=?, detail=CAST(? AS jsonb) WHERE workspace_id=? AND result_id=?",
+                producedBy,
+                detail,
+                of.getWorkspaceId(),
+                of.getId()));
+    }
+
+    private void copied(String subject) {
+        copied(result, subject);
+    }
+
+    private void copied(Result by, String subject) {
+        jdbc.update(
+                """
+                INSERT INTO review_item_copied_identity
+                    (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject,team_id)
+                VALUES (?,?,?,?,'GITLAB',?,?,NULL)
+                """,
+                by.getWorkspaceId(),
+                by.getReviewId(),
+                by.getPracticeId(),
+                by.getItemId(),
+                provider.getServerUrl(),
+                subject);
+    }
+
+    /** Feedback for the result's developer that cites the result. */
+    private UUID feedback() {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
+                        + "created_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE','READY','Keep the cause.',?)",
+                id,
+                result.getWorkspaceId(),
+                result.getReviewId(),
+                result.getItemId(),
+                result.getDeveloperId(),
+                Timestamp.from(Instant.now()));
+        jdbc.update(
+                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                        + " VALUES(?,?,?,?,?,0)",
+                UUID.randomUUID(),
+                result.getWorkspaceId(),
+                id,
+                result.getId(),
+                result.getDeveloperId());
+        return id;
+    }
+
+    /** Writes rows that only an earlier release or the admission writes, past the triggers that guard them. */
+    private void asOwnerOfHistory(Runnable write) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            write.run();
+        });
+    }
+
+    private void erase(PersonScope person) {
+        eraseInOrder(select(person), person);
+    }
+
+    private Map<String, PersonDataSelection> select(PersonScope person) {
+        return practices.contributors().stream()
+                .collect(Collectors.toMap(PersonDataContributor::store, store -> store.select(person)));
+    }
+
+    /** Erases each store in its order and in its own transaction, as the request's steps do. */
+    private Map<String, Long> eraseInOrder(Map<String, PersonDataSelection> frozen, PersonScope person) {
+        Map<String, Long> erased = new HashMap<>();
+        practices.contributors().stream()
+                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                .forEach(store -> erased.put(
+                        store.store(),
+                        Objects.requireNonNull(transactions.execute(
+                                status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), person)))));
+        return erased;
+    }
+
+    private long count(String sql, Object argument) {
+        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class, argument));
+    }
+}

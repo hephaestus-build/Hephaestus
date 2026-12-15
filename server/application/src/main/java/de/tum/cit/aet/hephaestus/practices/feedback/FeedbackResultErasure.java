@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Feedback lasts no longer than the results it cites. A person's erasure freezes its feedback selection when it is
  * admitted, so feedback composed later from a frozen result is not in it (#5350). The step that deletes the results
- * calls this first, in the same transaction.
+ * calls this first, in the same transaction. It also names the results that stay but whose job copied the person,
+ * because their feedback can hold the person's words.
  *
  * <p>It locks the results in the id order of every advice redaction. A feedback write that waits on one finds it gone,
  * and a write that committed first is found here by its basis. Then it locks that feedback and its copies, in the order
