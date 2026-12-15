@@ -140,8 +140,16 @@ void describe("ci-contract: tooling", () => {
 				"scripts",
 			),
 		).map((command) => asString(command, "docs script"));
+		// A script can also launch a check by its file name, as lib/image-scan.ts runs the policy evaluator.
+		const scriptFiles = await posixGlob("scripts/**/*.ts");
+		const launchers = await readSources(scriptFiles.filter((file) => !file.endsWith(".test.ts")));
+		const launched = (script: string) =>
+			[...launchers].some(
+				([file, source]) => file !== script && source.includes(`"${path.basename(script)}"`),
+			);
 		const ran = (script: string) =>
-			[commands, ...steps, ...docsScripts].some((command) => command.includes(script));
+			[commands, ...steps, ...docsScripts].some((command) => command.includes(script)) ||
+			launched(script);
 		const checks = await posixGlob("scripts/check-*.ts");
 		// A module without a command line is a library: the scripts that import it run it.
 		const scripts = checks.filter(
