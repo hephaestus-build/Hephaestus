@@ -69,7 +69,7 @@ void test("qualification refuses an artifact without the compiled task contract"
 	}
 });
 
-void test("a runner that stops before its checks names only its line, never its output", async () => {
+void test("a runner that stops before its checks names its line and the replay's failed routes, never its output", async () => {
 	const artifacts = await mkdtemp(path.join(tmpdir(), "sandbox-runner-stopped-"));
 	try {
 		await writeFile(
@@ -86,6 +86,19 @@ void test("a runner that stops before its checks names only its line, never its 
 				error.message,
 				"Sandbox qualification: the control runner stopped before its checks, at sandbox-security-runner.ts:282 (3 output lines)",
 			);
+			return true;
+		});
+		await writeFile(
+			path.join(artifacts, "failures.json"),
+			JSON.stringify(["A request left the reviewed attempt's routes: POST /v1/check-result"]),
+		);
+		await assert.rejects(readQualification(artifacts, "control"), (error: unknown) => {
+			assert.ok(error instanceof Error);
+			assert.match(
+				error.message,
+				/\(3 output lines\)\. Replay failures: A request left the reviewed attempt's routes: POST \/v1\/check-result$/u,
+			);
+			assert.doesNotMatch(error.message, /workspace-a-private-marker/u);
 			return true;
 		});
 		await writeFile(path.join(artifacts, "qualification.json"), '{"admitted":1}');

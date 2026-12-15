@@ -52,12 +52,20 @@ export function containsCanary(bytes: Buffer, marker: string): boolean {
 	return false;
 }
 
+/** The replay's failures, which name a request by its method and path only. */
+async function replayFailures(artifacts: string): Promise<string[]> {
+	const text = await readFile(path.join(artifacts, "failures.json"), "utf8").catch(() => "[]");
+	const failures: unknown = JSON.parse(text);
+	assert.ok(Array.isArray(failures) && failures.every((failure) => typeof failure === "string"));
+	return failures;
+}
+
 // The frame of the runner's own source that its failed assertion names; each assertion there has one fixed message.
-const RUNNER_FRAME = /\/eval\/sandbox-security-runner\.ts:(\d+):\d+/u;
+const RUNNER_FRAME = /\/eval\/sandbox-security-runner\.ts:(?<line>\d+):\d+/u;
 
 /**
- * The runner writes its report only after its own assertions pass. Without one, the error names only where the runner
- * stopped: its raw output can carry the canary and stays in the retained evidence.
+ * The runner writes its report only after its own assertions pass. Without one, the error names where the runner
+ * stopped and the replay's failures: its raw output can carry the canary and stays in the retained evidence.
  */
 export async function readQualification(
 	artifacts: string,
@@ -71,11 +79,13 @@ export async function readQualification(
 			throw error;
 		}
 		const launcher = await readFile(path.join(artifacts, "launcher.log"), "utf8").catch(() => "");
-		const frame = RUNNER_FRAME.exec(launcher);
+		const failures = await replayFailures(artifacts);
+		const line = RUNNER_FRAME.exec(launcher)?.groups?.line;
 		const where =
-			frame === null ? "no runner line in its output" : `sandbox-security-runner.ts:${frame[1]}`;
+			line === undefined ? "no runner line in its output" : `sandbox-security-runner.ts:${line}`;
 		throw new Error(
-			`Sandbox qualification: the ${surface} runner stopped before its checks, at ${where} (${launcher.split("\n").length} output lines)`,
+			`Sandbox qualification: the ${surface} runner stopped before its checks, at ${where} (${launcher.split("\n").length} output lines)${failures.length === 0 ? "" : `. Replay failures: ${failures.join("; ")}`}`,
+			{ cause: error },
 		);
 	}
 	return asRecord(JSON.parse(report), "qualification");
