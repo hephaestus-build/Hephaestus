@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797355193224-1" author="hephaestus">
+        <comment>A person's erasure clears the text of results converted from before 1.0 (evidence version 0) in the workspaces where the person was active. The result facts stay immutable. One update is admitted on a converted result: it changes only the summary, explanation, evidence, example and coverage, and it sets each to its fixed redaction. The summary becomes 'Erased text' where it had one, so ck_result_summary still holds. The evidence becomes NULL, or a citation without a source kind when the upgrade could not record the result's source kinds, so such a result stays withheld. A result of the current model keeps its text immutable.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_result_facts()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+ IF (to_jsonb(NEW)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds') IS DISTINCT FROM
+    (to_jsonb(OLD)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds')
+    AND (OLD.evidence_version<>0
+     OR (to_jsonb(NEW)-'summary'-'explanation'-'evidence'-'example'-'coverage') IS DISTINCT FROM
+        (to_jsonb(OLD)-'summary'-'explanation'-'evidence'-'example'-'coverage')
+     OR NEW.summary IS DISTINCT FROM (CASE WHEN OLD.summary IS NULL THEN NULL ELSE 'Erased text' END)
+     OR NEW.explanation IS NOT NULL OR NEW.example IS NOT NULL OR NEW.coverage IS NOT NULL
+     OR NEW.evidence IS DISTINCT FROM
+        (CASE WHEN OLD.source_kinds IS NULL THEN CAST('{"citations":[{}]}' AS jsonb) END)) THEN
+  RAISE EXCEPTION 'result facts are immutable' USING ERRCODE='55000'; END IF;
+ IF NEW.source_kinds IS DISTINCT FROM OLD.source_kinds AND (OLD.source_kinds IS NOT NULL
+    OR NOT pg_has_role(current_user, (SELECT relowner FROM pg_catalog.pg_class WHERE oid=TG_RELID), 'MEMBER')) THEN
+  RAISE EXCEPTION 'result source kinds are recorded once, at insert or by the upgrade' USING ERRCODE='55000'; END IF;
+ IF NEW.person_account_id IS DISTINCT FROM OLD.person_account_id AND NOT EXISTS(
+   SELECT 1 FROM public.account old_account,public.account target WHERE old_account.id=OLD.person_account_id
+    AND old_account.status='UNCLAIMED' AND target.id=NEW.person_account_id AND target.status IN ('ACTIVE','BLOCKED')) THEN
+  RAISE EXCEPTION 'result developer can move only from an unclaimed account to its claimed owner' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $function$;
+        ]]></sql>
+        <!-- The previous guard refuses any change of a result's text. A result that an erasure already cleared stays
+             cleared and satisfies every constraint of the previous release. -->
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.guard_result_facts()
+ RETURNS trigger
+ LANGUAGE plpgsql
+AS $function$
+BEGIN
+ IF (to_jsonb(NEW)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds') IS DISTINCT FROM
+    (to_jsonb(OLD)-'ended_at'-'end_reason'-'severity'-'person_account_id'-'source_kinds') THEN
+  RAISE EXCEPTION 'result facts are immutable' USING ERRCODE='55000'; END IF;
+ IF NEW.source_kinds IS DISTINCT FROM OLD.source_kinds AND (OLD.source_kinds IS NOT NULL
+    OR NOT pg_has_role(current_user, (SELECT relowner FROM pg_catalog.pg_class WHERE oid=TG_RELID), 'MEMBER')) THEN
+  RAISE EXCEPTION 'result source kinds are recorded once, at insert or by the upgrade' USING ERRCODE='55000'; END IF;
+ IF NEW.person_account_id IS DISTINCT FROM OLD.person_account_id AND NOT EXISTS(
+   SELECT 1 FROM public.account old_account,public.account target WHERE old_account.id=OLD.person_account_id
+    AND old_account.status='UNCLAIMED' AND target.id=NEW.person_account_id AND target.status IN ('ACTIVE','BLOCKED')) THEN
+  RAISE EXCEPTION 'result developer can move only from an unclaimed account to its claimed owner' USING ERRCODE='55000'; END IF;
+ RETURN NEW;
+END $function$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

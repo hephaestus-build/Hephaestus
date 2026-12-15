@@ -43,6 +43,8 @@ import org.springframework.web.server.ResponseStatusException;
 public class IdentityRestrictionService
         implements SourceSuppressionCause, PersonFeedbackSuppression, PersonResultSuppression {
     private static final Logger log = LoggerFactory.getLogger(IdentityRestrictionService.class);
+    /** The stores whose frozen rows are results: those an erasure deletes, and those whose text it clears. */
+    private static final List<String> FROZEN_RESULTS = List.of("result", "converted_result_text");
 
     private final JdbcTemplate jdbc;
     private final PersonDataCopyFence copies;
@@ -201,36 +203,40 @@ public class IdentityRestrictionService
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public Set<UUID> suppressedResults(Collection<UUID> resultIds) {
-        return frozenRows("result", resultIds);
+        return frozenRows(FROZEN_RESULTS, resultIds);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public Set<UUID> suppressedResultsInSnapshot(Collection<UUID> resultIds) {
-        return frozenRows("result", resultIds);
+        return frozenRows(FROZEN_RESULTS, resultIds);
     }
 
     // Joins the caller's transaction: the account export reads it under its source fence (#5622).
     @Override
     @Transactional(readOnly = true)
     public Set<UUID> suppressedFeedback(Collection<UUID> feedbackIds) {
-        return frozenRows("feedback", feedbackIds);
+        return frozenRows(List.of("feedback"), feedbackIds);
     }
 
-    /** The ids among {@code ids} that an active request froze in the {@code id} column of the store's selection. */
-    private Set<UUID> frozenRows(String store, Collection<UUID> ids) {
+    /**
+     * The ids among {@code ids} that an active request froze in the {@code id} column of one of the stores'
+     * selections.
+     */
+    private Set<UUID> frozenRows(List<String> stores, Collection<UUID> ids) {
         if (ids.isEmpty()) return Set.of();
         // Each active request's selection is converted once, not once for each id.
         return Set.copyOf(jdbc.query(
                 """
             SELECT DISTINCT frozen_id.id FROM person_data_request request
+            CROSS JOIN unnest(CAST(? AS text[])) AS store(name)
             CROSS JOIN LATERAL jsonb_array_elements(
-                COALESCE((request.selections_json::jsonb)->?->'rows', '[]'::jsonb)) AS frozen(row)
+                COALESCE((request.selections_json::jsonb)->store.name->'rows', '[]'::jsonb)) AS frozen(row)
             JOIN unnest(CAST(? AS uuid[])) AS frozen_id(id) ON frozen.row->'columns'->>'id' = frozen_id.id::text
             WHERE request.state IN ('ERASING','FAILED') AND request.selections_json IS NOT NULL
             """,
                 (rs, row) -> rs.getObject(1, UUID.class),
-                store,
+                new SqlArrayValue("text", stores.toArray()),
                 new SqlArrayValue("uuid", ids.stream().distinct().toArray())));
     }
 
