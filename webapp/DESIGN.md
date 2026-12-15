@@ -167,8 +167,8 @@ git grep -nE '^[[:space:]]+(isPending|isSubmitting|isSaving|saving|isLoading)[?]
 **A wrapper keeps the shape of the part that it wraps.**
 § Behavior layer gives the shape. A primitive or a shared component that wraps a part keeps `render`.
 It passes `className` and `ref` to its root and passes the change details through.
-`ui/checkbox` and `ui/radio-group` drop the details today.
-Thus, a caller cannot tell a keyboard change from an agent change (`details.source`).
+A wrapper that narrows the value, such as `ui/checkbox` to a boolean, passes the details second.
+Thus, a caller can refuse a change (`details.cancel()`) and tell a keyboard change from an agent change (`details.source`).
 
 Check: the callback has the part's own type, and the primitive's story asserts `details`.
 

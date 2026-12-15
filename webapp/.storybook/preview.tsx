@@ -25,6 +25,7 @@ import { ROUTER_SEARCH } from "@/lib/router-search";
 import { handlers } from "@/mocks/handlers";
 import { ThemeProvider } from "@/runtime/theme/ThemeContext";
 import { ANIMATION_TIME_ATTRIBUTE } from "@/stories/animation-time";
+import { setChangeSourceInput } from "@/stories/change-source-input";
 import { nextFrame } from "@/test/async";
 
 import "@/styles.css";
@@ -306,7 +307,15 @@ export default definePreview({
 	// A story test plays at the width that Chromatic snapshots, 1440 px, unless the story names another
 	// viewport. Before each story the test resizes the page to this global, or to 1200 px without it.
 	initialGlobals: { viewport: { value: "desktop", isRotated: false } },
-	beforeAll: commitEachEvent,
+	beforeAll: async () => {
+		commitEachEvent();
+		// The story tests send real browser input, which UI SDK reports as keyboard or mouse. Storybook's
+		// own events are synthetic, which it reports as programmatic.
+		if (import.meta.env.MODE === "test") {
+			const { userEvent } = await import("vitest/browser");
+			setChangeSourceInput(userEvent);
+		}
+	},
 	mount: mountSettled,
 	beforeEach: beforeEachStory,
 	afterEach: afterEachStory,

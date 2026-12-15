@@ -61,7 +61,12 @@ interface SingleComboboxProps<Item> extends ComboboxBaseProps<Item> {
 interface MultipleComboboxProps<Item> extends ComboboxBaseProps<Item> {
 	multiple: true;
 	value: NoInfer<Item>[];
-	onValueChange: (value: NoInfer<Item>[]) => void;
+	onValueChange: (
+		value: NoInfer<Item>[],
+		details: Parameters<
+			NonNullable<ComponentProps<typeof ComboboxPrimitive<Item, true>>["onValueChange"]>
+		>[1],
+	) => void;
 }
 
 /**

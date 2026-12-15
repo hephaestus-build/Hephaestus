@@ -56,7 +56,11 @@ function Select<Value extends string>({
 	items: readonly SelectOption<Value>[];
 	value?: Value | null;
 	defaultValue?: Value | null;
-	onValueChange?: (value: Value) => void;
+	/** `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. */
+	onValueChange?: (
+		value: Value,
+		details: Parameters<NonNullable<SelectProps<Value>["onValueChange"]>>[1],
+	) => void;
 }) {
 	return (
 		<SelectId value={id}>
@@ -64,9 +68,9 @@ function Select<Value extends string>({
 				items={[...items]}
 				value={value}
 				defaultValue={defaultValue}
-				onValueChange={(next) => {
+				onValueChange={(next, details) => {
 					if (next !== null) {
-						onValueChange?.(next);
+						onValueChange?.(next, details);
 					}
 				}}
 				{...props}
