@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.practices.feedback.delivery.CopyCorrectionTransactions;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendAdapter;
@@ -94,6 +95,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @Autowired
     protected FeedbackSendTransactions transactions;
+
+    @Autowired
+    protected CopyCorrectionTransactions corrections;
 
     @Autowired
     protected FeedbackVisibilityService visibility;
@@ -178,7 +182,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         var targets = mock(FeedbackTargetResolver.class);
         when(targets.resolve(any())).thenReturn(target);
         when(targets.resolveExisting(any())).thenReturn(target);
-        var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), transactions);
+        var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections);
         return sender(new FeedbackSendService(
                 transactions,
                 targets,

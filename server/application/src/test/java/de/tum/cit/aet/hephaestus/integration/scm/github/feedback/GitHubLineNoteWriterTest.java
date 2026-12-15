@@ -319,7 +319,7 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.MOVED);
 
         providerHead = null;
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
         assertThat(writes).isEmpty();
     }
 
@@ -327,14 +327,14 @@ class GitHubLineNoteWriterTest extends BaseUnitTest {
     void shouldNotReadTheHeadWhileTheRateLimitIsCritical() {
         when(provider.isRateLimitCritical(1L)).thenReturn(true);
         providerHead = "c".repeat(40);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
         verify(provider, never()).forScope(anyLong());
     }
 
     @Test
     void shouldLetTheSendWaitWhenTheHeadReadSpendsTheLastOfTheBudget() {
         when(provider.isRateLimitCritical(1L)).thenReturn(false, true);
-        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.UNKNOWN);
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.RATE_LIMITED);
     }
 
     @Test

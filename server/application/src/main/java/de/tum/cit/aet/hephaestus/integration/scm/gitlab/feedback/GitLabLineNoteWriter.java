@@ -107,35 +107,37 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     @Override
     public LiveHead liveHead(FeedbackTarget target) {
         long workspace = target.item().workspaceId();
-        if (gitLabProvider.isRateLimitCritical(workspace)) return LiveHead.UNKNOWN;
+        if (gitLabProvider.isRateLimitCritical(workspace)) return LiveHead.RATE_LIMITED;
         try {
             String reviewed = ScmVersion.reviewedHead(target.version());
-            if (reviewed == null) return LiveHead.UNKNOWN;
+            if (reviewed == null) return LiveHead.READ_FAILED;
             var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
             var head = readLiveHead(workspace, mr, reviewed, false);
             // The package needs the rest of the budget: a read that spent it lets the send wait, not fail.
-            return head == LiveHead.CURRENT && gitLabProvider.isRateLimitCritical(workspace) ? LiveHead.UNKNOWN : head;
+            return head == LiveHead.CURRENT && gitLabProvider.isRateLimitCritical(workspace)
+                    ? LiveHead.RATE_LIMITED
+                    : head;
         } catch (RuntimeException unknown) {
-            return LiveHead.UNKNOWN;
+            return LiveHead.READ_FAILED;
         }
     }
 
     private LiveHead readLiveHead(long workspace, MrCoordinates mr, String reviewed, boolean checkSourceBranch) {
-        if (checkSourceBranch && gitLabProvider.isRateLimitCritical(workspace)) return LiveHead.UNKNOWN;
+        if (checkSourceBranch && gitLabProvider.isRateLimitCritical(workspace)) return LiveHead.RATE_LIMITED;
         var request = mergeRequestHead(workspace, mr, checkSourceBranch);
-        if (request == null) return LiveHead.UNKNOWN;
+        if (request == null) return LiveHead.READ_FAILED;
         String diffHead = request.field("project.mergeRequest.diffHeadSha").getValue();
-        if (diffHead == null || diffHead.isBlank()) return LiveHead.UNKNOWN;
+        if (diffHead == null || diffHead.isBlank()) return LiveHead.READ_FAILED;
         if (!diffHead.equalsIgnoreCase(reviewed)) return LiveHead.MOVED;
         String state = request.field("project.mergeRequest.state").getValue();
-        if (state == null) return LiveHead.UNKNOWN;
+        if (state == null) return LiveHead.READ_FAILED;
         if ("merged".equals(state)) return LiveHead.CURRENT;
         if (checkSourceBranch) {
             Boolean exists =
                     request.field("project.mergeRequest.sourceBranchExists").getValue();
             return "opened".equals(state) && Boolean.FALSE.equals(exists)
                     ? LiveHead.SOURCE_BRANCH_MISSING
-                    : LiveHead.UNKNOWN;
+                    : LiveHead.READ_FAILED;
         }
 
         String branch = request.field("project.mergeRequest.sourceBranch").getValue();
@@ -145,7 +147,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         // The full branch ref: a tag of the same name could still point at the reviewed commit.
         var ref =
                 graphQl(workspace, "GetFeedbackBranchHead", Map.of("fullPath", source, "ref", "refs/heads/" + branch));
-        if (ref == null) return LiveHead.UNKNOWN;
+        if (ref == null) return LiveHead.READ_FAILED;
         String branchHead = ref.field("project.repository.commit.sha").getValue();
         if (branchHead == null || branchHead.isBlank()) return readLiveHead(workspace, mr, reviewed, true);
         return branchHead.equalsIgnoreCase(reviewed) ? LiveHead.CURRENT : LiveHead.MOVED;

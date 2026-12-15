@@ -822,7 +822,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 transactions,
                 targets,
                 List.of(provider),
-                new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), transactions),
+                new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections),
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
                 readback,
                 editor,

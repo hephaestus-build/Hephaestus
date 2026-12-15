@@ -218,7 +218,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason
+        UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason,last_error=NULL
         WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
         """, nativeQuery = true)
     int withholdPlanned(
@@ -228,7 +228,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-          UPDATE feedback_copy c SET state='WITHHELD',stop_reason='RESULT_MARKED_INCORRECT'
+          UPDATE feedback_copy c SET state='WITHHELD',stop_reason='RESULT_MARKED_INCORRECT',last_error=NULL
           WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='PLANNED'
             AND (c.write_started_at IS NULL OR c.readback='ABSENT') AND\
           """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
@@ -246,7 +246,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET state='PLANNED' WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
+        UPDATE feedback_copy SET state='PLANNED',last_error=NULL WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
           AND state='FAILED' AND external_ref IS NULL AND posted_at IS NULL
           AND (write_started_at IS NULL OR readback = 'ABSENT')
         """, nativeQuery = true)
@@ -283,7 +283,8 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
+        UPDATE feedback_copy SET state='WITHHELD',stop_reason=:reason,last_error=NULL
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
           AND id=:copyId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
         """, nativeQuery = true)
     int withholdCopy(
@@ -307,7 +308,19 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET state='FAILED',readback='ABSENT',last_error='No provider request was admitted.'
+        UPDATE feedback_copy SET last_error=:detail
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id IN (:copyIds) AND state='PLANNED'
+        """, nativeQuery = true)
+    int recordPlannedError(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyIds") Collection<UUID> copyIds,
+            @Param("detail") @Nullable String detail);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET state='FAILED',readback='ABSENT',
+            last_error=COALESCE(last_error,'No provider request was admitted.')
         WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state='PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
         """, nativeQuery = true)
     int failUnstarted(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);

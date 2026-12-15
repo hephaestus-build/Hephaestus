@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.integration.core.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyReadback;
@@ -80,6 +81,8 @@ class FeedbackSendTransactionsTest {
             mock(FeedbackPublicationContext.class),
             parents,
             mock(WorkCopyGenerationRepository.class));
+    final CopyCorrectionTransactions corrections =
+            new CopyCorrectionTransactions(store, copies, actions, visibility, privacy, parents);
 
     @BeforeEach
     void setup() {
@@ -143,6 +146,13 @@ class FeedbackSendTransactionsTest {
         assertThat(transactions.fence(1, id, expired, List.of(copyId), List.of()))
                 .isFalse();
         verify(copies, never()).beginWrite(anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void shouldDiscardTheHeadCheckFromAnExpiredOwner() {
+        transactions.recordHeadCheck(1, id, expired, List.of(copyId), LiveHead.RATE_LIMITED);
+
+        verify(copies, never()).recordPlannedError(anyLong(), any(), any(), any());
     }
 
     @Test
@@ -244,15 +254,15 @@ class FeedbackSendTransactionsTest {
     @Test
     void shouldWithholdACorrectionWhenItCannotHoldTheRecipient() {
         when(privacy.holdForAccountWrite(2)).thenReturn(false);
-        assertThat(transactions.admitCorrection(1, id, owner)).isFalse();
+        assertThat(corrections.admitCorrection(1, id, owner)).isFalse();
         verify(store).withhold(row, FeedbackStopReason.PERSON_SUPPRESSED);
     }
 
     @Test
     void shouldAdmitACorrectionOnlyForTheCurrentLeaseHolder() {
         when(privacy.holdForAccountWrite(2)).thenReturn(true);
-        assertThat(transactions.admitCorrection(1, id, owner)).isTrue();
-        assertThat(transactions.admitCorrection(1, id, expired)).isFalse();
+        assertThat(corrections.admitCorrection(1, id, owner)).isTrue();
+        assertThat(corrections.admitCorrection(1, id, expired)).isFalse();
         verify(store, never()).withhold(any(), any());
     }
 }
