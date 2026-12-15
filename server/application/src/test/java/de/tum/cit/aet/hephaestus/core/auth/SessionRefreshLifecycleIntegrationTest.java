@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.text.ParseException;
 import java.time.Clock;
@@ -79,6 +80,9 @@ class SessionRefreshLifecycleIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private TransactionTemplate tx;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
@@ -508,7 +512,7 @@ class SessionRefreshLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .isInstanceOf(EntityNotFoundException.class);
     }
 
-    /** The insert fails in the database, so this holds wherever the write fails: at the staging or at the commit. */
+    /** The insert fails in the database. The writer counts it, and the sign-out answers that it ended nothing. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldEndNoSessionWhenItsSignOutCannotBeAudited(boolean everywhere) {
@@ -516,7 +520,9 @@ class SessionRefreshLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 accountRepository.save(new Account("Unaudited Uli")).getId());
         var caller = jwtIssuer.issue(accountId, TokenConstraints.session(null, Instant.now()), null);
         var other = jwtIssuer.issue(accountId, TokenConstraints.session(null, Instant.now()), null);
+        var third = jwtIssuer.issue(accountId, TokenConstraints.session(null, Instant.now()), null);
         String path = "/user/sessions" + (everywhere ? "" : "/" + other.jti());
+        double failuresBefore = auditFailures();
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.execute("""
                 CREATE FUNCTION test_refuse_audit() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -525,16 +531,29 @@ class SessionRefreshLifecycleIntegrationTest extends RealAuthIntegrationTest {
                    FOR EACH ROW WHEN (NEW.account_id=%d) EXECUTE FUNCTION test_refuse_audit();
                 """.formatted(accountId));
         try {
-            signOut(path, caller.value()).expectStatus().is5xxServerError().expectBody(Void.class);
+            signOut(path, caller.value())
+                    .expectStatus()
+                    .isEqualTo(503)
+                    .expectBody()
+                    .jsonPath("$.detail")
+                    .isEqualTo("The audit trail is unavailable. Try again in a moment.");
         } finally {
             owner.execute("DROP TRIGGER test_refuse_audit ON auth_event; DROP FUNCTION test_refuse_audit();");
         }
+        // No session ended, not even one of several that an account-wide sign-out reaches first.
         getUser(other.value()).expectStatus().isOk().expectBody(Void.class);
+        getUser(third.value()).expectStatus().isOk().expectBody(Void.class);
         assertThat(revocationsOf(accountId)).isZero();
+        assertThat(auditFailures() - failuresBefore).isEqualTo(1.0);
 
         signOut(path, caller.value()).expectStatus().isNoContent().expectBody(Void.class);
         getUser(other.value()).expectStatus().isUnauthorized().expectBody(Void.class);
+        getUser(third.value()).expectStatus().isEqualTo(everywhere ? 401 : 200).expectBody(Void.class);
         assertThat(revocationsOf(accountId)).isOne();
+    }
+
+    private double auditFailures() {
+        return meters.get("auth.audit.write_failed").counter().count();
     }
 
     private WebTestClient.ResponseSpec signOut(String path, String token) {

@@ -249,6 +249,33 @@ describe("active sessions on the settings page", () => {
 		);
 	});
 
+	it("says that signing out the others failed, and keeps every session, when the server ended none", async () => {
+		server.use(
+			http.get("*/user/sessions", () => HttpResponse.json(sessions)),
+			http.delete("*/user/sessions", () =>
+				HttpResponse.json(
+					{ status: 503, detail: "The audit trail is unavailable. Try again in a moment." },
+					{ status: 503 },
+				),
+			),
+		);
+		renderRouteAt("/settings");
+		const region = await sessionsRegion();
+
+		fireEvent.click(
+			await within(region).findByRole(
+				"button",
+				{ name: "Sign out 3 other sessions" },
+				ROUTE_RENDER_WAIT,
+			),
+		);
+		fireEvent.click(await screen.findByRole("button", { name: "Sign out other sessions" }));
+
+		await screen.findByText("We could not sign out your other sessions. Try again.");
+		expect(screen.queryByText("Signed out of all other sessions")).toBeNull();
+		expect(within(region).getAllByRole("listitem")).toHaveLength(sessions.length);
+	});
+
 	it("signs out every other session and reads the list again", async () => {
 		let signedOutOthers = false;
 		server.use(

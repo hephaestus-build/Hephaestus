@@ -43,16 +43,27 @@ public class AuthEventWriter {
         return persist(data);
     }
 
-    /** Stages the event atomically with its owning operation; the caller owns the commit. */
+    /**
+     * Stages the event atomically with its owning operation; the caller owns the commit. The insert runs now, not at
+     * the commit, so a failed insert is counted here and the caller can refuse its operation with its own answer.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean writeInCurrentTransaction(AuthEventData data) {
-        return persist(data);
+        return persist(data, true);
     }
 
     private boolean persist(AuthEventData data) {
+        return persist(data, false);
+    }
+
+    private boolean persist(AuthEventData data, boolean now) {
         try {
             AuthEvent event = AuthEvent.create(data, sequence.next(), clock.instant(), captureIp(), captureUserAgent());
-            repository.save(event);
+            if (now) {
+                repository.saveAndFlush(event);
+            } else {
+                repository.save(event);
+            }
             return true;
         } catch (RuntimeException e) {
             metrics.recordAuditWriteFailed();
