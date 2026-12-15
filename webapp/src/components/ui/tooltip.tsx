@@ -11,7 +11,7 @@ import { POPUP_MOTION } from "@/components/ui/popup-motion";
 
 /* UI SDK groups tooltips without a provider. The first waits 600 ms, then the next opens at once with data-instant (DESIGN.md, Motion). */
 /**
- * **Use it** for a short hint on hover or focus, or to name an icon button.
+ * **Use it** for a short hint on hover or focus, or use `type="label"` to name an icon button from the first render.
  * **Not for** links or actions. Use Popover for interactive content and visible text for essential instructions.
  *
  * Do: describe what a control does in a few words.

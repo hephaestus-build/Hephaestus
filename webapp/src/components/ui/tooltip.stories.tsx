@@ -87,7 +87,7 @@ export const Disabled = meta.story({
 	},
 });
 
-/** A press opens a hint on touch screens and a second press dismisses it. */
+/** A press opens the hint and a second press dismisses it. */
 export const ToggleOnPress = meta.story({
 	args: { toggleable: true },
 	render: (args) => (

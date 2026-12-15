@@ -61,9 +61,13 @@ const meta = preview.meta({
 
 /** The bottom drawer exposes the modal dialog pattern and a named scroll region. */
 export const Default = meta.story({
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "View review" }));
 		const drawer = await screen.findByRole("dialog", { name: "Review summary" });
+		await expect(args.onOpenChange).toHaveBeenCalledWith(
+			true,
+			expect.objectContaining({ reason: "trigger-press" }),
+		);
 		await expect(drawer).toHaveAttribute("data-side", "bottom");
 		await expect(drawer).toHaveAccessibleDescription("Changes requested before merge");
 		await expect(
@@ -115,7 +119,7 @@ export const Panel = meta.story({
 	},
 });
 
-/** The top sheet includes a swipe handle and a keyboard-accessible close action. */
+/** The top sheet shows a close action alongside the swipe handle. */
 export const TopWithHandle = meta.story({
 	args: { swipeDirection: "up", showSwipeHandle: true },
 	play: async ({ canvas, userEvent }) => {
