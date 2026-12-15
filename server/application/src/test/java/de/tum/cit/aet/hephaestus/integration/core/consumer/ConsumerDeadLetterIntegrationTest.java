@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationCoreConnectionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
@@ -339,6 +340,7 @@ class ConsumerDeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest
                 properties.deadRetention().plus(Duration.ofDays(1)).toSeconds() + " seconds",
                 expired);
 
+        ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
         consumer.deleteEnded();
 
         assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, expired, kept))
