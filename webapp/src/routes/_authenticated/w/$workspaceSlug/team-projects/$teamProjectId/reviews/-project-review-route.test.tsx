@@ -2514,3 +2514,140 @@ describe("one Record at a time on the project review page", () => {
 		});
 	});
 });
+
+const VERSION = "*/workspaces/:workspaceSlug/team-projects/:teamProjectId/versions/:versionId";
+const withdrawn = () => new HttpResponse(null, { status: 204 });
+
+/** Serves the withdrawal with `answer`. Once it answered 204, the review reads as the server then sends it. */
+function mockWithdrawal(answer: () => Response | Promise<Response>) {
+	const sent: string[] = [];
+	server.use(
+		http.delete(VERSION, async ({ request }) => {
+			sent.push(new URL(request.url).pathname);
+			const response = await answer();
+			if (response.status === 204) {
+				const ended = summary(SECOND, 2, "2026-12-02T10:00:00Z", {
+					contentState: "UNAVAILABLE",
+					item: { ...second.item, title: undefined },
+				});
+				server.use(
+					http.get(REVIEW, () => HttpResponse.json(detail(ended))),
+					http.get(REVIEWS, () => HttpResponse.json({ content: [ended, first] })),
+					http.get(`${REVIEW}/results`, notFound),
+					http.get(DISCUSSION, notFound),
+				);
+			}
+			return response;
+		}),
+	);
+	return sent;
+}
+
+async function withdrawShownVersion(user: ReturnType<typeof userEvent.setup>) {
+	await user.click(
+		await screen.findByRole("button", { name: "Withdraw this version" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = await screen.findByRole("alertdialog", { name: "Withdraw version 2?" });
+	await user.click(within(dialog).getByRole("button", { name: "Withdraw version" }));
+}
+
+describe("withdrawing the reviewed version", () => {
+	// The server sends the same 204 for a version that a teammate had already withdrawn.
+	it("says that the evidence is gone once the server answers 204, and never an empty review", async () => {
+		const user = userEvent.setup();
+		const answer = deferred<Response>();
+		const sent = mockWithdrawal(async () => answer.promise);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+		await screen.findByText("The map names one persona of two.", {}, ROUTE_RENDER_WAIT);
+
+		await withdrawShownVersion(user);
+		const pending = await screen.findByRole("button", { name: "Withdrawing…" });
+		expect(pending.getAttribute("aria-disabled")).toBe("true");
+		screen.getByText("The map names one persona of two.");
+
+		const texts: string[] = [];
+		const watch = new MutationObserver(() => {
+			texts.push(document.body.textContent);
+		});
+		watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+		answer.resolve(withdrawn());
+
+		await screen.findByText(/Evidence no longer available\. The observations/u);
+		const heading = screen.getByRole("heading", { level: 1, name: "Version 2" });
+		await waitFor(() => expect(document.activeElement).toBe(heading));
+		const list = await screen.findByRole("list", { name: "Reviews" });
+		expect(within(list).queryByText(/Journey map, version 2/u)).toBeNull();
+		watch.disconnect();
+		expect(screen.queryByRole("button", { name: "Withdraw this version" })).toBeNull();
+		expect(document.body.textContent).not.toContain("The map names one persona of two.");
+		expect(
+			texts.filter((text) => /recorded no observations|We could not find this page/u.test(text)),
+		).toStrictEqual([]);
+		expect(sent).toStrictEqual([`/api/workspaces/acme/team-projects/${TEAM}/versions/v-2`]);
+	});
+
+	it("sends nothing when the member cancels", async () => {
+		const user = userEvent.setup();
+		const sent = mockWithdrawal(withdrawn);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await user.click(
+			await screen.findByRole("button", { name: "Withdraw this version" }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(sent).toStrictEqual([]);
+	});
+
+	it.each([
+		{
+			cause: "a 409",
+			answer: busy,
+			text: "Another change is in progress, so the version was not withdrawn. Try again.",
+		},
+		{ cause: "a 403", answer: forbidden, text: "You cannot withdraw this version." },
+		{
+			cause: "a 500",
+			answer: serverError,
+			text: "We could not confirm the withdrawal. Try again.",
+		},
+	])("keeps the review and says why on $cause", async ({ answer, text }) => {
+		const user = userEvent.setup();
+		const sent = mockWithdrawal(answer);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await withdrawShownVersion(user);
+
+		await screen.findByText(text, {}, ROUTE_RENDER_WAIT);
+		screen.getByText("The map names one persona of two.");
+		screen.getByRole("button", { name: "Withdraw this version" });
+		expect(sent).toHaveLength(1);
+	});
+
+	it("shows the one not-found view on a 404", async () => {
+		const user = userEvent.setup();
+		mockWithdrawal(notFound);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await withdrawShownVersion(user);
+
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(document.body.textContent).not.toMatch(/Journey map|caregiver/u);
+	});
+
+	it("applies the answer only to the review it was sent from", async () => {
+		const user = userEvent.setup();
+		const answer = deferred<Response>();
+		mockWithdrawal(async () => answer.promise);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await withdrawShownVersion(user);
+		await user.click(screen.getByRole("link", { name: "Journey map, version 1" }));
+		await screen.findByRole("heading", { level: 1, name: "Journey map, version 1" });
+		answer.resolve(busy());
+
+		await screen.findByRole("button", { name: "Withdraw this version" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText(/was not withdrawn/u)).toBeNull();
+	});
+});

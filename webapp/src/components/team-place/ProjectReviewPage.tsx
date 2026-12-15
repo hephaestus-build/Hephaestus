@@ -24,6 +24,9 @@ import { TeamThreadList, type TeamThreadListState } from "./TeamThreadList";
 /** Where Retry sends focus when the discussion loads and the button leaves. */
 const DISCUSSION_HEADING_ID = "project-review-discussion-heading";
 
+/** The review's title, which takes focus when a withdrawal takes its own button off the page. */
+export const REVIEW_HEADING_ID = "project-review-heading";
+
 /** One observation of the review, as plain text. The page shows no outcome badge and no severity. */
 export interface ProjectObservation {
 	id: string;
@@ -61,6 +64,8 @@ export interface ProjectReviewPageProps {
 	decisions?: ReactNode;
 	/** What a member does about one problem, such as opening the form that records a decision on it. */
 	problemDecision?: (problem: ProjectProblem, observation: ProjectObservation) => ReactNode;
+	/** Withdraws the reviewed version. Shown only while the version's content is. */
+	withdraw?: ReactElement;
 	/** The team project's sealed reviews. */
 	reviews: TeamThreadListState;
 	/** Opens one review, such as a router `Link`. */
@@ -72,6 +77,7 @@ export function ProjectReviewPage({
 	state,
 	decisions,
 	problemDecision,
+	withdraw,
 	reviews,
 	reviewLink,
 }: ProjectReviewPageProps) {
@@ -79,7 +85,12 @@ export function ProjectReviewPage({
 		<StandardPageSurface>
 			<PageLayout className="grid gap-6 space-y-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
 				<div className="flex min-w-0 flex-col gap-6">
-					<ReviewBody state={state} decisions={decisions} problemDecision={problemDecision} />
+					<ReviewBody
+						state={state}
+						decisions={decisions}
+						problemDecision={problemDecision}
+						withdraw={withdraw}
+					/>
 				</div>
 				<nav aria-label="Project reviews" className="lg:order-first">
 					<TeamThreadList
@@ -97,7 +108,8 @@ function ReviewBody({
 	state,
 	decisions,
 	problemDecision,
-}: Pick<ProjectReviewPageProps, "state" | "decisions" | "problemDecision">) {
+	withdraw,
+}: Pick<ProjectReviewPageProps, "state" | "decisions" | "problemDecision" | "withdraw">) {
 	if (state.status === "loading") {
 		return (
 			<div aria-hidden className="flex flex-col gap-4">
@@ -118,10 +130,15 @@ function ReviewBody({
 		);
 	}
 	const { review } = state;
+	const canWithdraw = review.contentState === "SHOWN" && state.observations.status !== "gone";
 	return (
 		<>
 			<div className="flex flex-col gap-1">
-				<PageHeader title={threadTitle(review)} />
+				<PageHeader
+					title={threadTitle(review)}
+					headingId={REVIEW_HEADING_ID}
+					actions={canWithdraw ? withdraw : undefined}
+				/>
 				{/* Not the header's description: that is a paragraph, and the time's tooltip is not phrasing content. */}
 				<div className="text-sm text-muted-foreground">
 					Reviewed <RelativeTime value={review.sealedAt} />
