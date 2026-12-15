@@ -1,7 +1,11 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { AskTeamQuestionFormSkeleton, LazyAskTeamQuestionForm } from "./LazyAskTeamQuestionForm";
+import {
+	AskTeamQuestionFormLoadError,
+	AskTeamQuestionFormSkeleton,
+	LazyAskTeamQuestionForm,
+} from "./LazyAskTeamQuestionForm";
 
 const meta = preview.meta({
 	component: LazyAskTeamQuestionForm,
@@ -47,5 +51,16 @@ export const AskError = meta.story({
 		await expect(canvas.getByRole("textbox", { name: "Your question" })).toHaveValue(
 			"Why did the lane fail?",
 		);
+	},
+});
+
+/** When the form's code cannot load, its place says so and asks for a reload, because a retry cannot help. */
+export const LoadError = meta.story({
+	render: () => <AskTeamQuestionFormLoadError />,
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"The question form could not load. Reload the page and try again.",
+		);
+		await expect(canvas.queryByRole("textbox", { name: "Your question" })).toBeNull();
 	},
 });

@@ -34,21 +34,23 @@ export function AskTeamQuestionFormSkeleton() {
 	);
 }
 
+/** What shows in the form's place when its code could not load. */
+export function AskTeamQuestionFormLoadError() {
+	return (
+		<Alert variant="destructive">
+			<AlertDescription>
+				The question form could not load. Reload the page and try again.
+			</AlertDescription>
+		</Alert>
+	);
+}
+
 /** {@link AskTeamQuestionForm}, from code that loads on first use. */
 export function LazyAskTeamQuestionForm(props: AskTeamQuestionFormProps) {
 	const Form = useLazyComponent(askTeamQuestionForm);
 	// React keeps a failed lazy load, so a retry cannot help: the page needs a load, which the root also reports.
 	return (
-		<CatchBoundary
-			getResetKey={() => "ask"}
-			errorComponent={() => (
-				<Alert variant="destructive">
-					<AlertDescription>
-						The question form could not load. Reload the page and try again.
-					</AlertDescription>
-				</Alert>
-			)}
-		>
+		<CatchBoundary getResetKey={() => "ask"} errorComponent={AskTeamQuestionFormLoadError}>
 			<Suspense fallback={<AskTeamQuestionFormSkeleton />}>
 				<Form {...props} />
 			</Suspense>
