@@ -182,10 +182,10 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(resultIsKept()).isTrue();
     }
 
-    /** Admission takes no result from a job whose receipt does not name everyone whose words it copied. */
+    /** The admission policy gives copy authority only to a job whose receipt names everyone whose words it copied. */
     @ParameterizedTest
     @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
-    void shouldAdmitResultsOnlyFromAJobWhoseReceiptVouches(String dependencies) {
+    void shouldGiveCopyAuthorityOnlyToAJobWhoseReceiptVouches(String dependencies) {
         receipt(dependencies, SUBJECT);
         var review = reviews.findByIdAndWorkspaceId(result.getReviewId(), result.getWorkspaceId())
                 .orElseThrow();
@@ -358,6 +358,44 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackIsKept(vouched)).isTrue();
         assertThat(count("SELECT count(*) FROM result WHERE id=?", later.getId()))
                 .isOne();
+    }
+
+    /**
+     * The piece cites an earlier result whose job retention deleted. That result's own complete record covers its words,
+     * and the receipt of the piece's own review vouches, so the piece names only the people of that receipt.
+     */
+    @Test
+    void shouldNameOnlyItsReceiptsPeopleWhenAPieceCitesAResultWhoseJobIsGone() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        jdbc.update("DELETE FROM review_job WHERE id=?", job);
+        var other = data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
+        record(other, data.job(other), "{\"complete\":true,\"sourceJobIds\":[]}");
+        copied(other, SUBJECT);
+        var later = data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
+        UUID laterJob = data.job(later);
+        record(later, laterJob, "{\"complete\":true,\"sourceJobIds\":[\"" + laterJob + "\"]}");
+        receipt(laterJob, "COMPLETE", "another-person");
+        UUID piece = feedback(later);
+        jdbc.update(
+                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                        + " VALUES(?,?,?,?,?,1)",
+                UUID.randomUUID(),
+                result.getWorkspaceId(),
+                piece,
+                result.getId(),
+                result.getDeveloperId());
+
+        record(later, piece, null, List.of(later.getId(), result.getId()));
+
+        assertThat(copies.recorded(result.getWorkspaceId(), List.of(piece)).get(piece))
+                .containsExactly(new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "another-person", null));
+
+        erase(person());
+
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
+                .isZero();
+        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(piece)).isTrue();
     }
 
     @Test
