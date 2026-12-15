@@ -176,9 +176,10 @@ Check: the callback has the part's own type, and the primitive's story asserts `
 ADR 0171 makes the primitive stories the proof of UI SDK's behavior in our look.
 Each primitive has a story file that names its [APG pattern](https://www.w3.org/WAI/ARIA/apg/patterns/).
 Its play functions assert the keys, the name, the role and the state attributes of that pattern.
-`WITHOUT_STORY` in `scripts/check-primitive-stories.ts` lists the primitives that have no story yet, among them `checkbox`, `tabs`, `radio-group` and `dialog`.
+Its docs page follows the `storybook-components` skill, `rules/primitive-docs.md`: when to use it and when not, its parts, its states, dark mode and the keyboard.
+`WITHOUT_STORY` and `WITHOUT_DOCS` in `scripts/check-primitive-stories.ts` list the primitives that do not meet this yet.
 
-Check: `gate:stories` runs `scripts/check-primitive-stories.ts`. A new primitive without a story fails it, and its list only shrinks.
+Check: `gate:stories` runs `scripts/check-primitive-stories.ts`. A new primitive without a story or a docs block fails it, and its lists only shrink.
 
 **A story names the component that it shows.**
 `meta.component` is the real component, so the docs page and the [Storybook manifest](https://storybook.js.org/docs/ai/best-practices) publish its props.
