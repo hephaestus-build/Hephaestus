@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.conversation.dto.TeamEntryDTO.TeamRevisitConclu
 import de.tum.cit.aet.hephaestus.conversation.dto.TeamEntryDTO.TeamRevisitDTO;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageKind;
 import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonResultSuppression;
@@ -46,6 +47,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -80,6 +82,7 @@ class TeamDiscussionReader {
     private final AccountDirectory accounts;
     private final ProjectTeams teams;
     private final ObjectMapper mapper;
+    private final ObjectProvider<TeamQuestionAnswers> answering;
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public TeamDiscussionDTO read(long workspaceId, UUID reviewId, long reader, @Nullable String cursor, int size) {
@@ -154,10 +157,10 @@ class TeamDiscussionReader {
 
     private static TeamMemberPartDTO member(MessageRow row, Facts facts) {
         var view = facts.visibleAuthor(row);
-        if (view == null) return new TeamMemberPartDTO(null, null, true);
+        if (view == null) return new TeamMemberPartDTO(null, null, true, null);
         long id = view.id();
         var author = new TeamAuthorDTO(id, view.displayName(), id == facts.reader, !facts.currentAuthors.contains(id));
-        return new TeamMemberPartDTO(author, row.body(), false);
+        return new TeamMemberPartDTO(author, row.body(), false, facts.answerStates.get(row.id()));
     }
 
     private static boolean mentorKind(MessageRow row) {
@@ -210,6 +213,7 @@ class TeamDiscussionReader {
         private final Set<UUID> readableGuidance;
         private final Set<Long> currentAuthors;
         private final Map<Long, AccountDirectory.AccountView> views;
+        private final Map<UUID, TeamQuestionAnswers.AnswerState> answerStates;
         private final Map<UUID, Content> visibleContent = new HashMap<>();
 
         Facts(
@@ -260,6 +264,12 @@ class TeamDiscussionReader {
             this.views = authorIds.isEmpty() ? Map.of() : accounts.findAll(authorIds);
             this.currentAuthors =
                     pageAuthors.isEmpty() ? Set.of() : Set.copyOf(teams.currentMemberAccounts(workspaceId, teamId));
+            var questions = shown.stream()
+                    .filter(row -> !mentorKind(row) && visibleAuthor(row) != null)
+                    .map(MessageRow::id)
+                    .toList();
+            var answers = questions.isEmpty() ? null : answering.getIfAvailable();
+            this.answerStates = answers == null ? Map.of() : answers.states(workspaceId, teamId, questions);
             resolveMessages(evidence, sources);
         }
 

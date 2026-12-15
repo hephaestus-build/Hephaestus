@@ -6417,16 +6417,6 @@ export const zTeamDecision = z.object({
 	state: zTeamDecisionState,
 });
 
-/**
- * A member's message. An erased member's message is <code>deleted</code>: it has no author and no text, and nothing
- * shows it as anyone's.
- */
-export const zTeamMemberPart = z.object({
-	author: zTeamAuthor.optional(),
-	deleted: z.boolean(),
-	text: z.string().optional(),
-});
-
 export const zTeamMentorMessageStatus = z.enum(["COMPOSED", "NOT_COMPOSED", "STALE"]);
 
 export const zTeamMessageKind = z.enum(["MEMBER", "REVIEW_FEEDBACK", "ANSWER"]);
@@ -6563,6 +6553,19 @@ export const zTeamProjectView = z.object({
 	id: z.uuid(),
 	members: z.array(zTeamProjectViewMember),
 	name: z.string(),
+});
+
+export const zTeamQuestionAnswerState = z.enum(["WAITING", "NOT_ANSWERED"]);
+
+/**
+ * A member's message. The message of an erased member, or one that its author took back, is <code>deleted</code>: it has
+ * no author and no text, and nothing shows it as anyone's.
+ */
+export const zTeamMemberPart = z.object({
+	answerState: zTeamQuestionAnswerState.optional(),
+	author: zTeamAuthor.optional(),
+	deleted: z.boolean(),
+	text: z.string().optional(),
 });
 
 /**

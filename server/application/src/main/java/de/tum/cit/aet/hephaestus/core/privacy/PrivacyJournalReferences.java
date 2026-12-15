@@ -186,6 +186,8 @@ final class PrivacyJournalReferences {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
+            // A team member's taken-back question names its author; a deleted conversation message names nobody.
+            case ENTRY_DELETED -> Set.of("accountId");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");

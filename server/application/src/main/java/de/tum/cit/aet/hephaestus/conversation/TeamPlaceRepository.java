@@ -101,6 +101,48 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
             """, nativeQuery = true)
     void insertMemberMessage(@Param("m") NewMemberMessage message);
 
+    /**
+     * Takes the words and the name from the asker's own question, as their erasure does. A trigger then redacts what
+     * rests on it, so the caller holds the team redaction lock.
+     */
+    @Modifying
+    @Query(
+            value = "UPDATE team_message SET author_account_id = NULL, body = NULL, redacted_at = clock_timestamp()"
+                    + " WHERE workspace_id = :workspaceId AND team_id = :teamId AND id = :messageId AND kind = 'MEMBER'"
+                    + " AND author_account_id = :author",
+            nativeQuery = true)
+    int emptyMemberMessage(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("messageId") UUID messageId,
+            @Param("author") long author);
+
+    /** The team and the author of the workspace's question with this id, unless it is empty. */
+    @NativeQuery("SELECT m.team_id, m.author_account_id FROM team_message m WHERE m.workspace_id = :workspaceId"
+            + " AND m.id = :messageId AND m.kind = 'MEMBER' AND m.author_account_id IS NOT NULL")
+    Optional<AuthoredQuestion> findAuthoredQuestion(
+            @Param("workspaceId") long workspaceId, @Param("messageId") UUID messageId);
+
+    record AuthoredQuestion(UUID teamId, long authorAccountId) {}
+
+    /** Whether the thread holds a member's message with this id that a withdrawal or an erasure emptied. */
+    @NativeQuery(
+            "SELECT EXISTS (SELECT 1 FROM team_message m WHERE m.workspace_id = :workspaceId"
+                    + " AND m.thread_id = :threadId AND m.id = :messageId AND m.kind = 'MEMBER' AND m.author_account_id IS NULL)")
+    boolean existsEmptyMemberMessage(
+            @Param("workspaceId") long workspaceId,
+            @Param("threadId") UUID threadId,
+            @Param("messageId") UUID messageId);
+
+    @NativeQuery("SELECT EXISTS (SELECT 1 FROM team_message m WHERE m.workspace_id = :workspaceId"
+            + " AND m.thread_id = :threadId AND m.id = :messageId AND m.kind = 'MEMBER'"
+            + " AND m.author_account_id = :author)")
+    boolean existsMemberMessage(
+            @Param("workspaceId") long workspaceId,
+            @Param("threadId") UUID threadId,
+            @Param("messageId") UUID messageId,
+            @Param("author") long author);
+
     /** Inserts the sources in the order of the array. {@code sources} is a JSON array of {@link NewSource}. */
     @Modifying
     @Query(value = """

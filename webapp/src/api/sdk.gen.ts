@@ -462,6 +462,7 @@ export { updateWorkspaceSupportResources } from "./sdk/updateWorkspaceSupportRes
 export { verifyPasskey } from "./sdk/verifyPasskey.gen.js";
 export { withdrawPersonalAiScope } from "./sdk/withdrawPersonalAiScope.gen.js";
 export { withdrawPublicUsage } from "./sdk/withdrawPublicUsage.gen.js";
+export { withdrawTeamQuestion } from "./sdk/withdrawTeamQuestion.gen.js";
 export { withdrawTeamReviewSetup } from "./sdk/withdrawTeamReviewSetup.gen.js";
 export { withdrawTeamVersion } from "./sdk/withdrawTeamVersion.gen.js";
 export { workspaceCreateLlmConnection } from "./sdk/workspaceCreateLlmConnection.gen.js";

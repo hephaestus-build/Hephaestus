@@ -549,7 +549,7 @@ One instance-wide lock orders every removal of team message and team guidance te
 | `team_redaction_lock_wait_seconds`          | Histogram | `taker` | Time a taker waited for the lock, also when it gave up. `_bucket`, `_count` and `_sum` series |
 | `team_redaction_lock_wait_seconds_max`      | Gauge     | `taker` | The longest such wait in the current step            |
 
-`taker` is `workspace_purge`, `practice_delete`, `team_guidance_erasure`, `team_message_erasure`, `team_message_writer` or `team_guidance_writer`. A `team_message_writer` or `team_guidance_writer` shares the lock with other writers. The buckets are at 1 s, 10 s and 60 s. A wait in a database trigger is not in this metric: the database logs each wait above one second as `team redaction lock waited`.
+`taker` is `workspace_purge`, `practice_delete`, `team_guidance_erasure`, `team_message_erasure`, `team_question_withdrawal`, `team_message_writer` or `team_guidance_writer`. A `team_message_writer` or `team_guidance_writer` shares the lock with other writers. The buckets are at 1 s, 10 s and 60 s. A wait in a database trigger is not in this metric: the database logs each wait above one second as `team redaction lock waited`.
 
 ## Provider removal repair metrics
 
