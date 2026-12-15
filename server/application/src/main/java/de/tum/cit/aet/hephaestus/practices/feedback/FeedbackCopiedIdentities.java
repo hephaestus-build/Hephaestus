@@ -20,8 +20,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The copy record of feedback: the people whose words its own composition read. A person's erasure reads it to find the
- * feedback that can hold their words. A record is complete when it names all of them. Feedback without a complete record
- * keeps the people whose words it may contain, and it also goes with the job that made its results.
+ * feedback that can hold their words, and each record's own rows decide. A record is complete when it names all of them.
+ * A record that is not complete names everyone whose words the feedback may contain: each read of a composition goes
+ * into the receipt of its job before the feedback is prepared, and the record takes the people of those receipts.
  */
 @Component
 @ConditionalOnServerRole

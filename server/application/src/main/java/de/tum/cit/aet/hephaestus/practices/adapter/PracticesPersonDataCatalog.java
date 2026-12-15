@@ -87,23 +87,17 @@ public class PracticesPersonDataCatalog
             "id,workspace_id,item_id,thread_ref,copy_id,resolved,state,generation,actor,provider,reopens,"
                     + "resolve_written,stop_reason,changed_at";
 
-    /** Whether a job that copied the person made the review item {@code m}, or a result that its capture copied. */
-    private static final String FROM_COPYING_JOB = "(m.job_id=ANY(:derivedJobs) OR EXISTS(SELECT 1 FROM"
-            + " jsonb_array_elements_text(COALESCE(m.detail->'custody'->'sourceJobIds','[]'::jsonb)) source(value)"
-            + " WHERE source.value::uuid=ANY(:derivedJobs)))";
-
     /**
-     * Whether the review item {@code m} copied the person's words. Its own copied identities decide: they are recorded
-     * when the result is admitted, with the people of every earlier result that the capture copied. The job's receipt
-     * gains more people afterwards, when the feedback's composition reads the developer's earlier results, so it would
-     * name people whom this result never read. Without a complete record, the jobs decide, and the item goes when one of
-     * them copied the person.
+     * Whether the review item {@code m} copied the person's words: its own copied identities decide. They are recorded
+     * when the result is admitted, with the people of every earlier result that the capture copied, and an admitted
+     * result always has a complete record. The job's receipt gains more people afterwards, when the feedback's
+     * composition reads the developer's earlier results, so it would name people whom this result never read. A record
+     * that is not complete names everyone whose words the item may hold.
      */
     private static final String COPIED_THE_PERSON =
             "((m.workspace_id,m.review_id,m.practice_id,m.item_id) IN(SELECT copy.workspace_id,copy.review_id,"
                     + "copy.practice_id,copy.item_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
-                    + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON
-                    + ") OR ((m.detail->'custody'->>'complete') IS DISTINCT FROM 'true' AND " + FROM_COPYING_JOB + "))";
+                    + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON + "))";
 
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
     private static final String RESULT_IDS =
@@ -113,22 +107,13 @@ public class PracticesPersonDataCatalog
                     + " OR id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND "
                     + COPIED_THE_PERSON + ")";
 
-    // The results whose job copied the person. Advice keeps no record of the people whose words it copied, so the
-    // advice on each of these results goes, also when the result itself stays. Feedback without a complete record of
-    // its own goes by the same rule (FEEDBACK_IDS_OF_COPIES).
-    private static final String RESULT_IDS_OF_COPYING_JOBS =
-            "SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND " + FROM_COPYING_JOB;
-
     /**
-     * The feedback whose composition read the person's words: the people that its record names decide. Feedback
-     * without a complete record also goes when the job of a result that it cites copied the person.
+     * The feedback whose composition read the person's words: its own record decides. A record that is not complete
+     * names everyone whose words the piece may contain.
      */
     private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
             + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
-            + CopiedIdentityMatch.PERSON
-            + " UNION SELECT b.feedback_id FROM feedback_basis b JOIN feedback f ON f.id=b.feedback_id"
-            + " AND f.workspace_id=b.workspace_id WHERE NOT f.copied_identities_recorded AND b.result_id IN("
-            + RESULT_IDS_OF_COPYING_JOBS + ")";
+            + CopiedIdentityMatch.PERSON;
 
     /** Replaces an erased administrator's words where a constraint needs text; guard_feedback_history admits it. */
     private static final String REDACTED = "'Erased administrator text'";
@@ -448,9 +433,9 @@ public class PracticesPersonDataCatalog
                                 -150) {
                             // In this step's transaction, before the delete: feedback and advice written from these
                             // results, also after the request was admitted, go with them (#5350, ADR 0160). Feedback
-                            // that copied the person goes too when its results stay, and so does the advice on a result
-                            // that stays but whose job copied the person. The step's count includes that feedback,
-                            // because no feedback step selected it.
+                            // that copied the person goes too when its results stay. The step's count includes that
+                            // feedback, because no feedback step selected it. Advice copies only the words of the
+                            // results that are its sources, so it goes with them.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<Long, Set<UUID>> deleted = new TreeMap<>();
@@ -461,25 +446,13 @@ public class PracticesPersonDataCatalog
                                                             row.columns().get("workspace_id"))))
                                             .add(UUID.fromString(Objects.requireNonNull(
                                                     row.columns().get("id"))));
-                                Map<Long, Set<UUID>> sources = new TreeMap<>();
-                                deleted.forEach((workspace, results) ->
-                                        ids(sources, workspace).addAll(results));
-                                var parameters = bindings(frozenScope);
-                                jdbc.query(
-                                        "SELECT r.workspace_id,r.id FROM result r WHERE r.id IN("
-                                                + RESULT_IDS_OF_COPYING_JOBS + ")",
-                                        parameters,
-                                        row -> {
-                                            ids(sources, row.getLong(1))
-                                                    .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
-                                        });
-                                sources.forEach(lateFeedback::lockResults);
+                                deleted.forEach(lateFeedback::lockResults);
                                 Map<Long, Set<UUID>> copying = new TreeMap<>();
                                 deleted.keySet().forEach(workspace -> ids(copying, workspace));
                                 jdbc.query(
                                         "SELECT f.workspace_id,f.id FROM feedback f WHERE f.id IN("
                                                 + FEEDBACK_IDS_OF_COPIES + ")",
-                                        parameters,
+                                        bindings(frozenScope),
                                         row -> {
                                             ids(copying, row.getLong(1))
                                                     .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
@@ -490,7 +463,7 @@ public class PracticesPersonDataCatalog
                                             group.getKey(),
                                             deleted.getOrDefault(group.getKey(), Set.of()),
                                             group.getValue());
-                                sources.forEach((workspace, results) ->
+                                deleted.forEach((workspace, results) ->
                                         advice.beforeResultsDeleted(workspace, results, AdviceStaleCause.ERASURE));
                                 return late + super.erase(selection, frozenScope);
                             }

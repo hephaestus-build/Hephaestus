@@ -15,8 +15,10 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
@@ -40,9 +42,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Which results of another developer a person's erasure deletes (#6506). A result whose own copy record is complete goes
- * only when that record names the person. The receipt of its job can name them too, because the job read more after the
- * result was admitted; then only the feedback on the result goes. Without a complete record, the job decides.
+ * Which results of another developer a person's erasure deletes (#6506). Each record's own rows decide, at any age. A
+ * result whose own copy record is complete goes only when that record names the person. The receipt of its job can name
+ * them too, because the job read more after the result was admitted; then only the feedback whose record names them
+ * goes. A record that is not complete names everyone whose words its result or feedback may hold.
  */
 class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private static final String SUBJECT = "4242";
@@ -68,6 +71,12 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private FeedbackCopiedIdentities copies;
 
+    @Autowired
+    private ResultAdmissionPolicy admission;
+
+    @Autowired
+    private ReviewRepository reviews;
+
     private Scenario scenario;
     private IdentityProvider provider;
     private Result result;
@@ -86,7 +95,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepAResultWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThemLater() {
         recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        receipt("COMPLETE", SUBJECT);
         UUID feedback = feedback();
+        record(feedback, null, List.of(result.getId()));
 
         erase(person(job));
 
@@ -95,7 +106,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 .as("the review item that holds the result's copy record")
                 .isOne();
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback))
-                .as("the feedback was written after the later read, and no record says what it copied")
+                .as("the feedback was written after the later read, and its record names the people of the receipt")
                 .isZero();
     }
 
@@ -138,6 +149,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(resultIsKept()).isTrue();
     }
 
+    /** The job is gone, and the result's own rows still name the person. */
     @ParameterizedTest
     @ValueSource(
             strings = {
@@ -145,22 +157,42 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 "{\"custody\":{\"complete\":false,\"refused\":false,\"sourceJobIds\":[]}}",
                 "{\"custody\":{\"complete\":false,\"refused\":true,\"sourceJobIds\":[]}}"
             })
-    void shouldDeleteAResultWithoutACompleteRecordWhenItsJobCopiedThePerson(String detail) {
+    void shouldDeleteAResultWithoutACompleteRecordWhoseOwnRowsNameThePerson(String detail) {
         detail(result, job, detail);
+        copied(SUBJECT);
+        jdbc.update("DELETE FROM review_job WHERE id=?", job);
 
-        erase(person(job));
+        erase(person());
 
         assertThat(resultIsKept()).isFalse();
     }
 
     @Test
-    void shouldDeleteAResultWithoutACompleteRecordWhenItCopiedAJobThatCopiedThePerson() {
+    void shouldKeepAResultWithoutACompleteRecordWhenOnlyAJobBehindItNamesThePerson() {
         UUID source = UUID.randomUUID();
         recorded("{\"complete\":false,\"sourceJobIds\":[\"" + source + "\"]}");
+        copied("another-person");
 
-        erase(person(source));
+        erase(person(job, source));
 
-        assertThat(resultIsKept()).isFalse();
+        assertThat(resultIsKept()).isTrue();
+    }
+
+    /** Admission takes no result from a job whose receipt does not name everyone whose words it copied. */
+    @ParameterizedTest
+    @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
+    void shouldAdmitResultsOnlyFromAJobWhoseReceiptVouches(String dependencies) {
+        receipt(dependencies, SUBJECT);
+        var review = reviews.findByIdAndWorkspaceId(result.getReviewId(), result.getWorkspaceId())
+                .orElseThrow();
+
+        var assessment = Objects.requireNonNull(
+                transactions.execute(status -> admission.assess(result.getWorkspaceId(), review, job)));
+
+        boolean vouches = dependencies.equals("COMPLETE");
+        assertThat(assessment.copyAuthority().complete()).isEqualTo(vouches);
+        assertThat(assessment.authorityUnavailable()).isEqualTo(!vouches);
+        if (!vouches) assertThat(assessment.reason(result.getDeveloperId())).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
     }
 
     @Test
@@ -176,9 +208,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeleteFeedbackWrittenAfterTheAdmissionOnAResultThatStays() {
         recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        receipt("COMPLETE", SUBJECT);
         var person = person(job);
         var frozen = select(person);
         UUID late = feedback();
+        record(late, null, List.of(result.getId()));
 
         var erased = eraseInOrder(frozen, person);
 
@@ -256,14 +290,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldDeleteFeedbackThatKeepsThePeopleOfItsJobsReceipt(boolean citesItsOwnReview) {
         recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
-        jdbc.update(
-                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " VALUES (?,?,?,'READY',CAST(? AS jsonb))",
-                UUID.randomUUID(),
-                result.getWorkspaceId(),
-                job,
-                "{\"dependencies\":\"UNKNOWN\",\"identities\":[{\"providerType\":\"GITLAB\",\"providerOrigin\":\""
-                        + provider.getServerUrl() + "\",\"subject\":\"" + SUBJECT + "\"}]}");
+        receipt("UNKNOWN", SUBJECT);
         UUID feedback = feedback();
         record(feedback, null, citesItsOwnReview ? List.of(result.getId()) : List.of());
         jdbc.update("DELETE FROM person_evidence_copy WHERE job_id=?", job);
@@ -276,6 +303,18 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(resultIsKept()).isTrue();
         assertThat(feedbackIsKept(feedback)).isFalse();
+    }
+
+    @Test
+    void shouldKeepFeedbackWithoutACompleteRecordWhenOnlyItsJobNamesThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        UUID feedback = feedback();
+        record(feedback, null, List.of(result.getId()));
+
+        erase(person(job));
+
+        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(feedback)).isTrue();
     }
 
     @Test
@@ -348,6 +387,22 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 detail,
                 of.getWorkspaceId(),
                 of.getId()));
+    }
+
+    /** A ready receipt of the job that names these people. */
+    private void receipt(String dependencies, String... subjects) {
+        jdbc.update(
+                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
+                        + " VALUES (?,?,?,'READY',CAST(? AS jsonb))",
+                UUID.randomUUID(),
+                result.getWorkspaceId(),
+                job,
+                "{\"dependencies\":\"" + dependencies + "\",\"identities\":["
+                        + Arrays.stream(subjects)
+                                .map(subject -> "{\"providerType\":\"GITLAB\",\"providerOrigin\":\""
+                                        + provider.getServerUrl() + "\",\"subject\":\"" + subject + "\"}")
+                                .collect(Collectors.joining(","))
+                        + "]}");
     }
 
     private void copied(String subject) {
