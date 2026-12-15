@@ -90,6 +90,29 @@ public class FeedbackCopiedIdentities {
                 .toList());
     }
 
+    /**
+     * Adds to an edit's record the people of the piece that it corrects, and the people whom its own composition read. The
+     * edit can keep words of both, and the receipts of the review's jobs can be gone by the time of the edit. The record
+     * stays complete only when {@link #record} made it so.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void carry(Feedback edit, UUID correctedId, @Nullable List<PersonCopyIdentity> read) {
+        var rows = copies.findByWorkspaceIdAndFeedbackIdInOrderById(
+                edit.getWorkspaceId(), List.of(edit.getId(), correctedId));
+        var present = rows.stream()
+                .filter(row -> row.getFeedbackId().equals(edit.getId()))
+                .map(FeedbackCopiedIdentity::identity)
+                .collect(Collectors.toSet());
+        var corrected = rows.stream()
+                .filter(row -> row.getFeedbackId().equals(correctedId))
+                .map(FeedbackCopiedIdentity::identity);
+        copies.saveAllAndFlush(Stream.concat(corrected, read == null ? Stream.empty() : read.stream())
+                .distinct()
+                .filter(person -> !present.contains(person))
+                .map(person -> FeedbackCopiedIdentity.of(edit, person))
+                .toList());
+    }
+
     /** The recorded people of each of these pieces that names any. */
     @Transactional(readOnly = true)
     public Map<UUID, List<PersonCopyIdentity>> recorded(long workspaceId, Collection<UUID> feedbackIds) {

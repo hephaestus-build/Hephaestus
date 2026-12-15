@@ -57,6 +57,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     FeedbackCopiedIdentities copiedIdentities;
 
     @Autowired
+    FeedbackCopiedIdentityRepository copiedRows;
+
+    @Autowired
     FeedbackRetentionProperties retention;
 
     private boolean readbackUnavailable;
@@ -124,21 +127,34 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isTrue();
     }
 
-    /** The edit can keep words of a person whom neither record names, so the job's rule must still find it. */
+    /**
+     * The edit can keep words of a person whom neither record names, so its record stays incomplete. It still names the
+     * people of the corrected piece and those whom it read, also when no receipt of the review's jobs names them any more.
+     */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldRecordNobodyOnAnEditWhenSomePeopleAreNotKnown(boolean correctedIsRecorded) {
-        List<PersonCopyIdentity> known = List.of(new PersonCopyIdentity("GITHUB", "https://github.com", "71", null));
+    void shouldCarryTheKnownPeopleOnAnEditWhenSomePeopleAreNotKnown(boolean correctedIsRecorded) {
+        var corrected = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var read = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
         store.prepareAll(
                 workspace.getId(),
                 reviewId,
-                List.of(draft(false).withCopiedPeople(correctedIsRecorded ? known : null)));
+                List.of(draft(false).withCopiedPeople(correctedIsRecorded ? List.of(corrected) : null)));
+        if (!correctedIsRecorded)
+            // A person whom a receipt named when the corrected piece was prepared; no receipt names them now.
+            copiedRows.saveAndFlush(
+                    FeedbackCopiedIdentity.of(feedback.findById(feedbackId).orElseThrow(), corrected));
         transport(false).sender().send(workspace.getId(), feedbackId);
 
-        UUID revision = edit(changed("Cover the exception path.").withCopiedPeople(correctedIsRecorded ? null : known));
+        UUID revision =
+                edit(changed("Cover the exception path.").withCopiedPeople(correctedIsRecorded ? null : List.of(read)));
 
         assertThat(copiedIdentities.recorded(workspace.getId(), List.of(revision)))
-                .isEmpty();
+                .hasEntrySatisfying(
+                        revision,
+                        people -> assertThat(people)
+                                .containsExactlyInAnyOrderElementsOf(
+                                        correctedIsRecorded ? List.of(corrected) : List.of(corrected, read)));
         assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
                 .isFalse();
     }

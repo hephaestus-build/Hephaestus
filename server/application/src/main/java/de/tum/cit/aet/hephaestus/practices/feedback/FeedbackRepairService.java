@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.PreparedPackage;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -186,6 +185,7 @@ public class FeedbackRepairService implements FeedbackRepair {
         var receipt = preparation.prepareRepair(draft.workspaceId(), draft.reviewId(), draft);
         var row =
                 feedback.lockByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow();
+        copiedIdentities.carry(row, targetId, proposal.copiedPeople());
         var state = (ObjectNode) row.getComposition().deepCopy();
         state.put("root", rootId.toString()).put("editOf", targetId.toString()).put("draftId", draftId);
         state.put("edits", edits + 1).put("latest", draft.id().toString());
@@ -309,14 +309,12 @@ public class FeedbackRepairService implements FeedbackRepair {
                 copiedPeople(proposal, target));
     }
 
-    /** An edit can keep words of the piece it corrects, so it also names that piece's people when they are known. */
-    private @Nullable List<PersonCopyIdentity> copiedPeople(FeedbackDraft proposal, Feedback target) {
-        var read = proposal.copiedPeople();
-        if (read == null || !target.isCopiedIdentitiesRecorded()) return null;
-        var earlier = copiedIdentities
-                .recorded(target.getWorkspaceId(), List.of(target.getId()))
-                .getOrDefault(target.getId(), List.of());
-        return Stream.concat(read.stream(), earlier.stream()).distinct().toList();
+    /**
+     * An edit can keep words of the piece it corrects, so its record is complete only when that piece's record is complete
+     * too. {@link #prepare} adds that piece's people to the edit's record.
+     */
+    private static @Nullable List<PersonCopyIdentity> copiedPeople(FeedbackDraft proposal, Feedback target) {
+        return target.isCopiedIdentitiesRecorded() ? proposal.copiedPeople() : null;
     }
 
     @Override
