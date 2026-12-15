@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueItemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import java.time.Clock;

@@ -13028,8 +13028,10 @@ export const QueueStallEvidenceSchema = {
 			format: "int64",
 		},
 		oldestWaitSeconds: {
-			type: "number",
+			type: ["number", "null"],
 			format: "double",
+			description:
+				"How long the oldest waiting review has waited, among the reviews that the reader may read. Null when none of them waits. A waiting team review that the reader may not read counts in waiting, but not here.",
 		},
 		queueP90Seconds: {
 			type: ["number", "null"],

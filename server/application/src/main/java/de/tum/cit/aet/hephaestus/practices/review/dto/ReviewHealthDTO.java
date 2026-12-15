@@ -56,6 +56,7 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
     @JsonInclude(JsonInclude.Include.ALWAYS)
     public record QueueStallEvidenceDTO(
             @Schema(requiredMode = RequiredMode.REQUIRED) long waiting,
+
             @Schema(
                     requiredMode = RequiredMode.REQUIRED,
                     description = "How long the oldest waiting review has waited, among the reviews that the reader"
@@ -63,6 +64,7 @@ public record ReviewHealthDTO(@NonNull List<Problem> problems) {
                             + " not read counts in waiting, but not here.")
             @Nullable
             Double oldestWaitSeconds,
+
             @Schema(requiredMode = RequiredMode.REQUIRED) long finishedLastHour,
 
             @Schema(requiredMode = RequiredMode.REQUIRED) @Nullable

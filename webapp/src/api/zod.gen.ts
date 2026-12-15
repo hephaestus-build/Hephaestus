@@ -3882,7 +3882,7 @@ export const zQueueBudgetEvidence = z.object({
 export const zQueueStallEvidence = z.object({
 	dispatch: zDispatchHoldEvidence.nullable(),
 	finishedLastHour: z.int(),
-	oldestWaitSeconds: z.number(),
+	oldestWaitSeconds: z.number().nullable(),
 	queueP90Seconds: z.number().nullable(),
 	waiting: z.int(),
 });

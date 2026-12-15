@@ -6421,7 +6421,10 @@ export type QueueBudgetEvidence = {
 export type QueueStallEvidence = {
 	dispatch: DispatchHoldEvidence | null;
 	finishedLastHour: number;
-	oldestWaitSeconds: number;
+	/**
+	 * How long the oldest waiting review has waited, among the reviews that the reader may read. Null when none of them waits. A waiting team review that the reader may not read counts in waiting, but not here.
+	 */
+	oldestWaitSeconds: number | null;
 	queueP90Seconds: number | null;
 	waiting: number;
 };
