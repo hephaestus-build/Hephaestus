@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogCustomizationService;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
+import de.tum.cit.aet.hephaestus.practices.dto.BindPracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.CreatePracticeGroupRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.MovePracticeRequestDTO;
@@ -348,7 +349,9 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(new UpdatePracticeRequestDTO(
-                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()), firstId.toString()))
+                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
+                        firstId.toString(),
+                        new BindPracticeGroupRequestDTO("missing")))
                 .exchange()
                 .expectStatus()
                 .isEqualTo(409)
@@ -356,6 +359,112 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .jsonPath("$.currentVersionId")
                 .isEqualTo(Objects.requireNonNull(second.getId()).toString());
         assertThat(presenter.history(practice)).hasSize(2);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldSaveDefinitionAndPlacementTogetherOrKeepBothOnRefusal() {
+        var owner = persistUser("admin");
+        var workspace = createWorkspace("wire-save", "Practice save", "save-org", AccountType.ORG, owner);
+        var root = "/workspaces/" + workspace.getWorkspaceSlug();
+        for (String slug : List.of("original", "destination")) {
+            client.post()
+                    .uri(root + "/practice-groups")
+                    .headers(TestAuthUtils.withCurrentUser())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(new CreatePracticeGroupRequestDTO(slug, slug, null, null, null, null, true))
+                    .exchange()
+                    .expectStatus()
+                    .isCreated();
+        }
+        var definition = DefinitionTestFixtures.definition();
+        var originalGroup =
+                groups.findByWorkspaceIdAndSlug(workspace.getId(), "original").orElseThrow();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(),
+                "practice-save",
+                new ItemKind("scm.pull_request"),
+                definition,
+                originalGroup.getId(),
+                3,
+                null));
+        var version =
+                Objects.requireNonNull(practice.getCurrentVersion().getId()).toString();
+        var uri = root + "/practices/" + practice.getSlug();
+        var rename = DefinitionTestFixtures.authoring(DefinitionTestFixtures.rename(definition, "Revised practice"));
+
+        updatePractice(uri, new UpdatePracticeRequestDTO(rename, version, new BindPracticeGroupRequestDTO("missing")))
+                .expectStatus()
+                .isNotFound();
+        client.get()
+                .uri(uri)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.currentVersion.id")
+                .isEqualTo(version)
+                .jsonPath("$.currentVersion.definition.name")
+                .isEqualTo(definition.name())
+                .jsonPath("$.groupSlug")
+                .isEqualTo("original")
+                .jsonPath("$.position")
+                .isEqualTo(3);
+        assertThat(presenter.history(practice)).hasSize(1);
+
+        var saved = updatePractice(
+                        uri,
+                        new UpdatePracticeRequestDTO(rename, version, new BindPracticeGroupRequestDTO("destination")))
+                .expectStatus()
+                .isOk()
+                .expectBody(PracticeDTO.class)
+                .returnResult()
+                .getResponseBody();
+        var next = Objects.requireNonNull(saved).currentVersion().id();
+        assertThat(next).isNotEqualTo(version);
+        client.get()
+                .uri(uri)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.currentVersion.id")
+                .isEqualTo(next)
+                .jsonPath("$.currentVersion.definition.name")
+                .isEqualTo("Revised practice")
+                .jsonPath("$.groupSlug")
+                .isEqualTo("destination")
+                .jsonPath("$.position")
+                .isEqualTo(0);
+
+        var definitionOnly =
+                Objects.requireNonNull(updatePractice(uri, new UpdatePracticeRequestDTO(rename, next, null))
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(PracticeDTO.class)
+                        .returnResult()
+                        .getResponseBody());
+        assertThat(definitionOnly.groupSlug()).isEqualTo("destination");
+        updatePractice(
+                        uri,
+                        new UpdatePracticeRequestDTO(
+                                rename, definitionOnly.currentVersion().id(), new BindPracticeGroupRequestDTO(null)))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.groupSlug")
+                .isEmpty();
+    }
+
+    private WebTestClient.ResponseSpec updatePractice(String uri, UpdatePracticeRequestDTO request) {
+        return client.patch()
+                .uri(uri)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange();
     }
 
     @Test

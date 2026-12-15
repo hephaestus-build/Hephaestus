@@ -37,7 +37,7 @@ interface PracticeFormEditProps {
 	groups: PracticeGroup[];
 	/**
 	 * The complete definition, pinned to the version it was edited from, and the group the form
-	 * chose. Where it sits is not part of the definition, so the host moves the practice separately.
+	 * chose, to save together.
 	 * Rejects when the save failed, which is what keeps the unsaved-changes guard honest.
 	 */
 	onSubmit: (request: UpdatePracticeRequest, groupSlug: string | null) => void | Promise<void>;

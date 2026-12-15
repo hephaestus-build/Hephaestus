@@ -45,6 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class PracticeService {
     private final PracticeRepository practices;
     private final PracticeGroupRepository groups;
+    private final PracticeGroupService placement;
     private final WorkspaceQueries workspaces;
     private final PracticeVersionService versions;
     private final WorkspaceReviewDefaultsProvider defaults;
@@ -179,6 +180,9 @@ public class PracticeService {
                 practice,
                 request.definition().toDefinition(),
                 SecurityUtils.getCurrentAccountId().orElseThrow());
+        if (request.placement() != null) {
+            placement.changeBinding(ctx, practice, request.placement().groupSlug());
+        }
         record(ctx, practice, before);
         return practice;
     }

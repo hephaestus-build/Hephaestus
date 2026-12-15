@@ -46,7 +46,8 @@ class PracticeServiceUpdateIntegrationTest extends AbstractWorkspaceIntegrationT
                         new UpdatePracticeRequestDTO(
                                 DefinitionTestFixtures.authoring(DefinitionTestFixtures.rename(
                                         DefinitionTestFixtures.definition(), "New display name")),
-                                "9223372036854775807")))
+                                "9223372036854775807",
+                                null)))
                 .isInstanceOf(StalePracticeVersionException.class);
         assertThat(service.getPractice(ctx, practice.getSlug())
                         .getCurrentVersion()

@@ -167,7 +167,8 @@ public class PracticeGroupService {
         if (changeBinding(ctx, practice, groupSlug)) practices.save(practice);
     }
 
-    private boolean changeBinding(WorkspaceContext ctx, Practice practice, @Nullable String groupSlug) {
+    /** The caller holds the workspace lock and owns the audit entry. */
+    boolean changeBinding(WorkspaceContext ctx, Practice practice, @Nullable String groupSlug) {
         PracticeGroup group = groupSlug == null ? null : getGroup(ctx, groupSlug);
         if (Objects.equals(
                 practice.getGroup() == null ? null : practice.getGroup().getId(), group == null ? null : group.getId()))
