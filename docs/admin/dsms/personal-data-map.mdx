@@ -624,7 +624,9 @@ When Hephaestus admits the send of a reply, it records the Slack team and DM on 
 a relink to another Slack account and a disconnect. A reply from before these columns falls back to the
 conversation's DM of now.
 
-Hephaestus does not delete its own Slack replies yet. These copies stay in Slack:
+A person's erasure also waits while the mentor removes the person's own Slack posts (`person_data_external_removal`).
+
+Hephaestus deletes only the Slack replies that an erasure lists. These copies stay in Slack:
 
 - A reply that an erasure from before this release did not list.
 - A copy from 0.x.
