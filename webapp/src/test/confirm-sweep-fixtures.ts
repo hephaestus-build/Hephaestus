@@ -37,6 +37,7 @@ import type {
 	ReviewFileCoverage,
 	ReviewResult,
 	ReviewSummary,
+	TeamDecision,
 } from "@/api/types.gen";
 import {
 	catalogGroup,
@@ -146,6 +147,7 @@ export function seedJoinLink(): void {
 
 export const TEAM_PROJECT_ID = "7a000000-0000-4000-8000-000000000001";
 export const TEAM_REVIEW_ID = "9e000000-0000-4000-8000-000000000001";
+const TEAM_PROBLEM_ID = "0c000000-0000-4000-8000-000000000001";
 
 const CREATED = "2026-07-01T00:00:00Z";
 
@@ -515,8 +517,8 @@ const teamReviewObservation = {
 	outcome: "MET",
 	practiceName: "Name the people the journey serves",
 	practiceSlug: "name-people",
-	problemCount: 0,
-	problems: [],
+	problemCount: 1,
+	problems: [{ id: TEAM_PROBLEM_ID, severity: "MAJOR", summary: "The caregiver has no lane." }],
 	recordedAt: sealedAt,
 	reviewId: teamReview.id,
 	severity: null,
@@ -524,6 +526,19 @@ const teamReviewObservation = {
 	unverifiableReason: null,
 	withheld: false,
 } satisfies Wire<ReviewResult>;
+
+const teamDecision = {
+	chainId: "d1000000-0000-4000-8000-000000000001",
+	decidedAt: sealedAt,
+	id: "d1000000-0000-4000-8000-000000000001",
+	note: "We will add a lane for the caregiver.",
+	problem: {
+		problemId: TEAM_PROBLEM_ID,
+		summary: "The caregiver has no lane.",
+		versionId: "v-1",
+	},
+	state: "ACTED_ON",
+} satisfies Wire<TeamDecision>;
 
 const teamReviewCoverage = {
 	reviewId: teamReview.id,
@@ -986,6 +1001,12 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/results`, () =>
 			HttpResponse.json({ content: [teamReviewObservation] }),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/decisions`, () =>
+			HttpResponse.json([teamDecision]),
+		),
+		http.get(`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}`, () =>
+			HttpResponse.json({ id: TEAM_PROJECT_ID, name: "Wayfinding", members: [] }),
 		),
 		http.get(
 			`*/workspaces/${WORKSPACE}/team-projects/${TEAM_PROJECT_ID}/reviews/${TEAM_REVIEW_ID}/coverage`,

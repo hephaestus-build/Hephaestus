@@ -38,6 +38,7 @@ export const PROBLEM_TYPE_SLUGS = [
 	"account-erasure-accepted",
 	"account-not-active",
 	"attempt-limit",
+	"changed-since-shown",
 	"concurrent-modification",
 	"csrf-token-rejected",
 	"feedback-withheld",
