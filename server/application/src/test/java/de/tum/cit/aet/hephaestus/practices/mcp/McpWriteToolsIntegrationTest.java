@@ -236,20 +236,29 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var slug = "mcp-context";
         var live = createAndActivate(Map.of("slug", slug, "kind", "scm.pull_request", "definition", definition()));
         var expected = live.path("expectedVersionId").asString();
-        var why = (ObjectNode) JSON.valueToTree(DefinitionTestFixtures.definition().guidance());
+        var why = (ObjectNode)
+                JSON.valueToTree(DefinitionTestFixtures.definition().guidance());
         why.put("whyItMatters", "It helps readers find the relevant change.");
         for (var edit : List.of(Map.of("name", "Describe the purpose"), Map.of("guidance", why))) {
-            var saved = structured(call(writeToken, "update_practice", Map.of(
-                    "slug", slug, "expectedVersionId", expected, "definition", edit)));
+            var saved = structured(call(
+                    writeToken,
+                    "update_practice",
+                    Map.of("slug", slug, "expectedVersionId", expected, "definition", edit)));
             assertThat(saved.path("proposedVersionId").asString()).isNotBlank().isNotEqualTo(expected);
-            assertThat(structured(call(writeToken, "get_practice", Map.of("slug", slug)))).isEqualTo(live);
+            assertThat(structured(call(writeToken, "get_practice", Map.of("slug", slug))))
+                    .isEqualTo(live);
         }
         why.put("whyItMatters", DefinitionTestFixtures.definition().guidance().whyItMatters());
         why.put("whatGoodLooksLike", "The first sentence names the reason.");
-        var direct = structured(call(writeToken, "update_practice", Map.of(
-                "slug", slug, "expectedVersionId", expected, "definition", Map.of("guidance", why))));
+        var direct = structured(call(
+                writeToken,
+                "update_practice",
+                Map.of("slug", slug, "expectedVersionId", expected, "definition", Map.of("guidance", why))));
         assertThat(direct.path("versionNumber").asInt()).isEqualTo(4);
-        assertThat(direct.path("definition").path("guidance").path("whatGoodLooksLike").asString())
+        assertThat(direct.path("definition")
+                        .path("guidance")
+                        .path("whatGoodLooksLike")
+                        .asString())
                 .isEqualTo("The first sentence names the reason.");
     }
 
@@ -564,7 +573,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of(
                         "slug", slug,
                         "expectedVersionId", adopted.path("expectedVersionId").asString(),
-                        "definition", Map.of("lineNotes", !adopted.path("definition").path("lineNotes").asBoolean()))));
+                        "definition",
+                                Map.of(
+                                        "lineNotes",
+                                        !adopted.path("definition")
+                                                .path("lineNotes")
+                                                .asBoolean()))));
         assertThat(customized.path("localEdits").size()).isPositive();
         JsonNode resetPreview = structured(call(writeToken, "preview_practice_reset", Map.of("slug", slug)));
         JsonNode reset = structured(call(

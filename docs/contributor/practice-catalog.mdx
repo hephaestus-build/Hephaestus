@@ -136,7 +136,8 @@ A practice version stores `identity_key` and `comparability_class` when it is wr
 - Any other practice gets `local/<workspace id>/<practice id>`. That key is not portable and never leaves its workspace.
 - Each later version keeps the key of the practice's earlier versions. A catalog edit cannot move a practice to another identity.
 - The class is the declared class of the review digest at the time of the write, or that digest itself.
-  The upgrade to version 7 of the digest updates stored digests and keeps the original classes of existing versions and growth points.
+  The upgrade refreshes stored digests to version 7.
+  Existing versions and growth points keep their original classes.
 
 The database refuses a change to either column after it is set.
 The upgrade runs with every role stopped, so no server of the previous release writes a version without them.

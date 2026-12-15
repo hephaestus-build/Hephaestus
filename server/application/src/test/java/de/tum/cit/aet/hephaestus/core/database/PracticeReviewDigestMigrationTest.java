@@ -35,11 +35,13 @@ class PracticeReviewDigestMigrationTest {
         var original = PracticeMigrationFixture.column(database, HISTORY);
         assertThat(original).hasSize(4);
         checkDigests(database, "v6:");
-        try (var connection = DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+        try (var connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
                 var liquibase = new Liquibase(
                         "db/master.xml",
                         new ClassLoaderResourceAccessor(),
-                        DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
             PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
             checkDigests(database, "v7:");
             assertThat(PracticeMigrationFixture.column(database, HISTORY)).isEqualTo(original);
