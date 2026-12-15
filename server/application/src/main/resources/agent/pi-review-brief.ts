@@ -20,6 +20,12 @@ const DEFAULT_BRIEF_LIMITS: BriefLimits = {
 	totalChars: 160_000,
 };
 
+/**
+ * Where a team source stages the work under review, outside the context root (TeamItemSource.SNAPSHOT_PREFIX on the
+ * server). It is the whole work, as the diff is for a change, so it shares the diff's larger bound.
+ */
+const TEAM_SNAPSHOT_ROOT = "inputs/context/snapshot/";
+
 export interface BriefPaths {
 	contextRoot: string;
 	repositoryRoot: string;
@@ -103,6 +109,7 @@ function candidates(
 		context("commits.json"),
 		context("document.json"),
 		context("document.md", "markdown"),
+		...teamSnapshots(root, limits, scope),
 		context("linked_work_items.json", "json", "linked"),
 		...linkedWorkItems(root, paths, limits, scope),
 		context("review_threads.json", "json", "discussion"),
@@ -111,6 +118,24 @@ function candidates(
 		context("conversation_thread.json", "json", "discussion"),
 		context("checks.json", "json", "discussion"),
 	].filter((candidate) => candidate.kind !== undefined && scope.declared.has(candidate.kind));
+}
+
+/** The team's snapshots, the main one first: the work a team review judges. */
+function teamSnapshots(root: string, limits: BriefLimits, scope: BriefScope): Candidate[] {
+	return [...scope.fileKinds]
+		.filter(([label]) => label.startsWith(TEAM_SNAPSHOT_ROOT))
+		.toSorted(
+			([a], [b]) =>
+				Number(b.endsWith("/main.txt")) - Number(a.endsWith("/main.txt")) || a.localeCompare(b),
+		)
+		.map(([label, kind]) => ({
+			layer: "core",
+			label,
+			absolute: path.resolve(root, label),
+			limit: limits.diffChars,
+			language: "text",
+			kind,
+		}));
 }
 
 /** The linked issues as text, one file each, in number order; the JSON beside them is for programs. */
