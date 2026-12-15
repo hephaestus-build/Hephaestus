@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -210,24 +210,19 @@ describe("team projects admin page", () => {
 		expect(removed).toStrictEqual([`${WAYFINDING.id} 2`]);
 	});
 
-	it("shows a removal whose recovery record waits as done, and a refused one on its team", async () => {
+	it("shows a removal whose recovery record waits as done", async () => {
 		const user = userEvent.setup();
 		const withAlan = { ...WAYFINDING, members: [{ accountId: 2, displayName: "Alan Turing" }] };
 		const acme: Acme = { mentorOn: true, teams: [withAlan], members: [[ADA, ALAN]] };
 		serveAcme(acme);
-		// The first removal is made and only its recovery record waits; the second is refused.
 		server.use(
-			http.delete(
-				`${TEAMS}/:teamId/members/:accountId`,
-				() => {
-					acme.teams = [WAYFINDING];
-					return HttpResponse.json(
-						{ status: 503, type: problemType("journal-pending") },
-						{ status: 503 },
-					);
-				},
-				{ once: true },
-			),
+			http.delete(`${TEAMS}/:teamId/members/:accountId`, () => {
+				acme.teams = [WAYFINDING];
+				return HttpResponse.json(
+					{ status: 503, type: problemType("journal-pending") },
+					{ status: 503 },
+				);
+			}),
 		);
 		renderRouteAt(PATH);
 		await screen.findByRole("article", { name: "Team Wayfinding" }, ROUTE_RENDER_WAIT);
@@ -236,12 +231,18 @@ describe("team projects admin page", () => {
 			screen.getByRole("button", { name: "Remove Alan Turing from Team Wayfinding" }),
 		);
 		await user.click(await screen.findByRole("button", { name: "Remove from team" }));
+
 		await screen.findByText("No members yet. Add one below.", undefined, ROUTE_RENDER_WAIT);
 		expect(
 			screen.queryByText("Your last change to this team was not saved. Try again."),
 		).toBeNull();
+	});
 
-		acme.teams = [withAlan];
+	it("says on the team that a refused removal was not saved", async () => {
+		const user = userEvent.setup();
+		const withAlan = { ...WAYFINDING, members: [{ accountId: 2, displayName: "Alan Turing" }] };
+		const acme: Acme = { mentorOn: true, teams: [withAlan], members: [[ADA, ALAN]] };
+		serveAcme(acme);
 		server.use(
 			http.delete(`${TEAMS}/:teamId/members/:accountId`, () =>
 				HttpResponse.json(
@@ -250,19 +251,21 @@ describe("team projects admin page", () => {
 				),
 			),
 		);
+		renderRouteAt(PATH);
+		const team = await screen.findByRole("article", { name: "Team Wayfinding" }, ROUTE_RENDER_WAIT);
+
 		await user.click(
-			await screen.findByRole(
-				"button",
-				{ name: "Remove Alan Turing from Team Wayfinding" },
-				ROUTE_RENDER_WAIT,
-			),
+			within(team).getByRole("button", { name: "Remove Alan Turing from Team Wayfinding" }),
 		);
 		await user.click(await screen.findByRole("button", { name: "Remove from team" }));
-		await screen.findByText(
+
+		await within(team).findByText(
 			"Your last change to this team was not saved. Try again.",
 			undefined,
 			ROUTE_RENDER_WAIT,
 		);
+		// The member stays, because the server refused the removal.
+		within(team).getByText("Alan Turing");
 	});
 
 	it("says the team projects could not load and reads again on retry", async () => {
@@ -280,9 +283,6 @@ describe("team projects admin page", () => {
 
 		await screen.findByText("Team projects could not load", undefined, ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("button", { name: /retry|try again/iu }));
-		await waitFor(
-			() => expect(screen.getByRole("article", { name: "Team Wayfinding" })).toBe(true),
-			ROUTE_RENDER_WAIT,
-		);
+		await screen.findByRole("article", { name: "Team Wayfinding" }, ROUTE_RENDER_WAIT);
 	});
 });
