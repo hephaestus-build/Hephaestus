@@ -9,6 +9,7 @@ import {
 import { ChevronDown, ChevronRight, CircleDollarSign, Info, Search } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
 import { type ReactNode, useMemo } from "react";
+import type { PanelState } from "@/components/common/panel-state";
 
 import { cn } from "cn";
 import type {
@@ -68,8 +69,11 @@ import {
 
 export const INSTANCE_USAGE_PAGE_SIZE = 25;
 
+// TanStack Table caches data by array identity; share the loading fallback.
+const NO_WORKSPACES: AdminWorkspaceLlmUsage[] = [];
+type UsageDetail = PanelState<{ report: WorkspaceLlmUsageReport }>;
 export interface AdminInstanceLlmUsageTableProps {
-	rows: AdminWorkspaceLlmUsage[];
+	usage: PanelState<{ rows: AdminWorkspaceLlmUsage[] }>;
 	/** ISO `yyyy-MM`. */
 	month: string;
 	/** The instant the projection is measured against. */
@@ -77,18 +81,10 @@ export interface AdminInstanceLlmUsageTableProps {
 	fx?: Fx;
 	/** UTC. The verdicts read *current* caps, so only the current month can show a real pause. */
 	isCurrentMonth: boolean;
-	loading: boolean;
-	error: unknown;
-	onRetry?: () => void;
-	pending: boolean;
 	view: AdminInstanceUsageView;
 	onViewChange: (patch: Partial<AdminInstanceUsageView>) => void;
 	expandedWorkspaceSlug: string | null;
-	detailReport?: WorkspaceLlmUsageReport;
-	isDetailLoading: boolean;
-	detailError: unknown;
-	onRetryDetail?: () => void;
-	detailPending: boolean;
+	detail: UsageDetail;
 	onToggleDetails: (workspace: AdminWorkspaceLlmUsage) => void;
 	onEditSharedModelBudget: (workspace: AdminWorkspaceLlmUsage) => void;
 }
@@ -152,26 +148,20 @@ function shownSort(
 
 /** The provider cap is read-only here by design: it is the workspace's own money. */
 export function AdminInstanceLlmUsageTable({
-	rows,
+	usage,
 	month,
 	now,
 	fx,
 	isCurrentMonth,
-	loading,
-	error,
-	onRetry,
-	pending,
 	view,
 	onViewChange,
 	expandedWorkspaceSlug,
-	detailReport,
-	isDetailLoading,
-	detailError,
-	onRetryDetail,
-	detailPending,
+	detail,
 	onToggleDetails,
 	onEditSharedModelBudget,
 }: AdminInstanceLlmUsageTableProps) {
+	const rows = usage.status === "ready" ? usage.rows : NO_WORKSPACES;
+	const loading = usage.status === "loading";
 	const purses = pursesOf({ ownProviderInUse: rows.some((row) => row.ownProviderInUse) });
 	const showsOwnProvider = purses.includes("OWN_PROVIDER");
 	// TanStack Table republishes controlled state; stable sorting identity avoids rewriting it on every render.
@@ -290,13 +280,13 @@ export function AdminInstanceLlmUsageTable({
 	const pageCount = Math.max(1, Math.ceil(matching.length / INSTANCE_USAGE_PAGE_SIZE));
 	const page = Math.min(view.page, pageCount - 1);
 
-	if (error != null) {
+	if (usage.status === "error") {
 		return (
 			<QueryErrorAlert
-				error={error}
+				error={usage.error}
 				title="We could not load AI usage"
-				pending={pending}
-				onRetry={onRetry}
+				pending={usage.pending}
+				onRetry={usage.onRetry}
 			/>
 		);
 	}
@@ -405,11 +395,7 @@ export function AdminInstanceLlmUsageTable({
 			{expandedRow != null && (
 				<WorkspaceUsageDetails
 					workspace={expandedRow}
-					report={detailReport}
-					loading={isDetailLoading}
-					error={detailError}
-					onRetry={onRetryDetail}
-					pending={detailPending}
+					detail={detail}
 					fx={fx}
 					month={month}
 					now={now}
@@ -471,11 +457,7 @@ function RowActions({
 
 interface WorkspaceUsageDetailsProps {
 	workspace: AdminWorkspaceLlmUsage;
-	report?: WorkspaceLlmUsageReport;
-	loading: boolean;
-	error: unknown;
-	onRetry?: () => void;
-	pending: boolean;
+	detail: UsageDetail;
 	/** The table's own rate, not the detail report's: nothing enforces that the two responses agree. */
 	fx: Fx;
 	month: string;
@@ -485,17 +467,13 @@ interface WorkspaceUsageDetailsProps {
 
 function WorkspaceUsageDetails({
 	workspace,
-	report,
-	loading,
-	error,
-	onRetry,
-	pending,
+	detail,
 	fx,
 	month,
 	now,
 	isCurrentMonth,
 }: WorkspaceUsageDetailsProps) {
-	const loaded = loading ? undefined : report;
+	const report = detail.status === "ready" ? detail.report : undefined;
 	const purses = pursesOf(workspace);
 	const alerts = report == null ? [] : usageAlerts(report, isCurrentMonth);
 	return (
@@ -506,7 +484,14 @@ function WorkspaceUsageDetails({
 			size="lg"
 			className="space-y-6 border-t pt-6"
 		>
-			{error == null ? (
+			{detail.status === "error" ? (
+				<QueryErrorAlert
+					error={detail.error}
+					title={`We could not load usage details for ${workspace.displayName}`}
+					pending={detail.pending}
+					onRetry={detail.onRetry}
+				/>
+			) : (
 				<div className="space-y-8">
 					{alerts.length > 0 && (
 						<div className="space-y-4">
@@ -535,19 +520,12 @@ function WorkspaceUsageDetails({
 						</div>
 					)}
 					<Section level={3} title="By use">
-						<LlmUsageByJobTypeTable report={loaded} purses={purses} />
+						<LlmUsageByJobTypeTable report={report} purses={purses} />
 					</Section>
 					<Section level={3} title="By day">
-						<LlmUsageByDayTable report={loaded} purses={purses} />
+						<LlmUsageByDayTable report={report} purses={purses} />
 					</Section>
 				</div>
-			) : (
-				<QueryErrorAlert
-					error={error}
-					title={`We could not load usage details for ${workspace.displayName}`}
-					pending={pending}
-					onRetry={onRetry}
-				/>
 			)}
 		</Section>
 	);
