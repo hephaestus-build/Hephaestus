@@ -56,7 +56,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     @BeforeEach
     void startWithoutProblems() {
         queue(0, null, 0, 0);
-        settings(PracticeDeliveryStatus.ACTIVE, 1, 2, FeedbackMode.APPROVE_FIRST);
+        settings(PracticeDeliveryStatus.ACTIVE, 1, 2, FeedbackMode.AUTOMATIC);
         when(practices.listPractices(CONTEXT, null)).thenReturn(List.of());
     }
 
@@ -153,7 +153,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     @Test
     void shouldReportDeliveryOnlyWhilePaused() {
         assertThat(health.health(CONTEXT)).isEmpty();
-        settings(PracticeDeliveryStatus.PAUSED, 1, 2, FeedbackMode.APPROVE_FIRST);
+        settings(PracticeDeliveryStatus.PAUSED, 1, 2, FeedbackMode.AUTOMATIC);
 
         assertThat(health.health(CONTEXT))
                 .containsExactly(new Problem(
@@ -183,26 +183,26 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                 .containsExactly(new Problem(
                         Code.FEEDBACK_OFF, Severity.WARNING, new FeedbackModeEvidenceDTO(3, 3), "list_practices"));
 
-        group.setFeedbackMode(FeedbackMode.APPROVE_FIRST);
+        group.setFeedbackMode(FeedbackMode.AUTOMATIC);
         assertThat(health.health(CONTEXT)).isEmpty();
         group.setFeedbackMode(FeedbackMode.OFF);
-        settings(PracticeDeliveryStatus.ACTIVE, 1, 2, FeedbackMode.APPROVE_FIRST);
+        settings(PracticeDeliveryStatus.ACTIVE, 1, 2, FeedbackMode.AUTOMATIC);
         assertThat(health.health(CONTEXT)).isEmpty();
 
         settings(PracticeDeliveryStatus.ACTIVE, 1, 2, FeedbackMode.OFF);
-        explicit.setFeedbackMode(FeedbackMode.APPROVE_FIRST);
+        explicit.setFeedbackMode(FeedbackMode.AUTOMATIC);
         assertThat(health.health(CONTEXT)).isEmpty();
     }
 
     @Test
     void shouldReportNothingInScopeWhenEitherSelectionIsEmpty() {
         assertThat(health.health(CONTEXT)).isEmpty();
-        settings(PracticeDeliveryStatus.ACTIVE, 0, 2, FeedbackMode.APPROVE_FIRST);
+        settings(PracticeDeliveryStatus.ACTIVE, 0, 2, FeedbackMode.AUTOMATIC);
         assertThat(health.health(CONTEXT))
                 .containsExactly(new Problem(
                         Code.NOTHING_IN_SCOPE, Severity.WARNING, new ScopeEvidenceDTO(0, 2), "get_review_settings"));
 
-        settings(PracticeDeliveryStatus.ACTIVE, 1, 0, FeedbackMode.APPROVE_FIRST);
+        settings(PracticeDeliveryStatus.ACTIVE, 1, 0, FeedbackMode.AUTOMATIC);
         assertThat(health.health(CONTEXT))
                 .containsExactly(new Problem(
                         Code.NOTHING_IN_SCOPE, Severity.WARNING, new ScopeEvidenceDTO(1, 0), "get_review_settings"));
@@ -214,7 +214,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
         settings(
                 PracticeDeliveryStatus.ACTIVE,
                 new PracticeReviewScopeSummaryDTO(0, 0, 0, 0, 0, 7),
-                FeedbackMode.APPROVE_FIRST);
+                FeedbackMode.AUTOMATIC);
 
         assertThat(health.health(CONTEXT)).isEmpty();
     }
