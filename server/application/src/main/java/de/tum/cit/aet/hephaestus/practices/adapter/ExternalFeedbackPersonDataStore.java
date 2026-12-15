@@ -21,13 +21,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore implements PersonConversationRedactionSeeds {
+    private final NamedParameterJdbcTemplate jdbc;
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
     private final PersonConversationReplies replies;
@@ -47,6 +47,7 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
             String redaction,
             int order) {
         super(jdbc, mapper, bindings, store, table, predicate, columns, keys, redaction, order);
+        this.jdbc = jdbc;
         this.custody = custody;
         this.answers = answers;
         this.replies = replies;
@@ -211,12 +212,27 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), locator));
             else if (reply != null)
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), reply));
-            else if (uncertain && !settled.containsKey(copy))
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "The feedback copy " + row.path("id").asString()
-                                + " has an unresolved provider write. Retain its cleanup custody before erasure.");
+            else if (uncertain && !settled.containsKey(copy)) throw unresolved(row);
         }
         return deliveries.stream().distinct().toList();
+    }
+
+    /** The refusal that every waiter on a copy's cleanup receipt gives, with the review of the copy's feedback. */
+    private ResponseStatusException unresolved(JsonNode row) {
+        long workspaceId = row.path("workspaceId").asLong();
+        var feedbackId = row.path("feedbackId");
+        String feedback = feedbackId.isString() ? feedbackId.asString() : "";
+        List<@Nullable UUID> review = feedback.isEmpty()
+                ? List.of()
+                : jdbc.queryForList(
+                        "SELECT review_id FROM feedback WHERE id=CAST(:feedback AS uuid) AND workspace_id=:workspace",
+                        Map.of("feedback", feedback, "workspace", workspaceId),
+                        UUID.class);
+        @Nullable UUID reviewId = review.isEmpty() ? null : review.getFirst();
+        return FeedbackCopyCleanupCustody.unresolvedCopy(
+                workspaceId,
+                reviewId == null ? null : reviewId.toString(),
+                feedback,
+                row.path("id").asString());
     }
 }

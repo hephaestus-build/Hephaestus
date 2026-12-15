@@ -25,7 +25,14 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
         var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
         var copy = summary(parent, FeedbackCopyState.WRITE_STARTED);
         assertThatThrownBy(() -> custody.requireAcknowledged(workspace.getId(), List.of(parent.getId())))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class)
+                .as("the refusal names the copy, its feedback, review and workspace, and the delivery check")
+                .hasMessageContaining("Feedback copy " + copy.getId())
+                .hasMessageContaining("of feedback " + parent.getId())
+                .hasMessageContaining("in review " + parent.getReviewId())
+                .hasMessageContaining("(workspace " + workspace.getId() + ")")
+                .hasMessageContaining("select Check delivery")
+                .hasMessageContaining("/practices/reviews/feedback/" + parent.getId() + "/recheck");
         assertThat(feedback.expiredIds(workspace.getId(), AT, 100))
                 .as("retention reads the same rule")
                 .doesNotContain(parent.getId());

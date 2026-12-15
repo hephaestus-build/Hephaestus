@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -192,11 +193,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         var person = person();
         var frozen = select(person);
 
-        assertThat(practices.contributors().stream()
-                        .filter(store -> store.store().equals("feedback_copy"))
-                        .findFirst()
-                        .orElseThrow()
-                        .externalDeliveries(Objects.requireNonNull(frozen.get("feedback_copy"))))
+        assertThat(feedbackCopies().externalDeliveries(Objects.requireNonNull(frozen.get("feedback_copy"))))
                 .containsExactly(new PersonDataContributor.ExternalDelivery(migrated.getWorkspaceId(), POSTED_COMMENT));
 
         eraseInOrder(frozen, person);
@@ -206,6 +203,24 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM result WHERE id=?", migrated.getId()))
                 .as("the migrated result stays, without its text")
                 .isOne();
+    }
+
+    /** A migrated copy whose write started and never confirmed stops the erasure until its delivery is checked. */
+    @Test
+    void shouldNameAnUnresolvedMigratedCopyAndItsDeliveryCheckWhenTheErasureWaitsForIt() {
+        var migrated = migrated(otherDeveloper);
+        UUID feedback = migratedFeedback(migrated);
+        UUID copy = startedCopy(feedback, migrated.getWorkspaceId());
+        var frozen = select(person());
+
+        assertThatThrownBy(
+                        () -> feedbackCopies().externalDeliveries(Objects.requireNonNull(frozen.get("feedback_copy"))))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Feedback copy " + copy)
+                .hasMessageContaining("of feedback " + feedback)
+                .hasMessageContaining("in review " + migrated.getReviewId())
+                .hasMessageContaining("(workspace " + migrated.getWorkspaceId() + ")")
+                .hasMessageContaining("/practices/reviews/feedback/" + feedback + "/recheck");
     }
 
     @Test
@@ -368,6 +383,24 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The feedback's summary comment, posted on the work. */
+    private UUID startedCopy(UUID feedback, long workspaceId) {
+        UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.LINE_NOTE, 0);
+        jdbc.update("""
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,
+                    state,write_key,write_marker,write_started_at,created_at)
+                VALUES (?,?,?,'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','WRITE_STARTED',?,?,CURRENT_TIMESTAMP,
+                    CURRENT_TIMESTAMP)
+                """, copy, workspaceId, feedback, COPY_BODY, copy.toString(), FeedbackTestMarkers.copyMarker(copy));
+        return copy;
+    }
+
+    private PersonDataContributor feedbackCopies() {
+        return practices.contributors().stream()
+                .filter(store -> store.store().equals("feedback_copy"))
+                .findFirst()
+                .orElseThrow();
+    }
+
     private UUID postedCopy(UUID feedback, long workspaceId) {
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.LINE_NOTE, 0);
         jdbc.update(

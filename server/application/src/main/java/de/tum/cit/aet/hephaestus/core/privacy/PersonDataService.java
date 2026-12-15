@@ -609,6 +609,9 @@ public class PersonDataService {
                     meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).increment();
                 var event = failed ? log.atError() : log.atWarn();
                 if (store != null) event = event.addKeyValue("person_data.store", store);
+                // A refusal names what the administrator must settle, such as a feedback copy and its delivery check.
+                if (exception instanceof ResponseStatusException refused && refused.getReason() != null)
+                    event = event.addKeyValue("person_data.refusal", refused.getReason());
                 event.addKeyValue(
                                 "event.name",
                                 retry
