@@ -450,6 +450,9 @@ jobs:
               - 'security/semgrep/**'
               - 'security/dependency-baseline.json'
               - 'security/retired-dependencies.json'
+              # test:tooling validates every committed exception and plans the scan subjects from these.
+              - 'security/vulnerability-policy.json'
+              - 'security/release-images.json'
               # gate:dependency-baseline finds every pnpm lockfile by name.
               - '**/pnpm-lock.yaml'
               - 'docker/agents/**'

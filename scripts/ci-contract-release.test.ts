@@ -445,6 +445,14 @@ void describe("ci-contract: release", () => {
 			await readFile("security/vulnerability-policy.json", "utf8"),
 		);
 		assert.deepEqual(evaluateVulnerabilityPolicy("server", { Results: [] }, policy).errors, []);
+		// This suite runs on the tooling leg, so a change to the policy or the inventory alone selects it.
+		const tooling = pathFilter(
+			job(await readFile(".github/workflows/cicd.yml", "utf8"), "detect-changes"),
+			"tooling",
+		);
+		for (const file of ["security/vulnerability-policy.json", "security/release-images.json"]) {
+			assert.ok(tooling.includes(`- '${file}'`), `the tooling filter must select ${file}`);
+		}
 	});
 
 	void test("scans every release subject before the release, not only at the release gate", async () => {
