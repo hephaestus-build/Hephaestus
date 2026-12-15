@@ -13,6 +13,7 @@ import {
 	PopoverDescription,
 	PopoverClose,
 } from "@/components/ui/popover";
+import { expectSettledVisible, settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 function LinkAccess({
@@ -61,7 +62,7 @@ export const Default = meta.story({
 			"true",
 		);
 		await waitFor(async () => expect(dialog.contains(document.activeElement)).toBe(true));
-		await checkPattern(dialog, "dialog");
+		await expect(screen.getByRole("button", { name: "Got it" })).toHaveFocus();
 	},
 });
 
@@ -71,9 +72,7 @@ export const Keyboard = meta.story({
 		const trigger = canvas.getByRole("button", { name: "Who has access?" });
 		await userEvent.tab();
 		await userEvent.keyboard("{Enter}");
-		await waitFor(async () =>
-			expect(screen.getByRole("dialog", { name: "Link access" })).toBeVisible(),
-		);
+		await expectSettledVisible(await screen.findByRole("dialog", { name: "Link access" }));
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(trigger).toHaveFocus());
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -84,15 +83,13 @@ export const Keyboard = meta.story({
 	},
 });
 
-/** A hint that opens on hover fades into view without scaling. */
+/** An explanation that opens on hover fades into view without scaling. */
 export const Fade = meta.story({
 	args: { openOnHover: true, delay: 0 },
 	render: (args) => <LinkAccess {...args} motion="fade" />,
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.hover(canvas.getByRole("button", { name: "Who has access?" }));
-		await waitFor(async () =>
-			expect(screen.getByRole("dialog", { name: "Link access" })).toBeVisible(),
-		);
+		await expectSettledVisible(await screen.findByRole("dialog", { name: "Link access" }));
 		await expect(args.onOpenChange).toHaveBeenCalledWith(
 			true,
 			expect.objectContaining({ reason: "trigger-hover" }),
@@ -100,11 +97,14 @@ export const Fade = meta.story({
 	},
 });
 
-/** A modal popover closes from the action inside it. */
+/** A modal popover keeps focus inside until its close action dismisses it. */
 export const Modal = meta.story({
 	args: { modal: true },
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Who has access?" }));
+		const dialog = await screen.findByRole("dialog", { name: "Link access" });
+		await waitFor(async () => expect(dialog.contains(document.activeElement)).toBe(true));
+		await checkPattern(dialog, "dialog");
 		await userEvent.click(await screen.findByRole("button", { name: "Got it" }));
 		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
 		await expect(args.onOpenChange).toHaveBeenLastCalledWith(
@@ -120,9 +120,8 @@ export const Sheet = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Who has access?" }));
-		await waitFor(async () =>
-			expect(screen.getByRole("dialog", { name: "Link access" })).toBeVisible(),
-		);
+		await expectSettledVisible(await screen.findByRole("dialog", { name: "Link access" }));
+		await settledPopup();
 		await expectNoPageOverflow();
 	},
 });

@@ -30,7 +30,7 @@ const meta = preview.meta({
 	component: Tabs,
 	subcomponents: { TabsList, TabsTrigger, TabsContent },
 	tags: ["autodocs"],
-	args: { defaultValue: "summary", onValueChange: fn() },
+	args: { onValueChange: fn() },
 	render: (args) => <ReviewTabs {...args} />,
 });
 

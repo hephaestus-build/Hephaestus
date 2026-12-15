@@ -22,12 +22,14 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  * **Use it** for a short explanation or action next to the control that opens it.
  * **Not for** a plain hint on focus. Use Tooltip for a hint or Dialog for a focused task.
  *
- * The content supplies any empty, loading or error message. Disable the trigger when the action is unavailable.
+ * The content supplies any empty, loading or error message.
+ * Set `focusableWhenDisabled` on a disabled trigger to keep it in the tab order.
+ * PopoverClose dismisses the popup and restores focus to its trigger.
  *
  * Do: give the popup a title and an action that closes it.
  * Don't: put a long workflow in a panel that closes when focus leaves.
  *
- * [APG dialog-modal](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/components/popover)
+ * [ARIA dialog role](https://www.w3.org/TR/wai-aria-1.2/#dialog) · [APG for modal popovers](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/components/popover)
  */
 function Popover({
 	onOpenChange,
@@ -115,6 +117,5 @@ function PopoverDescription({
 	);
 }
 
-/** Dismisses the popup and restores focus to its trigger. */
 export { PopoverClose } from "@ui-sdk/react/popover";
 export { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger };

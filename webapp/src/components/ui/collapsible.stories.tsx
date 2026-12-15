@@ -83,7 +83,7 @@ export const KeptMounted = meta.story({
 		</Collapsible>
 	),
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Two reviewers/u)).not.toBeVisible();
+		await expect(canvas.getByText(/Two reviewers/u, { ignore: false })).not.toBeVisible();
 	},
 });
 
