@@ -6,6 +6,7 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 
 const meta = preview.meta({
 	component: SegmentedControl,
+	subcomponents: { SegmentedControlItem },
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: { "aria-label": "Time range", defaultValue: "30", onValueChange: fn() },
