@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -475,11 +476,40 @@ class TeamQuestionIntegrationTest extends AbstractTeamDiscussionStorageIntegrati
         read.jsonPath("$.entries.content[0].member.text").doesNotExist();
         read.jsonPath("$.entries.content[0].member.answerState").doesNotExist();
         read.jsonPath("$.entries.content[1].mentor.status").isEqualTo("STALE");
-        assertThat(refusal(withdraw(author, review, question))).isEqualTo(unknownWithdrawal(author));
+        withdraw(author, review, question).expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(refusal(withdraw(classmate, review, question)))
+                .as("the repeat of another member learns nothing about the question")
+                .isEqualTo(unknownWithdrawal(classmate));
         assertThat(refusal(ask(author, review, key, TEXT))).isEqualTo(unknown(author));
         assertThat(withdrawalFacts(question))
                 .as("a restore of an older backup empties it again")
                 .isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT refs->>'accountId' FROM privacy_journal WHERE refs->>'entryId' = ?",
+                        String.class,
+                        question.toString()))
+                .isEqualTo(Long.toString(author));
+        jdbc.update("DELETE FROM privacy_journal WHERE refs->>'entryId' = ?", question.toString());
+        assertThat(refusal(withdraw(author, review, question)))
+                .as("an empty question without the author's record")
+                .isEqualTo(unknownWithdrawal(author));
+    }
+
+    @Test
+    void shouldNotStoreAgainAQuestionThatARestoreLacksButTheJournalKept() {
+        UUID key = UUID.randomUUID();
+        UUID question = UUID.nameUUIDFromBytes((discussion + ":" + key).getBytes(StandardCharsets.UTF_8));
+        // As recovery leaves it after restoring a backup from before the question: the fact, but no row.
+        jdbc.update(
+                "INSERT INTO privacy_journal(entry_id, kind, refs, recorded_at, requires_shipping, shipped_at)"
+                        + " VALUES (gen_random_uuid(), 'ENTRY_DELETED', CAST(? AS jsonb), now(), false, now())",
+                "{\"workspaceId\": " + place.id() + ", \"entryId\": \"" + question + "\"}");
+
+        assertThat(refusal(ask(author, review, key, TEXT))).isEqualTo(unknown(author));
+
+        assertThat(answers.questions()).isEmpty();
+        assertThat(count("thread_id", discussion)).isZero();
+        accepted(author, UUID.randomUUID(), TEXT);
     }
 
     @Test

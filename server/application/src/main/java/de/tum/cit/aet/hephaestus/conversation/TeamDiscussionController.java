@@ -123,11 +123,17 @@ public class TeamDiscussionController {
             summary = "Take back your question about a team review",
             description = "Removes your question's text and your name from the discussion for good, and Hephaestus's"
                     + " answer to it loses its content. The empty message keeps its place.")
-    @ApiResponse(responseCode = "204", description = "The question is empty")
+    @ApiResponse(
+            responseCode = "204",
+            description = "The question is empty. Your repeat for your question that is empty already answers the same")
+    @ApiResponse(
+            responseCode = "503",
+            description = "The question is empty and its recovery record is pending (journal-pending)",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
             description = "No question of yours in this discussion: you are not a current member of the review's team,"
-                    + " someone else asked it, or it is empty already",
+                    + " or someone else asked it",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

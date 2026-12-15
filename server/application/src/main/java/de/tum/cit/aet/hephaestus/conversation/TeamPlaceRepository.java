@@ -125,6 +125,15 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
 
     record AuthoredQuestion(UUID teamId, long authorAccountId) {}
 
+    /** Whether the thread holds a member's message with this id that a withdrawal or an erasure emptied. */
+    @NativeQuery(
+            "SELECT EXISTS (SELECT 1 FROM team_message m WHERE m.workspace_id = :workspaceId"
+                    + " AND m.thread_id = :threadId AND m.id = :messageId AND m.kind = 'MEMBER' AND m.author_account_id IS NULL)")
+    boolean existsEmptyMemberMessage(
+            @Param("workspaceId") long workspaceId,
+            @Param("threadId") UUID threadId,
+            @Param("messageId") UUID messageId);
+
     @NativeQuery("SELECT EXISTS (SELECT 1 FROM team_message m WHERE m.workspace_id = :workspaceId"
             + " AND m.thread_id = :threadId AND m.id = :messageId AND m.kind = 'MEMBER'"
             + " AND m.author_account_id = :author)")

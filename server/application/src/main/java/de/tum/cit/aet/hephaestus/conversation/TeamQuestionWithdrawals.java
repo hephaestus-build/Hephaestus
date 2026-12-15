@@ -45,7 +45,8 @@ public class TeamQuestionWithdrawals {
     /**
      * Takes back the asker's own question. Its words and its name go, the answer that rests on it loses its content, and
      * a request that still answers it ends. This works for a current member also while Hephaestus answers no questions or
-     * the submitted version has ended, because the words are the member's own.
+     * the submitted version has ended, because the words are the member's own. A repeat for a question that is empty
+     * already answers as the first request did.
      *
      * <p>Locks, in this order: the workspace, the asker's account, what the answering module takes, the team's key, the
      * asker's member row, the team, the team redaction lock and the message. It takes no thread lock, because a post takes
@@ -57,14 +58,23 @@ public class TeamQuestionWithdrawals {
                 || !writes.holdForAccountRecordWrite(asker)
                 || !guard.mayReadReview(workspaceId, reviewId, asker)) throw notFound(reviewId);
         var thread = discussions.findThread(workspaceId, reviewId).orElseThrow(() -> notFound(reviewId));
-        if (!store.existsMemberMessage(workspaceId, thread.id(), messageId, asker)) throw notFound(reviewId);
+        // The account tells a repeat by the author apart from a request by anyone else.
+        var fact = Map.<String, Object>of("workspaceId", workspaceId, "entryId", messageId, "accountId", asker);
+        if (!store.existsMemberMessage(workspaceId, thread.id(), messageId, asker)) {
+            // A repeat by the author, also one after a 503 while the recovery record waited, confirms that record and
+            // answers as the first request did. Anyone else learns nothing about the question.
+            if (!store.existsEmptyMemberMessage(workspaceId, thread.id(), messageId)
+                    || !journal.confirmIfRecorded(null, PrivacyJournalKind.ENTRY_DELETED, fact))
+                throw notFound(reviewId);
+            return;
+        }
         answering.ifAvailable(answers -> answers.withdraw(workspaceId, thread.teamId(), messageId, asker));
         if (!teams.lockCurrentMember(workspaceId, thread.teamId(), asker)) throw notFound(reviewId);
         redaction.take(TeamRedactionLock.Taker.TEAM_QUESTION_WITHDRAWAL);
         // A second withdrawal beside this one can have emptied the question while this one waited.
         if (store.emptyMemberMessage(workspaceId, thread.teamId(), messageId, asker) == 0) throw notFound(reviewId);
         // A member's own words, taken back as a conversation message is deleted: recovery treats both alike.
-        journal.record(PrivacyJournalKind.ENTRY_DELETED, Map.of("workspaceId", workspaceId, "entryId", messageId));
+        journal.record(PrivacyJournalKind.ENTRY_DELETED, fact);
         // The keys are literals, as for a deleted conversation message; they hold ids, never words.
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "conversation.message_deleted")

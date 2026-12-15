@@ -19297,20 +19297,27 @@ paths:
           format: uuid
       responses:
         "204":
-          description: The question is empty
+          description: The question is empty. Your repeat for your question that is
+            empty already answers the same
         "404":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "No question of yours in this discussion: you are not a current\
-            \ member of the review's team, someone else asked it, or it is empty already"
+            \ member of the review's team, or someone else asked it"
         "4XX":
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The question is empty and its recovery record is pending (journal-pending)
         "5XX":
           content:
             application/problem+json:

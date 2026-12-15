@@ -26931,9 +26931,13 @@ export type WithdrawTeamQuestionData = {
 
 export type WithdrawTeamQuestionErrors = {
 	/**
-	 * No question of yours in this discussion: you are not a current member of the review's team, someone else asked it, or it is empty already
+	 * No question of yours in this discussion: you are not a current member of the review's team, or someone else asked it
 	 */
 	404: ProblemDetail;
+	/**
+	 * The question is empty and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -26949,7 +26953,7 @@ export type WithdrawTeamQuestionError =
 
 export type WithdrawTeamQuestionResponses = {
 	/**
-	 * The question is empty
+	 * The question is empty. Your repeat for your question that is empty already answers the same
 	 */
 	204: void;
 };
