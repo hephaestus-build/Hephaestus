@@ -79,12 +79,7 @@ public class PracticeService {
     }
 
     @Transactional
-    public Practice createPractice(WorkspaceContext ctx, @Valid CreatePracticeRequestDTO request) {
-        return createPractice(ctx, request, PracticeState.ACTIVE);
-    }
-
-    @Transactional
-    Practice createPractice(WorkspaceContext ctx, @Valid CreatePracticeRequestDTO request, PracticeState state) {
+    public Practice createPractice(WorkspaceContext ctx, @Valid CreatePracticeRequestDTO request, PracticeState state) {
         return create(
                 ctx,
                 request.slug(),
@@ -101,24 +96,18 @@ public class PracticeService {
 
     @Transactional
     public Practice createPracticeFromCatalog(WorkspaceContext ctx, String slug, CatalogPracticeDocument document) {
-        return createFromCatalog(ctx, slug, document, null);
-    }
-
-    private Practice createFromCatalog(
-            WorkspaceContext ctx, String slug, CatalogPracticeDocument document, @Nullable FeedbackMode mode) {
-        Practice created = create(
+        return create(
                 ctx,
                 slug,
                 document.kind(),
                 document.definition(),
                 document.groupSlug(),
                 null,
-                mode,
+                null,
                 SecurityUtils.getCurrentAccountId().orElse(null),
                 document,
                 PracticeState.ACTIVE,
                 null);
-        return created;
     }
 
     private Practice create(
@@ -304,7 +293,7 @@ public class PracticeService {
      * Reviewed by Nobody, takes it out of use.
      */
     @Transactional
-    Practice activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId, boolean requireTrial) {
+    public Practice activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId, boolean requireTrial) {
         lock(ctx);
         Practice practice = draft(ctx, slug);
         long versionId = Objects.requireNonNull(practice.getCurrentVersion().getId());
@@ -503,7 +492,7 @@ public class PracticeService {
                         .orElseThrow(() -> new EntityNotFoundException("Practice group", slug));
     }
 
-    void lock(WorkspaceContext ctx) {
+    private void lock(WorkspaceContext ctx) {
         if (workspaces.findByIdForUpdate(ctx.id()).isEmpty())
             throw new EntityNotFoundException("Workspace", ctx.slug());
     }

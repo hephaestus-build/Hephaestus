@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices;
 
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
@@ -12,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class PracticeDraftService {
+    private final WorkspaceQueries workspaces;
     private final PracticeFiles files;
     private final PracticeVersionRepository versionRows;
     private final JsonMapper mapper;
@@ -64,7 +67,8 @@ public class PracticeDraftService {
             document = new CatalogPracticeDocument(document.kind(), null, document.definition());
         }
         // Decide whether this is still a draft under the same lock as activation.
-        practices.lock(ctx);
+        if (workspaces.findByIdForUpdate(ctx.id()).isEmpty())
+            throw new EntityNotFoundException("Workspace", ctx.slug());
         var existing = drafts.find(ctx.id(), slug).orElse(null);
         if (existing == null) {
             var created = practices.createDraft(ctx, slug, document);
