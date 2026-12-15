@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
@@ -76,6 +77,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ReviewRepository reviews;
+
+    @Autowired
+    private EvidenceFolderPersonDataCatalog evidence;
 
     private Scenario scenario;
     private IdentityProvider provider;
@@ -317,6 +321,45 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackIsKept(feedback)).isTrue();
     }
 
+    /**
+     * Retention deleted the job of a review and its receipt before a piece of that review was prepared. No receipt
+     * names whom the piece may quote, so it names everyone whom a stored result of the workspace copied. A piece
+     * prepared while the receipt vouched names only the people of the receipt.
+     */
+    @Test
+    void shouldNameTheWorkspacePeopleWhenAPieceIsPreparedWithoutItsJobsReceipts() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        copied(SUBJECT);
+        var later = data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
+        UUID laterJob = data.job(later);
+        record(later, laterJob, "{\"complete\":true,\"sourceJobIds\":[\"" + laterJob + "\"]}");
+        receipt(laterJob, "COMPLETE", "another-person");
+        UUID vouched = feedback(later);
+        record(later, vouched, null, List.of(later.getId()));
+        jdbc.update("DELETE FROM review_job WHERE id=?", laterJob);
+        evidence.retireReceiptsOfDeletedJobs(500);
+        assertThat(count("SELECT count(*) FROM person_evidence_copy WHERE job_id=?", laterJob))
+                .isZero();
+        UUID piece = feedback(later);
+
+        record(later, piece, null, List.of(later.getId()));
+
+        var person = new PersonCopyIdentity("GITLAB", provider.getServerUrl(), SUBJECT, null);
+        assertThat(copies.recorded(result.getWorkspaceId(), List.of(piece, vouched)))
+                .hasEntrySatisfying(piece, people -> assertThat(people).contains(person))
+                .hasEntrySatisfying(vouched, people -> assertThat(people).doesNotContain(person));
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=? AND copied_identities_recorded", piece))
+                .as("the record does not claim to be complete")
+                .isZero();
+
+        erase(person());
+
+        assertThat(feedbackIsKept(piece)).isFalse();
+        assertThat(feedbackIsKept(vouched)).isTrue();
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", later.getId()))
+                .isOne();
+    }
+
     @Test
     void shouldRefuseASecondRecordOfTheSameFeedback() {
         UUID feedback = feedback();
@@ -391,12 +434,16 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** A ready receipt of the job that names these people. */
     private void receipt(String dependencies, String... subjects) {
+        receipt(job, dependencies, subjects);
+    }
+
+    private void receipt(UUID of, String dependencies, String... subjects) {
         jdbc.update(
                 "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
                         + " VALUES (?,?,?,'READY',CAST(? AS jsonb))",
                 UUID.randomUUID(),
                 result.getWorkspaceId(),
-                job,
+                of,
                 "{\"dependencies\":\"" + dependencies + "\",\"identities\":["
                         + Arrays.stream(subjects)
                                 .map(subject -> "{\"providerType\":\"GITLAB\",\"providerOrigin\":\""
@@ -424,26 +471,30 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 subject);
     }
 
-    /** Feedback for the result's developer that cites the result. */
     private UUID feedback() {
+        return feedback(result);
+    }
+
+    /** Feedback of the result's review for its developer that cites the result. */
+    private UUID feedback(Result of) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
                         + "created_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE','READY','Keep the cause.',?)",
                 id,
-                result.getWorkspaceId(),
-                result.getReviewId(),
-                result.getItemId(),
-                result.getDeveloperId(),
+                of.getWorkspaceId(),
+                of.getReviewId(),
+                of.getItemId(),
+                of.getDeveloperId(),
                 Timestamp.from(Instant.now()));
         jdbc.update(
                 "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
                 UUID.randomUUID(),
-                result.getWorkspaceId(),
+                of.getWorkspaceId(),
                 id,
-                result.getId(),
-                result.getDeveloperId());
+                of.getId(),
+                of.getDeveloperId());
         return id;
     }
 
@@ -459,9 +510,13 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** The copy record of feedback whose composition knows its {@code people}, or does not know them when null. */
     private void record(UUID feedback, @Nullable List<PersonCopyIdentity> people, List<UUID> cited) {
+        record(result, feedback, people, cited);
+    }
+
+    private void record(Result of, UUID feedback, @Nullable List<PersonCopyIdentity> people, List<UUID> cited) {
         transactions.executeWithoutResult(status -> copies.record(
-                pieces.findByIdAndWorkspaceId(feedback, result.getWorkspaceId()).orElseThrow(),
-                copies.of(result.getWorkspaceId(), result.getReviewId(), people, cited)));
+                pieces.findByIdAndWorkspaceId(feedback, of.getWorkspaceId()).orElseThrow(),
+                copies.of(of.getWorkspaceId(), of.getReviewId(), people, cited)));
     }
 
     private boolean feedbackIsKept(UUID feedback) {
