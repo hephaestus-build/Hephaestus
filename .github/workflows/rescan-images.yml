@@ -187,9 +187,11 @@ jobs:
         with:
           max-age-hours: "24"
           metadata-path: reports/deployed/trivy-db.json
+      # The run log and step summary are public: the evaluator leaves the findings in the report files.
       - name: Rescan the images that a commit channel names
         id: channels
         env:
+          VULNERABILITY_FINDINGS_PRIVATE: "true"
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/scan-deployed-images.ts deploy-state reports/deployed
@@ -199,6 +201,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           STAGING_RELEASE: ${{ steps.channels.outputs.staging-release }}
+          VULNERABILITY_FINDINGS_PRIVATE: "true"
           PRODUCTION_RELEASE: ${{ steps.channels.outputs.production-release }}
           TRIVY_USERNAME: ${{ github.actor }}
           TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
