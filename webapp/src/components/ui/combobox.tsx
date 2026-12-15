@@ -21,8 +21,10 @@ import {
 } from "react";
 
 import { cn } from "cn";
+
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
 import { InputGroup, InputGroupAddon } from "@/components/ui/input-group";
+import { highlightedItem } from "@/components/ui/part-class";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -282,6 +284,7 @@ function ComboboxItem<Item>({
 		<ComboboxItemPrimitive<Item>
 			className={cn(
 				"relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:**:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				highlightedItem,
 				className,
 			)}
 			{...props}
