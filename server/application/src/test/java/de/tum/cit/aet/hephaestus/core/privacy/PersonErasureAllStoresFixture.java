@@ -529,7 +529,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("review", Map.of("id", priorReview)));
         seeded.add(new SeededRow("result", Map.of("id", priorResult)));
         seeded.add(new SeededRow("problem", Map.of("id", priorProblem)));
-        seedConvertedResult(person);
+        seedMigratedResult(person);
         row(
                 "problem_lineage",
                 "workspace_id",
@@ -1759,15 +1759,15 @@ final class PersonErasureAllStoresFixture {
     }
 
     /**
-     * A result converted from before 1.0, of no developer, in the person's workspace, with a mark. It has no copy record,
+     * A result of migrated history, of no developer, in the person's workspace, with a mark. It has no copy record,
      * so the erasure clears its text and its mark's text and keeps the rows.
      */
-    private void seedConvertedResult(Subject person) {
-        UUID converted = UUID.randomUUID();
+    private void seedMigratedResult(Subject person) {
+        UUID migrated = UUID.randomUUID();
         UUID mark = UUID.randomUUID();
         new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())))
                 .executeWithoutResult(status -> {
-                    // Only the 1.0 upgrade wrote converted results, past the guard that refuses a new one.
+                    // Only the 1.0 upgrade wrote migrated results, past the guard that refuses a new one.
                     jdbc.execute("SET LOCAL session_replication_role=replica");
                     jdbc.update("""
                             INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
@@ -1776,16 +1776,16 @@ final class PersonErasureAllStoresFixture {
                                 'evidence', jsonb_build_object('quote', ?::text), 'example', NULL,
                                 'evidence_version', 0, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
                             FROM result r WHERE r.id=? AND r.workspace_id=?
-                            """, converted.toString(), CANARY, CANARY, CANARY, person.result(), person.workspace());
+                            """, migrated.toString(), CANARY, CANARY, CANARY, person.result(), person.workspace());
                     jdbc.update(
                             "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at)"
                                     + " VALUES (?,?,?,'INCORRECT',?,now())",
                             mark,
                             person.workspace(),
-                            converted,
+                            migrated,
                             CANARY);
                 });
-        seeded.add(new SeededRow("result", Map.of("id", converted)));
+        seeded.add(new SeededRow("result", Map.of("id", migrated)));
         seeded.add(new SeededRow("result_mark", Map.of("id", mark)));
     }
 

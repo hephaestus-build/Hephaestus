@@ -34,19 +34,20 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A result converted from before 1.0 has no copy record, so nothing tells whose words it holds. A person's erasure
+ * A result of migrated history has no copy record, so nothing tells whose words it holds. A person's erasure
  * clears its text, and the text of its problems and marks, in each workspace where the person was active, and keeps its
- * facts. It removes the feedback converted from before 1.0 there, with its copies. The person's own converted results
+ * facts. It removes the feedback of migrated history there, with its copies. The person's own migrated results
  * go as before.
  */
-class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
-    private static final String CONVERTED_SUMMARY = "Converted summary of the other developer";
-    private static final String CONVERTED_EXPLANATION = "Converted explanation that quotes a reviewer";
-    private static final String CONVERTED_FEEDBACK = "Converted feedback for the other developer";
+class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
+    private static final String MIGRATED_SUMMARY = "Migrated summary of the other developer";
+    private static final String MIGRATED_EXPLANATION = "Migrated explanation that quotes a reviewer";
+    private static final String MIGRATED_FEEDBACK = "Migrated feedback for the other developer";
+    private static final String COPY_BODY = "Explain the added line.";
     private static final String POSTED_COMMENT =
-            "https://gitlab.converted.example/group/project/-/merge_requests/7#note_1";
+            "https://gitlab.migrated.example/group/project/-/merge_requests/7#note_1";
 
-    /** The facts that the erasure keeps on a converted result. */
+    /** The facts that the erasure keeps on a migrated result. */
     private static final String FACTS =
             "SELECT jsonb_build_object('practice',practice_id,'version',practice_version_id,"
                     + "'item',item_id,'itemVersion',item_version,'developer',person_account_id,'outcome',outcome,"
@@ -84,38 +85,48 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldClearTheTextOfConvertedResultsInTheWorkspacesOfTheErasedPerson() {
-        var converted = converted(otherDeveloper);
-        UUID mark =
-                data.mark(converted, ResultMarkKind.INCORRECT, developerId()).getId();
+    void shouldClearTheTextOfMigratedResultsInTheWorkspacesOfTheErasedPerson() {
+        var migrated = migrated(otherDeveloper);
+        UUID mark = data.mark(migrated, ResultMarkKind.INCORRECT, developerId()).getId();
         jdbc.update(
                 "UPDATE result_mark SET removed_at=created_at+interval '1 minute',"
                         + "removal_reason='The reviewer withdrew the mark.' WHERE id=?",
                 mark);
-        String facts = facts(converted);
-        List<@Nullable String> problemFacts = problemFacts(converted);
+        String facts = facts(migrated);
+        List<@Nullable String> problemFacts = problemFacts(migrated);
+        List<@Nullable String> citationKinds = citationKinds(migrated);
+        assertThat(citationKinds).isNotEmpty();
 
         erase(person());
 
-        assertThat(facts(converted)).as("the converted result keeps its facts").isEqualTo(facts);
+        assertThat(facts(migrated)).as("the migrated result keeps its facts").isEqualTo(facts);
         assertThat(jdbc.queryForMap(
                         "SELECT summary,explanation,evidence::text,example::text,coverage::text FROM result WHERE id=?",
-                        converted.getId()))
+                        migrated.getId()))
                 .containsEntry("summary", PracticesPersonDataCatalog.ERASED_TEXT)
                 .containsEntry("explanation", null)
                 .containsEntry("evidence", null)
                 .containsEntry("example", null)
                 .containsEntry("coverage", null);
-        assertThat(problemFacts(converted)).as("its problems keep their facts").isEqualTo(problemFacts);
+        assertThat(problemFacts(migrated)).as("its problems keep their facts").isEqualTo(problemFacts);
         assertThat(jdbc.queryForList(
-                        "SELECT jsonb_build_object('summary',summary,'explanation',explanation,'citations',citations,"
-                                + "'basis',basis,'nextStep',next_step)::text FROM problem WHERE result_id=?",
+                        "SELECT jsonb_build_object('summary',summary,'explanation',explanation,'basis',basis,"
+                                + "'nextStep',next_step)::text FROM problem WHERE result_id=?",
                         String.class,
-                        converted.getId()))
+                        migrated.getId()))
                 .singleElement()
                 .satisfies(problem -> assertThat(mapper.readTree(problem))
                         .isEqualTo(mapper.readTree("{\"summary\":\"" + PracticesPersonDataCatalog.ERASED_TEXT
-                                + "\",\"explanation\":\"\",\"citations\":[],\"basis\":null,\"nextStep\":null}")));
+                                + "\",\"explanation\":\"\",\"basis\":null,\"nextStep\":null}")));
+        assertThat(citationKinds(migrated))
+                .as("each problem citation keeps its source kind, so the source check reads the same kinds")
+                .isEqualTo(citationKinds);
+        assertThat(count(
+                        "SELECT count(*) FROM problem p CROSS JOIN jsonb_array_elements(p.citations) c"
+                                + " WHERE p.result_id=? AND c-'sourceKind'<>CAST('{}' AS jsonb)",
+                        migrated.getId()))
+                .as("a problem citation holds nothing but its source kind")
+                .isZero();
         assertThat(jdbc.queryForMap("SELECT reason,removal_reason,kind FROM result_mark WHERE id=?", mark))
                 .containsEntry("reason", PracticesPersonDataCatalog.ERASED_TEXT)
                 .containsEntry("removal_reason", PracticesPersonDataCatalog.ERASED_TEXT)
@@ -123,21 +134,21 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepAConvertedResultInAWorkspaceWhereTheErasedPersonWasNeverActive() {
+    void shouldKeepAMigratedResultInAWorkspaceWhereTheErasedPersonWasNeverActive() {
         var elsewhere = data.scenario();
-        var converted = converted(elsewhere);
+        var migrated = migrated(elsewhere);
 
         erase(person());
 
-        assertThat(summary(converted)).isEqualTo(CONVERTED_SUMMARY);
-        assertThat(jdbc.queryForObject("SELECT explanation FROM result WHERE id=?", String.class, converted.getId()))
-                .isEqualTo(CONVERTED_EXPLANATION);
+        assertThat(summary(migrated)).isEqualTo(MIGRATED_SUMMARY);
+        assertThat(jdbc.queryForObject("SELECT explanation FROM result WHERE id=?", String.class, migrated.getId()))
+                .isEqualTo(MIGRATED_EXPLANATION);
     }
 
     @Test
-    void shouldClearAConvertedResultInAWorkspaceThatTheErasedPersonLeft() {
+    void shouldClearAMigratedResultInAWorkspaceThatTheErasedPersonLeft() {
         var left = data.scenario();
-        var converted = converted(left);
+        var migrated = migrated(left);
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,joined_at,left_at)"
                         + " VALUES (?,?,CURRENT_TIMESTAMP-interval '1 day',CURRENT_TIMESTAMP)",
@@ -146,7 +157,7 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
 
         erase(person());
 
-        assertThat(summary(converted)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
+        assertThat(summary(migrated)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
     }
 
     @Test
@@ -161,8 +172,8 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeleteTheErasedPersonsOwnConvertedResult() {
-        var own = converted(scenario);
+    void shouldDeleteTheErasedPersonsOwnMigratedResult() {
+        var own = migrated(scenario);
 
         erase(person());
 
@@ -170,14 +181,14 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Converted feedback goes with its copies through the feedback copy store: its comment on the work is in the
+     * Migrated feedback goes with its copies through the feedback copy store: its comment on the work is in the
      * erasure report for an administrator to delete.
      */
     @Test
-    void shouldDeleteConvertedFeedbackWithItsCopiesAndListItsCommentOnTheWork() {
-        var converted = converted(otherDeveloper);
-        UUID feedback = convertedFeedback(converted);
-        UUID copy = postedCopy(feedback, converted.getWorkspaceId());
+    void shouldDeleteMigratedFeedbackWithItsCopiesAndListItsCommentOnTheWork() {
+        var migrated = migrated(otherDeveloper);
+        UUID feedback = migratedFeedback(migrated);
+        UUID copy = postedCopy(feedback, migrated.getWorkspaceId());
         var person = person();
         var frozen = select(person);
 
@@ -186,83 +197,94 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
                         .findFirst()
                         .orElseThrow()
                         .externalDeliveries(Objects.requireNonNull(frozen.get("feedback_copy"))))
-                .containsExactly(
-                        new PersonDataContributor.ExternalDelivery(converted.getWorkspaceId(), POSTED_COMMENT));
+                .containsExactly(new PersonDataContributor.ExternalDelivery(migrated.getWorkspaceId(), POSTED_COMMENT));
 
         eraseInOrder(frozen, person);
 
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
         assertThat(count("SELECT count(*) FROM feedback_copy WHERE id=?", copy)).isZero();
-        assertThat(count("SELECT count(*) FROM result WHERE id=?", converted.getId()))
-                .as("the converted result stays, without its text")
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", migrated.getId()))
+                .as("the migrated result stays, without its text")
                 .isOne();
     }
 
     @Test
-    void shouldExportNoTextOfAnotherDevelopersConvertedResultOrFeedback() {
-        var converted = converted(otherDeveloper);
-        UUID feedback = convertedFeedback(converted);
+    void shouldDeleteFeedbackThatRestsOnAMigratedResult() {
+        var migrated = migrated(otherDeveloper);
+        UUID feedback = feedbackOnMigratedResult(migrated);
+
+        erase(person());
+
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
+    }
+
+    @Test
+    void shouldExportNoTextOfAnotherDevelopersMigratedResultOrFeedback() {
+        var migrated = migrated(otherDeveloper);
+        UUID feedback = migratedFeedback(migrated);
+        postedCopy(feedback, migrated.getWorkspaceId());
 
         var exported = export(person());
 
-        assertThat(exported.get("converted_result_text")).singleElement().satisfies(row -> {
+        assertThat(exported.get("migrated_result_text")).singleElement().satisfies(row -> {
             assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id");
-            assertThat(row.path("id").asString()).isEqualTo(converted.getId().toString());
+            assertThat(row.path("id").asString()).isEqualTo(migrated.getId().toString());
         });
         assertThat(exported.get("feedback"))
                 .filteredOn(row -> row.path("id").asString().equals(feedback.toString()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
         assertThat(exported.toString())
-                .doesNotContain(CONVERTED_SUMMARY)
-                .doesNotContain(CONVERTED_EXPLANATION)
-                .doesNotContain(CONVERTED_FEEDBACK);
+                .doesNotContain(MIGRATED_SUMMARY)
+                .doesNotContain(MIGRATED_EXPLANATION)
+                .doesNotContain(MIGRATED_FEEDBACK)
+                .doesNotContain(COPY_BODY);
     }
 
     @Test
     void shouldChangeNothingWhenThePersonIsErasedAgain() {
-        var converted = converted(otherDeveloper);
-        data.mark(converted, ResultMarkKind.INCORRECT, developerId());
+        var migrated = migrated(otherDeveloper);
+        data.mark(migrated, ResultMarkKind.INCORRECT, developerId());
         erase(person());
-        String result = row("result", "id", converted.getId());
-        String problems = row("problem", "result_id", converted.getId());
-        String marks = row("result_mark", "result_id", converted.getId());
+        String result = row("result", "id", migrated.getId());
+        String problems = row("problem", "result_id", migrated.getId());
+        String marks = row("result_mark", "result_id", migrated.getId());
 
         var again = select(person());
-        assertThat(Objects.requireNonNull(again.get("converted_result_text")).rows())
+        assertThat(Objects.requireNonNull(again.get("migrated_result_text")).rows())
                 .as("a cleared result holds no text to select")
                 .isEmpty();
         eraseInOrder(again, person());
 
-        assertThat(row("result", "id", converted.getId())).isEqualTo(result);
-        assertThat(row("problem", "result_id", converted.getId())).isEqualTo(problems);
-        assertThat(row("result_mark", "result_id", converted.getId())).isEqualTo(marks);
+        assertThat(row("result", "id", migrated.getId())).isEqualTo(result);
+        assertThat(row("problem", "result_id", migrated.getId())).isEqualTo(problems);
+        assertThat(row("result_mark", "result_id", migrated.getId())).isEqualTo(marks);
     }
 
-    /** A converted result whose source kinds the upgrade could not record stays withheld without its evidence. */
+    /** A migrated result whose source kinds the upgrade could not record stays withheld without its evidence. */
     @Test
-    void shouldKeepAConvertedResultWithheldWhenItsSourceKindsAreNotRecorded() {
-        var converted = converted(otherDeveloper);
-        asOwnerOfHistory(() -> jdbc.update("UPDATE result SET source_kinds=NULL WHERE id=?", converted.getId()));
+    void shouldKeepAMigratedResultWithheldWhenItsSourceKindsAreNotRecorded() {
+        var migrated = migrated(otherDeveloper);
+        asOwnerOfHistory(() -> jdbc.update("UPDATE result SET source_kinds=NULL WHERE id=?", migrated.getId()));
 
         erase(person());
 
         String evidence = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT evidence::text FROM result WHERE id=?", String.class, converted.getId()));
-        assertThat(evidence).doesNotContain(CONVERTED_SUMMARY);
+                jdbc.queryForObject("SELECT evidence::text FROM result WHERE id=?", String.class, migrated.getId()));
+        assertThat(evidence).doesNotContain(MIGRATED_SUMMARY);
         assertThat(Result.sourceKinds(mapper.readTree(evidence), null)).isNull();
     }
 
     @Test
-    void shouldAdmitOnlyTheRedactionOfAConvertedResultsText() {
-        var converted = converted(otherDeveloper);
-        var met = converted(onOtherWork(), ResultOutcome.MET);
+    void shouldAdmitOnlyTheRedactionOfAMigratedResultsText() {
+        var migrated = migrated(otherDeveloper);
+        var met = migrated(onOtherWork(), ResultOutcome.MET);
         var current = data.result(onOtherWork(), ResultOutcome.NOT_MET, Instant.now());
         String redaction = "UPDATE result SET summary='" + PracticesPersonDataCatalog.ERASED_TEXT
                 + "',explanation=NULL,evidence=NULL,example=NULL,coverage=NULL";
 
         assertThatThrownBy(
-                        () -> jdbc.update("UPDATE result SET summary='Another summary' WHERE id=?", converted.getId()))
+                        () -> jdbc.update("UPDATE result SET summary='Another summary' WHERE id=?", migrated.getId()))
                 .as("another text")
                 .hasMessageContaining("result facts are immutable");
         assertThatThrownBy(() -> jdbc.update(
@@ -272,54 +294,52 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
                 .as("a summary removed instead of replaced")
                 .hasMessageContaining("result facts are immutable");
         assertThatThrownBy(
-                        () -> jdbc.update(redaction + ",item_version='another version' WHERE id=?", converted.getId()))
+                        () -> jdbc.update(redaction + ",item_version='another version' WHERE id=?", migrated.getId()))
                 .as("the redaction with a change of a fact")
                 .hasMessageContaining("result facts are immutable");
         assertThatThrownBy(() -> jdbc.update(
-                        redaction + ",ended_at=recorded_at,end_reason='REPLACED' WHERE id=?", converted.getId()))
+                        redaction + ",ended_at=recorded_at,end_reason='REPLACED' WHERE id=?", migrated.getId()))
                 .as("the redaction with an end")
                 .hasMessageContaining("result facts are immutable");
         assertThatThrownBy(() -> jdbc.update(redaction + " WHERE id=?", current.getId()))
                 .as("the redaction of a result of the current model")
                 .hasMessageContaining("result facts are immutable");
 
-        assertThat(jdbc.update(redaction + " WHERE id=?", converted.getId())).isOne();
-        assertThat(summary(converted))
+        assertThat(jdbc.update(redaction + " WHERE id=?", migrated.getId())).isOne();
+        assertThat(summary(migrated))
                 .as("ck_result_summary accepts the fixed text of a result that is not met")
                 .isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
         assertThat(summary(current)).isEqualTo("Recorded result");
     }
 
-    /** A result of the scenario's developer that is not met, written as the 1.0 upgrade converted it, with a problem. */
-    private Result converted(Scenario of) {
-        return converted(of, ResultOutcome.NOT_MET);
+    /** A result of the scenario's developer that is not met, written as the 1.0 upgrade migrated it, with a problem. */
+    private Result migrated(Scenario of) {
+        return migrated(of, ResultOutcome.NOT_MET);
     }
 
-    private Result converted(Scenario of, ResultOutcome outcome) {
+    private Result migrated(Scenario of, ResultOutcome outcome) {
         var result = data.result(of, outcome, Instant.now().minus(Duration.ofHours(1)));
         asOwnerOfHistory(() -> jdbc.update(
                 "UPDATE result SET evidence_version=0,summary=?,explanation=? WHERE id=?",
-                CONVERTED_SUMMARY,
-                CONVERTED_EXPLANATION,
+                MIGRATED_SUMMARY,
+                MIGRATED_EXPLANATION,
                 result.getId()));
         return result;
     }
 
-    /** Feedback that the 1.0 upgrade converted, delivered on the work and resting on {@code result}. */
-    private UUID convertedFeedback(Result result) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,checks,"
-                        + "created_at,delivered_at) VALUES(?,?,?,?,?,'ON_WORK','DELIVERED',?,"
-                        + "CAST('{\"MIGRATION\":{\"deliveryState\":\"DELIVERED\"}}' AS jsonb),?,?)",
-                id,
-                result.getWorkspaceId(),
+    /** Feedback in the shape of the 1.0 upgrade: its review carries the marker, and it rests on no basis row. */
+    private UUID migratedFeedback(Result result) {
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE review SET checks=checks||CAST('{\"MIGRATION\":{\"jobStatus\":\"COMPLETED\"}}' AS jsonb)"
+                        + " WHERE id=? AND workspace_id=?",
                 result.getReviewId(),
-                result.getItemId(),
-                result.getDeveloperId(),
-                CONVERTED_FEEDBACK,
-                Timestamp.from(Instant.now()),
-                Timestamp.from(Instant.now()));
+                result.getWorkspaceId()));
+        return feedback(result);
+    }
+
+    /** Feedback without a marker that rests on a migrated result. */
+    private UUID feedbackOnMigratedResult(Result result) {
+        UUID id = feedback(result);
         jdbc.update(
                 "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
                         + " VALUES(?,?,?,?,?,0)",
@@ -331,18 +351,36 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
         return id;
     }
 
+    private UUID feedback(Result result) {
+        UUID id = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
+                        + "created_at,delivered_at) VALUES(?,?,?,?,?,'ON_WORK','DELIVERED',?,?,?)",
+                id,
+                result.getWorkspaceId(),
+                result.getReviewId(),
+                result.getItemId(),
+                result.getDeveloperId(),
+                MIGRATED_FEEDBACK,
+                Timestamp.from(Instant.now()),
+                Timestamp.from(Instant.now()));
+        return id;
+    }
+
     /** The feedback's summary comment, posted on the work. */
     private UUID postedCopy(UUID feedback, long workspaceId) {
-        UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
+        UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.LINE_NOTE, 0);
         jdbc.update(
                 """
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,
-                    write_started_at,external_url,created_at,posted_at)
-                VALUES (?,?,?,'SUMMARY',0,'POSTED',?,?,CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,body,path,start_line,end_line,side,
+                    state,write_key,write_marker,write_started_at,external_url,created_at,posted_at)
+                VALUES (?,?,?,'LINE_NOTE',0,?,'src/retry.ts',1,1,'NEW','POSTED',?,?,CURRENT_TIMESTAMP,?,
+                    CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
                 """,
                 copy,
                 workspaceId,
                 feedback,
+                COPY_BODY,
                 copy.toString(),
                 FeedbackTestMarkers.copyMarker(copy),
                 POSTED_COMMENT);
@@ -375,6 +413,14 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
         return jdbc.queryForList(
                 "SELECT jsonb_build_object('id',id,'position',position,'key',key,'severity',severity)::text"
                         + " FROM problem WHERE result_id=? ORDER BY position",
+                String.class,
+                result.getId());
+    }
+
+    private List<@Nullable String> citationKinds(Result result) {
+        return jdbc.queryForList(
+                "SELECT c->>'sourceKind' FROM problem p CROSS JOIN jsonb_array_elements(p.citations) WITH ORDINALITY"
+                        + " e(c,n) WHERE p.result_id=? ORDER BY p.position,n",
                 String.class,
                 result.getId());
     }

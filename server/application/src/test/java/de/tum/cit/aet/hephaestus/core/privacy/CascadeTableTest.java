@@ -819,7 +819,7 @@ class CascadeTableTest extends BaseUnitTest {
             "team_element",
             "team_item_version",
             "team_snapshot",
-            "converted_result_text",
+            "migrated_result_text",
             "result_mark",
             "result_mark_created_actor",
             "result_mark_removed_actor",

@@ -72,7 +72,7 @@ import tools.jackson.databind.ObjectMapper;
     "problem",
     "problem_lineage",
     "result",
-    "converted_result_text",
+    "migrated_result_text",
     "result_mark_created_actor",
     "result_mark_removed_actor",
     "feedback_decision_actor",
@@ -121,8 +121,8 @@ public class PracticesPersonDataCatalog
     /**
      * Whether the workspace in {@code column} is one where the person was active. {@link PersonBindings} binds the
      * workspaces of their memberships, also those they left, and of the items of their sources. The rest comes from
-     * this module's tables: a result or feedback with them as its developer, a review item or converted result of a job
-     * derived from their evidence, and a copy record that names them. A result converted from before 1.0 has no copy
+     * this module's tables: a result or feedback with them as its developer, a review item or migrated result of a job
+     * derived from their evidence, and a copy record that names them. A result of migrated history has no copy
      * record, so an erasure clears it in each of these workspaces.
      */
     private static String activeWorkspace(String column) {
@@ -138,43 +138,57 @@ public class PracticesPersonDataCatalog
     }
 
     /**
-     * Feedback converted from before 1.0 in a workspace where the person was active. The 1.0 upgrade wrote a
-     * {@code MIGRATION} entry in its checks, and new feedback never rests on a converted result.
+     * Feedback of migrated history in a workspace where the person was active. The 1.0 upgrade wrote a
+     * {@code MIGRATION} entry in the checks of its review, and new feedback never rests on a migrated result.
      */
-    private static final String CONVERTED_FEEDBACK_IDS = "SELECT f.id FROM feedback f WHERE "
+    private static final String MIGRATED_FEEDBACK_IDS = "SELECT f.id FROM feedback f WHERE "
             + activeWorkspace("f.workspace_id")
-            + " AND (jsonb_exists(f.checks,'MIGRATION') OR EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON"
+            + " AND (EXISTS(SELECT 1 FROM review v WHERE v.workspace_id=f.workspace_id AND v.id=f.review_id AND"
+            + " jsonb_exists(v.checks,'MIGRATION')) OR EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON"
             + " r.id=b.result_id AND r.workspace_id=b.workspace_id WHERE b.workspace_id=f.workspace_id AND"
             + " b.feedback_id=f.id AND r.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION + "))";
 
-    /** Replaces the text of a converted result and its children; guard_result_facts admits it on a converted result. */
+    /** Replaces the text of a migrated result and its children; guard_result_facts admits it on a migrated result. */
     static final String ERASED_TEXT = "Erased text";
 
     private static final String ERASED = "'" + ERASED_TEXT + "'";
 
     /**
-     * A converted result keeps no derivable source kinds once its evidence is gone. When the upgrade could not record
+     * A migrated result keeps no derivable source kinds once its evidence is gone. When the upgrade could not record
      * them, the result stays withheld: a citation without a source kind withholds it as it did before.
      */
     static final String WITHHELD_EVIDENCE = "CAST('{\"citations\":[{}]}' AS jsonb)";
 
-    private static final String CONVERTED_RESULT_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
+    private static final String MIGRATED_RESULT_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
             + " END,explanation=NULL,example=NULL,coverage=NULL,evidence=CASE WHEN source_kinds IS NULL THEN "
             + WITHHELD_EVIDENCE + " END";
 
-    private static final String CONVERTED_PROBLEM_TEXT = "summary=" + ERASED
-            + ",explanation='',citations=CAST('[]' AS jsonb),basis=NULL,next_step=NULL,"
+    /**
+     * The citations of a problem with only the source kind of each. A citation without a string source kind withholds
+     * its result, so the source check reads the same kinds after the erasure.
+     */
+    private static final String SOURCE_KINDS_ONLY = "COALESCE((SELECT jsonb_agg(jsonb_build_object('sourceKind',"
+            + "c->'sourceKind') ORDER BY n) FROM jsonb_array_elements(citations) WITH ORDINALITY e(c,n)),"
+            + "CAST('[]' AS jsonb))";
+
+    /** A citation {@code c} that holds more than its source kind. */
+    private static final String CITATION_HOLDS_TEXT =
+            "(jsonb_typeof(c)<>'object' OR c-'sourceKind'<>CAST('{}' AS jsonb))";
+
+    private static final String MIGRATED_PROBLEM_TEXT = "summary=" + ERASED
+            + ",explanation='',citations=" + SOURCE_KINDS_ONLY + ",basis=NULL,next_step=NULL,"
             + "identity=CASE WHEN identity LIKE 'key:%' THEN identity END";
 
-    private static final String CONVERTED_MARK_TEXT =
+    private static final String MIGRATED_MARK_TEXT =
             "reason=" + ERASED + ",removal_reason=CASE WHEN removal_reason IS NULL THEN NULL ELSE " + ERASED + " END";
 
-    /** A converted result {@code t} that still holds text, in itself, a problem or a mark. */
+    /** A migrated result {@code t} that still holds text, in itself, a problem or a mark. */
     private static final String HOLDS_TEXT = "(t.summary<>" + ERASED
             + " OR t.explanation IS NOT NULL OR t.example IS NOT NULL OR t.coverage IS NOT NULL"
             + " OR t.evidence IS DISTINCT FROM (CASE WHEN t.source_kinds IS NULL THEN " + WITHHELD_EVIDENCE + " END)"
             + " OR EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=t.workspace_id AND p.result_id=t.id AND"
-            + " (p.summary<>" + ERASED + " OR p.explanation<>'' OR p.citations<>CAST('[]' AS jsonb)"
+            + " (p.summary<>" + ERASED + " OR p.explanation<>''"
+            + " OR EXISTS(SELECT 1 FROM jsonb_array_elements(p.citations) c WHERE " + CITATION_HOLDS_TEXT + ")"
             + " OR p.basis IS NOT NULL OR p.next_step IS NOT NULL OR p.identity NOT LIKE 'key:%'))"
             + " OR EXISTS(SELECT 1 FROM result_mark k WHERE k.workspace_id=t.workspace_id AND k.result_id=t.id AND"
             + " (k.reason<>" + ERASED + " OR k.removal_reason<>" + ERASED + ")))";
@@ -182,7 +196,7 @@ public class PracticesPersonDataCatalog
     private static final String FEEDBACK_IDS =
             "SELECT id FROM feedback WHERE person_account_id=:account OR id IN(SELECT feedback_id FROM feedback_basis WHERE"
                     + " result_id IN(" + RESULT_IDS + ")) OR id IN(" + FEEDBACK_IDS_OF_COPIES + ") OR id IN("
-                    + CONVERTED_FEEDBACK_IDS + ")";
+                    + MIGRATED_FEEDBACK_IDS + ")";
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final FeedbackCopyCleanupCustody custody;
@@ -537,7 +551,7 @@ public class PracticesPersonDataCatalog
                                 return selection.rows().size();
                             }
                         },
-                        // A result converted from before 1.0 has no copy record, so nothing tells whose words it
+                        // A result of migrated history has no copy record, so nothing tells whose words it
                         // holds. In each workspace where the person was active, its text goes and its facts stay:
                         // practice and version, item and version, developer, outcome, severity, dates and end reason.
                         // The text of its problems and marks goes in the same transaction. The rows that the result
@@ -546,7 +560,7 @@ public class PracticesPersonDataCatalog
                                 jdbc,
                                 mapper,
                                 bindings,
-                                "converted_result_text",
+                                "migrated_result_text",
                                 "result",
                                 "t.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION + " AND "
                                         + activeWorkspace("t.workspace_id") + " AND t.id NOT IN(" + RESULT_IDS
@@ -554,7 +568,7 @@ public class PracticesPersonDataCatalog
                                         + HOLDS_TEXT,
                                 "id,workspace_id",
                                 "id,workspace_id",
-                                CONVERTED_RESULT_TEXT,
+                                MIGRATED_RESULT_TEXT,
                                 -148) {
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
@@ -567,8 +581,8 @@ public class PracticesPersonDataCatalog
                                 String ofSelected = " FROM jsonb_to_recordset(CAST(:keys AS jsonb))"
                                         + " s(id uuid,workspace_id bigint) WHERE t.workspace_id=s.workspace_id"
                                         + " AND t.result_id=s.id";
-                                jdbc.update("UPDATE problem t SET " + CONVERTED_PROBLEM_TEXT + ofSelected, keys);
-                                jdbc.update("UPDATE result_mark t SET " + CONVERTED_MARK_TEXT + ofSelected, keys);
+                                jdbc.update("UPDATE problem t SET " + MIGRATED_PROBLEM_TEXT + ofSelected, keys);
+                                jdbc.update("UPDATE result_mark t SET " + MIGRATED_MARK_TEXT + ofSelected, keys);
                                 return super.erase(selection, frozenScope);
                             }
                         },

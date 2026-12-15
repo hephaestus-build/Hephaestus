@@ -44,7 +44,7 @@ public class IdentityRestrictionService
         implements SourceSuppressionCause, PersonFeedbackSuppression, PersonResultSuppression {
     private static final Logger log = LoggerFactory.getLogger(IdentityRestrictionService.class);
     /** The stores whose frozen rows are results: those an erasure deletes, and those whose text it clears. */
-    private static final List<String> FROZEN_RESULTS = List.of("result", "converted_result_text");
+    private static final List<String> FROZEN_RESULTS = List.of("result", "migrated_result_text");
 
     private final JdbcTemplate jdbc;
     private final PersonDataCopyFence copies;
