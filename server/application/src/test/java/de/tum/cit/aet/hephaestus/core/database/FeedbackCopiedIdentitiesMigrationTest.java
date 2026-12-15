@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 @Tag("database")
 class FeedbackCopiedIdentitiesMigrationTest {
     private static final TestDatabase DATABASE = PostgreSQLTestContainer.createDatabase("feedback_copied_identities");
-    private static final String CHANGELOG = "db/changelog/next/20261214194429-fix-feedback-copied-identities.xml";
+    private static final String CHANGELOG = "db/changelog/next/20261215034024-fix-feedback-copied-identities.xml";
 
     private static final String SCHEMA = """
             CREATE FUNCTION id(n int) RETURNS uuid LANGUAGE sql IMMUTABLE AS
