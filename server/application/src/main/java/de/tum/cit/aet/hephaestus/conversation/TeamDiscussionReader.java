@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSnapshotElements.Eleme
 import de.tum.cit.aet.hephaestus.practices.spi.ChoiceProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewContentAvailability;
 import de.tum.cit.aet.hephaestus.practices.spi.TeamGuidanceReads;
-import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -82,8 +81,7 @@ class TeamDiscussionReader {
     private final TeamGuidanceReads guidance;
     private final TeamItemAttribution attribution;
     private final ProjectTeamRecords decisions;
-    private final AccountDirectory accounts;
-    private final ProjectTeams teams;
+    private final TeamDiscussionAuthors authors;
     private final ObjectMapper mapper;
     private final ObjectProvider<TeamQuestionAnswers> answering;
 
@@ -272,9 +270,9 @@ class TeamDiscussionReader {
             var pageAuthors = authorsOf(shown);
             var authorIds = authorsOf(evidence);
             authorIds.addAll(pageAuthors);
-            this.views = authorIds.isEmpty() ? Map.of() : accounts.findAll(authorIds);
-            this.currentAuthors =
-                    pageAuthors.isEmpty() ? Set.of() : Set.copyOf(teams.currentMemberAccounts(workspaceId, teamId));
+            var read = authors.read(workspaceId, teamId, authorIds, !pageAuthors.isEmpty());
+            this.views = read.views();
+            this.currentAuthors = read.current();
             var questions = shown.stream()
                     .filter(row -> !mentorKind(row) && visibleAuthor(row) != null)
                     .map(MessageRow::id)
