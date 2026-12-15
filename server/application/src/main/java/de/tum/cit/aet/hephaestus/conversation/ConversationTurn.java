@@ -126,12 +126,23 @@ public class ConversationTurn implements Persistable<UUID> {
             if (cause.equals(CONTEXT_CHANGED_CAUSE)) return CONTEXT_ERASED;
             if (!cause.startsWith(SANDBOX_REPORTED_CAUSE)) return UNKNOWN;
             // The sandbox reports STALLED when the model stopped streaming, or ERROR with the kind of failure.
-            String report = cause.substring(SANDBOX_REPORTED_CAUSE.length());
-            int detail = report.indexOf(": ");
-            boolean model = report.startsWith("STALLED")
-                    || (detail >= 0 && MODEL_DETAILS.contains(report.substring(detail + 2)));
+            String detail = sandboxDetail(cause);
+            boolean model = cause.startsWith(SANDBOX_REPORTED_CAUSE + "STALLED")
+                    || (detail != null && MODEL_DETAILS.contains(detail));
             return model ? MODEL_UNAVAILABLE : UNKNOWN;
         }
+    }
+
+    /**
+     * The kind of failure that a turn's sandbox reported in a {@code failureCause}: one of the host's closed failure
+     * details, or {@code unrecognized}, as the host controller words it. {@code null} for a cause that the server gave,
+     * or a report without a detail.
+     */
+    public static @Nullable String sandboxDetail(@Nullable String cause) {
+        if (cause == null || !cause.startsWith(SANDBOX_REPORTED_CAUSE)) return null;
+        String report = cause.substring(SANDBOX_REPORTED_CAUSE.length());
+        int detail = report.indexOf(": ");
+        return detail < 0 ? null : report.substring(detail + 2);
     }
 
     /** Why a queued turn has not started ({@link ConversationTurnWaits}). */

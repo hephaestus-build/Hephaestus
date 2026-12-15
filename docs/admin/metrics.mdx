@@ -247,7 +247,7 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 | Prometheus name                            | Type      | Labels    | Meaning                                                                 |
 | ------------------------------------------ | --------- | --------- | ----------------------------------------------------------------------- |
 | `conversation_turn_started_total`          | Counter   | none      | Attempts that a server handed to the sandbox driver                  |
-| `conversation_turn_completed_total`        | Counter   | `outcome` | Attempts that ended                                                     |
+| `conversation_turn_completed_total`        | Counter   | `outcome`, `detail` | Attempts that ended. `detail` is the kind of failure that the sandbox reported for a failed attempt, such as `output_limit`. It is `none` for all other attempts |
 | `conversation_turn_retried_total`          | Counter   | none      | Turns that went back to the queue after a lease expiry                  |
 | `conversation_turn_queued`                 | Gauge     | none      | Turns that wait for a server, sampled by the server every 30 seconds    |
 | `conversation_turn_queue_wait_seconds`     | Histogram | none      | From a question to the start of its first attempt, also while an earlier question of its conversation runs |
