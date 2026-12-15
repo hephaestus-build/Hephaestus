@@ -505,7 +505,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var setup = client.post()
                 .uri("/workspaces/{slug}/admin/team-projects/{team}/review-setup", slug, team)
                 .headers(headers -> headers.setBearerAuth(ReviewIntegrationData.memberToken(course)))
-                .bodyValue(Map.of("practiceId", practice, "requestKey", UUID.randomUUID()))
+                .bodyValue(Map.of("practiceIds", List.of(practice), "requestKey", UUID.randomUUID()))
                 .exchange()
                 .expectStatus()
                 .isCreated()

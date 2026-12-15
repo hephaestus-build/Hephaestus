@@ -8570,20 +8570,26 @@ export const NotificationPreferencesSchema = {
 export const OfferTeamReviewSetupRequestSchema = {
 	type: "object",
 	properties: {
-		practiceId: {
-			type: "integer",
-			format: "int64",
-			description: "A practice of the workspace that is in use.",
-			exclusiveMinimum: 0,
+		practiceIds: {
+			type: "array",
+			description: "Active practices in this workspace that review the same kind of team work.",
+			items: {
+				type: "integer",
+				format: "int64",
+				minimum: 1,
+			},
+			maxItems: 20,
+			minItems: 1,
+			uniqueItems: true,
 		},
 		requestKey: {
 			type: "string",
 			format: "uuid",
 			description:
-				"A new id for each offer. The same id, team and practice again answers with the same setup.",
+				"Use a new ID for each offer. Reuse it with the same team and set of practices to get the same setup.",
 		},
 	},
-	required: ["practiceId", "requestKey"],
+	required: ["practiceIds", "requestKey"],
 } as const;
 
 export const OffsetPageDTOAdminAccountViewSchema = {
@@ -20406,13 +20412,16 @@ export const TeamReviewSetupSchema = {
 			format: "uuid",
 			description: "The setup. A member submits work for review with it.",
 		},
-		practiceId: {
-			type: "integer",
-			format: "int64",
-			description: "The practice that reviews the team's work.",
+		practiceIds: {
+			type: "array",
+			description: "The practices that review the team's work, in ascending ID order.",
+			items: {
+				type: "integer",
+				format: "int64",
+			},
 		},
 	},
-	required: ["id", "practiceId"],
+	required: ["id", "practiceIds"],
 } as const;
 
 export const TeamRevisitSchema = {

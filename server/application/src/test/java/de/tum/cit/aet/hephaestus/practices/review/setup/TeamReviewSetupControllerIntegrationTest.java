@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
-/** A workspace admin offers a team project one practice as its review setup, replaces it and withdraws it. */
+/** A workspace admin offers a team project a set of practices as its review setup, replaces it and withdraws it. */
 class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
 
     private static final String ROUTE = "/workspaces/{slug}/admin/team-projects/{team}/review-setup";
@@ -76,9 +77,9 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldOfferAPracticeToATeamAsATeamSetupAndRecordIt() {
-        var setup = offered(team, practice, UUID.randomUUID());
+        var setup = offered(team, List.of(practice), UUID.randomUUID());
 
-        assertThat(setup.practiceId()).isEqualTo(practice);
+        assertThat(setup.practiceIds()).containsExactly(practice);
         assertThat(jdbc.queryForMap(
                         "SELECT workspace_id, name, item_kind, audience, enabled, removed_at FROM review_setup"
                                 + " WHERE id = ?",
@@ -100,29 +101,85 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAnswerARepeatedOfferWithItsSetupAndWriteNothing() {
-        UUID key = UUID.randomUUID();
-        var first = offered(team, practice, key);
+    void shouldOfferThreePracticesInIdOrderAndRecordTheWholeSetOnReplacement() {
+        long second = practice(course, PracticeState.ACTIVE);
+        long third = practice(course, PracticeState.ACTIVE);
 
-        var again = offered(team, practice, key);
+        var first = offered(team, List.of(third, practice, second), UUID.randomUUID());
+
+        assertThat(first.practiceIds()).containsExactly(practice, second, third);
+        assertThat(practicesOf(first.id())).containsExactly(practice, second, third);
+        assertThat(standing(team)).containsExactly(first.id());
+        String snapshot =
+                "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d,%d,%d]}".formatted(first.id(), practice, second, third);
+        assertThat(audit(team))
+                .singleElement()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("old_value", "{\"reviewSetupId\":null,\"practiceIds\":null}")
+                        .containsEntry("new_value", snapshot));
+
+        var replacement = offered(team, List.of(third, second), UUID.randomUUID());
+
+        assertThat(practicesOf(first.id())).containsExactly(practice, second, third);
+        assertThat(practicesOf(replacement.id())).containsExactly(second, third);
+        assertThat(audit(team))
+                .last()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("old_value", snapshot)
+                        .containsEntry(
+                                "new_value",
+                                "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d,%d]}"
+                                        .formatted(replacement.id(), second, third)));
+    }
+
+    @Test
+    void shouldRejectAnEmptyDuplicateNonPositiveOrOversizedList() {
+        for (var ids : List.of(
+                List.<Long>of(),
+                List.of(practice, practice),
+                List.of(0L),
+                List.of(-1L),
+                LongStream.rangeClosed(1, 21).boxed().toList())) {
+            offer(team, ids, UUID.randomUUID()).expectStatus().isBadRequest().expectBody(Void.class);
+        }
+        assertThat(setupsOf(team)).isEmpty();
+        assertThat(audit(team)).isEmpty();
+    }
+
+    @Test
+    void shouldAnswerARepeatedOfferInAnotherOrderWithItsSetupAndWriteNothing() {
+        UUID key = UUID.randomUUID();
+        long another = practice(course, PracticeState.ACTIVE);
+        var first = offered(team, List.of(practice, another), key);
+
+        var again = offered(team, List.of(another, practice), key);
 
         AuditedRequestCheck.acceptUnchanged(TeamReviewSetupController.class, "offer");
         assertThat(again).isEqualTo(first);
         assertThat(setupsOf(team)).containsExactly(first.id());
-        assertThat(audit(team)).hasSize(1);
+        assertThat(audit(team))
+                .singleElement()
+                .satisfies(row -> assertThat((String) row.get("new_value"))
+                        .contains(first.id().toString()));
     }
 
     @Test
-    void shouldRefuseARequestKeyThatOfferedAnotherPracticeOrAnotherTeam() {
+    void shouldRefuseARequestKeyThatOfferedAnotherSetOrAnotherTeam() {
         UUID key = UUID.randomUUID();
-        var first = offered(team, practice, key);
         long another = practice(course, PracticeState.ACTIVE);
+        var ids = List.of(practice, another);
+        var first = offered(team, ids, key);
         UUID otherTeam = team(course, "Mugs");
 
-        offer(team, another, key).expectStatus().isEqualTo(409).expectBody(Void.class);
-        offer(otherTeam, practice, key).expectStatus().isEqualTo(409).expectBody(Void.class);
+        offer(team, List.of(practice, practice(course, PracticeState.ACTIVE)), key)
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+        offer(team, List.of(practice), key).expectStatus().isEqualTo(409).expectBody(Void.class);
+        offer(otherTeam, ids, key).expectStatus().isEqualTo(409).expectBody(Void.class);
 
         assertThat(standing(team)).containsExactly(first.id());
+        assertThat(practicesOf(first.id())).containsExactlyElementsOf(ids);
         assertThat(setupsOf(otherTeam)).isEmpty();
         assertThat(audit(team)).hasSize(1);
         assertThat(audit(otherTeam)).isEmpty();
@@ -131,15 +188,21 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseARequestKeyWhoseSetupWasReplacedOrWithdrawn() {
         UUID replacedKey = UUID.randomUUID();
-        var replaced = offered(team, practice, replacedKey);
-        var current = offered(team, practice, UUID.randomUUID());
-        offer(team, practice, replacedKey).expectStatus().isEqualTo(409).expectBody(Void.class);
+        var replaced = offered(team, List.of(practice), replacedKey);
+        var current = offered(team, List.of(practice), UUID.randomUUID());
+        offer(team, List.of(practice), replacedKey)
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
 
         UUID otherTeam = team(course, "Mugs");
         UUID withdrawnKey = UUID.randomUUID();
-        offered(otherTeam, practice, withdrawnKey);
+        offered(otherTeam, List.of(practice), withdrawnKey);
         withdraw(admin, otherTeam).expectStatus().isNoContent().expectBody(Void.class);
-        offer(otherTeam, practice, withdrawnKey).expectStatus().isEqualTo(409).expectBody(Void.class);
+        offer(otherTeam, List.of(practice), withdrawnKey)
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
 
         assertThat(removed(replaced.id())).isTrue();
         assertThat(standing(team)).containsExactly(current.id());
@@ -148,10 +211,10 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReplaceTheLastSetupWithANewVersionAndKeepTheLastAsItWas() {
-        var first = offered(team, practice, UUID.randomUUID());
+        var first = offered(team, List.of(practice), UUID.randomUUID());
         long next = practice(course, PracticeState.ACTIVE);
 
-        var second = offered(team, next, UUID.randomUUID());
+        var second = offered(team, List.of(next), UUID.randomUUID());
 
         assertThat(second.id()).isNotEqualTo(first.id());
         assertThat(standing(team)).containsExactly(second.id());
@@ -167,11 +230,11 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveAReviewThatStartedOnTheLastSetupWithItAndStartNoMoreOnIt() {
-        var first = offered(team, practice, UUID.randomUUID());
+        var first = offered(team, List.of(practice), UUID.randomUUID());
         var started = data.resultInSetup(course, ResultOutcome.MET, Instant.now(), "v1", first.id(), true);
         UUID review = started.getReviewId();
 
-        var second = offered(team, practice, UUID.randomUUID());
+        var second = offered(team, List.of(practice), UUID.randomUUID());
 
         assertThat(jdbc.queryForMap("SELECT setup_id, lineage_setup_id FROM review WHERE id = ?", review))
                 .containsEntry("setup_id", first.id())
@@ -203,7 +266,7 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", removedTeam);
 
         for (UUID target : List.of(UUID.randomUUID(), elsewhere, removedTeam)) {
-            offer(target, practice, UUID.randomUUID())
+            offer(target, List.of(practice), UUID.randomUUID())
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
@@ -219,7 +282,10 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         long draft = practice(course, PracticeState.DRAFT);
 
         for (long target : List.of(Long.MAX_VALUE, elsewhere, draft)) {
-            offer(team, target, UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
+            offer(team, List.of(practice, target), UUID.randomUUID())
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
         }
 
         assertThat(setupsOf(team)).isEmpty();
@@ -227,11 +293,25 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseMixedKindsWithoutReplacingTheTeamsSetup() {
+        long pullRequests = Objects.requireNonNull(course.practice().getId());
+        var earlier = offered(team, List.of(practice), UUID.randomUUID());
+
+        offer(team, List.of(practice, pullRequests), UUID.randomUUID())
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody(Void.class);
+
+        assertThat(standing(team)).containsExactly(earlier.id());
+        assertThat(setupsOf(team)).containsExactly(earlier.id());
+    }
+
+    @Test
     void shouldRefuseAPracticeThatDoesNotReviewTeamWorkAndOfferNothing() {
         long pullRequests = Objects.requireNonNull(course.practice().getId());
-        var earlier = offered(team, practice, UUID.randomUUID());
+        var earlier = offered(team, List.of(practice), UUID.randomUUID());
 
-        offer(team, pullRequests, UUID.randomUUID())
+        offer(team, List.of(pullRequests), UUID.randomUUID())
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody(Void.class);
@@ -245,7 +325,7 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseAMemberWithoutTheAdminRoleAndACallerWithoutAToken() {
         String member = "mock-jwt-member-" + data.member(workspace(course)).getId();
 
-        send(member, team, practice, UUID.randomUUID())
+        send(member, team, List.of(practice), UUID.randomUUID())
                 .expectStatus()
                 .isForbidden()
                 .expectBody(Void.class);
@@ -255,7 +335,7 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         client.post()
                 .uri(ROUTE, course.workspace().getWorkspaceSlug(), team)
                 .headers(TestAuthUtils.withCsrf(csrf))
-                .bodyValue(Map.of("practiceId", practice, "requestKey", UUID.randomUUID()))
+                .bodyValue(Map.of("practiceIds", List.of(practice), "requestKey", UUID.randomUUID()))
                 .exchange()
                 .expectStatus()
                 .isUnauthorized()
@@ -266,10 +346,13 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAnswerBothRoutesWithNotFoundWhileTeamMentoringIsOffAndKeepTheSetup() {
-        var setup = offered(team, practice, UUID.randomUUID());
+        var setup = offered(team, List.of(practice), UUID.randomUUID());
         teamMentoring(course, false);
 
-        offer(team, practice, UUID.randomUUID()).expectStatus().isNotFound().expectBody(Void.class);
+        offer(team, List.of(practice), UUID.randomUUID())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         withdraw(admin, team).expectStatus().isNotFound().expectBody(Void.class);
 
         assertThat(standing(team)).containsExactly(setup.id());
@@ -278,7 +361,7 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldWithdrawTheSetupOnceAndAnswerARepeatWithoutARecord() {
-        var setup = offered(team, practice, UUID.randomUUID());
+        var setup = offered(team, List.of(practice), UUID.randomUUID());
 
         withdraw(admin, team).expectStatus().isNoContent().expectBody(Void.class);
         withdraw(admin, team).expectStatus().isNoContent().expectBody(Void.class);
@@ -300,9 +383,9 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         var holder = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> held[0] = teamSetups.offer(workspace(course), team, practice, UUID.randomUUID()));
+                () -> held[0] = teamSetups.offer(workspace(course), team, List.of(next, practice), UUID.randomUUID()));
 
-        var later = CompletableFuture.supplyAsync(() -> offered(team, next, UUID.randomUUID()));
+        var later = CompletableFuture.supplyAsync(() -> offered(team, List.of(practice, next), UUID.randomUUID()));
         holder.commitAfter(later);
         var second = later.get(25, TimeUnit.SECONDS);
 
@@ -318,7 +401,7 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         var holder = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team));
 
-        var waiting = CompletableFuture.runAsync(() -> offer(team, practice, UUID.randomUUID())
+        var waiting = CompletableFuture.runAsync(() -> offer(team, List.of(practice), UUID.randomUUID())
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class));
@@ -328,8 +411,8 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(setupsOf(team)).isEmpty();
     }
 
-    private TeamReviewSetupDTO offered(UUID target, long practiceId, UUID key) {
-        return Objects.requireNonNull(offer(target, practiceId, key)
+    private TeamReviewSetupDTO offered(UUID target, List<Long> practiceIds, UUID key) {
+        return Objects.requireNonNull(offer(target, practiceIds, key)
                 .expectStatus()
                 .isCreated()
                 .expectBody(TeamReviewSetupDTO.class)
@@ -337,15 +420,15 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
                 .getResponseBody());
     }
 
-    private WebTestClient.ResponseSpec offer(UUID target, long practiceId, UUID key) {
-        return send(admin, target, practiceId, key);
+    private WebTestClient.ResponseSpec offer(UUID target, List<Long> practiceIds, UUID key) {
+        return send(admin, target, practiceIds, key);
     }
 
-    private WebTestClient.ResponseSpec send(String token, UUID target, long practiceId, UUID key) {
+    private WebTestClient.ResponseSpec send(String token, UUID target, List<Long> practiceIds, UUID key) {
         return client.post()
                 .uri(ROUTE, course.workspace().getWorkspaceSlug(), target)
                 .headers(headers -> headers.setBearerAuth(token))
-                .bodyValue(Map.of("practiceId", practiceId, "requestKey", key))
+                .bodyValue(Map.of("practiceIds", practiceIds, "requestKey", key))
                 .exchange();
     }
 
@@ -404,7 +487,10 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable Long> practicesOf(UUID setup) {
-        return jdbc.queryForList("SELECT practice_id FROM review_setup_practice WHERE setup_id = ?", Long.class, setup);
+        return jdbc.queryForList(
+                "SELECT practice_id FROM review_setup_practice WHERE setup_id = ? ORDER BY practice_id",
+                Long.class,
+                setup);
     }
 
     private List<@Nullable UUID> teamsOf(UUID setup) {
