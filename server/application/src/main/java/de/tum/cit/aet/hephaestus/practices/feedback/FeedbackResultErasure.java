@@ -42,8 +42,7 @@ public class FeedbackResultErasure {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int delete(long workspaceId, Collection<UUID> resultIds, Collection<UUID> feedbackIds) {
-        var citing =
-                feedback.lockNamedOrCitingResults(workspaceId, distinct(feedbackIds), distinct(resultIds));
+        var citing = feedback.lockNamedOrCitingResults(workspaceId, distinct(feedbackIds), distinct(resultIds));
         if (citing.isEmpty()) return 0;
         for (UUID id : citing)
             for (var copy : copies.lockByFeedbackId(workspaceId, id))

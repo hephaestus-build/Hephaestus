@@ -1066,7 +1066,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             quiet.set("decisions", decisions);
             quiet.putNull("summary");
             quiet.putArray("inline");
-            assertThat(prompt.historyPeople()).as("no earlier feedback on the work").isEmpty();
+            assertThat(prompt.historyPeople())
+                    .as("no earlier feedback on the work")
+                    .isEmpty();
 
             assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", quiet.toString()))
                     .isInstanceOfSatisfying(
@@ -1320,8 +1322,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     /** A conversation model for the workspace: without one, no conversation feedback is admitted. */
     private void acceptsQuestions(Workspace workspace) {
         var slug = "conversation-" + UUID.randomUUID();
-        var connection =
-                context.getBean(LlmConnectionRepository.class).save(LlmCatalogTestFixtures.connection(slug));
+        var connection = context.getBean(LlmConnectionRepository.class).save(LlmCatalogTestFixtures.connection(slug));
         var model = context.getBean(LlmModelRepository.class)
                 .save(LlmCatalogTestFixtures.model(connection, slug, "contract-model"));
         context.getBean(WorkspaceModelAssignmentRepository.class)
@@ -1333,7 +1334,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         long workspaceId = review.workspaceId();
         assertThat(feedback.findById(feedbackId).orElseThrow().isCopiedIdentitiesRecorded())
                 .isFalse();
-        List<UUID> jobs = jdbc.queryForList(
+        List<UUID> jobs = jdbc
+                .queryForList(
                         "SELECT DISTINCT m.job_id FROM review_item m WHERE m.workspace_id = ? AND m.job_id IS NOT NULL"
                                 + " AND (m.review_id = ? OR m.result_id IN (SELECT b.result_id FROM feedback_basis b"
                                 + " WHERE b.workspace_id = ? AND b.feedback_id = ?))",

@@ -25,8 +25,7 @@ public class HistoryCopies {
      * hold words of people whom its results do not name, and a piece whose results may not be read names nobody.
      */
     public static @Nullable List<PersonCopyIdentity> people(Collection<FeedbackHistoryEntry> entries) {
-        if (!entries.stream().allMatch(entry -> entry.copiesRecorded() && entry.copyAuthorityComplete()))
-            return null;
+        if (!entries.stream().allMatch(entry -> entry.copiesRecorded() && entry.copyAuthorityComplete())) return null;
         return entries.stream()
                 .flatMap(entry -> entry.copiedIdentities().stream())
                 .distinct()

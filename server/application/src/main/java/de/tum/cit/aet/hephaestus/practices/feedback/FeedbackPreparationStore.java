@@ -359,8 +359,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 .checks(Map.copyOf(draft.checks()))
                 .createdAt(preparedAt)
                 .build();
-        var copied = ledger.copiedPeople(
-                draft.workspaceId(), draft.reviewId(), draft.copiedPeople(), byId.keySet());
+        var copied = ledger.copiedPeople(draft.workspaceId(), draft.reviewId(), draft.copiedPeople(), byId.keySet());
         if (!privacy.holdForAccountWrite(draft.developerId()))
             throw new FeedbackPreparationRefusal(
                     FeedbackPreparationRefusal.Reason.RECIPIENT_UNAVAILABLE, "Recipient processing is suppressed.");

@@ -119,8 +119,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
         assertThat(copiedIdentities.recorded(workspace.getId(), List.of(feedbackId, revision)))
                 .hasEntrySatisfying(feedbackId, people -> assertThat(people).containsExactly(first))
-                .hasEntrySatisfying(
-                        revision, people -> assertThat(people).containsExactlyInAnyOrder(first, second));
+                .hasEntrySatisfying(revision, people -> assertThat(people).containsExactlyInAnyOrder(first, second));
         assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
                 .isTrue();
     }
@@ -129,16 +128,14 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRecordNobodyOnAnEditWhenSomePeopleAreNotKnown(boolean correctedIsRecorded) {
-        List<PersonCopyIdentity> known =
-                List.of(new PersonCopyIdentity("GITHUB", "https://github.com", "71", null));
+        List<PersonCopyIdentity> known = List.of(new PersonCopyIdentity("GITHUB", "https://github.com", "71", null));
         store.prepareAll(
                 workspace.getId(),
                 reviewId,
                 List.of(draft(false).withCopiedPeople(correctedIsRecorded ? known : null)));
         transport(false).sender().send(workspace.getId(), feedbackId);
 
-        UUID revision =
-                edit(changed("Cover the exception path.").withCopiedPeople(correctedIsRecorded ? null : known));
+        UUID revision = edit(changed("Cover the exception path.").withCopiedPeople(correctedIsRecorded ? null : known));
 
         assertThat(copiedIdentities.recorded(workspace.getId(), List.of(revision)))
                 .isEmpty();

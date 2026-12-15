@@ -112,7 +112,8 @@ public class PracticesPersonDataCatalog
                     + " OR id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND "
                     + COPIED_THE_PERSON + ")";
 
-    // Advice keeps no record of the people whose words it copied. So the advice on every result that a job made goes when
+    // Advice keeps no record of the people whose words it copied. So the advice on every result that a job made goes
+    // when
     // the job copied the person, also when the result itself stays.
     private static final String RESULT_IDS_OF_COPYING_JOBS =
             "SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND " + FROM_COPYING_JOB;
@@ -122,7 +123,8 @@ public class PracticesPersonDataCatalog
      * record goes when the job of a result that it cites copied the person.
      */
     private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
-            + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON " + CopiedIdentityMatch.PERSON
+            + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
+            + CopiedIdentityMatch.PERSON
             + " UNION SELECT b.feedback_id FROM feedback_basis b JOIN feedback f ON f.id=b.feedback_id"
             + " AND f.workspace_id=b.workspace_id WHERE NOT f.copied_identities_recorded AND b.result_id IN("
             + RESULT_IDS_OF_COPYING_JOBS + ")";
@@ -440,8 +442,10 @@ public class PracticesPersonDataCatalog
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<Long, Set<UUID>> deleted = new TreeMap<>();
                                 for (var row : selection.rows())
-                                    ids(deleted, Long.parseLong(Objects.requireNonNull(
-                                                    row.columns().get("workspace_id"))))
+                                    ids(
+                                                    deleted,
+                                                    Long.parseLong(Objects.requireNonNull(
+                                                            row.columns().get("workspace_id"))))
                                             .add(UUID.fromString(Objects.requireNonNull(
                                                     row.columns().get("id"))));
                                 Map<Long, Set<UUID>> sources = new TreeMap<>();

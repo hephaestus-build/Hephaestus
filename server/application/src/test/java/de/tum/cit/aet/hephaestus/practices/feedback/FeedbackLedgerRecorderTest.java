@@ -52,8 +52,7 @@ class FeedbackLedgerRecorderTest {
         var row = Feedback.builder().body("summary").build();
         var note = FeedbackCopy.builder().body("note").build();
 
-        new FeedbackLedgerRecorder(
-                        feedback, basis, copies, provenance, outcomes, mock(FeedbackCopiedIdentities.class))
+        new FeedbackLedgerRecorder(feedback, basis, copies, provenance, outcomes, mock(FeedbackCopiedIdentities.class))
                 .record(row, List.of(), List.of(note), "model", NOBODY, Instant.EPOCH);
 
         assertThat(row.getProvenance()).isEqualTo("signed-summary");

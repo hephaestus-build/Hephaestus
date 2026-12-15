@@ -115,6 +115,16 @@ class FeedbackCopiedIdentitiesMigrationTest {
                                 "6 GITLAB 9 -");
                 assertThat(column(connection, "SELECT id::text FROM feedback WHERE copied_identities_recorded"))
                         .isEmpty();
+
+                PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
+                assertThat(column(connection, "SELECT to_regclass('public.feedback_copied_identity')::text"))
+                        .as("the rollback removes the record")
+                        .singleElement()
+                        .isNull();
+                assertThat(column(connection, """
+                        SELECT column_name::text FROM information_schema.columns
+                        WHERE table_name = 'feedback' AND column_name = 'copied_identities_recorded'
+                        """)).isEmpty();
             }
         }
     }
