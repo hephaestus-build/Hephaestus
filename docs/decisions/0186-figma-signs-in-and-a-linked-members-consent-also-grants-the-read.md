@@ -1,8 +1,9 @@
 # ADR 0186: Figma signs in, and a linked member's consent also grants the read
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-15
 **Authors:** Felix T.J. Dietrich
+**Accepted by:** the coordinator, on 2026-12-15, after an Opus review and an adversarial Sonnet review
 
 **Amends:** [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md), [ADR 0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md)
 
@@ -92,6 +93,8 @@ Both ADRs carry this ADR in their `**Amended by:**` lines. This section is the o
 - A test that the admin bootstrap list matches a Figma identity by subject, never by handle.
 - A test that the code pick approves only the host, and that a pairing approval creates no link.
 - A test that the mismatch warning shows only to a signed-in person.
+- `HostPairingIntegrationTest` keeps the code pick that this decision retains (ADR 0175 rules 2, 3 and 8).
+- `NoKeycloakImportTest` keeps Keycloak out, so Figma cannot arrive through a broker (option 3).
 - Reverse-state tests: unlinking deletes the grants; the last sign-in identity cannot be unlinked when it is a Figma identity; erasure removes the identity and every grant.
 
 ## Revisit trigger

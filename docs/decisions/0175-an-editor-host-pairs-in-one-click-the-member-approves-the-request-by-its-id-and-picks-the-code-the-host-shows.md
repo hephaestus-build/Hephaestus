@@ -8,7 +8,7 @@
 
 **Amends:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md)
 
-**Amended by:** [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) (proposed: Figma signs in; the code pick stays)
+**Amended by:** [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) (Figma signs in; the code pick stays)
 
 **Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md), [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
