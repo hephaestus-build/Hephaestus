@@ -280,6 +280,22 @@ class GitLabBulkPublicationTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReportAnotherMergeRequestThatGitLabGaveTheReviewedNumber() {
+        provider.head(42, "c".repeat(40));
+        provider.mergeRequestId(42, 4242);
+
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.REPLACED);
+    }
+
+    @Test
+    void shouldWaitWhenGitLabAnswersTheMergeRequestWithoutItsGlobalId() {
+        provider.head(42, "c".repeat(40));
+        provider.withholdMergeRequestId(42, true);
+
+        assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.READ_FAILED);
+    }
+
+    @Test
     void shouldSeeAPushOnTheSourceBranchBeforeGitLabRefreshesTheMergeRequest() {
         provider.head(42, "c".repeat(40));
         provider.branchHead(42, "d".repeat(40));
