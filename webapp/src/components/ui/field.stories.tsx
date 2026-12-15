@@ -94,19 +94,25 @@ export const Required = meta.story({
 
 const width = (element: Element) => element.getBoundingClientRect().width;
 
+/** The element that a pointer at the centre of `element` would press: `userEvent` does not hit-test. */
+const hitAt = (element: Element) => {
+	const box = element.getBoundingClientRect();
+	return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+};
+
 const MODELS = [
 	{ value: "small", label: "Small model" },
 	{ value: "large", label: "Large model" },
 ];
 
 /**
- * An open select is a child of its field while it shows. It keeps its trigger's width, and choosing
- * an option leaves the next click free for the control beside it.
+ * An open select is a child of its field while it shows. It keeps its trigger's width, so neither the
+ * open list nor the closing one covers the switch beside it.
  */
 export const SelectBesideSwitch = meta.story({
 	parameters: { layout: "padded" },
 	render: () => (
-		<div className="flex items-start gap-6">
+		<div className="flex items-end gap-6">
 			<Field className="w-64">
 				<FieldLabel>Model</FieldLabel>
 				<Select items={MODELS}>
@@ -129,9 +135,11 @@ export const SelectBesideSwitch = meta.story({
 		const trigger = canvas.getByRole("combobox", { name: "Model" });
 		await userEvent.click(trigger);
 		const list = await screen.findByRole("listbox", { name: "Model" });
-		await expect(Math.abs(width(list) - width(trigger))).toBeLessThanOrEqual(1);
-		await userEvent.click(await screen.findByRole("option", { name: "Large model" }));
 		const toggle = canvas.getByRole("switch", { name: "Use this model" });
+		await expect(Math.abs(width(list) - width(trigger))).toBeLessThanOrEqual(1);
+		await expect(toggle.contains(hitAt(toggle))).toBe(true);
+		await userEvent.click(await screen.findByRole("option", { name: "Large model" }));
+		await expect(toggle.contains(hitAt(toggle))).toBe(true);
 		await userEvent.click(toggle);
 		await expect(toggle).toBeChecked();
 		await expect(trigger).toHaveTextContent("Large model");
