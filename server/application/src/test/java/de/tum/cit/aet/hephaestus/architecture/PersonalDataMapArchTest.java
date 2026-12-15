@@ -84,6 +84,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "team_item",
             // A workspace's default project end and when it was set, no account.
             "team_work_retention",
+            // A team project's work end and when it was set, no account. It goes with its team.
+            "team_project_work_end",
             // A team, a repository item and a time. The admin audit, not this table, records who mapped it.
             "project_team_repository",
             // The project team of a team observation: a result id, a team id and a workspace, no person. A row goes

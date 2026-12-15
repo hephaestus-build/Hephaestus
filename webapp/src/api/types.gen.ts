@@ -915,6 +915,7 @@ export type ConfigAuditEntityType =
 	| "WORKSPACE_FEATURES"
 	| "TEAM_PROJECT"
 	| "TEAM_WORK_RETENTION"
+	| "TEAM_PROJECT_WORK_END"
 	| "WORKSPACE_STATUS"
 	| "WORKSPACE_TOKEN"
 	| "WORKSPACE_VISIBILITY"
@@ -8309,6 +8310,17 @@ export type SetReviewScheduleEnabledRequest = {
 	enabled?: boolean;
 };
 
+export type SetTeamProjectWorkEndRequest = {
+	/**
+	 * Set to true to apply a change that ends the project's submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.
+	 */
+	confirm?: boolean;
+	/**
+	 * The day the team project's work ends.
+	 */
+	endsOn: Date;
+};
+
 export type SetTeamWorkRetentionRequest = {
 	/**
 	 * Set to true to apply a change that ends submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.
@@ -9226,6 +9238,28 @@ export type TeamProjectView = {
  */
 export type TeamProjectViewMember = {
 	displayName: string;
+};
+
+/**
+ * How long one team project's submitted work is kept, inside the workspace's end.
+ */
+export type TeamProjectWorkEnd = {
+	/**
+	 * The earliest end of a version of the project that its members can still read. It can differ from keepUntil both ways: a stored end never moves later, and a changed keep period reaches a stored version only when an end is set again. Absent when no such version exists.
+	 */
+	earliestStoredEnd?: Date;
+	/**
+	 * The team project's own end. Absent while none is set: a version submitted then ends at the default project end's keep-until or 365 days after its submission, whichever is earlier. Without a default project end, it ends 365 days after its submission.
+	 */
+	endsOn?: Date;
+	/**
+	 * How long the instance keeps work after an end, as an ISO-8601 period.
+	 */
+	keepAfterEnd: string;
+	/**
+	 * The cutoff for new submissions: the earlier of the keep-untils of the project's end and the workspace's end, under the keep period the instance has now. A keep-until is the start of the day after an end plus the keep period, in UTC. A version submitted now ends here or 365 days after it is submitted, whichever is earlier. Absent while neither end is set. A stored version keeps the end it was given, so after a change of the keep period it can end later than this. earliestStoredEnd shows the earliest stored end.
+	 */
+	keepUntil?: Date;
 };
 
 export type TeamQuestionAnswerState = "WAITING" | "NOT_ANSWERED";
@@ -19050,6 +19084,145 @@ export type OfferTeamReviewSetupResponses = {
 
 export type OfferTeamReviewSetupResponse =
 	OfferTeamReviewSetupResponses[keyof OfferTeamReviewSetupResponses];
+
+export type ClearTeamProjectWorkEndData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end";
+};
+
+export type ClearTeamProjectWorkEndErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * Another change got in the way (problem type concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The project's end is cleared and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearTeamProjectWorkEndError =
+	ClearTeamProjectWorkEndErrors[keyof ClearTeamProjectWorkEndErrors];
+
+export type ClearTeamProjectWorkEndResponses = {
+	/**
+	 * The team project has no end of its own
+	 */
+	204: void;
+};
+
+export type ClearTeamProjectWorkEndResponse =
+	ClearTeamProjectWorkEndResponses[keyof ClearTeamProjectWorkEndResponses];
+
+export type GetTeamProjectWorkEndData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end";
+};
+
+export type GetTeamProjectWorkEndErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetTeamProjectWorkEndError =
+	GetTeamProjectWorkEndErrors[keyof GetTeamProjectWorkEndErrors];
+
+export type GetTeamProjectWorkEndResponses = {
+	/**
+	 * The project's end and when its work ends
+	 */
+	200: TeamProjectWorkEnd;
+};
+
+export type GetTeamProjectWorkEndResponse =
+	GetTeamProjectWorkEndResponses[keyof GetTeamProjectWorkEndResponses];
+
+export type SetTeamProjectWorkEndData = {
+	body: SetTeamProjectWorkEndRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		teamProjectId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end";
+};
+
+export type SetTeamProjectWorkEndErrors = {
+	/**
+	 * The workspace has no such team project, or team mentoring is off
+	 */
+	404: ProblemDetail;
+	/**
+	 * The change would end submitted work earlier than planned and was sent without confirm (problem type retention-shortens), or another change got in the way (concurrent-modification)
+	 */
+	409: ProblemDetail;
+	/**
+	 * The project's end is set and its recovery record is pending (journal-pending)
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetTeamProjectWorkEndError =
+	SetTeamProjectWorkEndErrors[keyof SetTeamProjectWorkEndErrors];
+
+export type SetTeamProjectWorkEndResponses = {
+	/**
+	 * The project's end is set
+	 */
+	200: TeamProjectWorkEnd;
+};
+
+export type SetTeamProjectWorkEndResponse =
+	SetTeamProjectWorkEndResponses[keyof SetTeamProjectWorkEndResponses];
 
 export type ClearTeamWorkRetentionData = {
 	body?: never;

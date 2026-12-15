@@ -259,6 +259,9 @@ import type {
 	ClearOwnFeedbackResponseData,
 	ClearOwnFeedbackResponseErrors,
 	ClearOwnFeedbackResponseResponses,
+	ClearTeamProjectWorkEndData,
+	ClearTeamProjectWorkEndErrors,
+	ClearTeamProjectWorkEndResponses,
 	ClearTeamWorkRetentionData,
 	ClearTeamWorkRetentionErrors,
 	ClearTeamWorkRetentionResponses,
@@ -700,6 +703,9 @@ import type {
 	GetTeamProjectJoinLinkErrors,
 	GetTeamProjectJoinLinkResponses,
 	GetTeamProjectResponses,
+	GetTeamProjectWorkEndData,
+	GetTeamProjectWorkEndErrors,
+	GetTeamProjectWorkEndResponses,
 	GetTeamReviewData,
 	GetTeamReviewErrors,
 	GetTeamReviewFileCoverageData,
@@ -1177,6 +1183,9 @@ import type {
 	SetReviewScheduleEnabledData,
 	SetReviewScheduleEnabledErrors,
 	SetReviewScheduleEnabledResponses,
+	SetTeamProjectWorkEndData,
+	SetTeamProjectWorkEndErrors,
+	SetTeamProjectWorkEndResponses,
 	SetTeamWorkRetentionData,
 	SetTeamWorkRetentionErrors,
 	SetTeamWorkRetentionResponses,
@@ -6589,6 +6598,80 @@ export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Clear the end of a team project's work
+ *
+ * A version submitted from now on ends at the default project end's keep-until or 365 days after its submission, whichever is earlier. Without a default project end, it ends 365 days after its submission. Stored ends stay as they are.
+ */
+export const clearTeamProjectWorkEnd = <ThrowOnError extends boolean = false>(
+	options: Options<ClearTeamProjectWorkEndData, ThrowOnError>,
+): RequestResult<ClearTeamProjectWorkEndResponses, ClearTeamProjectWorkEndErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		ClearTeamProjectWorkEndResponses,
+		ClearTeamProjectWorkEndErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end",
+		...options,
+	});
+
+/**
+ * Read how long a team project's work is kept
+ */
+export const getTeamProjectWorkEnd = <ThrowOnError extends boolean = false>(
+	options: Options<GetTeamProjectWorkEndData, ThrowOnError>,
+): RequestResult<GetTeamProjectWorkEndResponses, GetTeamProjectWorkEndErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetTeamProjectWorkEndResponses,
+		GetTeamProjectWorkEndErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end",
+		...options,
+	});
+
+/**
+ * Set the end of a team project's work
+ *
+ * A version submitted from now on ends at the earlier of the keep-untils of this end and of the workspace's default project end, or 365 days after its submission if that is earlier. A stored version of the project that ends after this end's keep-until moves to it. A stored end never moves later. After the keep period was shortened, this can shorten a stored version although the end date moved later. Other team projects keep their stored ends.
+ */
+export const setTeamProjectWorkEnd = <ThrowOnError extends boolean = false>(
+	options: Options<SetTeamProjectWorkEndData, ThrowOnError>,
+): RequestResult<SetTeamProjectWorkEndResponses, SetTeamProjectWorkEndErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetTeamProjectWorkEndResponses,
+		SetTeamProjectWorkEndErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

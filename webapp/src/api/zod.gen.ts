@@ -528,6 +528,7 @@ export const zConfigAuditEntityType = z.enum([
 	"WORKSPACE_FEATURES",
 	"TEAM_PROJECT",
 	"TEAM_WORK_RETENTION",
+	"TEAM_PROJECT_WORK_END",
 	"WORKSPACE_STATUS",
 	"WORKSPACE_TOKEN",
 	"WORKSPACE_VISIBILITY",
@@ -5855,6 +5856,11 @@ export const zSetReviewScheduleEnabledRequest = z.object({
 	enabled: z.boolean().optional(),
 });
 
+export const zSetTeamProjectWorkEndRequest = z.object({
+	confirm: z.boolean().optional(),
+	endsOn: z.iso.date().pipe(z.coerce.date()),
+});
+
 export const zSetTeamWorkRetentionRequest = z.object({
 	confirm: z.boolean().optional(),
 	defaultProjectEndsOn: z.iso.date().pipe(z.coerce.date()),
@@ -6625,6 +6631,16 @@ export const zTeamProjectView = z.object({
 	id: z.uuid(),
 	members: z.array(zTeamProjectViewMember),
 	name: z.string(),
+});
+
+/**
+ * How long one team project's submitted work is kept, inside the workspace's end.
+ */
+export const zTeamProjectWorkEnd = z.object({
+	earliestStoredEnd: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	endsOn: z.iso.date().pipe(z.coerce.date()).optional(),
+	keepAfterEnd: z.string(),
+	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
 export const zTeamQuestionAnswerState = z.enum(["WAITING", "NOT_ANSWERED"]);

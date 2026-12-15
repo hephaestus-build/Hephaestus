@@ -171,6 +171,7 @@ enum TableScope {
                         "team_feedback",
                         "team_item_version",
                         "team_join_block",
+                        "team_project_work_end",
                         "team_snapshot",
                         "team_work_retention",
                         "work_copy_generation",

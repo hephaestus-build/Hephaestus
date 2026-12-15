@@ -116,11 +116,13 @@ final class PersonDataRecovery implements SmartLifecycle {
     record TeamMemberRemoval(long workspaceId, UUID teamId, long accountId) {}
 
     /**
-     * A default project end that was set, with the keep-until it shortened versions to, or cleared: both are then null.
+     * A work end that was set, with the keep-until it shortened versions to, or cleared: both are then null. The team
+     * is set for one team project's end, and null for the workspace's end.
      */
     record WorkEndChange(
             long workspaceId,
-            @Nullable LocalDate defaultProjectEndsOn,
+            @Nullable UUID teamId,
+            @Nullable LocalDate endsOn,
             @Nullable Instant keepUntil) {}
 
     /** A conversation message that its developer deleted. */
@@ -243,7 +245,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         Map<String, Object> refs = PrivacyJournalReferences.parse(Objects.requireNonNull(fact.refs()), strict);
         PrivacyJournalReferences.validate(Objects.requireNonNull(fact.kind()), refs);
         Instant recordedAt = fact.recordedAt();
-        // The last default project end of a workspace wins, so its facts need the order the journal recorded them in.
+        // The last end of a workspace or a team project wins, so its facts need the order that the journal recorded.
         if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_WORK_END_CHANGED)
                 || (recordedAt != null && recordedAt.isAfter(now))
                 || refs.values().stream().anyMatch(value -> value instanceof Instant time && time.isAfter(now))) {

@@ -1977,6 +1977,7 @@ export const ConfigAuditEntityTypeSchema = {
 		"WORKSPACE_FEATURES",
 		"TEAM_PROJECT",
 		"TEAM_WORK_RETENTION",
+		"TEAM_PROJECT_WORK_END",
 		"WORKSPACE_STATUS",
 		"WORKSPACE_TOKEN",
 		"WORKSPACE_VISIBILITY",
@@ -18718,6 +18719,23 @@ export const SetReviewScheduleEnabledRequestSchema = {
 	},
 } as const;
 
+export const SetTeamProjectWorkEndRequestSchema = {
+	type: "object",
+	properties: {
+		confirm: {
+			type: "boolean",
+			description:
+				"Set to true to apply a change that ends the project's submitted work earlier than planned. Such a change cannot be undone; without it the request answers 409 retention-shortens.",
+		},
+		endsOn: {
+			type: "string",
+			format: "date",
+			description: "The day the team project's work ends.",
+		},
+	},
+	required: ["endsOn"],
+} as const;
+
 export const SetTeamWorkRetentionRequestSchema = {
 	type: "object",
 	properties: {
@@ -20275,6 +20293,36 @@ export const TeamProjectViewMemberSchema = {
 		},
 	},
 	required: ["displayName"],
+} as const;
+
+export const TeamProjectWorkEndSchema = {
+	type: "object",
+	description: "How long one team project's submitted work is kept, inside the workspace's end.",
+	properties: {
+		earliestStoredEnd: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The earliest end of a version of the project that its members can still read. It can differ from keepUntil both ways: a stored end never moves later, and a changed keep period reaches a stored version only when an end is set again. Absent when no such version exists.",
+		},
+		endsOn: {
+			type: "string",
+			format: "date",
+			description:
+				"The team project's own end. Absent while none is set: a version submitted then ends at the default project end's keep-until or 365 days after its submission, whichever is earlier. Without a default project end, it ends 365 days after its submission.",
+		},
+		keepAfterEnd: {
+			type: "string",
+			description: "How long the instance keeps work after an end, as an ISO-8601 period.",
+		},
+		keepUntil: {
+			type: "string",
+			format: "date-time",
+			description:
+				"The cutoff for new submissions: the earlier of the keep-untils of the project's end and the workspace's end, under the keep period the instance has now. A keep-until is the start of the day after an end plus the keep period, in UTC. A version submitted now ends here or 365 days after it is submitted, whichever is earlier. Absent while neither end is set. A stored version keeps the end it was given, so after a change of the keep period it can end later than this. earliestStoredEnd shows the earliest stored end.",
+		},
+	},
+	required: ["keepAfterEnd"],
 } as const;
 
 export const TeamQuestionAnswerStateSchema = {

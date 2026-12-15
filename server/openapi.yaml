@@ -225,6 +225,11 @@ tags:
      Every route answers 404 while team mentoring is off in the workspace.
   name: team-project-read
 - description: |-
+    A workspace admin's end of one team project's work, inside the workspace's default project end, which stays the ceiling (ADR
+     0165, policy P4). Every route answers 404 while team mentoring is off in the workspace, and for a team project that
+     is removed or belongs to another workspace, as for one that does not exist.
+  name: team-project-work-end
+- description: |-
     A workspace admin offers a team project the practice that reviews its work (ADR 0165). Every route answers 404 while
      team mentoring is off in the workspace, as the other team project routes do.
   name: team-review-setup
@@ -9108,6 +9113,188 @@ paths:
       summary: Offer a team project one practice as its review setup
       tags:
       - team-review-setup
+  /workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end:
+    delete:
+      description: "A version submitted from now on ends at the default project end's\
+        \ keep-until or 365 days after its submission, whichever is earlier. Without\
+        \ a default project end, it ends 365 days after its submission. Stored ends\
+        \ stay as they are."
+      operationId: clearTeamProjectWorkEnd
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: The team project has no end of its own
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Another change got in the way (problem type concurrent-modification)
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The project's end is cleared and its recovery record is pending
+            (journal-pending)
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Clear the end of a team project's work
+      tags:
+      - team-project-work-end
+    get:
+      operationId: getTeamProjectWorkEnd
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectWorkEnd"
+          description: The project's end and when its work ends
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read how long a team project's work is kept
+      tags:
+      - team-project-work-end
+    put:
+      description: "A version submitted from now on ends at the earlier of the keep-untils\
+        \ of this end and of the workspace's default project end, or 365 days after\
+        \ its submission if that is earlier. A stored version of the project that\
+        \ ends after this end's keep-until moves to it. A stored end never moves later.\
+        \ After the keep period was shortened, this can shorten a stored version although\
+        \ the end date moved later. Other team projects keep their stored ends."
+      operationId: setTeamProjectWorkEnd
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetTeamProjectWorkEndRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamProjectWorkEnd"
+          description: The project's end is set
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no such team project, or team mentoring\
+            \ is off"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The change would end submitted work earlier than planned and\
+            \ was sent without confirm (problem type retention-shortens), or another\
+            \ change got in the way (concurrent-modification)"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The project's end is set and its recovery record is pending
+            (journal-pending)
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set the end of a team project's work
+      tags:
+      - team-project-work-end
   /workspaces/{workspaceSlug}/admin/team-work/retention:
     delete:
       description: Later submissions end 365 days after they are submitted. Stored
@@ -22564,6 +22751,7 @@ components:
       - WORKSPACE_FEATURES
       - TEAM_PROJECT
       - TEAM_WORK_RETENTION
+      - TEAM_PROJECT_WORK_END
       - WORKSPACE_STATUS
       - WORKSPACE_TOKEN
       - WORKSPACE_VISIBILITY
@@ -36443,6 +36631,20 @@ components:
       properties:
         enabled:
           type: boolean
+    SetTeamProjectWorkEndRequest:
+      type: object
+      properties:
+        confirm:
+          type: boolean
+          description: Set to true to apply a change that ends the project's submitted
+            work earlier than planned. Such a change cannot be undone; without it
+            the request answers 409 retention-shortens.
+        endsOn:
+          type: string
+          format: date
+          description: The day the team project's work ends.
+      required:
+      - endsOn
     SetTeamWorkRetentionRequest:
       type: object
       properties:
@@ -37787,6 +37989,42 @@ components:
           type: string
       required:
       - displayName
+    TeamProjectWorkEnd:
+      type: object
+      description: "How long one team project's submitted work is kept, inside the\
+        \ workspace's end."
+      properties:
+        earliestStoredEnd:
+          type: string
+          format: date-time
+          description: "The earliest end of a version of the project that its members\
+            \ can still read. It can differ from keepUntil both ways: a stored end\
+            \ never moves later, and a changed keep period reaches a stored version\
+            \ only when an end is set again. Absent when no such version exists."
+        endsOn:
+          type: string
+          format: date
+          description: "The team project's own end. Absent while none is set: a version\
+            \ submitted then ends at the default project end's keep-until or 365 days\
+            \ after its submission, whichever is earlier. Without a default project\
+            \ end, it ends 365 days after its submission."
+        keepAfterEnd:
+          type: string
+          description: "How long the instance keeps work after an end, as an ISO-8601\
+            \ period."
+        keepUntil:
+          type: string
+          format: date-time
+          description: "The cutoff for new submissions: the earlier of the keep-untils\
+            \ of the project's end and the workspace's end, under the keep period\
+            \ the instance has now. A keep-until is the start of the day after an\
+            \ end plus the keep period, in UTC. A version submitted now ends here\
+            \ or 365 days after it is submitted, whichever is earlier. Absent while\
+            \ neither end is set. A stored version keeps the end it was given, so\
+            \ after a change of the keep period it can end later than this. earliestStoredEnd\
+            \ shows the earliest stored end."
+      required:
+      - keepAfterEnd
     TeamQuestionAnswerState:
       type: string
       enum:

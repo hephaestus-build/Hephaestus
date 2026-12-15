@@ -216,9 +216,22 @@ By default, the work is kept until 6 months after the default project end.
 The operator can change this period.
 The work is never kept more than 365 days after it was submitted.
 
-A default project end that ends work earlier than planned asks for a confirmation, because the earlier date cannot be undone.
-No page sets the default project end yet.
-Owners and admins set it through the API.
+An owner or admin can also set an end for one team project.
+Work that the project submits from then on is kept for the same period after the earlier end.
+That is its own end or the default project end.
+Other team projects keep their ends.
+
+A project takes new work until the end of that period, not only until its end date.
+After that, the project takes no new work. Each other project keeps its own cutoff.
+When the period after the default project end ends first, every team project closes then, also one with a later end of its own.
+
+An end that ends work earlier than planned asks for a confirmation, because the earlier date cannot be undone.
+A cleared end changes only work that is submitted later.
+A later end never keeps stored work longer.
+
+After the keep period was shortened, setting an end again can shorten stored work, also with a later date.
+No page sets these ends yet.
+Owners and admins set them through the API.
 
 ### Join a team project
 

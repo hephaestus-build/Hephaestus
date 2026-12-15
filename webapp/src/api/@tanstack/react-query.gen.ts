@@ -233,6 +233,7 @@ export { checkResearchRemovalsMutation } from "./react-query/checkResearchRemova
 export { claimGitHubInstallationMutation } from "./react-query/claimGitHubInstallation.gen.js";
 export { clearConversationVoteMutation } from "./react-query/clearConversationVote.gen.js";
 export { clearOwnFeedbackResponseMutation } from "./react-query/clearOwnFeedbackResponse.gen.js";
+export { clearTeamProjectWorkEndMutation } from "./react-query/clearTeamProjectWorkEnd.gen.js";
 export { clearTeamWorkRetentionMutation } from "./react-query/clearTeamWorkRetention.gen.js";
 export { closeResearchDisclosureMutation } from "./react-query/closeResearchDisclosure.gen.js";
 export {
@@ -650,6 +651,10 @@ export {
 	getTeamProjectJoinLinkOptions,
 	getTeamProjectJoinLinkQueryKey,
 } from "./react-query/getTeamProjectJoinLink.gen.js";
+export {
+	getTeamProjectWorkEndOptions,
+	getTeamProjectWorkEndQueryKey,
+} from "./react-query/getTeamProjectWorkEnd.gen.js";
 export { getTeamReviewOptions, getTeamReviewQueryKey } from "./react-query/getTeamReview.gen.js";
 export {
 	getTeamReviewFileCoverageOptions,
@@ -1061,6 +1066,7 @@ export { setMemberHiddenMutation } from "./react-query/setMemberHidden.gen.js";
 export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedbackMode.gen.js";
 export { setPracticeRepositoryMutation } from "./react-query/setPracticeRepository.gen.js";
 export { setReviewScheduleEnabledMutation } from "./react-query/setReviewScheduleEnabled.gen.js";
+export { setTeamProjectWorkEndMutation } from "./react-query/setTeamProjectWorkEnd.gen.js";
 export { setTeamWorkRetentionMutation } from "./react-query/setTeamWorkRetention.gen.js";
 export { startPracticeTrialMutation } from "./react-query/startPracticeTrial.gen.js";
 export { startScanMutation } from "./react-query/startScan.gen.js";
