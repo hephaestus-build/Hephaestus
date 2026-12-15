@@ -74,12 +74,16 @@ WITH RECURSIVE reached AS (
     JOIN public.person_evidence_copy c ON c.job_id = r.job_id AND c.workspace_id = r.workspace_id
     CROSS JOIN LATERAL jsonb_array_elements_text(
         CASE WHEN jsonb_typeof(c.payload->'copiedJobs') = 'array' THEN c.payload->'copiedJobs' ELSE '[]'::jsonb END) copied(id)
+), kept AS (
+    SELECT DISTINCT c.workspace_id, c.job_id FROM public.person_evidence_copy c WHERE c.state <> 'ERASED'
+), proven AS (
+    SELECT r.workspace_id, r.feedback_id, bool_and(k.job_id IS NOT NULL) AS every_receipt_kept
+    FROM reached r LEFT JOIN kept k ON k.job_id = r.job_id AND k.workspace_id = r.workspace_id
+    GROUP BY r.workspace_id, r.feedback_id
 ), unproven AS (
     SELECT f.workspace_id, f.id, f.created_at FROM public.feedback f
-    WHERE NOT EXISTS (SELECT 1 FROM reached r WHERE r.feedback_id = f.id AND r.workspace_id = f.workspace_id)
-       OR EXISTS (SELECT 1 FROM reached r WHERE r.feedback_id = f.id AND r.workspace_id = f.workspace_id
-            AND NOT EXISTS (SELECT 1 FROM public.person_evidence_copy c
-                WHERE c.job_id = r.job_id AND c.workspace_id = r.workspace_id AND c.state <> 'ERASED'))
+    LEFT JOIN proven p ON p.feedback_id = f.id AND p.workspace_id = f.workspace_id
+    WHERE p.every_receipt_kept IS NOT TRUE
 ), people AS (
     SELECT i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id, min(r.recorded_at) AS since
     FROM public.review_item_copied_identity i

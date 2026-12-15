@@ -112,15 +112,15 @@ public class PracticesPersonDataCatalog
                     + " OR id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND "
                     + COPIED_THE_PERSON + ")";
 
-    // Advice keeps no record of the people whose words it copied. So the advice on every result that a job made goes
-    // when
-    // the job copied the person, also when the result itself stays.
+    // The results whose job copied the person. Advice keeps no record of the people whose words it copied, so the
+    // advice on each of these results goes, also when the result itself stays. Feedback without a complete record of
+    // its own goes by the same rule (FEEDBACK_IDS_OF_COPIES).
     private static final String RESULT_IDS_OF_COPYING_JOBS =
             "SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND " + FROM_COPYING_JOB;
 
     /**
-     * The feedback whose composition read the person's words. Its own copied identities decide. Feedback without that
-     * record goes when the job of a result that it cites copied the person.
+     * The feedback whose composition read the person's words: the people that its record names decide. Feedback
+     * without a complete record also goes when the job of a result that it cites copied the person.
      */
     private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
             + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
