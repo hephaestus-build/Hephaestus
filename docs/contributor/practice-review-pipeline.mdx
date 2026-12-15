@@ -1355,7 +1355,10 @@ A reasoning model can spend the whole limit on its reasoning, so the same call w
 When an admin set the model's reasoning effort, a team's next call is lean: it asks for the effort `none`.
 With **Provider default**, or on the Messages API, no effort lowers the reasoning, so the lean call answers `Answer.Cut` without a call.
 The limit itself never grows.
-A person's review makes one call for each lease epoch, so a cut answer ends it with `ANSWER_INVALID`.
+
+When the last call is cut too, the team post stays silent as `OUTPUT_LIMIT`.
+A person's review makes one call for each lease epoch, so a cut answer ends it with `OUTPUT_LIMIT` at once.
+The outcome is never `ANSWER_INVALID`: an admin can act on the model's limit or effort ([Troubleshooting](/admin/troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)).
 
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
 `ReviewCallRefusals` ends, counts and logs the refusal for all three.

@@ -152,7 +152,8 @@ class TeamSealHandlerTest {
             outcomes.add(Objects.requireNonNull(counter.getId().getTag("outcome")));
         }
         assertThat(outcomes)
-                .containsExactlyInAnyOrder("WRITTEN", "ANSWER_INVALID", "NOTHING_TO_SAY", "NOT_ENABLED", "TOO_LARGE");
+                .containsExactlyInAnyOrder(
+                        "WRITTEN", "ANSWER_INVALID", "NOTHING_TO_SAY", "NOT_ENABLED", "TOO_LARGE", "OUTPUT_LIMIT");
         var reasons = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.REVISIT_REFUSED).counters()) {
             assertThat(counter.count()).isZero();
@@ -296,9 +297,12 @@ class TeamSealHandlerTest {
         verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
     }
 
-    /** A lean call that the limit cuts again leaves no reply to post: the post stays silent, as for two invalid replies. */
+    /**
+     * A lean call that the limit cuts again leaves no reply to post. The post stays silent with its own outcome, never
+     * as an invalid reply, so an admin sees that the model's limit or effort needs a change.
+     */
     @Test
-    void shouldStaySilentWhenTheLeanCallIsCutToo() {
+    void shouldStaySilentAsOutputLimitWhenTheLeanCallIsCutToo() {
         prepared();
         packet();
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Cut());
@@ -310,7 +314,12 @@ class TeamSealHandlerTest {
                 .commit(
                         lease,
                         new Outcome.Reviewed(new ReviewDecision(
-                                null, ReviewOutcome.ANSWER_INVALID, null, ReviewOutcome.ANSWER_INVALID)));
+                                null, ReviewOutcome.OUTPUT_LIMIT, null, ReviewOutcome.OUTPUT_LIMIT)));
+        assertThat(meters.get(MentorMetrics.TEAM_POST)
+                        .tag("outcome", "OUTPUT_LIMIT")
+                        .counter()
+                        .count())
+                .isOne();
     }
 
     /** V25: after the second reply fails, the post stays silent and the decision records why. */

@@ -298,8 +298,8 @@ class MentorReviewRunner {
             // After a passing refusal the lease lapses, and a later claim calls again.
             case ReviewModelCalls.Answer.Refused refused ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
-            case ReviewModelCalls.Answer.NoCall _, ReviewModelCalls.Answer.Cut _ ->
-                decide(lease, ReviewOutcome.ANSWER_INVALID);
+            case ReviewModelCalls.Answer.NoCall _ -> decide(lease, ReviewOutcome.ANSWER_INVALID);
+            case ReviewModelCalls.Answer.Cut _ -> decide(lease, ReviewOutcome.OUTPUT_LIMIT);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
                 switch (workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments)) {
                     case WorkPlaceCompositions.Check.Refused refused -> checkRefused(lease, review, refused.reason());

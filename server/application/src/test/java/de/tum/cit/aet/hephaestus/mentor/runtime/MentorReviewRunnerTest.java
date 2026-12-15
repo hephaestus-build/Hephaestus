@@ -242,13 +242,17 @@ class MentorReviewRunnerTest {
         assertThat(settled(ReviewOutcome.ANSWER_INVALID)).isZero();
     }
 
-    /** V21 (work): the composer says nothing, its check refuses, or the model calls no tool. */
+    /**
+     * V21 (work): the composer says nothing, its check refuses, the model calls no tool, or the output limit cuts its
+     * answer.
+     */
     @Test
     void shouldCommitEachSilenceWithItsReason() {
         when(calls.ask(any()))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
-                .thenReturn(new ReviewModelCalls.Answer.NoCall());
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
+                .thenReturn(new ReviewModelCalls.Answer.Cut());
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()))
                 .thenReturn(new WorkPlaceCompositions.Check.Refused(
@@ -266,6 +270,8 @@ class MentorReviewRunnerTest {
         runner.run(ACCOUNT);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
         assertThat(committed().decision().workRefusal()).isNull();
+        runner.run(ACCOUNT);
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
     }
 
     /**
