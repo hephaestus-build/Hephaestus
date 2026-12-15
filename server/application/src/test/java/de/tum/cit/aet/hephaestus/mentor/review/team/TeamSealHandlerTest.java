@@ -48,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
 
 /** One leased attempt of a team review, from prepare to its commit (RV3 § 2; V24, V25). */
@@ -273,7 +274,43 @@ class TeamSealHandlerTest {
         handler.run(lease);
 
         verify(calls, times(2)).ask(any());
+        verify(calls, never()).ask(argThat(ReviewModelCalls.Call::lean));
         verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+    }
+
+    /**
+     * A reasoning model can spend the whole output limit on its reasoning. The same call would be cut again, so the call
+     * after a cut reply asks for the least reasoning, and its reply is posted.
+     */
+    @Test
+    void shouldCallLeanAfterAReplyThatTheOutputLimitCut() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Cut(), valid());
+
+        handler.run(lease);
+
+        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(2)).ask(asked.capture());
+        assertThat(asked.getAllValues()).extracting(ReviewModelCalls.Call::lean).containsExactly(false, true);
+        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+    }
+
+    /** A lean call that the limit cuts again leaves no reply to post: the post stays silent, as for two invalid replies. */
+    @Test
+    void shouldStaySilentWhenTheLeanCallIsCutToo() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Cut());
+
+        handler.run(lease);
+
+        verify(calls, times(TeamSealHandler.CALLS)).ask(any());
+        verify(attempts)
+                .commit(
+                        lease,
+                        new Outcome.Reviewed(new ReviewDecision(
+                                null, ReviewOutcome.ANSWER_INVALID, null, ReviewOutcome.ANSWER_INVALID)));
     }
 
     /** V25: after the second reply fails, the post stays silent and the decision records why. */

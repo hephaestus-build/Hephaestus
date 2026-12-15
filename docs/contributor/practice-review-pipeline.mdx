@@ -1350,6 +1350,13 @@ The runner puts each refusal into one of two groups:
   A team's second call is different: if its first call gave an accepted reply, the team mentor posts that reply.
   After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.
 
+An answer that the provider stopped at the call's output limit is no reply, even with a tool call in it (`Answer.Cut`).
+A reasoning model can spend the whole limit on its reasoning, so the same call would be cut again.
+When an admin set the model's reasoning effort, a team's next call is lean: it asks for the effort `none`.
+With **Provider default**, or on the Messages API, no effort lowers the reasoning, so the lean call answers `Answer.Cut` without a call.
+The limit itself never grows.
+A person's review makes one call for each lease epoch, so a cut answer ends it with `ANSWER_INVALID`.
+
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
 `ReviewCallRefusals` ends, counts and logs the refusal for all three.
 Its `limits_changed` value is the end reason `LIMIT_REACHED`.

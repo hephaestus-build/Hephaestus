@@ -108,16 +108,20 @@ public class TeamSealHandler implements TeamReviewWork {
      * Calls the model at most {@link #CALLS} times. A reply that fails its check, or no reply, gets one more call
      * (V25). So does an accepted reply whose due revisits were missing or failed their own check (V53): the reply with
      * fewer refused revisits is posted, and a revisit refused in it stays silent, counted by its reason. A second call
-     * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out.
+     * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out. A reply
+     * that the output limit cut makes the next call lean: a reasoning model that spent the limit on its reasoning would
+     * spend it again on the same prompt.
      */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
         Instant deadline = lease.leasedUntil();
         TeamSealReply.@Nullable Accepted best = null;
+        boolean cut = false;
         for (int asked = 0; asked < CALLS; asked++) {
             var call = new ReviewModelCalls.Call(
-                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt);
+                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt, cut);
             var answer = calls.ask(call);
+            cut = answer instanceof ReviewModelCalls.Answer.Cut;
             if (answer instanceof ReviewModelCalls.Answer.Refused refused) {
                 // The commit can wait past the lease for a member's row, so a final refusal renews it first.
                 // The refusal is counted before that, because a lease that already ended cannot be renewed.

@@ -286,12 +286,20 @@ class MentorReviewRunner {
         // A newer review of the same work speaks for it now, so this one makes no paid call (V6).
         if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
         var call = new ReviewModelCalls.Call(
-                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt);
+                lease.attemptId(),
+                lease.leaseEpoch(),
+                lease.leasedUntil(),
+                lease.scope(),
+                route,
+                review,
+                prompt,
+                false);
         return switch (calls.ask(call)) {
             // After a passing refusal the lease lapses, and a later claim calls again.
             case ReviewModelCalls.Answer.Refused refused ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
-            case ReviewModelCalls.Answer.NoCall ignoredCall -> decide(lease, ReviewOutcome.ANSWER_INVALID);
+            case ReviewModelCalls.Answer.NoCall _, ReviewModelCalls.Answer.Cut _ ->
+                decide(lease, ReviewOutcome.ANSWER_INVALID);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
                 switch (workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments)) {
                     case WorkPlaceCompositions.Check.Refused refused -> checkRefused(lease, review, refused.reason());
