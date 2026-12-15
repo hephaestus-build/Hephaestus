@@ -27,29 +27,45 @@ export function optionElements<E extends { value: string; textContent: string | 
 	});
 }
 
-export interface ReviewControls {
-	section: HTMLElement;
-	noTeams: HTMLElement;
-	form: HTMLElement;
-	team: HTMLSelectElement;
-	target: HTMLSelectElement;
-	destination: HTMLElement;
-	submit: HTMLButtonElement;
-	/** The live region. It takes focus when the control that had it goes away. */
-	message: HTMLElement;
-	retry: HTMLButtonElement;
-	latest: HTMLButtonElement;
-	checkAgain: HTMLButtonElement;
-	/** A second live region, so a change of the review does not read the whole result again. */
-	announcement: HTMLElement;
-	result: HTMLElement;
+export function byId<T extends HTMLElement>(id: string, kind: new () => T, root = document): T {
+	const found = root.getElementById(id);
+	if (!(found instanceof kind)) {
+		throw new TypeError(`The panel has no ${kind.name} #${id}.`);
+	}
+	return found;
+}
+
+export function showSamples(root: Document, notes: string[]) {
+	byId("samples", HTMLElement, root).replaceChildren(
+		...notes.slice(0, 3).map((text) => {
+			const note = root.createElement("span");
+			note.textContent = text;
+			return note;
+		}),
+	);
 }
 
 /**
  * Draws the flow's view. A part that did not change is not touched, so a refresh of the review keeps focus, an open
  * list and the reading position where they were.
  */
-export function reviewRenderer(controls: ReviewControls) {
+export function reviewRenderer(root: Document) {
+	const controls = {
+		section: byId("review", HTMLElement, root),
+		noTeams: byId("review-no-teams", HTMLParagraphElement, root),
+		form: byId("review-form", HTMLElement, root),
+		team: byId("review-team", HTMLSelectElement, root),
+		target: byId("review-target", HTMLSelectElement, root),
+		destination: byId("review-destination", HTMLParagraphElement, root),
+		submit: byId("review-submit", HTMLElement, root),
+		back: byId("review-back", HTMLButtonElement, root),
+		message: byId("review-message", HTMLParagraphElement, root),
+		retry: byId("review-retry", HTMLButtonElement, root),
+		latest: byId("review-latest", HTMLButtonElement, root),
+		checkAgain: byId("review-check", HTMLButtonElement, root),
+		announcement: byId("review-announcement", HTMLParagraphElement, root),
+		result: byId("review-result", HTMLElement, root),
+	};
 	const { section, message } = controls;
 	const drawn = new Map<string, string>();
 	const changed = (part: string, value: unknown) => {
@@ -81,28 +97,40 @@ export function reviewRenderer(controls: ReviewControls) {
 		const noTeams = view.teams.every(({ value }) => value === "");
 		section.hidden = !view.visible;
 		controls.noTeams.hidden = !noTeams;
-		controls.form.hidden = noTeams;
+		controls.form.hidden = noTeams || view.checkAgain;
+		setHidden(controls.back, !view.checkAgain);
 		select(controls.team, view.teams, view.team);
 		select(controls.target, view.targets, view.target);
 		controls.destination.textContent = view.destination;
 		controls.team.disabled = view.locked;
 		controls.target.disabled = view.locked;
-		// Not `disabled`, which takes the focus from a keyboard user at each submission. The flow refuses the click.
-		controls.submit.ariaDisabled = String(!view.canSubmit);
+		controls.target.hidden = view.targets.length === 1;
+		controls.submit.toggleAttribute("disabled", !view.canSubmit);
 		if (message.textContent !== view.message) {
 			message.textContent = view.message;
 		}
 		setHidden(controls.retry, !view.retry);
-		setHidden(controls.latest, !view.latest);
+		setHidden(controls.latest, !view.latest || view.checkAgain);
 		setHidden(controls.checkAgain, !view.checkAgain);
 		if (controls.announcement.textContent !== view.announcement) {
 			controls.announcement.textContent = view.announcement;
 		}
 		controls.result.hidden = view.result.length === 0;
 		if (changed("result", view.result)) {
-			controls.result.replaceChildren(
-				...textElements(view.result, (tag) => section.ownerDocument.createElement(tag)),
-			);
+			controls.result.replaceChildren();
+			let card: HTMLElement | undefined;
+			for (const part of textElements(view.result, (tag) =>
+				section.ownerDocument.createElement(tag),
+			)) {
+				if (part.tagName === "H3") {
+					card = section.ownerDocument.createElement("article");
+					controls.result.append(card);
+				}
+				if (part.tagName === "FOOTER") {
+					card = undefined;
+				}
+				(card ?? controls.result).append(part);
+			}
 		}
 	};
 }

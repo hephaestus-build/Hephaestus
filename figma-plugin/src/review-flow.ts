@@ -25,7 +25,7 @@ export interface Choice {
 
 /** One line of the open review: a heading, or a paragraph of the server's own words. */
 export interface Line {
-	tag: "h3" | "p";
+	tag: "h2" | "h3" | "h4" | "span" | "p" | "aside" | "small" | "footer";
 	text: string;
 }
 
@@ -110,27 +110,27 @@ function waitText({ retryAfterMs }: Problem) {
 function submissionText({ status, slug }: Problem) {
 	switch (slug ?? "") {
 		case "request-key-reused": {
-			return "An earlier attempt stored different work under this request. Select Request review to send this preview.";
+			return "An earlier attempt stored different work under this request. Select Get feedback to send this preview.";
 		}
 		case "retention-ended": {
 			return "This workspace keeps no new team work, so Hephaestus did not store this preview.";
 		}
 		case "submission-busy": {
-			return "Another change holds this team right now. Select Request review to try again in a moment.";
+			return "Another change holds this team right now. Select Get feedback to try again in a moment.";
 		}
 		case "unsupported-kind": {
 			return "Hephaestus cannot read this kind of work from Figma yet.";
 		}
 		case "not-sent": {
-			return "Your preview changed before we sent it, so we sent nothing. Select Request review to send the new one.";
+			return "Your preview changed before we sent it, so we sent nothing. Select Get feedback to send the new one.";
 		}
 		case "document-refused": {
-			return "Hephaestus could not read this preview. Select less, choose Preview, and try again.";
+			return "Hephaestus could not read this preview. Select less and try again.";
 		}
 		default: {
 			return status === 0
-				? "We could not reach Hephaestus. Select Request review to try again."
-				: "Hephaestus could not store this preview. Select Request review to try again.";
+				? "We could not reach Hephaestus. Select Get feedback to try again."
+				: "Hephaestus could not store this preview. Select Get feedback to try again.";
 		}
 	}
 }
@@ -151,7 +151,7 @@ function reviewRefusalText(problem: Problem) {
 
 function resultLines(review: HostReview, title: string): Line[] {
 	const lines: Line[] = [
-		{ tag: "h3", text: `Review of ${title}, version ${review.sequence}` },
+		{ tag: "h2", text: `Review of ${title}, version ${review.sequence}` },
 		{ tag: "p", text: review.statusText },
 		{ tag: "p", text: review.audienceText },
 	];
@@ -167,27 +167,30 @@ function resultLines(review: HostReview, title: string): Line[] {
 	for (const observation of review.observations) {
 		lines.push(
 			{ tag: "h3", text: observation.practiceName },
-			{ tag: "p", text: observation.outcomeText },
+			{ tag: "span", text: observation.outcomeText },
 		);
 		if (observation.summary !== undefined) {
 			lines.push({ tag: "p", text: observation.summary });
 		}
-		for (const { severityText, summary } of observation.problems) {
+		if (observation.citations.length > 0) {
+			lines.push({ tag: "h4", text: "Cited in the work" });
+		}
+		for (const { snapshotId, label } of observation.citations) {
 			lines.push({
-				tag: "p",
-				text: summary === undefined ? severityText : `${severityText}: ${summary}`,
+				tag: "small",
+				text: snapshotId === undefined ? "No longer available" : (label ?? "An unnamed element"),
 			});
 		}
-		const cited = observation.citations.flatMap(({ label }) =>
-			label === undefined ? [] : [label],
-		);
-		if (cited.length > 0) {
-			lines.push({ tag: "p", text: `Cited elements: ${cited.join(", ")}` });
+		for (const { severityText, summary } of observation.problems) {
+			lines.push({ tag: "span", text: severityText });
+			if (summary !== undefined) {
+				lines.push({ tag: "aside", text: summary });
+			}
 		}
 	}
 	if (review.observations.length > 0) {
 		lines.push({
-			tag: "p",
+			tag: "footer",
 			text: "This panel shows the newest observations. The review page of your team in Hephaestus shows all of them.",
 		});
 	}
@@ -244,9 +247,6 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		let destination = "Choose a team to send this preview to.";
 		if (team !== undefined) {
 			destination = `Sends this preview to ${team.teamName}. Only current members of the team can see it.`;
-			if (preview === undefined) {
-				destination += " Choose Preview first.";
-			}
 			if (!targetKnown) {
 				destination += " Choose where the work goes first.";
 			}
@@ -632,6 +632,13 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		},
 
 		submit,
+
+		back() {
+			stopWatching();
+			open = undefined;
+			message = "";
+			emit();
+		},
 
 		/** "Try again": the review request of a stored version, or the read of the team's items. */
 		async retry() {
