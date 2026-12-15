@@ -1,4 +1,5 @@
 ---
+"hephaestus": patch
 ---
 
-Only documentation comments, Storybook examples and their coverage check change. Drawer and tooltip behavior stays the same.
+Screen readers now announce the handle at the edge of a sliding panel as “Resize”.

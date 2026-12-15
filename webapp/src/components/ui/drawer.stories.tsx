@@ -126,7 +126,7 @@ export const TopWithHandle = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "View review" }));
 		const drawer = await screen.findByRole("dialog");
 		await expect(drawer).toHaveAttribute("data-side", "top");
-		await expect(drawer.querySelector('[data-slot="drawer-handle"]')).toBeInTheDocument();
+		await expect(within(drawer).getByRole("button", { name: "Resize" })).toBeVisible();
 		await expect(within(drawer).getByRole("button", { name: "Close" })).toBeVisible();
 	},
 });

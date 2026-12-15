@@ -163,7 +163,10 @@ function DrawerContent({
 				{...props}
 			>
 				{showSwipeHandle && (
-					<DrawerHandle className="relative z-10 flex h-5 shrink-0 cursor-grab items-center justify-center before:h-1 before:w-10 before:rounded-full before:bg-border" />
+					<DrawerHandle
+						aria-label="Resize"
+						className="relative z-10 flex h-5 shrink-0 cursor-grab items-center justify-center before:h-1 before:w-10 before:rounded-full before:bg-border"
+					/>
 				)}
 				<div
 					className={cn(
