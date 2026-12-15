@@ -55,8 +55,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class FeedbackSendServiceTest {
@@ -66,13 +69,14 @@ class FeedbackSendServiceTest {
     final FeedbackGate gate = mock(FeedbackGate.class);
     final UUID id = UUID.randomUUID();
     final UUID copyId = UUID.randomUUID();
+    final ObjectNode payload = JsonNodeFactory.instance.objectNode();
     final ActionAttempt owner = new ActionAttempt(
             UUID.randomUUID(),
             1L,
             ActionKind.DELIVER_FEEDBACK,
             "feedback:" + id + ":1:POST",
             "v0:key",
-            JsonNodeFactory.instance.objectNode(),
+            payload,
             1,
             1,
             false,
@@ -291,17 +295,49 @@ class FeedbackSendServiceTest {
         verify(transactions, never()).finish(anyLong(), any(), any());
     }
 
-    @Test
-    void shouldWaitWithoutSpendingAnAttemptWhileSilentModeHoldsTheWritesThatReadbackMakes() {
+    @ParameterizedTest(name = "reconciling: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldDeferBeforeTargetResolutionWhenSilentModeHoldsReadback(boolean reconciling) {
         var silent = mock(SilentModeQuery.class);
         when(silent.isSilentModeEngaged()).thenReturn(true);
+        when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
+        if (reconciling) payload.put("reconciles", UUID.randomUUID().toString());
+        var state = FeedbackCopyState.WRITE_STARTED;
+        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.POST, List.of(copy(state)), 1));
+        var sender = new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(notes),
+                mock(PostedCopyCorrector.class),
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                mock(FeedbackOwnCopyEditor.class),
+                gate,
+                silent,
+                Clock.systemUTC());
+
+        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
+        if (reconciling) verify(gate, never()).syncSources(1L, id);
+        verify(targets, never()).resolve(any());
+        verify(targets, never()).resolveExisting(any());
+        verify(notes, never()).findPosted(any(), any());
+        verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldDeferTheReadbackWhenSilentModeEngagesAfterTheSendResolvedItsTarget() {
+        var silent = mock(SilentModeQuery.class);
+        // Free before the send contacts the provider, engaged by the time it would read the package back.
+        when(silent.isSilentModeEngaged()).thenReturn(false, true);
         when(item.kind()).thenReturn(new ItemKind("scm.pull_request"));
         when(notes.kind()).thenReturn(IntegrationKind.GITHUB);
         when(transactions.claim(eq(1L), eq(id), eq(owner)))
                 .thenReturn(new FeedbackSendTransactions.Attempt(
                         feedback,
                         FeedbackSendAction.POST,
-                        List.of(copy(FeedbackCopyState.WRITE_STARTED), note(FeedbackCopyState.WRITE_STARTED)),
+                        List.of(copy(FeedbackCopyState.POSTED), note(FeedbackCopyState.WRITE_STARTED)),
                         1));
         var sender = new FeedbackSendService(
                 transactions,
@@ -315,8 +351,9 @@ class FeedbackSendServiceTest {
                 silent,
                 Clock.systemUTC());
 
-        assertThat(sender.send(owner)).isInstanceOf(ActionResult.Defer.class);
+        assertThat(sender.send(owner)).isEqualTo(new ActionResult.Defer(FeedbackSendService.SILENCED));
         verify(notes, never()).findPosted(any(), any());
+        verify(transactions, never()).recordUnrecordedWrites(anyLong(), any(), any());
         verify(transactions, never()).finish(anyLong(), any(), any());
     }
 

@@ -286,6 +286,11 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     Optional<UUID> unresolvedWithKeyPrefix(long workspaceId, String prefix);
 
+    @Query(
+            value = "SELECT delivery_key FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",
+            nativeQuery = true)
+    Optional<String> deliveryKey(long workspaceId, UUID id);
+
     interface BlockedWorkLanes {
         long getLanes();
 

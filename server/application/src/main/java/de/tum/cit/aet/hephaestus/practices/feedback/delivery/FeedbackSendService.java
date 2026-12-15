@@ -70,13 +70,14 @@ public class FeedbackSendService {
         UUID feedbackId = FeedbackSendQueue.feedbackOf(owner.idempotencyKey());
         var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
         if (transactions.superseded(workspaceId, owner)) return new ActionResult.Cancelled(ActionStopReason.SUPERSEDED);
-        // The fence checks the sources against this server's mirror under its locks. A provider that cannot be reached
-        // here throws before the claim, which the outbox retries; the piece is never withheld for a cold mirror.
-        if (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)
-            gate.syncSources(workspaceId, feedbackId);
+        boolean reconciling = owner.payload().hasNonNull("reconciles");
+        boolean syncSources = action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT;
+        // The fence checks the sources against this server's mirror under its locks. A reconciling send checks
+        // Silent Mode before it contacts the provider, including when it refreshes that mirror.
+        if (syncSources && !reconciling) gate.syncSources(workspaceId, feedbackId);
         var attempt = transactions.claim(workspaceId, feedbackId, owner);
         if (attempt == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        if (owner.payload().hasNonNull("reconciles"))
+        if (reconciling)
             attempt = new FeedbackSendTransactions.Attempt(
                     attempt.feedback(),
                     attempt.action(),
@@ -89,6 +90,7 @@ public class FeedbackSendService {
         if (attempt.action() != FeedbackSendAction.RETRACT
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
                 && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
+        if (syncSources && reconciling) gate.syncSources(workspaceId, feedbackId);
         boolean issueCopyUnconfirmed = false;
         try {
             var target = attempt.action() == FeedbackSendAction.RETRACT
@@ -167,6 +169,9 @@ public class FeedbackSendService {
         UUID feedbackId = attempt.feedback().getId();
         var unresolved = copies(attempt, FeedbackCopyState.WRITE_STARTED);
         var planned = copies(attempt, FeedbackCopyState.PLANNED);
+        // Silent Mode can engage while the send refreshes its sources or resolves its target. Readback can delete a
+        // leftover draft, a write that Silent Mode refuses.
+        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         // While a write may have reached the provider, only readback may settle it: a planned sibling is not sent.
         if (!unresolved.isEmpty() && !planned.isEmpty()) {
             transactions.withholdCopies(

@@ -97,6 +97,12 @@ public class AgentActions {
         return uncertainty.unresolvedWithKeyPrefix(workspaceId, prefix);
     }
 
+    /** The delivery key of the action, which the copies it planned carry in their stored markers. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> deliveryKey(long workspaceId, UUID id) {
+        return uncertainty.deliveryKey(workspaceId, id);
+    }
+
     /** Records proof or an explicit reconciliation without changing the original outcome. */
     @Transactional
     public boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {

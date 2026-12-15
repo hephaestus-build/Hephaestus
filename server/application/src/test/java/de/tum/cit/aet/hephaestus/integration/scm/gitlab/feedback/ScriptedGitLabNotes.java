@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -59,6 +60,7 @@ public final class ScriptedGitLabNotes {
     private record MergeRequest(String project, int iid) {}
 
     private final Map<MergeRequest, Map<String, Object>> readiness = new ConcurrentHashMap<>();
+    private final Map<MergeRequest, Long> restoreProjects = new ConcurrentHashMap<>();
     private final Map<Integer, String> heads = new ConcurrentHashMap<>();
     private final Map<Integer, Long> requestIds = new ConcurrentHashMap<>();
     private final Set<Integer> unnamedRequests = ConcurrentHashMap.newKeySet();
@@ -222,6 +224,34 @@ public final class ScriptedGitLabNotes {
 
     GitLabGraphQlClientProvider provider() {
         return provider;
+    }
+
+    public void restoreProject(String project, int iid, long projectId) {
+        restoreProjects.put(new MergeRequest(project, iid), projectId);
+    }
+
+    HttpGraphQlClient restoreClient() {
+        return ScriptedGraphQlClient.of(request -> {
+            int number = iid(request);
+            Long projectId = restoreProjects.get(new MergeRequest(request.text("project"), number));
+            if (projectId == null || !request.document().contains("query WorkDeliveryMarkerPage("))
+                return Mono.error(new IllegalArgumentException("Unscripted GitLab restore read"));
+            var nodes = threads.on(mergeRequest(number)).stream()
+                    .map(note -> {
+                        var node = new HashMap<String, @Nullable Object>();
+                        node.put("id", note.id());
+                        node.put("body", note.body());
+                        node.put("author", Map.of("id", BOT));
+                        node.put("discussion", Map.of("id", "gid://gitlab/Discussion/d" + number(note.id())));
+                        node.put("position", projected(positions.get(note.id())));
+                        return node;
+                    })
+                    .toList();
+            var notes = Map.of("nodes", nodes, "pageInfo", Map.of("hasPreviousPage", false));
+            var project = Map.of("id", "gid://gitlab/Project/" + projectId, "target", Map.of("notes", notes));
+            return Mono.just(
+                    GraphQlResponses.of(Map.of("currentUser", Map.of("id", BOT), "project", project), List.of()));
+        });
     }
 
     WebClient.Builder rest() {
