@@ -2217,6 +2217,7 @@ The **Visual review** job renders affected stories from the pull request and fro
 It follows imports to find stories that a shared component affects.
 The job builds the Storybook of the merge commit and of its first parent, the tip of the base branch, for each run.
 It runs beside the required jobs and is not part of **CI Status Gate**, so it does not delay a merge.
+
 It renders up to 150 stories in four variants.
 It uses light and dark themes at 1440 × 900 and 320 × 568 pixels.
 Each play runs at the story's own size before the browser resizes the page for the image.
