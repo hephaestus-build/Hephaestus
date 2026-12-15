@@ -82,8 +82,7 @@ public interface WorkPlaceCompositions {
             Instant answerCutoff)
             implements ReviewModelCalls.Prompt {
         public Prompt {
-            historyPeople = historyPeople == null ? null : List.copyOf(historyPeople,
-            Instant answerCutoff);
+            historyPeople = historyPeople == null ? null : List.copyOf(historyPeople);
         }
     }
 
