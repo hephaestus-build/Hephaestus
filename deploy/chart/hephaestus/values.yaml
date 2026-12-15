@@ -427,6 +427,9 @@ config:
   pageTools: false
   # Workspace admins can connect MCP clients, such as Claude Code, to a workspace: docs/admin/mcp-clients.mdx.
   mcpEnabled: false
+  # The mentor answers project teams' reviews: docs/admin/practice-review-operations.mdx. While this is off, a team's
+  # review waits for at most two hours and then gets no feedback from the mentor.
+  mentorReviewEnabled: false
   # The scheduled sync of each workspace's repositories.
   sync:
     runOnStartup: true

@@ -19,6 +19,7 @@ These chart values change how practice review runs.
 | `sandbox.reviewMemory` | The memory that the sandbox nodes give review Pods. The number of reviews that run at once is this value divided by the request of one review sandbox. [Sandbox sizes](./sandboxes#sandbox-sizes) gives the calculation. |
 | `sandbox.templates.review.resources` | The requests and limits of each review sandbox Pod. |
 | `sandbox.gateway.maxConnections` | The connections that the server's sandbox gateway holds open. A review holds about 54, and 170 at most. |
+| `config.mentorReviewEnabled` | Turns on the mentor's feedback in the review discussions of project teams, in each workspace that has the team mentor on. It is off by default. It also needs `sandbox.enabled`. It changes nothing for reviews of individual work. [Feedback for project teams](#feedback-for-project-teams) tells what happens while it is off. |
 | `server.gitCache.sizeLimit` | The size of the volume that holds repository mirrors and attempt folders on each server. |
 | `server.drainTimeoutSeconds` | How long a stopping server finishes its running reviews. A review that still runs at the end stops and runs again. |
 
@@ -26,6 +27,20 @@ Reviews run as sandbox Pods in the sandbox namespace (`sandbox.namespace`).
 The chart's NetworkPolicies let a sandbox reach only the gateway port of the servers: no DNS, no Kubernetes API and no database.
 Model calls and source reads go through that gateway.
 [Sandboxes](./sandboxes) gives the prerequisites and the templates.
+
+### Feedback for project teams
+
+Turn the mentor on for project teams before the first team submits its work:
+
+```yaml title="values.yaml"
+config:
+  mentorReviewEnabled: true
+```
+
+While the value is `false`, a team's review still runs, but the mentor does not answer it.
+The finished results wait for the mentor for at most two hours.
+If you turn the value on within that time, the mentor answers the review.
+After two hours, the review gets no feedback from the mentor, also when you turn the value on later.
 
 ## Fixed settings
 
