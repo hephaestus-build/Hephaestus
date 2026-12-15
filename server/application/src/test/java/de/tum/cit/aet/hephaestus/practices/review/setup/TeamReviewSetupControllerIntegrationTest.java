@@ -5,13 +5,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedItem;
 import de.tum.cit.aet.hephaestus.practices.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -322,6 +325,36 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRefuseASetWithAPracticeThatHephaestusDoesNotReviewAndOfferNothing() {
+        var earlier = offered(team, List.of(practice), UUID.randomUUID());
+        var board = DefinitionTestFixtures.teamBoard();
+        long reviewedByNobody = practice(
+                course,
+                PracticeState.ACTIVE,
+                new PracticeDefinition(
+                        board.name(),
+                        board.reviewOn(),
+                        board.appliesWhen(),
+                        board.about(),
+                        board.reads(),
+                        new ReviewedBy(ReviewedByKind.NOBODY, null, List.of()),
+                        board.criteria(),
+                        board.script(),
+                        board.scan(),
+                        board.lineNotes(),
+                        board.guidance()));
+
+        offer(team, List.of(practice, reviewedByNobody), UUID.randomUUID())
+                .expectStatus()
+                .isEqualTo(422)
+                .expectBody(Void.class);
+
+        assertThat(standing(team)).containsExactly(earlier.id());
+        assertThat(setupsOf(team)).containsExactly(earlier.id());
+        assertThat(audit(team)).hasSize(1);
+    }
+
+    @Test
     void shouldRefuseAMemberWithoutTheAdminRoleAndACallerWithoutAToken() {
         String member = "mock-jwt-member-" + data.member(workspace(course)).getId();
 
@@ -440,12 +473,16 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private long practice(Scenario s, PracticeState state) {
+        return practice(s, state, DefinitionTestFixtures.teamBoard());
+    }
+
+    private long practice(Scenario s, PracticeState state, PracticeDefinition definition) {
         return Objects.requireNonNull(transactions.execute(status -> practiceVersions
                 .create(new PracticeVersionService.NewPractice(
                         workspace(s),
                         "offer-" + UUID.randomUUID().toString().substring(0, 8),
                         new ItemKind("team.board"),
-                        DefinitionTestFixtures.teamBoard(),
+                        definition,
                         null,
                         0,
                         s.account().getId(),

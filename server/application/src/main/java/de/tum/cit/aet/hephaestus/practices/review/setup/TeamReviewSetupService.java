@@ -9,6 +9,9 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegist
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamMembership;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewGate;
 import de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository.Offered;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
@@ -41,6 +44,8 @@ public class TeamReviewSetupService {
     private final WorkspaceQueries workspaces;
     private final ConfigAuditPort audit;
     private final ItemDescriptorRegistry descriptors;
+    private final PracticeRepository practiceRepository;
+    private final ReviewGate gate;
 
     /** The setup that the request key names, new or from an earlier call with the same team and set of practices. */
     public TeamReviewSetupDTO offer(long workspaceId, UUID teamId, List<Long> practiceIds, UUID requestKey) {
@@ -59,13 +64,24 @@ public class TeamReviewSetupService {
         if (practices.stream().anyMatch(practice -> !kind.value().equals(practice.getKind())))
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Choose practices that review the same kind of team work.");
-        if (!kind.isTeamWork()
-                || descriptors
-                        .descriptorFor(kind)
-                        .filter(ItemDescriptor::reviewable)
-                        .isEmpty())
+        var descriptor = descriptors
+                .descriptorFor(kind)
+                .filter(ItemDescriptor::reviewable)
+                .orElse(null);
+        if (!kind.isTeamWork() || descriptor == null)
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT, "Choose practices that review team work, such as a team board.");
+        // A practice that the review gate never selects would make every review request of the set fail.
+        var unreviewed = practiceRepository.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
+                .filter(practice -> gate.selectable(practice, descriptor).isEmpty())
+                .map(Practice::getSlug)
+                .sorted()
+                .toList();
+        if (!unreviewed.isEmpty())
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Hephaestus does not review these practices on this team work: " + String.join(", ", unreviewed)
+                            + ". Choose practices that Hephaestus reviews.");
 
         UUID setupId = UUID.randomUUID();
         String name = ids.size() == 1 ? first.getSlug() : "Team review (" + ids.size() + " practices)";
