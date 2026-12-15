@@ -2268,6 +2268,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         assertThat(row.path("user_agent").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY));
         assertThat(export.path("stores").toString()).doesNotContain(ADMIN_BROWSER);
         assertThreadResolutionOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
+        assertCardCommandOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
         // The copies are in another person's conversation: the export names them without their words.
         assertThat(export.path("stores").path("conversation_entry_feedback_copy"))
                 .hasSize(2)
@@ -3268,6 +3269,39 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 toolResult,
                 job.getId(),
                 workspace.getId());
+    }
+
+    /** The person's own command exports whole; a command on another developer's feedback names only its keys. */
+    private void assertCardCommandOfAnotherDevelopersFeedbackShowsOnlyItsKeys(
+            JsonNode export, PersonScope frozen, long otherAccount) {
+        var commands = export.path("stores").path("card_command");
+        assertThat(commands)
+                .isNotEmpty()
+                .allSatisfy(row -> assertThat(row.has("command")).isTrue());
+        var first = commands.get(0);
+        var key = new PersonDataSelection.RowKey(Map.of(
+                "operation_id",
+                first.path("operation_id").asString(),
+                "workspace_id",
+                first.path("workspace_id").asString()));
+        var store = registry.stores().stream()
+                .filter(candidate -> candidate.store().equals("card_command"))
+                .findFirst()
+                .orElseThrow();
+        var rolledBack = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        rolledBack.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update(
+                    "UPDATE feedback f SET person_account_id=? FROM card_command c"
+                            + " WHERE c.operation_id=? AND f.id=c.feedback_id AND f.workspace_id=c.workspace_id",
+                    otherAccount,
+                    UUID.fromString(first.path("operation_id").asString()));
+            assertThat(store.export(new PersonDataSelection(List.of(key)), frozen))
+                    .singleElement()
+                    .satisfies(row ->
+                            assertThat(row.propertyNames()).containsExactlyInAnyOrder("operation_id", "workspace_id"));
+        });
     }
 
     /**
