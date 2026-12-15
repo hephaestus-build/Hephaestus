@@ -1,0 +1,70 @@
+{
+	"accepted": [
+		{
+			"load": "entry",
+			"gzipBytes": 424483,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "@ui-sdk/core/dist/foundation/popups/sheet.js",
+			"gzipBytes": 12789,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.feedback.tsx?tsr-split=component",
+			"gzipBytes": 82247,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.research.tsx?tsr-split=component",
+			"gzipBytes": 64288,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/settings.tsx?tsr-split=component",
+			"gzipBytes": 111675,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/audit.tsx?tsr-split=component",
+			"gzipBytes": 71340,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"gzipBytes": 107559,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"gzipBytes": 93473,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"gzipBytes": 119828,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview.tsx?tsr-split=component",
+			"gzipBytes": 246069,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/scans/index.tsx?tsr-split=component",
+			"gzipBytes": 44689,
+			"acceptedBy": "branch chore/ui-sdk-beta25",
+			"reason": "UI SDK beta.25 presses every popup trigger with Enter and Space, clears stale screen-reader messages, and keeps a control's own name in a field; its shared press, popup and tooltip code now loads with the entry."
+		}
+	]
+}
