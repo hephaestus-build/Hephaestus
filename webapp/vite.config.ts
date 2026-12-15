@@ -140,7 +140,7 @@ const viteConfig = defineConfig({
 						),
 						...uiSdkParts,
 						// With `noDiscovery`, an entry is pre-bundled only when it is named here exactly. The stories
-						// import `motion/react`, not the `motion` root, and the preview and many stories import `msw`.
+						// import `motion/react`, not the `motion` root, and the preview and the mock handlers import `msw`.
 						// Unbundled, these load as hundreds of separate modules when a worker starts, and the
 						// browser can then fail to fetch a story file's imports.
 						"motion/react",
