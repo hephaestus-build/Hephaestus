@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { LifecycleEvent, OpenContext } from "./check-story-plays.ts";
 import {
 	checkRenders,
 	comparedCommits,
@@ -8,7 +9,6 @@ import {
 	comparePixels,
 	pngCodec,
 	reviewRow,
-	renderFailure,
 	selectStories,
 } from "./visual-review.ts";
 
@@ -29,13 +29,48 @@ function build(entries: ReturnType<typeof story>[], modules: ReturnType<typeof m
 
 const ids = (selection: ReturnType<typeof selectStories>) => selection.stories.map(({ id }) => id);
 
-void test("a component or play error in one head variant fails the required render check", async () => {
+void test("the required check judges a play at the story's own width, never at a screenshot width", async () => {
 	const catalog = build([story("button", "./src/button.stories.tsx")]);
 	const { stories } = selectStories(catalog, catalog, ["webapp/src/button.stories.tsx"]);
+	const widths: number[] = [];
+	const context =
+		(key: string | undefined, events: (width: number) => LifecycleEvent[]): OpenContext =>
+		async () => ({
+			page: async ({ width }) => ({
+				open: async () => {
+					widths.push(width);
+				},
+				events: async () => events(width),
+				viewport: async () => ({
+					key,
+					options: { wide: { styles: { width: "700px", height: "600px" } } },
+				}),
+				clearStorage: async () => undefined,
+				watchRequests: () => () => undefined,
+				watchConsole: () => () => undefined,
+			}),
+			close: async () => undefined,
+		});
 	const completed = [
 		{ type: "storyRendered", storyId: "button" },
 		{ type: "storyFinished", storyId: "button" },
 	];
+	const wrongSize = [{ type: "playFunctionThrewException", message: "wrong size" }];
+	await checkRenders(
+		stories,
+		context(undefined, (width) => (width === 1440 ? completed : wrongSize)),
+		"http://localhost",
+		1,
+	);
+	assert.deepEqual(widths, [1440]);
+	widths.length = 0;
+	await checkRenders(
+		stories,
+		context("wide", (width) => (width === 700 ? completed : wrongSize)),
+		"http://localhost",
+		1,
+	);
+	assert.deepEqual(widths, [1440, 700]);
 	for (const type of [
 		"storyErrored",
 		"storyThrewException",
@@ -43,26 +78,22 @@ void test("a component or play error in one head variant fails the required rend
 		"unhandledErrorsWhilePlaying",
 	]) {
 		await assert.rejects(
-			checkRenders(stories, async (shots) => {
-				assert.equal(shots.length, 4);
-				const mobile = shots.find((shot) => shot.variant === "mobile-dark");
-				assert.ok(mobile);
-				assert.equal(mobile.build, "head");
-				const detail = await renderFailure(mobile.id, async () => [
-					{ type, message: "missing context" },
-					...completed,
-				]);
-				return detail === undefined ? [] : [{ ...mobile, detail }];
-			}),
+			checkRenders(
+				stories,
+				context("wide", (width) =>
+					width === 700 ? [{ type, message: "missing context" }, ...completed] : completed,
+				),
+				"http://localhost",
+				1,
+			),
 			(error) => {
 				assert.ok(error instanceof Error);
-				assert.ok(error.message.includes(`button (mobile-dark): ${type}: missing context`));
+				assert.ok(error.message.includes("button (700 × 600)"));
+				assert.ok(error.message.includes(`${type}: missing context`));
 				return true;
 			},
 		);
 	}
-	assert.equal(await renderFailure("button", async () => completed), undefined);
-	await checkRenders(stories, async () => []);
 });
 
 void test("selects a story that changed directly or names the changed component", () => {

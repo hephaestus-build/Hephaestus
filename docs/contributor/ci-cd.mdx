@@ -2207,7 +2207,8 @@ The required docs build still runs in the tooling leg, and `vp run docs:dev` ser
 ## Visual review
 
 **Webapp stories** checks the built components without a preview service.
-It follows imports in the current build and opens up to 150 affected stories in the four variants below.
+It follows imports in the current build and opens up to 150 affected stories.
+The plain frame check uses the viewport that the story names, or 1440 × 900 pixels if it names none.
 A render or interaction error fails this required job.
 The light tier defers these checks to the merge group.
 Pixel differences, preview publication and service failures do not change the result.
@@ -2218,6 +2219,7 @@ The job builds the Storybook of the merge commit and of its first parent, the ti
 It runs beside the required jobs and is not part of **CI Status Gate**, so it does not delay a merge.
 It renders up to 150 stories in four variants.
 It uses light and dark themes at 1440 × 900 and 320 × 568 pixels.
+Each play runs at the story's own size before the browser resizes the page for the image.
 
 If the job reaches the limit, the comment gives the number of affected stories that the job did not compare.
 A change to the Storybook configuration, or to a module that its preview imports, affects all stories.

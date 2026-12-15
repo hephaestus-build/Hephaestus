@@ -12,18 +12,25 @@ import type { Browser, Page } from "playwright";
 
 import {
 	awaitOutcome,
+	checkStoryFailures,
+	DEFAULT_SIZE,
 	describeFailure,
+	describeResult,
 	lastPhase,
 	listenToStorybook,
+	playwrightContexts,
+	requestedViewport,
+	viewportSize,
 	WATCHED_EVENTS,
 	type LifecycleEvent,
+	type OpenContext,
 } from "./check-story-plays.ts";
 import { asArray, asRecord, asString, asStringArray, readJsonFileSync } from "./lib/json.ts";
 
 const STORY_LIMIT = 150;
 const FIXED_TIME = new Date("2026-12-02T10:00:00Z");
 const VIEWPORTS = {
-	desktop: { width: 1440, height: 900 },
+	desktop: DEFAULT_SIZE,
 	mobile: { width: 320, height: 568 },
 };
 const VARIANTS = ["desktop-light", "desktop-dark", "mobile-light", "mobile-dark"] as const;
@@ -355,7 +362,7 @@ function origin(server: Server): string {
 }
 
 /** A render alone does not mean success. A play or an afterEach hook can still throw. */
-export async function renderFailure(id: string, read: () => Promise<readonly LifecycleEvent[]>) {
+async function renderFailure(id: string, read: () => Promise<readonly LifecycleEvent[]>) {
 	const { outcome, detail, events } = await awaitOutcome(read, id, 30_000);
 	return outcome === "passed"
 		? undefined
@@ -405,12 +412,12 @@ async function capture(
 	browser: Browser,
 	url: string,
 	shot: Shot,
-	file: string | undefined,
+	file: string,
 	checkedDark: Set<Build>,
 ): Promise<string | undefined> {
 	const dark = shot.variant.endsWith("-dark");
 	const context = await browser.newContext({
-		viewport: shot.variant.startsWith("desktop-") ? VIEWPORTS.desktop : VIEWPORTS.mobile,
+		viewport: DEFAULT_SIZE,
 		deviceScaleFactor: 1,
 		colorScheme: dark ? "dark" : "light",
 		timezoneId: "UTC",
@@ -426,14 +433,34 @@ async function capture(
 			viewMode: "story",
 			globals: dark ? "theme:dark" : "theme:light",
 		});
-		await openFrame(page, `${url}/iframe.html?${query}`);
-		const failure = await renderFailure(
-			shot.id,
-			async () => (await page.evaluate(() => window.__storyPlays?.events)) ?? [],
-		);
+		const play = async () => {
+			await openFrame(page, `${url}/iframe.html?${query}`);
+			return renderFailure(
+				shot.id,
+				async () => (await page.evaluate(() => window.__storyPlays?.events)) ?? [],
+			);
+		};
+		let failure = await play();
+		// As in the plain frame check, the first load tells us which viewport the play expects.
+		const size = viewportSize(await page.evaluate(requestedViewport));
+		if (
+			size !== undefined &&
+			(size.width !== DEFAULT_SIZE.width || size.height !== DEFAULT_SIZE.height)
+		) {
+			await page.evaluate(() => {
+				localStorage.clear();
+				sessionStorage.clear();
+			});
+			await page.setViewportSize(size);
+			failure = await play();
+		}
 		if (failure !== undefined) {
 			return failure;
 		}
+		// The requested picture size applies only after the play finishes.
+		await page.setViewportSize(
+			shot.variant.startsWith("desktop-") ? VIEWPORTS.desktop : VIEWPORTS.mobile,
+		);
 		const renderedDark = await page.evaluate(async () => {
 			await document.fonts.ready;
 			const { promise, resolve } = Promise.withResolvers<undefined>();
@@ -453,9 +480,7 @@ async function capture(
 			}
 			checkedDark.add(shot.build);
 		}
-		if (file !== undefined) {
-			await page.screenshot({ path: file, animations: "disabled", caret: "hide", timeout: 30_000 });
-		}
+		await page.screenshot({ path: file, animations: "disabled", caret: "hide", timeout: 30_000 });
 		return undefined;
 	} catch (error) {
 		if (error instanceof ThemeError) {
@@ -474,32 +499,33 @@ interface RenderFailure extends Shot {
 /** The required job opens the current build only. A preview or a pixel comparison cannot affect its verdict. */
 export async function checkRenders(
 	stories: readonly SelectedStory[],
-	render: (shots: readonly Shot[]) => Promise<RenderFailure[]>,
+	openContext: OpenContext,
+	url: string,
+	concurrency: number,
 ): Promise<void> {
-	const shots = stories.flatMap(({ id }) =>
-		VARIANTS.map((variant): Shot => ({ id, variant, build: "head" })),
+	const failed = await checkStoryFailures(
+		openContext,
+		url,
+		stories.map(({ id }) => id),
+		concurrency,
 	);
-	const failures = await render(shots);
-	if (failures.length > 0) {
-		throw new Error(
-			failures.map(({ id, variant, detail }) => `${id} (${variant}): ${detail}`).join("\n"),
-		);
+	const blocking = failed.filter((failure) => failure.blocking);
+	if (blocking.length > 0) {
+		throw new Error(blocking.map(describeResult).join("\n"));
 	}
 }
 
 async function captureShots(
 	baseDir: string,
 	headDir: string,
-	directory: string | undefined,
+	directory: string,
 	shots: readonly Shot[],
 	concurrency: number,
 ): Promise<RenderFailure[]> {
 	if (shots.length === 0) {
 		return [];
 	}
-	if (directory !== undefined) {
-		mkdirSync(directory, { recursive: true });
-	}
+	mkdirSync(directory, { recursive: true });
 	const { chromium } = await import("playwright");
 	await using base = baseDir === headDir ? undefined : await serve(baseDir);
 	await using head = await serve(headDir);
@@ -523,7 +549,7 @@ async function captureShots(
 							browser,
 							origins[shot.build],
 							shot,
-							directory === undefined ? undefined : shotPath(directory, shot),
+							shotPath(directory, shot),
 							checkedDark,
 						);
 						if (detail !== undefined) {
@@ -968,11 +994,24 @@ async function main(args: readonly string[]) {
 		const files = readFileSync(paths, "utf8").split("\0").filter(Boolean);
 		const { stories, cap } = selectStories(current, current, files);
 		console.log(
-			`Checking ${stories.length} affected stories in four variants. Omitted: ${cap.omitted}.`,
+			`Checking ${stories.length} affected stories at their own viewport. Omitted: ${cap.omitted}.`,
 		);
-		await checkRenders(stories, async (shots) =>
-			captureShots(head, head, undefined, shots, captureConcurrency(options)),
-		);
+		if (stories.length === 0) {
+			return;
+		}
+		const { chromium } = await import("playwright");
+		await using server = await serve(head);
+		const browser = await chromium.launch();
+		try {
+			await checkRenders(
+				stories,
+				playwrightContexts(browser),
+				origin(server),
+				captureConcurrency(options),
+			);
+		} finally {
+			await browser.close();
+		}
 		return;
 	}
 	if (command === "report") {
