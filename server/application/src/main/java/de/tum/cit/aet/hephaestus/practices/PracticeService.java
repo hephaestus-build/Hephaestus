@@ -181,7 +181,8 @@ public class PracticeService {
                 request.definition().toDefinition(),
                 SecurityUtils.getCurrentAccountId().orElseThrow());
         if (request.placement() != null) {
-            placement.changeBinding(ctx, practice, request.placement().groupSlug());
+            placement.bindWithinCallerTransaction(
+                    ctx, practice, request.placement().groupSlug());
         }
         record(ctx, practice, before);
         return practice;
