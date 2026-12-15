@@ -308,7 +308,10 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             throw conflict("This preparation was not accepted before closure.");
         receipts.put(packageDigest, RECEIPT_TIME.format(acceptedAt));
         checks.set(PREPARATION_RECEIPTS, receipts);
-        requireChecksSpace(checks, "Preparation receipt history");
+        if (checks.toString().getBytes(StandardCharsets.UTF_8).length > MAX_REVIEW_CHECK_BYTES) {
+            String detail = "Preparation receipt history exceeds the review checks limit.";
+            throw new ResponseStatusException(HttpStatus.CONFLICT, detail, new ChecksFull(detail));
+        }
         return acceptedAt;
     }
 
@@ -320,12 +323,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
         if (!retained.isMissingNode() && !retained.equals(incoming))
             throw conflict("The prepared composition support and quiet decisions are immutable.");
         compositions.set(proposal.id().toString(), incoming);
-        requireChecksSpace(checks, "Composition history");
-    }
-
-    private static void requireChecksSpace(ObjectNode checks, String history) {
         if (checks.toString().getBytes(StandardCharsets.UTF_8).length > MAX_REVIEW_CHECK_BYTES) {
-            String detail = history + " exceeds the review checks limit.";
+            String detail = "Composition history exceeds the review checks limit.";
             throw new ResponseStatusException(HttpStatus.CONFLICT, detail, new ChecksFull(detail));
         }
     }
