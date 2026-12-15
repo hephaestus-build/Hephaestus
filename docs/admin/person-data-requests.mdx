@@ -281,6 +281,7 @@ The instance audit log records each replacement as `PERSON_DATA_NAMESPACE_REMEDI
 
 **Cause:** A provider write started, or its result changed, after the preview.
 An unconfirmed provider write, or a comment without an exact locator, also stops the request and names its send or review.
+For an unconfirmed provider write, follow [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write).
 An answer of Hephaestus that may have shown feedback stops it only while the answer has no receipt.
 Once the answer has a receipt, the erasure redacts the answer, and the preview lists a Slack reply that may hold the feedback.
 
@@ -304,6 +305,48 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
    Report both to the maintainers. Do not edit the rows: the erasure, retention and purge rely on them.
 
 **Check:** The erasure accepts the new preview.
+
+### A feedback copy has an unresolved provider write
+
+**Cause:** Hephaestus started to post a copy of feedback on GitHub or GitLab, and no receipt confirmed the post or proved it absent.
+The erasure cannot tell whether the comment is on the work, so it waits for the copy.
+A copy of feedback of migrated history stops the erasure of every person who was active in its workspace, not only of its developer.
+Feedback retention and the workspace purge wait for the copy in the same way.
+
+The refusal names the copy, its feedback, its review and its workspace.
+The preview shows the refusal.
+For a request that stopped with `STORE_ERASURE_FAILED`, the server log event `person_data.erasure.failed` holds it in `person_data.refusal`.
+
+**Fix:**
+
+1. Find the workspace from the id in the refusal.
+2. As an administrator of that workspace, open the named feedback and select **Check delivery**.
+   [Check delivery](/user/practice-reviews#check-delivery) describes the check.
+   If the feedback shows no **Check delivery**, send `POST /api/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/recheck` with the feedback id from the refusal.
+3. Wait until the feedback no longer shows **Delivery unconfirmed**.
+   The check confirms the copy or proves it absent.
+   A confirmed copy then appears in the erasure report, for you to delete on the work.
+4. Select **Preview data** again, or select **Resume erasure…** on a stopped request.
+5. The check can answer "No copy of this feedback has unknown visibility to recheck".
+   Then report the ids from the refusal to the maintainers.
+   Do not edit the rows: the erasure, retention and purge rely on them.
+
+To find all such copies of migrated history before an erasure, run this read-only query:
+
+```sql
+SELECT c.workspace_id, f.review_id, c.feedback_id, c.id AS copy_id, c.state, c.write_started_at
+FROM feedback_copy c
+JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
+JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
+WHERE jsonb_exists(v.checks, 'MIGRATION')
+  AND c.posted_at IS NULL
+  AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
+  AND NOT (c.state IN ('FAILED', 'WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
+  AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL)
+ORDER BY c.workspace_id, c.feedback_id;
+```
+
+**Check:** The erasure accepts the new preview, or the request shows **Erasure complete**.
 
 ### An account deletion waits for a copy outside Hephaestus
 
