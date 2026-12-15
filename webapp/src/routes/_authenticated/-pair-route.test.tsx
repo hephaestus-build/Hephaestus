@@ -247,6 +247,48 @@ describe("the editor pairing route", () => {
 		},
 	);
 
+	it("keeps the request and the limit notice when the read at Retry-After is also limited", async () => {
+		const answer = vi.fn(() => problem(429, undefined, { "Retry-After": "1" }));
+		server.use(http.post(REFUSAL, answer));
+		const queryClient = testQueryClient();
+		renderRouteAtWithRouter(PAIR_URL, queryClient);
+		const code = await screen.findByRole("radio", { name: "LMNP-QRST" }, ROUTE_RENDER_WAIT);
+		await userEvent.click(code);
+		let readAt = new Date();
+		const read = vi.fn(() => {
+			readAt = new Date();
+			return problem(429, undefined, { "Retry-After": "600" });
+		});
+		server.use(http.get(REQUEST, read));
+		const answeredAt = new Date();
+		await userEvent.click(screen.getByRole("button", { name: "Decline" }));
+		await screen.findByText("Too many requests", undefined, ROUTE_RENDER_WAIT);
+		expect(read).not.toHaveBeenCalled();
+
+		await waitFor(() => expect(read).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
+		expect(readAt.getTime() - answeredAt.getTime()).toBeGreaterThanOrEqual(1000);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), ROUTE_RENDER_WAIT);
+		try {
+			await act(async () => {
+				focusManager.setFocused(false);
+				focusManager.setFocused(true);
+			});
+			expect(screen.getByRole("radio", { name: "LMNP-QRST", checked: true })).toBe(code);
+			screen.getByText("Too many requests");
+			screen.getByText(/^Try again after /u);
+			expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(
+				true,
+			);
+			expect(screen.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled).toBe(
+				true,
+			);
+			expect(read).toHaveBeenCalledOnce();
+			expect(answer).toHaveBeenCalledOnce();
+		} finally {
+			act(() => focusManager.setFocused(undefined));
+		}
+	});
+
 	it("clears the answer backoff timer when leaving the request and resumes it on return", async () => {
 		server.use(http.post(REFUSAL, () => problem(429, undefined, { "Retry-After": "1" })));
 		const { router } = renderRouteAtWithRouter(PAIR_URL);
