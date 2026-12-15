@@ -71,7 +71,9 @@ export const Keyboard = meta.story({
 		const trigger = canvas.getByRole("button", { name: "Who has access?" });
 		await userEvent.tab();
 		await userEvent.keyboard("{Enter}");
-		await expect(await screen.findByRole("dialog")).toBeVisible();
+		await waitFor(async () =>
+			expect(screen.getByRole("dialog", { name: "Link access" })).toBeVisible(),
+		);
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(trigger).toHaveFocus());
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -88,7 +90,9 @@ export const Fade = meta.story({
 	render: (args) => <LinkAccess {...args} motion="fade" />,
 	play: async ({ canvas, userEvent, args }) => {
 		await userEvent.hover(canvas.getByRole("button", { name: "Who has access?" }));
-		await expect(await screen.findByRole("dialog")).toBeVisible();
+		await waitFor(async () =>
+			expect(screen.getByRole("dialog", { name: "Link access" })).toBeVisible(),
+		);
 		await expect(args.onOpenChange).toHaveBeenCalledWith(
 			true,
 			expect.objectContaining({ reason: "trigger-hover" }),
@@ -116,7 +120,9 @@ export const Sheet = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Who has access?" }));
-		await expect(await screen.findByRole("dialog", { name: "Link access" })).toBeVisible();
+		await waitFor(async () =>
+			expect(screen.getByRole("dialog", { name: "Link access" })).toBeVisible(),
+		);
 		await expectNoPageOverflow();
 	},
 });
