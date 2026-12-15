@@ -243,6 +243,29 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
     }
 
+    /**
+     * ADR 0110, update of 2026-12-15: on one person's work, the detail would tell an admin that person's AI choice,
+     * which no staff path may show (ADR 0125 decision 1). The admin gets the same answer whatever the person chose.
+     */
+    @Test
+    void shouldGiveTheDetailOfOnePersonsWorkOnlyToThatPerson() {
+        long admin = Objects.requireNonNull(scenario.account().getId());
+        long person =
+                Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
+        long workspaceId = scenario.workspace().getId();
+        UUID trial = admissions
+                .pending(scenario, Instant.now(), person, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
+                .review()
+                .getId();
+
+        for (var choice : AiChoice.values()) {
+            choose(person, choice);
+            assertThat(trials.mayReadDetail(workspaceId, trial, admin))
+                    .as(choice.name())
+                    .isFalse();
+        }
+    }
+
     private void choose(long accountId, AiChoice choice) {
         jdbc.update("UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?", choice.name(), accountId);
     }
