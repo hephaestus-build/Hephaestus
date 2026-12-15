@@ -812,6 +812,12 @@ export const ApprovalRequiredCardSchema = {
 	description:
 		"A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an\n admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).",
 	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
 		copyState: {
 			type: "string",
 			enum: ["APPROVAL_REQUIRED"],
@@ -819,8 +825,15 @@ export const ApprovalRequiredCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
 	},
-	required: ["copyState", "item"],
+	required: ["allowedCommands", "copyState", "item", "revision"],
 } as const;
 
 export const AskTeamQuestionRequestSchema = {
@@ -1233,6 +1246,60 @@ export const CancelScanRequestSchema = {
 		},
 	},
 	required: ["status"],
+} as const;
+
+export const CardCommandSchema = {
+	discriminator: {
+		mapping: {
+			DONE: "#/components/schemas/DoneCardCommand",
+			PENDING: "#/components/schemas/PendingCardCommand",
+			REFUSED: "#/components/schemas/RefusedCardCommand",
+		},
+		propertyName: "state",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/PendingCardCommand",
+		},
+		{
+			$ref: "#/components/schemas/DoneCardCommand",
+		},
+		{
+			$ref: "#/components/schemas/RefusedCardCommand",
+		},
+	],
+} as const;
+
+export const CardCommandKindSchema = {
+	type: "string",
+	description: "An open code: accept a value that the client does not know.",
+	enum: ["WITHDRAW", "POST_EXACT", "REQUEST_NEW_COPY", "EXCLUDE_PROBLEM", "INCLUDE_PROBLEM"],
+} as const;
+
+export const CardCommandRequestSchema = {
+	type: "object",
+	description:
+		"A person's confirmation of a command. <code>revision</code> is the card's revision that the preview showed.\n <code>problemId</code> names a problem of the card for <code>EXCLUDE_PROBLEM</code> and <code>INCLUDE_PROBLEM</code> only.",
+	properties: {
+		command: {
+			$ref: "#/components/schemas/CardCommandKind",
+		},
+		operationId: {
+			type: "string",
+			format: "uuid",
+			description:
+				"The client's ID of this confirmation. The same ID again returns the stored command.",
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+		revision: {
+			type: "string",
+			minLength: 1,
+		},
+	},
+	required: ["command", "operationId", "revision"],
 } as const;
 
 export const CardProblemSchema = {
@@ -4049,6 +4116,12 @@ export const DeadlinePassedCardSchema = {
 	description:
 		"A composed copy whose first write did not start by its deadline; its words are kept.",
 	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
 		copyState: {
 			type: "string",
 			enum: ["DEADLINE_PASSED"],
@@ -4056,11 +4129,18 @@ export const DeadlinePassedCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
 		words: {
 			$ref: "#/components/schemas/CopyWords",
 		},
 	},
-	required: ["copyState", "item", "words"],
+	required: ["allowedCommands", "copyState", "item", "revision", "words"],
 } as const;
 
 export const DeliveredFeedbackPracticeSchema = {
@@ -4192,6 +4272,32 @@ export const DispatchHoldEvidenceSchema = {
 		},
 	},
 	required: ["admitted", "congested", "full", "spacing", "starting"],
+} as const;
+
+export const DoneCardCommandSchema = {
+	type: "object",
+	properties: {
+		command: {
+			$ref: "#/components/schemas/CardCommandKind",
+		},
+		confirmedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		operationId: {
+			type: "string",
+			format: "uuid",
+		},
+		settledAt: {
+			type: "string",
+			format: "date-time",
+		},
+		state: {
+			type: "string",
+			enum: ["DONE"],
+		},
+	},
+	required: ["command", "confirmedAt", "operationId", "settledAt", "state"],
 } as const;
 
 export const DutyBasisSchema = {
@@ -8474,6 +8580,12 @@ export const NoCopyCardSchema = {
 	type: "object",
 	description: "The review put no copy on the work.",
 	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
 		copyState: {
 			type: "string",
 			enum: ["NONE"],
@@ -8481,8 +8593,15 @@ export const NoCopyCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
 	},
-	required: ["copyState", "item"],
+	required: ["allowedCommands", "copyState", "item", "revision"],
 } as const;
 
 export const NotReviewedScanReportItemSchema = {
@@ -9622,6 +9741,28 @@ export const PasskeyStatusSchema = {
 	],
 } as const;
 
+export const PendingCardCommandSchema = {
+	type: "object",
+	properties: {
+		command: {
+			$ref: "#/components/schemas/CardCommandKind",
+		},
+		confirmedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		operationId: {
+			type: "string",
+			format: "uuid",
+		},
+		state: {
+			type: "string",
+			enum: ["PENDING"],
+		},
+	},
+	required: ["command", "confirmedAt", "operationId", "state"],
+} as const;
+
 export const PersonDataCopyHandlerSchema = {
 	type: "string",
 	enum: ["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"],
@@ -9790,6 +9931,12 @@ export const PostedCardSchema = {
 	type: "object",
 	description: "The copy is on the work.",
 	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
 		copies: {
 			type: "array",
 			items: {
@@ -9803,6 +9950,9 @@ export const PostedCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
 		postedAt: {
 			type: "string",
 			format: "date-time",
@@ -9813,8 +9963,12 @@ export const PostedCardSchema = {
 				$ref: "#/components/schemas/CardProblem",
 			},
 		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
 	},
-	required: ["copies", "copyState", "item", "postedAt", "problems"],
+	required: ["allowedCommands", "copies", "copyState", "item", "postedAt", "problems", "revision"],
 } as const;
 
 export const PracticeSchema = {
@@ -11957,6 +12111,7 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#no-model",
 		"https://docs.hephaestus.build/contributor/api-error-handling#check-in-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#notice-required",
+		"https://docs.hephaestus.build/contributor/api-error-handling#card-command-rejected",
 		"https://docs.hephaestus.build/contributor/api-error-handling#oauth-callback-failed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-rate-limited",
 		"https://docs.hephaestus.build/contributor/api-error-handling#outline-unreachable",
@@ -13289,6 +13444,38 @@ export const ReflectionScheduleSchema = {
 		},
 	},
 	required: ["localTime", "timeZone", "weekday"],
+} as const;
+
+export const RefusedCardCommandSchema = {
+	type: "object",
+	description:
+		"<code>reason</code> is an open code; its label code is <code>card-command.refused.&lt;reason&gt;</code>.",
+	properties: {
+		command: {
+			$ref: "#/components/schemas/CardCommandKind",
+		},
+		confirmedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		operationId: {
+			type: "string",
+			format: "uuid",
+		},
+		reason: {
+			type: "string",
+			description: "An open code: attempt-limit, deadline or work-moved-on",
+		},
+		settledAt: {
+			type: "string",
+			format: "date-time",
+		},
+		state: {
+			type: "string",
+			enum: ["REFUSED"],
+		},
+	},
+	required: ["command", "confirmedAt", "operationId", "reason", "settledAt", "state"],
 } as const;
 
 export const RegisterOutlineCollectionRequestSchema = {
@@ -14688,17 +14875,19 @@ export const ReviewBoundResultSchema = {
 
 export const ReviewBucketSchema = {
 	type: "object",
+	description:
+		"One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.",
 	properties: {
 		feedback: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		results: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		reviews: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		start: {
@@ -15904,6 +16093,8 @@ export const ReviewOriginSchema = {
 
 export const ReviewOverviewSchema = {
 	type: "object",
+	description:
+		"Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.",
 	properties: {
 		bucket: {
 			$ref: "#/components/schemas/TimeBucketSize",
@@ -15915,7 +16106,14 @@ export const ReviewOverviewSchema = {
 			},
 		},
 		feedback: {
-			$ref: "#/components/schemas/ReviewFeedbackCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewFeedbackCounts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		from: {
 			type: "string",
@@ -15928,10 +16126,17 @@ export const ReviewOverviewSchema = {
 			},
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewResultCounts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		resultsMarkedIncorrect: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		reviews: {
@@ -15953,6 +16158,79 @@ export const ReviewOverviewSchema = {
 		"reviews",
 		"to",
 	],
+} as const;
+
+export const ReviewOverviewFeedbackCountsSchema = {
+	type: "object",
+	description: "Feedback by delivery state. A count read from 1 to 4 reviews is null",
+	properties: {
+		awaitingApproval: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		delivered: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		failed: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		ready: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		rejected: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		replaced: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		unconfirmed: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		withheld: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+	},
+	required: [
+		"awaitingApproval",
+		"delivered",
+		"failed",
+		"ready",
+		"rejected",
+		"replaced",
+		"unconfirmed",
+		"withheld",
+	],
+} as const;
+
+export const ReviewOverviewResultCountsSchema = {
+	type: "object",
+	description: "Observations by outcome. A count read from 1 to 4 reviews is null",
+	properties: {
+		couldNotDetermine: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		doesNotApply: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		met: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+		notMet: {
+			type: ["null", "integer"],
+			format: "int32",
+		},
+	},
+	required: ["couldNotDetermine", "doesNotApply", "met", "notMet"],
 } as const;
 
 export const ReviewPairSchema = {
@@ -16070,9 +16348,18 @@ export const ReviewPracticeSchema = {
 
 export const ReviewPracticeCountsSchema = {
 	type: "object",
+	description:
+		"One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.",
 	properties: {
 		feedback: {
-			$ref: "#/components/schemas/ReviewFeedbackCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewFeedbackCounts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		group: {
 			anyOf: [
@@ -16091,10 +16378,17 @@ export const ReviewPracticeCountsSchema = {
 			type: "string",
 		},
 		results: {
-			$ref: "#/components/schemas/ReviewResultCounts",
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewOverviewResultCounts",
+				},
+				{
+					type: "null",
+				},
+			],
 		},
 		resultsMarkedIncorrect: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 	},
@@ -17170,21 +17464,23 @@ export const ReviewStatusSchema = {
 
 export const ReviewStatusCountsSchema = {
 	type: "object",
+	description:
+		"Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.",
 	properties: {
 		cancelled: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		complete: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		failed: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		partial: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int32",
 		},
 		queued: {
@@ -17236,6 +17532,7 @@ export const ReviewStopReasonSchema = {
 		"NOT_RUN",
 		"AUTHORITY_CHANGED",
 		"TEAM_AI_NOT_PERMITTED",
+		"PERSON_ATTRIBUTION_UNKNOWN",
 	],
 } as const;
 
@@ -17476,6 +17773,13 @@ export const ReviewTimeSharesSchema = {
 	required: ["asked", "model", "posted", "preparation", "queue", "runUnsplit"],
 } as const;
 
+export const ReviewTimeSharesUnavailableSchema = {
+	type: "string",
+	description:
+		"Why the stage shares are null. WITHHELD means the breakdown has a withheld count. RETRIED means earlier attempt times are unavailable. NO_MEASURED_TIME means there is no positive measured stage time.",
+	enum: ["WITHHELD", "RETRIED", "NO_MEASURED_TIME"],
+} as const;
+
 export const ReviewTimingSchema = {
 	type: "object",
 	properties: {
@@ -17483,19 +17787,24 @@ export const ReviewTimingSchema = {
 			$ref: "#/components/schemas/ReviewTimingStage",
 		},
 		feedbackWithheldAsMerged: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int64",
+			description: "Null when the feedback comes from 1 to 4 reviews",
 		},
 		finished: {
 			$ref: "#/components/schemas/ReviewTimingStage",
 		},
 		finishedAfterMerge: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int64",
+			description:
+				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedAfterMergeStartedByMerge: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int64",
+			description:
+				"Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder",
 		},
 		finishedShares: {
 			anyOf: [
@@ -17506,6 +17815,18 @@ export const ReviewTimingSchema = {
 					type: "null",
 				},
 			],
+		},
+		finishedSharesUnavailable: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewTimeSharesUnavailable",
+					description: "Null when finishedShares is shown",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "Null when finishedShares is shown",
 		},
 		from: {
 			type: "string",
@@ -17543,6 +17864,18 @@ export const ReviewTimingSchema = {
 				},
 			],
 		},
+		totalSharesUnavailable: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ReviewTimeSharesUnavailable",
+					description: "Null when totalShares is shown",
+				},
+				{
+					type: "null",
+				},
+			],
+			description: "Null when totalShares is shown",
+		},
 		waitingLong: {
 			type: "integer",
 			format: "int64",
@@ -17555,6 +17888,7 @@ export const ReviewTimingSchema = {
 		"finishedAfterMerge",
 		"finishedAfterMergeStartedByMerge",
 		"finishedShares",
+		"finishedSharesUnavailable",
 		"from",
 		"model",
 		"posted",
@@ -17564,15 +17898,18 @@ export const ReviewTimingSchema = {
 		"to",
 		"total",
 		"totalShares",
+		"totalSharesUnavailable",
 		"waitingLong",
 	],
 } as const;
 
 export const ReviewTimingStageSchema = {
 	type: "object",
+	description:
+		"One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.",
 	properties: {
 		count: {
-			type: "integer",
+			type: ["null", "integer"],
 			format: "int64",
 		},
 		medianSeconds: {
@@ -19013,6 +19350,12 @@ export const StagedCardSchema = {
 	description:
 		"The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.",
 	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
 		copyState: {
 			type: "string",
 			enum: ["STAGED"],
@@ -19024,17 +19367,24 @@ export const StagedCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
 		problems: {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/CardProblem",
 			},
 		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
 		words: {
 			$ref: "#/components/schemas/CopyWords",
 		},
 	},
-	required: ["copyState", "item", "problems", "words"],
+	required: ["allowedCommands", "copyState", "item", "problems", "revision", "words"],
 } as const;
 
 export const StandingSchema = {
@@ -21248,6 +21598,20 @@ export const UpdatePracticeRequestSchema = {
 			type: "string",
 			pattern: "[1-9][0-9]*",
 		},
+		placement: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/BindPracticeGroupRequest",
+					description:
+						"Omit to keep the current group. Set groupSlug to null to unassign the practice.",
+				},
+				{
+					type: "null",
+				},
+			],
+			description:
+				"Omit to keep the current group. Set groupSlug to null to unassign the practice.",
+		},
 	},
 	required: ["definition", "expectedVersionId"],
 } as const;
@@ -22037,12 +22401,25 @@ export const WithdrawnCardSchema = {
 	type: "object",
 	description: "The person took the copy off the work, or withdrew it before it posted.",
 	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
 		copyState: {
 			type: "string",
 			enum: ["WITHDRAWN"],
 		},
 		item: {
 			$ref: "#/components/schemas/ItemRef",
+		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
 		},
 		withdrawnAt: {
 			type: "string",
@@ -22057,13 +22434,27 @@ export const WithdrawnCardSchema = {
 			$ref: "#/components/schemas/CopyWords",
 		},
 	},
-	required: ["copyState", "item", "withdrawnAt", "withdrawnBy", "words"],
+	required: [
+		"allowedCommands",
+		"copyState",
+		"item",
+		"revision",
+		"withdrawnAt",
+		"withdrawnBy",
+		"words",
+	],
 } as const;
 
 export const WithheldCardSchema = {
 	type: "object",
 	description: "The copy was not posted on the work.",
 	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
 		copyState: {
 			type: "string",
 			enum: ["WITHHELD"],
@@ -22071,12 +22462,19 @@ export const WithheldCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
 		reason: {
 			type: "string",
 			description: "An open code: a stop reason that the person can act on, or DELIVERY_FAILED",
 		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
 	},
-	required: ["copyState", "item", "reason"],
+	required: ["allowedCommands", "copyState", "item", "reason", "revision"],
 } as const;
 
 export const WithheldScanReportItemSchema = {
@@ -23371,6 +23769,12 @@ export const WriteStartedCardSchema = {
 	description:
 		"A write started: it is still posting, or its send ended without proof that the copy is on the work.",
 	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
 		copyState: {
 			type: "string",
 			enum: ["POSTING", "READBACK_FAILED"],
@@ -23378,10 +23782,17 @@ export const WriteStartedCardSchema = {
 		item: {
 			$ref: "#/components/schemas/ItemRef",
 		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
 		startedAt: {
 			type: "string",
 			format: "date-time",
 		},
 	},
-	required: ["copyState", "item", "startedAt"],
+	required: ["allowedCommands", "copyState", "item", "revision", "startedAt"],
 } as const;

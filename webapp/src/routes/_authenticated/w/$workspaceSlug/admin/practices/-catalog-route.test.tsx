@@ -197,9 +197,9 @@ describe("practice catalog route", () => {
 });
 
 describe.each([
-	{ toolbar: "Color", option: "amber", change: { color: "amber" } },
-	{ toolbar: "Icon", option: "Git branch", change: { icon: "GitBranch" } },
-])("group $toolbar picker", ({ toolbar, option, change }) => {
+	{ palette: "Color", option: "amber", change: { color: "amber" } },
+	{ palette: "Icon", option: "Git branch", change: { icon: "GitBranch" } },
+])("group $palette picker", ({ palette, option, change }) => {
 	it.each([
 		{ status: 200, accepted: true, update: change },
 		{ status: 500, accepted: false, update: {} },
@@ -238,7 +238,7 @@ describe.each([
 			const savedVisual = trigger.innerHTML;
 			try {
 				await user.click(trigger);
-				const choices = within(await screen.findByRole("toolbar", { name: toolbar }));
+				const choices = within(await screen.findByRole("group", { name: palette }));
 				await user.click(choices.getByRole("button", { name: option }));
 				await waitFor(() => expect(writes).toStrictEqual([expect.objectContaining(change)]));
 				await vi.advanceTimersByTimeAsync(1000);

@@ -365,8 +365,14 @@ export type AppliesWhenClause = {
  * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
  */
 export type ApprovalRequiredCard = {
+	allowedCommands: Array<CardCommandKind>;
 	copyState: "APPROVAL_REQUIRED";
 	item: ItemRef;
+	pendingCommand?: CardCommand;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 };
 
 /**
@@ -613,6 +619,41 @@ export type BrowserFaultsReport = {
 
 export type CancelScanRequest = {
 	status: "CANCELLED";
+};
+
+export type CardCommand =
+	| ({
+			state: "PENDING";
+	  } & PendingCardCommand)
+	| ({
+			state: "DONE";
+	  } & DoneCardCommand)
+	| ({
+			state: "REFUSED";
+	  } & RefusedCardCommand);
+
+/**
+ * An open code: accept a value that the client does not know.
+ */
+export type CardCommandKind =
+	| "WITHDRAW"
+	| "POST_EXACT"
+	| "REQUEST_NEW_COPY"
+	| "EXCLUDE_PROBLEM"
+	| "INCLUDE_PROBLEM";
+
+/**
+ * A person's confirmation of a command. <code>revision</code> is the card's revision that the preview showed.
+ * <code>problemId</code> names a problem of the card for <code>EXCLUDE_PROBLEM</code> and <code>INCLUDE_PROBLEM</code> only.
+ */
+export type CardCommandRequest = {
+	command: CardCommandKind;
+	/**
+	 * The client's ID of this confirmation. The same ID again returns the stored command.
+	 */
+	operationId: string;
+	problemId?: string;
+	revision: string;
 };
 
 /**
@@ -2201,8 +2242,14 @@ export type DataHandlingTier = "IN_HOUSE" | "CLOUD" | "UNDECLARED";
  * A composed copy whose first write did not start by its deadline; its words are kept.
  */
 export type DeadlinePassedCard = {
+	allowedCommands: Array<CardCommandKind>;
 	copyState: "DEADLINE_PASSED";
 	item: ItemRef;
+	pendingCommand?: CardCommand;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 	words: CopyWords;
 };
 
@@ -2245,6 +2292,14 @@ export type DispatchHoldEvidence = {
 	full: number;
 	spacing: number;
 	starting: number;
+};
+
+export type DoneCardCommand = {
+	command: CardCommandKind;
+	confirmedAt: string;
+	operationId: string;
+	settledAt: string;
+	state: "DONE";
 };
 
 export type DutyBasis = Omit<ClaimBasis, "type"> & {
@@ -4469,8 +4524,14 @@ export type MyProductFeedback = {
  * The review put no copy on the work.
  */
 export type NoCopyCard = {
+	allowedCommands: Array<CardCommandKind>;
 	copyState: "NONE";
 	item: ItemRef;
+	pendingCommand?: CardCommand;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 };
 
 export type NotReviewedScanReportItem = {
@@ -5129,6 +5190,13 @@ export type PasskeyStatus = {
 	workspaceAdminRequired: boolean;
 };
 
+export type PendingCardCommand = {
+	command: CardCommandKind;
+	confirmedAt: string;
+	operationId: string;
+	state: "PENDING";
+};
+
 export type PersonDataCopyHandler = "ADMINISTRATOR" | "HEPHAESTUS" | "DELETE_FAILED";
 
 export type PersonDataDelivery = {
@@ -5200,11 +5268,17 @@ export type PersonalGoal = {
  * The copy is on the work.
  */
 export type PostedCard = {
+	allowedCommands: Array<CardCommandKind>;
 	copies: Array<OwnFeedbackCopyRef>;
 	copyState: "POSTED";
 	item: ItemRef;
+	pendingCommand?: CardCommand;
 	postedAt: string;
 	problems: Array<CardProblem>;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 };
 
 export type Practice = {
@@ -6558,6 +6632,21 @@ export type ReflectionSchedule = {
 };
 
 /**
+ * <code>reason</code> is an open code; its label code is <code>card-command.refused.&lt;reason&gt;</code>.
+ */
+export type RefusedCardCommand = {
+	command: CardCommandKind;
+	confirmedAt: string;
+	operationId: string;
+	/**
+	 * An open code: attempt-limit, deadline or work-moved-on
+	 */
+	reason: string;
+	settledAt: string;
+	state: "REFUSED";
+};
+
+/**
  * Register an Outline collection for mirroring (lands ENABLED + PENDING)
  */
 export type RegisterOutlineCollectionRequest = {
@@ -7064,10 +7153,13 @@ export type ReviewBoundResult = {
 	unverifiableReason: UnverifiableReason | null;
 };
 
+/**
+ * One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ */
 export type ReviewBucket = {
-	feedback: number;
-	results: number;
-	reviews: number;
+	feedback: null | number;
+	results: null | number;
+	reviews: null | number;
 	start: string;
 };
 
@@ -7452,16 +7544,43 @@ export type ReviewOn = {
  */
 export type ReviewOrigin = string;
 
+/**
+ * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.
+ */
 export type ReviewOverview = {
 	bucket: TimeBucketSize;
 	buckets: Array<ReviewBucket>;
-	feedback: ReviewFeedbackCounts;
+	feedback: ReviewOverviewFeedbackCounts | null;
 	from: string;
 	practices: Array<ReviewPracticeCounts>;
-	results: ReviewResultCounts;
-	resultsMarkedIncorrect: number;
+	results: ReviewOverviewResultCounts | null;
+	resultsMarkedIncorrect: null | number;
 	reviews: ReviewStatusCounts;
 	to: string;
+};
+
+/**
+ * Feedback by delivery state. A count read from 1 to 4 reviews is null
+ */
+export type ReviewOverviewFeedbackCounts = {
+	awaitingApproval: null | number;
+	delivered: null | number;
+	failed: null | number;
+	ready: null | number;
+	rejected: null | number;
+	replaced: null | number;
+	unconfirmed: null | number;
+	withheld: null | number;
+};
+
+/**
+ * Observations by outcome. A count read from 1 to 4 reviews is null
+ */
+export type ReviewOverviewResultCounts = {
+	couldNotDetermine: null | number;
+	doesNotApply: null | number;
+	met: null | number;
+	notMet: null | number;
 };
 
 /**
@@ -7506,13 +7625,16 @@ export type ReviewPractice = {
 	status: ReviewPracticeStatus;
 };
 
+/**
+ * One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ */
 export type ReviewPracticeCounts = {
-	feedback: ReviewFeedbackCounts;
+	feedback: ReviewOverviewFeedbackCounts | null;
 	group: GroupRef | null;
 	practiceName: string;
 	practiceSlug: string;
-	results: ReviewResultCounts;
-	resultsMarkedIncorrect: number;
+	results: ReviewOverviewResultCounts | null;
+	resultsMarkedIncorrect: null | number;
 };
 
 export type ReviewPracticeStatus = "QUEUED" | "READY" | "RUNNING" | "DONE" | "WITHHELD" | "FAILED";
@@ -7823,11 +7945,14 @@ export type ReviewStage =
  */
 export type ReviewStatus = string;
 
+/**
+ * Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.
+ */
 export type ReviewStatusCounts = {
-	cancelled: number;
-	complete: number;
-	failed: number;
-	partial: number;
+	cancelled: null | number;
+	complete: null | number;
+	failed: null | number;
+	partial: null | number;
 	queued: number;
 	running: number;
 };
@@ -7892,13 +8017,31 @@ export type ReviewTimeShares = {
 	runUnsplit: number;
 };
 
+/**
+ * Why the stage shares are null. WITHHELD means the breakdown has a withheld count. RETRIED means earlier attempt times are unavailable. NO_MEASURED_TIME means there is no positive measured stage time.
+ */
+export type ReviewTimeSharesUnavailable = "WITHHELD" | "RETRIED" | "NO_MEASURED_TIME";
+
 export type ReviewTiming = {
 	asked: ReviewTimingStage;
-	feedbackWithheldAsMerged: number;
+	/**
+	 * Null when the feedback comes from 1 to 4 reviews
+	 */
+	feedbackWithheldAsMerged: null | number;
 	finished: ReviewTimingStage;
-	finishedAfterMerge: number;
-	finishedAfterMergeStartedByMerge: number;
+	/**
+	 * Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder
+	 */
+	finishedAfterMerge: null | number;
+	/**
+	 * Null when the total or a part counts 1 to 4 reviews, or when a merge count contains a timing cohort with a withheld remainder
+	 */
+	finishedAfterMergeStartedByMerge: null | number;
 	finishedShares: ReviewTimeShares | null;
+	/**
+	 * Null when finishedShares is shown
+	 */
+	finishedSharesUnavailable: ReviewTimeSharesUnavailable | null;
 	from: string;
 	model: ReviewTimingStage;
 	posted: ReviewTimingStage;
@@ -7908,11 +8051,18 @@ export type ReviewTiming = {
 	to: string;
 	total: ReviewTimingStage;
 	totalShares: ReviewTimeShares | null;
+	/**
+	 * Null when totalShares is shown
+	 */
+	totalSharesUnavailable: ReviewTimeSharesUnavailable | null;
 	waitingLong: number;
 };
 
+/**
+ * One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.
+ */
 export type ReviewTimingStage = {
-	count: number;
+	count: null | number;
 	medianSeconds: number | null;
 	p90Seconds: number | null;
 };
@@ -8507,10 +8657,16 @@ export type SlackUserWorkspacePreferences = {
  * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
  */
 export type StagedCard = {
+	allowedCommands: Array<CardCommandKind>;
 	copyState: "STAGED";
 	deadlineAt?: string;
 	item: ItemRef;
+	pendingCommand?: CardCommand;
 	problems: Array<CardProblem>;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 	words: CopyWords;
 };
 
@@ -9798,6 +9954,10 @@ export type UpdatePracticeGroupRequest = {
 export type UpdatePracticeRequest = {
 	definition: PracticeDefinitionInput;
 	expectedVersionId: string;
+	/**
+	 * Omit to keep the current group. Set groupSlug to null to unassign the practice.
+	 */
+	placement?: BindPracticeGroupRequest | null;
 };
 
 /**
@@ -10289,8 +10449,14 @@ export type WithdrawPublicUsage = {
  * The person took the copy off the work, or withdrew it before it posted.
  */
 export type WithdrawnCard = {
+	allowedCommands: Array<CardCommandKind>;
 	copyState: "WITHDRAWN";
 	item: ItemRef;
+	pendingCommand?: CardCommand;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 	withdrawnAt: string;
 	/**
 	 * An open code
@@ -10303,12 +10469,18 @@ export type WithdrawnCard = {
  * The copy was not posted on the work.
  */
 export type WithheldCard = {
+	allowedCommands: Array<CardCommandKind>;
 	copyState: "WITHHELD";
 	item: ItemRef;
+	pendingCommand?: CardCommand;
 	/**
 	 * An open code: a stop reason that the person can act on, or DELIVERY_FAILED
 	 */
 	reason: string;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 };
 
 export type WithheldScanReportItem = {
@@ -11120,8 +11292,14 @@ export type WorsenedBasis = Omit<ClaimBasis, "type"> & {
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export type WriteStartedCard = {
+	allowedCommands: Array<CardCommandKind>;
 	copyState: "POSTING" | "READBACK_FAILED";
 	item: ItemRef;
+	pendingCommand?: CardCommand;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 	startedAt: string;
 };
 
@@ -23670,6 +23848,89 @@ export type GetFeedbackCardResponses = {
 
 export type GetFeedbackCardResponse = GetFeedbackCardResponses[keyof GetFeedbackCardResponses];
 
+export type SendCardCommandData = {
+	body: CardCommandRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands";
+};
+
+export type SendCardCommandErrors = {
+	/**
+	 * No practice feedback of yours with a copy on the work has this ID, or the card has no such problem
+	 */
+	404: ProblemDetail;
+	/**
+	 * The card refused the command, and nothing changed. The label names why
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SendCardCommandError = SendCardCommandErrors[keyof SendCardCommandErrors];
+
+export type SendCardCommandResponses = {
+	/**
+	 * The command, open until its effect is done or refused
+	 */
+	202: CardCommand;
+};
+
+export type SendCardCommandResponse = SendCardCommandResponses[keyof SendCardCommandResponses];
+
+export type GetCardCommandData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		feedbackId: string;
+		operationId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands/{operationId}";
+};
+
+export type GetCardCommandErrors = {
+	/**
+	 * No practice feedback of yours with a copy on the work has this ID, or it has no such command
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetCardCommandError = GetCardCommandErrors[keyof GetCardCommandErrors];
+
+export type GetCardCommandResponses = {
+	/**
+	 * The command
+	 */
+	200: CardCommand;
+};
+
+export type GetCardCommandResponse = GetCardCommandResponses[keyof GetCardCommandResponses];
+
 export type ClearOwnFeedbackResponseData = {
 	body?: never;
 	path: {
@@ -25251,11 +25512,7 @@ export type GetReviewOverviewData = {
 		 */
 		to?: string;
 		/**
-		 * The IANA time zone whose midnights start the buckets, such as Europe/Berlin
-		 */
-		zone?: string;
-		/**
-		 * True counts all of the workspace's practice reviews: from the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
+		 * True counts all of the workspace's practice reviews: from the UTC day of the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
 		 */
 		allTime?: boolean;
 	};
@@ -25264,7 +25521,7 @@ export type GetReviewOverviewData = {
 
 export type GetReviewOverviewErrors = {
 	/**
-	 * Invalid range or time zone
+	 * Invalid range
 	 */
 	400: ProblemDetail;
 	/**
@@ -25680,7 +25937,7 @@ export type GetReviewTimingData = {
 		 */
 		to?: string;
 		/**
-		 * True counts all of the workspace's practice reviews: from the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
+		 * True counts all of the workspace's practice reviews: from the UTC day of the first one's request, whatever from says, so the range may span more than 400 days. The response's from says where it started.
 		 */
 		allTime?: boolean;
 	};

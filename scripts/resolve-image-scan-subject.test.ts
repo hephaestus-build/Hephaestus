@@ -375,7 +375,10 @@ void test("the image workflow shares the resolver and retains its immutable subj
 			/GITHUB_OUTPUT="\$subject" DIGEST_DIRECTORY="\$RUNNER_TEMP\/digests\/\$name\/\$PLATFORM_PAIR" \\\n\s+IMAGE_REPOSITORY="\$REGISTRY\/hephaestus-build\/\$name" INPUT_IMAGE_NAME="hephaestus-build\/\$name" \\\n\s+node scripts\/resolve-image-scan-subject\.ts/u,
 		);
 		// The scan and the policy read the resolved subject, never a tag.
-		assert.match(run, /"\$repository@\$digest"/u);
+		assert.match(
+			run,
+			/node scripts\/scan-built-image\.ts "\$image" "\$SCAN_PLATFORM" "\$digest" "\$repository" reports/u,
+		);
 		assert.doesNotMatch(run, /\$repository:/u);
 	}
 });

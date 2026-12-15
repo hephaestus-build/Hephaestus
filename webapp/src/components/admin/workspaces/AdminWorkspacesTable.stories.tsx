@@ -75,9 +75,9 @@ export const Default = meta.story({
 		await expect(within(deleted).queryByRole("button")).toBeNull();
 		await expect(within(deleted).getByText("Available when active")).toBeVisible();
 		// Statuses and providers in words, never the constants the wire carries.
-		canvas.getByText("Active");
-		canvas.getByText("Suspended");
-		canvas.getByText("Being deleted");
+		await expect(canvas.getByText("Active")).toBeVisible();
+		await expect(canvas.getByText("Suspended")).toBeVisible();
+		await expect(canvas.getByText("Being deleted")).toBeVisible();
 		await expect(canvas.getAllByText("GitHub")).toHaveLength(2);
 		canvas.getByText("GitLab");
 		await expect(

@@ -165,11 +165,17 @@ if (import.meta.main) {
 		path.join(reports, "deployed.json"),
 		`${JSON.stringify({ scannedAt: new Date().toISOString(), targets, outcomes }, null, 2)}\n`,
 	);
+	// The run log is public. It names an image only for an unavailable scan, which reveals no finding; which
+	// image the policy refused goes to code scanning through report-deployed-exposure.ts.
 	for (const outcome of outcomes) {
-		process.stdout.write(
-			`${outcome.image} (${outcome.platform}): ${outcome.error ?? (outcome.passed ? "pass" : "fail")}\n`,
-		);
+		if (outcome.error !== undefined) {
+			process.stdout.write(`${outcome.image} (${outcome.platform}): ${outcome.error}\n`);
+		}
 	}
+	const refused = outcomes.filter((outcome) => outcome.error === undefined && !outcome.passed);
+	process.stdout.write(
+		`Scanned ${outcomes.length} deployed image platforms: ${refused.length} with a policy refusal, ${outcomes.filter((outcome) => outcome.error !== undefined).length} unavailable.\n`,
+	);
 	// A policy refusal is a finding for the exposure report. Only an unavailable scan fails the step.
 	if (outcomes.some((outcome) => outcome.error !== undefined)) {
 		process.exitCode = 1;

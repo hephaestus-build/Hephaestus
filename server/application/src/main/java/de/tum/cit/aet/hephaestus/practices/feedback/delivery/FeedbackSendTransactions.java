@@ -404,7 +404,7 @@ public class FeedbackSendTransactions {
         boolean unresolved = children.stream()
                 .anyMatch(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         || (retract && c.getReadback() == FeedbackCopyReadback.TRANSIENT));
-        if (!unresolved) PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
+        if (!unresolved) unresolved = !PriorWrites.resolve(actions, workspaceId, owner.payload(), children);
         project(row, children, unresolved, !owner.payload().hasNonNull("reconciles"));
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
     }

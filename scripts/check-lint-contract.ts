@@ -349,13 +349,11 @@ function writeScratchProject(project: string, scope: "webapp" | "extension", cas
 		process.platform === "win32" ? "junction" : "dir",
 	);
 	if (scope === "webapp") {
-		const components = asRecord(
-			JSON.parse(readFileSync(path.join(WEBAPP, "components.json"), "utf8")),
-			"components.json",
+		// The rules find the theme as the stylesheet that imports Tailwind, so the fixtures see the real one.
+		writeFileSync(
+			path.join(project, "src/styles.css"),
+			`@import ${JSON.stringify(path.join(WEBAPP, "src/styles.css"))};\n`,
 		);
-		const tailwind = asRecord(components.tailwind, "components.tailwind");
-		components.tailwind = { ...tailwind, css: path.join(WEBAPP, String(tailwind.css)) };
-		writeFileSync(path.join(project, "components.json"), JSON.stringify(components));
 		// The rules read a component's variants from its source, so the fixtures see the real files.
 		mkdirSync(path.join(project, "src/components/ui"), { recursive: true });
 		for (const primitive of ["button.tsx", "card.tsx"]) {

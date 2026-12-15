@@ -78,7 +78,7 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
                         "comments"),
                 "hasNextPage",
                 "endCursor",
-                comment -> addGitHub(comment, null, consume));
+                comment -> addGitHub(comment, null, false, consume));
         if (!"PullRequest".equals(type)) return;
         String reviews = GITHUB_WORK.formatted("""
             ... on PullRequest {
@@ -92,12 +92,12 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
                 after -> field(githubWork(client, reviews, variables, after, repositoryId), "reviews"),
                 "hasNextPage",
                 "endCursor",
-                review -> addGitHub(review, null, consume));
+                review -> addGitHub(review, null, false, consume));
         String threads = GITHUB_WORK.formatted("""
             ... on PullRequest {
                 reviewThreads(first: 100, after: $after) {
                     pageInfo { hasNextPage endCursor }
-                    nodes { id }
+                    nodes { id subjectType }
                 }
             }
             """);
@@ -107,6 +107,11 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
                 "endCursor",
                 thread -> {
                     String threadRef = string(thread, "id");
+                    boolean onLine = switch (string(thread, "subjectType")) {
+                        case "LINE" -> true;
+                        case "FILE" -> false;
+                        default -> throw new ReadFailure("incomplete-page");
+                    };
                     pages(
                             after -> graphField(
                                     request(
@@ -118,7 +123,7 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
                                     "node.comments"),
                             "hasNextPage",
                             "endCursor",
-                            comment -> addGitHub(comment, threadRef, consume));
+                            comment -> addGitHub(comment, threadRef, onLine, consume));
                 });
     }
 
@@ -134,9 +139,10 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
         return field(root, "target");
     }
 
-    private static void addGitHub(Map<?, ?> node, @Nullable String threadRef, Consumer<NativePart> consume) {
+    private static void addGitHub(
+            Map<?, ?> node, @Nullable String threadRef, boolean onLine, Consumer<NativePart> consume) {
         if (!(node.get("viewerDidAuthor") instanceof Boolean own)) throw new ReadFailure("unknown-author");
-        consume.accept(
-                new NativePart(string(node, "id"), threadRef, body(node), own, "PENDING".equals(node.get("state"))));
+        consume.accept(new NativePart(
+                string(node, "id"), threadRef, body(node), own, "PENDING".equals(node.get("state")), onLine));
     }
 }

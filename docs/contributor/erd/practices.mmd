@@ -9,6 +9,18 @@ erDiagram
 
     direction LR
 
+    CardCommand {
+        UUID operation_id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID feedback_id FK "NOT NULL"
+        UUID copy_feedback_id FK "NOT NULL"
+        VARCHAR(16) command "NOT NULL"
+        VARCHAR(8) state "NOT NULL"
+        VARCHAR(16) reason
+        TIMESTAMPTZ confirmed_at "NOT NULL"
+        TIMESTAMPTZ settled_at
+    }
+
     CatalogEntry {
         VARCHAR(16) entry_type PK
         VARCHAR(64) slug PK
@@ -608,6 +620,9 @@ erDiagram
     Workspace ||--|| WorkspacePracticeRepository : has
 
     %% One-to-Many relationships
+    Feedback ||--o{ CardCommand : copy_feedback_id
+    Feedback ||--o{ CardCommand : feedback_id
+    Workspace ||--o{ CardCommand : has
     Membership ||--o{ Feedback : references
     Item ||--o{ Feedback : has
     Feedback ||--o{ Feedback : references

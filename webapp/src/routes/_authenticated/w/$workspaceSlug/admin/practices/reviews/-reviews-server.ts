@@ -313,7 +313,7 @@ export function reviewHandlers({
 				workspaceListItem("other", { id: 2, practicesEnabled: true }),
 			]),
 		),
-		// One fixed range whatever `from` and `zone` asked for: the overview's counts are the server's
+		// One fixed range whatever `from` asked for: the overview's counts are the server's
 		// arithmetic, and a story reads them rather than proving them.
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/overview", () =>
 			HttpResponse.json(practiceReviewOverview),

@@ -152,6 +152,10 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
         """)
     List<Identity> findActiveByAccountIds(@Param("accountIds") Collection<Long> accountIds);
 
+    /** As {@link #findActiveByAccountIds}, with disabled links too. */
+    @Query("SELECT i FROM Identity i JOIN FETCH i.account WHERE i.account.id IN :accountIds ORDER BY i.id")
+    List<Identity> findByAccountIds(@Param("accountIds") Collection<Long> accountIds);
+
     /** Whether the account holds the exact active link; it takes no lock, because the account row guards an unlink. */
     @Query(value = """
             SELECT EXISTS (

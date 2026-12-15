@@ -1,7 +1,12 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
@@ -23,6 +28,7 @@ import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,7 +41,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -84,6 +94,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private SqlRequestTrace requests;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @MockitoSpyBean
+    private PersonProcessingSuppression suppression;
 
     private Scenario scm;
     private TeamReviewRows rows;
@@ -218,6 +234,125 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldWithholdJobErrorTextUntilTheSubmittersRestrictionLifts() {
+        long submitter = Objects.requireNonNull(data.member(ws).getId());
+        var work = teamWork(submitter);
+        var result = submitted(work, version(work, 1, submitter));
+        var path = "/practices/reviews/" + result.getReviewId();
+        String error = "Quoted board text: Return the cobalt cup";
+        jdbc.sql("UPDATE review_job SET error_message = :error WHERE id = :id")
+                .param("id", data.job(result))
+                .param("error", error)
+                .update();
+        long provider = jdbc.sql("INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', :url) RETURNING id")
+                .param("url", "https://review-source.example.test")
+                .query(Long.class)
+                .single();
+        String subject = "submitter-" + submitter;
+        jdbc.sql("INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
+                        + " VALUES (:account, :provider, :subject, 'MANUAL')")
+                .param("account", submitter)
+                .param("provider", provider)
+                .param("subject", subject)
+                .update();
+
+        assertHidden(body(path));
+        rows.join(ws, work.team(), developer);
+        assertThat(body(path)
+                        .path("runtime")
+                        .path("jobs")
+                        .path(0)
+                        .path("errorMessage")
+                        .asString())
+                .isEqualTo(error);
+
+        UUID restriction = databaseTestUtils.erase(provider, subject, "");
+        var withheld = body(path);
+        assertUnavailable(withheld);
+        assertUnavailable(row(body("/practices/reviews?size=100"), result.getReviewId()));
+        var job = withheld.path("runtime").path("jobs").path(0);
+        assertThat(job.path("status").asString()).isEqualTo("COMPLETED");
+        assertThat(job.get("errorMessage").isNull()).isTrue();
+        assertThat(withheld.toString()).doesNotContain(error);
+
+        jdbc.sql("DELETE FROM project_team_member WHERE team_id = :team AND account_id = :account")
+                .param("team", work.team())
+                .param("account", developer)
+                .update();
+        assertHidden(body(path));
+        assertHidden(row(body("/practices/reviews?size=100"), result.getReviewId()));
+        rows.join(ws, work.team(), developer);
+
+        jdbc.sql("DELETE FROM identity_restriction WHERE id = :id")
+                .param("id", restriction)
+                .update();
+
+        var restored = body(path);
+        assertShown(restored);
+        assertThat(restored.path("runtime")
+                        .path("jobs")
+                        .path(0)
+                        .path("errorMessage")
+                        .asString())
+                .isEqualTo(error);
+    }
+
+    @Test
+    void shouldWithholdJobErrorTextWhenTheVersionEndsDuringTheAttributionCheck() {
+        long submitter = Objects.requireNonNull(data.member(ws).getId());
+        var work = teamWork(submitter);
+        rows.join(ws, work.team(), developer);
+        var version = version(work, 1, submitter);
+        var result = submitted(work, version);
+        var path = "/practices/reviews/" + result.getReviewId();
+        String error = "Quoted board text: Fly the amber kite";
+        jdbc.sql("UPDATE review_job SET error_message = :error WHERE id = :id")
+                .param("id", data.job(result))
+                .param("error", error)
+                .update();
+        String scriptError = "Script read: the amber kite flies at noon";
+        jdbc.sql("""
+            INSERT INTO review_job_script_run(job_id,attempt,practice_id,workspace_id,practice_version_id,status,
+                script_kind,stop_reason,error,finished_at)
+            VALUES(:job,1,:practice,:ws,:version,'FAILED','BUILTIN','ERROR',:error,now())
+            """)
+                .param("job", data.job(result))
+                .param("practice", result.getPracticeId())
+                .param("ws", result.getWorkspaceId())
+                .param("version", result.getPracticeVersionId())
+                .param("error", scriptError)
+                .update();
+        var visible = body(path);
+        assertThat(visible.path("runtime")
+                        .path("jobs")
+                        .path(0)
+                        .path("errorMessage")
+                        .asString())
+                .isEqualTo(error);
+        assertThat(visible.toString()).contains(scriptError);
+        // The version ends in its own committed transaction after the detail read it as available.
+        var separate = new TransactionTemplate(transactions);
+        separate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        doAnswer(call -> {
+                    separate.executeWithoutResult(status -> end(version));
+                    return call.callRealMethod();
+                })
+                .when(suppression)
+                .suppressedSources(eq(ws), anyString(), anyCollection());
+
+        var withheld = body(path);
+
+        assertUnavailable(withheld);
+        assertThat(withheld.path("runtime")
+                        .path("jobs")
+                        .path(0)
+                        .get("errorMessage")
+                        .isNull())
+                .isTrue();
+        assertThat(withheld.toString()).doesNotContain(error, scriptError);
+    }
+
+    @Test
     void shouldLetAnAdministratorCancelATeamReviewOnlyAsATeamMember() {
         var cancelled = data.activeReview(scm, developer, ReviewStatus.QUEUED, Instant.now(), developer);
         rows.readBy(cancelled.getId(), team);
@@ -306,22 +441,32 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountTeamRunsInTheOverviewAndLimitTheirOutcomesToMembers() {
-        data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
-        withheld(ofTeam);
+        // Five reviews of each audience, so that each figure is shown.
+        var teamResults = new ArrayList<>(List.of(ofTeam));
+        for (int i = 0; i < 4; i++) {
+            shownResult();
+            var another = shownResult();
+            rows.readBy(another.getReviewId(), team);
+            teamResults.add(another);
+        }
+        teamResults.forEach(result -> {
+            data.mark(result, ResultMarkKind.INCORRECT, developer);
+            withheld(result);
+        });
         // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
         var path = "/practices/reviews/overview?from=" + at.truncatedTo(ChronoUnit.DAYS) + "&to=" + at.plusSeconds(120);
         var outside = body(path);
-        assertThat(outside.path("reviews").path("complete").asInt()).isEqualTo(2);
+        assertThat(outside.path("reviews").path("complete").asInt()).isEqualTo(10);
         assertThat(outside.path("resultsMarkedIncorrect").asInt()).isZero();
-        assertThat(outside.path("results").path("notMet").asInt()).isOne();
+        assertThat(outside.path("results").path("notMet").asInt()).isEqualTo(5);
         assertThat(outside.path("feedback").path("withheld").asInt()).isZero();
 
         joinTeam();
         var inside = body(path);
         assertThat(inside.path("reviews")).isEqualTo(outside.path("reviews"));
-        assertThat(inside.path("resultsMarkedIncorrect").asInt()).isOne();
-        assertThat(inside.path("results").path("notMet").asInt()).isEqualTo(2);
-        assertThat(inside.path("feedback").path("withheld").asInt()).isOne();
+        assertThat(inside.path("resultsMarkedIncorrect").asInt()).isEqualTo(5);
+        assertThat(inside.path("results").path("notMet").asInt()).isEqualTo(10);
+        assertThat(inside.path("feedback").path("withheld").asInt()).isEqualTo(5);
     }
 
     @Test
@@ -331,9 +476,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var from = at.minusSeconds(3600);
         var to = Instant.now().plusSeconds(60);
 
-        assertThat(timing.withheldAfterMerge(ws, from, to, TeamReaders.parameter(Set.of(team)), "{}"))
+        assertThat(timing.withheldAfterMerge(ws, from, to, TeamReaders.parameter(Set.of(team)), "{}")
+                        .getPieces())
                 .isEqualTo(2);
-        assertThat(timing.withheldAfterMerge(ws, from, to, "{}", "{}")).isOne();
+        assertThat(timing.withheldAfterMerge(ws, from, to, "{}", "{}").getPieces())
+                .isOne();
     }
 
     /**
@@ -344,32 +491,40 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var recent = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(60);
         // One pull request: the fixture names each repository alike, and a workspace monitors a name once.
         var merged = onMergedPullRequest(recent);
-        var mine = data.result(merged, ResultOutcome.NOT_MET, recent);
-        // One open result per practice and item; the timing route reads reviews and feedback, not results.
-        jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
-                .param("id", mine.getId())
-                .update();
-        var theirs = data.result(merged, ResultOutcome.NOT_MET, recent);
-        rows.readBy(theirs.getReviewId(), team);
-        withheldAfterMerge(mine, recent);
-        withheldAfterMerge(theirs, recent);
+        // Five reviews of each audience, so that each figure is shown. One open result per practice and item, and the
+        // timing route reads reviews and feedback, not results, so each earlier result ends.
+        for (int i = 0; i < 10; i++) {
+            var result = data.result(merged, ResultOutcome.NOT_MET, recent);
+            jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
+                    .param("id", result.getId())
+                    .update();
+            if (i >= 5) {
+                rows.readBy(result.getReviewId(), team);
+            }
+            withheldAfterMerge(result, recent);
+        }
         var range = "/practices/reviews/timing?from=" + recent.minusSeconds(600) + "&to="
                 + Instant.now().plusSeconds(60);
 
         var outside = body(range);
-        assertThat(outside.path("feedbackWithheldAsMerged").asLong()).isOne();
-        assertThat(outside.path("finishedAfterMerge").asLong()).isOne();
+        assertThat(outside.path("feedbackWithheldAsMerged").asLong()).isEqualTo(5);
+        assertThat(outside.path("finishedAfterMerge").asLong()).isEqualTo(5);
 
         joinTeam();
         var inside = body(range);
-        assertThat(inside.path("feedbackWithheldAsMerged").asLong()).isEqualTo(2);
-        assertThat(inside.path("finishedAfterMerge").asLong()).isEqualTo(2);
+        assertThat(inside.path("feedbackWithheldAsMerged").asLong()).isEqualTo(10);
+        assertThat(inside.path("finishedAfterMerge").asLong()).isEqualTo(10);
     }
 
     /** A team review's stage times are exact, so only a member of its team reads them (ADR 0125 decision 14). */
     @Test
     void shouldTimeATeamReviewOnlyForTheMembersOfItsTeam() {
-        for (var result : List.of(shown, ofTeam)) {
+        // Five of the person's reviews, so that the figures without the team's review are shown.
+        var timed = new ArrayList<>(List.of(shown, ofTeam));
+        for (int i = 0; i < 4; i++) {
+            timed.add(shownResult());
+        }
+        for (var result : timed) {
             jdbc.sql("UPDATE review SET public_review_at = completed_at WHERE id = :id")
                     .param("id", result.getReviewId())
                     .update();
@@ -379,12 +534,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var range = "/practices/reviews/timing?from=" + at.minusSeconds(120) + "&to=" + at.plusSeconds(120);
         var outside = body(range);
         for (var stage : List.of("finished", "posted", "read", "total"))
-            assertThat(outside.path(stage).path("count").asInt()).as(stage).isOne();
+            assertThat(outside.path(stage).path("count").asInt()).as(stage).isEqualTo(5);
 
         joinTeam();
         var inside = body(range);
         for (var stage : List.of("finished", "posted", "read", "total"))
-            assertThat(inside.path(stage).path("count").asInt()).as(stage).isEqualTo(2);
+            assertThat(inside.path(stage).path("count").asInt()).as(stage).isEqualTo(6);
     }
 
     @Test
@@ -598,6 +753,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         withheldAfterMerge(ended);
         withheldAfterMerge(shown);
         data.mark(ended, ResultMarkKind.INCORRECT, developer);
+        // A single unmarked observation would withhold the containing overview breakdown.
+        data.mark(shown, ResultMarkKind.INCORRECT, developer);
+        // Five more reviews that stay, so that each figure is shown before and after the version ends.
+        for (int i = 0; i < 5; i++) {
+            var stays = shownResult();
+            data.mark(stays, ResultMarkKind.INCORRECT, developer);
+            withheldAfterMerge(stays);
+        }
         var filter = "?from=" + at.minusSeconds(1) + "&to=" + at.plusSeconds(1);
         var overviewPath = "/practices/reviews/overview" + filter;
         var timingPath = "/practices/reviews/timing" + filter;
@@ -625,6 +788,50 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                         .get("withheld")
                         .asInt())
                 .isOne();
+    }
+
+    @Test
+    void shouldCountOnlyIndividuallyShownReviewsInContentAndTimingFiguresUnderAdr0167() {
+        var inWindow = at.truncatedTo(ChronoUnit.DAYS).minus(7, ChronoUnit.DAYS).plusSeconds(3600);
+        var range = "?from=" + inWindow.minusSeconds(1) + "&to=" + inWindow.plusSeconds(1);
+        var reviewsPath = "/practices/reviews";
+        var overviewPath = reviewsPath + "/overview" + range;
+        var timingPath = reviewsPath + "/timing" + range;
+
+        // ADR 0167's premise: each review counted in a content or timing figure can be opened on its own.
+        for (int i = 0; i < 5; i++) {
+            var control = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, inWindow);
+            withheldAfterMerge(control, inWindow);
+            data.mark(control, ResultMarkKind.INCORRECT, developer);
+            assertShown(body(reviewsPath + "/" + control.getReviewId()));
+        }
+        var beforeOverview = body(overviewPath);
+        var beforeTiming = body(timingPath);
+        assertThat(beforeOverview.at("/results/notMet").asInt()).isEqualTo(5);
+        assertThat(beforeOverview.at("/resultsMarkedIncorrect").asInt()).isEqualTo(5);
+        assertThat(beforeOverview.at("/feedback/withheld").asInt()).isEqualTo(5);
+        assertThat(beforeTiming.at("/finished/count").asInt()).isEqualTo(5);
+        assertThat(beforeTiming.at("/feedbackWithheldAsMerged").asInt()).isEqualTo(5);
+
+        var hidden = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, inWindow);
+        rows.readBy(hidden.getReviewId(), team);
+        withheldAfterMerge(hidden, inWindow);
+        data.mark(hidden, ResultMarkKind.INCORRECT, developer);
+        assertHidden(body(reviewsPath + "/" + hidden.getReviewId()));
+
+        var work = teamWork();
+        var version = version(work, 1);
+        var ended = submitted(work, version.toString(), inWindow);
+        withheldAfterMerge(ended, inWindow);
+        data.mark(ended, ResultMarkKind.INCORRECT, developer);
+        end(version);
+        assertUnavailable(body(reviewsPath + "/" + ended.getReviewId()));
+
+        var afterOverview = body(overviewPath);
+        for (var field : List.of("results", "resultsMarkedIncorrect", "feedback", "practices")) {
+            assertThat(afterOverview.get(field)).as(field).isEqualTo(beforeOverview.get(field));
+        }
+        assertThat(body(timingPath)).isEqualTo(beforeTiming);
     }
 
     @Test
@@ -755,7 +962,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private static boolean submittedVersionQuery(String sql) {
-        return sql.toLowerCase(Locale.ROOT).contains("from team_item_version");
+        return sql.toLowerCase(Locale.ROOT).contains("from team_item_version where");
+    }
+
+    /** Another of the person's reviews, on other work, that every reader of the workspace reads. */
+    private Result shownResult() {
+        return data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
     }
 
     private UUID withheld(Result result) {
@@ -870,7 +1082,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     /** A team project with one item that the developer's team submits, and the item row its reviews key on. */
     private TeamWork teamWork() {
-        UUID board = rows.team(ws, developer);
+        return teamWork(developer);
+    }
+
+    private TeamWork teamWork(long member) {
+        UUID board = rows.team(ws, member);
         long teamItem = jdbc.sql("INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
                         + " VALUES (:ws, :team, 'team.board', now()) RETURNING id")
                 .param("ws", ws)
@@ -887,6 +1103,10 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID version(TeamWork work, int number) {
+        return version(work, number, developer);
+    }
+
+    private UUID version(TeamWork work, int number, long submitter) {
         UUID version = UUID.randomUUID();
         jdbc.sql("INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
                         + " request_key, state, expires_at) VALUES (:id, :ws, :item, :number, :account,"
@@ -895,7 +1115,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .param("ws", ws)
                 .param("item", work.teamItem())
                 .param("number", number)
-                .param("account", developer)
+                .param("account", submitter)
                 .update();
         return version;
     }

@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -42,8 +43,10 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The work place of a sealed review, as the mentor's work call reads it: the work-place composer's session over the
  * review's live handoff, and the check of the model's answer. Each read of public history or admitted results runs as
- * the legacy composer's late reads run: under the sealed job's copy admission, and indexed on its admitted attempt's
- * receipt before the result returns.
+ * the legacy composer's late reads run: under the sealed job's copy admission, and indexed before the result returns on
+ * the receipt of the attempt that captured the handoff's inputs. That is the admitted attempt, unless a later attempt
+ * sealed what an earlier one staged without capturing anything itself. The admitted results are still read under the
+ * admitted attempt.
  */
 @Component
 @ConditionalOnServerRole
@@ -67,12 +70,14 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         var handoff = handoff(review);
         var job = job(review);
         if (handoff == null || job == null) return Optional.empty();
+        var kept = WorkPlaceScope.receipts(handoff.getPayload(), handoff.getPayloadDigest());
         ReviewHistoryContentSource.PublicHistoryRead read;
         try {
             read = receipts.indexLateRead(
-                    identity(job),
+                    identity(job, kept),
                     () -> Objects.requireNonNull(transactions.execute(status -> {
                         receipts.holdCopyAdmission();
+                        requireVouched(job, kept);
                         return history.publicSameItemFeedback(job, assignments.load(job));
                     })),
                     result -> new AttemptCopyReceipts.LateCopies(result.copies()));
@@ -142,11 +147,13 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         var composed = checked.draft();
         if (composed == null) return new Check.Refused(checked.errors());
         var request = CompositionPackages.review(composed, prompt.publicationContext());
+        var kept = WorkPlaceScope.receipts(handoff.getPayload(), handoff.getPayloadDigest());
         try {
             var drafts = receipts.indexLateRead(
-                    identity(job),
+                    identity(job, kept),
                     () -> Objects.requireNonNull(transactions.execute(status -> {
                         receipts.holdCopyAdmission();
+                        requireVouched(job, kept);
                         var rows = admitted.forAttempt(
                                 job.getWorkspaceId(),
                                 job.getReviewId(),
@@ -184,15 +191,32 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
 
     @Override
     public boolean vouches(SealedReviewRef review) {
-        if (!handoffs.existsByWorkspaceIdAndReviewIdAndJobIdAndProducerAndExpiresAtAfter(
-                review.workspaceId(),
-                review.reviewId(),
-                review.jobId(),
-                WorkPlaceHandoffRow.Producer.COMPOSER,
-                clock.instant())) return false;
-        return jobs.admittedAttempt(review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest())
-                .filter(attempt -> receipts.vouchesForLiveAttempt(review.jobId(), review.workspaceId(), attempt))
-                .isPresent();
+        var handoff = handoff(review);
+        if (handoff == null
+                || jobs.admittedAttempt(
+                                review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest())
+                        .isEmpty()) return false;
+        WorkPlaceScope.Receipts kept;
+        try {
+            kept = WorkPlaceScope.receipts(handoff.getPayload(), handoff.getPayloadDigest());
+        } catch (IllegalArgumentException unreadable) {
+            return false;
+        }
+        return vouched(review.jobId(), review.workspaceId(), kept);
+    }
+
+    /**
+     * Whether every receipt that the handoff's bytes came from still vouches for them, as the legacy composer checks the
+     * custody of its retained inputs: held, complete, and naming no person erased since.
+     */
+    private boolean vouched(UUID jobId, long workspaceId, WorkPlaceScope.Receipts kept) {
+        return kept.copies().stream()
+                .allMatch(copy -> receipts.vouchesForOriginalCopy(copy.copyId(), jobId, workspaceId, copy.attempt()));
+    }
+
+    private void requireVouched(ReviewJob job, WorkPlaceScope.Receipts kept) {
+        if (!vouched(job.getId(), job.getWorkspaceId(), kept))
+            throw new EvidenceReceipts.CopyUnavailableException("The work place's captured inputs are no longer held");
     }
 
     /** A public piece composed from a history that changed since the prompt read it cannot be prepared. */
@@ -228,9 +252,17 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                 .orElse(null));
     }
 
-    private static ResultAdmissionService.AdmissionIdentity identity(ReviewJob job) {
+    /**
+     * A late read is indexed on the receipt of the attempt that captured the handoff's work record. A handoff sealed
+     * before it named that receipt is read under the admitted attempt, as that release read it.
+     */
+    private static ResultAdmissionService.AdmissionIdentity identity(ReviewJob job, WorkPlaceScope.Receipts kept) {
+        var capture = kept.capture();
         return new ResultAdmissionService.AdmissionIdentity(
-                job.getId(), job.getWorkspaceId(), ResultAdmissionService.citationAttempt(job), job.getRunId());
+                job.getId(),
+                job.getWorkspaceId(),
+                capture == null ? ResultAdmissionService.citationAttempt(job) : capture.attempt(),
+                job.getRunId());
     }
 
     private record Built(List<FeedbackDraft> drafts, List<HistoryCopy> copies) {}

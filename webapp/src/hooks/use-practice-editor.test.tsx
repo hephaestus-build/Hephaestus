@@ -51,21 +51,18 @@ it("replaces the whole definition against the version it was opened on", async (
 	await act(async () => {
 		await result.current.editor.update(mockPractice, updateRequest, mockPractice.groupSlug);
 	});
-	expect(body).toStrictEqual(updateRequest);
+	expect(body).toStrictEqual({
+		...updateRequest,
+		placement: { groupSlug: mockPractice.groupSlug },
+	});
 });
 
-it("moves the practice to another group in a separate call after the new version", async () => {
+it("unassigns the practice in the definition save", async () => {
 	const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-	const calls: string[] = [];
-	let groupBody: unknown;
+	let body: unknown;
 	server.use(
-		http.patch("*/workspaces/acme/practices/:practiceSlug", () => {
-			calls.push("definition");
-			return practiceResponse();
-		}),
-		http.put("*/workspaces/acme/practices/:practiceSlug/group", async ({ request }) => {
-			calls.push("group");
-			groupBody = await request.json();
+		http.patch("*/workspaces/acme/practices/:practiceSlug", async ({ request }) => {
+			body = await request.json();
 			return HttpResponse.json({ ...mockPractice, groupSlug: null });
 		}),
 		http.get("*/workspaces/acme/practices/:practiceSlug/guidance", () =>
@@ -77,8 +74,7 @@ it("moves the practice to another group in a separate call after the new version
 	await act(async () => {
 		saved = await result.current.editor.update(mockPractice, updateRequest, null);
 	});
-	expect(calls).toStrictEqual(["definition", "group"]);
-	expect(groupBody).toStrictEqual({ groupSlug: null });
+	expect(body).toStrictEqual({ ...updateRequest, placement: { groupSlug: null } });
 	expect(saved?.groupSlug).toBeNull();
 });
 

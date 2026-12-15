@@ -6,7 +6,7 @@ The plugin sends the selection only when you choose **Get feedback**.
 It then reads your team's review of that work and shows it in the panel.
 Only current members of the team can see the work and its feedback.
 Figma's client storage keeps the refresh token for this connection. The access token stays in panel memory.
-It is not published.
+Maintainers can use the [publishing checklist, listing and icons](PUBLISHING.md).
 
 ## Build and import for development
 

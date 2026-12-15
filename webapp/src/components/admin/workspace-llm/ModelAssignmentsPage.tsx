@@ -309,7 +309,10 @@ function purposeView(
 	const own = bindings.filter((binding) => binding.purpose === purpose);
 	const off = purpose !== "CONVERSATION" && !practicesEnabled;
 	const cells = tierColumns(aiChoiceRequired).map((column) => {
-		const binding = off ? undefined : servingBinding(own, column.tier);
+		// With reviews off, show the saved assignments. A fallback route can name a different model.
+		const binding = off
+			? own.find((candidate) => candidate.dataHandlingTier === column.tier)
+			: servingBinding(own, column.tier);
 		return { column, binding, model: modelOf(binding, availableModels) };
 	});
 	return {
@@ -447,18 +450,24 @@ function PurposeGroupSection({
 }
 
 // Screen readers need the tier label because table headers may not be read with cells.
-function TierCellView({ cell }: { cell: TierCell }) {
+function TierCellView({ cell, off }: { cell: TierCell; off: boolean }) {
 	const { column, binding, model } = cell;
 	const ColumnIcon = column.icon;
 	const fallback = column.tier === "CLOUD" && binding?.dataHandlingTier === "IN_HOUSE";
 	return (
-		<span className="flex min-w-0 items-center gap-2 text-sm font-normal">
+		<span
+			className={cn(
+				"flex min-w-0 items-center gap-2 text-sm font-normal",
+				off && binding !== undefined && "text-muted-foreground",
+			)}
+		>
 			{/* Below `md` the header is gone, so each cell names its column with the icon. */}
 			<ColumnIcon className="size-3.5 shrink-0 text-muted-foreground md:hidden" aria-hidden />
 			<span className="sr-only">{column.label}: </span>
 			{binding !== undefined && (
 				<>
 					<CellModel model={model} />
+					{off && <span className="sr-only"> (not used while practice reviews are off)</span>}
 					{fallback && <DataHandlingMark tier="IN_HOUSE" />}
 				</>
 			)}
@@ -534,7 +543,7 @@ function PurposeRow({
 					</span>
 					{cells.map((cell) => (
 						<span key={cell.column.label} className="min-w-0">
-							<TierCellView cell={cell} />
+							<TierCellView cell={cell} off={off} />
 						</span>
 					))}
 					{/* Last below `md` too, so the badge never squeezes the title beside it. */}

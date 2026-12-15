@@ -388,10 +388,18 @@ export const ProjectReviewsDisabled = meta.story({
 		practicesEnabled: false,
 	},
 	play: async ({ canvas }) => {
-		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
-			new RegExp(`${statusLabel("OFF")}$`, "u"),
+		const summary = trigger(canvas, "Practice reviews");
+		await expect(summary).toHaveAttribute("aria-expanded", "false");
+		const unused = "(not used while practice reviews are off)";
+		await expect(summary).toHaveAccessibleName(
+			expect.stringContaining(
+				`In-house: ${inHouseModel.displayName} ${unused} Cloud: ${cloudModel.displayName} ${unused} Not chosen: ${undeclaredModel.displayName} ${unused} ${statusLabel("OFF")}`,
+			),
 		);
-		await expect(trigger(canvas, "Practice reviews")).toHaveAttribute("aria-expanded", "false");
+		for (const model of [inHouseModel, cloudModel, undeclaredModel]) {
+			await expect(within(summary).getByText(model.displayName)).toBeVisible();
+		}
+		await expect(within(summary).getAllByText(unused)).toHaveLength(3);
 		await expect(
 			canvas.getByText(/Practice reviews are off, so their model is not used\./u),
 		).toBeVisible();
@@ -400,9 +408,6 @@ export const ProjectReviewsDisabled = meta.story({
 			"/w/acme/admin/practices/review?section=automated-review",
 		);
 
-		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
-			expect.stringContaining(`In-house: none Cloud: none Not chosen: none ${statusLabel("OFF")}`),
-		);
 		const reviews = await openPurpose(canvas, "Practice reviews");
 		await expect(reviews.queryByText("Not ready")).toBeNull();
 		await expect(reviews.queryByRole("alert")).toBeNull();
@@ -412,6 +417,17 @@ export const ProjectReviewsDisabled = meta.story({
 		await expect(trigger(canvas, "Ask Hephaestus")).toHaveAccessibleName(
 			expect.stringContaining(
 				`In-house: none Cloud: none Not chosen: none ${statusLabel("NOT_SET")}`,
+			),
+		);
+	},
+});
+
+export const ReviewsOffWithOneAssignment = meta.story({
+	args: { practicesEnabled: false, bindings: [binding("IN_HOUSE", inHouseModel)] },
+	play: async ({ canvas }) => {
+		await expect(trigger(canvas, "Practice reviews")).toHaveAccessibleName(
+			expect.stringContaining(
+				`In-house: ${inHouseModel.displayName} (not used while practice reviews are off) Cloud: none Not chosen: none ${statusLabel("OFF")}`,
 			),
 		);
 	},

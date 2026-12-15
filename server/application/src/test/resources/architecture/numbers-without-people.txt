@@ -335,6 +335,18 @@ ReviewJobDTO.attempt
 ReviewJobDTO.exitCode
 ReviewMethodDTO.epoch
 ReviewOverviewDTO.resultsMarkedIncorrect  # results
+ReviewOverviewFeedbackCountsDTO.awaitingApproval  # feedback
+ReviewOverviewFeedbackCountsDTO.delivered  # feedback
+ReviewOverviewFeedbackCountsDTO.failed  # feedback
+ReviewOverviewFeedbackCountsDTO.ready  # feedback
+ReviewOverviewFeedbackCountsDTO.rejected  # feedback
+ReviewOverviewFeedbackCountsDTO.replaced  # feedback
+ReviewOverviewFeedbackCountsDTO.unconfirmed  # feedback
+ReviewOverviewFeedbackCountsDTO.withheld  # feedback
+ReviewOverviewResultCountsDTO.couldNotDetermine  # results
+ReviewOverviewResultCountsDTO.doesNotApply  # results
+ReviewOverviewResultCountsDTO.met  # results
+ReviewOverviewResultCountsDTO.notMet  # results
 ReviewPracticeCountsDTO.resultsMarkedIncorrect  # results
 ReviewPracticeDTO.number
 ReviewProblemDTO.endLine

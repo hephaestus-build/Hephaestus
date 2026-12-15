@@ -69,7 +69,6 @@ The existing system is the starting point:
 | --- | --- |
 | Application colors, light/dark roles and radius | `src/styles/theme-tokens.css` |
 | Application fonts and integration palettes | `src/styles.css` |
-| Component family and registry style | `components.json` |
 | Control geometry and semantic variants | `src/components/ui/` |
 | Brand artwork | `../docs/contributor/brand-assets.mdx` |
 | Product language | `../docs/contributor/practice-feedback-language.mdx` |
@@ -91,10 +90,18 @@ Each layer uses only the layers above it.
 Two rules keep the layers apart:
 
 - **A product component takes its behavior from a primitive.**
-  Only `ui/` and the shared components import the behavior library, `@ui-sdk/react`.
-  `ProductFeedbackDialog` (its dialog), `PracticeFeedbackCard` (its meter) and `CommandPalette` (its command controller) import it directly.
-  Thus, a fix in `ui/` does not reach them.
-  Check: after these three move, `no-restricted-imports` refuses `@ui-sdk/react` in a product area.
+  UI SDK is the only source of primitives (ADR 0171).
+  Only `ui/` imports its parts from `@ui-sdk/react/<part>`.
+  Product code may import `@ui-sdk/react/primitive` and `@ui-sdk/core` to write a missing primitive with `definePrimitive`.
+  A fix in `ui/` does not reach a product file that imports a part directly.
+  These files do so until `ui/` can render what they need. Remove a file from the list when its part exists:
+  - `ProductFeedbackDialog`: a docked, non-modal dialog. `ui/dialog` has no docked placement.
+  - `PracticeFeedbackCard`: its meter, until `ui/meter` exists.
+  - `AiChoiceCards`: a radio item rendered as a card. `ui/radio-group` has no card item.
+  - `AiChoiceSection` and `WorkspaceOnboardingPage`: the field around those cards. `ui/field` colors the whole invalid field, cards included.
+
+  Check: `no-restricted-imports` in `.oxlintrc.json` refuses Base UI, Radix, cmdk, vaul, sonner, React Aria and Headless UI everywhere, and `@ui-sdk/react/<part>` outside `ui/`. Its exception list names the five files above and only shrinks.
+
 - **A color role that a component restates for dark mode is a missing token or variant.**
   Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.
   Use a primitive variant for pressed controls.
@@ -167,8 +174,8 @@ git grep -nE '^[[:space:]]+(isPending|isSubmitting|isSaving|saving|isLoading)[?]
 **A wrapper keeps the shape of the part that it wraps.**
 § Behavior layer gives the shape. A primitive or a shared component that wraps a part keeps `render`.
 It passes `className` and `ref` to its root and passes the change details through.
-`ui/checkbox` and `ui/radio-group` drop the details today.
-Thus, a caller cannot tell a keyboard change from an agent change (`details.source`).
+A wrapper that narrows the value, such as `ui/checkbox` to a boolean, passes the details second.
+Thus, a caller can refuse a change (`details.cancel()`) and tell a keyboard change from an agent change (`details.source`).
 
 Check: the callback has the part's own type, and the primitive's story asserts `details`.
 
@@ -192,7 +199,6 @@ Check: the docgen output lists each story file. An entry with no component is a 
 ## Styling
 
 Compose Tailwind utilities with `import { cn } from "cn"` directly. Do not add a local wrapper.
-`components.json` sets `aliases.utils` to `cn` so registry installs use the same package import.
 Prefer a semantic token from the `--color-*` block in `src/styles/theme-tokens.css` (shared with the
 Chrome extension. Provider colors stay in `src/styles.css`) over a hard-coded value.
 `text-muted-foreground`, `text-foreground`, `bg-background`, and `border-border` carry most of the tree.
@@ -200,7 +206,7 @@ Chrome extension. Provider colors stay in `src/styles.css`) over a hard-coded va
 Read that block rather than guessing a name.
 
 **A state variant loses to any other variant on the same property.**
-`shadcn/tailwind.css` defines `data-open:`, `data-checked:`, `data-active:`, and their siblings as `:where()` selectors, as the registry expects.
+`src/styles/primitive-utilities.css` defines `data-open:`, `data-checked:`, `data-active:`, and their siblings as `:where()` selectors.
 Thus, they add no specificity.
 `dark:bg-input/20` or `hover:bg-muted` beats `data-checked:bg-primary` regardless of class order. Compound the state the way upstream does —
 `dark:data-checked:bg-primary`, `hover:not-data-checked:bg-muted/50`.
@@ -536,7 +542,7 @@ ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with o
 That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.
 
 - A part keeps its own `role`, `data-slot` and state attributes over a prop. To give the element another role, pass it on the element in `render`. Never select on a slot name that a part overwrites.
-- A boolean state attribute has no value. Tailwind's `data-selected:` matches it. `shadcn/tailwind.css`, which `styles.css` still imports, redefines some variants: there, write `data-[selected]:`.
+- A boolean state attribute has no value. Tailwind's `data-selected:` matches it.
 - Before you use a component, search the [UI SDK issues](https://github.com/vercel-labs/ui/issues) for its name.
 
 Never import `@ui-sdk/*/agent` outside `src/lib/page-tools/`. That module is the one bridge with the one `allow` (ADR 0170 decision 1), and ADR 0170 also decides the `data-agent-*` marks.

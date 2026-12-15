@@ -50,7 +50,7 @@ public interface TeamGuidanceReads {
     enum State {
         /** The reader may read it, and its text comes with it. */
         READABLE,
-        /** It rests on a review the reader may not read. */
+        /** Its evidence is suppressed or it rests on a review the reader may not read. */
         UNAVAILABLE,
         /** Its evidence ended or went, so it no longer holds text a member may read. */
         STALE,

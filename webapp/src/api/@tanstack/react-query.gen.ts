@@ -332,6 +332,7 @@ export {
 	getActivityWorkQueryKey,
 } from "./react-query/getActivityWork.gen.js";
 export { getAllTeamsOptions, getAllTeamsQueryKey } from "./react-query/getAllTeams.gen.js";
+export { getCardCommandOptions, getCardCommandQueryKey } from "./react-query/getCardCommand.gen.js";
 export {
 	getCatalogGroupOptions,
 	getCatalogGroupQueryKey,
@@ -1064,6 +1065,7 @@ export { revokeSupportShareMutation } from "./react-query/revokeSupportShare.gen
 export { revokeTeamProjectJoinLinkMutation } from "./react-query/revokeTeamProjectJoinLink.gen.js";
 export { savePersonalGoalMutation } from "./react-query/savePersonalGoal.gen.js";
 export { savePracticeDraftMutation } from "./react-query/savePracticeDraft.gen.js";
+export { sendCardCommandMutation } from "./react-query/sendCardCommand.gen.js";
 export { setCatalogGroupStatusMutation } from "./react-query/setCatalogGroupStatus.gen.js";
 export { setCatalogPracticeStatusMutation } from "./react-query/setCatalogPracticeStatus.gen.js";
 export { setConversationVoteMutation } from "./react-query/setConversationVote.gen.js";

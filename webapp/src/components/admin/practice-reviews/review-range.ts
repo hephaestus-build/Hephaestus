@@ -1,5 +1,3 @@
-import { startOfDay, subDays } from "date-fns";
-
 import type { FilterOption } from "@/components/common/FilterToggle";
 
 /** Every review since the workspace's first: no first day, and no period before to compare with. */
@@ -83,10 +81,15 @@ export const REVIEW_RANGE_OPTIONS: readonly FilterOption<ReviewRange>[] = REVIEW
 	}),
 );
 
+/** The length of every UTC day. */
+export const UTC_DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * The start of the range: local midnight `days - 1` days ago, so the range is today and the days
- * before it. Flooring to the day keeps the query key stable while the clock ticks.
+ * The start of the range: UTC midnight `days - 1` days ago, so the range is today and the days
+ * before it, in the whole UTC days that the server counts. Flooring to the day keeps the query key
+ * stable while the clock ticks.
  */
 export function reviewRangeStart(nowMs: number, range: DatedReviewRange): Date {
-	return subDays(startOfDay(nowMs), REVIEW_RANGE_DEFS[range].days - 1);
+	const today = new Date(nowMs).setUTCHours(0, 0, 0, 0);
+	return new Date(today - (REVIEW_RANGE_DEFS[range].days - 1) * UTC_DAY_MS);
 }

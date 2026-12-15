@@ -4,15 +4,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmittedResultProjectionService;
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackCompositionService;
+import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
@@ -26,7 +30,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import java.io.IOException;
 import java.time.Clock;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -119,6 +125,68 @@ class WorkPlaceCompositionsAdapterTest {
 
         when(projection.unlinkedAuthorResultIds(any(), any())).thenReturn(Set.of(notMet.id()));
         assertThat(adapter.silence(SEALED)).contains(WorkPlaceCompositions.Silence.NO_LINKED_AUTHOR);
+    }
+
+    /**
+     * A later attempt that sealed what an earlier one staged captured nothing itself: the work place reads and vouches
+     * under the capture's receipt, wherever the handoff lists it. Here a staged copy of another attempt comes first.
+     */
+    @Test
+    void shouldIndexTheReadOnTheCapturesReceiptWhereverTheHandoffListsIt() throws IOException {
+        var capture = new WorkPlaceScope.Copy(UUID.fromString("5d4c3b2a-1f0e-4d9c-8b7a-6f5e4d3c2b1a"), 1);
+        var staged = new WorkPlaceScope.Copy(UUID.fromString("1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"), 0);
+        var replay = ComposerReplay.basis(new JsonMapper().readTree("{\"scenario\": \"pull-request\"}"));
+        var base = WorkPlaceShadowComparisonTest.sealed(
+                replay.inputs(), replay.admission(), List.of("FILE_NOTE", "LINE_NOTE"));
+        var everyPractice = new HashMap<String, List<WorkPlaceScope.Copy>>();
+        base.results()
+                .forEach(result -> everyPractice.put(result.path("practiceSlug").asString(), List.of(staged)));
+        var scoped = WorkPlaceScope.of(new WorkPlaceScope.Sealed(
+                        base.basis(),
+                        base.results(),
+                        base.capturedSources(),
+                        base.assignedPractices(),
+                        base.onWorkCopyForms(),
+                        capture,
+                        everyPractice,
+                        base.stagedExpiresAt(),
+                        base.sealedAt(),
+                        base.occasionExpiresAt()))
+                .orElseThrow();
+        assertThat(scoped.payload().path("copies").get(0).path("copyId").asString())
+                .as("the staged copy comes first")
+                .isEqualTo(staged.copyId().toString());
+        var handoff = mock(WorkPlaceHandoffRow.class);
+        when(handoff.getJobId()).thenReturn(JOB);
+        when(handoff.getPayload()).thenReturn(scoped.payload());
+        when(handoff.getPayloadDigest()).thenReturn(scoped.digest());
+        when(handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
+                        eq(WORKSPACE), eq(REVIEW), eq(WorkPlaceHandoffRow.Producer.COMPOSER), any()))
+                .thenReturn(Optional.of(handoff));
+        var job = new ReviewJob();
+        job.setId(JOB);
+        job.setReviewId(REVIEW);
+        RuntimeJobTestData.initialize(job, WORKSPACE);
+        job.setAdmissionAttempt(2);
+        job.setAdmissionDigest("admission");
+        when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job));
+        when(receipts.indexLateRead(any(), any(), any()))
+                .thenThrow(new EvidenceReceipts.CopyUnavailableException("stopped after the identity"));
+
+        assertThat(adapter.prompt(SEALED)).isEmpty();
+        verify(receipts)
+                .indexLateRead(
+                        argThat((ResultAdmissionService.AdmissionIdentity identity) ->
+                                identity.attempt() == capture.attempt()),
+                        any(),
+                        any());
+
+        when(jobs.admittedAttempt(JOB, WORKSPACE, REVIEW, "admission")).thenReturn(Optional.of(2));
+        when(receipts.vouchesForOriginalCopy(any(), eq(JOB), eq(WORKSPACE), anyInt()))
+                .thenReturn(true);
+        assertThat(adapter.vouches(SEALED)).isTrue();
+        verify(receipts).vouchesForOriginalCopy(capture.copyId(), JOB, WORKSPACE, capture.attempt());
+        verify(receipts).vouchesForOriginalCopy(staged.copyId(), JOB, WORKSPACE, staged.attempt());
     }
 
     private static AdmittedResultSnapshot result(ResultOutcome outcome) {

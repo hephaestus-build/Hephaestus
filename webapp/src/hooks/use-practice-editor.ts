@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
 import {
-	bindPracticeGroupMutation,
 	createPracticeMutation,
 	getPracticeQueryKey,
 	listPracticesQueryKey,
@@ -17,9 +16,7 @@ import { refreshPracticeGuidance } from "./practice-guidance-cache";
 export interface PracticeEditor {
 	create: (request: CreatePracticeRequest) => Promise<Practice>;
 	/**
-	 * Replaces the definition of the version named in the request, then moves the practice to
-	 * `groupSlug` when that differs. The group is where the practice is listed, not in its
-	 * definition, so a move never makes a version of its own.
+	 * Saves the definition and the selected group together against the version being edited.
 	 */
 	update: (
 		practice: Practice,
@@ -49,14 +46,6 @@ export function usePracticeEditor(workspaceSlug: string): PracticeEditor {
 			}
 		},
 	});
-	const bindGroup = useMutation({
-		...bindPracticeGroupMutation(),
-		scope,
-		onError: (error) =>
-			toast.error("The practice was saved, but we could not move it to the group", {
-				description: problemDetailOf(error),
-			}),
-	});
 	const create = useMutation({
 		...createPracticeMutation(),
 		scope,
@@ -80,31 +69,20 @@ export function usePracticeEditor(workspaceSlug: string): PracticeEditor {
 	};
 
 	return {
-		isPending: update.isPending || bindGroup.isPending || create.isPending,
+		isPending: update.isPending || create.isPending,
 		update: async (practice, request, groupSlug) => {
 			const path = { workspaceSlug, practiceSlug: practice.slug };
 			await Promise.all([
 				queryClient.cancelQueries({ queryKey: getPracticeQueryKey({ path }) }),
 				queryClient.cancelQueries({ queryKey: listQueryKey }),
 			]);
-			const updated = await update.mutateAsync({
+			const saved = await update.mutateAsync({
 				path,
-				body: request,
+				body: { ...request, placement: { groupSlug } },
 			});
-			if (groupSlug === updated.groupSlug) {
-				await store(updated);
-				toast.success("Practice saved");
-				return updated;
-			}
-			try {
-				const placed = await bindGroup.mutateAsync({ path, body: { groupSlug } });
-				await store(placed);
-				toast.success("Practice saved");
-				return placed;
-			} catch (error) {
-				await store(updated);
-				throw error;
-			}
+			await store(saved);
+			toast.success("Practice saved");
+			return saved;
 		},
 		create: async (request) => {
 			await queryClient.cancelQueries({ queryKey: listQueryKey });

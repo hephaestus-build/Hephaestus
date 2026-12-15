@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -154,19 +155,16 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     /** Records a published on-work part that a restore check proved by its marker. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET state='POSTED',posted_at=:observedAt,external_ref=:externalRef,thread_ref=COALESCE(thread_ref,:threadRef),
+        UPDATE feedback_copy SET state='POSTED',posted_at=:observedAt,external_ref=:#{#marker.nativeRef()},
+          thread_ref=COALESCE(thread_ref,:#{#marker.threadRef()}),
+          kind=CASE WHEN kind='LINE_NOTE' AND :#{#marker.noteForm()?.name() == 'FILE'} THEN 'FILE_NOTE' ELSE kind END,
           stop_reason=NULL,last_error=NULL,readback=NULL
         WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId
           AND kind IN ('SUMMARY','LINE_NOTE','FILE_NOTE') AND state IN ('PLANNED','WRITE_STARTED')
           AND external_ref IS NULL AND posted_at IS NULL
         """, nativeQuery = true)
     int recoverPosted(
-            long workspaceId,
-            UUID feedbackId,
-            UUID copyId,
-            String externalRef,
-            @Nullable String threadRef,
-            Instant observedAt);
+            long workspaceId, UUID feedbackId, UUID copyId, DeliveryMarkers.Marker marker, Instant observedAt);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """

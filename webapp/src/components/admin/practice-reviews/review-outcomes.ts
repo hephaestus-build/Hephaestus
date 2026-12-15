@@ -1,4 +1,8 @@
-import type { ReviewFeedbackCounts, ReviewResultCounts, ReviewStatusCounts } from "@/api/types.gen";
+import type {
+	ReviewOverviewFeedbackCounts,
+	ReviewOverviewResultCounts,
+	ReviewStatusCounts,
+} from "@/api/types.gen";
 import { type StatusDef, statusValues } from "@/components/common/status-def";
 import {
 	DELIVERY_FAMILY_DEFS,
@@ -16,7 +20,8 @@ import {
 	REVIEW_STATUS_DEFS,
 	type ReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
-import { toDayParam } from "@/lib/date-range-search";
+import { toUtcDayParam } from "@/lib/date-range-search";
+import { shownFigure, type ShownSum, shownSum } from "@/lib/small-counts";
 
 import type { FeedbackSearch, ProblemsSearch, ResultsSearch, ReviewsSearch } from "./review-search";
 
@@ -36,6 +41,8 @@ export interface OutcomeSlot {
 	def: StatusDef;
 	label: string;
 	count: number;
+	/** How many figures the server withheld from `count`, which is then a lower bound. */
+	missing?: number;
 	target?: ReviewListTarget;
 }
 
@@ -83,7 +90,7 @@ export function reviewSlots(counts: ReviewStatusCounts, scope?: OutcomeScope): O
 		key: status,
 		def: REVIEW_STATUS_DEFS[status],
 		label: lower(REVIEW_STATUS_DEFS[status]),
-		count: counts[REVIEW_COUNT[status]],
+		...shownFigure(counts[REVIEW_COUNT[status]]),
 		target: scope && {
 			list: "reviews",
 			search: { ...scopeSearch(scope), status: [status] },
@@ -105,32 +112,35 @@ export const ENDED_REVIEW_STATUSES = [
 ] as const satisfies readonly ReviewStatus[];
 
 /** The reviews that finished, by `FINISHED_REVIEW_STATUSES`. */
-export function finishedCount(counts: ReviewStatusCounts): number {
-	return counts.complete + counts.partial + counts.failed;
+export function finishedCount(counts: ReviewStatusCounts): ShownSum {
+	return shownSum([counts.complete, counts.partial, counts.failed].map(shownFigure));
 }
 
-export function resultSlots(counts: ReviewResultCounts, scope?: OutcomeScope): OutcomeSlot[] {
+export function resultSlots(
+	counts: ReviewOverviewResultCounts,
+	scope?: OutcomeScope,
+): OutcomeSlot[] {
 	const search = scope && scopeSearch(scope);
 	return [
 		{
 			key: "met",
 			def: OUTCOME_DEFS.MET,
-			label: outcomeCountNoun("MET", counts.met),
-			count: counts.met,
+			label: outcomeCountNoun("MET", counts.met ?? 0),
+			...shownFigure(counts.met),
 			target: search && { list: "results", search: { ...search, outcome: ["MET"] } },
 		},
 		{
 			key: "notMet",
 			def: OUTCOME_DEFS.NOT_MET,
-			label: outcomeCountNoun("NOT_MET", counts.notMet),
-			count: counts.notMet,
+			label: outcomeCountNoun("NOT_MET", counts.notMet ?? 0),
+			...shownFigure(counts.notMet),
 			target: search && { list: "results", search: { ...search, outcome: ["NOT_MET"] } },
 		},
 		...(["DOES_NOT_APPLY", "COULD_NOT_DETERMINE"] as const).map((status) => ({
 			key: status,
 			def: OUTCOME_DEFS[status],
 			label: lower(OUTCOME_DEFS[status]),
-			count: status === "DOES_NOT_APPLY" ? counts.doesNotApply : counts.couldNotDetermine,
+			...shownFigure(status === "DOES_NOT_APPLY" ? counts.doesNotApply : counts.couldNotDetermine),
 			target: search && {
 				list: "results" as const,
 				search: { ...search, outcome: [status] },
@@ -139,12 +149,12 @@ export function resultSlots(counts: ReviewResultCounts, scope?: OutcomeScope): O
 	];
 }
 
-export function markedIncorrectSlot(count: number, scope?: OutcomeScope): OutcomeSlot {
+export function markedIncorrectSlot(count: number | null, scope?: OutcomeScope): OutcomeSlot {
 	return {
 		key: "markedIncorrect",
 		def: RESULT_MARK_DEFS.INCORRECT,
 		label: lower(RESULT_MARK_DEFS.INCORRECT),
-		count,
+		...shownFigure(count),
 		target: scope && {
 			list: "results",
 			search: { ...scopeSearch(scope), markedIncorrect: true },
@@ -152,7 +162,7 @@ export function markedIncorrectSlot(count: number, scope?: OutcomeScope): Outcom
 	};
 }
 
-const FEEDBACK_COUNT: Record<CountedDeliveryState, keyof ReviewFeedbackCounts> = {
+const FEEDBACK_COUNT: Record<CountedDeliveryState, keyof ReviewOverviewFeedbackCounts> = {
 	READY: "ready",
 	DELIVERED: "delivered",
 	UNCONFIRMED: "unconfirmed",
@@ -163,10 +173,14 @@ const FEEDBACK_COUNT: Record<CountedDeliveryState, keyof ReviewFeedbackCounts> =
 };
 
 /** How many pieces of feedback are in one delivery family. */
-export function familyCount(counts: ReviewFeedbackCounts, family: DeliveryFamily): number {
-	return DELIVERY_FAMILY_STATES[family].reduce(
-		(sum: number, state: CountedDeliveryState) => sum + counts[FEEDBACK_COUNT[state]],
-		0,
+export function familyCount(
+	counts: ReviewOverviewFeedbackCounts,
+	family: DeliveryFamily,
+): ShownSum {
+	return shownSum(
+		DELIVERY_FAMILY_STATES[family].map((state: CountedDeliveryState) =>
+			shownFigure(counts[FEEDBACK_COUNT[state]]),
+		),
 	);
 }
 
@@ -175,12 +189,15 @@ export function familyCount(counts: ReviewFeedbackCounts, family: DeliveryFamily
  * counts — and, for a practice's or a developer's counts, to the feedback citing that practice or
  * addressed to that developer.
  */
-export function feedbackSlots(counts: ReviewFeedbackCounts, scope?: OutcomeScope): OutcomeSlot[] {
+export function feedbackSlots(
+	counts: ReviewOverviewFeedbackCounts,
+	scope?: OutcomeScope,
+): OutcomeSlot[] {
 	return statusValues(DELIVERY_FAMILY_DEFS).map((family) => ({
 		key: family,
 		def: DELIVERY_FAMILY_DEFS[family],
 		label: lower(DELIVERY_FAMILY_DEFS[family]),
-		count: familyCount(counts, family),
+		...familyCount(counts, family),
 		target: scope && {
 			list: "feedback",
 			search: {
@@ -192,7 +209,7 @@ export function feedbackSlots(counts: ReviewFeedbackCounts, scope?: OutcomeScope
 }
 
 export function overviewFeedbackSlots(
-	counts: ReviewFeedbackCounts,
+	counts: ReviewOverviewFeedbackCounts,
 	scope?: OutcomeScope,
 ): OutcomeSlot[] {
 	const search = (state: KnownDeliveryState[]): ReviewListTarget | undefined =>
@@ -207,7 +224,7 @@ export function overviewFeedbackSlots(
 		return {
 			...slot,
 			def: { ...slot.def, badgeVariant: "outline" },
-			count: counts.withheld + counts.rejected,
+			...shownSum([shownFigure(counts.withheld), shownFigure(counts.rejected)]),
 			target: search(["WITHHELD", "REJECTED"]),
 		};
 	});
@@ -217,19 +234,19 @@ export function overviewFeedbackSlots(
 			key: "REPLACED",
 			def: DELIVERY_STATE_DEFS.REPLACED,
 			label: lower(DELIVERY_STATE_DEFS.REPLACED),
-			count: counts.replaced,
+			...shownFigure(counts.replaced),
 			target: search(["REPLACED"]),
 		},
 	];
 }
 
-export function slotsTotal(slots: readonly OutcomeSlot[]): number {
-	return slots.reduce((sum, slot) => sum + slot.count, 0);
+export function slotsTotal(slots: readonly OutcomeSlot[]): ShownSum {
+	return shownSum(slots.map(({ count, missing = 0 }) => ({ count, missing })));
 }
 
-/** The days from `from` through the day of `nowMs`, as the lists' day params. */
+/** The UTC days from `from` through the day of `nowMs`, as the lists' day params. */
 export function rangeScope(from: Date, nowMs: number): OutcomeScope {
-	return { from: toDayParam(from), to: toDayParam(new Date(nowMs)) };
+	return { from: toUtcDayParam(from), to: toUtcDayParam(new Date(nowMs)) };
 }
 
 export function scopeSearch(

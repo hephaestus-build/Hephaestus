@@ -3,8 +3,12 @@ package de.tum.cit.aet.hephaestus.integration.submission.adapter;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
+import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.ItemKindRow;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,5 +29,13 @@ class TeamItemsAdapter implements TeamItems {
     @Transactional(readOnly = true)
     public Optional<UUID> newestAvailableVersion(long workspaceId, long teamItemId) {
         return items.findNewestAvailable(workspaceId, teamItemId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, String> kindsOf(long workspaceId, Collection<Long> teamItemIds) {
+        if (teamItemIds.isEmpty()) return Map.of();
+        return items.findStandingItemKinds(workspaceId, teamItemIds).stream()
+                .collect(Collectors.toMap(ItemKindRow::itemId, ItemKindRow::kind));
     }
 }

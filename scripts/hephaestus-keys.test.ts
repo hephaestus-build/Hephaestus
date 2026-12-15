@@ -15,6 +15,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { asRecord, isRecord, parseJson } from "./lib/json.ts";
+import { bounded, howItEnded } from "./lib/process.ts";
 
 const SCRIPT = fileURLToPath(new URL("../deploy/platform/hephaestus-keys.sh", import.meta.url));
 const GENERATED = [
@@ -117,9 +118,11 @@ function run({ cluster = {}, args = [], env = {}, tools = {} }: Run = {}) {
 		const logPath = path.join(directory, "kubectl.log");
 		writeFileSync(statePath, JSON.stringify(cluster));
 		writeFileSync(logPath, "");
+		const started = performance.now();
 		const result = spawnSync("sh", [SCRIPT, ...args], {
 			encoding: "utf8",
-			timeout: 30_000,
+			// SIGKILL, as Windows ends a process: the script traps TERM, and sh runs a trap only after its current child ends.
+			...bounded(30_000),
 			env: {
 				PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
 				FAKE_STATE: statePath,
@@ -127,6 +130,15 @@ function run({ cluster = {}, args = [], env = {}, tools = {} }: Run = {}) {
 				...env,
 			},
 		});
+		const argv = readFileSync(logPath, "utf8");
+		// A run that ends without an exit code fails only with "null !== 0". Its time and the kubectl calls it
+		// made show where it stopped.
+		if (result.status === null) {
+			throw new Error(
+				`hephaestus-keys.sh ${howItEnded(result)} after ${Math.round(performance.now() - started)} ms. ` +
+					`Its kubectl calls:\n${argv || "(none)\n"}Its output:\n${result.stdout}${result.stderr}`,
+			);
+		}
 		const after = asRecord(parseJson(readFileSync(statePath, "utf8")), "fake cluster state");
 		const stored = isRecord(after.secret) ? after.secret : {};
 		const secret = Object.fromEntries(
@@ -140,7 +152,7 @@ function run({ cluster = {}, args = [], env = {}, tools = {} }: Run = {}) {
 			output: `${result.stdout}${result.stderr}`,
 			stdout: result.stdout,
 			secret,
-			argv: readFileSync(logPath, "utf8"),
+			argv,
 		};
 	} finally {
 		rmSync(directory, { recursive: true, force: true });

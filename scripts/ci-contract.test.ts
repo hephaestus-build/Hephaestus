@@ -140,8 +140,16 @@ void describe("ci-contract: tooling", () => {
 				"scripts",
 			),
 		).map((command) => asString(command, "docs script"));
+		// A script can also launch a check by its file name, as lib/image-scan.ts runs the policy evaluator.
+		const scriptFiles = await posixGlob("scripts/**/*.ts");
+		const launchers = await readSources(scriptFiles.filter((file) => !file.endsWith(".test.ts")));
+		const launched = (script: string) =>
+			[...launchers].some(
+				([file, source]) => file !== script && source.includes(`"${path.basename(script)}"`),
+			);
 		const ran = (script: string) =>
-			[commands, ...steps, ...docsScripts].some((command) => command.includes(script));
+			[commands, ...steps, ...docsScripts].some((command) => command.includes(script)) ||
+			launched(script);
 		const checks = await posixGlob("scripts/check-*.ts");
 		// A module without a command line is a library: the scripts that import it run it.
 		const scripts = checks.filter(
@@ -850,7 +858,7 @@ void test("a change to the task graph or the hooks selects every quality leg", a
 	}
 });
 
-void test("toolchain cache producers cover Linux and Windows without repeating quality gates", async () => {
+void test("toolchain cache producers cover Linux x64, Linux arm64 and Windows without repeating quality gates", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/cache-toolchain.yml", "utf8"));
 	const triggers = workflow.get("on");
 	assert.ok(isMap(triggers));
@@ -876,7 +884,7 @@ void test("toolchain cache producers cover Linux and Windows without repeating q
 	assert.equal(install.has("if"), false);
 	const platforms = install.getIn(["strategy", "matrix", "os"]);
 	assert.ok(isSeq(platforms));
-	assert.deepEqual(platforms.toJSON(), ["ubuntu-latest", "windows-latest"]);
+	assert.deepEqual(platforms.toJSON(), ["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest"]);
 	assert.equal(install.getIn(["strategy", "fail-fast"]), false);
 	const steps = install.get("steps");
 	assert.ok(isSeq(steps));

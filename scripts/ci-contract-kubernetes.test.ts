@@ -403,6 +403,7 @@ void test("a nightly eviction failure opens or updates the existing Kubernetes t
 				KUBERNETES: "failure",
 				FOOTPRINT: "success",
 				CHART_UPGRADE: "success",
+				SANDBOX_QUALIFICATION: "success",
 			}),
 		});
 		assert.equal(result.status, 0, result.stderr);

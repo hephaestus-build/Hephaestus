@@ -5,6 +5,11 @@ import static org.assertj.core.api.Assertions.entry;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedProblemSnapshot;
@@ -50,6 +55,12 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountRepository accounts;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private MembershipService memberships;
@@ -187,6 +198,27 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldWithholdSealedProofWhileTheSubmitterIsRestricted() {
+        UUID review = review("TEAM");
+        UUID observation = result(review, null, true);
+        link(observation);
+        assertThat(reads.forTeam(id(course), team, review))
+                .extracting(row -> row.result().id())
+                .containsExactly(observation);
+
+        UUID restriction = restrict(student);
+        assertThat(reads.forTeam(id(course), team, review)).isEmpty();
+
+        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
+        assertThat(reads.forTeam(id(course), team, review)).singleElement().satisfies(row -> {
+            assertThat(row.result().id()).isEqualTo(observation);
+            assertThat(row.result().problems())
+                    .extracting(AdmittedProblemSnapshot::id)
+                    .containsExactly(problemOf(observation));
+        });
+    }
+
+    @Test
     void shouldReturnNothingWhenTheVersionIsPastItsExpiryDate() {
         UUID review = review("TEAM");
         link(result(review, null, false));
@@ -240,6 +272,24 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         assertThat(reads.previousForTeam(id(course), team, previous))
                 .as("the first review has none before it")
                 .isEmpty();
+    }
+
+    /** The previous review is read as {@code forTeam} reads it, so a restriction withholds it too. */
+    @Test
+    void shouldReadNoPreviousReviewWhileTheSubmitterIsRestricted() {
+        Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+        UUID previous = review("TEAM", version, first);
+        link(result(previous, null, true));
+        UUID current = review("TEAM", version(teamItem, student), first.plus(1, ChronoUnit.HOURS));
+        link(result(current, null, false));
+        assertThat(reads.previousForTeam(id(course), team, current)).isPresent();
+
+        UUID restriction = restrict(student);
+        assertThat(reads.previousForTeam(id(course), team, current)).isEmpty();
+
+        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
+        assertThat(reads.previousForTeam(id(course), team, current))
+                .hasValueSatisfying(read -> assertThat(read.reviewId()).isEqualTo(previous));
     }
 
     @Test
@@ -485,5 +535,21 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
                 id(course),
                 account);
         return id;
+    }
+
+    /** Restricts the account's GitHub identity, as an erasure request does. Deleting the returned row lifts it. */
+    private UUID restrict(long account) {
+        long provider = Objects.requireNonNull(providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseGet(
+                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
+                .getId());
+        var identity = new Identity();
+        identity.setAccount(accounts.findById(account).orElseThrow());
+        identity.setProviderId(provider);
+        identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
+        identity.setTeamKey("");
+        identities.save(identity);
+        return databaseTestUtils.erase(provider, identity.getProviderUserKey(), "");
     }
 }

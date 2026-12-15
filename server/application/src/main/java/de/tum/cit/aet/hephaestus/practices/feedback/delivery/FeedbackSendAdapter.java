@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.action.CheckResult;
 import de.tum.cit.aet.hephaestus.core.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRestoreCheck;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSendQueue;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import java.util.Arrays;
 import java.util.Objects;
@@ -24,6 +25,7 @@ public record FeedbackSendAdapter(
         ActionKind kind,
         FeedbackSendService sender,
         FeedbackSendTransactions transactions,
+        CardCommandSettlement commands,
         @Nullable FeedbackRestoreCheck restore)
         implements ActionAdapter, RestoreFollowUp {
 
@@ -53,10 +55,10 @@ public record FeedbackSendAdapter(
 
     @Override
     public void ended(ActionEnded ended) {
-        transactions.ended(
-                Objects.requireNonNull(ended.workspaceId()),
-                FeedbackSendQueue.feedbackOf(ended.idempotencyKey()),
-                ended.state(),
-                ended.reason());
+        long workspaceId = Objects.requireNonNull(ended.workspaceId());
+        var feedbackId = FeedbackSendQueue.feedbackOf(ended.idempotencyKey());
+        transactions.ended(workspaceId, feedbackId, ended.state(), ended.reason());
+        // A person's command on the copy settles from what the send left (CARD-COMMANDS § 4.3).
+        commands.ended(workspaceId, feedbackId, ended.reason());
     }
 }

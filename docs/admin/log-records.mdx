@@ -182,6 +182,12 @@ For a set, `team_work.ends_on_day` and `team_work.keep_until_day` hold the end a
 `team_work.versions_shortened` counts the versions that the change ended earlier.
 The fact names no person, so the event carries all of it for a recovery without the journal bucket.
 
+The `person_data.source_owner_missing` event is an `ERROR`.
+It means that no module of the release names the people of an item kind, so the server withholds every source of that kind.
+It carries only the kind in `item.kind`.
+Each server logs it once for each kind after it starts.
+No alert covers it: [Privacy jobs](./production-operations-runbook#privacy-jobs) in the runbook gives the action.
+
 ## Agent-job lifecycle
 
 Lifecycle records contain `event.name`, `job.id`, `workspace.id`, `review.id`, `job.phase`,
