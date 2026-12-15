@@ -76,10 +76,10 @@ const preview = { document, tooLarge: false };
 
 const ok = <T>(value: T): Answer<T> => ({ ok: true, value });
 const refused = (problem: Problem): Answer<never> => ({ ok: false, problem });
-const documented = (status: number, slug: string, detail = "The server's reason."): Problem => ({
+const documented = (status: number, slug: string, reason = "The server's reason."): Problem => ({
 	status,
 	slug,
-	detail,
+	detail: reason,
 });
 
 function setup() {
@@ -106,7 +106,9 @@ function setup() {
 	const reloadTeams = mock.fn();
 	const flow = createReviewFlow({
 		session,
-		render() {},
+		render() {
+			/* The tests read the view. */
+		},
 		reloadTeams,
 		now: () => time,
 		async wait(delay, signal) {
@@ -160,7 +162,9 @@ async function ready(h: Harness, teams: HostTeam[] = [team]) {
 
 async function choose(h: Harness, which: HostTeam) {
 	const value = h.flow.view().teams.find(({ label }) => label.startsWith(which.teamName))?.value;
-	assert.ok(value);
+	if (value === undefined) {
+		assert.fail(`No choice for ${which.teamName}.`);
+	}
 	h.flow.chooseTeam(value);
 	await setImmediate();
 }
@@ -223,7 +227,10 @@ await test("the submission is exactly the previewed document, then its review is
 	assert.equal(body.kind, "team.board");
 	assert.equal(body.normalizer, "figma-selection/1");
 	assert.equal(decode(body), JSON.stringify(document));
-	assert.deepEqual(Object.keys(body).sort(), ["document", "kind", "normalizer", "requestKey"]);
+	assert.deepEqual(
+		new Set(Object.keys(body)),
+		new Set(["document", "kind", "normalizer", "requestKey"]),
+	);
 	assert.deepEqual(h.session.requestReview.mock.calls[0]?.arguments, [team, "v-4"]);
 	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-1"]);
 	assert.deepEqual(h.session.submitVersion.mock.calls[0]?.arguments[0], team);
@@ -341,8 +348,8 @@ await test("a submission holds the choices, and its answer is dropped after a si
 	await choose(h, team);
 	let finish: ((answer: Answer<typeof submitted>) => void) | undefined;
 	h.session.submitVersion.mock.mockImplementationOnce(
-		// oxlint-disable-next-line promise/avoid-new -- Hold the answer while the member changes the team.
 		async () =>
+			// oxlint-disable-next-line promise/avoid-new -- Hold the answer while the member changes the team.
 			new Promise((resolve) => {
 				finish = resolve;
 			}),
@@ -370,7 +377,7 @@ await test("a change of the preview cancels a submission that is not sent yet", 
 	h.session.submitVersion.mock.mockImplementationOnce(async (_team, _body, cancel) => {
 		assert.equal(cancel?.aborted, false);
 		h.flow.setPreview(undefined);
-		assert.equal(cancel?.aborted, true);
+		assert.equal(cancel.aborted, true);
 		return refused({ status: 0, slug: "not-sent" });
 	});
 	await h.flow.submit();
@@ -569,7 +576,7 @@ await test("server text that holds HTML reaches the panel only as text", async (
 	assert.equal(result[1]?.text, html);
 	const elements = textElements(result, (tag) => ({ tag, textContent: null as string | null }));
 	assert.equal(elements[1]?.textContent, html);
-	assert.deepEqual(Object.keys(elements[1] ?? {}).sort(), ["tag", "textContent"]);
+	assert.deepEqual(new Set(Object.keys(elements[1])), new Set(["tag", "textContent"]));
 });
 
 await test("polling reads every 5 seconds for 2 minutes, then every 30, and ends after 30 minutes", async () => {
@@ -729,7 +736,7 @@ await test("an item with a latest review offers it, so a reopened panel finds th
 	h.flow.chooseTarget("8");
 	assert.equal(h.flow.view().latest, false);
 	h.flow.chooseTarget("7");
-	h.flow.showLatest();
+	await h.flow.showLatest();
 	await setImmediate();
 	assert.deepEqual(h.session.readReview.mock.calls[0]?.arguments, [team, "r-9"]);
 	assert.equal(h.session.submitVersion.mock.callCount(), 0);
@@ -740,5 +747,12 @@ await test("a request key is a version 4 UUID from Web Crypto's random bytes", (
 		getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
 	});
 	assert.match(key, /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/u);
+	const ones = newRequestKey({
+		getRandomValues: <T extends ArrayBufferView>(bytes: T) => {
+			new Uint8Array(bytes.buffer).fill(0xff);
+			return bytes;
+		},
+	});
+	assert.equal(ones, "ffffffff-ffff-4fff-bfff-ffffffffffff");
 	assert.notEqual(newRequestKey(globalThis.crypto), key);
 });

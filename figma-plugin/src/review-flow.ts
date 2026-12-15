@@ -69,9 +69,10 @@ interface Options {
 /** A random version 4 UUID from Web Crypto, which the panel has without `crypto.randomUUID`. */
 export function newRequestKey(crypto: Pick<Crypto, "getRandomValues">) {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
-	bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
-	bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
-	const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+	const digits = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+	// Version 4 in the 13th digit, and the variant bits 10 in the 17th digit (RFC 9562).
+	const variant = "89ab"[Number.parseInt(digits.charAt(16), 16) % 4] ?? "8";
+	const hex = `${digits.slice(0, 12)}4${digits.slice(13, 16)}${variant}${digits.slice(17)}`;
 	return [
 		hex.slice(0, 8),
 		hex.slice(8, 12),
@@ -107,7 +108,7 @@ function waitText({ retryAfterMs }: Problem) {
 
 /** The sentence for a refused submission. Raw error text never reaches the panel. */
 function submissionText({ status, slug }: Problem) {
-	switch (slug) {
+	switch (slug ?? "") {
 		case "request-key-reused": {
 			return "An earlier attempt stored different work under this request. Select Request review to send this preview.";
 		}
@@ -325,7 +326,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			answer = { ok: false, problem: UNREACHABLE };
 		}
 		if (signal.aborted) {
-			return undefined;
+			return;
 		}
 		if (answer === undefined) {
 			busy = false;
@@ -383,10 +384,14 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 	}
 
 	/** One read of the open review, and how long to wait before the next one. `undefined` ends the polling. */
-	async function readOnce(chosen: HostTeam, reviewId: string, signal: AbortSignal) {
+	async function readOnce(
+		chosen: HostTeam,
+		reviewId: string,
+		signal: AbortSignal,
+	): Promise<number | undefined> {
 		const answer = await ask(signal, async () => session.readReview(chosen, reviewId));
 		if (answer === undefined) {
-			return undefined;
+			return;
 		}
 		if (answer.ok) {
 			message = "";
@@ -442,7 +447,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 					return;
 				}
 				const delay = elapsed < FAST_POLL_WINDOW_MS ? FAST_POLL_MS : SLOW_POLL_MS;
-				await wait(Math.max(delay, extra ?? 0), signal);
+				await wait(Math.max(delay, extra), signal);
 				if (signal.aborted) {
 					return;
 				}
@@ -583,14 +588,14 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 				emit();
 			} else if (first && next.length === 1 && next[0] !== undefined) {
 				selectTeam(next[0]);
-			} else if (team !== undefined) {
+			} else if (team === undefined) {
+				emit();
+			} else {
 				// The member chooses the next team. Never moves their work to the one that is left.
 				const text = gone === "" ? `Hephaestus no longer lists ${team.teamName} for you.` : gone;
 				endScope();
 				team = undefined;
 				message = text;
-				emit();
-			} else {
 				emit();
 			}
 		},

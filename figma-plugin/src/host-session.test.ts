@@ -1745,8 +1745,7 @@ await test("the team read returns the items and refuses an answer that is not a 
 		newestSubmittedAt: "2026-12-10T12:00:00Z",
 	};
 	const answers = [{ ...team, items: [item] }, { ...team }, { ...team, items: [{ itemId: "7" }] }];
-	let next = 0;
-	const { session, pair } = harness(() => Response.json(answers[next++]));
+	const { session, pair } = harness(() => Response.json(answers.shift()));
 	await pair();
 	assert.deepEqual(await session.getTeam(team), { ok: true, value: { ...team, items: [item] } });
 	await assert.rejects(session.getTeam(team), /expected response/u);
@@ -1785,9 +1784,8 @@ await test("a refused call returns its kind, the server's detail and when to ask
 			),
 		() => Response.json({ message: "not a problem" }, { status: 502 }),
 	];
-	let next = 0;
 	const { session, pair, now } = harness(
-		() => answers[next++]?.() ?? new Response(null, { status: 500 }),
+		() => answers.shift()?.() ?? new Response(null, { status: 500 }),
 	);
 	await pair();
 	const asked = now();
@@ -1829,8 +1827,7 @@ await test("a review request and a review read check what the server answers", a
 		observations: [],
 	};
 	const answers = [{ reviewId }, {}, review, { ...review, observations: [{ practiceName: "x" }] }];
-	let next = 0;
-	const { session, pair, requests } = harness(() => Response.json(answers[next++]));
+	const { session, pair, requests } = harness(() => Response.json(answers.shift()));
 	await pair();
 	assert.deepEqual(await session.requestReview(team, versionId), { ok: true, value: { reviewId } });
 	await assert.rejects(session.requestReview(team, versionId), /expected response/u);
@@ -1870,8 +1867,11 @@ await test("a call that is canceled while the token refreshes is never sent", as
 
 await test("a submission that gets no answer ends after its deadline", async (t) => {
 	const { session, pair } = harness(
-		// oxlint-disable-next-line promise/avoid-new -- A server that never answers.
-		async () => new Promise<Response>(() => undefined),
+		async () =>
+			// oxlint-disable-next-line promise/avoid-new -- A server that never answers.
+			new Promise<Response>(() => {
+				/* The answer never comes. */
+			}),
 	);
 	await pair();
 	t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -1893,13 +1893,16 @@ function flowOn(session: ReturnType<typeof harness>["session"]) {
 			/* These tests set the teams. */
 		},
 		now: Date.now,
-		// oxlint-disable-next-line promise/avoid-new -- The poll never wakes in these tests.
-		wait: async () => new Promise<void>(() => undefined),
+		wait: async () =>
+			// oxlint-disable-next-line promise/avoid-new -- The poll never wakes in these tests.
+			new Promise<void>(() => {
+				/* The poll never wakes. */
+			}),
 		newKey: () => `key-${(keys += 1)}`,
 	});
 	return {
 		flow,
-		show(text: string) {
+		show: (text: string) => {
 			flow.setPreview({
 				document: {
 					normalizer: "figma-selection/1",
@@ -1909,7 +1912,7 @@ function flowOn(session: ReturnType<typeof harness>["session"]) {
 				tooLarge: false,
 			});
 		},
-		async connect(teams: HostTeam[]) {
+		connect: async (teams: HostTeam[]) => {
 			flow.setTeams(teams);
 			await setImmediate();
 		},

@@ -208,10 +208,11 @@ function problemOf(response: Response, error: unknown, now: number): Problem {
 		error.status === status &&
 		typeof error.detail === "string";
 	const slug = documented ? pairingProblemSlug(error) : undefined;
+	const detail = documented && typeof error.detail === "string" ? error.detail : undefined;
 	return {
 		status,
 		...(slug === undefined ? {} : { slug }),
-		...(documented ? { detail: error.detail as string } : {}),
+		...(detail === undefined ? {} : { detail }),
 		...(retryAfter === null ? {} : { retryAfterMs: retryDelay(retryAfter, now) }),
 	};
 }
@@ -797,7 +798,8 @@ export function createHostSession({
 					if (cancel?.aborted === true) {
 						throw notSent;
 					}
-					const { token } = (sent = tokens.access);
+					sent = tokens.access;
+					const { token } = sent;
 					return sessionDeadline(
 						async (requestSignal) => send(token, requestSignal),
 						signal,

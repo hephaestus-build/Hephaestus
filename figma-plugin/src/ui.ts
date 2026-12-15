@@ -87,17 +87,19 @@ const { session, reloadTeams } = mountSession({
 const flow = createReviewFlow({
 	session,
 	render: review,
-	reloadTeams: () => void reloadTeams(),
+	reloadTeams: () => {
+		void reloadTeams();
+	},
 	now: Date.now,
 	wait,
 	newKey: () => newRequestKey(globalThis.crypto),
 });
 
 for (const [id, act] of [
-	["review-submit", () => flow.submit()],
-	["review-retry", () => flow.retry()],
-	["review-latest", () => flow.showLatest()],
-	["review-check", () => flow.checkAgain()],
+	["review-submit", async () => flow.submit()],
+	["review-retry", async () => flow.retry()],
+	["review-latest", async () => flow.showLatest()],
+	["review-check", async () => flow.checkAgain()],
 ] as const) {
 	byId(id, HTMLButtonElement).addEventListener("click", () => {
 		void act();
