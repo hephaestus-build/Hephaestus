@@ -210,7 +210,8 @@ The composer's **guardrails** check the destination, the observation references,
 
 `ABSENCE_HITS_UNEXPLAINED` (`absence_hits_unexplained`) marks a withheld candidate with a search for what it calls absent that found matches, and that does not say what those matches are.
 
-`ABSENCE_UNBOUNDED` (`absence_unbounded`) marks a withheld candidate that says something is absent from a source whose capture did not read some content, and that does not name that content as its limit.
+`ABSENCE_UNBOUNDED` (`absence_unbounded`) marks a withheld candidate that says something is absent from a source with unread content.
+The candidate does not name that content as its limit.
 That content is unread content, such as images.
 
 `MET_ON_INCOMPLETE_CAPTURE` (`met_on_incomplete_capture`) marks a withheld Met that speaks for the whole of what it judges.

@@ -842,9 +842,12 @@ One exception: unread content.
 The codes `IMAGE`, `MEDIA`, `EMBED` and `WIDGET` name content that a capture counts but does not read as text (`UnreadContent`).
 When these are a source's only limitations, the capture holds the whole text of the source.
 A search over that text can then back an absence, if the result names each unread kind as its limit.
-The search `boundary` must name each kind, and so must the summary, the explanation or a problem, for example "among the text on the board; images were not read".
+
+The search `boundary` must name each kind.
+The summary, the explanation or a problem must name each kind too, for example "among the text on the board (images were not read)".
 Otherwise admission withholds the result as `absence_unbounded`, and a correction can add the names.
 A Met that speaks for the whole of such a source follows the same rule.
+
 An inapplicability warrant over such a source stays withheld, because the unread content can be the work that it calls absent.
 `DRAWING` is no unread content, because a drawing can be an arrow between two texts.
 `HIDDEN`, `EXCLUDED` and `NOT_CAPTURED` can hide text, so they are not unread content either.
