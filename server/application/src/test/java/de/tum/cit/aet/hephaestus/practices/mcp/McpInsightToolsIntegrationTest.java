@@ -130,7 +130,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldReturnOnlyThisWorkspacesTimingFactsAndNoPersonOrFeedbackFields() {
         waiting(local, now.minusSeconds(900));
-        finished(data.onOtherWork(local), 60);
+        for (int i = 0; i < 5; i++) {
+            finished(data.onOtherWork(local), 60);
+        }
         var foreign = data.inAnotherWorkspace(local);
         waiting(foreign, now.minusSeconds(1200));
         finished(data.onOtherWork(foreign), 300);

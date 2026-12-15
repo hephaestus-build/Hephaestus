@@ -4497,19 +4497,25 @@ export const zReviewBoundFeedback = z.object({
 	withdrawn: z.boolean(),
 });
 
+/**
+ * One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ */
 export const zReviewBucket = z.object({
 	feedback: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	results: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	reviews: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
@@ -4726,6 +4732,78 @@ export const zReviewOn = z.object({
  */
 export const zReviewOrigin = z.string();
 
+/**
+ * Feedback by delivery state. A count read from 1 to 4 reviews is null
+ */
+export const zReviewOverviewFeedbackCounts = z.object({
+	awaitingApproval: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	delivered: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	failed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	ready: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	rejected: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	replaced: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	unconfirmed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	withheld: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+});
+
+/**
+ * Observations by outcome. A count read from 1 to 4 reviews is null
+ */
+export const zReviewOverviewResultCounts = z.object({
+	couldNotDetermine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	doesNotApply: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	met: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	notMet: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+});
+
 export const zReviewPairStatus = z.enum(["LISTED", "JUDGED", "REUSED", "WITHHELD", "NOT_REVIEWED"]);
 
 /**
@@ -4809,6 +4887,22 @@ export const zOffsetPageDtoReviewFeedback = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
+/**
+ * One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ */
+export const zReviewPracticeCounts = z.object({
+	feedback: zReviewOverviewFeedbackCounts.nullable(),
+	group: zGroupRef.nullable(),
+	practiceName: z.string(),
+	practiceSlug: z.string(),
+	results: zReviewOverviewResultCounts.nullable(),
+	resultsMarkedIncorrect: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+});
+
 export const zReviewPracticeStatus = z.enum([
 	"QUEUED",
 	"READY",
@@ -4885,18 +4979,6 @@ export const zReviewResultCounts = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	notMet: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-export const zReviewPracticeCounts = z.object({
-	feedback: zReviewFeedbackCounts,
-	group: zGroupRef.nullable(),
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	results: zReviewResultCounts,
-	resultsMarkedIncorrect: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
@@ -5082,23 +5164,30 @@ export const zItemTrace = z.object({
 	reviews: z.array(zReviewRef),
 });
 
+/**
+ * Reviews by status. Queued and running counts are exact. A finished status count of 1 to 4 reviews is null. If a review bucket has 1 to 4 reviews, all finished status counts are null, including 0.
+ */
 export const zReviewStatusCounts = z.object({
 	cancelled: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	complete: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	failed: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	partial: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	queued: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -5133,19 +5222,28 @@ export const zReviewTimeShares = z.object({
 	runUnsplit: z.number(),
 });
 
+/**
+ * Why the stage shares are null. WITHHELD means the breakdown has a withheld count. RETRIED means earlier attempt times are unavailable. NO_MEASURED_TIME means there is no positive measured stage time.
+ */
+export const zReviewTimeSharesUnavailable = z.enum(["WITHHELD", "RETRIED", "NO_MEASURED_TIME"]);
+
+/**
+ * One stage's measurements. All three are null when the stage was measured on 1 to 4 reviews or a part of the stage is withheld. A zero count is shown only when the stage is shown.
+ */
 export const zReviewTimingStage = z.object({
-	count: z.int(),
+	count: z.int().nullable(),
 	medianSeconds: z.number().nullable(),
 	p90Seconds: z.number().nullable(),
 });
 
 export const zReviewTiming = z.object({
 	asked: zReviewTimingStage,
-	feedbackWithheldAsMerged: z.int(),
+	feedbackWithheldAsMerged: z.int().nullable(),
 	finished: zReviewTimingStage,
-	finishedAfterMerge: z.int(),
-	finishedAfterMergeStartedByMerge: z.int(),
+	finishedAfterMerge: z.int().nullable(),
+	finishedAfterMergeStartedByMerge: z.int().nullable(),
 	finishedShares: zReviewTimeShares.nullable(),
+	finishedSharesUnavailable: zReviewTimeSharesUnavailable.nullable(),
 	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	model: zReviewTimingStage,
 	posted: zReviewTimingStage,
@@ -5155,6 +5253,7 @@ export const zReviewTiming = z.object({
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	total: zReviewTimingStage,
 	totalShares: zReviewTimeShares.nullable(),
+	totalSharesUnavailable: zReviewTimeSharesUnavailable.nullable(),
 	waitingLong: z.int(),
 });
 
@@ -6800,17 +6899,21 @@ export const zTeamWorkRetention = z.object({
 
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
+/**
+ * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.
+ */
 export const zReviewOverview = z.object({
 	bucket: zTimeBucketSize,
 	buckets: z.array(zReviewBucket),
-	feedback: zReviewFeedbackCounts,
+	feedback: zReviewOverviewFeedbackCounts.nullable(),
 	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	practices: z.array(zReviewPracticeCounts),
-	results: zReviewResultCounts,
+	results: zReviewOverviewResultCounts.nullable(),
 	resultsMarkedIncorrect: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
 	reviews: zReviewStatusCounts,
 	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });

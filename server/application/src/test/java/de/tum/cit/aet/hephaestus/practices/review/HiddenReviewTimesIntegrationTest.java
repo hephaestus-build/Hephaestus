@@ -230,35 +230,36 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
         assertThat(ids(body(dayStart))).doesNotContain(ofTeam.getReviewId());
     }
 
-    /** R16: the overview counts a hidden review in a window by its UTC day only, as the list does. */
+    /** R16: the overview counts a hidden review on its UTC day, with every other review of that day. */
     @Test
-    void shouldCountAHiddenReviewInTheOverviewByItsUtcDayOnly() {
+    void shouldCountAHiddenReviewInTheOverviewOnItsUtcDay() {
+        morePersonReviewsOfTheDay(2);
         var aroundIt =
                 "/practices/reviews/overview?from=" + HIDDEN_AT.minusSeconds(60) + "&to=" + HIDDEN_AT.plusSeconds(60);
-        var dayStart = "/practices/reviews/overview?from=" + DAY + "&to=" + DAY.plusSeconds(60);
+        var dayBefore = "/practices/reviews/overview?from=" + DAY.minus(1, ChronoUnit.DAYS) + "&to=" + DAY;
 
-        assertThat(overviewReviews(body(aroundIt))).isZero();
-        assertThat(overviewReviews(body(dayStart))).isEqualTo(1);
+        assertThat(overviewReviews(body(aroundIt))).isEqualTo(5);
+        assertThat(overviewReviews(body(dayBefore))).isZero();
 
         joinTeam();
-        assertThat(overviewReviews(body(aroundIt))).isEqualTo(1);
-        assertThat(overviewReviews(body(dayStart))).isZero();
+        assertThat(overviewReviews(body(aroundIt))).isEqualTo(5);
     }
 
     /** R17: the timing of the reviews leaves out a hidden review, whose durations are exact timings. */
     @Test
     void shouldLeaveAHiddenReviewOutOfTheTimings() {
+        morePersonReviewsOfTheDay(3);
         var ofDay = "/practices/reviews/timing?from=" + DAY + "&to=" + DAY.plus(1, ChronoUnit.DAYS);
 
-        assertThat(body(ofDay).path("asked").get("count").asLong()).isEqualTo(2);
+        assertThat(body(ofDay).path("asked").get("count").asLong()).isEqualTo(5);
 
         joinTeam();
-        assertThat(body(ofDay).path("asked").get("count").asLong()).isEqualTo(3);
+        assertThat(body(ofDay).path("asked").get("count").asLong()).isEqualTo(6);
     }
 
-    /** R18: an all-time range starts at the first review, a hidden one at its UTC day. */
+    /** R18: an all-time range starts at the first review's UTC day. */
     @Test
-    void shouldStartAnAllTimeRangeAtAHiddenFirstReviewsUtcDay() {
+    void shouldStartAnAllTimeRangeAtTheFirstReviewsUtcDay() {
         jdbc.sql("UPDATE review SET created_at = created_at - interval '1 day' WHERE id = :id")
                 .param("id", ofTeam.getReviewId())
                 .update();
@@ -270,7 +271,19 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
 
         joinTeam();
         assertThat(time(body("/practices/reviews/overview?allTime=true"), "from"))
-                .isEqualTo(HIDDEN_AT.minus(1, ChronoUnit.DAYS));
+                .isEqualTo(firstDay);
+    }
+
+    /** More completed reviews of the person on the same day, so a figure of that day is not withheld. */
+    private void morePersonReviewsOfTheDay(int count) {
+        for (int i = 0; i < count; i++) {
+            var result = data.result(data.onOtherWork(scm), ResultOutcome.MET, LATER_AT.plusSeconds(i));
+            jdbc.sql("UPDATE review SET created_at = :created, completed_at = :completed WHERE id = :id")
+                    .param("created", Timestamp.from(LATER_AT.plusSeconds(i)))
+                    .param("completed", Timestamp.from(LATER_AT.plusSeconds(1800 + i)))
+                    .param("id", result.getReviewId())
+                    .update();
+        }
     }
 
     /** The completed reviews that an overview counts, checked against the sum of its buckets. */
@@ -340,9 +353,8 @@ class HiddenReviewTimesIntegrationTest extends BaseIntegrationTest {
     }
 
     private void waitSince(UUID review, Instant at) {
-        jdbc.sql(
-                        "UPDATE agent_run SET available_at = :at"
-                                + " WHERE id IN (SELECT run_id FROM review_job WHERE workspace_id = :ws AND review_id = :review)")
+        jdbc.sql("UPDATE agent_run SET available_at = :at WHERE id IN (SELECT run_id FROM review_job WHERE"
+                        + " workspace_id = :ws AND review_id = :review)")
                 .param("at", Timestamp.from(at))
                 .param("ws", ws)
                 .param("review", review)

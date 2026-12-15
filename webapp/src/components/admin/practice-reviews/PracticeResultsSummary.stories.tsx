@@ -126,3 +126,18 @@ export const LoadFailed = meta.story({
 		await expect(retry).toHaveBeenCalledOnce();
 	},
 });
+
+/** Fewer than five reviews judged the practice: the summary gives no figure. */
+export const Withheld = meta.story({
+	args: {
+		counts: {
+			status: "ready",
+			stale: false,
+			counts: { ...thinControllers, results: null, resultsMarkedIncorrect: null, feedback: null },
+		},
+	},
+	play: async ({ canvas }) => {
+		canvas.getByText("Figures for this practice are not shown for this range.");
+		await expect(canvas.queryByText("Observations", { selector: "dt" })).toBeNull();
+	},
+});

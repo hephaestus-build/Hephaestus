@@ -1,11 +1,12 @@
 import type { ReviewOverview } from "@/api/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
+import type { ShownSum } from "@/lib/small-counts";
 
 /**
  * How many rows a list holds, read without the rows: `stale` while the previous range's count stands
- * in for the range just chosen.
+ * in for the range just chosen. `null` or a missing part where the server withholds the figure.
  */
-export type ReviewCountState = PanelState<{ total: number; stale: boolean }>;
+export type ReviewCountState = PanelState<{ total: ShownSum | null; stale: boolean }>;
 
 /** The period of the same length before the range, which a total is set against. */
 interface PreviousReviewPeriod {

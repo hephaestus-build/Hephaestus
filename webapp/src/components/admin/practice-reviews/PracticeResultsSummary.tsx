@@ -15,8 +15,15 @@ import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { RESULT_MARK_DEFS } from "@/components/practice-vocabulary/result-mark-defs";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	exactCount,
+	REVIEW_FIGURE_WITHHELD,
+	shownFigure,
+	type ShownSum,
+	sumText,
+} from "@/lib/small-counts";
 
-import { feedbackComposed } from "./practice-totals";
+import { feedbackComposed, isWithheldRow } from "./practice-totals";
 import { familyCount, resultSlots, slotsTotal } from "./review-outcomes";
 
 export interface PracticeResultsSummaryProps {
@@ -118,10 +125,18 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 			</p>
 		);
 	}
+	if (isWithheldRow(state.counts)) {
+		return (
+			<p className="max-w-sm text-sm text-muted-foreground">
+				Figures for this practice are not shown for this range.
+			</p>
+		);
+	}
 	const { results, resultsMarkedIncorrect, feedback } = state.counts;
-	const slots = resultSlots(results);
-	const total = slotsTotal(slots);
-	const feedbackTotal = feedbackComposed(feedback);
+	const slots = results === null ? [] : resultSlots(results);
+	const total = results === null ? null : slotsTotal(slots);
+	const composed = feedback === null ? null : feedbackComposed(feedback);
+	const delivered = feedback === null ? null : familyCount(feedback, "DELIVERED");
 	return (
 		<dl
 			aria-busy={state.stale || undefined}
@@ -130,24 +145,37 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 				state.stale && STALE,
 			)}
 		>
-			<Figure label="Observations" value={String(total)}>
+			<Figure label="Observations" value={sumText(total)}>
 				{slots
-					.filter((slot) => slot.count > 0)
-					.map((slot) => `${slot.count} ${slot.label}`)
+					.filter((slot) => slot.count > 0 || (slot.missing ?? 0) > 0)
+					.map((slot) =>
+						(slot.missing ?? 0) > 0
+							? `${slot.label}: ${REVIEW_FIGURE_WITHHELD}`
+							: `${slot.count} ${slot.label}`,
+					)
 					.join(" · ")}
 			</Figure>
 			<Figure
 				label={RESULT_MARK_DEFS.INCORRECT.label}
-				value={`${resultsMarkedIncorrect} of ${total}`}
+				value={outOf(
+					resultsMarkedIncorrect === null ? null : shownFigure(resultsMarkedIncorrect),
+					total,
+				)}
 			/>
 			<Figure
 				label="Feedback delivered"
-				value={
-					feedbackTotal === 0 ? "None" : `${familyCount(feedback, "DELIVERED")} of ${feedbackTotal}`
-				}
+				value={exactCount(composed) === 0 ? "None" : outOf(delivered, composed)}
 			/>
 		</dl>
 	);
+}
+
+/** "3 of 12", and the count alone where either side is withheld in part. */
+function outOf(count: ShownSum | null, whole: ShownSum | null): string {
+	const of = exactCount(whole);
+	return exactCount(count) === undefined || of === undefined
+		? sumText(count)
+		: `${sumText(count)} of ${of}`;
 }
 
 function Figure({ label, value, children }: { label: string; value: string; children?: string }) {

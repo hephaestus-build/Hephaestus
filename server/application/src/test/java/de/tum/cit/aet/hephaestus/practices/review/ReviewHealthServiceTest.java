@@ -232,7 +232,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
 
     private void p90(@Nullable Double value) {
         var window = new TimeRange(NOW.minus(Duration.ofDays(7)), NOW);
-        var queueStage = new ReviewTimingStageDTO(0, null, value);
+        var queueStage = new ReviewTimingStageDTO(0L, null, value);
         when(timing.timing(WORKSPACE, window))
                 .thenReturn(new ReviewTimingDTO(
                         window.from(),
@@ -244,13 +244,15 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                         queueStage,
                         queueStage,
                         null,
+                        null,
                         queueStage,
+                        null,
                         null,
                         queueStage,
                         0,
-                        0,
-                        0,
-                        0));
+                        0L,
+                        0L,
+                        0L));
     }
 
     private void settings(PracticeDeliveryStatus status, int repositories, int people, FeedbackMode mode) {

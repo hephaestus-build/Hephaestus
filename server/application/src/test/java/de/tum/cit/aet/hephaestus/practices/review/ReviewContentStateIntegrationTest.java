@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -306,22 +307,32 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountTeamRunsInTheOverviewAndLimitTheirOutcomesToMembers() {
-        data.mark(ofTeam, ResultMarkKind.INCORRECT, developer);
-        withheld(ofTeam);
+        // Five reviews of each audience, so that each figure is shown.
+        var teamResults = new ArrayList<>(List.of(ofTeam));
+        for (int i = 0; i < 4; i++) {
+            shownResult();
+            var another = shownResult();
+            rows.readBy(another.getReviewId(), team);
+            teamResults.add(another);
+        }
+        teamResults.forEach(result -> {
+            data.mark(result, ResultMarkKind.INCORRECT, developer);
+            withheld(result);
+        });
         // A hidden review counts at the start of its UTC day (ADR 0125 decision 14).
         var path = "/practices/reviews/overview?from=" + at.truncatedTo(ChronoUnit.DAYS) + "&to=" + at.plusSeconds(120);
         var outside = body(path);
-        assertThat(outside.path("reviews").path("complete").asInt()).isEqualTo(2);
+        assertThat(outside.path("reviews").path("complete").asInt()).isEqualTo(10);
         assertThat(outside.path("resultsMarkedIncorrect").asInt()).isZero();
-        assertThat(outside.path("results").path("notMet").asInt()).isOne();
+        assertThat(outside.path("results").path("notMet").asInt()).isEqualTo(5);
         assertThat(outside.path("feedback").path("withheld").asInt()).isZero();
 
         joinTeam();
         var inside = body(path);
         assertThat(inside.path("reviews")).isEqualTo(outside.path("reviews"));
-        assertThat(inside.path("resultsMarkedIncorrect").asInt()).isOne();
-        assertThat(inside.path("results").path("notMet").asInt()).isEqualTo(2);
-        assertThat(inside.path("feedback").path("withheld").asInt()).isOne();
+        assertThat(inside.path("resultsMarkedIncorrect").asInt()).isEqualTo(5);
+        assertThat(inside.path("results").path("notMet").asInt()).isEqualTo(10);
+        assertThat(inside.path("feedback").path("withheld").asInt()).isEqualTo(5);
     }
 
     @Test
@@ -331,9 +342,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var from = at.minusSeconds(3600);
         var to = Instant.now().plusSeconds(60);
 
-        assertThat(timing.withheldAfterMerge(ws, from, to, TeamReaders.parameter(Set.of(team)), "{}"))
+        assertThat(timing.withheldAfterMerge(ws, from, to, TeamReaders.parameter(Set.of(team)), "{}")
+                        .getPieces())
                 .isEqualTo(2);
-        assertThat(timing.withheldAfterMerge(ws, from, to, "{}", "{}")).isOne();
+        assertThat(timing.withheldAfterMerge(ws, from, to, "{}", "{}").getPieces())
+                .isOne();
     }
 
     /**
@@ -344,32 +357,40 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var recent = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(60);
         // One pull request: the fixture names each repository alike, and a workspace monitors a name once.
         var merged = onMergedPullRequest(recent);
-        var mine = data.result(merged, ResultOutcome.NOT_MET, recent);
-        // One open result per practice and item; the timing route reads reviews and feedback, not results.
-        jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
-                .param("id", mine.getId())
-                .update();
-        var theirs = data.result(merged, ResultOutcome.NOT_MET, recent);
-        rows.readBy(theirs.getReviewId(), team);
-        withheldAfterMerge(mine, recent);
-        withheldAfterMerge(theirs, recent);
+        // Five reviews of each audience, so that each figure is shown. One open result per practice and item, and the
+        // timing route reads reviews and feedback, not results, so each earlier result ends.
+        for (int i = 0; i < 10; i++) {
+            var result = data.result(merged, ResultOutcome.NOT_MET, recent);
+            jdbc.sql("UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = :id")
+                    .param("id", result.getId())
+                    .update();
+            if (i >= 5) {
+                rows.readBy(result.getReviewId(), team);
+            }
+            withheldAfterMerge(result, recent);
+        }
         var range = "/practices/reviews/timing?from=" + recent.minusSeconds(600) + "&to="
                 + Instant.now().plusSeconds(60);
 
         var outside = body(range);
-        assertThat(outside.path("feedbackWithheldAsMerged").asLong()).isOne();
-        assertThat(outside.path("finishedAfterMerge").asLong()).isOne();
+        assertThat(outside.path("feedbackWithheldAsMerged").asLong()).isEqualTo(5);
+        assertThat(outside.path("finishedAfterMerge").asLong()).isEqualTo(5);
 
         joinTeam();
         var inside = body(range);
-        assertThat(inside.path("feedbackWithheldAsMerged").asLong()).isEqualTo(2);
-        assertThat(inside.path("finishedAfterMerge").asLong()).isEqualTo(2);
+        assertThat(inside.path("feedbackWithheldAsMerged").asLong()).isEqualTo(10);
+        assertThat(inside.path("finishedAfterMerge").asLong()).isEqualTo(10);
     }
 
     /** A team review's stage times are exact, so only a member of its team reads them (ADR 0125 decision 14). */
     @Test
     void shouldTimeATeamReviewOnlyForTheMembersOfItsTeam() {
-        for (var result : List.of(shown, ofTeam)) {
+        // Five of the person's reviews, so that the figures without the team's review are shown.
+        var timed = new ArrayList<>(List.of(shown, ofTeam));
+        for (int i = 0; i < 4; i++) {
+            timed.add(shownResult());
+        }
+        for (var result : timed) {
             jdbc.sql("UPDATE review SET public_review_at = completed_at WHERE id = :id")
                     .param("id", result.getReviewId())
                     .update();
@@ -379,12 +400,12 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var range = "/practices/reviews/timing?from=" + at.minusSeconds(120) + "&to=" + at.plusSeconds(120);
         var outside = body(range);
         for (var stage : List.of("finished", "posted", "read", "total"))
-            assertThat(outside.path(stage).path("count").asInt()).as(stage).isOne();
+            assertThat(outside.path(stage).path("count").asInt()).as(stage).isEqualTo(5);
 
         joinTeam();
         var inside = body(range);
         for (var stage : List.of("finished", "posted", "read", "total"))
-            assertThat(inside.path(stage).path("count").asInt()).as(stage).isEqualTo(2);
+            assertThat(inside.path(stage).path("count").asInt()).as(stage).isEqualTo(6);
     }
 
     @Test
@@ -598,6 +619,14 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         withheldAfterMerge(ended);
         withheldAfterMerge(shown);
         data.mark(ended, ResultMarkKind.INCORRECT, developer);
+        // A single unmarked observation would withhold the containing overview breakdown.
+        data.mark(shown, ResultMarkKind.INCORRECT, developer);
+        // Five more reviews that stay, so that each figure is shown before and after the version ends.
+        for (int i = 0; i < 5; i++) {
+            var stays = shownResult();
+            data.mark(stays, ResultMarkKind.INCORRECT, developer);
+            withheldAfterMerge(stays);
+        }
         var filter = "?from=" + at.minusSeconds(1) + "&to=" + at.plusSeconds(1);
         var overviewPath = "/practices/reviews/overview" + filter;
         var timingPath = "/practices/reviews/timing" + filter;
@@ -625,6 +654,50 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                         .get("withheld")
                         .asInt())
                 .isOne();
+    }
+
+    @Test
+    void shouldCountOnlyIndividuallyShownReviewsInContentAndTimingFiguresUnderAdr0167() {
+        var inWindow = at.truncatedTo(ChronoUnit.DAYS).minus(7, ChronoUnit.DAYS).plusSeconds(3600);
+        var range = "?from=" + inWindow.minusSeconds(1) + "&to=" + inWindow.plusSeconds(1);
+        var reviewsPath = "/practices/reviews";
+        var overviewPath = reviewsPath + "/overview" + range;
+        var timingPath = reviewsPath + "/timing" + range;
+
+        // ADR 0167's premise: each review counted in a content or timing figure can be opened on its own.
+        for (int i = 0; i < 5; i++) {
+            var control = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, inWindow);
+            withheldAfterMerge(control, inWindow);
+            data.mark(control, ResultMarkKind.INCORRECT, developer);
+            assertShown(body(reviewsPath + "/" + control.getReviewId()));
+        }
+        var beforeOverview = body(overviewPath);
+        var beforeTiming = body(timingPath);
+        assertThat(beforeOverview.at("/results/notMet").asInt()).isEqualTo(5);
+        assertThat(beforeOverview.at("/resultsMarkedIncorrect").asInt()).isEqualTo(5);
+        assertThat(beforeOverview.at("/feedback/withheld").asInt()).isEqualTo(5);
+        assertThat(beforeTiming.at("/finished/count").asInt()).isEqualTo(5);
+        assertThat(beforeTiming.at("/feedbackWithheldAsMerged").asInt()).isEqualTo(5);
+
+        var hidden = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, inWindow);
+        rows.readBy(hidden.getReviewId(), team);
+        withheldAfterMerge(hidden, inWindow);
+        data.mark(hidden, ResultMarkKind.INCORRECT, developer);
+        assertHidden(body(reviewsPath + "/" + hidden.getReviewId()));
+
+        var work = teamWork();
+        var version = version(work, 1);
+        var ended = submitted(work, version.toString(), inWindow);
+        withheldAfterMerge(ended, inWindow);
+        data.mark(ended, ResultMarkKind.INCORRECT, developer);
+        end(version);
+        assertUnavailable(body(reviewsPath + "/" + ended.getReviewId()));
+
+        var afterOverview = body(overviewPath);
+        for (var field : List.of("results", "resultsMarkedIncorrect", "feedback", "practices")) {
+            assertThat(afterOverview.get(field)).as(field).isEqualTo(beforeOverview.get(field));
+        }
+        assertThat(body(timingPath)).isEqualTo(beforeTiming);
     }
 
     @Test
@@ -756,6 +829,11 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
 
     private static boolean submittedVersionQuery(String sql) {
         return sql.toLowerCase(Locale.ROOT).contains("from team_item_version");
+    }
+
+    /** Another of the person's reviews, on other work, that every reader of the workspace reads. */
+    private Result shownResult() {
+        return data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
     }
 
     private UUID withheld(Result result) {

@@ -186,3 +186,16 @@ A reviewed item needs readers that its audience cannot express, a second writer 
 - An admin who is a member reads exactly what a member reads.
 - A member who joins after a review sealed reads that review, as a member who joined earlier does.
 - A removed member reads nothing.
+
+## Update — 2026-12-12: practice review figures
+
+The [December 7 amendment](#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), implemented in [#6245](https://github.com/hephaestus-build/Hephaestus/pull/6245), limits an administrator outside the team to setup and operational status.
+The [practice review figures rule](0125-hephaestus-is-never-a-performance-instrument.md#update--2026-12-12-practice-review-figures) applies the floor to each response and keeps these limits when a reader compares responses.
+A withheld part can also withhold the total that the API names for that part.
+The same review access rule applies when a reader compares rows in one response, including practices that share reviews and a count alongside the exact live `waitingLong`.
+Each review that contributes to an outcome, feedback or timing figure is one that the same reader can open with content.
+
+- A review shows its content when the reader has access to its audience and the review's version has not ended. [`TeamContent.shows`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/TeamContent.java#L37-L38)
+- The outcome, feedback, and marked incorrect queries apply the team and ended-review filters. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewOverviewRepository.java)
+- The timing query leaves out hidden reviews, and the timing service leaves out ended reviews. [`ReviewTimingRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewTimingRepository.java) and [`ReviewTimingFactsQueryService.window`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/ReviewTimingFactsQueryService.java)
+- `waitingLong` is operational status. A `HIDDEN` review already shows its operational status. [`ReviewContentState`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/review/dto/ReviewContentState.java)
