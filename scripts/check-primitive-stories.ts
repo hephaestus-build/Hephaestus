@@ -104,17 +104,20 @@ const NOT_OPERATED = new Set(["avatar", "field", "meter", "progress", "separator
 
 /** Whether the primitive renders a UI SDK component that a person operates with the keyboard. */
 const operated = (source: string): boolean =>
-	[...source.matchAll(/from "@ui-sdk\/react\/([\w-]+)"/gu)].some(
-		([, entry]) => entry !== undefined && entry !== "primitive" && !NOT_OPERATED.has(entry),
+	[...source.matchAll(/from "@ui-sdk\/react\/(?<entry>[\w-]+)"/gu)].some(
+		({ groups }) =>
+			groups?.entry !== undefined &&
+			groups.entry !== "primitive" &&
+			!NOT_OPERATED.has(groups.entry),
 	);
 
 /** The JSDoc block that ends right before the declaration of `name`, or `""`. */
 function jsdocOf(source: string, name: string): string {
 	const declaration = new RegExp(
-		String.raw`/\*\*((?:(?!\*/)[\s\S])*)\*/\s*(?:export\s+)?(?:function\s+${name}\b|const\s+${name}\b)`,
+		String.raw`/\*\*(?<doc>(?:(?!\*/)[\s\S])*)\*/\s*(?:export\s+)?(?:function\s+${name}\b|const\s+${name}\b)`,
 		"u",
 	);
-	return declaration.exec(source)?.[1] ?? "";
+	return declaration.exec(source)?.groups?.doc ?? "";
 }
 
 /** What a primitive's docs miss, by the "checked" items of the docs standard. */
@@ -124,8 +127,8 @@ export function docsGaps(
 	exported: readonly string[],
 ): string[] {
 	const gaps: string[] = [];
-	const meta = /preview\.meta\(\{([\s\S]*?)\n\}\);/u.exec(storySource)?.[1] ?? "";
-	const root = /\bcomponent:\s*(\w+)/u.exec(meta)?.[1];
+	const meta = /preview\.meta\(\{(?<meta>[\s\S]*?)\n\}\);/u.exec(storySource)?.groups?.meta ?? "";
+	const root = /\bcomponent:\s*(?<root>\w+)/u.exec(meta)?.groups?.root;
 	if (!/\btags:\s*\[[^\]]*"autodocs"/u.test(meta)) {
 		gaps.push('the meta has no tags: ["autodocs"]');
 	}
@@ -137,7 +140,7 @@ export function docsGaps(
 			gaps.push(`the JSDoc of ${root} has no **Use it** and **Not for** lines`);
 		}
 		const parts = exported.filter((name) => name !== root);
-		const listed = /\bsubcomponents:\s*\{([^}]*)\}/u.exec(meta)?.[1] ?? "";
+		const listed = /\bsubcomponents:\s*\{(?<listed>[^}]*)\}/u.exec(meta)?.groups?.listed ?? "";
 		const unlisted = parts.filter((part) => !new RegExp(String.raw`\b${part}\b`, "u").test(listed));
 		if (unlisted.length > 0) {
 			gaps.push(`subcomponents does not name ${unlisted.join(", ")}`);
