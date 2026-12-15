@@ -685,7 +685,9 @@ export const DisagreeOpen = meta.story({
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: "What is wrong in this feedback?" });
 		await expect(field).toBeRequired();
-		await expect(field).toHaveAccessibleDescription(/Workspace admins read your sentence/u);
+		await expect(field).toHaveAccessibleDescription(
+			/Workspace admins read your sentence, not the card\. They can read it for 30 days after you send it\. After that, they can no longer read your reason, but they still see that you disagreed and when\./u,
+		);
 		await userEvent.type(field, "#17 split the refactor out already.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSendDisagreement).toHaveBeenCalledWith(
