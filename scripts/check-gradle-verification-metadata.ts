@@ -237,14 +237,14 @@ export async function serveRestoredCache(
 	};
 }
 
-// Points the build's Maven Central and Plugin Portal repositories, as `upstreams` names them, at the
+// Points the build's Maven Central, its mirror and the Plugin Portal, as `upstreams` names them, at the
 // loopback endpoint. Gradle adds neither before `beforeSettings`, so `configureEach` sees both.
 const initScript = String.raw`
 def endpoint = System.getenv("HEPHAESTUS_VERIFICATION_ENDPOINT")
 def throughEndpoint = { repositories ->
   repositories.withType(MavenArtifactRepository).configureEach { repository ->
     def url = repository.url.toString()
-    if (url.startsWith("https://repo.maven.apache.org/maven2")) {
+    if (url.startsWith("https://repo.maven.apache.org/maven2") || url.startsWith("https://maven-central.storage-download.googleapis.com/maven2")) {
       repository.url = "${"$"}{endpoint}/central"
       repository.allowInsecureProtocol = true
     } else if (url.startsWith("https://plugins.gradle.org/m2")) {
