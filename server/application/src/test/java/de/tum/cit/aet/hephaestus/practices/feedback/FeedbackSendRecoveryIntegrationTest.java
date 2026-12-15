@@ -410,8 +410,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 planned,
                 base.checks(),
                 base.composition(),
-                base.page(),
-                base.model());
+                base.page());
     }
 
     @Test
