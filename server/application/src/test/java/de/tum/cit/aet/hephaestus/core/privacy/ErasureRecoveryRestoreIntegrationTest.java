@@ -95,6 +95,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -364,6 +366,87 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest);
         assertThat(entries.find(workspace.getId(), message).orElseThrow().isRedacted())
                 .isTrue();
+    }
+
+    /**
+     * A team member took back their question about a team review, and was erased later. A backup from before both
+     * holds the question with its words. Recovery empties it again, and the replayed facts of that account hold ids
+     * only.
+     */
+    @Test
+    void shouldKeepATakenBackTeamQuestionEmptyAfterItsAuthorWasErased() throws Exception {
+        long author = member();
+        UUID team = UUID.randomUUID();
+        UUID thread = UUID.randomUUID();
+        UUID question = UUID.randomUUID();
+        var now = OffsetDateTime.now(ZoneOffset.UTC);
+        // The restore writes the rows as the backup held them: no trigger or foreign key runs, so the review that the
+        // discussion belongs to need not exist.
+        Backup.of(jdbc, workspace.getId())
+                .with(
+                        "project_team",
+                        List.of(Map.of(
+                                "id", team, "workspace_id", workspace.getId(), "name", "Cups", "created_at", now)))
+                .with(
+                        "team_thread",
+                        List.of(Map.of(
+                                "id",
+                                thread,
+                                "workspace_id",
+                                workspace.getId(),
+                                "team_id",
+                                team,
+                                "kind",
+                                "REVIEW",
+                                "review_id",
+                                UUID.randomUUID(),
+                                "last_seq",
+                                1,
+                                "created_at",
+                                now)))
+                .with(
+                        "team_message",
+                        List.of(Map.of(
+                                "id", question,
+                                "workspace_id", workspace.getId(),
+                                "team_id", team,
+                                "thread_id", thread,
+                                "seq", 1,
+                                "kind", "MEMBER",
+                                "author_account_id", author,
+                                "body", "Words to take back",
+                                "created_at", now)))
+                .restore();
+        assertThat(teamQuestion(question)).containsEntry("body", "Words to take back");
+
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ENTRY_DELETED","refs":{"workspaceId":%1$d,"entryId":"%2$s","accountId":%3$d}},
+                 {"kind":"PERSON_ERASED","refs":{"accountId":%3$d,"identities":[],"externalCopiesRemoved":false}}]}
+                """.formatted(workspace.getId(), question, author);
+        recover(manifest);
+
+        assertThat(teamQuestion(question))
+                .containsEntry("author_account_id", null)
+                .containsEntry("body", null)
+                .doesNotContainEntry("redacted_at", null);
+        var facts = jdbc.queryForList(
+                "SELECT kind, refs::text AS refs FROM privacy_journal WHERE refs->>'accountId' = ?",
+                Long.toString(author));
+        assertThat(facts).extracting(fact -> fact.get("kind")).contains("ENTRY_DELETED", "PERSON_ERASED");
+        assertThat(facts)
+                .extracting(fact -> (String) fact.get("refs"))
+                .as("the replayed facts of the account hold ids only")
+                .noneMatch(refs -> refs.contains("Words to take back"));
+        assertThat(jdbc.queryForList(
+                        "SELECT jsonb_object_keys(refs) FROM privacy_journal"
+                                + " WHERE kind = 'ENTRY_DELETED' AND refs->>'entryId' = ?",
+                        String.class,
+                        question.toString()))
+                .containsExactlyInAnyOrder("workspaceId", "entryId", "accountId");
+
+        recover(manifest);
+        assertThat(teamQuestion(question)).containsEntry("body", null).containsEntry("author_account_id", null);
     }
 
     /**
@@ -1401,6 +1484,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
             }
             session.commit();
         }
+    }
+
+    private Map<String, @Nullable Object> teamQuestion(UUID id) {
+        return jdbc.queryForMap("SELECT author_account_id, body, redacted_at FROM team_message WHERE id = ?", id);
     }
 
     private long journalMark() {
