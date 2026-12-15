@@ -108,7 +108,7 @@ export const Default = meta.story({
 		const info = await infoOf(canvas);
 		// One short line a term, each term first and bold.
 		await expect(info).toContain(
-			"Median of whole reviews, from what started each to its first comment posted on the work without waiting for approval.",
+			"Median of whole reviews, from what started each to its first comment posted on the work. The median excludes comments that an admin approved.",
 		);
 		await expect(canvas.queryByText(/^No measured/u)).toBeNull();
 		await expect(info).toContain(
@@ -315,7 +315,7 @@ export const FinishedWithoutMeasuredTime = meta.story({
 
 /**
  * No comment on the work has a measured time: the course's feedback goes to the practice pages, or
- * every comment on the work waited for an admin's approval, which the time leaves out. Comments may
+ * an admin approved every comment on the work before approval ended, which the time leaves out. Comments may
  * still have been delivered, so the card says only that their time is missing, and measures the
  * reviews to their end, never "to comment".
  */
@@ -348,7 +348,7 @@ export const NoComment = meta.story({
 		canvas.getByText("median, start to end of review");
 		await expect(canvas.queryByText("median, start to comment")).toBeNull();
 		await expect(await infoOf(canvas)).toContain(
-			"Median of whole reviews, from what started each to the end of the review, as no time to a comment posted without waiting for approval was measured.",
+			"Median of whole reviews, from what started each to the end of the review, as no time to a comment posted on the work was measured.",
 		);
 		// No time to a comment was measured, so there is no To developer to split off.
 		await expect(stagesOf(canvas)).toStrictEqual([

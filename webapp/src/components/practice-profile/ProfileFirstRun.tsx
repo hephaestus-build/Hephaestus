@@ -170,7 +170,7 @@ export interface FirstRunContent {
 	title: string;
 	description: ReactNode;
 	action?: ReactElement;
-	/** The facts under the description: what starts a review, and who approves its feedback. */
+	/** The facts under the description: what starts a review, and where its result appears. */
 	notes?: ReactNode;
 }
 

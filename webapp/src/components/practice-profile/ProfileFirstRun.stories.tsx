@@ -127,10 +127,6 @@ export const FirstReviewRunning = meta.story({
 	},
 });
 
-/**
- * A review someone asked for runs in a workspace that starts none by itself: the review under way
- * speaks, not the reason no automatic review starts.
- */
 /** Between two attempts on a slow provider: it moved on, so it does not read as waiting to start. */
 export const FirstReviewContinuing = meta.story({
 	args: {
@@ -155,6 +151,10 @@ export const FirstReviewContinuing = meta.story({
 	},
 });
 
+/**
+ * A review someone asked for runs in a workspace that starts none by itself: the review under way
+ * speaks, not the reason no automatic review starts.
+ */
 export const FirstReviewRunningOnRequestOnly = meta.story({
 	args: {
 		readiness: blocked("ON_REQUEST_ONLY"),
