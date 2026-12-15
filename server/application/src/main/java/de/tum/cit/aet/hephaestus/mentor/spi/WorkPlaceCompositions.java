@@ -53,7 +53,8 @@ public interface WorkPlaceCompositions {
             String toolParameters,
             String handoffDigest,
             String publicHistory,
-            @Nullable String publicationContext) {}
+            @Nullable String publicationContext)
+            implements ReviewModelCalls.Prompt {}
 
     /** Why a work place has nothing to hand off. */
     enum Silence {

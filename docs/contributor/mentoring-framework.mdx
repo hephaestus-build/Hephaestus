@@ -859,8 +859,8 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Observation outcomes and **Not reviewed** | Exists | `ResultOutcome`, `ScanReportItemsService` |
 | Practice identity and comparability class | Exists | `PracticeVersion` and `PracticeIdentityDTO` |
 | Growth points | Built, off. Nothing writes them. | `practices/growth/GrowthPoint` |
-| Team decisions | Built. Current members read and record them through the team decision routes. No screen calls the routes yet. | `TeamDecisionController`, `TeamDecisionsAdapter` |
-| Team threads and team guidance | Built, off. No route starts a team review, so nothing reaches them. | `TeamPlaceWriter`, `TeamGuidanceReader` |
+| Team decisions | Built. Current members read and record them through the team decision routes while the workspace turns on its team mentor. No screen calls the routes yet. The team mentor's seal post reads them. | `TeamDecisionController`, `TeamDecisionsAdapter` |
+| Team threads and team guidance | Built, off. The team mentor's seal post reads the team's current guidance. It writes its post in the review's team thread. From the same checked reply, it can revise or retire guidance entries. It runs only while `hephaestus.mentor.review.enabled=true` and the workspace turns on its team mentor. | `TeamPlaceWriter`, `TeamGuidanceReader`, `TeamGuidanceWriter` |
 | Help before review, later work, Could not check, out of view and the goal match | Not built | ADR 0173 |
 | Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
 | Ask privately: a private answer about team evidence | Built in part. The control does not ship in 1.0. | ADR 0165, `AskPrivatelyIntegrationTest` |

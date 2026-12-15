@@ -265,7 +265,9 @@ public class MentorRequest {
         /** Another Slack post already answers the question's source (reply coverage), so this request posts none. */
         ALREADY_ANSWERED,
         /** The sealed review failed or was cancelled, so there is nothing final to decide. */
-        REVIEW_NOT_COMPLETED
+        REVIEW_NOT_COMPLETED,
+        /** A team review whose workspace's team AI rule does not let a model read it. */
+        TEAM_AI_NOT_PERMITTED
     }
 
     public enum State implements Lifecycle<State> {

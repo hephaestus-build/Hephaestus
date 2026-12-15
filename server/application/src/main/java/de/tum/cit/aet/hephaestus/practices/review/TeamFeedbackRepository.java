@@ -22,13 +22,6 @@ public interface TeamFeedbackRepository extends Repository<TeamFeedback, UUID> {
             @Param("state") String state,
             @Param("reason") @Nullable String reason);
 
-    /** The review, locked for its key as the insert's reference check locks it, or nothing while that waits. */
-    @Query(
-            value = "SELECT id FROM review WHERE id = :reviewId AND workspace_id = :workspaceId"
-                    + " FOR KEY SHARE SKIP LOCKED",
-            nativeQuery = true)
-    Optional<UUID> tryHoldReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
     /** The recorded outcome of one review. */
     record Outcome(TeamFeedbackState state, @Nullable String stopReason) {}
 

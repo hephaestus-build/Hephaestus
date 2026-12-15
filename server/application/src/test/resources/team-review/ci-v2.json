@@ -1,0 +1,29 @@
+{
+  "format": "synthetic-board",
+  "cells": [
+    {
+      "id": "c-test-trigger",
+      "row": "Test job",
+      "column": "Configured",
+      "notes": [
+        "The test job runs on each pull request"
+      ]
+    },
+    {
+      "id": "c-test-required",
+      "row": "Test job",
+      "column": "Enforced",
+      "notes": [
+        "Unknown: no merge rule was captured"
+      ]
+    },
+    {
+      "id": "c-test-runs",
+      "row": "Test job",
+      "column": "Observed",
+      "notes": [
+        "The last five pull request runs passed"
+      ]
+    }
+  ]
+}

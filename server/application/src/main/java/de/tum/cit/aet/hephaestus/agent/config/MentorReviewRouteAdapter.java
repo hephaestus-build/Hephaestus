@@ -38,7 +38,7 @@ public class MentorReviewRouteAdapter implements ReviewRouteAdmission {
     public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
         if (!teamAi.permits(review.workspaceId(), review.reviewId()))
             return new RouteAdmission.Refused("TEAM_AI_NOT_PERMITTED");
-        var routed = routed(scope, review).orElse(null);
+        var routed = routed(scope, review.workspaceId()).orElse(null);
         if (routed == null)
             return new RouteAdmission.Refused(scope instanceof ReviewScope.Team ? "NOT_TEAM_MODEL" : "NO_ROUTE");
         var ref = routed.ref();
@@ -55,6 +55,19 @@ public class MentorReviewRouteAdapter implements ReviewRouteAdmission {
     }
 
     /**
+     * Whether a team's review routes to {@code call} now, the rule that admits the attempt's route
+     * ({@link #admitReview}). It does not ask the team AI rule: the caller does, which names that refusal.
+     */
+    @Transactional(readOnly = true)
+    public boolean routesTeam(ReviewScope.Team team, LlmModelResolver.ConnectionRef call) {
+        return routed(team, team.workspaceId())
+                .filter(found -> found.ref().scope() == call.scope()
+                        && Objects.equals(found.ref().modelId(), call.modelId())
+                        && Objects.equals(found.ref().connectionId(), call.connectionId()))
+                .isPresent();
+    }
+
+    /**
      * The route as it stands now, only while it is still {@code frozen}: a call reads the model's connection scope, its
      * protocol and its limits here, and a route that moved since the attempt froze it is not called.
      */
@@ -68,13 +81,12 @@ public class MentorReviewRouteAdapter implements ReviewRouteAdmission {
         if (frozen.payer() != FrozenRoute.Payer.WORKSPACE
                 || !Objects.equals(frozen.workspaceId(), review.workspaceId())
                 || !teamAi.permits(review.workspaceId(), review.reviewId())) return Optional.empty();
-        return routed(scope, review)
+        return routed(scope, review.workspaceId())
                 .filter(found -> Objects.equals(found.ref().modelId(), frozen.modelId())
                         && Objects.equals(found.ref().connectionId(), frozen.connectionId()));
     }
 
-    private Optional<Routed> routed(ReviewScope scope, SealedReviewRef review) {
-        long workspace = review.workspaceId();
+    private Optional<Routed> routed(ReviewScope scope, long workspace) {
         var binding = switch (scope) {
             case ReviewScope.Personal(long account) ->
                 routing.binding(workspace, ModelPurpose.PRACTICE_REVIEW, account);

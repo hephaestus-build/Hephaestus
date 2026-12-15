@@ -383,18 +383,20 @@ public class MentorAttempts implements PersonalAttemptLeases {
      * The owner's authority, then what the attempt read, then whether another post already answers an answer's source:
      * the first end they call for, or null when all hold.
      */
-    private static @Nullable End guards(
+    static @Nullable End guards(
             MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt, Outcome outcome) {
         @Nullable End refused = authority(rules, request, attempt);
         if (refused != null) return refused;
-        boolean read = outcome instanceof Outcome.Answered || outcome instanceof Outcome.Reviewed;
+        boolean read = outcome instanceof Outcome.Answered
+                || outcome instanceof Outcome.Reviewed
+                || outcome instanceof Outcome.TeamReviewed;
         if (read && !rules.basisCurrent(request, attempt, outcome))
             return End.failed(MentorRequest.EndReason.BASIS_CHANGED);
         if (outcome instanceof Outcome.Answered && rules.answeredElsewhere(request)) return End.alreadyAnswered();
         return null;
     }
 
-    private static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
+    static @Nullable End authority(MentorRequestKindRules rules, MentorRequest request, MentorAttempt attempt) {
         return rules.authorityRefusal(request, attempt).map(End::failed).orElse(null);
     }
 
@@ -443,7 +445,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         static End failed(MentorRequest.EndReason reason) {
             var attempt = switch (reason) {
                 case CONSENT_CHANGED -> MentorAttempt.EndReason.CONSENT_CHANGED;
-                case NOT_ADMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
+                case NOT_ADMITTED, TEAM_AI_NOT_PERMITTED -> MentorAttempt.EndReason.NOT_ADMITTED;
                 case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
@@ -466,7 +468,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
             return switch (outcome) {
                 case Outcome.Answered ignored ->
                     new End(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED, null);
-                case Outcome.Reviewed ignored ->
+                // A team's seal post ends its request as any review decision does; its writes are the team commit's.
+                case Outcome.Reviewed _, Outcome.TeamReviewed _ ->
                     new End(
                             MentorAttempt.EndReason.ANSWERED,
                             MentorRequest.State.ANSWERED,

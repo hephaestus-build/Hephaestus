@@ -5,12 +5,17 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
-import java.util.ArrayList;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,10 +29,16 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final ItemIndexService items;
     private final SubmittedVersions versions;
     private final PersonProcessingSuppression suppression;
+    private final ProblemRepository problems;
 
     @Override
     @Transactional(readOnly = true)
-    public List<AdmittedResultSnapshot> forTeam(long workspaceId, UUID teamId, UUID reviewId) {
+    public List<SealedTeamResult> forTeam(long workspaceId, UUID teamId, UUID reviewId) {
+        return readForTeam(workspaceId, teamId, reviewId);
+    }
+
+    /** The read of {@link #forTeam}, which {@link #previousForTeam} calls inside its own transaction. */
+    private List<SealedTeamResult> readForTeam(long workspaceId, UUID teamId, UUID reviewId) {
         var linked = results.findOfTeamReview(workspaceId, teamId, reviewId).stream()
                 .filter(Result::isAdmissibleProof)
                 .toList();
@@ -39,7 +50,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
                 .isEmpty()) return List.of();
         var itemRows = items.findAll(
                 workspaceId, linked.stream().map(Result::getItemId).distinct().toList());
-        List<SubmittedVersions.Ref> refs = new ArrayList<>();
+        Map<UUID, SubmittedVersions.Ref> refs = new HashMap<>();
         for (var result : linked) {
             var item = itemRows.get(result.getItemId());
             var ref = item == null || !item.kind().isTeamWork()
@@ -47,13 +58,66 @@ public class SealedReviewReadsService implements SealedReviewReads {
                     : SubmittedVersions.Ref.of(item.sourceId(), result.getItemVersion());
             // All results of one review read one version, so a result that names no version voids the whole review.
             if (ref == null) return List.of();
-            refs.add(ref);
+            refs.put(result.getId(), ref);
         }
-        var states = versions.states(workspaceId, refs);
-        if (refs.stream().anyMatch(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE)) return List.of();
+        var states = versions.states(workspaceId, refs.values());
+        if (refs.values().stream().anyMatch(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE))
+            return List.of();
         var snapshots = proof.snapshots(workspaceId, linked);
+        Map<UUID, Map<UUID, String>> identities = new HashMap<>();
+        for (var problem : problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
+                workspaceId, linked.stream().map(Result::getId).toList())) {
+            var identity = problem.getIdentity();
+            if (identity != null) {
+                identities
+                        .computeIfAbsent(problem.getResultId(), id -> new HashMap<>())
+                        .put(problem.getId(), identity);
+            }
+        }
         return linked.stream()
-                .map(result -> Objects.requireNonNull(snapshots.get(result.getId())))
+                .map(result -> new SealedTeamResult(
+                        Objects.requireNonNull(snapshots.get(result.getId())),
+                        Objects.requireNonNull(refs.get(result.getId())).teamItemId(),
+                        Objects.requireNonNull(refs.get(result.getId())).versionId(),
+                        result.getRecordedAt(),
+                        identities.getOrDefault(result.getId(), Map.of())))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PreviousTeamReview> previousForTeam(long workspaceId, UUID teamId, UUID reviewId) {
+        return results.findPreviousTeamReview(workspaceId, teamId, reviewId).flatMap(previous -> {
+            var rows = readForTeam(workspaceId, teamId, previous.getId());
+            return rows.isEmpty()
+                    ? Optional.empty()
+                    : Optional.of(new PreviousTeamReview(previous.getId(), previous.getSealedAt(), rows));
+        });
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> teamReviewsOf(long workspaceId, UUID teamId, UUID reviewId) {
+        return results.findTeamReviewsOfItem(workspaceId, teamId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Instant> sealedAt(long workspaceId, UUID teamId, UUID reviewId) {
+        return results.findTeamReviewSeal(workspaceId, teamId, reviewId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> endedVersions(long workspaceId, long teamItemId, Collection<UUID> versionIds) {
+        var refs = versionIds.stream()
+                .distinct()
+                .map(id -> new SubmittedVersions.Ref(teamItemId, id))
+                .toList();
+        var states = versions.states(workspaceId, refs);
+        return refs.stream()
+                .filter(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE)
+                .map(SubmittedVersions.Ref::versionId)
+                .collect(Collectors.toUnmodifiableSet());
     }
 }

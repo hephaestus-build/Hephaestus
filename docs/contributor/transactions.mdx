@@ -166,8 +166,14 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   The purge runs its mentor step after the Slack content eraser and before the practices purge.
   So the deletion of a review or a project team reaches no mentor row that a member's erasure locks: only the team's ordering row (`mentor_team_owner`) goes with the team.
 - A writer that holds a mentor event or effect never then waits on a source or a request.
-  The review intake pass tries each event's workspace row shared, without a wait, and a team's attempts hold theirs.
+  The review intake pass, for a person or a project team, tries each event's workspace row shared, without a wait, and a team's attempts hold theirs.
   The purge holds that row first, so neither opens a request between the purge's lock passes.
+- The commit of a team's seal post writes the team's guidance after the commit's own locks and before the post.
+  It holds the source versions and then the source results, shared and in id order.
+  Then the seal takes the team redaction lock shared, once, before the first guidance entry row.
+  A retire takes no redaction lock of its own, so without this a later revise or the post would take it after an entry row.
+  Then the guidance writer takes each entry row.
+  The team feedback row and the discussion thread come last.
 - An erasure and a conversation turn's writes lock in this order:
   1. The person-data write fence, then the copy fence (`PersonDataCopyFence`).
   2. The owner's history scope (`ConversationScopeFence`).

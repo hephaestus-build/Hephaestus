@@ -323,6 +323,21 @@ The chart sizes the quota of each tier for the capacity of the servers.
 
 **Check:** The queue depth and the oldest age go down.
 
+## A team review ends without a post because it is too large
+
+**Cause:** Each observation of the sealed team review is larger than the mentor's input budget for evidence.
+The mentor then has nothing to rest a post on.
+It posts nothing and makes no claim about the work.
+The review records the outcome `TOO_LARGE`.
+The budget is fixed in each release, and no setting changes it.
+
+**Fix:**
+
+1. Read `mentor_review_team_post_total` with `outcome="TOO_LARGE"`, as [Mentor metrics](./metrics#mentor-metrics) describes.
+2. Report the count and the release version to the maintainers. Do not send the content of the review.
+
+**Check:** After the release that fixes it, the `TOO_LARGE` count stops increasing.
+
 ## A practice script stopped without a candidate observation: `it ran out of time`
 
 **Cause:** The model provider is slow or limits the rate of calls, or the script itself is slow.

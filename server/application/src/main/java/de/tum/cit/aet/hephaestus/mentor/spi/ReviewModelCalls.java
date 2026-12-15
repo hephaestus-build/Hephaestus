@@ -23,7 +23,21 @@ public interface ReviewModelCalls {
             ReviewScope scope,
             FrozenRoute route,
             SealedReviewRef review,
-            WorkPlaceCompositions.Prompt prompt) {}
+            Prompt prompt) {}
+
+    /** What the gateway sends: the system and input text and the one tool that the model may call. */
+    interface Prompt {
+        String system();
+
+        String input();
+
+        String toolName();
+
+        String toolDescription();
+
+        /** The tool's JSON schema. */
+        String toolParameters();
+    }
 
     /** What the model answered. */
     sealed interface Answer {

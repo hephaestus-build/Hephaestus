@@ -40,5 +40,14 @@ public final class MentorMetrics {
      */
     public static final String ANSWER_TEXT_MISSING = "mentor.effect.answer.missing";
 
+    /**
+     * A team seal post whose request the commit settled, by {@code outcome}: {@code WRITTEN}, or the code of a post that
+     * stayed silent, such as {@code NOTHING_TO_SAY}, {@code NOT_ENABLED}, {@code ANSWER_INVALID} or {@code TOO_LARGE}.
+     */
+    public static final String TEAM_POST = "mentor.review.team.post";
+
+    /** A revisit of a team decision that a posted reply left out or that failed its check, by {@code reason}. */
+    public static final String REVISIT_REFUSED = "mentor.review.revisit.refused";
+
     private MentorMetrics() {}
 }

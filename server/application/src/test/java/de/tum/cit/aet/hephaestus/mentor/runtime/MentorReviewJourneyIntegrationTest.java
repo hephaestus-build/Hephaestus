@@ -290,7 +290,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 return true;
             }
         };
-        var rules = new ReviewKindRules(reviewRows, placeRows, authority, routes, onWork, teamAi);
+        var rules = new ReviewKindRules(
+                reviewRows, placeRows, authority, routes, onWork, teamAi, mock(TeamSealCommit.class));
         var store = new MentorAttempts(
                 attemptRows,
                 copies,
@@ -306,20 +307,20 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         ReviewModelCalls calls = call -> {
             asked.add(call);
-            return model.apply(call.prompt());
+            return model.apply((WorkPlaceCompositions.Prompt) call.prompt());
         };
         runner = new MentorReviewRunner(
                 (MentorAttempts) proxy.getProxy(),
                 places,
-                reviewRows,
                 intake,
-                owners,
                 transactions,
                 workPlaces,
                 calls,
                 onWork,
                 new MentorReviewProperties(true),
-                meters);
+                meters,
+                mock(MentorTeamAttempts.class),
+                mock(TeamReviewWork.class));
     }
 
     @AfterEach
@@ -776,7 +777,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(runner.run(review.developerId())).isOne();
             drain();
 
-            var prompt = asked.getFirst().prompt();
+            var prompt = (WorkPlaceCompositions.Prompt) asked.getFirst().prompt();
             for (String text : List.of(withheldText, privateText))
                 assertThat(List.of(prompt.system(), prompt.input(), prompt.toolParameters(), prompt.publicHistory()))
                         .as(text)

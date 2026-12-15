@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.equivalentTo;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.AssessmentQueryArchitectureTest.CONSUMER;
@@ -13,6 +15,7 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess.AccessType;
+import com.tngtech.archunit.core.domain.JavaMethod;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -29,16 +32,23 @@ import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.mentor.AssessmentReadFixture;
+import de.tum.cit.aet.hephaestus.mentor.SealedRowsOutsideTeamFixture;
+import de.tum.cit.aet.hephaestus.mentor.review.team.HistoryRowsFixture;
+import de.tum.cit.aet.hephaestus.mentor.review.team.SealedRowsFixture;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAssignmentQueryService;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidenceQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
 import jakarta.persistence.Entity;
 import java.nio.charset.StandardCharsets;
 import java.sql.PreparedStatement;
@@ -77,11 +87,50 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                             && (returnsRawData(type)
                                     || type.getAllMethods().stream().anyMatch(method -> readsRawQuery(method, type))
                                     || callsRawQuery(type)))));
+    // SealedReviewReads exists for the team seal alone. It returns only the rows of a team review, which name no
+    // person. The team seal hands no row on: its commit check returns ids and outcomes to its one caller.
+    private static final DescribedPredicate<JavaClass> TEAM_SEAL_COMMIT = named(".mentor.runtime.TeamSealCommit");
+    private static final DescribedPredicate<JavaClass> TEAM_SEAL_CALLER = named(".mentor.runtime.ReviewKindRules");
+    private static final DescribedPredicate<JavaClass> TEAM_SEAL =
+            resideInAnyPackage("..mentor.review.team..").or(TEAM_SEAL_COMMIT);
+    private static final DescribedPredicate<JavaClass> SEALED_TEAM_ROWS = equivalentTo(SealedReviewReads.class)
+            .or(equivalentTo(SealedReviewReads.SealedTeamResult.class))
+            .or(equivalentTo(SealedReviewReads.PreviousTeamReview.class))
+            .or(equivalentTo(AdmittedResultSnapshot.class))
+            .or(equivalentTo(AdmittedProblemSnapshot.class))
+            .or(equivalentTo(ResultCandidate.class));
     private static final ArchRule ASSESSMENT_BOUNDARY = noClasses()
-            .that(CONSUMER)
+            .that(CONSUMER.and(not(TEAM_SEAL)).and(not(TEAM_SEAL_CALLER)))
             .should()
             .dependOnClassesThat(RAW_ACCESS)
             .because("the assessment port checks the readers of each observation");
+    private static final ArchRule TEAM_SEAL_CALLER_BOUNDARY = noClasses()
+            .that(TEAM_SEAL_CALLER)
+            .should()
+            .dependOnClassesThat(RAW_ACCESS.and(not(TEAM_SEAL_COMMIT)))
+            .because("the assessment port checks the readers of each observation");
+    private static final ArchRule TEAM_SEAL_BOUNDARY = noClasses()
+            .that(TEAM_SEAL)
+            .should()
+            .dependOnClassesThat(RAW_ACCESS.and(not(TEAM_SEAL)).and(not(SEALED_TEAM_ROWS)))
+            .because("the team seal reads only the sealed rows of its own team review");
+    private static final ArchRule TEAM_SEAL_COMMIT_SURFACE = methods()
+            .that()
+            .areDeclaredInClassesThat(TEAM_SEAL_COMMIT)
+            .and()
+            .areNotPrivate()
+            .should(new ArchCondition<JavaMethod>("return no raw row") {
+                @Override
+                public void check(JavaMethod method, ConditionEvents events) {
+                    boolean raw = method.getReturnType().getAllInvolvedRawTypes().stream()
+                            .anyMatch(RAW_ACCESS);
+                    events.add(new SimpleConditionEvent(
+                            method,
+                            !raw,
+                            method.getFullName() + " returns "
+                                    + method.getReturnType().getName()));
+                }
+            });
     private static final ArchRule DIRECT_BOUNDARY = noClasses()
             .that(CONSUMER)
             .should()
@@ -110,8 +159,33 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldReadObservationsThroughTheAssessmentPort() {
         ASSESSMENT_BOUNDARY.check(classes);
+        TEAM_SEAL_CALLER_BOUNDARY.check(classes);
+        TEAM_SEAL_BOUNDARY.check(classes);
+        TEAM_SEAL_COMMIT_SURFACE.check(classes);
         DECLARED_SQL.check(classes);
         RAW_METHODS.check(classes);
+    }
+
+    @Test
+    void shouldLetOnlyTheTeamSealReadItsSealedRows() {
+        var fixture = new ClassFileImporter()
+                .importClasses(
+                        SealedRowsFixture.class,
+                        HistoryRowsFixture.class,
+                        SealedRowsOutsideTeamFixture.class,
+                        SealedReviewReads.class,
+                        SealedReviewReads.SealedTeamResult.class,
+                        AdmittedResultSnapshot.class,
+                        ResultCandidate.class,
+                        ResultHistoryEntry.class);
+        assertThat(TEAM_SEAL_BOUNDARY.evaluate(fixture).getFailureReport().getDetails())
+                .isNotEmpty()
+                .allSatisfy(failure -> assertThat(failure).contains(HistoryRowsFixture.class.getName()))
+                .anySatisfy(failure -> assertThat(failure).contains("<" + ResultHistoryEntry.class.getName()));
+        assertReader(
+                ASSESSMENT_BOUNDARY.evaluate(fixture).getFailureReport().getDetails(),
+                SealedRowsOutsideTeamFixture.class,
+                SealedReviewReads.class);
     }
 
     @Test
@@ -181,6 +255,11 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
         assertThat(RAW_METHODS.evaluate(fixture).getFailureReport().getDetails())
                 .singleElement()
                 .satisfies(detail -> assertThat(detail).contains("FeedbackHistoryEntry.publicHistory("));
+    }
+
+    private static DescribedPredicate<JavaClass> named(String suffix) {
+        return DescribedPredicate.describe(
+                BASE_PACKAGE + suffix, type -> type.getName().equals(BASE_PACKAGE + suffix));
     }
 
     static boolean callsRawMethod(JavaCodeUnitAccess<?> access) {
