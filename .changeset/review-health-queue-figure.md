@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-The review health tool for AI assistants now says that its queue wait figure is empty when it rests on fewer than 5 reviews.
+The review health tool for AI assistants now says each case in which its queue wait figure is empty, including when the figure is withheld for small numbers of reviews.

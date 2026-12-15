@@ -38,7 +38,7 @@ class GetReviewHealthTool implements McpTool {
                       "waiting": {"type": "integer"},
                       "oldestWaitSeconds": {"type": ["number", "null"], "description": "How long the oldest waiting review has waited, among the reviews you may read. Null when none of them waits. A waiting team review that you may not read counts in waiting, but not here."},
                       "finishedLastHour": {"type": "integer"},
-                      "queueP90Seconds": {"type": ["number", "null"], "description": "Queue wait at the 90th percentile over the last 7 days, in seconds. Null when no review waited in that time, or when the figure is withheld because it rests on fewer than 5 reviews."},
+                      "queueP90Seconds": {"type": ["number", "null"], "description": "Queue wait at the 90th percentile over the last 7 days, in seconds. Null when no queue wait was measured in that time, or when the figure is withheld: it rests on 1 to 4 reviews, or it differs from another timing figure by 1 to 4 reviews."},
                       "dispatch": {"type": ["object", "null"], "additionalProperties": false,
                         "description": "This workspace's due reviews that the dispatch holds, counted by reason. The reason can come from load on a review pool that other workspaces share. Null when the server has no dispatch facts.",
                         "required": ["starting", "admitted", "full", "congested", "spacing"],
