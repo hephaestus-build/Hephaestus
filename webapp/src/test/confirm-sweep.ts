@@ -188,20 +188,28 @@ async function pause(milliseconds: number): Promise<void> {
 	return promise;
 }
 
-/** Waits until no query or mutation runs and the router is idle, and the frames after it have passed. */
+/**
+ * Waits until no query or mutation runs and the router is idle, and the frames after it have passed.
+ * A press can start a navigation to a page whose code has not loaded yet, which takes seconds on a busy
+ * runner. A sweep that went on would unmount that page in the middle of its load, and its router would
+ * never become idle. So a page that does not settle within the route wait fails here, by name.
+ */
 async function settle(
 	queryClient: { isFetching: () => number; isMutating: () => number },
-	router: { state: { status: string } },
+	router: { state: { status: string; location: { href: string } } },
 ) {
-	for (let tries = 0; tries < 200; tries += 1) {
+	const deadline = performance.now() + ROUTE_RENDER_WAIT.timeout;
+	do {
 		await pause(5);
-		if (
-			queryClient.isFetching() + queryClient.isMutating() === 0 &&
-			router.state.status === "idle"
-		) {
-			break;
+		if (performance.now() > deadline) {
+			throw new Error(
+				`The page at ${router.state.location.href} did not settle within ${ROUTE_RENDER_WAIT.timeout} ms: the router is ${router.state.status}, with ${queryClient.isFetching()} reads and ${queryClient.isMutating()} writes running.`,
+			);
 		}
-	}
+	} while (
+		queryClient.isFetching() + queryClient.isMutating() > 0 ||
+		router.state.status !== "idle"
+	);
 	await pause(10);
 }
 
