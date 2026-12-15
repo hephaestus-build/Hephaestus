@@ -61,14 +61,16 @@ function FieldGroup({
 	);
 }
 
+// `:not([popover])`: an open select or popover renders in place in the top layer, so it is a child
+// here too, and `w-full` on a top-layer element is the width of the viewport.
 const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid]:text-destructive", {
 	variants: {
 		orientation: {
-			vertical: "flex-col [&>*]:w-full [&>.sr-only]:w-auto",
+			vertical: "flex-col [&>*:not([popover])]:w-full [&>.sr-only]:w-auto",
 			horizontal:
 				"flex-row items-center has-[>[data-slot=field-content]]:items-start [&>[data-slot=field-label]]:flex-auto has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
 			responsive:
-				"flex-col @md/field-group:flex-row @md/field-group:items-center @md/field-group:has-[>[data-slot=field-content]]:items-start [&>*]:w-full @md/field-group:[&>*]:w-auto [&>.sr-only]:w-auto @md/field-group:[&>[data-slot=field-label]]:flex-auto @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
+				"flex-col @md/field-group:flex-row @md/field-group:items-center @md/field-group:has-[>[data-slot=field-content]]:items-start [&>*:not([popover])]:w-full @md/field-group:[&>*:not([popover])]:w-auto [&>.sr-only]:w-auto @md/field-group:[&>[data-slot=field-label]]:flex-auto @md/field-group:has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
 		},
 	},
 	defaultVariants: {

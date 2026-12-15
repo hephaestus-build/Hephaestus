@@ -1,9 +1,17 @@
-import { expect } from "storybook/test";
+import { expect, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 
 const meta = preview.meta({
 	component: Field,
@@ -81,5 +89,51 @@ export const Required = meta.story({
 		await userEvent.type(field, "Octavia");
 		await expect(field).toBeValid();
 		await expect(field).not.toHaveAccessibleDescription();
+	},
+});
+
+const width = (element: Element) => element.getBoundingClientRect().width;
+
+const MODELS = [
+	{ value: "small", label: "Small model" },
+	{ value: "large", label: "Large model" },
+];
+
+/**
+ * An open select is a child of its field while it shows. It keeps its trigger's width, and choosing
+ * an option leaves the next click free for the control beside it.
+ */
+export const SelectBesideSwitch = meta.story({
+	parameters: { layout: "padded" },
+	render: () => (
+		<div className="flex items-start gap-6">
+			<Field className="w-64">
+				<FieldLabel>Model</FieldLabel>
+				<Select items={MODELS}>
+					<SelectTrigger aria-label="Model" className="w-full">
+						<SelectValue placeholder="Select a model…" />
+					</SelectTrigger>
+					<SelectContent aria-label="Model">
+						<SelectItem value="small">Small model</SelectItem>
+						<SelectItem value="large">Large model</SelectItem>
+					</SelectContent>
+				</Select>
+			</Field>
+			<Field orientation="horizontal" className="w-auto">
+				<FieldLabel>Use this model</FieldLabel>
+				<Switch />
+			</Field>
+		</div>
+	),
+	play: async ({ canvas, userEvent }) => {
+		const trigger = canvas.getByRole("combobox", { name: "Model" });
+		await userEvent.click(trigger);
+		const list = await screen.findByRole("listbox", { name: "Model" });
+		await expect(Math.abs(width(list) - width(trigger))).toBeLessThanOrEqual(1);
+		await userEvent.click(await screen.findByRole("option", { name: "Large model" }));
+		const toggle = canvas.getByRole("switch", { name: "Use this model" });
+		await userEvent.click(toggle);
+		await expect(toggle).toBeChecked();
+		await expect(trigger).toHaveTextContent("Large model");
 	},
 });
