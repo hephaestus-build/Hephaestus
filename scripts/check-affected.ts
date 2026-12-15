@@ -157,7 +157,7 @@ export function scopesFor(paths: string[]): Scope[] {
 	return [...scopes].toSorted();
 }
 
-function git(cwd: string, ...args: string[]): string[] {
+function git(cwd: string, ...args: string[]): string {
 	const result = spawnSync("git", args, {
 		cwd,
 		encoding: "utf8",
@@ -167,12 +167,20 @@ function git(cwd: string, ...args: string[]): string[] {
 	if (result.status !== 0) {
 		throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim() || "unknown error"}`);
 	}
-	return result.stdout.split("\n").filter(Boolean);
+	return result.stdout;
+}
+
+function gitPaths(cwd: string, command: "diff" | "ls-files", ...args: string[]): string[] {
+	return git(cwd, command, "-z", ...args)
+		.split("\0")
+		.filter(Boolean);
 }
 
 /** The commit that HEAD and `requestedBase` share, which every changed path is measured from. */
 export function mergeBase(requestedBase: string, cwd = process.cwd()): string {
-	const base = git(cwd, "merge-base", "--end-of-options", "HEAD", requestedBase)[0];
+	const base = git(cwd, "merge-base", "--end-of-options", "HEAD", requestedBase)
+		.split("\n")
+		.find(Boolean);
 	if (base === undefined) {
 		throw new Error(`No merge base with ${requestedBase}`);
 	}
@@ -183,10 +191,10 @@ export function changedPaths(requestedBase: string, cwd = process.cwd()): string
 	const base = mergeBase(requestedBase, cwd);
 	return [
 		...new Set([
-			...git(cwd, "diff", "--no-renames", "--name-only", `${base}...HEAD`),
-			...git(cwd, "diff", "--no-renames", "--name-only"),
-			...git(cwd, "diff", "--cached", "--no-renames", "--name-only"),
-			...git(cwd, "ls-files", "--others", "--exclude-standard"),
+			...gitPaths(cwd, "diff", "--no-renames", "--name-only", `${base}...HEAD`),
+			...gitPaths(cwd, "diff", "--no-renames", "--name-only"),
+			...gitPaths(cwd, "diff", "--cached", "--no-renames", "--name-only"),
+			...gitPaths(cwd, "ls-files", "--others", "--exclude-standard"),
 		]),
 	].toSorted();
 }

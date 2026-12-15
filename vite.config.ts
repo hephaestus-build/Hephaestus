@@ -196,7 +196,7 @@ export default defineConfig({
 
 			// Formatting
 			format: group([
-				"format:java",
+				"format:java:changed",
 				"format:webapp",
 				"format:extension",
 				"format:agents",
@@ -214,6 +214,8 @@ export default defineConfig({
 				"gate:config-format",
 			]),
 			"format:java": run(`${gradlew} :spotlessApply :application:spotlessApply --quiet`),
+			// `format` starts Gradle only for a change that touches a file Spotless formats.
+			"format:java:changed": run("node scripts/format-java-changed.ts"),
 			"format:java:check": run(`${gradlew} :spotlessCheck :application:spotlessCheck --quiet`),
 			"format:webapp": run(`vp fmt --write ${webappSources}`),
 			"format:webapp:check": group(["gate:webapp-format"]),

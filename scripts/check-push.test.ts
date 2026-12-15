@@ -427,6 +427,28 @@ async function fixture() {
 	return { directory, git, run, calls };
 }
 
+void test("the hook skips Java tasks for a staged Unicode webapp path", async () => {
+	const f = await fixture();
+	try {
+		f.git("config", "core.quotePath", "true");
+		const changed = "webapp/src/café.ts";
+		await mkdir(path.join(f.directory, "webapp/src"), { recursive: true });
+		await writeFile(path.join(f.directory, changed), "export const feature = 1;\n");
+		f.git("add", "--", changed);
+		const result = f.run();
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		const calls = await readFile(f.calls, "utf8");
+		assert.ok(calls.includes(JSON.stringify(["run", "gate:webapp"])));
+		const javaTasks = ["check:push:server", "test:server:selection"];
+		assert.deepEqual(
+			javaTasks.filter((task) => calls.includes(JSON.stringify(["run", task]))),
+			[],
+		);
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
+
 void test("a selected failing test blocks the push after static checks, with one worker", async () => {
 	const f = await fixture();
 	try {
