@@ -123,10 +123,10 @@ public class ReviewContentStates {
 
     /**
      * The reviews of {@code page} whose content no reader may see: the submitted version no longer reads
-     * {@code AVAILABLE}, or a restriction withholds the work's source. Every read of a review's content asks this one
-     * question, so none can show an outline, a count or coverage of withheld work. One read of their items and one
-     * question to the port for the whole page, and none for a page without a review of a submitted version. A review
-     * whose item or version cannot be named is unavailable too: the read never shows content on a doubt.
+     * {@code AVAILABLE}, or a restriction withholds the work's source. The review reads and {@link TeamContent} ask this
+     * one question, so they withhold the same reviews. One read of their items, one question to the port and one
+     * attribution check for the whole page, and none for a page without a review of a submitted version. A review whose
+     * item or version cannot be named is unavailable too: the read never shows content on a doubt.
      */
     public Set<UUID> unavailable(long workspaceId, Collection<Review> page) {
         return unavailableOf(workspaceId, submitted(page));

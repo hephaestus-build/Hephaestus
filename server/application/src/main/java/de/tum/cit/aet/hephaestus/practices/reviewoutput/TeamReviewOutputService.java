@@ -163,6 +163,9 @@ public class TeamReviewOutputService {
             shown.add(new ReviewProblemChangeDTO(
                     state, problem, state == ProblemBaselineState.ABSENT ? null : change.getPriorProblemId()));
         }
+        // Read again after the rows, as the page does: a version that ended or work withheld during this read shows
+        // no problem change.
+        if (!contentStates.unavailable(workspaceId, List.of(review, baseline)).isEmpty()) return notComparable;
         return new ReviewComparisonDTO(
                 reviewId,
                 baselineId,
