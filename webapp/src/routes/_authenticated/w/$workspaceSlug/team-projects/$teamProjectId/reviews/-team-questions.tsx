@@ -91,6 +91,9 @@ function askErrorOf(error: unknown): AskQuestionError {
 		const detail = problemDetailOf(error, "");
 		return { kind: "TOO_MANY", detail: detail === "" ? undefined : detail };
 	}
+	if (problemStatusOf(error) === 400) {
+		return { kind: "INVALID" };
+	}
 	return isNotFound(error) ? { kind: "REFUSED" } : { kind: "FAILED" };
 }
 
@@ -110,6 +113,9 @@ function useAskTeamQuestion(workspaceSlug: string, reviewId: string) {
 		...askTeamQuestionMutation(),
 		onSuccess: (asked, { path }) =>
 			editDiscussion(queryClient, path, (pages) => withQuestion(pages, asked)),
+		// An Ask whose answer was lost can still have posted the question, so the page reads the discussion again.
+		onError: async (_error, { path }) =>
+			queryClient.invalidateQueries({ queryKey: discussionKey(path) }),
 	});
 	return {
 		text,

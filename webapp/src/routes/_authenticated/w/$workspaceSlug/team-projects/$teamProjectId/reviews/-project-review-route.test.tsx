@@ -2707,9 +2707,10 @@ async function ask(user: ReturnType<typeof userEvent.setup>, region: HTMLElement
 describe("asking Hephaestus in the discussion", () => {
 	it("says who reads the question before it is sent, and shows it at once after", async () => {
 		const user = userEvent.setup();
+		let readAgain: Deferred<void> | undefined;
 		const sent = mockAsk((body) => {
-			// The server's view after the Ask.
-			serve([
+			// The server's view after the Ask, held so that the question shows before the read again answers.
+			readAgain = holdDiscussion([
 				{
 					...memberEntry(9, body.text, ADA),
 					member: { author: ADA, deleted: false, text: body.text, answerState: "WAITING" },
@@ -2728,6 +2729,42 @@ describe("asking Hephaestus in the discussion", () => {
 		expect(sent[0]?.requestKey).toMatch(/^[0-9a-f-]{36}$/u);
 		await waitFor(() => expect(field).toHaveProperty("value", ""));
 		within(region).getByText(/Hephaestus has not answered yet/u);
+		readAgain?.resolve();
+	});
+
+	it("reads the discussion again after a lost answer, so a question that was posted shows", async () => {
+		const user = userEvent.setup();
+		mockAsk((body) => {
+			// The server stored the question, but its answer did not arrive.
+			serve([
+				{
+					...memberEntry(9, body.text, ADA),
+					member: { author: ADA, deleted: false, text: body.text, answerState: "WAITING" },
+				},
+			]);
+			return problem(500);
+		});
+		const region = await openDiscussion();
+
+		await ask(user, region, "Why did the lane fail?");
+
+		await within(region).findByText(/Hephaestus has not answered yet/u, {}, ROUTE_RENDER_WAIT);
+		within(region).getByText("We could not confirm that your question was posted. Try again.");
+	});
+
+	it("says why on 400 and keeps the text", async () => {
+		const user = userEvent.setup();
+		mockAsk(() => problem(400));
+		const region = await openDiscussion();
+
+		const field = await ask(user, region, "\u200B");
+
+		await within(region).findByText(
+			"Your question was not posted. Write it with letters or other characters that a reader can see.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(field).toHaveProperty("value", "\u200B");
 	});
 
 	it("sends the same request key after a lost answer, and a new one for changed text", async () => {

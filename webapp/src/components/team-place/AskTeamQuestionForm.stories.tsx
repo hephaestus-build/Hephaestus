@@ -93,6 +93,16 @@ export const TooMany = meta.story({
 	},
 });
 
+/** The server refused the text itself: it has no character that a reader sees. The text stays. */
+export const Invalid = meta.story({
+	args: { text: "\u200B", error: { kind: "INVALID" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(
+			"Your question was not posted. Write it with letters or other characters that a reader can see.",
+		);
+	},
+});
+
 /** The server takes no question from this member here. The text stays, and no cause is named. */
 export const Refused = meta.story({
 	args: { text: "Is the caregiver lane done?", error: { kind: "REFUSED" } },

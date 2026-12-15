@@ -36,13 +36,16 @@ function textProblemText(problem: TextProblem, text: string): string {
 
 /**
  * Why the last question was not posted. `TOO_MANY`: Hephaestus has not answered the member's earlier questions yet,
- * and `detail` is the server's own sentence. `REFUSED`: the server takes no question from this member here. It does
- * not say why: the member can have left the team, the version can have ended, or the server answers no questions.
+ * and `detail` is the server's own sentence. `INVALID`: the server refused the text itself. The form already refuses
+ * empty and too long text, so this is text with no character that a reader sees, such as only zero-width spaces.
+ * `REFUSED`: the server takes no question from this member here. It does not say why: the member can have left the
+ * team, the version can have ended, or the server answers no questions.
  * `FAILED`: no answer arrived, so the question may be posted. The same Ask sends the same request again, which the
  * server never stores twice.
  */
 export type AskQuestionError =
 	| { kind: "TOO_MANY"; detail?: string }
+	| { kind: "INVALID" }
 	| { kind: "REFUSED" }
 	| { kind: "FAILED" };
 
@@ -53,6 +56,9 @@ function errorText(error: AskQuestionError): string {
 	switch (error.kind) {
 		case "TOO_MANY": {
 			return error.detail ?? TOO_MANY_FALLBACK;
+		}
+		case "INVALID": {
+			return "Your question was not posted. Write it with letters or other characters that a reader can see.";
 		}
 		case "REFUSED": {
 			return "Your question was not posted. Hephaestus cannot take questions from you in this discussion.";
