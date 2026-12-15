@@ -1685,8 +1685,28 @@ export const zHostPairingRefusalRequest = z.object({
 	expectedAccountId: z.int(),
 });
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zHostReviewOutcome = z.string();
+
+/**
+ * An editor host asks for the review of a version that its team project submitted, under the review setup that staff
+ * offered the team now. It needs no request key: each version has one review for each setup and set of practice
+ * versions, so a repeat returns the same review.
+ */
+export const zHostReviewRequest = z.object({
+	versionId: z.uuid(),
+});
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export const zHostReviewSeverity = z.string();
+
 export const zHostReviewProblem = z.object({
 	problemId: z.uuid(),
+	severity: zHostReviewSeverity,
 	severityText: z.string(),
 	summary: z.string().optional(),
 });
@@ -1698,6 +1718,7 @@ export const zHostReviewProblem = z.object({
 export const zHostReviewObservation = z.object({
 	citations: z.array(zHostObservationCitation),
 	observationId: z.uuid(),
+	outcome: zHostReviewOutcome,
 	outcomeText: z.string(),
 	practiceName: z.string(),
 	problems: z.array(zHostReviewProblem),
@@ -1706,8 +1727,8 @@ export const zHostReviewObservation = z.object({
 });
 
 /**
- * A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
- * no status, outcome or severity name.
+ * A team review as an editor host shows it. A host can use the outcome and severity codes to style the
+ * server's text. It shows the text even when it does not recognize a code.
  */
 export const zHostReview = z.object({
 	audienceText: z.string(),
@@ -1721,15 +1742,6 @@ export const zHostReview = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	statusText: z.string(),
-	versionId: z.uuid(),
-});
-
-/**
- * An editor host asks for the review of a version that its team project submitted, under the review setup that staff
- * offered the team now. It needs no request key: each version has one review for each setup and set of practice
- * versions, so a repeat returns the same review.
- */
-export const zHostReviewRequest = z.object({
 	versionId: z.uuid(),
 });
 

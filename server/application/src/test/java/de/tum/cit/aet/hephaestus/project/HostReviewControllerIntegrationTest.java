@@ -304,20 +304,32 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldNameEachCitedElementOfAnObservationByItsStoredLabel() {
+    void shouldSendTheOutcomeAndSeverityNamesBesideTheirDisplayText() {
         var teams = new TeamStorageData(JdbcClient.create(jdbc), data);
         long board = teams.teamItem(course, team, "team.board");
         long item = teams.item(course, "team.board", board);
         var capture = Objects.requireNonNull(
                 transactions.execute(status -> teams.capturedBoard(course, board, member, LABEL)));
         UUID version = capture.versionId();
-        String evidence = """
-                {"citations":[%s,%s]}
-                """.formatted(
-                        citation(version, "team.work.elements", "board", "sticky"),
-                        citation(version, "team.work.supporting", "notes", "note"));
+        String citations = "[" + citation(version, "team.work.elements", "board", "sticky") + "]";
         UUID result = Objects.requireNonNull(transactions.execute(
-                status -> teams.resultWithEvidence(scenario, team, item, version, RECORDED, evidence)));
+                status -> teams.resultWithProblemCitations(scenario, team, item, version, RECORDED, citations)));
+
+        read(team, sealedReview(result))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.observations[0].outcome")
+                .isEqualTo("NOT_MET")
+                .jsonPath("$.observations[0].outcomeText")
+                .isEqualTo("Not met")
+                .jsonPath("$.observations[0].problems[0].severity")
+                .isEqualTo("MAJOR")
+                .jsonPath("$.observations[0].problems[0].severityText")
+                .isEqualTo("Major");
+    }
+
+    private UUID sealedReview(UUID result) {
         UUID review = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT review_id FROM result WHERE id = ?", UUID.class, result));
         jdbc.update(
@@ -332,6 +344,25 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                   'complete', true, 'refused', false, 'repositoryIds', '[]'::jsonb, 'sourceJobIds', '[]'::jsonb))
                 WHERE workspace_id = ? AND review_id = ? AND result_id = ?
                 """, workspace(), review, result);
+        return review;
+    }
+
+    @Test
+    void shouldNameEachCitedElementOfAnObservationByItsStoredLabel() {
+        var teams = new TeamStorageData(JdbcClient.create(jdbc), data);
+        long board = teams.teamItem(course, team, "team.board");
+        long item = teams.item(course, "team.board", board);
+        var capture = Objects.requireNonNull(
+                transactions.execute(status -> teams.capturedBoard(course, board, member, LABEL)));
+        UUID version = capture.versionId();
+        String evidence = """
+                {"citations":[%s,%s]}
+                """.formatted(
+                        citation(version, "team.work.elements", "board", "sticky"),
+                        citation(version, "team.work.supporting", "notes", "note"));
+        UUID result = Objects.requireNonNull(transactions.execute(
+                status -> teams.resultWithEvidence(scenario, team, item, version, RECORDED, evidence)));
+        UUID review = sealedReview(result);
         var stored = jdbc.queryForMap(
                 "SELECT r.summary, v.name FROM result r LEFT JOIN practice_version v ON v.id = r.practice_version_id"
                         + " WHERE r.id = ?",
@@ -350,6 +381,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         List.of(new HostReviewObservationDTO(
                                 result,
                                 String.valueOf(stored.get("name")),
+                                HostReviewDTO.Outcome.MET,
                                 "Met",
                                 (String) stored.get("summary"),
                                 RECORDED,

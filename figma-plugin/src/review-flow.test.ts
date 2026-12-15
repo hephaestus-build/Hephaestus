@@ -525,12 +525,13 @@ await test("the result shows the server's texts and says when there is nothing t
 				{
 					observationId: "o-1",
 					practiceName: "Check your work",
+					outcome: "NOT_MET",
 					outcomeText: "Needs work",
 					recordedAt: "2026-12-10T12:00:00Z",
 					summary: "Name the goal.",
 					problems: [
-						{ problemId: "p-1", severityText: "Important", summary: "No goal." },
-						{ problemId: "p-2", severityText: "Minor" },
+						{ problemId: "p-1", severity: "MAJOR", severityText: "Important", summary: "No goal." },
+						{ problemId: "p-2", severity: "MINOR", severityText: "Minor" },
 					],
 					citations: [
 						{ elementId: "1:2", versionId: "v-4", label: "Sticky note: Idée" },

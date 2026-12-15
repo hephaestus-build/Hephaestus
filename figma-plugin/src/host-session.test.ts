@@ -1816,6 +1816,16 @@ await test("a refused call returns its kind, the server's detail and when to ask
 });
 
 await test("a review request and a review read check what the server answers", async () => {
+	const issue = { problemId: "p-1", severity: "FUTURE_SEVERITY", severityText: "Important" };
+	const observation = {
+		observationId: "o-1",
+		practiceName: "Cup return",
+		recordedAt: "2026-12-01T10:00:00Z",
+		outcome: "FUTURE_OUTCOME",
+		outcomeText: "Needs work",
+		citations: [],
+		problems: [issue],
+	};
 	const review = {
 		reviewId,
 		versionId,
@@ -1824,20 +1834,28 @@ await test("a review request and a review read check what the server answers", a
 		statusText: "Ready",
 		audienceText: "Your team",
 		evidenceAvailable: true,
-		observations: [],
+		observations: [observation],
 	};
-	const answers = [{ reviewId }, {}, review, { ...review, observations: [{ practiceName: "x" }] }];
+	const answers = [
+		{ reviewId },
+		{},
+		review,
+		{ ...review, observations: [{ ...observation, outcome: 1 }] },
+		{ ...review, observations: [{ ...observation, problems: [{ ...issue, severity: false }] }] },
+	];
 	const { session, pair, requests } = harness(() => Response.json(answers.shift()));
 	await pair();
 	assert.deepEqual(await session.requestReview(team, versionId), { ok: true, value: { reviewId } });
 	await assert.rejects(session.requestReview(team, versionId), /expected response/u);
 	assert.deepEqual(await session.readReview(team, reviewId), { ok: true, value: review });
 	await assert.rejects(session.readReview(team, reviewId), /expected response/u);
+	await assert.rejects(session.readReview(team, reviewId), /expected response/u);
 	assert.deepEqual(
 		requests.map(({ path }) => path),
 		[
 			`${teamPath}/reviews`,
 			`${teamPath}/reviews`,
+			`${teamPath}/reviews/${reviewId}`,
 			`${teamPath}/reviews/${reviewId}`,
 			`${teamPath}/reviews/${reviewId}`,
 		],

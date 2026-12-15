@@ -60,8 +60,8 @@ export type HostPairing = {
 };
 
 /**
- * A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
- * no status, outcome or severity name.
+ * A team review as an editor host shows it. A host can use the outcome and severity codes to style the
+ * server's text. It shows the text even when it does not recognize a code.
  */
 export type HostReview = {
 	audienceText: string;
@@ -94,6 +94,7 @@ export type HostReview = {
 export type HostReviewObservation = {
 	citations: Array<HostObservationCitation>;
 	observationId: string;
+	outcome: HostReviewOutcome;
 	outcomeText: string;
 	practiceName: string;
 	problems: Array<HostReviewProblem>;
@@ -101,8 +102,14 @@ export type HostReviewObservation = {
 	summary?: string;
 };
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type HostReviewOutcome = string;
+
 export type HostReviewProblem = {
 	problemId: string;
+	severity: HostReviewSeverity;
 	severityText: string;
 	summary?: string;
 };
@@ -115,6 +122,11 @@ export type HostReviewProblem = {
 export type HostReviewRequest = {
 	versionId: string;
 };
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type HostReviewSeverity = string;
 
 /**
  * The team's review of the version: the one this request started, or the one the version already had.
