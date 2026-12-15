@@ -158,11 +158,8 @@ The rules below have no other owner.
 These are the names that UI SDK and HTML use: a state is an adjective, as in `disabled`.
 A product component uses the names of the primitive that it renders, so a route passes `pending={mutation.isPending}`.
 
-Run this search to check component prop declarations.
-
-```sh
-git grep -nE '^[[:space:]]+(isPending|isSubmitting|isSaving|saving|isLoading)[?]?:' -- webapp/src/components
-```
+For a query, pass one `PanelState` per region. Use `LoadState` when the region keeps cached data during a refresh.
+The `no-flat-query-props` lint rule checks boolean declarations. Remove an existing exception when you remove its prop.
 
 **A wrapper keeps the shape of the part that it wraps.**
 § Behavior layer gives the shape. A primitive or a shared component that wraps a part keeps `render`.

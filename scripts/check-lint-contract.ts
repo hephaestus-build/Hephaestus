@@ -213,6 +213,11 @@ const fixtures: Fixture[] = [
 		source: "export const bad = <ThemeContext.Provider value={1} />;",
 	},
 	{
+		path: "src/components/lint-contract-panel.tsx",
+		code: "hephaestus(no-flat-query-props)",
+		source: "export type Props = { readonly isStatusLoading?: boolean } | { state: string };",
+	},
+	{
 		path: "src/lint-contract-query.ts",
 		code: "hephaestus(no-manual-query-key)",
 		source: 'const opts = { queryKey: ["manual"] }; void opts;',
