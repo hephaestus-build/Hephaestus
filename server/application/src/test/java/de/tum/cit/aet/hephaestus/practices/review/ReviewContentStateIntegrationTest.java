@@ -790,6 +790,16 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var feedback = withheld(result);
         withheldAfterMerge(result);
         data.mark(result, ResultMarkKind.INCORRECT, developer);
+        // Each figure rests on five reviews or more in every state, so the floor withholds none (ADR 0125 decision 14).
+        // Another team's work stays outside the restriction and the end.
+        var others = teamWork(developer);
+        for (int number = 1; number <= 5; number++) {
+            var other = submitted(others, version(others, number));
+            withheld(other);
+            withheldAfterMerge(other);
+            data.mark(other, ResultMarkKind.INCORRECT, developer);
+        }
+        for (int i = 0; i < 4; i++) shownResult();
         var filter = "?from=" + at.minusSeconds(1) + "&to=" + at.plusSeconds(1);
         var overviewPath = "/practices/reviews/overview" + filter;
         var timingPath = "/practices/reviews/timing" + filter;
