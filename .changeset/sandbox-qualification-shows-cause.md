@@ -1,4 +1,4 @@
 ---
 ---
 
-No effect on the product. When the sandbox qualification runner stops before its checks, the CI job now names the runner line where it stopped, and not a missing report file.
+No effect on the product. The nightly run on main now runs the sandbox qualification, and the qualification job names the runner line where it stopped when its runner fails before its checks.
