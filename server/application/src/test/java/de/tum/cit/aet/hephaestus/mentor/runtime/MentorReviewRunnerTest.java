@@ -485,7 +485,8 @@ class MentorReviewRunnerTest {
                 Map.of(),
                 null,
                 null,
-                "sealed-job-model");
+                "sealed-job-model",
+                COPIED);
         when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of(quiet))));
 
         assertThat(runner.run(ACCOUNT)).isOne();

@@ -261,7 +261,7 @@ class WorkPlaceCompositionsAdapterTest {
         when(receipts.indexLateRead(any(), any(), any()))
                 .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
         when(history.publicSameItemFeedback(any(), any()))
-                .thenReturn(new ReviewHistoryContentSource.PublicHistoryRead(snapshot(), List.of()));
+                .thenReturn(new ReviewHistoryContentSource.PublicHistoryRead(snapshot(), List.of(), List.of()));
         var candidate = mock(ResultCandidate.class);
         when(candidate.developerId()).thenReturn(DEVELOPER);
         var rows = List.of(

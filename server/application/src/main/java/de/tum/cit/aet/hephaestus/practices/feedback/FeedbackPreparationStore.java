@@ -214,7 +214,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                                 .toList()))
                 .toList();
         var pieces = IntStream.range(0, drafts.size())
-                .mapToObj(index -> preparePiece(review, drafts.get(index), copied.get(index), acceptedAt, repair, window))
+                .mapToObj(
+                        index -> preparePiece(review, drafts.get(index), copied.get(index), acceptedAt, repair, window))
                 .toList();
         String packageDigest = digests.orderedPackageDigest(
                 pieces.stream().map(PreparedFeedback::packageDigest).toList());

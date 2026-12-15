@@ -241,7 +241,11 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
      * It rests on every public Not met result, as the legacy plan's quiet withholding rests on its public basis.
      */
     private Optional<WorkPlaceCompositions.Session> quiet(
-            ReviewJob job, WorkPlaceHandoff scope, WorkPlaceScope.Receipts kept, @Nullable String publicationContext, @Nullable List<PersonCopyIdentity> historyPeople) {
+            ReviewJob job,
+            WorkPlaceHandoff scope,
+            WorkPlaceScope.Receipts kept,
+            @Nullable String publicationContext,
+            @Nullable List<PersonCopyIdentity> historyPeople) {
         var request = CompositionPackages.review(
                 new ReviewOnWork.ComposedReview(null, List.of(), List.of()),
                 publicationContext,
@@ -260,7 +264,12 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
      * handoff's change file pins the anchors that the session offered: the job removes its own composition inputs when
      * its attempt ends.
      */
-    private List<FeedbackDraft> build(ReviewJob job, FeedbackPackage request, WorkPlaceHandoff scope, WorkPlaceScope.Receipts kept, @Nullable List<PersonCopyIdentity> historyPeople) {
+    private List<FeedbackDraft> build(
+            ReviewJob job,
+            FeedbackPackage request,
+            WorkPlaceHandoff scope,
+            WorkPlaceScope.Receipts kept,
+            @Nullable List<PersonCopyIdentity> historyPeople) {
         byte @Nullable [] change = scope.files().get(PinnedInlineAnchorQuery.CHANGE_PATH);
         return receipts.indexLateRead(
                         identity(job, kept),
@@ -272,7 +281,11 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                             var built = FeedbackDraftBuilder.build(
                                     job, request, rows, read.support(), projection.anchors(rows, change));
                             // Only the handoff and the public history were available to the composer.
-                            return new Built(built.stream().map(draft -> draft.withCopiedPeople(historyPeople)).toList(), read.copies());
+                            return new Built(
+                                    built.stream()
+                                            .map(draft -> draft.withCopiedPeople(historyPeople))
+                                            .toList(),
+                                    read.copies());
                         })),
                         built -> new AttemptCopyReceipts.LateCopies(built.copies()))
                 .drafts();
