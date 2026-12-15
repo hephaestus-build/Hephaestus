@@ -61,18 +61,21 @@ function CommandDialog({
 	description,
 	children,
 	className,
+	finalFocus,
 	...props
 }: Omit<ComponentProps<typeof Dialog>, "children"> & {
 	title: string;
 	description: string;
 	children: ReactNode;
 	className?: string;
+	finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"];
 }) {
 	return (
 		<Dialog {...props}>
 			<DialogContent
 				showCloseButton={false}
 				motion="none"
+				finalFocus={finalFocus}
 				className={cn("top-[15svh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl", className)}
 			>
 				<DialogHeader className="sr-only">

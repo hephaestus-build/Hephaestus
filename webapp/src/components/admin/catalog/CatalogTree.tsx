@@ -215,7 +215,8 @@ function GroupActions({
 						</Button>
 					}
 				/>
-				<DropdownMenuContent align="end">
+				{/* Outside the row: `CatalogMoveActions` says why. */}
+				<DropdownMenuContent align="end" container={document.body}>
 					<DropdownMenuItem render={<DetailStackLink entry={catalogGroupLevel(group.slug)} />}>
 						Edit group
 					</DropdownMenuItem>
@@ -346,7 +347,8 @@ function PracticeActions({
 						</Button>
 					}
 				/>
-				<DropdownMenuContent align="end">
+				{/* Outside the row: `CatalogMoveActions` says why. */}
+				<DropdownMenuContent align="end" container={document.body}>
 					<DropdownMenuItem
 						render={<DetailStackLink entry={catalogPracticeLevel(practice.slug)} />}
 					>
