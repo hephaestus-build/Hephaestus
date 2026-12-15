@@ -5,8 +5,7 @@
 
 @source "../node_modules/streamdown/dist";
 
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "./styles/primitive-utilities.css";
 @import "./styles/theme-tokens.css";
 @plugin "@tailwindcss/typography";
 

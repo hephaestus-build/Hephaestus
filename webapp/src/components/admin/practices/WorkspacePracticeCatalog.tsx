@@ -207,7 +207,7 @@ export function WorkspacePracticeCatalog({
 					// Arrives rather than appears: the toggle is above it, so a section that simply exists
 					// on the next frame gives no clue where it came from. Short, and off under
 					// `prefers-reduced-motion`, where the arrival is the information and the travel is not.
-					className="rounded-lg border bg-muted/20 p-4 motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in motion-safe:slide-in-from-top-2"
+					className="rounded-lg border bg-muted/20 p-4 motion-safe:transition-[opacity,translate] motion-safe:duration-200 motion-safe:ease-enter motion-safe:starting:-translate-y-2 motion-safe:starting:opacity-0"
 				>
 					{catalogContent}
 				</Section>

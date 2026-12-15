@@ -26,7 +26,8 @@
 
 	"rules": {
 		// -- Design system ---------------------------------------------------------------------------
-		// No `settings.shadcn`: `components.json` names the theme CSS and the registry path.
+		// No `settings.shadcn`: the linter reads the theme from `src/styles.css`, the stylesheet that
+		// imports Tailwind, and finds the primitives at its default `@/components/ui`.
 		// `shadcn/require-static-classes` stays off: it cannot resolve an imported vocabulary map or a
 		// CVA result without duplicating their owners.
 		"shadcn/no-unknown-classes": "error",
