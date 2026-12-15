@@ -102,7 +102,7 @@ public sealed interface CardCommandDTO {
 
             @Schema(
                     requiredMode = Schema.RequiredMode.REQUIRED,
-                    description = "An open code: attempt-limit, deadline or work-moved-on")
+                    description = "An open code: attempt-limit, deadline, work-moved-on or restored")
             String reason)
             implements CardCommandDTO {
         public Refused(

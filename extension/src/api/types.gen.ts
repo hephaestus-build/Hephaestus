@@ -6651,7 +6651,7 @@ export type RefusedCardCommand = {
 	confirmedAt: string;
 	operationId: string;
 	/**
-	 * An open code: attempt-limit, deadline or work-moved-on
+	 * An open code: attempt-limit, deadline, work-moved-on or restored
 	 */
 	reason: string;
 	settledAt: string;

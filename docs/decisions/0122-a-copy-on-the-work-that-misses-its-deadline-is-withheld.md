@@ -74,7 +74,7 @@ Option 4.
    - A copy that a silent draw withholds is the one exception. ADR 0149 (proposed in #4868) decision 7 decides its disposition, `STUDY_SILENCE`.
 9. **Two direct controls on the item card.** Both need no conversation turn and use the preview and confirmation of ADR 0121.
    - **Request a new copy.** The proposal row returns to `PENDING`, with the next generation and a new deadline. The composer writes a fresh copy.
-   - **Post these exact words.** Only in Automatic mode, and only for a composed body that was withheld before its write started. The preview shows the body. The confirmation takes the place of the deadline in the create predicate.
+   - **Post these exact words.** Only in Automatic mode, and only for a composed body that was withheld before its write started. The preview shows the body. The confirmation takes the place of the deadline in the create predicate. The confirmation sets a new deadline, 2 hours after it. A send that misses it settles as refused.
 
 ### Difference from main
 

@@ -15,10 +15,12 @@ import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCardService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,7 +38,13 @@ class CardCommandServiceTest {
     final CardCommandRepository commands = mock(CardCommandRepository.class);
     final PersonDataWriteFence privacy = mock(PersonDataWriteFence.class);
     final CardCommandService service = new CardCommandService(
-            cards, mock(FeedbackRepository.class), decisions, commands, privacy, Clock.systemUTC());
+            cards,
+            mock(FeedbackRepository.class),
+            decisions,
+            mock(FeedbackStoreService.class),
+            commands,
+            privacy,
+            Clock.systemUTC());
     final UUID page = UUID.randomUUID();
 
     @BeforeEach
@@ -47,7 +55,7 @@ class CardCommandServiceTest {
                 .workspaceId(1)
                 .developerId(2)
                 .build();
-        var card = new FeedbackCardDTO.NoCopy(mock(ItemRefDTO.class))
+        var card = new FeedbackCardDTO.Posted(mock(ItemRefDTO.class), Instant.EPOCH, List.of(), List.of())
                 .withCommands("revision", List.of(CardCommandKind.WITHDRAW), null);
         when(cards.read(1, page)).thenReturn(new FeedbackCardService.Read(card, 2, row));
         when(commands.findById(any())).thenReturn(Optional.empty());
@@ -62,7 +70,10 @@ class CardCommandServiceTest {
         verify(commands, never()).insertPending(any(), anyLong(), any(), any(), any(), any());
     }
 
-    /** A request on another copy takes another lock and stores the same ID first; the rollback undoes the decision. */
+    /**
+     * A request on another copy takes another lock and stores the same ID first; the rollback undoes the decision. Only
+     * two transactions that both wait on the insert reach it, so this test stands in for the race.
+     */
     @Test
     void shouldRejectAnOperationIdThatAConcurrentRequestOnAnotherCopyStoredFirst() {
         when(privacy.holdForAccountWrite(2)).thenReturn(true);

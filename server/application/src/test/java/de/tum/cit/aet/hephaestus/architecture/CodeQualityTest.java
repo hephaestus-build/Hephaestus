@@ -475,6 +475,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "SlackNoticeAdapter", // Account-link blocks exist only while the Slack integration is enabled.
                     "MentorSlackEffectAdapter", // Slack transport and links are optional. A build without the
                     // runtime proof must leave these actions for a replica that can settle them.
+                    "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
+                    // send ends without its adapter, so the queue settles the open command itself
                     "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
                     // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty

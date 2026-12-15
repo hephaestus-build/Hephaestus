@@ -2,10 +2,15 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import java.sql.Timestamp;
@@ -16,6 +21,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** A person's practice feedback whose copy is on the work, and the card's command endpoints. */
@@ -24,6 +30,9 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
 
     @Autowired
     WebTestClient client;
+
+    @Autowired
+    CardCommandSettlement settlement;
 
     /** The practice-page feedback of the review whose copy {@link #prepare} composed; the card takes the work from it. */
     UUID page() {
@@ -53,8 +62,73 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
         return page();
     }
 
+    /**
+     * A copy with a summary and a line note that the review's seal sent on its own, and whose first write had not started
+     * by its deadline (ADR 0122).
+     */
+    UUID missed() {
+        jdbc.update(
+                "UPDATE review SET sealed_at = now() - interval '3 hours' WHERE id = ? AND sealed_at IS NULL",
+                reviewId);
+        prepare(true);
+        ActionTestSupport.endStale(context, newestSend());
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.DEADLINE_PASSED);
+        return page();
+    }
+
+    /** A posted copy that its person withdrew from the card. The provider keeps each copy, so a restore can edit it. */
+    UUID withdrawn() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        var page = posted();
+        accepted(send(page, UUID.randomUUID(), card(page).path("revision").asString(), "WITHDRAW"));
+        run();
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
+        return page;
+    }
+
+    /** Runs the copy's due send. */
+    void run() {
+        due();
+        sender.send(workspace.getId(), feedbackId);
+    }
+
+    /** The newest send of the copy. A post or edit runs on its work-target lane, so the key names the copy. */
+    UUID newestSend() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM agent_action WHERE workspace_id = ? AND starts_with(idempotency_key, ?)"
+                        + " ORDER BY created_at DESC, id DESC LIMIT 1",
+                UUID.class,
+                workspace.getId(),
+                "feedback:" + feedbackId + ":"));
+    }
+
+    /** Cancels the copy's send that has not started, as the outbox does, and leaves its command open. */
+    void cancelSend() {
+        jdbc.update(
+                "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
+                        + " ended_at = clock_timestamp(), updated_at = clock_timestamp()"
+                        + " WHERE workspace_id = ? AND starts_with(idempotency_key, ?)"
+                        + " AND state IN ('PROPOSED', 'ADMITTED')",
+                workspace.getId(),
+                "feedback:" + feedbackId + ":");
+    }
+
+    /** Ends the copy's send as its action store would, in the transaction that ends it. */
+    void end(ActionStopReason reason, boolean commit) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            settlement.ended(workspace.getId(), feedbackId, reason);
+            if (!commit) status.setRollbackOnly();
+        });
+    }
+
     /** The practice-page feedback of another review of the same work and person, whose copy is posted. */
     UUID postedOnAnotherReview() {
+        var onWork = onAnotherReview(FeedbackState.DELIVERED, FeedbackCopyState.POSTED);
+        return page(onWork.getReviewId());
+    }
+
+    /** The on-work feedback of another review of the same work and person, with a summary copy. */
+    Feedback onAnotherReview(FeedbackState state, FeedbackCopyState copyState) {
         UUID review = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO"
@@ -72,13 +146,13 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
                 .itemId(itemId)
                 .developerId(developerId)
                 .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.DELIVERED)
+                .state(state)
                 .body("Name the failure case.")
                 .createdAt(AT)
-                .deliveredAt(AT)
+                .deliveredAt(state == FeedbackState.DELIVERED ? AT : null)
                 .build());
-        summary(onWork, FeedbackCopyState.POSTED);
-        return page(review);
+        summary(onWork, copyState);
+        return onWork;
     }
 
     JsonNode card(UUID page) {
@@ -146,7 +220,7 @@ abstract class AbstractCardCommandIntegrationTest extends AbstractFeedbackDelive
                 workspace.getId()));
     }
 
-    private String path(UUID page) {
+    String path(UUID page) {
         return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + page;
     }
 }

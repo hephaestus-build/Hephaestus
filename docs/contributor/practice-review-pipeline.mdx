@@ -1857,7 +1857,9 @@ So the card compares the highest generation of the replaced copies.
 
 `FeedbackCardService` gives one `copyState` from the rows, and the first rule that matches decides:
 
-1. Withdrawn feedback without a posted copy is `WITHDRAWN` when the person withdrew it.
+1. Withdrawn feedback without a posted copy is `WITHDRAWN` when the person's newest withdrawal or restore is a withdrawal.
+   An admin's later withdrawal does not change it, so the card stays as the person saw it.
+   Its words list only the copies that reached the work: posted, retracted, or written with an unknown result.
    A copy that is still on the work while its retraction waits or failed is `POSTED`.
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
 3. Any posted copy is `POSTED`. This includes a partial post.
@@ -1893,9 +1895,17 @@ A command names the revision that the person checked.
 If the revision changed, the card refuses the command with `stale-revision`.
 The card that the command checks is read again under the feedback lock.
 
-`allowedCommands` is empty while a send of the copy is pending or running, or while a command is open.
-A `POSTED` card allows `WITHDRAW` unless its feedback was replaced.
-This includes a copy that a withdrawal left on the work, so the person can withdraw it again.
+`allowedCommands` is empty while a send of the copy is pending or running, while a command is open, or when the feedback was replaced.
+A `POSTED` card allows `WITHDRAW`.
+After a withdrawal, it allows `WITHDRAW` again only while the provider did not confirm the removal of a posted copy (`TRANSIENT`).
+That is the rule of an admin's retry, and the runbook names the path for a removal that cannot succeed.
+
+A `DEADLINE_PASSED` card allows `POST_EXACT` when no admin approves the copy first and no newer feedback of the same work and person was queued to post.
+Posting the older words would replace that newer feedback on the work.
+Newer feedback that was queued blocks the post also when it never reaches the work, for example after an admin rejects it.
+A `WITHDRAWN` card allows `POST_EXACT` when each withdrawal since the last restore is the person's own, and the restore can succeed.
+A restore can succeed when the work did not move on.
+It also needs a retracted copy that rests on no result marked incorrect and has no permanent error.
 
 A refused command writes nothing.
 `card-command-rejected` in `api-error-handling.mdx` names each reason.
@@ -1907,13 +1917,33 @@ The same `operationId` again, from any card of the copy, returns the stored comm
 It is the same decision and the same `RETRACT` send as an admin's withdrawal.
 No model takes part, so `WITHDRAW` also works while the model connection is down.
 
+`POST_EXACT` from `WITHDRAWN` records the person's restore decision in the same way.
+Main's restore path then puts the same copies back on the work in place, with no deadline.
+
+`POST_EXACT` from `DEADLINE_PASSED` first checks the delivery policy.
+A refusal rejects the command with `not-allowed-now`.
+Then it plans the withheld copies again and queues their send with a new deadline, 2 hours after the confirmation.
+A copy that rests on a result marked incorrect stays withheld.
+The first write checks the delivery policy, as for any send, and a send that misses the deadline withholds the copy again.
+
 The command stays `PENDING` until the sends of the copy end.
 `CardCommandSettlement` then settles it in the transaction that ends the last send.
+A decision that cancels the send before it starts, such as an admin's rejection, settles the command in its own transaction.
 
 `WITHDRAW` is `DONE` when every copy is confirmed off the work.
 A copy that is posted, or whose write has an unknown result, makes it `REFUSED`.
 The reason is `restored` when a restore undid the withdrawal, `deadline` when the send expired, and `attempt-limit` otherwise.
+
+`POST_EXACT` is `DONE` when a copy is posted and every other copy that it acts on is on the work too.
+A copy that rests on a result marked incorrect stays off the work.
+A restore acts only on the copies that reached the work, so a note that never reached it does not refuse the restore.
+
+The reason is `deadline` when the send expired.
+It is `work-moved-on` when the delivery policy refused after the confirmation because the work closed, merged or changed.
+It is `attempt-limit` otherwise, also for a cancelled send or a newer review that replaced the copy.
+
 `practice_card_commands_total` counts each settled command once, after its transaction commits.
+A withdrawal that a restore undid has the outcome `restored`, which the alert on refused commands does not count.
 
 ## Correct results and feedback
 

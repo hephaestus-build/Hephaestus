@@ -165,7 +165,7 @@ A write that the provider confirmed is not read back.
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
 | `practice_feedback_readback_total` | Counter | `provider`, `outcome` | Copies of feedback that readback looked for |
-| `practice_card_commands_total` | Counter | `command`, `outcome` | Commands that people confirmed on the card of their feedback, when they settle: `done` or `refused` |
+| `practice_card_commands_total` | Counter | `command`, `outcome` | Commands that people confirmed on the card of their feedback, when they settle: `done`, `refused`, or `restored` for a withdrawal that a restore undid |
 
 `provider` is `github` or `gitlab`.
 `outcome` is `found`, `absent` or `unknown`.

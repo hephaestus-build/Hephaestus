@@ -13490,7 +13490,7 @@ export const RefusedCardCommandSchema = {
 		},
 		reason: {
 			type: "string",
-			description: "An open code: attempt-limit, deadline or work-moved-on",
+			description: "An open code: attempt-limit, deadline, work-moved-on or restored",
 		},
 		settledAt: {
 			type: "string",
