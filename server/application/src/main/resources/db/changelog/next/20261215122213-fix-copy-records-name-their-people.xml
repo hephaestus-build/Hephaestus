@@ -44,8 +44,7 @@ EXCEPT
 SELECT workspace_id, review_id, practice_id, item_id, provider_type, provider_origin, subject, team_id
 FROM public.review_item_copied_identity;
         ]]></sql>
-        <!-- The previous release reads these rows as this one does. They only add people, so they stay. -->
-        <rollback/>
+        <rollback><stop>This step added people to copy records that are not complete. The added rows cannot be told apart from the earlier rows, so they cannot be removed. The previous release reads them as this release does. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
     <changeSet id="1797337333864-2" author="hephaestus">
         <comment>A person's erasure finds feedback by its own copy record, at any age. Each stored piece without a complete record takes the people whom the receipts of its review's composing jobs name now. When one of those jobs has no receipt that vouches (gone, erased, not ready, or with dependencies that are not complete), the piece also takes everyone whom a result of its workspace copied up to the piece's creation, with the people that change set 1 gave. The record stays incomplete. EXCEPT drops a duplicate and a person who is already a row, so a second run adds nothing.</comment>
@@ -96,7 +95,6 @@ EXCEPT
 SELECT workspace_id, feedback_id, provider_type, provider_origin, subject, team_id
 FROM public.feedback_copied_identity;
         ]]></sql>
-        <!-- The previous release reads these rows as this one does. They only add people, so they stay. -->
-        <rollback/>
+        <rollback><stop>This step added people to copy records that are not complete. The added rows cannot be told apart from the earlier rows, so they cannot be removed. The previous release reads them as this release does. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
 </databaseChangeLog>

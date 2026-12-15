@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.database;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
@@ -152,9 +153,10 @@ class CopyRecordsNameTheirPeopleMigrationTest {
                 assertThat(column(connection, "SELECT detail::text FROM review_item WHERE review_id = id(2)"))
                         .containsExactly("{}");
 
-                PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG);
+                assertThatThrownBy(() -> PracticeMigrationFixture.rollbackOnly(liquibase, "prod", CHANGELOG))
+                        .hasStackTraceContaining("restore the verified pre-upgrade database backup");
                 assertThat(column(connection, items))
-                        .as("the previous release reads the rows the same way, so they stay")
+                        .as("the stop removes no row")
                         .hasSize(6);
                 assertThat(column(connection, pieces)).hasSize(7);
             }
