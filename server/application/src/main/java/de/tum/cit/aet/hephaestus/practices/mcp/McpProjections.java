@@ -249,11 +249,11 @@ final class McpProjections {
 
     static final String PRACTICE_SCHEMA = """
             {"type": "object", "additionalProperties": false,
-             "required": ["slug", "name", "kind", "groupSlug", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "editedIn", "definition"],
+             "required": ["slug", "name", "kind", "groupSlug", "versionNumber", "expectedVersionId", "feedbackMode", "catalogState", "localEdits", "editedIn", "definition", "proposedVersionId"],
              "properties": {
                "slug": {"type": "string"}, "name": {"type": ["string", "null"]}, "kind": {"type": "string"},
                "groupSlug": {"type": ["string", "null"]}, "versionNumber": {"type": "integer"},
-               "proposedVersionId": {"type": ["string", "null"], "description": "When present, the proposal to try. The definition below is still current."},
+               "proposedVersionId": {"type": ["string", "null"], "description": "The version to try, or null if there is no proposal. The definition below is still current."},
                "expectedVersionId": {"type": "string", "description": "Send this with a change to the definition"},
                "feedbackMode": %s,
                "catalogState": {"type": "string"},

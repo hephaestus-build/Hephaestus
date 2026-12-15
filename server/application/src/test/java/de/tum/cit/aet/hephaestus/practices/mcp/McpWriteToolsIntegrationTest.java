@@ -247,6 +247,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "expectedVersionId", practice.path("expectedVersionId").asString(),
                         "definition", Map.of("name", "Link the issue"))));
         assertThat(changed.path("versionNumber").asInt()).isEqualTo(2);
+        assertThat(changed.path("proposedVersionId").isNull()).isTrue();
         assertThat(changed.path("definition").path("name").asString()).isEqualTo("Link the issue");
         assertThat(changed.path("definition").path("criteria"))
                 .isEqualTo(practice.path("definition").path("criteria"));
