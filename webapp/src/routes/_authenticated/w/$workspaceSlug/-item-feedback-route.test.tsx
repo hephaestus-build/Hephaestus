@@ -132,12 +132,11 @@ describe("the page a comment on the work links to", () => {
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
 		);
-		// Before sending, the form says who reads the reason and for how long (ADR 0164 decision 4).
+		// The reader knows who can see the reason before they write it.
 		expect(
 			screen.queryByRole("textbox", {
 				name: "Why do you disagree?",
-				description:
-					/workspace admins.*30 days after you send it\. After that, they can no longer read your reason, but they still see that you disagreed and when\./iu,
+				description: /Only you can see your disagreement and your reason\./u,
 			}),
 		).not.toBeNull();
 		await userEvent.type(

@@ -20,6 +20,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -48,9 +50,13 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     }
 
     WebTestClient.ResponseSpec get(String path) {
+        return getAs(scenarioAccountId, path);
+    }
+
+    private WebTestClient.ResponseSpec getAs(long account, String path) {
         return http.get()
                 .uri(root() + path)
-                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(scenario)))
+                .headers(h -> h.setBearerAuth("mock-jwt-member-" + account))
                 .exchange();
     }
 
@@ -215,29 +221,85 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .isEqualTo(newer.getId().toString());
     }
 
-    /** ADR 0125 decision 3: an admin reads a developer's explanation of a disagreement only for 30 days. */
-    @Test
-    void shouldShowADisagreementsExplanationOnlyAsACorrectionOf30Days() {
-        var now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        var fresh = data.result(scenario, ResultOutcome.NOT_MET, now);
-        var old = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now);
-        disagree(fresh, "Fresh explanation.", now.minus(Duration.ofDays(29)));
-        disagree(old, "Old explanation.", now.minus(Duration.ofDays(31)));
+    /** ADR 0164, 2026-12-05. A disagreement never starts a staff correction. */
+    @ParameterizedTest
+    @ValueSource(ints = {29, 31})
+    void shouldKeepADisagreementOnThePersonsOwnResultAtAnyAge(int days) {
+        long ws = scenario.workspace().getId();
+        var person = data.member(ws);
+        long author = Objects.requireNonNull(person.getId());
+        long other = Objects.requireNonNull(data.member(ws).getId());
+        long admin = Objects.requireNonNull(data.member(ws).getId());
+        jdbc.sql("UPDATE membership SET role='ADMIN' WHERE workspace_id=? AND account_id=?")
+                .params(ws, admin)
+                .update();
+        var work = new Scenario(scenario.workspace(), person, scenario.practice(), scenario.item());
+        var at = Instant.now().minus(Duration.ofDays(days)).truncatedTo(ChronoUnit.MICROS);
+        var result = data.result(work, ResultOutcome.NOT_MET, at);
+        disagree(result, "Private explanation.", at);
+        String own = "/practices/results/" + result.getId();
+        String staff = "/practices/reviews/results/" + result.getId();
+        getAs(author, own)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.feedback[0].response.resolution")
+                .isEqualTo("DISAGREE")
+                .jsonPath("$.feedback[0].response.comment")
+                .isEqualTo("Private explanation.")
+                .jsonPath("$.feedback[0].response.createdAt")
+                .exists();
+        for (long reader : List.of(author, other)) {
+            getAs(reader, staff).expectStatus().isForbidden().expectBody(Void.class);
+        }
+        for (long reader : List.of(other, admin, scenarioAccountId)) {
+            getAs(reader, own).expectStatus().isNotFound().expectBody(Void.class);
+        }
+        for (long reader : List.of(admin, scenarioAccountId)) {
+            getAs(reader, staff)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.id")
+                    .isEqualTo(result.getId().toString())
+                    .jsonPath("$.disagreements")
+                    .doesNotHaveJsonPath();
+        }
+    }
 
-        get("/practices/reviews/results/" + fresh.getId())
+    @Test
+    void shouldReturnTheSameResultsAndProblemsRegardlessOfTheFormerDisagreementFilter() {
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        disagree(result, "Private explanation.", Instant.now());
+        for (String filter : List.of("", "&disagreed=true", "&disagreed=false")) {
+            get("/practices/reviews/results?reviewId=" + result.getReviewId() + filter)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].id")
+                    .isEqualTo(result.getId().toString())
+                    .jsonPath("$.content[0].disagreedAt")
+                    .doesNotHaveJsonPath();
+            // This fixture has no provider record, so its problem is in the ledger but not the open list.
+            get("/practices/reviews/problems?openOnly=false&resultId=" + result.getId() + filter)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].resultId")
+                    .isEqualTo(result.getId().toString())
+                    .jsonPath("$.content[0].disagreedAt")
+                    .doesNotHaveJsonPath();
+        }
+        var problem = jdbc.sql("SELECT id FROM problem WHERE workspace_id=? AND result_id=?")
+                .params(scenario.workspace().getId(), result.getId())
+                .query(UUID.class)
+                .single();
+        get("/practices/reviews/problems/" + problem)
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.disagreements[0].comment")
-                .isEqualTo("Fresh explanation.");
-        get("/practices/reviews/results/" + old.getId())
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.disagreements[0].respondedAt")
-                .exists()
-                .jsonPath("$.disagreements[0].comment")
-                .isEmpty();
+                .jsonPath("$.disagreedAt")
+                .doesNotHaveJsonPath();
     }
 
     private void disagree(Result result, String explanation, Instant at) {

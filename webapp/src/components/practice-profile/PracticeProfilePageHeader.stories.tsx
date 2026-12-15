@@ -189,6 +189,7 @@ export const SaysWhoCanSeeIt = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Who can see this page" }));
 		const popup = within(await settledPopup());
 		await expect(popup.getByText(PROFILE_AUDIENCE)).toBeVisible();
+		await expect(popup.getByText(/Your disagreement and your reason stay private/u)).toBeVisible();
 		await expect(popup.queryByText(/read-only view|per-person/iu)).toBeNull();
 	},
 });

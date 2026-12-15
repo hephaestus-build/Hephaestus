@@ -2,12 +2,10 @@ package de.tum.cit.aet.hephaestus.practices.result;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackDisagreementDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackCopyRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.ReviewBoundFeedbackDTO;
-import de.tum.cit.aet.hephaestus.practices.feedback.response.CorrectionWindow;
 import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
@@ -27,7 +25,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -56,7 +53,6 @@ public class ResultPresentation {
     private final ResultCommunicationRepository communication;
     private final FeedbackVisibilityService visibility;
     private final JsonMapper json;
-    private final Clock clock;
 
     public String name(ResultView view) {
         return view.version() == null || view.version().getName() == null
@@ -229,28 +225,6 @@ public class ResultPresentation {
         return communication.boundFeedback(r.getWorkspaceId(), r.getId(), content.endedReviewsParameter()).stream()
                 .map(row -> new ReviewBoundFeedbackDTO(
                         row.getId(), row.getDestination(), row.getState(), row.getDeliveredAt(), row.getWithdrawn()))
-                .toList();
-    }
-
-    /** When each of {@code ids} was last disagreed with, for the results that were. */
-    public Map<UUID, Instant> latestDisagreements(long workspaceId, Collection<UUID> ids, TeamContent content) {
-        if (ids.isEmpty()) return Map.of();
-        Map<UUID, Instant> latest = new HashMap<>();
-        communication
-                .latestDisagreements(workspaceId, ids.toArray(UUID[]::new), content.endedReviewsParameter())
-                .forEach(row -> latest.put(row.getResultId(), row.getRespondedAt()));
-        return latest;
-    }
-
-    /** Each current disagreement, with its explanation only while it is a correction ({@link CorrectionWindow}). */
-    public List<FeedbackDisagreementDTO> disagreements(Result r, TeamContent content) {
-        var now = clock.instant();
-        return communication.disagreements(r.getWorkspaceId(), r.getId(), content.endedReviewsParameter()).stream()
-                .map(row -> new FeedbackDisagreementDTO(
-                        row.getId(),
-                        row.getDestination(),
-                        CorrectionWindow.open(row.getRespondedAt(), now) ? row.getComment() : null,
-                        row.getRespondedAt()))
                 .toList();
     }
 

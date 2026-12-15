@@ -28,7 +28,6 @@ import {
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { observationSummaryText } from "@/components/practice-vocabulary/observation-summary";
 import {
-	DISAGREEMENT_DEFS,
 	REMOVE_MARK_ACTION,
 	RESULT_MARK_ACTIONS,
 	RESULT_MARK_DEFS,
@@ -90,9 +89,6 @@ function resultFlag(result: ReviewResultDetail): ReactNode {
 	if (activeMark(result, "INCORRECT") !== undefined) {
 		return <StatusBadge def={RESULT_MARK_DEFS.INCORRECT} />;
 	}
-	if (result.disagreements.length > 0) {
-		return <StatusBadge def={DISAGREEMENT_DEFS.DISAGREED} />;
-	}
 	const currentness = currentnessCopy(result);
 	if (currentness !== undefined) {
 		return <Badge variant={currentness.badgeVariant}>{currentness.badge}</Badge>;
@@ -100,7 +96,6 @@ function resultFlag(result: ReviewResultDetail): ReactNode {
 	return undefined;
 }
 
-// Developer ratings and private notes stay private; disagreements answer this result and appear in full.
 export function ResultLevel({
 	nested,
 	path,
@@ -350,25 +345,7 @@ function actorName(account: ResultMark["createdBy"]): string {
 }
 
 export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
-	const DisagreedIcon = DISAGREEMENT_DEFS.DISAGREED.icon;
 	const events: SheetEvent[] = [{ key: "recorded", at: result.recordedAt, title: "Recorded" }];
-	for (const disagreement of result.disagreements) {
-		const destination = definitionFor(
-			FEEDBACK_DESTINATION_DEFS,
-			disagreement.destination,
-		).label.toLowerCase();
-		events.push({
-			key: `disagreed-${disagreement.feedbackId}`,
-			at: disagreement.respondedAt,
-			icon: <DisagreedIcon aria-hidden className="size-3.5 text-warning" />,
-			title: `The developer disagreed with feedback ${destination}`,
-			detail: (
-				<blockquote className="mt-1 border-l-2 pl-3 break-words whitespace-pre-wrap text-foreground">
-					{disagreement.comment}
-				</blockquote>
-			),
-		});
-	}
 	for (const mark of result.marks) {
 		events.push({
 			key: mark.id,
@@ -401,9 +378,6 @@ export function resultHistory(result: ReviewResultDetail): SheetEvent[] {
 function resultNow(result: ReviewResultDetail): ReactNode {
 	if (activeMark(result, "INCORRECT") !== undefined) {
 		return RESULT_MARK_DEFS.INCORRECT.description;
-	}
-	if (result.disagreements.length > 0) {
-		return DISAGREEMENT_DEFS.DISAGREED.description;
 	}
 	return currentnessCopy(result)?.description;
 }

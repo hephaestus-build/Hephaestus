@@ -1,0 +1,2 @@
+# ADR 0164, 5 December 2026. A private disagreement belongs to its author, including its existence.
+in API GET /workspaces/{workspaceSlug}/practices/reviews/problems removed the required property `content/items/disagreedAt` from the response with the `200` status

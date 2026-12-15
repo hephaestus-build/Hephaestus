@@ -153,13 +153,9 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "to");
     }
 
-    /**
-     * The correction of one result keeps its {@code disagreed} filter (ADR 0125 decision 3, ADR 0164 decision 4). It is
-     * about a finding. A filter or an order by the author, or by a field that names the author, would turn it into a
-     * list of the people who disagreed.
-     */
+    /** ADR 0164: neither the author nor the existence of a private disagreement is a staff filter. */
     @Test
-    void shouldGiveStaffNoWayToListOrGroupCorrectionsByAuthor() {
+    void shouldGiveStaffNoWayToSelectResultsOrProblemsByAuthorOrDisagreement() {
         assertThat(parameters(ReviewResultFilterParams.class))
                 .containsExactly(
                         "reviewId",
@@ -172,7 +168,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "currentness",
                         "markedIncorrect",
                         "accepted",
-                        "disagreed",
                         "from",
                         "to");
         assertThat(parameters(ReviewProblemFilterParams.class))
@@ -187,7 +182,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "currentness",
                         "markedIncorrect",
                         "accepted",
-                        "disagreed",
                         "from",
                         "to",
                         "resultId",

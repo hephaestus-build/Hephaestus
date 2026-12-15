@@ -13,7 +13,7 @@ import {
 } from "@/components/practice-vocabulary/delivery-state-defs";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import {
-	DISAGREEMENT_READ_PERIOD,
+	DISAGREEMENT_AUDIENCE,
 	FEEDBACK_RESOLUTION_DEFS,
 	type FeedbackResolution,
 } from "@/components/practice-vocabulary/feedback-resolution-defs";
@@ -96,9 +96,6 @@ function CopyLinks({ feedback }: { feedback: OwnFeedbackRef }) {
 		</ul>
 	);
 }
-
-/** A disagreement is the one answer the developer writes for somebody else to read. */
-const DISAGREEMENT_AUDIENCE = `Add your reason for workspace admins. ${DISAGREEMENT_READ_PERIOD}`;
 
 interface FeedbackResponseProps {
 	feedback: OwnFeedbackRef;

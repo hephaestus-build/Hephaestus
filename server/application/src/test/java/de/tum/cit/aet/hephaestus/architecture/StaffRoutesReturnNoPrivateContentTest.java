@@ -36,8 +36,7 @@ import org.springframework.web.bind.annotation.RestController;
  * of them. A new type on a person's route is private from its first route.
  *
  * <p>One staff route returns a person's words: the read of a support share, which the person addressed to that admin and
- * can revoke ({@link #SANCTIONED}). A correction is not private content: the person writes it to ask staff to correct
- * a result, and it shows for 30 days (ADR 0125 decision 3).
+ * can revoke ({@link #SANCTIONED}). A private disagreement never starts a correction (ADR 0164).
  */
 class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 

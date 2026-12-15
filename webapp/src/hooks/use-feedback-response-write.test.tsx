@@ -166,11 +166,13 @@ describe("useFeedbackResponseWrite", () => {
 			listOwnItemReviewsInfiniteQueryKey({ path: { ...path, itemId: "1423" } }),
 			listOwnResultsQueryKey({ path, query: { itemId: "1423" } }),
 			getOwnResultQueryKey({ path: { ...path, resultId: "00000000-0000-0000-0000-000000000102" } }),
+		];
+		const unchanged = [
+			getOwnPracticePageFeedbackQueryKey({ path: elsewhere }),
 			getReviewFeedbackQueryKey({ path: { ...path, feedbackId } }),
 			getReviewTabCountsQueryKey({ path }),
 		];
-		const otherWorkspace = getOwnPracticePageFeedbackQueryKey({ path: elsewhere });
-		for (const key of [...carriers, otherWorkspace]) {
+		for (const key of [...carriers, ...unchanged]) {
 			client.setQueryData(key, {});
 		}
 
@@ -184,6 +186,8 @@ describe("useFeedbackResponseWrite", () => {
 				carriers.map(() => true),
 			);
 		});
-		expect(client.getQueryState(otherWorkspace)?.isInvalidated).toBe(false);
+		for (const key of unchanged) {
+			expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+		}
 	});
 });

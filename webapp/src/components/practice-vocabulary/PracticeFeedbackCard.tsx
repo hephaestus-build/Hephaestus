@@ -28,7 +28,7 @@ import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
 import {
-	DISAGREEMENT_READ_PERIOD,
+	DISAGREEMENT_AUDIENCE,
 	FEEDBACK_RESOLUTION_DEFS,
 	type FeedbackResolution,
 	type KnownFeedbackResolution,
@@ -236,12 +236,8 @@ const ANSWER_WORDS: Record<ResolvingAnswer, { label: string; effect: string }> =
 	},
 };
 
-const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
-
-const DISAGREE = {
-	label: "Disagree",
-	description: "Tell workspace admins what is wrong in this feedback.",
-} as const;
+const { DISAGREE } = FEEDBACK_RESOLUTION_DEFS;
+const { icon: DisagreeIcon } = DISAGREE;
 
 /**
  * The rule behind the (i) beside the zone's title on an open card, with the card's own number:
@@ -637,7 +633,7 @@ export function PracticeFeedbackCard({
 							<Reaction
 								label={pendingControl === "disagree" ? "Saving…" : DISAGREE.label}
 								description={DISAGREE.description}
-								tone={toneOf(FEEDBACK_RESOLUTION_DEFS.DISAGREE.badgeVariant)}
+								tone={toneOf(DISAGREE.badgeVariant)}
 								pressed={resolution === "DISAGREE"}
 								pending={pendingControl === "disagree"}
 								disabled={pending}
@@ -659,7 +655,7 @@ export function PracticeFeedbackCard({
 						label="What is wrong in this feedback?"
 						placeholder="One or two sentences on what is wrong"
 						required
-						audience={`Workspace admins read your sentence, not the card. ${DISAGREEMENT_READ_PERIOD} They can correct its observations or withdraw it. Your disagreement does not close the card.`}
+						audience={DISAGREEMENT_AUDIENCE}
 						pending={pending}
 						sending={pendingControl === "send"}
 						onSend={onSendDisagreement}

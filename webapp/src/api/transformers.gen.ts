@@ -3090,9 +3090,6 @@ const reviewProblemSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
-	if (data.disagreedAt) {
-		data.disagreedAt = new Date(data.disagreedAt);
-	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
 		data.markedIncorrectAt = new Date(data.markedIncorrectAt);
@@ -3119,9 +3116,6 @@ const reviewProblemDetailSchemaResponseTransformer = (data: any) => {
 	}
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
-	}
-	if (data.disagreedAt) {
-		data.disagreedAt = new Date(data.disagreedAt);
 	}
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	if (data.markedIncorrectAt) {
@@ -3188,11 +3182,6 @@ export const listReviewResultsResponseTransformer = async (
 	return data;
 };
 
-const feedbackDisagreementSchemaResponseTransformer = (data: any) => {
-	data.respondedAt = new Date(data.respondedAt);
-	return data;
-};
-
 const resultMarkSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
 	if (data.removedAt) {
@@ -3208,9 +3197,6 @@ const reviewResultDetailSchemaResponseTransformer = (data: any) => {
 	if (data.capturedAt) {
 		data.capturedAt = new Date(data.capturedAt);
 	}
-	data.disagreements = data.disagreements.map((item: any) =>
-		feedbackDisagreementSchemaResponseTransformer(item),
-	);
 	if (data.endedAt) {
 		data.endedAt = new Date(data.endedAt);
 	}

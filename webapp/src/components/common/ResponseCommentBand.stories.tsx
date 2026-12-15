@@ -38,14 +38,14 @@ export const Optional = meta.story({
 	},
 });
 
-/** A required sentence the admins read: Send does nothing until one is typed, and the field says who reads it. */
+/** The reason is required and the field says who reads it before the person writes. */
 export const Required = meta.story({
 	args: {
 		name: "Why you disagree",
 		label: "What is wrong in this feedback?",
 		placeholder: "One or two sentences on what is wrong",
 		required: true,
-		audience: "Workspace admins read your sentence, not the card.",
+		audience: "Only you can see your disagreement and your reason.",
 	},
 	play: async ({ args, canvas }) => {
 		const field = canvas.getByRole("textbox", { name: args.label });

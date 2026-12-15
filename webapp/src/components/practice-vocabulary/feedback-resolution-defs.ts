@@ -7,12 +7,8 @@ import type { StatusDefs } from "@/components/common/status-def";
 export type FeedbackResolution = NonNullable<FeedbackResponse["resolution"]>;
 /** A resolution that this build names, and the ones that it sends. The API can send others. */
 export type KnownFeedbackResolution = keyof typeof FEEDBACK_RESOLUTION_DEFS;
-/**
- * How long workspace admins read the reason of a disagreement: the correction window of ADR 0164 decision 4
- * (`CorrectionWindow.LENGTH` on the server). Each disagreement form says it before the person sends.
- */
-export const DISAGREEMENT_READ_PERIOD =
-	"They can read it for 30 days after you send it. After that, they can no longer read your reason, but they still see that you disagreed and when.";
+
+export const DISAGREEMENT_AUDIENCE = "Only you can see your disagreement and your reason.";
 
 export const FEEDBACK_RESOLUTION_DEFS = {
 	ADDRESSED: {
@@ -25,7 +21,7 @@ export const FEEDBACK_RESOLUTION_DEFS = {
 		label: "Disagree",
 		icon: MessageCircleQuestionMarkIcon,
 		badgeVariant: "warning",
-		description: "Add your reason so a workspace admin can read it.",
+		description: "Record why you disagree. Your reason stays private.",
 	},
 	NOT_APPLICABLE: {
 		label: "Not applicable",

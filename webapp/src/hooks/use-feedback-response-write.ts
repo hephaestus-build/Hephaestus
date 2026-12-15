@@ -43,18 +43,11 @@ const READS_OF_FEEDBACK_RESPONSES: ReadonlySet<string> = new Set([
 	"listOwnItemReviews",
 	"listOwnResults",
 	"getOwnResult",
-	"listReviewFeedback",
-	"getReviewTabCounts",
-	"getReviewFeedback",
-	"listReviewResults",
-	"getReviewResult",
-	"listReviewProblems",
 ]);
 
 export type FeedbackResponseWrite = FeedbackResponseControls;
 
-/** Said where the server would refuse it: a disagreement is written for an admin to read. */
-const DISAGREEMENT_NEEDS_REASON = "Add your reason so a workspace admin can read it.";
+const DISAGREEMENT_NEEDS_REASON = "Add a reason for your disagreement.";
 
 /**
  * The developer's response to a piece of feedback, written from any surface. The endpoint

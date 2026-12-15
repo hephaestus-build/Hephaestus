@@ -8,7 +8,6 @@ import type {
 	FeedbackCopy,
 	FeedbackCopyCounts,
 	FeedbackDecision,
-	FeedbackDisagreement,
 	FeedbackSend,
 	ItemEvent,
 	ItemFacts,
@@ -483,13 +482,6 @@ interface DecisionSpec {
 	note?: string;
 }
 
-/** The developer's answer as an admin reads it: no rating, and an explanation only for a disagreement. */
-interface ResponseSpec {
-	resolution: "ADDRESSED" | "DISAGREE" | "NOT_APPLICABLE";
-	comment?: string;
-	at: string;
-}
-
 interface FeedbackSpec {
 	id: string;
 	body?: string;
@@ -505,7 +497,6 @@ interface FeedbackSpec {
 	fromProblem?: Partial<Record<string, number>>;
 	copies?: CopySpec[];
 	decisions?: DecisionSpec[];
-	response?: ResponseSpec;
 	withdrawn?: boolean;
 }
 
@@ -672,8 +663,6 @@ const LONG_BODY = [
 export const PRIVATE_FEEDBACK_TEXT =
 	"Private to Barbara: the runbook's first step is the one a tired reader most needs.";
 
-const DISAGREEMENT = "The two cases share a cause, so one status is right here.";
-
 const LONG_FEEDBACK: FeedbackSpec = {
 	id: "44444444-4444-4444-4444-444444444444",
 	body: LONG_BODY,
@@ -700,11 +689,6 @@ const LONG_FEEDBACK: FeedbackSpec = {
 			lastError: "GitHub answered 422: the line is no longer part of the diff.",
 		},
 	],
-	response: {
-		resolution: "DISAGREE",
-		comment: DISAGREEMENT,
-		at: "2026-07-28T16:05:00Z",
-	},
 };
 
 export const REVIEW_FIXTURE: ReviewSpec[] = [
@@ -975,7 +959,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				deliveredAt: "2026-07-28T13:43:00Z",
 				from: ["55555555-5555-5555-5555-555555555555"],
 				decisions: [{ action: "APPROVE", by: reviewAccounts.grace, at: "2026-07-28T13:42:40Z" }],
-				response: { resolution: "ADDRESSED", at: "2026-07-28T15:20:00Z" },
 			},
 			LONG_FEEDBACK,
 			{
@@ -984,7 +967,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				state: "FAILED",
 				composedAt: minutesBefore(1450).toISOString(),
 				deliveredAt: minutesBefore(1449).toISOString(),
-				response: undefined,
 			},
 			{
 				id: "99999999-3333-3333-3333-333333333333",
@@ -1825,33 +1807,6 @@ function activeMarkAt(spec: ResultSpec, kind: ResultMark["kind"]): Date | null {
 	return at(active?.at);
 }
 
-function disagreementsOf(resultId: string): FeedbackDisagreement[] {
-	return feedbackFor(resultId).flatMap(({ item }) =>
-		item.response?.resolution === "DISAGREE"
-			? [
-					{
-						feedbackId: item.id,
-						destination: item.destination,
-						comment: item.response.comment ?? "",
-						respondedAt: new Date(item.response.at),
-					},
-				]
-			: [],
-	);
-}
-
-export function disagreedResultIds(): ReadonlySet<string> {
-	return new Set(
-		allResultSpecs
-			.filter(({ result }) => disagreementsOf(result.id).length > 0)
-			.map(({ result }) => result.id),
-	);
-}
-
-function disagreedAt(resultId: string): Date | null {
-	return disagreementsOf(resultId)[0]?.respondedAt ?? null;
-}
-
 function itemOf(review: ReviewSpec, spec: ResultSpec): ItemRef {
 	return spec.item ?? review.item;
 }
@@ -1956,7 +1911,6 @@ function toProblemRows(review: ReviewSpec, spec: ResultSpec): ReviewProblem[] {
 			capturedAt: result.capturedAt,
 			markedIncorrectAt: result.markedIncorrectAt,
 			acceptedAt: result.acceptedAt,
-			disagreedAt: disagreedAt(result.id),
 			recordedAt: result.recordedAt,
 		};
 	});
@@ -2382,7 +2336,6 @@ export function resultDetail(input: string | Partial<ReviewResultDetail> = {}): 
 		endedAt: null,
 		endReason: null,
 		marks: marksOf(resultId, spec),
-		disagreements: disagreementsOf(resultId),
 		feedback: feedbackFor(resultId).map(({ review: owner, item }) =>
 			boundFeedbackOf(toFeedback(owner, item)),
 		),

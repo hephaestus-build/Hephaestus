@@ -60,7 +60,7 @@ export const PRACTICE_PROFILE_INTRO =
  * Who can see what on the Practice profile. The (i) beside the intro says it, from here.
  */
 export const PROFILE_AUDIENCE =
-	"Your Practice profile is yours. No admin can open it. Feedback on a pull request is visible to everyone who can see that pull request. Workspace admins see practice results on the work, with no name. They see why you disagree with a result for 30 days, so they can correct it.";
+	"Your Practice profile is yours. No admin can open it. Feedback on a pull request is visible to everyone who can see that pull request. Workspace admins see practice results on the work, with no name. Your disagreement and your reason stay private.";
 
 /** Who can see the page: a fact the reader keeps, so it stays beside the intro (onboarding rule 9). */
 const AUDIENCE_INFO = (

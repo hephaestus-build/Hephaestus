@@ -57,7 +57,6 @@ function mark(
 
 const markedIncorrect: ReviewResultDetail = {
 	...reviewResultDetail,
-	disagreements: [],
 	markedIncorrectAt: hoursBefore(2),
 	marks: [
 		mark({
@@ -78,7 +77,6 @@ const markedIncorrect: ReviewResultDetail = {
 
 const markedAccepted: ReviewResultDetail = {
 	...reviewResultDetail,
-	disagreements: [],
 	acceptedAt: daysBefore(1),
 	marks: [
 		mark({
@@ -278,25 +276,10 @@ export const Reflow = meta.story({
 	},
 });
 
-export const Disagreed = meta.story({
-	args: {
-		result: ready({
-			...reviewResultDetail,
-			disagreements: [
-				{
-					feedbackId: "dddddddd-2222-2222-2222-222222222222",
-					destination: "PRACTICE_PAGE",
-					comment: "The retry is the caller's job here; this service only reports the failure.",
-					respondedAt: hoursBefore(3),
-				},
-			],
-		}),
-	},
+export const WithdrawnFeedback = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getAllByText("Disagreed");
-		panel.getByText("The developer disagreed with feedback on the practice page");
-		panel.getByText("The retry is the caller's job here; this service only reports the failure.");
+		await expect(panel.queryByText("Disagreed")).toBeNull();
 		await expect(panel.queryByRole("alert")).toBeNull();
 		await expect(
 			reviewResultDetail.feedback.map((entry) => `/?detail=feedback:${entry.id}`),
@@ -420,7 +403,7 @@ export const MarkIncorrect = meta.story({
 	},
 });
 
-const unmarked: ReviewResultDetail = { ...reviewResultDetail, disagreements: [], marks: [] };
+const unmarked: ReviewResultDetail = { ...reviewResultDetail, marks: [] };
 const markByKeyboard = fn<ResultLevelProps["onMark"]>(async () => undefined);
 
 /**

@@ -194,7 +194,6 @@ const NEW_PROBLEM = {
 	acceptedAt: null,
 	capturedAt: "2026-12-02T09:59:00Z",
 	currentness: "CURRENT",
-	disagreedAt: null,
 	endLine: null,
 	evidenceHidden: false,
 	group: null,
