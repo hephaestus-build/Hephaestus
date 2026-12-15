@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { combineReadFailures, readRetry } from "@/components/common/panel-state";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { combineReadFailures, panelState, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -14,16 +14,13 @@ import {
 	updateConnectionStatusMutation,
 	updateSlackChannelConsentMutation,
 } from "@/api/@tanstack/react-query.gen";
-import type { SlackScopes } from "@/api/types.gen";
+
 import { syncPollInterval } from "@/components/admin/integrations/sync-format";
 import type {
 	WorkspaceSlackChannelsSettingsProps,
 	SlackConsentTarget,
 } from "@/components/admin/integrations/WorkspaceSlackChannelsSettings";
-import type {
-	SlackScopeCheck,
-	WorkspaceSlackConnectionSettingsProps,
-} from "@/components/admin/integrations/WorkspaceSlackConnectionSettings";
+import type { WorkspaceSlackConnectionSettingsProps } from "@/components/admin/integrations/WorkspaceSlackConnectionSettings";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { useConnectionSync } from "@/hooks/use-connection-sync";
 import { useSlackConsentHistory } from "@/hooks/use-slack-consent-history";
@@ -262,17 +259,20 @@ export function useSlackIntegration(workspaceSlug: string) {
 			return {
 				state: "connected",
 				credentialsUnreadableSince: entry.credentialsUnreadableSince,
-				scopeCheck: slackScopeCheck(slackScopesQuery),
+				scopeCheck: panelState(slackScopesQuery, ({ missingScopes }) => ({
+					status: "ready" as const,
+					missingScopes,
+				})),
 				onReconnect: startSlackOAuth,
-				isReconnecting: connect.isPending,
+				reconnectPending: connect.isPending,
 				onDisconnect: disconnectSlack,
-				isDisconnecting: disconnect.isPending,
+				disconnectPending: disconnect.isPending,
 			};
 		}
 		if (entry?.connectable === false) {
 			return { state: "not-enabled" };
 		}
-		return { state: "disconnected", onConnect: startSlackOAuth, isConnecting: connect.isPending };
+		return { state: "disconnected", onConnect: startSlackOAuth, pending: connect.isPending };
 	}
 
 	return {
@@ -319,17 +319,4 @@ export function useSlackIntegration(workspaceSlug: string) {
 			...history,
 		} satisfies WorkspaceSlackChannelsSettingsProps,
 	};
-}
-
-function slackScopeCheck(query: UseQueryResult<SlackScopes, unknown>): SlackScopeCheck {
-	if (query.isError) {
-		return {
-			state: "failed",
-			...readRetry(query),
-			isRetrying: query.isFetching,
-		};
-	}
-	return query.data === undefined
-		? { state: "checking" }
-		: { state: "checked", missingScopes: query.data.missingScopes };
 }
