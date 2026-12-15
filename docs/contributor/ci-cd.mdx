@@ -1968,7 +1968,8 @@ or mixed attempts. Keep raw API evidence under `tmp/`, not in committed performa
 `Security / Rescan images` runs daily and on dispatch.
 It rescans the images from `main`, the supported release, dependency locks, and the one-host platform pins.
 Platform image scans cover both release architectures and resolve each subject to a digest.
-Dependency and platform findings go to access-controlled code-scanning alerts, without public report artifacts.
+Dependency, platform and deployed-image findings go to access-controlled code-scanning alerts, without public report artifacts.
+The issues that the rescan opens give counts and due dates, not the findings of a deployed image.
 
 Dependency and platform scans run only on the default branch.
 Select that branch for a manual rescan.

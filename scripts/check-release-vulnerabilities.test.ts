@@ -1126,3 +1126,51 @@ void test("a JVM finding blocks under the same rule as any other finding", () =>
 	assert.equal(evaluation.highCritical.length, 2);
 	assert.deepEqual(evaluation.errors, []);
 });
+
+await test("a private run leaves its findings out of the log and the step summary", async () => {
+	const directory = await mkdtemp(nodePath.join(tmpdir(), "private-findings-"));
+	const reportPath = nodePath.join(directory, "report.json");
+	const policyPath = nodePath.join(directory, "policy.json");
+	await writeFile(reportPath, JSON.stringify({ ArtifactName: subject.reference, ...report }));
+	await writeFile(policyPath, JSON.stringify(policy));
+	const gate = async (findingsPrivate: boolean) => {
+		const summaryPath = nodePath.join(directory, `summary-${String(findingsPrivate)}.md`);
+		const resultPath = nodePath.join(directory, `result-${String(findingsPrivate)}.json`);
+		const child = spawnSync(
+			process.execPath,
+			[
+				nodePath.join(import.meta.dirname, "check-release-vulnerabilities.ts"),
+				"server",
+				"linux/amd64",
+				digest,
+				"registry.example/server",
+				reportPath,
+				policyPath,
+				resultPath,
+			],
+			{
+				encoding: "utf8",
+				env: {
+					...process.env,
+					GITHUB_STEP_SUMMARY: summaryPath,
+					VULNERABILITY_FINDINGS_PRIVATE: findingsPrivate ? "true" : "",
+				},
+			},
+		);
+		return {
+			child,
+			result: await readFile(resultPath, "utf8"),
+			summary: existsSync(summaryPath) ? await readFile(summaryPath, "utf8") : undefined,
+		};
+	};
+	const open = await gate(false);
+	assert.equal(open.child.status, 1);
+	assert.match(open.child.stderr, /undispositioned finding: server\|CVE-1\|lib\|1/u);
+	assert.match(open.summary ?? "", /CVE-1/u);
+	const closed = await gate(true);
+	assert.equal(closed.child.status, 1);
+	assert.match(closed.child.stderr, /0 evaluation errors and 1 undispositioned findings/u);
+	assert.doesNotMatch(closed.child.stderr, /CVE-1|server/u);
+	assert.equal(closed.summary, undefined);
+	assert.match(closed.result, /server\|CVE-1\|lib\|1/u);
+});
