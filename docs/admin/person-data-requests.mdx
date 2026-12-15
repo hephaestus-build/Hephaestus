@@ -114,14 +114,17 @@ Erasure removes the results and the feedback about the person, also the copies i
 A result about another developer goes only when its review copied the person's words, for example a comment on that work.
 A later result about the same work can also go, because its review can take over the people whom the earlier review read.
 The other results about that developer stay.
-The feedback on a result that stays goes only when the feedback's own record names the person.
+The feedback on a result that stays goes when the feedback's own record names the person.
 
 Erasing one person can still delete feedback of another developer that never used the person's words.
-This happens when the feedback has no such record and its review read the person's words:
+This happens when the feedback has no complete record and its review read the person's words:
 
 - private feedback that the mentor did not write
 - feedback composed from earlier feedback without a record
 - feedback from before this record existed
+
+Feedback from before this record can also go when its copy receipts were gone at the upgrade.
+It then goes when an earlier result of the same workspace copied the erased person's words.
 
 For the other developer's reviews, erasure removes the captured inputs and the hidden memory of Hephaestus.
 After the erasure, Hephaestus stops processing the person's exact provider identities.
