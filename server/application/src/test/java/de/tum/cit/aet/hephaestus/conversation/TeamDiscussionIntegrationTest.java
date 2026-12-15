@@ -55,7 +55,7 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     void openADiscussion() {
         classmate = account(place, Account.Status.ACTIVE);
         addToTeam(place, team, classmate);
-        var reviewed = availableTeamReview();
+        var reviewed = availableTeamReview(classmate);
         review = reviewed.review();
         reviewedVersion = reviewed.version();
         discussion = thread(place, team, review);
@@ -421,7 +421,7 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         first.jsonPath("$.entries.content.length()").isEqualTo(2);
         String cursor = cursor(first);
 
-        UUID other = availableTeamReview().review();
+        UUID other = availableTeamReview(classmate).review();
         UUID otherThread = thread(place, team, other);
         insert(with(member(1), "thread_id", otherThread));
         read(author, other, 2, cursor).expectStatus().isBadRequest().expectBody(Void.class);
@@ -451,12 +451,21 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
 
     @Test
     void shouldAnswerAReviewWithoutADiscussionWithNoThreadAndNoMessage() {
-        UUID other = availableTeamReview().review();
+        UUID other = availableTeamReview(classmate).review();
 
         var body = read(author, other).expectStatus().isOk().expectBody();
 
         body.jsonPath("$.threadId").doesNotExist();
         body.jsonPath("$.entries.content.length()").isEqualTo(0);
+    }
+
+    @Test
+    void shouldStoreNoQuestionWhileNothingAnswersOne() {
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", place.id());
+
+        assertThat(refusedQuestion(review)).isEqualTo(refusedQuestion(UUID.randomUUID()));
+        assertThat(count("thread_id", discussion)).isZero();
+        assertThat(lastSeq()).isZero();
     }
 
     @Test
@@ -557,42 +566,20 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                 .replaceAll(".*\"nextCursor\":\"([^\"]+)\".*", "$1");
     }
 
-    private record Reviewed(UUID review, UUID version) {}
-
-    /**
-     * A team review of an available submitted version of a board of the team, as a sealed team review reads it. The
-     * review routes read a review's content only while its version stands.
-     */
-    private Reviewed availableTeamReview() {
-        long board = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
-                        + " VALUES (?, ?, 'team.board', now()) RETURNING id",
-                Long.class,
-                place.id(),
-                team));
-        UUID version = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
-                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
-                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
-                version,
-                place.id(),
-                board,
-                classmate);
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
-                Long.class,
-                place.id(),
-                board));
-        UUID id = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
-                  'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
-                  'item_version', ?::text, 'audience', 'TEAM', 'audience_team_id', ?::text,
-                  'version_kind', 'SUBMITTED_VERSION'))).*
-                FROM review v WHERE v.id = ? AND v.workspace_id = ?
-                """, id.toString(), item, version.toString(), team.toString(), place.baseReview(), place.id());
-        return new Reviewed(id, version);
+    private String refusedQuestion(UUID reviewId) {
+        return shapeOf(Objects.requireNonNull(web.post()
+                .uri(
+                        "/workspaces/{slug}/reviews/{id}/discussion/questions",
+                        place.workspace().getWorkspaceSlug(),
+                        reviewId)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + author))
+                .bodyValue(Map.of("requestKey", UUID.randomUUID(), "text", "Is the label clear?"))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody()
+                .returnResult()
+                .getResponseBody()));
     }
 
     private String notFound(long reader, UUID reviewId) {
@@ -602,13 +589,6 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
                 .expectBody()
                 .returnResult()
                 .getResponseBody()));
-    }
-
-    /** The answer body with every id replaced, so that two answers differ only in what they say. */
-    private static String shapeOf(byte[] body) {
-        return new String(body, StandardCharsets.UTF_8)
-                .replaceAll("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", "<id>")
-                .replaceAll("\"requestId\":\"[0-9a-f]+\"", "\"requestId\":\"<request>\"");
     }
 
     private WebTestClient.ResponseSpec read(long reader, UUID reviewId) {

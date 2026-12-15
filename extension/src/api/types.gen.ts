@@ -369,6 +369,20 @@ export type ApprovalRequiredCard = {
 	item: ItemRef;
 };
 
+/**
+ * A member's question to Hephaestus about a team review. The team reads it under the member's name
+ */
+export type AskTeamQuestionRequest = {
+	/**
+	 * A new id for each question. The same id and text again answers with the stored question, so a retried request never asks twice
+	 */
+	requestKey: string;
+	/**
+	 * The member's own words, stored as sent
+	 */
+	text: string;
+};
+
 export type AssignRoleRequest = {
 	accountId: string;
 	role: MembershipWorkspaceRole;
@@ -26847,6 +26861,53 @@ export type GetTeamDiscussionResponses = {
 
 export type GetTeamDiscussionResponse =
 	GetTeamDiscussionResponses[keyof GetTeamDiscussionResponses];
+
+export type AskTeamQuestionData = {
+	body: AskTeamQuestionRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions";
+};
+
+export type AskTeamQuestionErrors = {
+	/**
+	 * The text or the request key is not valid
+	 */
+	400: ProblemDetail;
+	/**
+	 * No review whose discussion you may ask in: you are not a current member of its team, its submitted version has ended, it has no discussion, the request key belongs to another question, or Hephaestus answers no team questions on this server
+	 */
+	404: ProblemDetail;
+	/**
+	 * Hephaestus has not answered your earlier questions to this team's discussions yet
+	 */
+	429: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AskTeamQuestionError = AskTeamQuestionErrors[keyof AskTeamQuestionErrors];
+
+export type AskTeamQuestionResponses = {
+	/**
+	 * The stored question
+	 */
+	202: TeamEntry;
+};
+
+export type AskTeamQuestionResponse = AskTeamQuestionResponses[keyof AskTeamQuestionResponses];
 
 export type ListTeamReviewResultsData = {
 	body?: never;

@@ -1790,6 +1790,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/slack/channels",
 		"access": "internal"
 	},

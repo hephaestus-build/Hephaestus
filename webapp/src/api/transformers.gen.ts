@@ -36,6 +36,7 @@ import type {
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
 	AnswerFirstAgreementResponse,
+	AskTeamQuestionResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
 	CancelReviewResponse,
@@ -3603,6 +3604,13 @@ export const getTeamDiscussionResponseTransformer = async (
 	data: any,
 ): Promise<GetTeamDiscussionResponse> => {
 	data = teamDiscussionSchemaResponseTransformer(data);
+	return data;
+};
+
+export const askTeamQuestionResponseTransformer = async (
+	data: any,
+): Promise<AskTeamQuestionResponse> => {
+	data = teamEntrySchemaResponseTransformer(data);
 	return data;
 };
 

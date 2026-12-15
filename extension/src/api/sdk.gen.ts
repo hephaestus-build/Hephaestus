@@ -217,6 +217,9 @@ import type {
 	ApproveMcpConsentRequestData,
 	ApproveMcpConsentRequestErrors,
 	ApproveMcpConsentRequestResponses,
+	AskTeamQuestionData,
+	AskTeamQuestionErrors,
+	AskTeamQuestionResponses,
 	AssignMemberRoleData,
 	AssignMemberRoleErrors,
 	AssignMemberRoleResponses,
@@ -11115,6 +11118,30 @@ export const getTeamDiscussion = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * Ask Hephaestus about a team review
+ *
+ * Stores a question in the review's discussion under your name, where every current member of the team reads it. Hephaestus answers later in the same discussion. The same request key and text again answer with the stored question.
+ */
+export const askTeamQuestion = <ThrowOnError extends boolean = false>(
+	options: Options<AskTeamQuestionData, ThrowOnError>,
+): RequestResult<AskTeamQuestionResponses, AskTeamQuestionErrors, ThrowOnError> =>
+	(options.client ?? client).post<AskTeamQuestionResponses, AskTeamQuestionErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
 
 /**
  * List the observations of a review of your team project

@@ -213,6 +213,17 @@ export const zAppliesWhen = z.object({
 });
 
 /**
+ * A member's question to Hephaestus about a team review. The team reads it under the member's name
+ */
+export const zAskTeamQuestionRequest = z.object({
+	requestKey: z.uuid(),
+	text: z
+		.string()
+		.max(4000)
+		.regex(/[\s\S]*\S[\s\S]*/),
+});
+
+/**
  * A human-readable account identity. <code>displayName</code>/<code>email</code> are null for deleted
  * accounts.
  */

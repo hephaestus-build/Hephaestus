@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.project.dto;
+package de.tum.cit.aet.hephaestus.core.web;
 
 import jakarta.validation.Constraint;
 import jakarta.validation.ConstraintValidator;
@@ -16,24 +16,26 @@ import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.ValueDeserializer;
 
 /**
- * A team decision's note, stored as sent: it holds a character that a reader sees, and nothing that storage refuses or
- * changes. PostgreSQL refuses a null character in text, and the driver turns a lone surrogate into a question mark. On
- * the server the published pattern sees only ASCII spaces, so this checks the other spaces and the invisible
- * characters, with the pattern's message, and the answer names each problem once.
+ * A person's own words, stored as sent: they hold a character that a reader sees, and nothing that storage refuses or
+ * changes. PostgreSQL refuses a null character in text, and the driver turns a lone surrogate into a question mark.
+ *
+ * <p>The field also publishes the pattern {@code [\\s\\S]*\\S[\\s\\S]*} with the same message. On the server that pattern
+ * sees only ASCII spaces, so this checks the other spaces and the invisible characters, and the answer names each
+ * problem once. The length and whether the words may be missing are the field's own rules.
  */
 @Documented
 @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT})
 @Retention(RetentionPolicy.RUNTIME)
-@Constraint(validatedBy = TeamDecisionNote.Validator.class)
-public @interface TeamDecisionNote {
+@Constraint(validatedBy = OwnWords.Validator.class)
+public @interface OwnWords {
 
-    String message() default "Write a note, or leave it out.";
+    String message();
 
     Class<?>[] groups() default {};
 
     Class<? extends Payload>[] payload() default {};
 
-    class Validator implements ConstraintValidator<TeamDecisionNote, String> {
+    class Validator implements ConstraintValidator<OwnWords, String> {
 
         // The characters that the published pattern counts as space when Java reads it. JavaScript counts every
         // Unicode space, so only the server needs this check.
@@ -43,11 +45,11 @@ public @interface TeamDecisionNote {
         private static final String BLANK_FILLERS = "\u2800\u115F\u1160\u3164\uFFA0";
 
         @Override
-        public boolean isValid(@Nullable String note, ConstraintValidatorContext context) {
-            // A missing note is the member's choice, and a note of these spaces only is the pattern's to refuse.
-            if (note == null || note.chars().allMatch(c -> PATTERN_SPACES.indexOf(c) >= 0)) return true;
-            return note.codePoints().noneMatch(Validator::unstorable)
-                    && note.codePoints().anyMatch(Validator::visible);
+        public boolean isValid(@Nullable String words, ConstraintValidatorContext context) {
+            // Missing words are for the field's own rule, and words of these spaces only are the pattern's to refuse.
+            if (words == null || words.chars().allMatch(c -> PATTERN_SPACES.indexOf(c) >= 0)) return true;
+            return words.codePoints().noneMatch(Validator::unstorable)
+                    && words.codePoints().anyMatch(Validator::visible);
         }
 
         private static boolean variationSelector(int codePoint) {
@@ -68,13 +70,13 @@ public @interface TeamDecisionNote {
         }
     }
 
-    /** Reads a note only from a JSON string: Jackson would otherwise store {@code true} or {@code 123} as text. */
+    /** Reads the words only from a JSON string: Jackson would otherwise store {@code true} or {@code 123} as text. */
     class Text extends ValueDeserializer<String> {
 
         @Override
         public String deserialize(JsonParser parser, DeserializationContext context) {
             if (parser.currentToken() != JsonToken.VALUE_STRING)
-                return context.reportInputMismatch(String.class, "A note is a JSON string.");
+                return context.reportInputMismatch(String.class, "The text is a JSON string.");
             return parser.getString();
         }
     }
