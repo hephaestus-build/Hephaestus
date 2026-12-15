@@ -1476,31 +1476,38 @@ await test("the team proof runs LIVE passes only with all four live options", ()
 	assert.throws(() => livePass({ ...live, "live-model": "a model; rm" }), /model id/u);
 });
 
-await test("the team proof reads the live key only from a file that its owner alone can read", async () => {
-	const directory = mkdtempSync(path.join(tmpdir(), "heph-live-key-"));
-	const key = "sk-team-proof-test-0123456789";
-	try {
-		const file = path.join(directory, "key");
-		writeFileSync(file, `${key}\n`, { mode: 0o600 });
-		assert.equal(await readLiveKey(file), key);
-		const shared = path.join(directory, "shared");
-		writeFileSync(shared, key, { mode: 0o640 });
-		await assert.rejects(readLiveKey(shared), (error: Error) => {
-			assert.match(error.message, /0600/u);
-			assert.doesNotMatch(error.message, new RegExp(key, "u"));
-			return true;
-		});
-		const two = path.join(directory, "two");
-		writeFileSync(two, `${key}\n${key}\n`, { mode: 0o600 });
-		await assert.rejects(readLiveKey(two), (error: Error) => {
-			assert.match(error.message, /one key on one line/u);
-			assert.doesNotMatch(error.message, new RegExp(key, "u"));
-			return true;
-		});
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
-});
+// Windows reports every file as mode 0666, and the team proof runs only on Linux and macOS hosts.
+const posixModes = process.platform === "win32" ? "Windows has no POSIX file modes" : false;
+
+await test(
+	"the team proof reads the live key only from a file that its owner alone can read",
+	{ skip: posixModes },
+	async () => {
+		const directory = mkdtempSync(path.join(tmpdir(), "heph-live-key-"));
+		const key = "sk-team-proof-test-0123456789";
+		try {
+			const file = path.join(directory, "key");
+			writeFileSync(file, `${key}\n`, { mode: 0o600 });
+			assert.equal(await readLiveKey(file), key);
+			const shared = path.join(directory, "shared");
+			writeFileSync(shared, key, { mode: 0o640 });
+			await assert.rejects(readLiveKey(shared), (error: Error) => {
+				assert.match(error.message, /0600/u);
+				assert.doesNotMatch(error.message, new RegExp(key, "u"));
+				return true;
+			});
+			const two = path.join(directory, "two");
+			writeFileSync(two, `${key}\n${key}\n`, { mode: 0o600 });
+			await assert.rejects(readLiveKey(two), (error: Error) => {
+				assert.match(error.message, /one key on one line/u);
+				assert.doesNotMatch(error.message, new RegExp(key, "u"));
+				return true;
+			});
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	},
+);
 
 await test("every journey reads its model at TEAM_PROOF_MODEL: the replay fake in REPLAY, the forwarder in LIVE", () => {
 	const shared = { TEAM_PROOF_API: "http://127.0.0.1:1/api", TEAM_PROOF_WORKSPACE: "lf-proof" };
