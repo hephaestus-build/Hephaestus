@@ -13358,6 +13358,43 @@ paths:
       summary: List the draft practices
       tags:
       - practice-draft
+  /workspaces/{workspaceSlug}/practice-drafts/proposals:
+    get:
+      operationId: listPracticeProposals
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PracticeProposal"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Review draft practices and proposed definitions
+      tags:
+      - practice-draft
   /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}:
     delete:
       operationId: deletePracticeDraft
@@ -22751,6 +22788,9 @@ components:
       description: The state to move a draft practice to. Only <code>ACTIVE</code>
         is a change a draft can make.
       properties:
+        expectedVersionId:
+          type: string
+          pattern: "[1-9][0-9]*"
         state:
           $ref: "#/components/schemas/PracticeState"
       required:
@@ -30544,6 +30584,37 @@ components:
       - reviewReadiness
       - reviewedItems
       - window
+    PracticeProposal:
+      type: object
+      description: "A draft or a definition saved beside a practice in use, and the\
+        \ caller's latest finished trial, if any."
+      properties:
+        definition:
+          $ref: "#/components/schemas/PracticeDefinition"
+        expectedVersionId:
+          type: string
+        ownTrialId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        state:
+          $ref: "#/components/schemas/PracticeState"
+        tried:
+          type: boolean
+        versionId:
+          type: string
+        versionNumber:
+          type: integer
+          format: int32
+      required:
+      - definition
+      - expectedVersionId
+      - slug
+      - state
+      - tried
+      - versionId
+      - versionNumber
     PracticeReadSource:
       type: object
       properties:

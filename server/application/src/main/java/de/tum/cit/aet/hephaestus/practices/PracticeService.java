@@ -311,7 +311,8 @@ public class PracticeService {
         if (expectedVersionId != null && !expectedVersionId.equals(Long.toString(versionId)))
             throw new StalePracticeVersionException(Long.toString(versionId));
         if (requireTrial && !versionRows.hasFinishedTrial(ctx.id(), versionId))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
                     "TRIAL_REQUIRED. Run try_practice on the current draft version and wait for a result before putting it in use.");
         var before = PracticeDefinitionSnapshot.of(practice, mapper);
         practice.activate();

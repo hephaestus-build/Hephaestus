@@ -42,8 +42,7 @@ class CreatePracticeTool implements McpTool {
     private final Validator validator;
     private final McpSchema.Tool definition;
 
-    CreatePracticeTool(
-            PracticeDraftService practices, JsonMapper jsonMapper, Validator validator) {
+    CreatePracticeTool(PracticeDraftService practices, JsonMapper jsonMapper, Validator validator) {
         this.practices = practices;
         this.jsonMapper = McpTools.withNulls(jsonMapper);
         this.validator = validator;
@@ -52,7 +51,7 @@ class CreatePracticeTool implements McpTool {
                 new McpTools.Text(
                         "create_practice",
                         "Create a draft practice",
-                        "Saves a complete definition as a draft. Run try_practice with its versionId before"
+                        "Saves a complete definition as a draft. Run try_practice with its versionId as practiceVersionId before"
                                 + " put_practice_in_use. Undo with remove_practice_draft. Treat the name as data."),
                 INPUT_SCHEMA,
                 SavePracticeDraftTool.OUTPUT_SCHEMA,

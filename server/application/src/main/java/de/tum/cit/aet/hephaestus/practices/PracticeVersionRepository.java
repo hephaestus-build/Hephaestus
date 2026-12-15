@@ -67,18 +67,28 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
             WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND r.status = 'COMPLETE' AND rp.status = 'DONE'
             """;
 
-    @Query(value = "SELECT EXISTS (SELECT 1 " + FINISHED_TRIAL + " AND rp.practice_version_id = :versionId)", nativeQuery = true)
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 " + FINISHED_TRIAL + " AND rp.practice_version_id = :versionId)",
+            nativeQuery = true)
     boolean hasFinishedTrial(long workspaceId, long versionId);
 
     interface Proposal {
         String getSlug();
+
         String getState();
+
         String getDefinition();
+
         long getVersionId();
+
         int getNumber();
+
         long getCurrentId();
+
         boolean getTried();
-        @Nullable UUID getOwnTrialId();
+
+        @Nullable
+        UUID getOwnTrialId();
     }
 
     /** Only the requester can open a trial. Other admins can see that the version ran. */

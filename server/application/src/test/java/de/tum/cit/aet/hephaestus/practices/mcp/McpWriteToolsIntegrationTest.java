@@ -173,10 +173,11 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         return structured(call(writeToken, "get_practice", Map.of("slug", slug)));
     }
 
-    private void finishTrial(String versionId) {
+    private UUID finishTrial(String versionId) {
         var item = jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',43) RETURNING id",
-                Long.class, workspace.getId());
+                Long.class,
+                workspace.getId());
         var id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,
@@ -187,6 +188,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)
                 SELECT ?,practice_id,workspace_id,id,'DONE','ITEM' FROM practice_version WHERE workspace_id=? AND id=?
                 """, id, workspace.getId(), Long.parseLong(versionId));
+        return id;
     }
 
     @Test
@@ -203,16 +205,29 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldSaveTheWholeCriteriaEditBesideTheCurrentVersion() {
-        var live = createAndActivate(Map.of("slug", "mcp-live", "kind", "scm.pull_request", "definition", definition()));
-        var args = Map.<String, Object>of("slug", "mcp-live", "expectedVersionId", live.path("expectedVersionId").asString(),
-                "definition", Map.of("criteria", "Explain the change.", "name", "Also renamed"));
+        var live =
+                createAndActivate(Map.of("slug", "mcp-live", "kind", "scm.pull_request", "definition", definition()));
+        var args = Map.<String, Object>of(
+                "slug",
+                "mcp-live",
+                "expectedVersionId",
+                live.path("expectedVersionId").asString(),
+                "definition",
+                Map.of("criteria", "Explain the change.", "name", "Also renamed"));
         var saved = structured(call(writeToken, "update_practice", args));
-        assertThat(saved.path("proposedVersionId").asString()).isNotBlank().isNotEqualTo(live.path("expectedVersionId").asString());
+        assertThat(saved.path("proposedVersionId").asString())
+                .isNotBlank()
+                .isNotEqualTo(live.path("expectedVersionId").asString());
         assertThat(structured(call(writeToken, "update_practice", args)).path("proposedVersionId"))
                 .isEqualTo(saved.path("proposedVersionId"));
-        assertThat(structured(call(writeToken, "get_practice", Map.of("slug", "mcp-live")))).isEqualTo(live);
-        assertThat(jdbc.queryForObject("SELECT definition->>'criteria' FROM practice_version WHERE workspace_id=? AND id=? AND tried",
-                String.class, workspace.getId(), Long.parseLong(saved.path("proposedVersionId").asString()))).isEqualTo("Explain the change.");
+        assertThat(structured(call(writeToken, "get_practice", Map.of("slug", "mcp-live"))))
+                .isEqualTo(live);
+        assertThat(jdbc.queryForObject(
+                        "SELECT definition->>'criteria' FROM practice_version WHERE workspace_id=? AND id=? AND tried",
+                        String.class,
+                        workspace.getId(),
+                        Long.parseLong(saved.path("proposedVersionId").asString())))
+                .isEqualTo("Explain the change.");
     }
 
     @Test
@@ -233,7 +248,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "definition", Map.of("name", "Link the issue"))));
         assertThat(changed.path("versionNumber").asInt()).isEqualTo(2);
         assertThat(changed.path("definition").path("name").asString()).isEqualTo("Link the issue");
-        assertThat(changed.path("definition").path("criteria")).isEqualTo(practice.path("definition").path("criteria"));
+        assertThat(changed.path("definition").path("criteria"))
+                .isEqualTo(practice.path("definition").path("criteria"));
 
         JsonNode removed = structured(call(writeToken, "remove_practice", Map.of("slug", "mcp-written")));
         assertThat(removed.path("removed").asString()).isEqualTo("mcp-written");
@@ -296,10 +312,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         var refused = call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-listed"));
         assertThat(text(refused)).contains("TRIAL_REQUIRED", "try_practice");
         assertThat(practiceState(workspace, "mcp-listed")).isEqualTo("DRAFT");
-        finishTrial(first.path("versionId").asString());
+        var trial = finishTrial(first.path("versionId").asString());
         var own = versions.proposals(workspace.getId(), accountId).getFirst();
         assertThat(own.getTried()).isTrue();
-        assertThat(own.getOwnTrialId()).isNotNull();
+        assertThat(own.getOwnTrialId()).isEqualTo(trial);
         var another = versions.proposals(workspace.getId(), accountId + 1).getFirst();
         assertThat(another.getTried()).isTrue();
         assertThat(another.getOwnTrialId()).isNull();

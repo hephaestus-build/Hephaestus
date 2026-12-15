@@ -10,4 +10,5 @@ import org.jspecify.annotations.Nullable;
 public record ChangePracticeStateRequestDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull
         PracticeState state,
+
         @Nullable @Pattern(regexp = "[1-9][0-9]*") String expectedVersionId) {}

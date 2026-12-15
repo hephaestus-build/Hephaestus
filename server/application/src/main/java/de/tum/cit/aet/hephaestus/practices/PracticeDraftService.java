@@ -96,11 +96,18 @@ public class PracticeDraftService {
 
     @Transactional(readOnly = true)
     public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
-        return versionRows.proposals(ctx.id(), SecurityUtils.getCurrentAccountId().orElseThrow()).stream()
-                .map(row -> new PracticeProposalDTO(row.getSlug(), PracticeState.valueOf(row.getState()),
+        return versionRows
+                .proposals(ctx.id(), SecurityUtils.getCurrentAccountId().orElseThrow())
+                .stream()
+                .map(row -> new PracticeProposalDTO(
+                        row.getSlug(),
+                        PracticeState.valueOf(row.getState()),
                         mapper.readValue(row.getDefinition(), PracticeDefinition.class),
-                        Long.toString(row.getVersionId()), row.getNumber(), Long.toString(row.getCurrentId()),
-                        row.getTried(), row.getOwnTrialId()))
+                        Long.toString(row.getVersionId()),
+                        row.getNumber(),
+                        Long.toString(row.getCurrentId()),
+                        row.getTried(),
+                        row.getOwnTrialId()))
                 .toList();
     }
 

@@ -845,6 +845,10 @@ export {
 	listPracticeGroupsQueryKey,
 } from "./react-query/listPracticeGroups.gen.js";
 export {
+	listPracticeProposalsOptions,
+	listPracticeProposalsQueryKey,
+} from "./react-query/listPracticeProposals.gen.js";
+export {
 	listPracticeReleasesOptions,
 	listPracticeReleasesQueryKey,
 } from "./react-query/listPracticeReleases.gen.js";

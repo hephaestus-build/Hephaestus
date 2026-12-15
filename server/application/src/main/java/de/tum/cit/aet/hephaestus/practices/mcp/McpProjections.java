@@ -127,7 +127,8 @@ final class McpProjections {
                             .map(Enum::name)
                             .toList(),
                     practice.editedIn().name(),
-                    version.definition(), proposedVersionId);
+                    version.definition(),
+                    proposedVersionId);
         }
     }
 
