@@ -17,7 +17,7 @@ import { DIALOG_MOTION } from "@/components/ui/popup-motion";
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-/**
+/*
  * ⚠️ Diverges from the shadcn registry — `shadcn add dialog` drops the following; re-apply them.
  *
  * 1. `DialogContent` is height-bound and scrollable: upstream's popup is `fixed` with no
@@ -31,6 +31,19 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  *    field the reader came to fill in (WCAG 2.2 SC 2.4.3). UI SDK's default focus prefers an element
  *    marked `data-autofocus`, and a touch open still focuses the dialog itself, so no on-screen
  *    keyboard appears. A caller's own `initialFocus` wins.
+ */
+/**
+ * **Use it** for one short task, such as copying a workspace link, without leaving the page.
+ * **Not for** a decision that could lose work. Use AlertDialog for that. Give a longer workflow its own route.
+ *
+ * Trigger opens Content. Header holds the Title and Description that name and describe the dialog.
+ * Body scrolls between Header and Footer. Keyboard focus starts on the first field in Body.
+ * For a submit action, wrap those three parts in DialogForm.
+ *
+ * Do: name the task, for example “Copy workspace link”.
+ * Don't: hide the corner close button unless another visible button closes the dialog.
+ *
+ * [APG modal dialog](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/components/dialog)
  */
 function Dialog(props: React.ComponentProps<typeof DialogPrimitive>) {
 	return <DialogPrimitive {...props} />;

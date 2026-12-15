@@ -16,13 +16,26 @@ import { DIALOG_MOTION } from "@/components/ui/popup-motion";
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-/**
+/*
  * ⚠️ Diverges from the shadcn registry — re-vendoring drops the following; re-apply them.
  *
  * 1. `AlertDialogContent` gets a gutter (upstream's `w-full` runs edge to edge at exactly 320 px,
  *    where `max-w-xs` stops clamping) and the height bound `DialogContent` carries, for the same
  *    reason (WCAG 2.2 SC 1.4.10).
  * 2. `AlertDialogClose` is exported, for callers needing a dismiss outside the Cancel/Action pair.
+ */
+/**
+ * **Use it** before someone loses work or changes access.
+ * **Not for** a reversible change. Offer Undo instead. For a form, use Dialog.
+ *
+ * Trigger opens Content over a backdrop. Header groups optional Media with the Title and Description
+ * that name and describe the decision. Put Cancel first in Footer so keyboard focus starts on the safe choice.
+ * Action is a button. The caller closes the dialog when the action succeeds.
+ *
+ * Do: pair “Keep editing” with “Discard” and say what will be lost.
+ * Don't: ask “Are you sure?” with “Yes” and “No”.
+ *
+ * [APG alert dialog](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/) · [UI SDK](https://ui-sdk.dev/docs/components/alert-dialog)
  */
 function AlertDialog(props: React.ComponentProps<typeof AlertDialogPrimitive>) {
 	return <AlertDialogPrimitive {...props} />;

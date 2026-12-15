@@ -1,10 +1,12 @@
+import { checkPattern } from "@ui-sdk/core/testing";
 import { Trash2Icon } from "lucide-react";
 import { type ComponentProps, useState } from "react";
-import { expect, screen, waitFor, within } from "storybook/test";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
 	AlertDialog,
+	AlertDialogClose,
 	AlertDialogAction,
 	AlertDialogCancel,
 	AlertDialogContent,
@@ -17,8 +19,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-function DiscardDraft(props: ComponentProps<typeof AlertDialogContent>) {
-	const [open, setOpen] = useState(false);
+function DiscardDraft({
+	size,
+	...props
+}: ComponentProps<typeof AlertDialog> & {
+	size?: ComponentProps<typeof AlertDialogContent>["size"];
+}) {
 	const [discarded, setDiscarded] = useState(false);
 	if (discarded) {
 		return (
@@ -31,11 +37,11 @@ function DiscardDraft(props: ComponentProps<typeof AlertDialogContent>) {
 		);
 	}
 	return (
-		<AlertDialog open={open} onOpenChange={setOpen}>
+		<AlertDialog {...props}>
 			<AlertDialogTrigger render={<Button variant="destructive-outline" />}>
 				Discard draft
 			</AlertDialogTrigger>
-			<AlertDialogContent {...props}>
+			<AlertDialogContent size={size}>
 				<AlertDialogHeader>
 					<AlertDialogMedia>
 						<Trash2Icon aria-hidden="true" />
@@ -49,8 +55,8 @@ function DiscardDraft(props: ComponentProps<typeof AlertDialogContent>) {
 					<AlertDialogCancel>Keep editing</AlertDialogCancel>
 					<AlertDialogAction
 						variant="destructive"
+						data-agent-confirm="Discards unsaved changes."
 						onClick={() => {
-							setOpen(false);
 							setDiscarded(true);
 						}}
 					>
@@ -63,31 +69,38 @@ function DiscardDraft(props: ComponentProps<typeof AlertDialogContent>) {
 }
 
 const meta = preview.meta({
-	component: AlertDialogContent,
-	tags: ["autodocs"],
-	parameters: {
-		layout: "centered",
-		docs: {
-			description: {
-				component: `Use an alert dialog before someone loses work or changes access. For a reversible change, offer Undo. For a form, use Dialog.
-
-### Anatomy
-AlertDialog owns the open state. Trigger opens Content over a backdrop. Header groups optional Media with the Title and Description that name and describe the decision. Footer puts Cancel first so keyboard focus starts on the safe choice. Action is a button. The caller closes the dialog when the action succeeds.
-
-**Do** pair “Keep editing” with “Discard” and say what will be lost. **Don't** ask “Are you sure?” with “Yes” and “No”.
-
-[UI SDK Alert Dialog](https://ui-sdk.dev/docs/react/components/alert-dialog) · [WAI-ARIA alert dialog pattern](https://www.w3.org/WAI/ARIA/apg/patterns/alertdialog/)`,
-			},
-		},
+	component: AlertDialog,
+	subcomponents: {
+		AlertDialogAction,
+		AlertDialogCancel,
+		AlertDialogClose,
+		AlertDialogContent,
+		AlertDialogDescription,
+		AlertDialogFooter,
+		AlertDialogHeader,
+		AlertDialogMedia,
+		AlertDialogTitle,
+		AlertDialogTrigger,
 	},
-	args: { size: "default" },
+	tags: ["autodocs"],
+	parameters: { layout: "centered" },
+	args: { onOpenChange: fn() },
 	render: (args) => <DiscardDraft {...args} />,
 });
 
-export const Default = meta.story();
-
-export const Keyboard = meta.story({
+/** The open dialog follows the WAI-ARIA alertdialog pattern. */
+export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Discard draft" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await waitFor(async () => expect(dialog.contains(document.activeElement)).toBe(true));
+		await checkPattern(dialog, "alertdialog");
+	},
+});
+
+/** Escape restores focus and reports why the dialog closed. */
+export const Keyboard = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Discard draft" });
 		await userEvent.tab();
 		await expect(trigger).toHaveFocus();
@@ -103,33 +116,43 @@ export const Keyboard = meta.story({
 		await expect(within(dialog).getByRole("button", { name: "Discard" })).toHaveFocus();
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expect(args.onOpenChange).toHaveBeenLastCalledWith(
+			false,
+			expect.objectContaining({ reason: "escape-key" }),
+		);
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
 	},
 });
 
+/** The small layout keeps the two choices side by side. */
 export const Compact = meta.story({
-	args: { size: "sm" },
+	render: (args) => <DiscardDraft {...args} size="sm" />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Discard draft" }));
 		await expect(await screen.findByRole("alertdialog")).toHaveAttribute("data-size", "sm");
 	},
 });
 
+/** The destructive button carries the confirmation text and discards the draft. */
 export const Confirm = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Discard draft" }));
-		await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+		const action = await screen.findByRole("button", { name: "Discard" });
+		await expect(action).toHaveAttribute("data-agent-confirm", "Discards unsaved changes.");
+		await userEvent.click(action);
 		await expect(await canvas.findByRole("status")).toHaveTextContent("Draft discarded.");
 		await userEvent.click(canvas.getByRole("button", { name: "Start another draft" }));
 		await expect(canvas.getByRole("button", { name: "Discard draft" })).toBeVisible();
 	},
 });
 
-export const Dark = meta.story({
+/** The open dialog uses the dark theme. */
+export const DarkMode = meta.story({
 	globals: { theme: "dark" },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Discard draft" }));
 		await expect(await screen.findByRole("alertdialog")).toBeVisible();
 	},
 });
-export const Reflow = meta.story({ ...Dark.input, globals: { viewport: { value: "reflow" } } });
+/** The actions stay in reach at 320 px. */
+export const Reflow = meta.story({ ...DarkMode.input, globals: { viewport: { value: "reflow" } } });
