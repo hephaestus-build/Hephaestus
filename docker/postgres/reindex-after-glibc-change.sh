@@ -48,14 +48,18 @@ find_stale_databases() {
 	done 3<"$collation_socket/databases"
 }
 
-# A restored data directory replays its WAL first, and REINDEX cannot run during recovery.
+# A restored data directory replays its WAL first, and REINDEX cannot run during recovery. With
+# "paused-ends", a pause also ends the wait; otherwise a pause fails the check.
 wait_for_end_of_recovery() {
 	while :; do
 		recovery=$(collation_psql template1 -c "SELECT CASE WHEN pg_is_in_recovery()
 			THEN pg_get_wal_replay_pause_state() ELSE 'ended' END") || fail_collation "recovery could not be followed"
 		case $recovery in
 			ended) return ;;
-			paused) fail_collation "recovery is paused, so restore with recovery_target_action=promote" ;;
+			paused)
+				[ "${1-}" = paused-ends ] && return
+				fail_collation "recovery is paused, so restore with recovery_target_action=promote"
+				;;
 		esac
 		sleep 1
 	done
@@ -81,6 +85,11 @@ reindex_after_glibc_change() { # the postgres command line
 	if [ "$(head -n 1 "$PGDATA/postmaster.pid" 2>/dev/null)" = 1 ] && [ "$(cat /proc/1/comm)" = tini ]; then
 		rm "$PGDATA/postmaster.pid"
 	fi
+	# Read before the start: the end of an archive recovery removes recovery.signal.
+	archive_recovery=false
+	if [ -f "$PGDATA/recovery.signal" ] && [ ! -f "$PGDATA/standby.signal" ]; then
+		archive_recovery=true
+	fi
 	# No TCP address and a socket directory of its own: no client reaches this server. The other settings
 	# stay, so it archives its WAL as the real server does. A failed index build names key values, which
 	# can be personal data, in the DETAIL line that terse drops.
@@ -95,11 +104,15 @@ reindex_after_glibc_change() { # the postgres command line
 	done
 
 	# A server in recovery already answers queries, so a paused or standby server with nothing to
-	# rebuild opens without waiting for the end.
+	# rebuild opens without waiting for the end. A restore with nothing to rebuild still waits for the
+	# end of its recovery, or its pause: the end removes recovery.signal before it promotes the server,
+	# and a stop between the two leaves data whose next start replays all the restored WAL, past the target.
 	find_stale_databases
 	if [ -s "$collation_socket/stale" ]; then
 		wait_for_end_of_recovery
 		find_stale_databases
+	elif [ "$archive_recovery" = true ]; then
+		wait_for_end_of_recovery paused-ends
 	fi
 
 	rebuilt=0
