@@ -19762,7 +19762,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Evidence no longer available: the work that the review read\
-            \ ended"
+            \ ended or is withheld"
         "4XX":
           content:
             application/problem+json:
