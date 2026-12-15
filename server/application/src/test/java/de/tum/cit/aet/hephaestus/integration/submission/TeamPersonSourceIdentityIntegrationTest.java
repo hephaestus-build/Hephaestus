@@ -275,7 +275,8 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         long staff = account(course, WorkspaceRole.ADMIN);
         resultsRequest(proof.review(), staff).expectStatus().isNotFound().expectBody(Void.class);
         teams.join(course, team, staff, Instant.now());
-        for (long reader : List.of(classmate, staff)) assertWithheld(proof.review(), reader);
+        // The restriction holds for every reader, the restricted person too.
+        for (long reader : List.of(classmate, staff, submitter)) assertWithheld(proof.review(), reader);
         assertThat(assignmentSuppressionReason(proof)).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
     }
 
