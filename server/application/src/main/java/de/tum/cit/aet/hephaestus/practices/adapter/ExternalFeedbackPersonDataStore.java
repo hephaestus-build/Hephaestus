@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationRedactionSee
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
@@ -39,7 +38,7 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
             PersonConversationReplies replies,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
-            PersonIdentityResolver identities,
+            PersonBindings bindings,
             String store,
             String table,
             String predicate,
@@ -47,7 +46,7 @@ final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore imple
             String keys,
             String redaction,
             int order) {
-        super(jdbc, mapper, identities, store, table, predicate, columns, keys, redaction, order);
+        super(jdbc, mapper, bindings, store, table, predicate, columns, keys, redaction, order);
         this.custody = custody;
         this.answers = answers;
         this.replies = replies;

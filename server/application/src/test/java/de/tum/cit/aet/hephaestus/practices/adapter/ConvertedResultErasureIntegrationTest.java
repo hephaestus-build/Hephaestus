@@ -135,6 +135,21 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldClearAConvertedResultInAWorkspaceThatTheErasedPersonLeft() {
+        var left = data.scenario();
+        var converted = converted(left);
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,joined_at,left_at)"
+                        + " VALUES (?,?,CURRENT_TIMESTAMP-interval '1 day',CURRENT_TIMESTAMP)",
+                left.workspace().getId(),
+                scenario.account().getId());
+
+        erase(person());
+
+        assertThat(summary(converted)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
+    }
+
+    @Test
     void shouldKeepTheTextOfAResultOfTheCurrentModelThatHasNoCopyOfThePerson() {
         var current = data.result(otherDeveloper, ResultOutcome.NOT_MET, Instant.now());
 
@@ -321,14 +336,13 @@ class ConvertedResultErasureIntegrationTest extends BaseIntegrationTest {
         UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.SUMMARY, 0);
         jdbc.update(
                 """
-                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,body,write_key,write_marker,
+                INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_key,write_marker,
                     write_started_at,external_url,created_at,posted_at)
-                VALUES (?,?,?,'SUMMARY',0,'POSTED',?,?,?,CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                VALUES (?,?,?,'SUMMARY',0,'POSTED',?,?,CURRENT_TIMESTAMP,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
                 """,
                 copy,
                 workspaceId,
                 feedback,
-                CONVERTED_FEEDBACK,
                 copy.toString(),
                 FeedbackTestMarkers.copyMarker(copy),
                 POSTED_COMMENT);

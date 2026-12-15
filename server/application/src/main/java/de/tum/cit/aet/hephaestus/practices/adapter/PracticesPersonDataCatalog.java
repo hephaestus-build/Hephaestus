@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -120,30 +119,31 @@ public class PracticesPersonDataCatalog
     private static final String REDACTED = "'Erased administrator text'";
 
     /**
-     * The workspaces where the person was active: a membership, now or earlier; a result or feedback as its developer;
-     * a review job derived from their evidence; an item of their work (an issue or pull request they had a role in, a
-     * conversation, a document); and a copy record that names them. A result converted from before 1.0 has no copy
+     * Whether the workspace in {@code column} is one where the person was active. {@link PersonBindings} binds the
+     * workspaces of their memberships, also those they left, and of the items of their sources. The rest comes from
+     * this module's tables: a result or feedback with them as its developer, a review item or converted result of a job
+     * derived from their evidence, and a copy record that names them. A result converted from before 1.0 has no copy
      * record, so an erasure clears it in each of these workspaces.
      */
-    private static final String ACTIVE_WORKSPACES = "SELECT workspace_id FROM membership WHERE account_id=:account"
-            + " UNION SELECT workspace_id FROM result WHERE person_account_id=:account"
-            + " UNION SELECT workspace_id FROM feedback WHERE person_account_id=:account"
-            + " UNION SELECT workspace_id FROM review_job WHERE id=ANY(:derivedJobs)"
-            + " UNION SELECT workspace_id FROM item WHERE (kind IN('scm.issue','scm.pull_request')"
-            + " AND source_id=ANY(:items)) OR (kind='chat.thread' AND source_id=ANY(:conversations))"
-            + " OR (kind='docs.document' AND source_id=ANY(:documents))"
-            + " UNION SELECT copy.workspace_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
-            + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON
-            + " UNION SELECT copy.workspace_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
-            + " JOIN feedback_copied_identity copy ON " + CopiedIdentityMatch.PERSON;
+    private static String activeWorkspace(String column) {
+        return "(" + column + "=ANY(:activeWorkspaces) OR " + column + " IN("
+                + "SELECT workspace_id FROM result WHERE person_account_id=:account"
+                + " UNION SELECT workspace_id FROM feedback WHERE person_account_id=:account"
+                + " UNION SELECT workspace_id FROM review_item WHERE job_id=ANY(:derivedJobs)"
+                + " UNION SELECT workspace_id FROM result WHERE review_id=ANY(:derivedJobs)"
+                + " UNION SELECT copy.workspace_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
+                + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON
+                + " UNION SELECT copy.workspace_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
+                + " JOIN feedback_copied_identity copy ON " + CopiedIdentityMatch.PERSON + "))";
+    }
 
     /**
      * Feedback converted from before 1.0 in a workspace where the person was active. The 1.0 upgrade wrote a
      * {@code MIGRATION} entry in its checks, and new feedback never rests on a converted result.
      */
-    private static final String CONVERTED_FEEDBACK_IDS = "SELECT f.id FROM feedback f WHERE f.workspace_id IN("
-            + ACTIVE_WORKSPACES
-            + ") AND (jsonb_exists(f.checks,'MIGRATION') OR EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON"
+    private static final String CONVERTED_FEEDBACK_IDS = "SELECT f.id FROM feedback f WHERE "
+            + activeWorkspace("f.workspace_id")
+            + " AND (jsonb_exists(f.checks,'MIGRATION') OR EXISTS(SELECT 1 FROM feedback_basis b JOIN result r ON"
             + " r.id=b.result_id AND r.workspace_id=b.workspace_id WHERE b.workspace_id=f.workspace_id AND"
             + " b.feedback_id=f.id AND r.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION + "))";
 
@@ -188,7 +188,7 @@ public class PracticesPersonDataCatalog
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
     private final PersonConversationReplies replies;
-    private final PersonIdentityResolver identities;
+    private final PersonBindings bindings;
     private final ScanReportService reports;
     private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
@@ -229,7 +229,7 @@ public class PracticesPersonDataCatalog
                 replies,
                 jdbc,
                 mapper,
-                identities,
+                bindings,
                 "feedback_copy",
                 "feedback_copy",
                 "t.feedback_id IN(" + FEEDBACK_IDS + ")",
@@ -264,7 +264,7 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "trial",
                                 "review",
                                 "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
@@ -310,7 +310,7 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "feedback_response",
                                 "feedback_response",
                                 "t.feedback_id IN(" + FEEDBACK_IDS + ")",
@@ -318,12 +318,12 @@ public class PracticesPersonDataCatalog
                                 "id,workspace_id",
                                 "",
                                 -220),
-                        new CardCommandPersonDataStore(jdbc, mapper, identities, FEEDBACK_IDS),
+                        new CardCommandPersonDataStore(jdbc, mapper, bindings, FEEDBACK_IDS),
                         // A thread resolution goes with the developer's copy.
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "feedback_thread_resolution",
                                 "feedback_thread_resolution",
                                 "t.copy_id IN(SELECT id FROM feedback_copy WHERE feedback_id IN(" + FEEDBACK_IDS + "))",
@@ -373,7 +373,7 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "feedback_basis",
                                 "feedback_basis",
                                 "t.feedback_id IN(" + FEEDBACK_IDS + ")",
@@ -388,7 +388,7 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "feedback_decision",
                                 "feedback_decision",
                                 "t.feedback_id IN(" + FEEDBACK_IDS + ")",
@@ -405,7 +405,7 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "feedback",
                                 "feedback",
                                 "t.id IN(" + FEEDBACK_IDS + ")",
@@ -415,14 +415,14 @@ public class PracticesPersonDataCatalog
                                 -180),
                         // Deleting the feedback deletes these rows (ON DELETE CASCADE); this step exports them.
                         new CopiedIdentityPersonDataStore(
-                                jdbc, mapper, identities, "feedback_copied_identity", "feedback_id", 990),
+                                jdbc, mapper, bindings, "feedback_copied_identity", "feedback_id", 990),
                         // Last, after every store whose rows a copy authorizes: the copies that remain stay with
                         // their review items until then. A review item that an earlier store deletes takes its copies
                         // with it through the cascade, as its detail list did before the copies had their own table.
                         new CopiedIdentityPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "review_item_copied_identity",
                                 "review_id,practice_id,item_id",
                                 1000),
@@ -430,7 +430,7 @@ public class PracticesPersonDataCatalog
                                 reports,
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "review_item",
                                 "review_item",
                                 "t.result_id IN(" + RESULT_IDS
@@ -445,7 +445,7 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "result_mark",
                                 "result_mark",
                                 "t.result_id IN(" + RESULT_IDS + ")",
@@ -457,7 +457,7 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "problem_lineage",
                                 "problem_lineage",
                                 "t.result_id IN(" + RESULT_IDS + ") OR t.prior_result_id IN(" + RESULT_IDS + ")",
@@ -474,7 +474,7 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "result",
                                 "result",
                                 "t.id IN(" + RESULT_IDS + ")",
@@ -523,7 +523,7 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "problem",
                                 "problem",
                                 "t.result_id IN(" + RESULT_IDS + ")",
@@ -545,11 +545,12 @@ public class PracticesPersonDataCatalog
                         new CopyingPersonDataStore(
                                 jdbc,
                                 mapper,
-                                identities,
+                                bindings,
                                 "converted_result_text",
                                 "result",
-                                "t.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION + " AND t.workspace_id IN("
-                                        + ACTIVE_WORKSPACES + ") AND t.id NOT IN(" + RESULT_IDS + ") AND "
+                                "t.evidence_version=" + Result.MIGRATED_EVIDENCE_VERSION + " AND "
+                                        + activeWorkspace("t.workspace_id") + " AND t.id NOT IN(" + RESULT_IDS
+                                        + ") AND "
                                         + HOLDS_TEXT,
                                 "id,workspace_id",
                                 "id,workspace_id",
@@ -606,8 +607,8 @@ public class PracticesPersonDataCatalog
                                         + REDACTED + " END",
                                 -180))
                 .stream()
-                .map(store ->
-                        (PersonDataContributor) new CapturedPersonDataContributor(store, identities, jdbc, mapper))
+                .map(store -> (PersonDataContributor)
+                        new CapturedPersonDataContributor(store, bindings.identities(), jdbc, mapper))
                 .toList();
     }
 
