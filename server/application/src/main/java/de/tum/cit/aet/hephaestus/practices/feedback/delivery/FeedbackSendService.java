@@ -241,6 +241,11 @@ public class FeedbackSendService {
                 transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.SOURCE_BRANCH_MISSING);
                 return null;
             }
+            case REPLACED -> {
+                // GitLab reuses a number only after the reviewed item was deleted: the reviewed work is gone.
+                transactions.refuseTarget(workspaceId, feedbackId, owner, FeedbackStopReason.ITEM_GONE);
+                return null;
+            }
             case RATE_LIMITED, READ_FAILED -> {
                 transactions.recordHeadCheck(
                         workspaceId,

@@ -8,6 +8,11 @@ public enum LiveHead {
     MOVED,
     /** The provider confirms the source branch of open work is missing. */
     SOURCE_BRANCH_MISSING,
+    /**
+     * The provider holds another item at the work's number: the reviewed item was deleted, and a new item took its
+     * number. Nothing may be written there.
+     */
+    REPLACED,
     /** The provider's rate limit leaves too little budget for the check or the package. */
     RATE_LIMITED,
     /** The check could not establish the provider's head. */

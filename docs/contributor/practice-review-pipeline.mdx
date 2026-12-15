@@ -1761,6 +1761,12 @@ If the send uses all its attempts, the copy ends Failed.
 The copy detail says if the rate limit blocked the check or if the head check failed.
 An admin can retry the failed copy.
 
+GitLab writes a package to the merge request's number, and GitLab can give a deleted request's number to a new request.
+Thus, the same read compares the request's global ID with the reviewed request's ID.
+If GitLab holds another request at the number, the reviewed request was deleted.
+The piece is withheld as `ITEM_GONE` and nothing is written.
+If GitLab answers without the ID, the send writes nothing and tries again later.
+
 A public piece keeps the publication context of the history read that it was composed from.
 The history read issues the context first and then reads the history page, in the transaction that holds the attempt.
 Thus, feedback delivered between the two reads can be on the page but not in the context.

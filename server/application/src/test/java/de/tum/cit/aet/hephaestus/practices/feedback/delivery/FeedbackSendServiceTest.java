@@ -271,6 +271,16 @@ class FeedbackSendServiceTest {
     }
 
     @Test
+    void shouldStopWithoutWritingWhenTheProviderHoldsAnotherItemAtTheReviewedNumber() {
+        var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
+        when(notes.liveHead(target)).thenReturn(LiveHead.REPLACED);
+        sender.send(owner);
+        verify(transactions).refuseTarget(1L, id, owner, FeedbackStopReason.ITEM_GONE);
+        verify(notes, never()).postPackage(any(), any(), any());
+        verify(transactions, never()).fencePackage(anyLong(), any(), any(), anyList(), anyList());
+    }
+
+    @Test
     void shouldWriteNothingAndTryAgainLaterWhenTheProviderHeadCannotBeRead() {
         var sender = pullRequest(List.of(notes), FeedbackCopyState.PLANNED, FeedbackCopyState.PLANNED);
         when(notes.liveHead(target)).thenReturn(LiveHead.READ_FAILED);

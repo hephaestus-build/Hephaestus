@@ -61,6 +61,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadReceiptStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -281,6 +282,70 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         assertThat(gitlab.threadWrites(work.iid())).containsExactly(discussion + " resolved=true");
     }
 
+    @Test
+    void shouldPostNothingOnAnotherMergeRequestThatGitLabGaveTheReviewedNumber() {
+        var work = mergeRequest();
+        long reviewed = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT native_id FROM issue WHERE id = ?", Long.class, work.pullRequestId()));
+        // The reviewed request was deleted, and GitLab gave its number to a new request by another person.
+        gitlab.mergeRequestId(work.iid(), reviewed + 1);
+
+        UUID sent = publish(work);
+
+        assertThat(feedback.findByIdAndWorkspaceId(sent, work.workspaceId()))
+                .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD));
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(work.workspaceId(), sent))
+                .isNotEmpty()
+                .allSatisfy(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.ITEM_GONE);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+        assertThat(gitlab.threads().on(ScriptedGitLabNotes.mergeRequest(work.iid())))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldWaitWithoutWritingWhileGitLabNamesNoMergeRequestAtTheReviewedNumber() {
+        var work = mergeRequest();
+        String mergeRequest = ScriptedGitLabNotes.mergeRequest(work.iid());
+        gitlab.withholdMergeRequestId(work.iid(), true);
+
+        UUID sent = publish(work);
+
+        assertThat(feedback.findByIdAndWorkspaceId(sent, work.workspaceId())).hasValueSatisfying(row -> {
+            assertThat(row.getState()).isNotEqualTo(FeedbackState.DELIVERED);
+            assertThat(row.getStopReason()).isNull();
+        });
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(work.workspaceId(), sent))
+                .isNotEmpty()
+                .allSatisfy(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.PLANNED);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+        assertThat(gitlab.threads().on(mergeRequest)).isEmpty();
+
+        // Once GitLab names the reviewed request at its number again, the waiting send delivers there.
+        gitlab.withholdMergeRequestId(work.iid(), false);
+        ActionTestSupport.drain(executor, jdbc);
+
+        assertThat(feedback.findByIdAndWorkspaceId(sent, work.workspaceId()))
+                .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.DELIVERED));
+        assertThat(gitlab.threads().on(mergeRequest))
+                .anySatisfy(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
+    }
+
+    /** Admits and publishes one review of the work whose problem is not met, then runs the send. */
+    private UUID publish(Work work) {
+        try (var review = claimed(work, "1".repeat(40), 30, QUOTE)) {
+            var admitted = admitStaged(review, notMet(review));
+            var context = admission.publicFeedbackHistory(review.identity()).publicationContext();
+            admission.publishPackage(review.identity(), composition(admitted, context));
+            ActionTestSupport.drain(executor, jdbc);
+            return FeedbackIds.onWork(work.workspaceId(), review.reviewId(), work.developerId());
+        }
+    }
+
     private String body(String mergeRequest, String noteId) {
         return gitlab.threads().on(mergeRequest).stream()
                 .filter(comment -> comment.id().equals(noteId))
@@ -390,6 +455,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         pull.setHeadRefName("export-retry");
         pull.setBaseRefName("main");
         pull = pullRequests.saveAndFlush(pull);
+        gitlab.mergeRequestId(iid, pull.getNativeId());
         var parent = new Item();
         parent.setWorkspaceId(workspace.getId());
         parent.setKind(ScmItemEvents.REPOSITORY);

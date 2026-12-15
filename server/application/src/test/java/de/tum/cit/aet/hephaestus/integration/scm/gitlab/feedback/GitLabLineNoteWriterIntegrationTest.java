@@ -63,6 +63,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var guard = mock(OutboundEgressGuard.class);
         var targets = mock(ScmFeedbackTargetResolver.class);
         when(targets.subject(target, IntegrationKind.GITLAB)).thenReturn("group/project!42");
+        when(targets.nativeId(target, IntegrationKind.GITLAB)).thenReturn(42L);
         var gitlab = new ScriptedGitLabNotes(guard, targets);
         gitlab.rejectPositions(scenario == MergeRequestCase.REJECTED_POSITION);
         gitlab.head(42, head);
