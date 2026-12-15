@@ -498,11 +498,12 @@ describe("team projects admin page", () => {
 				ROUTE_RENDER_WAIT,
 			);
 			const removeAlan = async () => {
-				await user.click(
-					within(wayfinding).getByRole("button", {
-						name: "Remove Alan Turing from Team Wayfinding",
-					}),
-				);
+				const remove = within(wayfinding).getByRole("button", {
+					name: "Remove Alan Turing from Team Wayfinding",
+				});
+				// The alert can show while the team is still read again, and the button waits for that read.
+				await waitFor(() => expect(isDisabled(remove)).toBe(false), ROUTE_RENDER_WAIT);
+				await user.click(remove);
 				await user.click(await screen.findByRole("button", { name: "Remove from team" }));
 			};
 
