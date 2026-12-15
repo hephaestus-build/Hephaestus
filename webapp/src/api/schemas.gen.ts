@@ -6072,7 +6072,7 @@ export const HostPairingRequestSchema = {
 export const HostReviewSchema = {
 	type: "object",
 	description:
-		"A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets\n no status, outcome or severity name.",
+		"A team review as an editor host shows it. A host can use the outcome and severity codes to style the\n server's text. It shows the text even when it does not recognize a code.",
 	properties: {
 		audienceText: {
 			type: "string",
@@ -6141,6 +6141,9 @@ export const HostReviewObservationSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		outcome: {
+			$ref: "#/components/schemas/HostReviewOutcome",
+		},
 		outcomeText: {
 			type: "string",
 		},
@@ -6161,7 +6164,21 @@ export const HostReviewObservationSchema = {
 			type: "string",
 		},
 	},
-	required: ["citations", "observationId", "outcomeText", "practiceName", "problems", "recordedAt"],
+	required: [
+		"citations",
+		"observationId",
+		"outcome",
+		"outcomeText",
+		"practiceName",
+		"problems",
+		"recordedAt",
+	],
+} as const;
+
+export const HostReviewOutcomeSchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["MET", "NOT_MET", "DOES_NOT_APPLY", "COULD_NOT_DETERMINE"],
 } as const;
 
 export const HostReviewProblemSchema = {
@@ -6171,6 +6188,9 @@ export const HostReviewProblemSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		severity: {
+			$ref: "#/components/schemas/HostReviewSeverity",
+		},
 		severityText: {
 			type: "string",
 		},
@@ -6178,7 +6198,7 @@ export const HostReviewProblemSchema = {
 			type: "string",
 		},
 	},
-	required: ["problemId", "severityText"],
+	required: ["problemId", "severity", "severityText"],
 } as const;
 
 export const HostReviewRequestSchema = {
@@ -6192,6 +6212,12 @@ export const HostReviewRequestSchema = {
 		},
 	},
 	required: ["versionId"],
+} as const;
+
+export const HostReviewSeveritySchema = {
+	type: "string",
+	description: "Extensible enum: a client accepts a value that the examples do not name.",
+	examples: ["CRITICAL", "MAJOR", "MINOR", "TRIVIAL"],
 } as const;
 
 export const HostReviewStartedSchema = {
