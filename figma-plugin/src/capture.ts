@@ -112,7 +112,10 @@ export interface SelectionDocument {
 export interface CaptureChoices {
 	/** Element ids the member left out in the preview. Everything below them is left out too. */
 	readonly excluded?: ReadonlySet<string>;
-	/** Tables whose first row or first column the member confirmed as headers. Nothing is assumed otherwise. */
+	/**
+	 * The member's choice of header row and column per table. A table without a choice starts with the headers that it
+	 * looks like it has (`looksLikeHeaders`), and the preview shows them ticked.
+	 */
 	readonly headers?: ReadonlyMap<string, { readonly row: boolean; readonly column: boolean }>;
 }
 
@@ -252,6 +255,39 @@ function cellUnder(box: Box, grids: readonly Grid[], ids: ReadonlySet<string>): 
 	});
 	const [only] = found;
 	return found.length === 1 && only !== undefined && ids.has(only) ? only : undefined;
+}
+
+/** A header holds one short line: a phase or a row's name, not an entry. */
+const HEADER_LENGTH = 60;
+
+/**
+ * Whether the first row (or column) of a table reads as headers: every cell in it, the corner aside, holds one short
+ * line, and no note sits on any of them. A row that the member left out in part is not assumed to be headers.
+ */
+function looksLikeHeaders(
+	table: { id: string; rows: number; columns: number },
+	along: "row" | "column",
+	texts: ReadonlyMap<string, string>,
+	placedOn: ReadonlySet<string>,
+): boolean {
+	const count = along === "row" ? table.columns : table.rows;
+	if (table.rows < 2 || table.columns < 2) {
+		return false;
+	}
+	for (let index = 1; index < count; index += 1) {
+		const id = along === "row" ? cellId(table.id, 0, index) : cellId(table.id, index, 0);
+		const text = texts.get(id)?.trim();
+		if (
+			text === undefined ||
+			text === "" ||
+			text.includes("\n") ||
+			text.length > HEADER_LENGTH ||
+			placedOn.has(id)
+		) {
+			return false;
+		}
+	}
+	return true;
 }
 
 /** A table and each of its cells, row by row. A cell the member left out is counted, not written. */
@@ -415,6 +451,22 @@ export function captureSelection(
 			if (cell !== undefined) {
 				element.cell = cell;
 			}
+		}
+	}
+
+	// Headers the member did not choose are read from the table itself, once every note is placed.
+	const texts = new Map(
+		elements.flatMap((element) => (element.kind === "cell" ? [[element.id, element.text]] : [])),
+	);
+	const placedOn = new Set(
+		elements.flatMap((element) =>
+			"cell" in element && element.cell !== undefined ? [element.cell] : [],
+		),
+	);
+	for (const element of elements) {
+		if (element.kind === "table" && choices.headers?.has(element.id) !== true) {
+			element.headerRow = looksLikeHeaders(element, "row", texts, placedOn);
+			element.headerColumn = looksLikeHeaders(element, "column", texts, placedOn);
 		}
 	}
 

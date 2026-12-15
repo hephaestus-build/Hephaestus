@@ -64,8 +64,8 @@ await test("captureSelection: writes the section, the table with every cell, the
 				parent: "1:1",
 				rows: 2,
 				columns: 3,
-				headerRow: false,
-				headerColumn: false,
+				headerRow: true,
+				headerColumn: true,
 			},
 			{ id: "1:2/0/0", kind: "cell", parent: "1:2", row: 0, column: 0, text: "" },
 			{ id: "1:2/0/1", kind: "cell", parent: "1:2", row: 0, column: 1, text: "Awareness" },
@@ -176,6 +176,86 @@ await test("captureSelection: counts each node it does not read by its kind", ()
 			{ code: "NOT_CAPTURED", count: 2 },
 		],
 	});
+});
+
+function headerTable(rows: string[][], id = "11:1"): CaptureNode {
+	return {
+		id,
+		type: "TABLE",
+		numRows: rows.length,
+		numColumns: rows[0]?.length ?? 0,
+		cellAt: (row, column) => ({ text: { characters: rows[row]?.[column] ?? "" } }),
+	};
+}
+
+function headerFlags(document: ReturnType<typeof captureSelection>): boolean[][] {
+	return document.elements.flatMap((element) =>
+		element.kind === "table" ? [[element.headerRow, element.headerColumn]] : [],
+	);
+}
+
+await test("captureSelection: ticks a first row and column of short labels as headers until the member chooses", () => {
+	const labelled = [
+		["", "Explore", "Use"],
+		["User actions", "", ""],
+		["Pains", "", ""],
+	];
+	assert.deepStrictEqual(headerFlags(captureSelection([headerTable(labelled)])), [[true, true]]);
+	assert.deepStrictEqual(
+		headerFlags(
+			captureSelection([headerTable(labelled)], {
+				headers: new Map([["11:1", { row: false, column: true }]]),
+			}),
+		),
+		[[false, true]],
+		"the member's choice wins",
+	);
+	const blank = [
+		["", "Explore", ""],
+		["User actions", "a", "b"],
+	];
+	const twoLines = [
+		["", "Explore\nphase 1", "Use"],
+		["Two\nlines", "a", "b"],
+	];
+	const long = [
+		["", "x".repeat(61), "Use"],
+		["Pains", "a", "b"],
+	];
+	assert.deepStrictEqual(
+		headerFlags(
+			captureSelection([
+				headerTable(blank),
+				headerTable(twoLines, "11:2"),
+				headerTable(long, "11:3"),
+			]),
+		),
+		[
+			[false, true],
+			[false, false],
+			[false, true],
+		],
+	);
+	const covered: CaptureNode = {
+		...headerTable(labelled),
+		absoluteBoundingBox: { x: 0, y: 0, width: 300, height: 150 },
+		cellAt: (row, column) => ({
+			text: { characters: labelled[row]?.[column] ?? "" },
+			width: 100,
+			height: 50,
+		}),
+	};
+	const onHeader = {
+		id: "11:9",
+		type: "STICKY",
+		text: { characters: "note" },
+		absoluteBoundingBox: { x: 140, y: 15, width: 20, height: 20 },
+	};
+	assert.deepStrictEqual(
+		headerFlags(captureSelection([covered, onHeader])),
+		[[false, true]],
+		"a note on a header cell",
+	);
 });
 
 await test("captureSelection: reads a frame's contents as a group's", () => {
