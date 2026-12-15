@@ -1835,6 +1835,8 @@ So the card compares the highest generation of the replaced copies.
    The send restores only a copy whose result is not marked incorrect.
    Its start time is the later of the time that its send was queued and the restore decision.
    No copy records when a restore wrote.
+   The removal of an incorrect mark starts a restore without a decision.
+   While an older send runs, that restore therefore shows the older send's queue time.
    After the send ends without a posted copy, the withdrawal that it undid decides, as in rule 1.
 5. Then the feedback state decides: `STAGED` (`POSTING` when a write started), `DEADLINE_PASSED` or `WITHHELD`.
 
@@ -1848,6 +1850,40 @@ So a practice that does not approve first still waits when another practice of t
 A `STAGED` card shows the deadline that its send stored, and only until the first write.
 An approved copy and the send of a repair have no deadline.
 A copy whose notes say everything has no summary in its words.
+
+#### Commands on the card
+
+The person confirms a command on the card with `sendCardCommand`, and reads it back with `getCardCommand`.
+Only this endpoint, called from the person's own session, confirms a command.
+
+The card states a `revision`, which is a SHA-256 digest of what the card shows.
+That is its body, `allowedCommands` and the ID of the open command.
+A hidden card keeps its revision when an admin decides, so the revision does not disclose the decision.
+A command names the revision that the person checked.
+If the revision changed, the card refuses the command with `stale-revision`.
+The card that the command checks is read again under the feedback lock.
+
+`allowedCommands` is empty while a send of the copy is pending or running, or while a command is open.
+A `POSTED` card allows `WITHDRAW` unless its feedback was replaced.
+This includes a copy that a withdrawal left on the work, so the person can withdraw it again.
+
+A refused command writes nothing.
+`card-command-rejected` in `api-error-handling.mdx` names each reason.
+Every card of the copy shows the open command.
+The same `operationId` again, from any card of the copy, returns the stored command in its current state.
+`getCardCommand` also reads it from any card of the copy.
+
+`WITHDRAW` records the person's withdrawal decision through `FeedbackDecisionService`, with the person as the actor.
+It is the same decision and the same `RETRACT` send as an admin's withdrawal.
+No model takes part, so `WITHDRAW` also works while the model connection is down.
+
+The command stays `PENDING` until the sends of the copy end.
+`CardCommandSettlement` then settles it in the transaction that ends the last send.
+
+`WITHDRAW` is `DONE` when every copy is confirmed off the work.
+A copy that is posted, or whose write has an unknown result, makes it `REFUSED`.
+The reason is `restored` when a restore undid the withdrawal, `deadline` when the send expired, and `attempt-limit` otherwise.
+`practice_card_commands_total` counts each settled command once, after its transaction commits.
 
 ## Correct results and feedback
 

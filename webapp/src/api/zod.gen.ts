@@ -355,6 +355,28 @@ export const zCancelScanRequest = z.object({
 });
 
 /**
+ * An open code: accept a value that the client does not know.
+ */
+export const zCardCommandKind = z.enum([
+	"WITHDRAW",
+	"POST_EXACT",
+	"REQUEST_NEW_COPY",
+	"EXCLUDE_PROBLEM",
+	"INCLUDE_PROBLEM",
+]);
+
+/**
+ * A person's confirmation of a command. <code>revision</code> is the card's revision that the preview showed.
+ * <code>problemId</code> names a problem of the card for <code>EXCLUDE_PROBLEM</code> and <code>INCLUDE_PROBLEM</code> only.
+ */
+export const zCardCommandRequest = z.object({
+	command: zCardCommandKind,
+	operationId: z.uuid(),
+	problemId: z.uuid().optional(),
+	revision: z.string().min(1),
+});
+
+/**
  * A problem that the copy states. <code>label</code> is the problem's own summary.
  */
 export const zCardProblem = z.object({
@@ -899,6 +921,14 @@ export const zDispatchHoldEvidence = z.object({
 	full: z.int(),
 	spacing: z.int(),
 	starting: z.int(),
+});
+
+export const zDoneCardCommand = z.object({
+	command: zCardCommandKind,
+	confirmedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	operationId: z.uuid(),
+	settledAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	state: z.enum(["DONE"]),
 });
 
 export const zDutyBasis = zClaimBasis.and(
@@ -2121,15 +2151,6 @@ export const zItemRef = z.object({
 	url: z.string().optional(),
 });
 
-/**
- * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
- * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
- */
-export const zApprovalRequiredCard = z.object({
-	copyState: z.enum(["APPROVAL_REQUIRED"]),
-	item: zItemRef,
-});
-
 export const zDeliveredWorkFeedback = z.object({
 	feedback: z.array(zDeliveredWorkFeedbackItem),
 	item: zItemRef.optional(),
@@ -2258,15 +2279,6 @@ export const zCopyNote = z.discriminatedUnion("kind", [
 export const zCopyWords = z.object({
 	notes: z.array(zCopyNote),
 	summary: z.string().optional(),
-});
-
-/**
- * A composed copy whose first write did not start by its deadline; its words are kept.
- */
-export const zDeadlinePassedCard = z.object({
-	copyState: z.enum(["DEADLINE_PASSED"]),
-	item: zItemRef,
-	words: zCopyWords,
 });
 
 export const zLineageKind = z.enum(["ITEM", "REVIEW", "RESULT", "PROBLEM", "FEEDBACK"]);
@@ -2682,14 +2694,6 @@ export const zMovePracticeRequest = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-/**
- * The review put no copy on the work.
- */
-export const zNoCopyCard = z.object({
-	copyState: z.enum(["NONE"]),
-	item: zItemRef,
-});
-
 export const zNotificationPreferences = z.object({
 	deliveryConfigured: z.boolean(),
 	emailAvailable: z.boolean(),
@@ -2934,6 +2938,13 @@ export const zPasskeyStatus = z.object({
 	workspaceAdminRequired: z.boolean(),
 });
 
+export const zPendingCardCommand = z.object({
+	command: zCardCommandKind,
+	confirmedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	operationId: z.uuid(),
+	state: z.enum(["PENDING"]),
+});
+
 export const zPersonDataCopyHandler = z.enum(["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"]);
 
 /**
@@ -3011,17 +3022,6 @@ export const zPersonalAiReadiness = z.object({
 export const zPersonalGoal = z.object({
 	revision: z.int(),
 	words: z.string().optional(),
-});
-
-/**
- * The copy is on the work.
- */
-export const zPostedCard = z.object({
-	copies: z.array(zOwnFeedbackCopyRef),
-	copyState: z.enum(["POSTED"]),
-	item: zItemRef,
-	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	problems: z.array(zCardProblem),
 });
 
 export const zPracticeDefinitionField = z.enum([
@@ -4122,6 +4122,73 @@ export const zReflectionSchedule = z.object({
  */
 export const zAnswerFirstAgreementRequest = z.object({
 	weeklyReflection: zReflectionSchedule.optional(),
+});
+
+/**
+ * <code>reason</code> is an open code; its label code is <code>card-command.refused.&lt;reason&gt;</code>.
+ */
+export const zRefusedCardCommand = z.object({
+	command: zCardCommandKind,
+	confirmedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	operationId: z.uuid(),
+	reason: z.string(),
+	settledAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	state: z.enum(["REFUSED"]),
+});
+
+export const zCardCommand = z.discriminatedUnion("state", [
+	zPendingCardCommand.extend({ state: z.literal("PENDING") }),
+	zDoneCardCommand.extend({ state: z.literal("DONE") }),
+	zRefusedCardCommand.extend({ state: z.literal("REFUSED") }),
+]);
+
+/**
+ * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
+ * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
+ */
+export const zApprovalRequiredCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
+	copyState: z.enum(["APPROVAL_REQUIRED"]),
+	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
+	revision: z.string(),
+});
+
+/**
+ * A composed copy whose first write did not start by its deadline; its words are kept.
+ */
+export const zDeadlinePassedCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
+	copyState: z.enum(["DEADLINE_PASSED"]),
+	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
+	revision: z.string(),
+	words: zCopyWords,
+});
+
+/**
+ * The review put no copy on the work.
+ */
+export const zNoCopyCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
+	copyState: z.enum(["NONE"]),
+	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
+	revision: z.string(),
+});
+
+/**
+ * The copy is on the work.
+ */
+export const zPostedCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
+	copies: z.array(zOwnFeedbackCopyRef),
+	copyState: z.enum(["POSTED"]),
+	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
+	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	problems: z.array(zCardProblem),
+	revision: z.string(),
 });
 
 /**
@@ -6114,10 +6181,13 @@ export const zSlackUserPreferences = z.object({
  * The copy is ready and posts on its own; <code>deadlineAt</code> only while its send has a deadline.
  */
 export const zStagedCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["STAGED"]),
 	deadlineAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
 	problems: z.array(zCardProblem),
+	revision: z.string(),
 	words: zCopyWords,
 });
 
@@ -8097,8 +8167,11 @@ export const zWithdrawPublicUsage = z.object({
  * The person took the copy off the work, or withdrew it before it posted.
  */
 export const zWithdrawnCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["WITHDRAWN"]),
 	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
+	revision: z.string(),
 	withdrawnAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	withdrawnBy: z.enum(["PERSON"]),
 	words: zCopyWords,
@@ -8108,9 +8181,12 @@ export const zWithdrawnCard = z.object({
  * The copy was not posted on the work.
  */
 export const zWithheldCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["WITHHELD"]),
 	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
 	reason: z.string(),
+	revision: z.string(),
 });
 
 export const zWithheldScanReportItem = z.object({
@@ -8824,8 +8900,11 @@ export const zCursorPageDtoScanReportProblem = z.object({
  * A write started: it is still posting, or its send ended without proof that the copy is on the work.
  */
 export const zWriteStartedCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
 	copyState: z.enum(["POSTING", "READBACK_FAILED"]),
 	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
+	revision: z.string(),
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 

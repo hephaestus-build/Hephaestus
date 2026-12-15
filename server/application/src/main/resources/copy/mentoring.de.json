@@ -1,4 +1,9 @@
 {
+  "card-command.person-erased": "Deine personenbezogenen Daten wurden gelöscht, darum ändert Hephaestus nichts mehr für dich. Wende dich an die Datenschutzkontaktstelle der Instanz.",
+  "card-command.rejected.not-allowed-now": "Das geht mit dieser Kopie gerade nicht. Prüfe die Karte noch einmal.",
+  "card-command.rejected.not-yet-available": "Das ist noch nicht verfügbar.",
+  "card-command.rejected.operation-id-reused": "Diese Bestätigung wurde schon für etwas anderes verwendet. Prüfe die Karte noch einmal.",
+  "card-command.rejected.stale-revision": "Die Kopie hat sich geändert, seit du sie geprüft hast. Prüfe die neue Version und entscheide dann noch einmal.",
   "check-in.rejected.no-goal": "Du hast kein Ziel für einen Check-in. Speichere zuerst ein Ziel, oder richte den Check-in ohne Ziel ein.",
   "check-in.rejected.stale-revision": "Dieser Check-in hat sich geändert, seit du ihn geöffnet hast. Prüfe die neue Version und versuche es dann noch einmal.",
   "check-in.rejected.stopped": "Dieser Check-in ist beendet. Um neu anzufangen, vereinbare einen neuen Check-in.",
@@ -43,6 +48,7 @@
   "problem.account-not-active": "Dein Konto ist nicht aktiv und kann daher keinen Editor freigeben.",
   "problem.agent-job-state-conflict": "Der Auftrag hat sich geändert. Prüfe seinen aktuellen Status.",
   "problem.attempt-limit": "Zu viele falsche Codes. Warte ein paar Minuten und versuche es dann noch einmal.",
+  "problem.card-command-rejected": "Wir konnten die Kopie auf deiner Arbeit nicht ändern.",
   "problem.changed-since-shown": "Das hat sich geändert, seit du es gesehen hast. Prüfe die neue Version und entscheide dann noch einmal.",
   "problem.check-in-rejected": "Wir konnten diesen Check-in nicht ändern.",
   "problem.concurrent-modification": "Das wurde woanders geändert. Prüfe die neue Version und versuche es dann noch einmal.",

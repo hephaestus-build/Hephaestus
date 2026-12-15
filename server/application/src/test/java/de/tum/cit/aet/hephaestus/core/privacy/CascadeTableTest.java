@@ -711,6 +711,7 @@ class CascadeTableTest extends BaseUnitTest {
             "activity_publication",
             "auth_event",
             "auth_rate_limit_bucket",
+            "card_command",
             "client_session",
             "client_sign_in_handoff",
             "commit_contributor",

@@ -1,4 +1,9 @@
 {
+  "card-command.person-erased": "Your personal data was erased, so Hephaestus changes nothing more for you. Contact the instance privacy contact.",
+  "card-command.rejected.not-allowed-now": "You cannot do this with the copy now. Check the card again.",
+  "card-command.rejected.not-yet-available": "This is not available yet.",
+  "card-command.rejected.operation-id-reused": "This confirmation was already used for something else. Check the card again.",
+  "card-command.rejected.stale-revision": "The copy changed since you checked it. Check the new version, then decide again.",
   "check-in.rejected.no-goal": "You have no goal to check in on. Save a goal first, or set up the check-in without it.",
   "check-in.rejected.stale-revision": "This check-in changed since you opened it. Check the new version, then try again.",
   "check-in.rejected.stopped": "This check-in is stopped. To start again, agree a new check-in.",
@@ -43,6 +48,7 @@
   "problem.account-not-active": "Your account is not active, so it cannot approve an editor.",
   "problem.agent-job-state-conflict": "The job has changed. Check its current state.",
   "problem.attempt-limit": "Too many wrong codes. Wait a few minutes, then try again.",
+  "problem.card-command-rejected": "We could not change the copy on your work.",
   "problem.changed-since-shown": "This changed since you saw it. Check the new version, then decide again.",
   "problem.check-in-rejected": "We could not change this check-in.",
   "problem.concurrent-modification": "This changed somewhere else. Check the new version, then try again.",

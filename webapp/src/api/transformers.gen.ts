@@ -56,6 +56,7 @@ import type {
 	CreateTeamProjectJoinLinkResponse,
 	CreateWorkspaceResponse,
 	DeclineGitHubInstallationResponse,
+	DoneCardCommand,
 	EditMyProductFeedbackDraftResponse,
 	ExchangeClientSignInResponse,
 	FollowProviderRoleResponse,
@@ -65,6 +66,7 @@ import type {
 	GetActivityPersonWorkResponse,
 	GetActivityWorkResponse,
 	GetAllTeamsResponse,
+	GetCardCommandResponse,
 	GetConnectionSyncStatusResponse,
 	GetConversationResponse,
 	GetConversationThreadResponse,
@@ -177,6 +179,7 @@ import type {
 	MarkConversationReadResponse,
 	MovePracticeResponse,
 	NotReviewedScanReportItem,
+	PendingCardCommand,
 	PreviewSupportShareResponse,
 	ReadResponse,
 	ReadSupportShareResponse,
@@ -185,6 +188,7 @@ import type {
 	RedeemHostPairingResponse,
 	RefreshClientSessionResponse,
 	RefreshHostSessionResponse,
+	RefusedCardCommand,
 	RegisterOutlineCollectionResponse,
 	RegisterSlackChannelResponse,
 	RemoveLabelFromTeamResponse,
@@ -201,6 +205,7 @@ import type {
 	RetryFeedbackResponse,
 	ReusedScanReportItem,
 	RevokeSupportShareResponse,
+	SendCardCommandResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
 	SetMemberHiddenResponse,
@@ -2570,6 +2575,69 @@ export const getOwnPracticePageFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnPracticePageFeedbackResponse> => {
 	data = data.map((item: any) => practicePageFeedbackSchemaResponseTransformer(item));
+	return data;
+};
+
+const cardCommandSchemaResponseTransformer = (data: any) => {
+	data = ((
+		value:
+			| ({
+					state: "PENDING";
+			  } & PendingCardCommand)
+			| ({
+					state: "DONE";
+			  } & DoneCardCommand)
+			| ({
+					state: "REFUSED";
+			  } & RefusedCardCommand),
+	) => {
+		if (value.state === "PENDING") {
+			if (value) {
+				if (value.confirmedAt) {
+					value.confirmedAt = new Date(value.confirmedAt);
+				}
+			}
+		}
+		if (value.state === "DONE") {
+			if (value) {
+				if (value.confirmedAt) {
+					value.confirmedAt = new Date(value.confirmedAt);
+				}
+			}
+			if (value) {
+				if (value.settledAt) {
+					value.settledAt = new Date(value.settledAt);
+				}
+			}
+		}
+		if (value.state === "REFUSED") {
+			if (value) {
+				if (value.confirmedAt) {
+					value.confirmedAt = new Date(value.confirmedAt);
+				}
+			}
+			if (value) {
+				if (value.settledAt) {
+					value.settledAt = new Date(value.settledAt);
+				}
+			}
+		}
+		return value;
+	})(data);
+	return data;
+};
+
+export const sendCardCommandResponseTransformer = async (
+	data: any,
+): Promise<SendCardCommandResponse> => {
+	data = cardCommandSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getCardCommandResponseTransformer = async (
+	data: any,
+): Promise<GetCardCommandResponse> => {
+	data = cardCommandSchemaResponseTransformer(data);
 	return data;
 };
 
