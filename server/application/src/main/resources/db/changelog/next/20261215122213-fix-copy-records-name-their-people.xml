@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797337333864-1" author="hephaestus">
+        <comment>A person's erasure finds a review item by its own copy record, at any age. Each item that holds a result of the current result model without a complete record takes the people whom the receipts of its job and its source jobs name now, and everyone whom a result of its workspace copied up to its own result. The record stays incomplete. EXCEPT drops a duplicate and a person who is already a row, so a second run adds nothing.</comment>
+        <sql><![CDATA[
+INSERT INTO public.review_item_copied_identity
+    (workspace_id, review_id, practice_id, item_id, provider_type, provider_origin, subject, team_id)
+WITH incomplete AS (
+    SELECT m.workspace_id, m.review_id, m.practice_id, m.item_id, m.job_id, m.detail, r.recorded_at
+    FROM public.review_item m
+    JOIN public.result r ON r.id = m.result_id AND r.workspace_id = m.workspace_id
+    WHERE (m.detail->'custody'->>'complete') IS DISTINCT FROM 'true' AND r.evidence_version <> 0
+), reached AS (
+    SELECT workspace_id, review_id, practice_id, item_id, job_id FROM incomplete WHERE job_id IS NOT NULL
+    UNION
+    SELECT s.workspace_id, s.review_id, s.practice_id, s.item_id, source.value::uuid FROM incomplete s
+    CROSS JOIN LATERAL jsonb_array_elements_text(
+        CASE WHEN jsonb_typeof(s.detail->'custody'->'sourceJobIds') = 'array'
+            THEN s.detail->'custody'->'sourceJobIds' ELSE '[]'::jsonb END) source(value)
+    WHERE source.value ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+), people AS (
+    SELECT i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id, min(r.recorded_at) AS since
+    FROM public.review_item_copied_identity i
+    JOIN public.review_item m ON m.workspace_id = i.workspace_id AND m.review_id = i.review_id
+        AND m.practice_id = i.practice_id AND m.item_id = i.item_id
+    JOIN public.result r ON r.id = m.result_id AND r.workspace_id = m.workspace_id
+    GROUP BY i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id
+)
+(
+    SELECT a.workspace_id, a.review_id, a.practice_id, a.item_id,
+           person->>'providerType', person->>'providerOrigin', person->>'subject', person->>'teamId'
+    FROM reached a
+    JOIN public.person_evidence_copy e
+        ON e.job_id = a.job_id AND e.workspace_id = a.workspace_id AND e.state <> 'ERASED'
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(e.payload->'identities') = 'array' THEN e.payload->'identities' ELSE '[]'::jsonb END) person
+    WHERE person->>'providerType' IN ('GITHUB', 'GITLAB', 'SLACK', 'OUTLINE')
+      AND person->>'providerOrigin' IS NOT NULL AND person->>'subject' IS NOT NULL
+    UNION
+    SELECT s.workspace_id, s.review_id, s.practice_id, s.item_id, p.provider_type, p.provider_origin, p.subject, p.team_id
+    FROM incomplete s JOIN people p ON p.workspace_id = s.workspace_id AND p.since <= s.recorded_at
+)
+EXCEPT
+SELECT workspace_id, review_id, practice_id, item_id, provider_type, provider_origin, subject, team_id
+FROM public.review_item_copied_identity;
+        ]]></sql>
+        <!-- The previous release reads these rows as this one does. They only add people, so they stay. -->
+        <rollback/>
+    </changeSet>
+    <changeSet id="1797337333864-2" author="hephaestus">
+        <comment>A person's erasure finds feedback by its own copy record, at any age. Each stored piece without a complete record takes the people whom the receipts of its review's composing jobs name now. When one of those jobs has no receipt that vouches (gone, erased, not ready, or with dependencies that are not complete), the piece also takes everyone whom a result of its workspace copied up to the piece's creation, with the people that change set 1 gave. The record stays incomplete. EXCEPT drops a duplicate and a person who is already a row, so a second run adds nothing.</comment>
+        <sql><![CDATA[
+INSERT INTO public.feedback_copied_identity (workspace_id, feedback_id, provider_type, provider_origin, subject, team_id)
+WITH incomplete AS (
+    SELECT f.workspace_id, f.id, f.review_id, f.created_at FROM public.feedback f
+    WHERE NOT f.copied_identities_recorded
+), composing AS (
+    SELECT DISTINCT i.workspace_id, i.id AS feedback_id, m.job_id FROM incomplete i
+    JOIN public.review_item m ON m.workspace_id = i.workspace_id AND m.review_id = i.review_id
+    WHERE m.result_id IS NOT NULL
+), unproven AS (
+    SELECT i.workspace_id, i.id, i.created_at FROM incomplete i
+    WHERE NOT EXISTS (SELECT 1 FROM composing c WHERE c.workspace_id = i.workspace_id AND c.feedback_id = i.id)
+       OR EXISTS (
+        SELECT 1 FROM composing c WHERE c.workspace_id = i.workspace_id AND c.feedback_id = i.id
+          AND (c.job_id IS NULL
+            OR NOT EXISTS (SELECT 1 FROM public.person_evidence_copy e
+                WHERE e.job_id = c.job_id AND e.workspace_id = c.workspace_id)
+            OR EXISTS (SELECT 1 FROM public.person_evidence_copy e
+                WHERE e.job_id = c.job_id AND e.workspace_id = c.workspace_id
+                  AND (e.state <> 'READY' OR e.payload->>'dependencies' IS DISTINCT FROM 'COMPLETE')))
+    )
+), people AS (
+    SELECT i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id, min(r.recorded_at) AS since
+    FROM public.review_item_copied_identity i
+    JOIN public.review_item m ON m.workspace_id = i.workspace_id AND m.review_id = i.review_id
+        AND m.practice_id = i.practice_id AND m.item_id = i.item_id
+    JOIN public.result r ON r.id = m.result_id AND r.workspace_id = m.workspace_id
+    GROUP BY i.workspace_id, i.provider_type, i.provider_origin, i.subject, i.team_id
+)
+(
+    SELECT c.workspace_id, c.feedback_id,
+           person->>'providerType', person->>'providerOrigin', person->>'subject', person->>'teamId'
+    FROM composing c
+    JOIN public.person_evidence_copy e
+        ON e.job_id = c.job_id AND e.workspace_id = c.workspace_id AND e.state <> 'ERASED'
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(e.payload->'identities') = 'array' THEN e.payload->'identities' ELSE '[]'::jsonb END) person
+    WHERE person->>'providerType' IN ('GITHUB', 'GITLAB', 'SLACK', 'OUTLINE')
+      AND person->>'providerOrigin' IS NOT NULL AND person->>'subject' IS NOT NULL
+    UNION
+    SELECT u.workspace_id, u.id, p.provider_type, p.provider_origin, p.subject, p.team_id
+    FROM unproven u JOIN people p ON p.workspace_id = u.workspace_id AND p.since <= u.created_at
+)
+EXCEPT
+SELECT workspace_id, feedback_id, provider_type, provider_origin, subject, team_id
+FROM public.feedback_copied_identity;
+        ]]></sql>
+        <!-- The previous release reads these rows as this one does. They only add people, so they stay. -->
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>
