@@ -176,6 +176,8 @@ After 10 minutes, it stops and restarts.
 
 **Cause:** `config.auth.bootstrapAdmins` does not name the account by the stable account identifier of the provider.
 Hephaestus promotes an account only when it signs in.
+If a new account does not match the configured list, the server logs the Hephaestus account ID and the registration ID of the login provider.
+Get the stable account identifier from the provider.
 
 **Fix:**
 
