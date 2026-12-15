@@ -6,7 +6,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The stop reasons as staff read them (ADR 0125 decision 4). What a person answered or set for themselves is private, so
+ * The stop reasons as staff read them (ADR 0125 decision 1). What a person answered or set for themselves is private, so
  * those reasons read as one with reasons that no person caused. A narrower group would still say that the person
  * answered or changed a setting.
  */

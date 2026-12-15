@@ -239,7 +239,7 @@ class ReviewPlanner {
     /**
      * The refusal of work that the AI choice of a person the review is about keeps from every ready review model. Only
      * that person reads the cause: anyone else reads what they read when no practice can review the work, because the
-     * choice is private (ADR 0125 decision 4).
+     * choice is private (ADR 0125 decision 1).
      */
     static ReviewRequestRejected aiChoiceRefusal(ReviewRequest request, List<@Nullable Long> developers) {
         boolean ownChoice = request.requestedById() != null

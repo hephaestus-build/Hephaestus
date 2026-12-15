@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
- * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 4).
+ * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record FeedbackCheckFactsDTO(

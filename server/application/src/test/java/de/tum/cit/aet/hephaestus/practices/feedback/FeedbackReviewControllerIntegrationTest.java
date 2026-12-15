@@ -107,7 +107,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo("This page is past the end of the list. Ask for a lower page.");
     }
 
-    /** ADR 0125 decision 4: a staff feedback read says nothing of the developer's answer, whatever that answer is. */
+    /** ADR 0125 decision 1: a staff feedback read says nothing of the developer's answer, whatever that answer is. */
     @Test
     @WithAdminUser
     void shouldSayNothingOfADevelopersAnswerOnFeedbackThatNamesThem() {
@@ -185,7 +185,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     }
 
     /**
-     * ADR 0125 decision 4: what a person set for themselves is private. The same feedback, with only its stored reason
+     * ADR 0125 decision 1: what a person set for themselves is private. The same feedback, with only its stored reason
      * changed, gives staff the same bytes on every route, and a filter by the stored reason finds nothing.
      */
     @Test

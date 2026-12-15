@@ -85,7 +85,7 @@ class ReviewRequestRejectedTest extends BaseUnitTest {
                 .isTrue();
     }
 
-    /** ADR 0125 decision 4: only the person reads that their AI choice is the cause. */
+    /** ADR 0125 decision 1: only the person reads that their AI choice is the cause. */
     @Test
     void shouldTellOnlyThePersonThatTheirAiChoiceIsTheCause() {
         var own = ReviewPlanner.aiChoiceRefusal(request(ReviewOrigin.REQUEST, 7L), List.of(7L));
