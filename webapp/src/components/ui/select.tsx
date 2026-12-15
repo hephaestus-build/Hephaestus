@@ -15,7 +15,9 @@ import { createContext, useContext } from "react";
 import type * as React from "react";
 
 import { cn } from "cn";
+
 import type { AccessibleNameProps } from "@/components/ui/accessible-name";
+import { highlightedItem } from "@/components/ui/part-class";
 import { Spinner } from "@/components/ui/spinner";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
 
@@ -186,6 +188,7 @@ function SelectItem({
 		<SelectItemPrimitive
 			className={cn(
 				"relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+				highlightedItem,
 				className,
 			)}
 			{...props}

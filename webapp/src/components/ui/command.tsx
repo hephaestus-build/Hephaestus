@@ -29,6 +29,7 @@ import { SearchIcon } from "lucide-react";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
+
 import {
 	Dialog,
 	DialogContent,
@@ -36,6 +37,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { highlightedItem } from "@/components/ui/part-class";
 
 /** Only a string: UI SDK also takes a function of the part's state, which our parts do not. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -172,6 +174,7 @@ function CommandItem({ className, ...props }: Styled<ComponentProps<typeof Comma
 		<CommandItemPrimitive
 			className={cn(
 				"relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
+				highlightedItem,
 				className,
 			)}
 			{...props}
