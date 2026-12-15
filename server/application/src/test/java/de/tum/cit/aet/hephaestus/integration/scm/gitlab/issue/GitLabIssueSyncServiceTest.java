@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabNoteSyncService;
@@ -115,7 +116,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         when(issueProcessor.processFromSync(any(), any()))
                 .thenThrow(
                         new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary"))
-                .thenReturn(new Issue());
+                .thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
 
         assertThat(service.syncIssues(SCOPE_ID, repository, null)).isEqualTo(SyncResult.abortedError(0));
         assertThat(scriptedResponses).hasSize(1);
@@ -133,7 +134,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         when(issueProcessor.processFromSync(any(), any()))
                 .thenThrow(
                         new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary"))
-                .thenReturn(new Issue());
+                .thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
 
         assertThat(service.backfillIssues(SCOPE_ID, repository, null, 1))
                 .isEqualTo(BackfillBatchResult.abortedWithError());
@@ -150,7 +151,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         Repository repository = repository();
         scriptedResponses.add(page("GetProjectIssues", true, 1));
         scriptedResponses.add(page("GetProjectIssues", false, 1));
-        when(issueProcessor.processFromSync(any(), any())).thenReturn(new Issue());
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
         when(noteSyncService.syncNotesForIssue(any(), any(), anyInt(), any(), any()))
                 .thenThrow(
                         new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary"))
@@ -169,7 +170,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         Repository repository = repository();
         scriptedResponses.add(page("GetProjectIssuesHistorical", true, 1));
         scriptedResponses.add(page("GetProjectIssuesHistorical", false, 1));
-        when(issueProcessor.processFromSync(any(), any())).thenReturn(new Issue());
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
         when(noteSyncService.syncNotesForIssue(any(), any(), anyInt(), any(), any()))
                 .thenThrow(
                         new ObjectOptimisticLockingFailureException("private-repository-canary", "private-row-canary"))
@@ -190,7 +191,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         Repository repository = repository();
         scriptedResponses.add(page("GetProjectIssues", true, 1));
         scriptedResponses.add(page("GetProjectIssues", false, 1));
-        when(issueProcessor.processFromSync(any(), any())).thenReturn(new Issue());
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
         when(noteSyncService.syncNotesForIssue(any(), any(), anyInt(), any(), any()))
                 .thenThrow(new IllegalStateException("ordinary failure"))
                 .thenReturn(1);
@@ -212,7 +213,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
         for (int page = 0; page < GitLabSyncConstants.MAX_PAGINATION_PAGES; page++) {
             scriptedResponses.add(page("GetProjectIssues", "cursor-" + page));
         }
-        when(issueProcessor.processFromSync(any(), any())).thenReturn(new Issue());
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
 
         RecentSyncResult capped = service.syncIssues(SCOPE_ID, repository, null, null, read);
 
