@@ -31,7 +31,7 @@ function exampleQuestions(provider?: ItemProvider): string[] {
 export function Greeting({ onAsk }: GreetingProps) {
 	const provider = useWorkProvider();
 	return (
-		<div className="mx-auto flex size-full max-w-3xl animate-in flex-col justify-center px-4 duration-300 fade-in slide-in-from-bottom-2 motion-reduce:animate-none sm:px-8 md:mt-20">
+		<div className="mx-auto flex size-full max-w-3xl flex-col justify-center px-4 motion-safe:transition-[opacity,translate] motion-safe:duration-300 motion-safe:ease-enter sm:px-8 md:mt-20 motion-safe:starting:translate-y-2 motion-safe:starting:opacity-0">
 			<div className="mb-4 flex flex-col items-start gap-4 sm:flex-row">
 				<HephaestusMark className="text-muted-foreground" size={64} />
 				<div className="flex min-w-0 flex-col gap-2">

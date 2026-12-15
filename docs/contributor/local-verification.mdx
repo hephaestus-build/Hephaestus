@@ -331,7 +331,7 @@ A misspelled variant proves that the check loaded Tailwind instead of silently u
 
 [`@shadcn/lint`](https://github.com/shadcn-ui/lint) runs inside the existing Oxlint pipeline, not a
 separate ESLint pass. `webapp/.oxlintrc.json` owns the enabled policies and their rationale.
-`webapp/components.json` owns component and theme discovery.
+The linter takes the theme from the stylesheet that imports Tailwind, `webapp/src/styles.css`, and finds the primitives at `@/components/ui`.
 No second alias or token list is necessary.
 
 Inline styles fail unless they forward props, carry CSS custom properties, or document a runtime

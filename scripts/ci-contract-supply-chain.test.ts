@@ -506,7 +506,6 @@ void test("global styles and assets retain full-snapshot invalidation", async ()
 		"webapp/**/*.sass",
 		"webapp/tailwind.config.*",
 		"webapp/vite.*",
-		"webapp/components.json",
 	]) {
 		assert.ok(config.externals.includes(pattern), `${pattern} must invalidate snapshots`);
 	}

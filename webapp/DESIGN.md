@@ -69,7 +69,6 @@ The existing system is the starting point:
 | --- | --- |
 | Application colors, light/dark roles and radius | `src/styles/theme-tokens.css` |
 | Application fonts and integration palettes | `src/styles.css` |
-| Component family and registry style | `components.json` |
 | Control geometry and semantic variants | `src/components/ui/` |
 | Brand artwork | `../docs/contributor/brand-assets.mdx` |
 | Product language | `../docs/contributor/practice-feedback-language.mdx` |
@@ -199,7 +198,7 @@ Chrome extension. Provider colors stay in `src/styles.css`) over a hard-coded va
 Read that block rather than guessing a name.
 
 **A state variant loses to any other variant on the same property.**
-`shadcn/tailwind.css` defines `data-open:`, `data-checked:`, `data-active:`, and their siblings as `:where()` selectors, as the registry expects.
+`src/styles/primitive-utilities.css` defines `data-open:`, `data-checked:`, `data-active:`, and their siblings as `:where()` selectors.
 Thus, they add no specificity.
 `dark:bg-input/20` or `hover:bg-muted` beats `data-checked:bg-primary` regardless of class order. Compound the state the way upstream does —
 `dark:data-checked:bg-primary`, `hover:not-data-checked:bg-muted/50`.
@@ -535,7 +534,7 @@ ADR 0171 decision 4 moves the base look to `@ui-sdk/core/web.css`, themed with o
 That move needs a screenshot comparison of every story, because `web.css` restyles every part that it matches by `data-slot`.
 
 - A part keeps its own `role`, `data-slot` and state attributes over a prop. To give the element another role, pass it on the element in `render`. Never select on a slot name that a part overwrites.
-- A boolean state attribute has no value. Tailwind's `data-selected:` matches it. `shadcn/tailwind.css`, which `styles.css` still imports, redefines some variants: there, write `data-[selected]:`.
+- A boolean state attribute has no value. Tailwind's `data-selected:` matches it.
 - Before you use a component, search the [UI SDK issues](https://github.com/vercel-labs/ui/issues) for its name.
 
 Never import `@ui-sdk/*/agent` outside `src/lib/page-tools/`. That module is the one bridge with the one `allow` (ADR 0170 decision 1), and ADR 0170 also decides the `data-agent-*` marks.
