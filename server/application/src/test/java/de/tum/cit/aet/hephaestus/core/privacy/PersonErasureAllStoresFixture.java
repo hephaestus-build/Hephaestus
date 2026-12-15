@@ -34,6 +34,7 @@ final class PersonErasureAllStoresFixture {
     private final SchemaRowSeeder rows;
     private final long generatedIdBase;
     private final List<SeededRow> seeded = new ArrayList<>();
+    private final List<String> insertedSingletons = new ArrayList<>();
 
     record Subject(
             long account,
@@ -1671,9 +1672,19 @@ final class PersonErasureAllStoresFixture {
     private void singletonAttribution(String table, String column, long account) {
         if (jdbc.update("UPDATE " + table + " SET " + column + "=? WHERE id=1", account) == 0) {
             row(table, "id", 1L, column, account);
+            insertedSingletons.add(table);
         } else {
             seeded.add(new SeededRow(table, Map.of("id", 1L)));
         }
+    }
+
+    /**
+     * Deletes the instance-wide rows that {@link #seed} created. No database cleanup runs between test classes, and a
+     * configured product feedback destination, for one, changes where a later class's reports go.
+     */
+    void removeInsertedSingletons() {
+        insertedSingletons.forEach(table -> owner.update("DELETE FROM " + table + " WHERE id=1"));
+        insertedSingletons.clear();
     }
 
     private UUID copyIdOf(UUID feedbackId, long workspace) {

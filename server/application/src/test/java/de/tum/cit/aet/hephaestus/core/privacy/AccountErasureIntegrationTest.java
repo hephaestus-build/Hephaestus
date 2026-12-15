@@ -135,6 +135,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -311,9 +312,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             // The frozen selection names workspaces, not entries.
             ConversationEntryRepository.COPIES_PERSON_DATA_STORE);
 
+    private @Nullable PersonErasureAllStoresFixture allStoresFixture;
+
     @BeforeEach
     void clearRows() {
         databaseTestUtils.cleanDatabase();
+    }
+
+    @AfterEach
+    void removeTheInstanceRowsThatTheFixtureCreated() {
+        if (allStoresFixture != null) allStoresFixture.removeInsertedSingletons();
     }
 
     @ParameterizedTest
@@ -1933,6 +1941,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     .build());
         }
         var allStores = new PersonErasureAllStoresFixture(jdbc);
+        allStoresFixture = allStores;
         var firstDerived = targetDerived.getFirst();
         long firstWorkspace = firstDerived.workspaceId();
         recordMixedContext(otherDerived.getFirst());
