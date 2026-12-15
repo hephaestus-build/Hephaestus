@@ -1181,7 +1181,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "DELETE FROM review_composition_basis WHERE workspace_id=? AND job_id=?",
                     review.workspaceId(),
                     review.identity().jobId());
-            var prompt = workPlaces.prompt(sealed).orElseThrow();
+            var prompt = opened(sealed);
             var parameters = mapper.readTree(prompt.toolParameters()).path("properties");
             var resultIds = parameters
                     .path("decisions")
