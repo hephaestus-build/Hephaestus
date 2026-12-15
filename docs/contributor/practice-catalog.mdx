@@ -35,7 +35,7 @@ The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns appli
 
 The web app saves an admin's edits directly.
 An MCP client creates a draft and needs a finished trial of that version to put it in use.
-For a practice in use, the client saves changes to the review criteria beside the current version.
+For a practice in use, the client saves changes to the review criteria, the name or `guidance.whyItMatters` beside the current version.
 The admin can save that definition as a new current version.
 [ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) lists the fields and the exceptions.
 
@@ -64,9 +64,9 @@ Instance release acceptance uses the instance proposal, without a workspace vers
 
 ## Review identity
 
-The review digest includes applicability, About, reads, Reviewed by, criteria, script and scan.
-It excludes name, guidance, reviewOn, lineNotes and group organization.
-Name or group changes do not make an old result a different standard.
+The review digest includes the name, `guidance.whyItMatters`, applicability, About, reads, Reviewed by, criteria, script and scan.
+The agent reads the name and the reason with the criteria.
+The digest excludes the rest of the guidance, reviewOn, lineNotes and group organization.
 A scheduling change changes the full definition but not what the same evidence establishes.
 
 The database generates the digest from its canonical JSONB projection.
@@ -135,7 +135,8 @@ A practice version stores `identity_key` and `comparability_class` when it is wr
 - A practice adopted from the catalog gets the key of its catalog practice, if it has the same item kind.
 - Any other practice gets `local/<workspace id>/<practice id>`. That key is not portable and never leaves its workspace.
 - Each later version keeps the key of the practice's earlier versions. A catalog edit cannot move a practice to another identity.
-- The class is the declared class of the version's review digest, or the digest itself.
+- The class is the declared class of the review digest at the time of the write, or that digest itself.
+  The upgrade to version 7 of the digest updates stored digests and keeps the original classes of existing versions and growth points.
 
 The database refuses a change to either column after it is set.
 The upgrade runs with every role stopped, so no server of the previous release writes a version without them.
@@ -180,7 +181,7 @@ Record it in the pull request, apart from the CI results.
 A maintainer accepts it before the change ships.
 
 A change to a field in the [review digest](#review-identity) needs this judgment evidence.
-A change to name, guidance or group does not.
+A change to other guidance or to the group needs no judgment evidence.
 The expected outcomes in `criteria-cases.json` help during development.
 They are not held-out evidence, and a passing staging test does not make them so.
 

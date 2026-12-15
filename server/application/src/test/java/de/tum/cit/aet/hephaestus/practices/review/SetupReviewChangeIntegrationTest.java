@@ -96,7 +96,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
         sandbox.judgeFiles((slug, path) -> Judgement.met());
 
         var first = closed(upstream, setup);
-        // New guidance keeps the review digest, so the setup reviews by the same standard.
+        // The reviewer reads why the practice matters, so that edit changes the setup.
         edit(practice, definition -> withGuidance(definition, "A clear file is read faster."));
         var guided = closed(upstream, setup);
         edit(practice, definition -> withCriteria(definition, definition.criteria() + " It names its purpose."));
@@ -104,7 +104,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
 
         assertThat(summary(guided).change())
                 .isEqualTo(new ReviewChangeDTO(
-                        first.id(), ReviewDifference.SAME, ReviewDifference.UNKNOWN, ReviewDifference.SAME));
+                        first.id(), ReviewDifference.SAME, ReviewDifference.UNKNOWN, ReviewDifference.CHANGED));
         assertThat(summary(stricter).change())
                 .isEqualTo(new ReviewChangeDTO(
                         guided.id(), ReviewDifference.SAME, ReviewDifference.UNKNOWN, ReviewDifference.CHANGED));

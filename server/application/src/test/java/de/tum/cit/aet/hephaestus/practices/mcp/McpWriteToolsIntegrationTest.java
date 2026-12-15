@@ -43,6 +43,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The write tools of the workspace MCP endpoint (ADR 0110 § Tools): each changes the workspace through the service of
@@ -231,6 +232,28 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldProposeEachReviewerContextEditAndApplyOtherGuidanceDirectly() {
+        var slug = "mcp-context";
+        var live = createAndActivate(Map.of("slug", slug, "kind", "scm.pull_request", "definition", definition()));
+        var expected = live.path("expectedVersionId").asString();
+        var why = (ObjectNode) JSON.valueToTree(DefinitionTestFixtures.definition().guidance());
+        why.put("whyItMatters", "It helps readers find the relevant change.");
+        for (var edit : List.of(Map.of("name", "Describe the purpose"), Map.of("guidance", why))) {
+            var saved = structured(call(writeToken, "update_practice", Map.of(
+                    "slug", slug, "expectedVersionId", expected, "definition", edit)));
+            assertThat(saved.path("proposedVersionId").asString()).isNotBlank().isNotEqualTo(expected);
+            assertThat(structured(call(writeToken, "get_practice", Map.of("slug", slug)))).isEqualTo(live);
+        }
+        why.put("whyItMatters", DefinitionTestFixtures.definition().guidance().whyItMatters());
+        why.put("whatGoodLooksLike", "The first sentence names the reason.");
+        var direct = structured(call(writeToken, "update_practice", Map.of(
+                "slug", slug, "expectedVersionId", expected, "definition", Map.of("guidance", why))));
+        assertThat(direct.path("versionNumber").asInt()).isEqualTo(4);
+        assertThat(direct.path("definition").path("guidance").path("whatGoodLooksLike").asString())
+                .isEqualTo("The first sentence names the reason.");
+    }
+
+    @Test
     void shouldCreateChangeAndRemoveAPracticeAndRecordTheClientOnEachAuditRow() {
         Map<String, Object> created = new LinkedHashMap<>();
         created.put("slug", "mcp-written");
@@ -245,10 +268,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of(
                         "slug", "mcp-written",
                         "expectedVersionId", practice.path("expectedVersionId").asString(),
-                        "definition", Map.of("name", "Link the issue"))));
+                        "definition", Map.of("lineNotes", false))));
         assertThat(changed.path("versionNumber").asInt()).isEqualTo(2);
         assertThat(changed.path("proposedVersionId").isNull()).isTrue();
-        assertThat(changed.path("definition").path("name").asString()).isEqualTo("Link the issue");
+        assertThat(changed.path("definition").path("lineNotes").asBoolean()).isFalse();
         assertThat(changed.path("definition").path("criteria"))
                 .isEqualTo(practice.path("definition").path("criteria"));
 
@@ -461,7 +484,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of(
                         "slug", "mcp-stale",
                         "expectedVersionId", practice.path("expectedVersionId").asString(),
-                        "definition", Map.of("name", "First change"))));
+                        "definition", Map.of("lineNotes", false))));
         JsonNode stale = call(
                 writeToken,
                 "update_practice",
@@ -541,7 +564,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 Map.of(
                         "slug", slug,
                         "expectedVersionId", adopted.path("expectedVersionId").asString(),
-                        "definition", Map.of("name", "The workspace name"))));
+                        "definition", Map.of("lineNotes", !adopted.path("definition").path("lineNotes").asBoolean()))));
         assertThat(customized.path("localEdits").size()).isPositive();
         JsonNode resetPreview = structured(call(writeToken, "preview_practice_reset", Map.of("slug", slug)));
         JsonNode reset = structured(call(

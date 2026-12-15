@@ -311,11 +311,11 @@ This amends decisions 7 and 10 and the write tools in ADR 0110.
 - `create_practice` returns a draft, as a new folder does. Undo it with `remove_practice_draft`.
   Only a complete trial with a finished practice assignment (`TRIAL`, `COMPLETE`, `DONE`) on the exact current version permits `put_practice_in_use`.
   A matching digest alone does not qualify. Clearing the report does not undo a trial.
-- For a practice in use, `update_practice` saves the whole edit beside the current version when it changes the criteria, applicability, attribution, reads, script, scan or review limits.
+- For a practice in use, `update_practice` saves the whole edit beside the current version when it changes the name, `guidance.whyItMatters`, criteria, applicability, attribution, reads, script, scan or review limits.
   These fields decide which evidence counts and what judgement to make.
   The tool returns the current definition and a `proposedVersionId` to try.
-  Name, guidance, timing, line notes, reviewer choice and feedback mode can change directly.
-  The agent receives the name and `guidance.whyItMatters` as context. The review digest excludes both.
+  The agent receives the name and `guidance.whyItMatters` as context. The review digest includes both (ADR 0085 decision 3).
+  Other guidance, timing, line notes, reviewer choice and feedback mode can change directly.
 - A workspace admin can create, edit or put a practice in use directly in the web app.
   Show whether the version finished a trial. Only its requester can read the outcome.
   Approval of a proposed definition appends a new current version. The immutable trial version stays out of history.
