@@ -167,7 +167,6 @@ de/tum/cit/aet/hephaestus/integration/core/webhook/ProviderEventReceiver.java OU
 de/tum/cit/aet/hephaestus/integration/core/webhook/ProviderEventReceiver.java SLACK x1
 de/tum/cit/aet/hephaestus/integration/core/webhook/WebhookIngestPipeline.java GITHUB x1
 de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK x5
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorAnswerVotes.java SLACK x1
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorAttempts.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectKeys.java SLACK x4
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectRepository.java SLACK x2
