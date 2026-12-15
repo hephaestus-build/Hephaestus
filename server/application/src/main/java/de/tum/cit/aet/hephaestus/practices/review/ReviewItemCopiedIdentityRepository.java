@@ -71,7 +71,7 @@ public interface ReviewItemCopiedIdentityRepository extends JpaRepository<Review
 
     /**
      * Everyone whom a stored result of the workspace copied: the people of the review items that hold a result. The
-     * upgrade {@code 20261215122213-fix-copy-records-name-their-people} gives feedback the same people.
+     * upgrade {@code 20261215151208-fix-copy-records-name-their-people} gives feedback the same people.
      */
     @Query("""
             SELECT DISTINCT new de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity(
