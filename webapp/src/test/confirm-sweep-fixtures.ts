@@ -994,7 +994,23 @@ export function workspaceHandlers() {
 		),
 		http.get(`*/workspaces/${WORKSPACE}/reviews/${TEAM_REVIEW_ID}/discussion`, () =>
 			HttpResponse.json({
-				entries: { content: [] },
+				// The reader's own question, so the sweep reaches its Take back.
+				entries: {
+					content: [
+						{
+							id: "7b000000-0000-4000-8000-000000000002",
+							seq: 1,
+							kind: "MEMBER",
+							createdAt: "2026-01-01T00:00:00Z",
+							member: {
+								author: { accountId: 1, displayName: "Ada", you: true, former: false },
+								text: "Which part should we test first?",
+								deleted: false,
+								answerState: "WAITING",
+							},
+						},
+					],
+				},
 				threadId: "7b000000-0000-4000-8000-000000000001",
 			} satisfies Wire<TeamDiscussion>),
 		),

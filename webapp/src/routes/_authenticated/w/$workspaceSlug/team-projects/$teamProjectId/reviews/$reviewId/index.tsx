@@ -35,6 +35,11 @@ import {
 	versionNumbersOf,
 } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-decision-reads";
 import {
+	AskTeamQuestion,
+	OwnQuestionAction,
+	useTakeBackTeamQuestion,
+} from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-questions";
+import {
 	isNotFound,
 	isUuid,
 	projectComparison,
@@ -79,14 +84,15 @@ function ProjectReviewRoute() {
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
 	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
 	// The server answers 404 once the reviewed version has ended, so an unavailable review reads no discussion.
-	const { discussion, fetching: discussionFetching } = useTeamDiscussion(
-		workspaceSlug,
-		reviewId,
-		shown,
-	);
+	const {
+		discussion,
+		fetching: discussionFetching,
+		open: discussionOpen,
+	} = useTeamDiscussion(workspaceSlug, reviewId, shown);
 
 	const record = useRecordDecision(workspaceSlug, teamProjectId, reviewId);
 	const withdrawal = useWithdrawVersion(workspaceSlug, teamProjectId, reviewId);
+	const takeBack = useTakeBackTeamQuestion(workspaceSlug, reviewId);
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
 	// The version ended: the discussion read answers 404 for it too, and the page then shows not found. A refetch keeps
 	// the cached messages, so the read's own state decides: until it settles, both panels stay loading, and
@@ -250,6 +256,15 @@ function ProjectReviewRoute() {
 			withdraw={
 				<WithdrawReviewedVersion key={reviewId} review={detail.data} withdrawal={withdrawal} />
 			}
+			askQuestion={
+				<AskTeamQuestion
+					key={reviewId}
+					workspaceSlug={workspaceSlug}
+					reviewId={reviewId}
+					open={discussionOpen}
+				/>
+			}
+			memberMessageAction={(message) => <OwnQuestionAction message={message} takeBack={takeBack} />}
 			reviews={teamReviewListState(history)}
 			reviewLink={(review) => (
 				<Link

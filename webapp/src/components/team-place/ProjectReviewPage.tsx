@@ -14,15 +14,20 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { type ProjectComparisonState, ProjectReviewComparison } from "./ProjectReviewComparison";
-import type { TeamCitation, TeamEntryData } from "./team-place-entries";
+import type {
+	TeamCitation,
+	TeamEntryData,
+	TeamMemberWords,
+	TeamQuestionAnswerState,
+} from "./team-place-entries";
 import { EVIDENCE_GONE, type TeamThreadData, threadTitle } from "./team-threads";
 import { TeamCitations } from "./TeamCitations";
 import { TeamMemberMessage } from "./TeamMemberMessage";
 import { TeamMentorMessage } from "./TeamMentorMessage";
 import { TeamThreadList, type TeamThreadListState } from "./TeamThreadList";
 
-/** Where Retry sends focus when the discussion loads and the button leaves. */
-const DISCUSSION_HEADING_ID = "project-review-discussion-heading";
+/** Where focus goes when the discussion loads and Retry leaves, or a taken-back question takes its button along. */
+export const DISCUSSION_HEADING_ID = "project-review-discussion-heading";
 
 /** The review's title, which takes focus when a withdrawal takes its own button off the page. */
 export const REVIEW_HEADING_ID = "project-review-heading";
@@ -66,6 +71,10 @@ export interface ProjectReviewPageProps {
 	problemDecision?: (problem: ProjectProblem, observation: ProjectObservation) => ReactNode;
 	/** Withdraws the reviewed version. Shown only while the version's content is. */
 	withdraw?: ReactElement;
+	/** The form that asks Hephaestus in the discussion. Shown below the messages once they have loaded. */
+	askQuestion?: ReactNode;
+	/** What the reader can do with a member's message, such as taking back their own question. */
+	memberMessageAction?: (message: TeamMemberWords) => ReactNode;
 	/** The team project's sealed reviews. */
 	reviews: TeamThreadListState;
 	/** Opens one review, such as a router `Link`. */
@@ -78,6 +87,8 @@ export function ProjectReviewPage({
 	decisions,
 	problemDecision,
 	withdraw,
+	askQuestion,
+	memberMessageAction,
 	reviews,
 	reviewLink,
 }: ProjectReviewPageProps) {
@@ -90,6 +101,8 @@ export function ProjectReviewPage({
 						decisions={decisions}
 						problemDecision={problemDecision}
 						withdraw={withdraw}
+						askQuestion={askQuestion}
+						memberMessageAction={memberMessageAction}
 					/>
 				</div>
 				<nav aria-label="Project reviews" className="lg:order-first">
@@ -109,7 +122,12 @@ function ReviewBody({
 	decisions,
 	problemDecision,
 	withdraw,
-}: Pick<ProjectReviewPageProps, "state" | "decisions" | "problemDecision" | "withdraw">) {
+	askQuestion,
+	memberMessageAction,
+}: Pick<
+	ProjectReviewPageProps,
+	"state" | "decisions" | "problemDecision" | "withdraw" | "askQuestion" | "memberMessageAction"
+>) {
 	if (state.status === "loading") {
 		return (
 			<div aria-hidden className="flex flex-col gap-4">
@@ -167,7 +185,11 @@ function ReviewBody({
 						}
 						description="The current members of this team read this discussion."
 					>
-						<Discussion state={state.discussion} />
+						<Discussion
+							state={state.discussion}
+							askQuestion={askQuestion}
+							memberMessageAction={memberMessageAction}
+						/>
 					</Section>
 				</>
 			) : (
@@ -181,7 +203,19 @@ function ReviewBody({
 	);
 }
 
-function Discussion({ state }: { state: ProjectDiscussionState }) {
+const ANSWER_STATE_TEXT: Readonly<Record<TeamQuestionAnswerState, string>> = {
+	WAITING: "Hephaestus has not answered yet. Its answer appears in this discussion.",
+	NOT_ANSWERED: "Hephaestus did not answer this question.",
+};
+
+function Discussion({
+	state,
+	askQuestion,
+	memberMessageAction,
+}: { state: ProjectDiscussionState } & Pick<
+	ProjectReviewPageProps,
+	"askQuestion" | "memberMessageAction"
+>) {
 	const keepFocusOnDiscussion = useFocusOnLeave(DISCUSSION_HEADING_ID);
 	switch (state.status) {
 		case "loading": {
@@ -199,25 +233,52 @@ function Discussion({ state }: { state: ProjectDiscussionState }) {
 			);
 		}
 		case "ready": {
-			if (state.entries.length === 0) {
-				return <p className="text-sm text-muted-foreground">No messages in this review yet.</p>;
-			}
 			return (
-				// A div list, as the settings lists are: Safari drops the role of a marker-less native list.
-				<div role="list" className="flex flex-col gap-4">
-					{state.entries.map((entry) => (
-						<div key={entry.message.id} role="listitem">
-							{entry.kind === "MEMBER" ? (
-								<TeamMemberMessage message={entry.message} />
-							) : (
-								<TeamMentorMessage message={entry.message} />
-							)}
+				<div className="flex flex-col gap-6">
+					{state.entries.length === 0 ? (
+						<p className="text-sm text-muted-foreground">No messages in this review yet.</p>
+					) : (
+						// A div list, as the settings lists are: Safari drops the role of a marker-less native list.
+						<div role="list" className="flex flex-col gap-4">
+							{state.entries.map((entry) => (
+								<div key={entry.message.id} role="listitem">
+									{entry.kind === "MEMBER" ? (
+										<TeamMemberMessage message={entry.message}>
+											{!entry.message.deleted && (
+												<MemberMessageFooter
+													message={entry.message}
+													action={memberMessageAction?.(entry.message)}
+												/>
+											)}
+										</TeamMemberMessage>
+									) : (
+										<TeamMentorMessage message={entry.message} />
+									)}
+								</div>
+							))}
 						</div>
-					))}
+					)}
+					{askQuestion}
 				</div>
 			);
 		}
 	}
+}
+
+/** Where Hephaestus's answer to a question stands, and what the reader can do with the message. */
+function MemberMessageFooter({ message, action }: { message: TeamMemberWords; action: ReactNode }) {
+	const { answerState } = message;
+	if (answerState === undefined && (action === undefined || action === null)) {
+		return null;
+	}
+	return (
+		<div className="flex flex-col gap-1">
+			{answerState !== undefined && (
+				<p className="text-sm text-muted-foreground">{ANSWER_STATE_TEXT[answerState]}</p>
+			)}
+			{action}
+		</div>
+	);
 }
 
 function Observations({
