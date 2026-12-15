@@ -1164,6 +1164,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/teams",
 		"access": "internal"
 	},

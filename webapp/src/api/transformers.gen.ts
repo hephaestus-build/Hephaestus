@@ -170,6 +170,7 @@ import type {
 	ListTeamDecisionsResponse,
 	ListTeamReviewResultsResponse,
 	ListTeamReviewsResponse,
+	ListTeamVersionsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspacesResponse,
 	MakeMyProductFeedbackPrivateResponse,
@@ -3765,6 +3766,23 @@ export const listTeamReviewsResponseTransformer = async (
 	data: any,
 ): Promise<ListTeamReviewsResponse> => {
 	data = cursorPageDtoReviewSummarySchemaResponseTransformer(data);
+	return data;
+};
+
+const teamVersionSchemaResponseTransformer = (data: any) => {
+	data.submittedAt = new Date(data.submittedAt);
+	return data;
+};
+
+const cursorPageDtoTeamVersionSchemaResponseTransformer = (data: any) => {
+	data.content = data.content.map((item: any) => teamVersionSchemaResponseTransformer(item));
+	return data;
+};
+
+export const listTeamVersionsResponseTransformer = async (
+	data: any,
+): Promise<ListTeamVersionsResponse> => {
+	data = cursorPageDtoTeamVersionSchemaResponseTransformer(data);
 	return data;
 };
 

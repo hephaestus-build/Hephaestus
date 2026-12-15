@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.integration.submission.dto.TeamVersionDTO;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -238,6 +240,27 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
 
         String getTitle();
     }
+
+    /**
+     * The team's versions after a position, newest submission first, in any state. A version is available as
+     * {@link #findAvailableSequence} reads it. Its title is read only then, because a version can expire before the job
+     * that ends it deletes the title.
+     */
+    @NativeQuery("SELECT v.id, v.item_id, v.sequence_number,"
+            + " CASE WHEN a.available THEN NULLIF(v.title, '') END AS title, v.submitted_at, a.available"
+            + " FROM team_item_version v"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " CROSS JOIN LATERAL (SELECT v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+            + " AND i.removed_at IS NULL AS available) a"
+            + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId"
+            + " AND (v.submitted_at, v.id) < (:submittedAt, :versionId)"
+            + " ORDER BY v.submitted_at DESC, v.id DESC LIMIT :limit")
+    List<TeamVersionDTO> findOfTeamBefore(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("submittedAt") Instant submittedAt,
+            @Param("versionId") UUID versionId,
+            @Param("limit") int limit);
 
     /** The number of each version of the workspace among {@code versionIds} in its item, in any state. */
     @Query(

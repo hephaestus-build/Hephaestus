@@ -20716,6 +20716,71 @@ paths:
       summary: Get which files a review of your team project covered
       tags:
       - Team reviews
+  /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions:
+    get:
+      description: "Every version that the team submitted, newest first. A version\
+        \ that has ended stays in the list without its title."
+      operationId: listTeamVersions
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: teamProjectId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: cursor
+        required: false
+        schema:
+          type: string
+      - in: query
+        name: size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 25
+          maximum: 100
+          minimum: 1
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CursorPageDTOTeamVersion"
+          description: A page of the team's versions
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "You cannot read the team project's versions: its workspace\
+            \ is not active, the team mentor is off, your account is not active, you\
+            \ are not a current member of the team project, or it does not exist"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: List the versions of your team's work
+      tags:
+      - Team work
   /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}:
     delete:
       description: "Deletes the content of the version at once. A cleanup that runs\
@@ -24552,6 +24617,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TeamEntry"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOTeamVersion:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamVersion"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -38153,6 +38231,39 @@ components:
       - hidden
       - id
       - name
+    TeamVersion:
+      type: object
+      description: "One submitted version of a team's work, as the team's members\
+        \ list it. It names no submitter."
+      properties:
+        available:
+          type: boolean
+          description: Whether the content can still be read. A version that has ended
+            never becomes available again.
+        itemId:
+          type: integer
+          format: int64
+          description: The item that this is a version of
+        number:
+          type: integer
+          format: int32
+          description: The version's number in its item. A number is never used again.
+        submittedAt:
+          type: string
+          format: date-time
+        title:
+          type: string
+          description: What the team called the work. Absent when it has no title
+            or is no longer available.
+        versionId:
+          type: string
+          format: uuid
+      required:
+      - available
+      - itemId
+      - number
+      - submittedAt
+      - versionId
     TeamWorkRetention:
       type: object
       description: How long a workspace keeps its project teams' submitted work.

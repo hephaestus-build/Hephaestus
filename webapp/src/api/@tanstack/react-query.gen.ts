@@ -966,6 +966,12 @@ export {
 	listTeamReviewsQueryKey,
 } from "./react-query/listTeamReviews.gen.js";
 export {
+	listTeamVersionsInfiniteOptions,
+	listTeamVersionsInfiniteQueryKey,
+	listTeamVersionsOptions,
+	listTeamVersionsQueryKey,
+} from "./react-query/listTeamVersions.gen.js";
+export {
 	listWorkspaceConfigAuditEventsInfiniteOptions,
 	listWorkspaceConfigAuditEventsInfiniteQueryKey,
 	listWorkspaceConfigAuditEventsOptions,
