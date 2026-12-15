@@ -293,7 +293,9 @@ public class AuthSessionService {
                 .recordNowInCurrentTransaction();
         if (!staged) {
             // The writer logged the database error. This line says what the person was refused; it names no session.
-            log.error("auth.session: sign-out refused because its audit row could not be written; accountId={}", accountId);
+            log.error(
+                    "auth.session: sign-out refused because its audit row could not be written; accountId={}",
+                    accountId);
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE, "The audit trail is unavailable. Try again in a moment.");
         }
