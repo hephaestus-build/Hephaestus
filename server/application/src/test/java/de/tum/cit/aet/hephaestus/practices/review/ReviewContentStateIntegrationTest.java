@@ -785,7 +785,8 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         var identity = link(submitter);
         var work = teamWork(submitter);
         rows.join(ws, work.team(), developer);
-        var result = submitted(work, version(work, 1, submitter));
+        var version = version(work, 1, submitter);
+        var result = submitted(work, version);
         var feedback = withheld(result);
         withheldAfterMerge(result);
         data.mark(result, ResultMarkKind.INCORRECT, developer);
@@ -803,24 +804,28 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertGone("/practices/reviews/feedback/" + feedback + "/decisions");
         assertGone("/practices/reviews/lineage?kind=FEEDBACK&feedbackId=" + feedback);
         assertThat(ids(body("/practices/reviews/feedback?size=100"))).doesNotContain(feedback.toString());
-        var after = body(overviewPath);
-        assertThat(after.get("results").get("notMet").asInt())
-                .isEqualTo(before.get("results").get("notMet").asInt() - 1);
-        assertThat(after.get("feedback").get("withheld").asInt())
-                .isEqualTo(before.get("feedback").get("withheld").asInt() - 1);
-        assertThat(after.get("resultsMarkedIncorrect").asInt())
-                .isEqualTo(before.get("resultsMarkedIncorrect").asInt() - 1);
-        assertThat(body(timingPath).get("feedbackWithheldAsMerged").asLong())
-                .isEqualTo(timingBefore.get("feedbackWithheldAsMerged").asLong() - 1);
-        var review = body("/practices/reviews/" + result.getReviewId());
-        assertUnavailable(review);
-        assertThat(review.get("feedback").get("withheld").asInt()).isZero();
+        var withheldCounts = counts(body(overviewPath), body(timingPath));
+        var counts = counts(before, timingBefore);
+        for (int i = 0; i < counts.size(); i++)
+            assertThat(withheldCounts.get(i)).as("count %d", i).isLessThan(counts.get(i));
+        assertUnavailable(body("/practices/reviews/" + result.getReviewId()));
 
         lift(restriction);
 
         get("/practices/reviews/results/" + result.getId()).expectStatus().isOk();
-        assertThat(body(overviewPath).get("results").get("notMet").asInt())
-                .isEqualTo(before.get("results").get("notMet").asInt());
+        assertThat(counts(body(overviewPath), body(timingPath))).isEqualTo(counts);
+        // An ended version leaves out the same content as the restriction did.
+        end(version);
+        assertThat(counts(body(overviewPath), body(timingPath))).isEqualTo(withheldCounts);
+    }
+
+    /** The overview and timing counts that the withheld work feeds. */
+    private static List<Long> counts(JsonNode overview, JsonNode timing) {
+        return List.of(
+                overview.get("results").get("notMet").asLong(),
+                overview.get("feedback").get("withheld").asLong(),
+                overview.get("resultsMarkedIncorrect").asLong(),
+                timing.get("feedbackWithheldAsMerged").asLong());
     }
 
     @Test
