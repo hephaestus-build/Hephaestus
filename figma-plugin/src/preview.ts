@@ -127,6 +127,16 @@ function cellLabel(cell: Cell, byId: ReadonlyMap<string, CapturedElement>): stri
 	return `${rowHeader ?? `Row ${cell.row + 1}`} × ${columnHeader ?? `column ${cell.column + 1}`}`;
 }
 
+/** A note's name, with the cell it sits in. The server's `FigmaSelectionIndexer` names a placed note the same way. */
+function placedName(
+	name: string,
+	cell: string | undefined,
+	byId: ReadonlyMap<string, CapturedElement>,
+): string {
+	const placed = cell === undefined ? undefined : byId.get(cell);
+	return placed?.kind === "cell" ? `${name} in ${cellLabel(placed, byId)}` : name;
+}
+
 /**
  * A connector end's name, read once for each element: a long note costs its length once, however many connectors end
  * at it. The server's indexer reads each name once the same way.
@@ -162,13 +172,13 @@ function rowText(
 			return `${cellLabel(element, byId)}: ${shown(element.text)}`;
 		}
 		case "sticky": {
-			return `Sticky note: ${shown(element.text)}`;
+			return `${placedName("Sticky note", element.cell, byId)}: ${shown(element.text)}`;
 		}
 		case "shape": {
-			return `Shape: ${shown(element.text)}`;
+			return `${placedName("Shape", element.cell, byId)}: ${shown(element.text)}`;
 		}
 		case "text": {
-			return `Text: ${shown(element.text)}`;
+			return `${placedName("Text", element.cell, byId)}: ${shown(element.text)}`;
 		}
 		case "connector": {
 			// Every line of the label on one line, as the server's indexer writes it.

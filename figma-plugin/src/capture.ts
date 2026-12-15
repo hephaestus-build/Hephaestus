@@ -4,8 +4,16 @@
  * elements itself and never accepts an index that a client made.
  *
  * Only the selected nodes and their children are read. Colour, authors, comments, plugin data and the file are never
- * read: of a fill, only whether it is an image. A note's position comes from structure only: a sticky over a table stays a sticky, and no cell is guessed for it.
+ * read: of a fill, only whether it is an image. Of a position, only whether a note's centre lies in a table cell: a
+ * note over a table names that cell, and a note on a cell edge, over two tables or off every cell names none.
  */
+
+interface Box {
+	readonly x: number;
+	readonly y: number;
+	readonly width: number;
+	readonly height: number;
+}
 
 /** A connector end is attached to a node, or only placed on the canvas. */
 type ConnectorEnd =
@@ -34,7 +42,13 @@ export interface CaptureNode {
 	readonly cellAt?: (
 		row: number,
 		column: number,
-	) => { readonly text: { readonly characters: string } };
+	) => {
+		readonly text: { readonly characters: string };
+		readonly width?: number;
+		readonly height?: number;
+	};
+	/** Where the node sits on the canvas, read only to place a note in a table cell. */
+	readonly absoluteBoundingBox?: Box | null;
 	readonly connectorStart?: ConnectorEnd;
 	readonly connectorEnd?: ConnectorEnd;
 	/** A shape's fills, read only to tell a picture from a drawing. Figma gives a symbol for mixed fills. */
@@ -53,7 +67,14 @@ export type CapturedElement =
 			headerColumn: boolean;
 	  }
 	| { id: string; kind: "cell"; parent: string; row: number; column: number; text: string }
-	| { id: string; kind: "sticky" | "shape" | "text"; parent: string | null; text: string }
+	| {
+			id: string;
+			kind: "sticky" | "shape" | "text";
+			parent: string | null;
+			text: string;
+			/** The table cell under the note's centre. Written only when one cell holds it. */
+			cell?: string;
+	  }
 	| {
 			id: string;
 			kind: "connector";
@@ -94,6 +115,9 @@ export interface CaptureChoices {
 	/** Tables whose first row or first column the member confirmed as headers. Nothing is assumed otherwise. */
 	readonly headers?: ReadonlyMap<string, { readonly row: boolean; readonly column: boolean }>;
 }
+
+/** Nodes that hold other nodes. A section is an element; a group or a frame only gathers its children. */
+const GATHERING: ReadonlySet<string> = new Set(["SECTION", "GROUP", "FRAME"]);
 
 const TEXT_KINDS = { STICKY: "sticky", SHAPE_WITH_TEXT: "shape", TEXT: "text" } as const;
 
@@ -160,6 +184,74 @@ function leftOutAs(node: CaptureNode): LimitationCode {
 			return DRAWN.has(node.type) ? "DRAWING" : "NOT_CAPTURED";
 		}
 	}
+}
+
+/**
+ * How far from a cell's edge a note's centre must lie, in canvas units. A centre on or near an edge is between two
+ * cells, and the note names neither.
+ */
+const EDGE_MARGIN = 2;
+
+/** A captured table's cell edges on the canvas: columns from the widths of row 1, rows from the heights of column 1. */
+interface Grid {
+	readonly table: string;
+	readonly columns: readonly number[];
+	readonly rows: readonly number[];
+}
+
+/** Each edge from the first, or null when a size is missing: a table with an unsized cell places no note. */
+function edges(start: number, sizes: readonly (number | undefined)[]): number[] | null {
+	const result = [start];
+	let at = start;
+	for (const size of sizes) {
+		if (size === undefined || !(size > 0)) {
+			return null;
+		}
+		at += size;
+		result.push(at);
+	}
+	return result;
+}
+
+function gridOf(node: CaptureNode): Grid | null {
+	const { absoluteBoundingBox: box, cellAt } = node;
+	const rows = node.numRows ?? 0;
+	const columns = node.numColumns ?? 0;
+	if (box === undefined || box === null || cellAt === undefined || rows === 0 || columns === 0) {
+		return null;
+	}
+	const columnEdges = edges(
+		box.x,
+		Array.from({ length: columns }, (_, column) => cellAt(0, column).width),
+	);
+	const rowEdges = edges(
+		box.y,
+		Array.from({ length: rows }, (_, row) => cellAt(row, 0).height),
+	);
+	return columnEdges && rowEdges ? { table: node.id, columns: columnEdges, rows: rowEdges } : null;
+}
+
+/** The band that holds a coordinate clear of both its edges, or -1. */
+function band(bounds: readonly number[], at: number): number {
+	return bounds.findIndex(
+		(start, index) =>
+			index + 1 < bounds.length &&
+			at > start + EDGE_MARGIN &&
+			at < (bounds[index + 1] ?? start) - EDGE_MARGIN,
+	);
+}
+
+/** The one captured cell under a note's centre, or undefined when none or more than one table holds it. */
+function cellUnder(box: Box, grids: readonly Grid[], ids: ReadonlySet<string>): string | undefined {
+	const x = box.x + box.width / 2;
+	const y = box.y + box.height / 2;
+	const found = grids.flatMap((grid) => {
+		const column = band(grid.columns, x);
+		const row = band(grid.rows, y);
+		return column < 0 || row < 0 ? [] : [cellId(grid.table, row, column)];
+	});
+	const [only] = found;
+	return found.length === 1 && only !== undefined && ids.has(only) ? only : undefined;
 }
 
 /** A table and each of its cells, row by row. A cell the member left out is counted, not written. */
@@ -235,6 +327,8 @@ export function captureSelection(
 ): SelectionDocument {
 	const elements: CapturedElement[] = [];
 	const ends = new Map<string, { from: string | undefined; to: string | undefined }>();
+	const grids: Grid[] = [];
+	const boxes = new Map<string, Box>();
 	const counts: Counts = {
 		HIDDEN: 0,
 		EXCLUDED: 0,
@@ -256,8 +350,8 @@ export function captureSelection(
 			counts.EXCLUDED += 1;
 			return;
 		}
-		if (node.type === "SECTION" || node.type === "GROUP") {
-			// A group only gathers nodes: it adds no element, and its children keep the group's parent.
+		if (GATHERING.has(node.type)) {
+			// A group or a frame only gathers nodes: it adds no element, and its children keep its parent.
 			const childParent = node.type === "SECTION" ? node.id : parent;
 			if (node.type === "SECTION") {
 				elements.push({
@@ -278,6 +372,10 @@ export function captureSelection(
 		}
 		if (node.type === "TABLE") {
 			elements.push(...tableElements(node, parent, choices, counts));
+			const grid = gridOf(node);
+			if (grid !== null) {
+				grids.push(grid);
+			}
 			return;
 		}
 		const element = leafElement(node, parent);
@@ -287,6 +385,9 @@ export function captureSelection(
 			return;
 		}
 		elements.push(element);
+		if (node.absoluteBoundingBox) {
+			boxes.set(element.id, node.absoluteBoundingBox);
+		}
 		if (element.kind === "connector") {
 			ends.set(element.id, {
 				from: attachedTo(node.connectorStart),
@@ -307,6 +408,13 @@ export function captureSelection(
 		if (element.kind === "connector" && end !== undefined) {
 			element.from = inDocument(end.from);
 			element.to = inDocument(end.to);
+		}
+		const box = boxes.get(element.id);
+		if ((element.kind === "sticky" || element.kind === "shape" || element.kind === "text") && box) {
+			const cell = cellUnder(box, grids, ids);
+			if (cell !== undefined) {
+				element.cell = cell;
+			}
 		}
 	}
 

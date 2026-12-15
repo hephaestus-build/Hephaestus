@@ -161,7 +161,7 @@ await test("captureSelection: counts each node it does not read by its kind", ()
 		{ id: "6:8", type: "VECTOR" },
 		{ id: "6:9", type: "STAMP" },
 		{ id: "6:10", type: "CODE_BLOCK" },
-		{ id: "6:11", type: "FRAME", fills: Symbol("mixed") },
+		{ id: "6:11", type: "SLICE", fills: Symbol("mixed") },
 	]);
 	assert.deepStrictEqual(document, {
 		normalizer: "figma-selection/1",
@@ -175,6 +175,104 @@ await test("captureSelection: counts each node it does not read by its kind", ()
 			{ code: "STAMP", count: 1 },
 			{ code: "NOT_CAPTURED", count: 2 },
 		],
+	});
+});
+
+await test("captureSelection: reads a frame's contents as a group's", () => {
+	const document = captureSelection([
+		{
+			id: "7:1",
+			type: "SECTION",
+			name: "Map",
+			children: [
+				{
+					id: "7:2",
+					type: "FRAME",
+					children: [{ id: "7:3", type: "STICKY", text: { characters: "Books a room" } }],
+				},
+			],
+		},
+	]);
+	assert.deepStrictEqual(document.elements, [
+		{ id: "7:1", kind: "section", parent: null, name: "Map" },
+		{ id: "7:3", kind: "sticky", parent: "7:1", text: "Books a room" },
+	]);
+	assert.deepStrictEqual(document.limitations, []);
+});
+
+/** A 2 × 3 table at (0, 0): columns 100 wide, rows 50 high. */
+function grid(id: string, x = 0, y = 0): CaptureNode {
+	return {
+		id,
+		type: "TABLE",
+		numRows: 2,
+		numColumns: 3,
+		absoluteBoundingBox: { x, y, width: 300, height: 100 },
+		cellAt: () => ({ text: { characters: "" }, width: 100, height: 50 }),
+	};
+}
+
+/** A 20 × 20 note centred on (x, y). */
+function noteAt(id: string, x: number, y: number): CaptureNode {
+	return {
+		id,
+		type: "STICKY",
+		text: { characters: id },
+		absoluteBoundingBox: { x: x - 10, y: y - 10, width: 20, height: 20 },
+	};
+}
+
+function placed(document: ReturnType<typeof captureSelection>): Record<string, string | undefined> {
+	return Object.fromEntries(
+		document.elements.flatMap((element) =>
+			element.kind === "sticky" ? [[element.id, element.cell]] : [],
+		),
+	);
+}
+
+await test("captureSelection: places a note in the one table cell under its centre", () => {
+	const document = captureSelection([
+		grid("8:1"),
+		noteAt("in", 250, 75),
+		noteAt("edge", 100, 25),
+		noteAt("near-edge", 101.5, 25),
+		noteAt("off", 350, 25),
+		{ id: "unplaced", type: "STICKY", text: { characters: "no box" } },
+	]);
+	assert.deepStrictEqual(placed(document), {
+		in: "8:1/1/2",
+		edge: undefined,
+		"near-edge": undefined,
+		off: undefined,
+		unplaced: undefined,
+	});
+	assert.equal(
+		document.elements.some((element) => "cell" in element && element.id !== "in"),
+		false,
+		"an unplaced note writes no cell key",
+	);
+});
+
+await test("captureSelection: places no note over two tables, a left-out cell or a table without sizes", () => {
+	const unsized: CaptureNode = {
+		...grid("9:3", 1000),
+		cellAt: () => ({ text: { characters: "" } }),
+	};
+	const document = captureSelection(
+		[
+			grid("9:1"),
+			grid("9:2", 200),
+			unsized,
+			noteAt("both", 250, 25),
+			noteAt("left-out", 150, 25),
+			noteAt("unsized", 1050, 25),
+		],
+		{ excluded: new Set(["9:1/0/1"]) },
+	);
+	assert.deepStrictEqual(placed(document), {
+		both: undefined,
+		"left-out": undefined,
+		unsized: undefined,
 	});
 });
 

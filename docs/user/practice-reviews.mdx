@@ -228,7 +228,9 @@ No page does this yet. Members do it through the API.
 The review uses the team's current review setup.
 Each version gets one review: when another member asks for the same version, they get that review.
 
-A review of a board reads the text on the board and its connectors.
+A review of a board reads the text on the board and its connectors, also inside frames and groups.
+A note that sits on a table cell belongs to that cell, so the review knows its row and column.
+A note on the line between two cells, or over two tables, belongs to no cell.
 It does not read images, videos, embeds, widgets, drawings or stamps.
 When an observation says that the board does not show something yet, it names what it did not read.
 For example: "among the text on the board (images were not read)".
