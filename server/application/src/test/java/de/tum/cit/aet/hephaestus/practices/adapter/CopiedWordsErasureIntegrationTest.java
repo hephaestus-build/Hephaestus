@@ -41,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Which results of another developer a person's erasure deletes (#6506). Each record's own rows decide, at any age. A
@@ -398,6 +399,91 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackIsKept(piece)).isTrue();
     }
 
+    /**
+     * A person export names another developer's feedback by its keys alone, whatever its copy record says. Feedback
+     * whose incomplete record names the person goes with their erasure. The person's own feedback exports in full.
+     */
+    @Test
+    void shouldExportOnlyTheKeysOfFeedbackWhoseIncompleteRecordNamesThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        copied(SUBJECT);
+        var other = anotherDevelopersResult();
+        UUID incomplete = feedback(other, other.getDeveloperId(), "Quote the words of the reviewer.");
+        record(other, incomplete, null, List.of(other.getId()));
+        UUID complete = feedback(other, other.getDeveloperId(), "Answer the reviewer's question.");
+        record(other, complete, List.of(identity()), List.of(other.getId()));
+        UUID own = feedback(result, result.getDeveloperId(), "Keep the cause of the failure.");
+        record(result, own, List.of(), List.of(result.getId()));
+        assertThat(copies.recorded(result.getWorkspaceId(), List.of(incomplete)).get(incomplete))
+                .as("the record that is not complete names everyone whom a result of the workspace copied")
+                .contains(identity());
+        var person = account();
+
+        var exported = export(person);
+
+        assertThat(exported.get("feedback"))
+                .filteredOn(row -> !row.has("body"))
+                .extracting(row -> row.path("id").asString())
+                .containsExactlyInAnyOrder(incomplete.toString(), complete.toString());
+        assertThat(exported.get("feedback"))
+                .filteredOn(row -> row.has("body"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("body").asString()).isEqualTo("Keep the cause of the failure."));
+        assertThat(exported.get("feedback"))
+                .filteredOn(row -> !row.has("body"))
+                .allSatisfy(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
+        assertThat(exported.toString())
+                .doesNotContain("Quote the words of the reviewer.")
+                .doesNotContain("Answer the reviewer's question.");
+
+        erase(person);
+
+        assertThat(feedbackIsKept(incomplete)).isFalse();
+        assertThat(feedbackIsKept(complete)).isFalse();
+    }
+
+    /**
+     * A person export names another developer's result, with its problems and review item, by their keys alone, also when
+     * the result goes with the person's erasure because its incomplete record names them. The person's own result
+     * exports in full.
+     */
+    @Test
+    void shouldExportOnlyTheKeysOfAResultWhoseIncompleteRecordNamesThePerson() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        var other = anotherDevelopersResult();
+        detail(other, null, "{\"custody\":{\"complete\":false,\"refused\":false,\"sourceJobIds\":[]}}");
+        copied(other, SUBJECT);
+        var person = account();
+
+        var exported = export(person);
+
+        assertThat(exported.get("result"))
+                .filteredOn(
+                        row -> row.path("id").asString().equals(other.getId().toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
+        assertThat(exported.get("result"))
+                .filteredOn(
+                        row -> row.path("id").asString().equals(result.getId().toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.has("summary")).isTrue());
+        assertThat(exported.get("problem"))
+                .noneMatch(row ->
+                        row.path("result_id").asString().equals(other.getId().toString()));
+        assertThat(exported.get("review_item"))
+                .filteredOn(row -> row.path("review_id")
+                        .asString()
+                        .equals(other.getReviewId().toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.propertyNames())
+                        .containsExactlyInAnyOrder("workspace_id", "review_id", "practice_id", "item_id"));
+
+        erase(person);
+
+        assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
+                .isZero();
+    }
+
     @Test
     void shouldRefuseASecondRecordOfTheSameFeedback() {
         UUID feedback = feedback();
@@ -435,6 +521,41 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         eraseInOrder(frozen, person);
 
         assertThat(resultIsKept()).isFalse();
+    }
+
+    /** A NOT_MET result of another developer of the workspace, on other work. */
+    private Result anotherDevelopersResult() {
+        var work = data.onOtherWork(scenario);
+        var developer =
+                new Scenario(work.workspace(), data.member(result.getWorkspaceId()), work.practice(), work.item());
+        var other = data.result(developer, ResultOutcome.NOT_MET, Instant.now());
+        record(other, data.job(other), "{\"complete\":true,\"sourceJobIds\":[]}");
+        return other;
+    }
+
+    /** The person as the resolver finds them with their account: the developer of {@link #result}. */
+    private PersonScope account() {
+        return new PersonScope(
+                result.getDeveloperId(),
+                List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), SUBJECT, null)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
+    }
+
+    private PersonCopyIdentity identity() {
+        return new PersonCopyIdentity("GITLAB", provider.getServerUrl(), SUBJECT, null);
+    }
+
+    /** What a person export holds for each store. */
+    private Map<String, List<JsonNode>> export(PersonScope person) {
+        return practices.contributors().stream()
+                .collect(Collectors.toMap(
+                        PersonDataContributor::store,
+                        store -> Objects.requireNonNull(
+                                transactions.execute(status -> store.export(store.select(person), person)))));
     }
 
     private boolean resultIsKept() {
@@ -515,15 +636,20 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     /** Feedback of the result's review for its developer that cites the result. */
     private UUID feedback(Result of) {
+        return feedback(of, of.getDeveloperId(), "Keep the cause.");
+    }
+
+    private UUID feedback(Result of, @Nullable Long developer, String body) {
         UUID id = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,"
-                        + "created_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE','READY','Keep the cause.',?)",
+                        + "created_at) VALUES(?,?,?,?,?,'PRACTICE_PAGE','READY',?,?)",
                 id,
                 of.getWorkspaceId(),
                 of.getReviewId(),
                 of.getItemId(),
-                of.getDeveloperId(),
+                developer,
+                body,
                 Timestamp.from(Instant.now()));
         jdbc.update(
                 "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
@@ -532,7 +658,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 of.getWorkspaceId(),
                 id,
                 of.getId(),
-                of.getDeveloperId());
+                developer);
         return id;
     }
 
