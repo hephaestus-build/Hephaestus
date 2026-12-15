@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import type { SupportShare } from "@/api/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { definitionFor } from "@/components/common/status-def";
+import { StatusBadge } from "@/components/common/StatusBadge";
 import { useNow } from "@/components/common/use-now";
-import { SHARE_STATE_LABELS } from "@/components/support-share/support-share-words";
-import { Badge } from "@/components/ui/badge";
+import { SHARE_STATE_DEFS } from "@/components/support-share/support-share-words";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDayTime } from "@/lib/dates";
@@ -92,9 +93,7 @@ export function SupportSharesSection({ state, revoking, onRevoke }: SupportShare
 						<div className="min-w-0 space-y-1">
 							<p className="flex flex-wrap items-center gap-2 text-sm font-medium">
 								{share.recipient.displayName}
-								<Badge variant={share.state === "ACTIVE" ? "default" : "secondary"}>
-									{SHARE_STATE_LABELS[share.state]}
-								</Badge>
+								<StatusBadge def={definitionFor(SHARE_STATE_DEFS, share.state)} />
 							</p>
 							<p className="text-sm text-muted-foreground">
 								{share.includesText ? "Diagnostics and messages" : "Diagnostics only"} · shared{" "}
