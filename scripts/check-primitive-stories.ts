@@ -26,17 +26,14 @@ const PRIMITIVE_TREE = "webapp/src/components/ui";
 export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"alert-dialog",
 	"checkbox",
-	"collapsible",
 	"combobox",
 	"command",
 	"dialog",
 	"hover-card",
 	"label",
 	"listbox",
-	"popover",
 	"radio-group",
 	"sheet",
-	"tabs",
 ]);
 
 /** The primitives with a story that did not meet the docs standard when it started. */

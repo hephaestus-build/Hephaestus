@@ -1,0 +1,125 @@
+import { checkPattern } from "@ui-sdk/core/testing";
+import type { ComponentProps } from "react";
+import { expect, fn, screen, waitFor } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { Button } from "@/components/ui/button";
+import {
+	Popover,
+	PopoverTrigger,
+	PopoverContent,
+	PopoverHeader,
+	PopoverTitle,
+	PopoverDescription,
+	PopoverClose,
+} from "@/components/ui/popover";
+import { expectNoPageOverflow } from "@/stories/reflow";
+
+function LinkAccess({
+	motion,
+	...props
+}: ComponentProps<typeof Popover> & Pick<ComponentProps<typeof PopoverContent>, "motion">) {
+	return (
+		<Popover {...props}>
+			<PopoverTrigger render={<Button variant="outline" />}>Who has access?</PopoverTrigger>
+			<PopoverContent motion={motion}>
+				<PopoverHeader>
+					<PopoverTitle>Link access</PopoverTitle>
+					<PopoverDescription>Only workspace members can open this link.</PopoverDescription>
+				</PopoverHeader>
+				<PopoverClose render={<Button variant="outline" />}>Got it</PopoverClose>
+			</PopoverContent>
+		</Popover>
+	);
+}
+
+const meta = preview.meta({
+	component: Popover,
+	subcomponents: {
+		PopoverTrigger,
+		PopoverContent,
+		PopoverHeader,
+		PopoverTitle,
+		PopoverDescription,
+		PopoverClose,
+	},
+	tags: ["autodocs"],
+	parameters: { layout: "centered" },
+	args: { onOpenChange: fn() },
+	render: (args) => <LinkAccess {...args} />,
+});
+
+/** The popover has a name, a description and a focusable close action. */
+export const Default = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.tab();
+		await userEvent.keyboard("{Enter}");
+		const dialog = await screen.findByRole("dialog", { name: "Link access" });
+		await expect(dialog).toHaveAccessibleDescription("Only workspace members can open this link.");
+		await expect(canvas.getByRole("button", { name: "Who has access?" })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
+		await waitFor(async () => expect(dialog.contains(document.activeElement)).toBe(true));
+		await checkPattern(dialog, "dialog");
+	},
+});
+
+/** Escape reports the dismissal and restores focus to the trigger. */
+export const Keyboard = meta.story({
+	play: async ({ canvas, userEvent, args }) => {
+		const trigger = canvas.getByRole("button");
+		await userEvent.tab();
+		await userEvent.keyboard("{Enter}");
+		await expect(await screen.findByRole("dialog")).toBeVisible();
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		await expect(trigger).toHaveAttribute("aria-expanded", "false");
+		await expect(args.onOpenChange).toHaveBeenLastCalledWith(
+			false,
+			expect.objectContaining({ reason: "escape-key" }),
+		);
+	},
+});
+
+/** A hint that opens on hover fades into view without scaling. */
+export const Fade = meta.story({
+	args: { openOnHover: true, delay: 0 },
+	render: (args) => <LinkAccess {...args} motion="fade" />,
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.hover(canvas.getByRole("button"));
+		await expect(await screen.findByRole("dialog")).toBeVisible();
+		await expect(args.onOpenChange).toHaveBeenCalledWith(
+			true,
+			expect.objectContaining({ reason: "trigger-hover" }),
+		);
+	},
+});
+
+/** A modal popover closes from the action inside it. */
+export const Modal = meta.story({
+	args: { modal: true },
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("button"));
+		await userEvent.click(await screen.findByRole("button", { name: "Got it" }));
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
+		await expect(args.onOpenChange).toHaveBeenLastCalledWith(
+			false,
+			expect.objectContaining({ reason: "close-press" }),
+		);
+	},
+});
+
+/** The same content fits as a sheet at 320 px. */
+export const Sheet = meta.story({
+	args: { presentation: "sheet" },
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button"));
+		await expect(await screen.findByRole("dialog", { name: "Link access" })).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+
+/** The popup surface remains distinct from the dark page. */
+export const DarkMode = meta.story({ ...Fade.input, globals: { theme: "dark" } });
