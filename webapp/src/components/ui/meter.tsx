@@ -28,7 +28,7 @@ function Meter({
 	...props
 }: Omit<Styled<ComponentProps<typeof MeterPrimitive>>, "children"> & { children?: ReactNode }) {
 	return (
-		<MeterPrimitive data-slot="meter" className={cn("flex flex-wrap gap-3", className)} {...props}>
+		<MeterPrimitive className={cn("flex flex-wrap gap-3", className)} {...props}>
 			{/* A custom track must replace the default. Callers that supply only a label or value also supply the track. */}
 			{rendersContent(children) ? (
 				children
@@ -45,7 +45,6 @@ function Meter({
 function MeterTrack({ className, ...props }: Styled<ComponentProps<typeof MeterTrackPrimitive>>) {
 	return (
 		<MeterTrackPrimitive
-			data-slot="meter-track"
 			className={cn(
 				"relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted",
 				className,
@@ -62,7 +61,6 @@ function MeterIndicator({
 }: Styled<ComponentProps<typeof MeterIndicatorPrimitive>>) {
 	return (
 		<MeterIndicatorPrimitive
-			data-slot="meter-indicator"
 			className={cn("h-full bg-primary transition-all", className)}
 			{...props}
 		/>
@@ -71,20 +69,13 @@ function MeterIndicator({
 
 /** Gives the measurement its accessible name. */
 function MeterLabel({ className, ...props }: Styled<ComponentProps<typeof MeterLabelPrimitive>>) {
-	return (
-		<MeterLabelPrimitive
-			data-slot="meter-label"
-			className={cn("text-sm font-medium", className)}
-			{...props}
-		/>
-	);
+	return <MeterLabelPrimitive className={cn("text-sm font-medium", className)} {...props} />;
 }
 
 /** Shows the formatted reading or a label supplied by the caller. */
 function MeterValue({ className, ...props }: Styled<ComponentProps<typeof MeterValuePrimitive>>) {
 	return (
 		<MeterValuePrimitive
-			data-slot="meter-value"
 			className={cn("ml-auto text-sm text-muted-foreground tabular-nums", className)}
 			{...props}
 		/>
