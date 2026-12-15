@@ -126,7 +126,9 @@ export const TopWithHandle = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "View review" }));
 		const drawer = await screen.findByRole("dialog");
 		await expect(drawer).toHaveAttribute("data-side", "top");
-		await expect(within(drawer).getByRole("button", { name: "Resize" })).toBeVisible();
+		await waitFor(async () =>
+			expect(within(drawer).getByRole("button", { name: "Resize" })).toBeVisible(),
+		);
 		await expect(within(drawer).getByRole("button", { name: "Close" })).toBeVisible();
 	},
 });
@@ -171,7 +173,9 @@ export const Covered = meta.story({
 		const parent = await screen.findByRole("dialog", { name: "Review summary" });
 		const trigger = await screen.findByRole("button", { name: "View comment" });
 		await userEvent.click(trigger);
-		await expect(await screen.findByRole("dialog", { name: "Review comment" })).toBeVisible();
+		await waitFor(async () =>
+			expect(screen.getByRole("dialog", { name: "Review comment" })).toBeVisible(),
+		);
 		await expect(parent).toHaveAttribute("data-covered");
 		await userEvent.click(screen.getByRole("button", { name: "Back to summary" }));
 		await waitFor(async () => expect(parent).not.toHaveAttribute("data-covered"));
@@ -188,7 +192,9 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "View review" }));
-		await expect(await screen.findByRole("dialog")).toBeVisible();
+		await waitFor(async () =>
+			expect(screen.getByRole("dialog", { name: "Review summary" })).toBeVisible(),
+		);
 		await expectNoPageOverflow();
 	},
 });
