@@ -219,8 +219,13 @@ The step runs under `scripts/ci-deadline.ts` with a deadline of 900 s. This leav
 
 A story that names a viewport which the preview does not define fails: the story tests would render it at another width than it claims.
 A play fails when it throws, or when an error escapes it, such as a rejected promise or a timer callback that throws.
-A story that fails once fails the job. It opens once more alone, only to label the failure intermittent or consistent.
 A shard that selects no story fails too.
+
+Each story that fails opens once more after the others, alone, in a new browser context.
+A play or render that throws fails the job even if it then passes.
+A load failure fails the job only when it fails again.
+A load failure is a timeout, a module that the page could not fetch, or a missing frame with no other console error.
+The report shows both attempts.
 
 To check one story, build Storybook and run `node scripts/ci-browser.ts node scripts/check-story-plays.ts webapp/storybook-static --only <story-id>`.
 
