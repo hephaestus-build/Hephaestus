@@ -200,19 +200,19 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldWithholdSealedProofWhileTheSubmitterIsRestricted() {
         UUID review = review("TEAM");
-        UUID observation = result(review, null, true, false);
+        UUID observation = result(review, null, true);
         link(observation);
         assertThat(reads.forTeam(id(course), team, review))
-                .extracting(AdmittedResultSnapshot::id)
+                .extracting(row -> row.result().id())
                 .containsExactly(observation);
 
         UUID restriction = restrict(student);
         assertThat(reads.forTeam(id(course), team, review)).isEmpty();
 
         jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
-        assertThat(reads.forTeam(id(course), team, review)).singleElement().satisfies(snapshot -> {
-            assertThat(snapshot.id()).isEqualTo(observation);
-            assertThat(snapshot.problems())
+        assertThat(reads.forTeam(id(course), team, review)).singleElement().satisfies(row -> {
+            assertThat(row.result().id()).isEqualTo(observation);
+            assertThat(row.result().problems())
                     .extracting(AdmittedProblemSnapshot::id)
                     .containsExactly(problemOf(observation));
         });
