@@ -103,8 +103,9 @@ public class AuthMetrics {
         this.auditWriteFailed = Counter.builder(CoreMetrics.AUTH_AUDIT_WRITE_FAILED)
                 .description(
                         "Auth-audit persist failures in AuthEventWriter (the sequence value was already consumed → "
-                                + "a permanent gap in auth_event.id). Swallowed so audit never breaks the request, but a "
-                                + "nonzero rate means the tamper-evident trail is silently losing events.")
+                                + "a permanent gap in auth_event.id). An independent audit is swallowed so it never "
+                                + "breaks the request; a Settings sign-out whose audit fails is refused instead. A "
+                                + "nonzero rate means the trail is losing events or people cannot sign out sessions.")
                 .register(registry);
         // An alert reads the increase of this counter, and increase() misses the event that creates a series.
         for (InstalledClientKind kind : InstalledClientKind.values()) {

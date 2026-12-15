@@ -296,6 +296,15 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldCaptureAWholeNumberAsItsDecimalText() {
+        String registration = providerWithClaim("number", "personnel_number");
+        SignIn login = signIn(registration, null, claims -> claims.claim("personnel_number", 9007199254740993L));
+
+        assertThat(login.sessionCookie()).isTrue();
+        assertThat(onlyIdentity(registration, login.subject()).identifier()).isEqualTo("9007199254740993");
+    }
+
+    @Test
     void shouldUpdateTheSameIdentityWhenItsIdentifierChangesAtSignIn() {
         String registration = providerWithClaim("change", "uid");
         SignIn first = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
@@ -326,8 +335,16 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldClearAnInvalidIdentifierAndStillSignIn() {
         String registration = providerWithClaim("invalid-claim", "uid");
-        List<Object> invalidValues =
-                List.of("", "z".repeat(65), "zz00 aaa", "zz00\u00a0aaa", "zz00\u0001aaa", List.of("zz00aaa"));
+        List<Object> invalidValues = List.of(
+                "",
+                "z".repeat(65),
+                "zz00 aaa",
+                "zz00\u00a0aaa",
+                "zz00\u0001aaa",
+                List.of("zz00aaa"),
+                12.5,
+                123.0,
+                true);
         for (Object invalid : invalidValues) {
             SignIn first = signIn(registration, null, claims -> claims.claim("uid", "zz00aaa"));
             assertThat(onlyIdentity(registration, first.subject()).identifier()).isEqualTo("zz00aaa");
@@ -469,7 +486,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("uid");
         assertThat(configuredClaim(registration)).isEqualTo("uid");
 
-        for (String invalid : List.of("uid name", "a".repeat(65), "uid/e", "sub", "email", "aud")) {
+        for (String invalid : List.of("uid name", "a".repeat(65), "uid/e", "sub", "email", "aud", "nickname")) {
             patchProvider(admin, registration, Map.of("identifierClaim", invalid))
                     .expectStatus()
                     .isEqualTo(422)

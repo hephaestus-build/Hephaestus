@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 
 import { storySessions } from "@/stories/sessions-story-mock-data";
 import { Stateful } from "@/stories/stateful";
+import { daysBefore, hoursBefore, secondsAfter } from "@/stories/story-clock";
 import { deferred } from "@/test/async";
 
 import { SessionsSection, type SessionsSectionProps, type SessionsState } from "./SessionsSection";
@@ -286,6 +287,39 @@ export const MixedList = meta.story({
 		);
 		await expect(boxes()).toEqual(before);
 		signOutAnswer.resolve();
+	},
+});
+
+/** The start of a minute five hours ago, so that a time 30 seconds later shows the same minute. */
+const minuteStart = new Date(Math.floor(hoursBefore(5).getTime() / 60_000) * 60_000);
+
+const figmaSessions = storySessions.flatMap((session) =>
+	session.client === "FIGMA_PLUGIN"
+		? [
+				{ ...session, issuedAt: minuteStart },
+				{ ...session, sessionId: "sess-figma-007", issuedAt: daysBefore(2) },
+				{ ...session, sessionId: "sess-figma-008", issuedAt: secondsAfter(minuteStart, 30) },
+			]
+		: [],
+);
+
+/**
+ * Three sessions of one product. The time that each row shows tells two apart; the two with the same time are
+ * told apart by their place in the list.
+ */
+export const ThreeFigmaPlugins = meta.story({
+	args: { state: { ...ready, sessions: figmaSessions } },
+	play: async ({ canvas, userEvent }) => {
+		const signOuts = canvas.getAllByRole("button", { name: /^Sign out Figma plugin, signed in /u });
+		const names = signOuts.map((button) => button.getAttribute("aria-label") ?? "");
+		await expect(new Set(names).size).toBe(3);
+		await expect(names.filter((name) => / \([12] of 2\)$/u.test(name))).toHaveLength(2);
+		// The editor wrote its label, so it tells no row apart by name.
+		await expect(names.join(" ")).not.toContain("Ada");
+		await expect(canvas.getByText("Figma plugin (2 of 2)")).toBeVisible();
+		const tied = canvas.getByRole("listitem", { name: /\(2 of 2\)$/u });
+		await userEvent.click(within(tied).getByRole("button"));
+		await expect(ready.onRevoke).toHaveBeenCalledWith("sess-figma-008");
 	},
 });
 

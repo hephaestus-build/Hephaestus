@@ -422,6 +422,47 @@ class LoginProviderServiceTest extends BaseUnitTest {
         verify(repository, never()).saveAndFlush(any());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"sub", "at_hash", "sid", "name", "nickname", "phone_number", "updated_at"})
+    void shouldRefuseAnIdentifierClaimThatTheProviderDoesNotOwnForThePerson(String claim) {
+        assertThatIdentifierClaimIsRefused(LoginProvider.ProviderType.OIDC, claim);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = LoginProvider.ProviderType.class, mode = EnumSource.Mode.EXCLUDE, names = "OIDC")
+    void shouldRefuseAnIdentifierClaimOnAProviderThatIsNotOpenIdConnect(LoginProvider.ProviderType type) {
+        assertThatIdentifierClaimIsRefused(type, "uid");
+    }
+
+    private void assertThatIdentifierClaimIsRefused(LoginProvider.ProviderType type, String claim) {
+        var provider = new LoginProvider();
+        provider.setRegistrationId("school");
+        provider.setType(type);
+        provider.setBaseUrl("https://login.example.org/realms/school");
+        when(repository.findByRegistrationIdForUpdate("school")).thenReturn(Optional.of(provider));
+
+        assertThatThrownBy(() -> adminService()
+                        .update("school", new LoginProviderService.Patch(null, null, null, null, null, null, claim)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
+        assertThatThrownBy(() -> adminService()
+                        .create(new LoginProviderService.Draft(
+                                "school-2",
+                                type,
+                                "School Login",
+                                "https://login.example.org/realms/school",
+                                "client-id",
+                                "client-secret",
+                                null,
+                                claim)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
+        assertThat(provider.getIdentifierClaim()).isNull();
+        verify(repository, never()).saveAndFlush(any());
+    }
+
     @Test
     void shouldRenameAnOidcProviderWithoutTouchingItsIssuer() {
         var provider = new LoginProvider();

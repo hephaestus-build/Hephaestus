@@ -83,6 +83,35 @@ function describeSession(session: SessionView): string {
 	return session.client === "BROWSER_EXTENSION" ? `Browser extension in ${device}` : device;
 }
 
+/** How many of `names` equal `name`, and the place of the one at `index` among them. */
+function placeOf(names: readonly string[], index: number) {
+	const name = names[index];
+	return {
+		count: names.filter((other) => other === name).length,
+		place: names.slice(0, index + 1).filter((other) => other === name).length,
+	};
+}
+
+/**
+ * What tells each row and its Sign out apart, for the eye and for a screen reader. Two sessions can share a label,
+ * such as two Figma plugins: the time that their rows show comes first, then their place in the list when the time
+ * is the same too. The label that an editor wrote is never part of it.
+ */
+function rowLabels(sessions: readonly SessionView[], today: Date) {
+	const labels = sessions.map(describeSession);
+	const timed = labels.map((label, index) => {
+		const issuedAt = asDate(sessions[index]?.issuedAt);
+		return placeOf(labels, index).count > 1 && issuedAt
+			? `${label}, signed in ${formatDayTime(issuedAt, today)}`
+			: label;
+	});
+	return labels.map((label, index) => {
+		const { count, place } = placeOf(timed, index);
+		const suffix = count > 1 ? ` (${place} of ${count})` : "";
+		return { visible: `${label}${suffix}`, name: `${timed[index] ?? label}${suffix}` };
+	});
+}
+
 const SESSION_ICONS = {
 	WEB: MonitorIcon,
 	BROWSER_EXTENSION: PuzzleIcon,
@@ -177,12 +206,15 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 	} else if (sessions.length === 0) {
 		body = <p className="text-sm text-muted-foreground">No active sessions found.</p>;
 	} else {
+		const rows = rowLabels(sessions, today);
 		body = (
 			<div className="space-y-3" role="list">
-				{sessions.map((session) => {
+				{sessions.map((session, index) => {
 					const issuedAt = asDate(session.issuedAt);
 					const expiresAt = asDate(session.expiresAt);
-					const name = describeSession(session);
+					const signedIn = issuedAt && `signed in ${formatDayTime(issuedAt, today)}`;
+					const label = rows[index]?.visible ?? describeSession(session);
+					const name = rows[index]?.name ?? label;
 					// The editor wrote this text, so the row quotes it as a claim. It stays out of every accessible name,
 					// which an agent's page tools read beside the Sign out button.
 					const selfName = hasText(session.deviceLabel) ? session.deviceLabel : undefined;
@@ -205,7 +237,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 											className="truncate text-sm font-medium"
 											title={session.userAgent ?? undefined}
 										>
-											{name}
+											{label}
 										</span>
 										{session.current && <Badge variant="secondary">This device</Badge>}
 									</div>
@@ -221,7 +253,7 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									<p className="truncate text-xs text-muted-foreground">
 										{[
 											session.ip,
-											issuedAt && `signed in ${formatDayTime(issuedAt, today)}`,
+											signedIn,
 											expiresAt && `expires ${formatDayTime(expiresAt, today)}`,
 										]
 											.filter(Boolean)

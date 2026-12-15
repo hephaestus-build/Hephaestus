@@ -88,6 +88,7 @@ class AccountExportServiceTest extends BaseUnitTest {
         link.setProviderId(55L);
         when(gitProviderRegistry.providerTypeName(55L)).thenReturn("GITLAB");
         link.setProviderUserKey("123");
+        link.setIdentifier("zz00aaa");
         var identityKey = new GitProviderRegistry.IdentityKey(55L, "123", "");
         when(gitProviderRegistry.profiles(List.of(identityKey)))
                 .thenReturn(Map.of(
@@ -139,7 +140,7 @@ class AccountExportServiceTest extends BaseUnitTest {
 
         ExportBundle bundle = assembler.assemble(ACCOUNT_ID);
 
-        assertThat(bundle.schemaVersion()).isEqualTo("2.5");
+        assertThat(bundle.schemaVersion()).isEqualTo("2.6");
         // The worker reads them under the owner's export fence (ExportGenerationWorker).
         assertThat(bundle.conversationMessages()).isEmpty();
         assertThat(bundle.feedbackReceived()).isEmpty();
@@ -154,6 +155,7 @@ class AccountExportServiceTest extends BaseUnitTest {
         assertThat(bundle.identities()).singleElement().satisfies(i -> {
             assertThat(i.provider()).isEqualTo("GITLAB");
             assertThat(i.login()).isEqualTo("ada");
+            assertThat(i.identifier()).isEqualTo("zz00aaa");
         });
         assertThat(bundle.workspaceMemberships()).singleElement().satisfies(m -> {
             assertThat(m.slug()).isEqualTo("tum-ase");
