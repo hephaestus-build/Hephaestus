@@ -242,9 +242,10 @@ test.describe("inline review activity", () => {
 	}) => {
 		await signIn(context, "e2e", { admin: true });
 		const mutations = watchReviewMutations(context);
+		// The frame reads the work as soon as it loads, so the hold is in place before the page opens.
+		const hold = await holdServer(context, WORK_READ, GITLAB_MR);
 		const page = await providerPage(context);
 		await providerTab(page, GITLAB_MR);
-		const hold = await holdServer(context, WORK_READ, GITLAB_MR);
 		await openInline(page);
 		await expect.poll(() => hold.hits.length).toBeGreaterThan(0);
 		await page.evaluate(() => {
