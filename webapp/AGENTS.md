@@ -31,8 +31,7 @@ A new dependency meets the bar in `docs/contributor/dependencies.mdx`.
 Each primitive takes UI SDK's shape: parts, `render`, state as data (`DESIGN.md` § Behavior layer).
 Before you use UI SDK, follow the `ui-sdk` skill and read `node_modules/@ui-sdk/react/docs/llms.txt`.
 For a new component, also search `docs/core.md` there by heading, and read `docs/rendering.md`.
-Never run `shadcn add` or another registry install over `ui/`, also not with a UI SDK base.
-An install replaces the product requirements that our parts carry (ADR 0171, update of 2026-12-15).
+Never run `shadcn add` or another registry install over `ui/`, also not with a UI SDK base (ADR 0171, update of 2026-12-15).
 
 A variant with one caller is still a variant if it names a system axis: tone, size, shape, or edge.
 `shadcn/no-restyle` forbids radius, spacing, or border composition on a primitive at the call site.

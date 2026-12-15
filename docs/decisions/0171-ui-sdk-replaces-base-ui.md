@@ -72,14 +72,15 @@ Its [registry](https://github.com/shadcn-ui/ui/tree/e6e247e855b0a72d056db5645541
 The project that installs a component owns the copy. A later registry change does not update that copy.
 Our primitives use the same SDK behavior.
 They also carry product requirements for keyboard focus, motion, pending feedback and layout.
-An install or a reinstall [replaces the local file](https://github.com/shadcn-ui/ui/blob/shadcn%404.24.1/packages/registry/src/updaters/update-files.ts#L201-L301), and these requirements go with it.
+The CLI [skips a changed local file](https://github.com/shadcn-ui/ui/blob/shadcn%404.24.1/packages/registry/src/updaters/update-files.ts#L201-L301) unless it runs with `--overwrite` or a person confirms its prompt.
+An overwrite replaces the local file, and these requirements go with it.
 Decision 4 also did not happen: our classes style every part, and the SDK default theme would add a second source for the look.
 
 **Decision 1, added.**
 Hephaestus owns the source, public interface, tokens and stories of each primitive.
 The docs of the installed SDK are the behavior reference.
 For a new primitive, a rewrite or a defect, a maintainer can compare the shadcn UI SDK source of the same component.
-Take a change from that source only when it meets a named need.
+Take a change from that source only when it fixes a named defect or meets a named product requirement.
 The pull request records the upstream revision and the reason, and the primitive's story shows the case.
 Review each new dependency separately.
 Never run a registry install, overwrite, reinstall or preset over `ui/`.
@@ -95,18 +96,19 @@ Before a trial, name the local styles that it can replace.
 A trial maps the `--ui-*` tokens to our roles, and imports `web.css` after Tailwind in `layer(components)`.
 Compare every story before and after the change: both themes, narrow layouts, focus and reduced motion.
 Also compare links, rules, code and keyboard labels outside the primitives.
-Adopt the sheet only if the comparison keeps the approved design and removes styles that we maintain.
+Adopt the sheet only if every story looks the same as before and the trial deletes styles that we maintain.
 
 **Consequences, replaced.**
 These two replace the consequences about `shadcn add` and `web.css`:
 
-- Bad: we review relevant registry changes by hand. The configured base selects the implementation that the CLI writes, and even a UI SDK base can replace local behavior.
+- Bad: we read registry changes to the components that we have by hand.
+  The configured base selects the implementation that the CLI writes. Even a UI SDK base can replace local behavior.
 - Bad: our styles must cover each new SDK part. A global SDK theme can also change ordinary HTML and every matching slot, so its adoption needs its own review.
 
 **Confirmation, added.**
-When a change uses external source, the pull request names the revision, the local requirement and the story that verifies it.
+When a change copies source from the shadcn registry or another project, the pull request names the revision, the local requirement and the story that verifies it.
 
 **Scope.**
 The webapp has no `components.json` and no `shadcn` package ([#6576](https://github.com/hephaestus-build/Hephaestus/pull/6576)).
-`@shadcn/lint` stays. It reads the theme from `src/styles.css` and finds the primitives at `@/components/ui`.
+`@shadcn/lint` stays. `webapp/.oxlintrc.json` says how it finds the theme and the primitives.
 This update decides nothing about client packages or registry publication.
