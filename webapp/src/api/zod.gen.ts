@@ -6633,6 +6633,16 @@ export const zTeamProjectView = z.object({
 	name: z.string(),
 });
 
+/**
+ * How long one team project's submitted work is kept, inside the workspace's end.
+ */
+export const zTeamProjectWorkEnd = z.object({
+	earliestStoredEnd: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	endsOn: z.iso.date().pipe(z.coerce.date()).optional(),
+	keepAfterEnd: z.string(),
+	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
 export const zTeamQuestionAnswerState = z.enum(["WAITING", "NOT_ANSWERED"]);
 
 /**
@@ -6644,16 +6654,6 @@ export const zTeamMemberPart = z.object({
 	author: zTeamAuthor.optional(),
 	deleted: z.boolean(),
 	text: z.string().optional(),
-});
-
-/**
- * How long one team project's submitted work is kept, inside the workspace's end.
- */
-export const zTeamProjectWorkEnd = z.object({
-	earliestStoredEnd: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	endsOn: z.iso.date().pipe(z.coerce.date()).optional(),
-	keepAfterEnd: z.string(),
-	keepUntil: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
 /**

@@ -9240,8 +9240,6 @@ export type TeamProjectViewMember = {
 	displayName: string;
 };
 
-export type TeamQuestionAnswerState = "WAITING" | "NOT_ANSWERED";
-
 /**
  * How long one team project's submitted work is kept, inside the workspace's end.
  */
@@ -9263,6 +9261,8 @@ export type TeamProjectWorkEnd = {
 	 */
 	keepUntil?: string;
 };
+
+export type TeamQuestionAnswerState = "WAITING" | "NOT_ANSWERED";
 
 /**
  * A team, by name
