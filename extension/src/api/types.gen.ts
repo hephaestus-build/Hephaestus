@@ -2412,7 +2412,7 @@ export type FeedbackCheck = {
 };
 
 /**
- * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 4).
+ * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
 export type FeedbackCheckFacts = {
 	admittedRolloutRevision: string;

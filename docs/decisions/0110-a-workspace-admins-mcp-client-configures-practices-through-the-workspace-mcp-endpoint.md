@@ -465,6 +465,6 @@ Three facts keep the grant away from instance administration:
 
 **What stays.** The trial still runs, and it still gives its status and outcome. The web app's trial view is unchanged.
 
-**A trial that cannot run.** When the person's AI choice allows no ready model, another caller gets the refusal of a trial in which no eligible person holds the role. When the choice changes after the trial starts, the trial ends as one that had no model. Both answers have other causes too. Only the person reads the cause.
+**A trial that cannot run.** When the person's AI choice allows no ready model, another caller gets the refusal of a trial in which no eligible person holds the role. When the choice changes after the trial starts, the trial ends as one that had no model. Both answers have other causes too. Only the person reads the cause of a refusal. After the trial starts, nobody reads the cause.
 
 **Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an admin who runs a trial on another person's work gets trial output for any AI choice of that person, or when that person does not get it after choosing **Cloud**. `ReviewRequestRejectedTest` fails when the refusal of a trial on another person's work names the AI choice.

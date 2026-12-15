@@ -582,7 +582,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * ADR 0125 decision 4: what a person set for themselves is private. The same review, with only its stored reasons
+     * ADR 0125 decision 1: what a person set for themselves is private. The same review, with only its stored reasons
      * changed from a person's setting to another cause, gives staff the same bytes on every route.
      */
     @Test

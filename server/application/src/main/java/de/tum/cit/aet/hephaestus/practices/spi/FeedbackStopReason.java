@@ -59,7 +59,7 @@ public enum FeedbackStopReason {
     NOT_COMPOSED,
     /**
      * Only a staff read reports it, and no row stores it: it stands for the reasons that would tell staff, alone or by
-     * exclusion, that the developer answered (ADR 0125 decision 4).
+     * exclusion, that the developer answered (ADR 0125 decision 1).
      */
     NOT_SENT_AGAIN,
     /**

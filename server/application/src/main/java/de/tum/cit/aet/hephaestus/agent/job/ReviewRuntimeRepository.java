@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
     // Runtime reads must not hydrate the capture, input, config snapshot, or output JSON. Staff read these rows, and a
-    // person's AI choice is private (ADR 0125 decision 4), so a job that it stopped reads as one without a model.
+    // person's AI choice is private (ADR 0125 decision 1), so a job that it stopped reads as one without a model.
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.spi.ReviewJobSnapshot(
           j.id,j.status,j.attempt,j.processingStatus,j.availableAt,j.startedAt,j.completedAt,
