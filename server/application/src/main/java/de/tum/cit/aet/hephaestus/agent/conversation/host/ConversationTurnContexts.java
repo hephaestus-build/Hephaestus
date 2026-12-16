@@ -160,8 +160,7 @@ public class ConversationTurnContexts {
                     + (loadable.isEmpty() ? "" : loadable + "\n")
                     + ConversationTurnEvidence.receipt(mapper, built);
         } else {
-            situation =
-                    situations.restricted(turn, zone, access == Access.GRANTED) + "\n" + ConversationTurnEvidence.START;
+            situation = situations.restricted(turn, zone) + "\n" + ConversationTurnEvidence.START;
         }
         var effort = admitted.reasoningEffort();
         var context = new Context(

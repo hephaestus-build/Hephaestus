@@ -56,12 +56,11 @@ public class TurnSituation {
     private final MemberAiRoutingAdapter routing;
 
     /** Neither workspace documents nor the grant categories require account identities or attachments. */
-    String restricted(TurnAttempt turn, ZoneId zone, boolean granted) {
+    String restricted(TurnAttempt turn, ZoneId zone) {
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
         int close = situation.lastIndexOf(CLOSE);
         return situation.substring(0, close)
-                + "This turn's context folder holds no documents about the developer's work. "
-                + (granted ? "Personal context is on.\n" : "Personal context is off.\n")
+                + "In Slack, the folder holds only the workspace's practice catalog and name.\n"
                 + calendar(zone)
                 + situation.substring(close);
     }

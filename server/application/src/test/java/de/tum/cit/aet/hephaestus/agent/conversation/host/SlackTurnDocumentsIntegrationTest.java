@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.context.IssueDetailSource;
@@ -219,7 +220,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldUseOnlyWorkspaceDocumentsWithoutAGrant() throws IOException {
-        assertRestricted(slack(team, "D1", "1.0"));
+        assertFolder(slack(team, "D1", "1.0"), Access.WORKSPACE);
     }
 
     // No source yet projects just confirmed goals, agreements, decisions, requests or answer preferences.
@@ -227,7 +228,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldKeepWorkAndPracticeFeedbackOutOfTheWholeGrantedTurn() throws IOException {
         grant();
         var turn = slack(team, "D1", "1.0");
-        assertFolder(turn, true);
+        assertFolder(turn, Access.GRANTED);
     }
 
     @ParameterizedTest
@@ -249,10 +250,11 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         grant();
         var turn = slack(team, "D1", "1.0");
         var writer = HeldTransaction.holdIn(transactions, jdbc, () -> personalContext.revoke(workspace, account));
-        var read = CompletableFuture.supplyAsync(() -> contexts.context(turn).context());
+        var read = CompletableFuture.supplyAsync(() -> contexts.context(turn));
         writer.commitAfter(read, () -> assertThat(read).isDone());
-        var context = read.get();
-        assertArchive(context, documents(context), false);
+        var prepared = read.get();
+        assertThat(prepared.access()).isEqualTo(Access.WORKSPACE);
+        assertArchive(prepared.context(), documents(prepared.context()));
     }
 
     @Test
@@ -273,7 +275,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldStopReadingPersonalDocumentsWhenTheGrantEnds() throws IOException {
         grant();
         var first = slack(team, "D1", "1.0");
-        assertFolder(first, true);
+        assertFolder(first, Access.GRANTED);
         personalContext.revoke(workspace, account);
         assertThat(contexts.document(first, DeliveredFeedbackContentSource.resourceOf(feedbackId)))
                 .isEmpty();
@@ -289,7 +291,8 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Done.")),
                         null,
                         null));
-        assertRestricted(slack(team, "D1", "2.0"));
+        // Revocation changes the next turn's access even while both levels serve the same files.
+        assertFolder(slack(team, "D1", "2.0"), Access.WORKSPACE);
     }
 
     @ParameterizedTest
@@ -303,13 +306,13 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
     @ValueSource(strings = {"C1", "G1", "D2"})
     void shouldRefuseAGrantOutsideTheBoundDirectMessage(String channel) throws IOException {
         grant();
-        assertRestricted(slack(team, channel, "1.0"));
+        assertFolder(slack(team, channel, "1.0"), Access.WORKSPACE);
     }
 
     @Test
     void shouldRefuseAGrantForAnotherTeam() throws IOException {
         grant();
-        assertRestricted(slack("TOTHER", "D1", "1.0"));
+        assertFolder(slack("TOTHER", "D1", "1.0"), Access.WORKSPACE);
     }
 
     @ParameterizedTest
@@ -355,7 +358,8 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(run.sandbox().kind()).isEqualTo(AgentSandboxKind.CONVERSATION);
         var served = kind.context(run);
         assertThat(served.path("situation").asString())
-                .contains(granted ? "Personal context is on." : "Personal context is off.");
+                .contains("In Slack, the folder holds only the workspace's practice catalog and name.")
+                .doesNotContain("Personal context is");
         assertThat(served.path("contextFolder").asBoolean()).isTrue();
         assertThat(served.path("loadContext").asBoolean()).isFalse();
         try (TurnContextLoads folder = ConversationTurnFixtures.folder(beans)) {
@@ -435,12 +439,10 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 Objects.requireNonNull(turn.getRunId()));
     }
 
-    private void assertRestricted(TurnAttempt turn) throws IOException {
-        assertFolder(turn, false);
-    }
-
-    private void assertFolder(TurnAttempt turn, boolean granted) throws IOException {
-        var context = contexts.context(turn).context();
+    private void assertFolder(TurnAttempt turn, Access expectedAccess) throws IOException {
+        var prepared = contexts.context(turn);
+        assertThat(prepared.access()).isEqualTo(expectedAccess);
+        var context = prepared.context();
         var files = documents(context);
         var resources = new LinkedHashSet<>(details);
         files.forEach((name, text) -> {
@@ -468,10 +470,10 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                         feedbackId.toString(),
                         preparedId.toString());
         assertThat(fetched).isEmpty();
-        assertArchive(context, files, granted);
+        assertArchive(context, files);
     }
 
-    private void assertArchive(ConversationTurnContexts.Context context, Map<String, String> files, boolean granted) {
+    private void assertArchive(ConversationTurnContexts.Context context, Map<String, String> files) {
         assertThat(files)
                 .containsOnlyKeys(
                         "INDEX.md",
@@ -499,12 +501,11 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(description.propertyNames()).containsExactly("workspace");
         assertThat(description.path("workspace").propertyNames()).containsExactlyInAnyOrder("slug", "displayName");
         assertThat(context.situation())
-                .doesNotContain("Their accounts:", "S5 developer", "UDEVELOPER")
+                .doesNotContain("Their accounts:", "S5 developer", "UDEVELOPER", "Personal context is")
                 .contains(
                         "Start with `read INDEX.md`",
                         "Calendar in ",
-                        "This turn's context folder holds no documents about the developer's work.",
-                        granted ? "Personal context is on." : "Personal context is off.");
+                        "In Slack, the folder holds only the workspace's practice catalog and name.");
     }
 
     private void assertPersonal(TurnAttempt turn) throws IOException {
