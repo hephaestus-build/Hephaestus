@@ -72,6 +72,8 @@ Hephaestus posts a visible announcement in the channel.
 While Slack confirms the announcement, the channel shows **Activating**, and Hephaestus reads no messages.
 When Slack confirms it, the channel shows **Monitoring**.
 Hephaestus then reads the channel's messages, including earlier ones within the [message retention period](../admin/data-retention.mdx).
+Hephaestus adds only full members of the Slack team to the workspace through channel monitoring.
+It skips messages from guests.
 
 It reads earlier messages in the background, within Slack's request limits.
 It leaves out the messages of people who are no longer in the channel.

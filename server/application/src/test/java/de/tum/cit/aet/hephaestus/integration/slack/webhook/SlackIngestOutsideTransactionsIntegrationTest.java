@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.slack.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackWorkspaceResolver;
 import de.tum.cit.aet.hephaestus.integration.slack.identity.SlackRosterIdentityResolver;
+import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMembershipUnavailableException;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.integration.slack.metrics.SlackMetrics;
@@ -51,6 +53,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -176,9 +179,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     }
 
     @ParameterizedTest
-    @CsvSource({"true, false, 0", "false, true, 0", "false, false, 1"})
+    @CsvSource({"true, false, 0", "false, true, 0", "false, false, 1", ", false, 0"})
     void shouldRosterAndStoreChannelMessagesOnlyForFullMembers(
-            boolean restricted, boolean ultraRestricted, int expected) throws IOException {
+            @Nullable Boolean restricted, boolean ultraRestricted, int expected) throws IOException {
         String name = "Sender " + team;
         var meters = new SimpleMeterRegistry();
         try (var api = new MockWebServer()) {
@@ -203,8 +206,17 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                     {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"700.1","user":"U3","text":"hi"}}
                     """.formatted(team, channel);
 
-            handler(gateway).onMessage(ProviderEvents.event(
-                    "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8)));
+            var event = ProviderEvents.event(
+                    "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8));
+            try (gateway) {
+                var handler = handler(gateway);
+                if (restricted == null) {
+                    assertThatThrownBy(() -> handler.onMessage(event))
+                            .isInstanceOf(SlackMembershipUnavailableException.class);
+                } else {
+                    handler.onMessage(event);
+                }
+            }
 
             assertThat(api.getRequestCount()).isOne();
         } finally {
