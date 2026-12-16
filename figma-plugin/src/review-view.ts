@@ -2,7 +2,7 @@ import type { Choice, Line, ReviewView } from "./review-flow.ts";
 
 // Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/components/practice-vocabulary/.
 // The open codes belong to separate vocabularies. A new severity can share an outcome's name.
-const badgeTones = {
+export const badgeTones = {
 	outcome: new Map([
 		["MET", "success"],
 		["NOT_MET", "destructive"],

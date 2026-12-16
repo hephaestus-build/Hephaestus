@@ -60,6 +60,12 @@ const webappInputsOfTheExtension = [
 	/^webapp\/src\/styles\.css$/u,
 ];
 
+// The webapp's panel stories and badge test import these plugin files.
+const figmaInputsOfTheWebapp = new Set([
+	"figma-plugin/src/review-view.ts",
+	"figma-plugin/src/ui.html",
+]);
+
 // Server files the webapp's tests and stories read, so they cannot drift from them unseen. Keep in
 // step with the `webapp` filter in `cicd.yml`.
 const serverInputsOfTheWebapp = [
@@ -142,7 +148,10 @@ export function scopesFor(paths: string[]): Scope[] {
 			} else {
 				scopes.add("server");
 			}
-		} else if (file.startsWith("docker/agents/") || file.startsWith("figma-plugin/")) {
+		} else if (figmaInputsOfTheWebapp.has(file)) {
+			scopes.add("agents");
+			scopes.add("webapp");
+		} else if (/^(?:docker\/agents|figma-plugin)\//u.test(file)) {
 			// The Figma plugin is checked with the tooling: its gates are agent static gates, its tests run in test:tooling.
 			scopes.add("agents");
 		} else if (file.startsWith("deploy/chart/")) {
