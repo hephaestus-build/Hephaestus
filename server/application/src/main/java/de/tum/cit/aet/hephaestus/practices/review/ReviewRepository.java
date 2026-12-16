@@ -359,7 +359,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     List<Review> findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(long workspaceId, UUID batchId);
 
-    List<Review> findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(long workspaceId, long itemId);
+    List<Review> findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(long workspaceId, long itemId);
 
     /**
      * The scans of an item with the same setup and the same team as a review, newest first: the candidates for its

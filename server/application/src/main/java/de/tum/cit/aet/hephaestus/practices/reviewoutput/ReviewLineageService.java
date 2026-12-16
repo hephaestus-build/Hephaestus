@@ -87,7 +87,7 @@ public class ReviewLineageService {
                     .get(itemId);
             if (item == null) throw missing(root);
             nodes.put(key(kind, root), new ReviewLineageNodeDTO(key(kind, root), kind, item, null, null, null, null));
-            reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(ws, itemId).stream()
+            reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(ws, itemId).stream()
                     .filter(content::shows)
                     .limit(LIMIT)
                     .map(r -> r.getId())
