@@ -1,0 +1,37 @@
+name: Docker Hub mirror
+description: Reads Docker Hub anonymously, through Google's pull-through cache first and Docker Hub second, in dockerd, BuildKit and Trivy
+runs:
+  using: composite
+  steps:
+    # Docker Hub refuses anonymous reads from hosted runners in bursts (429, or "incorrect username or
+    # password" from its token service), and fork pull requests have no secret to log in with.
+    # docs/contributor/ci-cd.mdx § Docker Hub images.
+    - if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mirror=mirror.gcr.io
+        echo "TRIVY_CONFIG=$GITHUB_ACTION_PATH/trivy.yaml" >> "$GITHUB_ENV"
+        # Hosted runners come logged in to Docker Hub with a credential that GitHub does not document,
+        # and Docker Hub can reject it for every runner at once (actions/runner-images#15549). CI reads
+        # Docker Hub anonymously instead, so the CLI, Buildx, Syft and Trivy send no credential.
+        docker logout docker.io
+        # An ubuntu-slim runner has the Docker CLI but no daemon.
+        docker version > /dev/null 2>&1 || exit 0
+        mirrors() { docker info --format '{{json .RegistryConfig.Mirrors}}'; }
+        if [[ "$(mirrors)" == *"$mirror"* ]]; then
+          exit 0
+        fi
+        # dockerd reloads registry-mirrors on SIGHUP, so running containers keep running.
+        config=/etc/docker/daemon.json
+        current="$(sudo cat "$config" 2>/dev/null || echo '{}')"
+        jq --arg mirror "https://$mirror" '."registry-mirrors" = [$mirror]' <<< "$current" | sudo tee "$config" > /dev/null
+        sudo systemctl reload docker
+        for _ in $(seq 20); do
+          if [[ "$(mirrors)" == *"$mirror"* ]]; then
+            exit 0
+          fi
+          sleep 0.5
+        done
+        echo "::error::dockerd did not load the Docker Hub mirror from $config"
+        exit 1
