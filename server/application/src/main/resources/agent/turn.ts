@@ -1068,7 +1068,7 @@ function turnTools(
 					signalOf,
 				)
 			: []),
-		...linkTools,
+		...(context.contextFolder && context.loadContext ? linkTools : []),
 		searchConversation,
 	];
 }

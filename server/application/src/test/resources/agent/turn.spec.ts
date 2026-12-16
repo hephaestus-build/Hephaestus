@@ -686,7 +686,7 @@ function offers(request: FauxRequest | undefined, tool: string): boolean {
 	return JSON.stringify(request ?? null).includes(`"name":"${tool}"`);
 }
 
-void test("a restricted folder offers read and bash only and contains exactly the staged documents", async () => {
+void test("a Slack turn offers only read, bash and conversation search and gets only the staged documents", async () => {
 	const files = {
 		"INDEX.md": "inputs/context/practice_catalog.json and inputs/context/workspace.json",
 		"FIELDS.md": "Workspace practices",
@@ -701,7 +701,10 @@ void test("a restricted folder offers read and bash only and contains exactly th
 			(request) => {
 				assert.ok(offers(request, "read"));
 				assert.ok(offers(request, "bash"));
-				assert.equal(offers(request, "load_context"), false);
+				assert.ok(offers(request, "search_conversation"));
+				for (const tool of ["load_context", "link_result", "link_problem", "show_feedback"]) {
+					assert.equal(offers(request, tool), false, tool);
+				}
 				return faux.fauxAssistantMessage(
 					[
 						faux.fauxToolCall("read", { path: "inputs/context/practice_catalog.json" }),
@@ -740,6 +743,9 @@ void test("Hephaestus has read, bash and load_context only in a turn whose conte
 			]),
 		);
 		for (const tool of CONTEXT_FOLDER_TOOL_NAMES) {
+			assert.equal(offers(requests[0], tool), contextFolder, tool);
+		}
+		for (const tool of ["link_result", "link_problem", "show_feedback"]) {
 			assert.equal(offers(requests[0], tool), contextFolder, tool);
 		}
 		assert.ok(offers(requests[0], "search_conversation"));
