@@ -56,11 +56,16 @@ async function panel() {
 	await expectSettledVisible(dialog);
 	return dialog;
 }
-/** The right panel takes focus and exposes its title and description. */
+/** The right panel takes focus and keeps it inside as Tab cycles through both buttons. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Check access" }));
 		const dialog = await panel();
+		await waitFor(async () => expect(dialog.contains(document.activeElement)).toBe(true));
+		for (const key of ["{Tab}", "{Tab}", "{Shift>}{Tab}{/Shift}"]) {
+			await userEvent.keyboard(key);
+			await expect(dialog.contains(document.activeElement)).toBe(true);
+		}
 		await expect(dialog).toHaveAttribute("data-side", "right");
 		await expect(dialog).toHaveAccessibleDescription(
 			"Only members can open links to this workspace.",

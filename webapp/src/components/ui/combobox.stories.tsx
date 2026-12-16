@@ -13,6 +13,7 @@ import {
 	ComboboxEmpty,
 	ComboboxSeparator,
 } from "@/components/ui/combobox";
+import { expectSettledVisible } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 const teams = ["Design", "Web app", "Developer experience and accessibility"];
@@ -84,11 +85,10 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Choose a team" }));
 		const input = await search();
 		await waitFor(async () => expect(input).toHaveFocus());
-		// The search field lives inside the popup. Escape returns focus to the trigger, not the field.
 		const list = screen.getByRole("listbox", { name: "Teams" });
 		await expect(input).toHaveAttribute("aria-expanded", "true");
 		await expect(input).toHaveAttribute("aria-controls", list.id);
-		await expect(screen.getByRole("option", { name: "Design" })).toBeVisible();
+		await expectSettledVisible(screen.getByRole("option", { name: "Design" }));
 	},
 });
 /** Filter the list and choose a team with Enter. */
@@ -102,7 +102,7 @@ export const Keyboard = meta.story({
 	},
 });
 /** Escape restores focus and the next search starts empty. */
-export const Small = meta.story({
+export const SmallTriggerEscape = meta.story({
 	render: () => <Teams small />,
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Choose a team" });
@@ -136,7 +136,7 @@ export const Empty = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Choose a team" }));
 		await userEvent.type(await search(), "xyz");
-		await expect(await screen.findByText("No teams found.")).toBeVisible();
+		await expectSettledVisible(await screen.findByText("No teams found."));
 		await expect(screen.queryByRole("option")).toBeNull();
 	},
 });
@@ -145,7 +145,7 @@ export const LongName = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Choose a team" }));
-		await expect(await screen.findByRole("option", { name: teams[2] })).toBeVisible();
+		await expectSettledVisible(await screen.findByRole("option", { name: teams[2] }));
 		await expectNoPageOverflow();
 	},
 });

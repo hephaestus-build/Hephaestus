@@ -29,7 +29,7 @@ function Sheet(props: React.ComponentProps<typeof DialogPrimitive>) {
 	return <DialogPrimitive {...props} />;
 }
 
-/** Opens the panel from the button that receives focus when it closes. */
+/** Opens the panel and regains focus when the panel closes. */
 function SheetTrigger(props: React.ComponentProps<typeof DialogTrigger>) {
 	return <DialogTrigger {...props} />;
 }

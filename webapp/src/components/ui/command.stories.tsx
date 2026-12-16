@@ -58,7 +58,7 @@ const meta = preview.meta({
 	args: { onAction: fn() },
 	render: (args) => <Pages {...args} />,
 });
-/** The search field controls a list of commands. */
+/** ArrowDown skips Settings while disabled and wraps to the first command. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const input = canvas.getByRole("combobox", { name: "Search pages" });
@@ -66,9 +66,13 @@ export const Default = meta.story({
 		// This list stays on the page. The SDK combobox check expects Escape to close a popup.
 		const list = canvas.getByRole("listbox");
 		await expect(input).toHaveAttribute("aria-controls", list.id);
-		await userEvent.keyboard("{ArrowDown}");
-		const active = input.getAttribute("aria-activedescendant");
-		await expect(canvas.getAllByRole("option").some((option) => option.id === active)).toBe(true);
+		for (const name of ["Practice profile", "Activity"]) {
+			await userEvent.keyboard("{ArrowDown}");
+			await expect(input).toHaveAttribute(
+				"aria-activedescendant",
+				canvas.getByRole("option", { name }).id,
+			);
+		}
 		await expect(input).toHaveFocus();
 	},
 });
