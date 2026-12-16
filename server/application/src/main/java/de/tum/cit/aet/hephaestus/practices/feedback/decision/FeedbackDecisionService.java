@@ -94,11 +94,7 @@ public class FeedbackDecisionService {
             if (!Objects.equals(currentDigest, contentDigest)) {
                 throw conflict("The feedback changed. Refresh it before deciding.");
             }
-            FeedbackState currentState = feedback.getState();
-            boolean allowed = action == FeedbackDecisionAction.APPROVE
-                    ? currentState == FeedbackState.AWAITING_APPROVAL || currentState == FeedbackState.REJECTED
-                    : currentState == FeedbackState.AWAITING_APPROVAL || currentState == FeedbackState.READY;
-            if (!allowed) {
+            if (!allowsDecision(feedback.getState(), action)) {
                 throw conflict("This feedback is no longer awaiting that decision.");
             }
             if (action == FeedbackDecisionAction.APPROVE) {
@@ -164,6 +160,19 @@ public class FeedbackDecisionService {
                 action == FeedbackDecisionAction.APPROVE
                         ? FeedbackState.READY
                         : action == FeedbackDecisionAction.REJECT ? FeedbackState.REJECTED : feedback.getState());
+    }
+
+    /** Whether the state can use a content digest for an approval decision. */
+    public static boolean acceptsApprovalDecision(FeedbackState state) {
+        return allowsDecision(state, FeedbackDecisionAction.APPROVE)
+                || allowsDecision(state, FeedbackDecisionAction.REJECT);
+    }
+
+    private static boolean allowsDecision(FeedbackState state, FeedbackDecisionAction action) {
+        return state == FeedbackState.AWAITING_APPROVAL
+                || (action == FeedbackDecisionAction.APPROVE
+                        ? state == FeedbackState.REJECTED
+                        : state == FeedbackState.READY);
     }
 
     /**

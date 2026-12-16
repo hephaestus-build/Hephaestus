@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSupersession;
 import de.tum.cit.aet.hephaestus.practices.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
@@ -22,20 +21,17 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -48,29 +44,27 @@ import org.springframework.web.server.ResponseStatusException;
 public class FeedbackPreparationService {
     private final ReviewSnapshotQuery reviews;
     private final ResultRepository results;
-    private final ProblemRepository problems;
     private final FeedbackBasisRepository basis;
     private final ItemDescriptorRegistry catalog;
     private final Clock clock;
     private final PracticeVersionRepository versions;
     private final RepeatedSummaryCheck repeated;
-    private final FeedbackResponseSuppressionFilter suppression;
     private final FeedbackSupersession replacements;
     private final PracticePageSupportReader pageSupport;
     private final FeedbackCompositionContextService composition;
 
-    public record Preparation(
-            FeedbackDraft draft, @Nullable UUID replacesId, Map<UUID, FeedbackStopReason> withheldCopies) {
-        public Preparation {
-            withheldCopies = Map.copyOf(withheldCopies);
-        }
-    }
+    public record Preparation(FeedbackDraft draft, @Nullable UUID replacesId, List<Integer> omittedEvidenceOrdinals) {}
 
     public Preparation prepare(FeedbackDraft draft, Optional<Feedback> existing) {
         return prepare(draft, existing, false);
     }
 
     public Preparation prepare(FeedbackDraft draft, Optional<Feedback> existing, boolean repair) {
+        return prepare(draft, existing, repair, null);
+    }
+
+    public Preparation prepare(
+            FeedbackDraft draft, Optional<Feedback> existing, boolean repair, @Nullable PageAnswerWindow window) {
         var page = draft.page();
         String rendered = page == null
                 ? draft.body()
@@ -143,8 +137,9 @@ public class FeedbackPreparationService {
                         .filter(Objects::nonNull)
                         .toList();
             } else {
+                var now = clock.instant();
                 var selection = pageSupport.select(
-                        draft.workspaceId(), draft.developerId(), primary.getPracticeId(), clock.instant());
+                        draft.workspaceId(), draft.developerId(), primary.getPracticeId(), now, null);
                 var selectedIds =
                         selection.evidence().stream().map(Result::getId).toList();
                 if (support.stream()
@@ -153,7 +148,7 @@ public class FeedbackPreparationService {
                     throw conflict("Historical support must come from the selected practice-page window.");
                 support = selection.evidence();
                 var prior = selection.previous();
-                var decision = composition.pageDecision(primary, support, selection, clock.instant());
+                var decision = composition.pageDecision(primary, support, selection, now);
                 if (decision.stopReason() != null) reason = decision.stopReason();
                 else if (ids.stream().anyMatch(id -> !selectedIds.contains(id)))
                     reason = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
@@ -197,53 +192,14 @@ public class FeedbackPreparationService {
                     && !descriptor.copyCapabilities().contains(CopyCapability.LINE_NOTE))
                 reason = FeedbackStopReason.RECIPIENT_UNAVAILABLE;
         }
-        var wideResults = draft.basis().stream()
-                .filter(edge -> edge.problemId() == null)
-                .map(FeedbackBasisInput::resultId)
-                .distinct()
-                .toList();
-        var communicatedProblems = new HashSet<UUID>();
-        draft.basis().stream()
-                .map(FeedbackBasisInput::problemId)
-                .filter(Objects::nonNull)
-                .forEach(communicatedProblems::add);
-        var resultProblems = new HashMap<UUID, List<UUID>>();
-        if (!wideResults.isEmpty())
-            problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(draft.workspaceId(), wideResults)
-                    .forEach(problem -> {
-                        communicatedProblems.add(problem.getId());
-                        resultProblems
-                                .computeIfAbsent(problem.getResultId(), ignored -> new ArrayList<>())
-                                .add(problem.getId());
-                    });
-        var suppressed = suppression.suppressedProblems(draft.workspaceId(), draft.destination(), communicatedProblems);
-        var withheldCopies = new HashMap<UUID, FeedbackStopReason>();
         if (draft.destination() == FeedbackDestination.ON_WORK
                 && trace != null
-                && !draft.copies().isEmpty()) {
-            for (var copy : draft.copies()) {
-                var exact = trace.copies().stream()
-                        .filter(entry -> entry.kind() == copy.kind() && entry.position() == copy.position())
-                        .findFirst()
-                        .orElseThrow(() -> conflict("A public copy needs its exact support."));
-                var copyReasons = exact.basedOn().stream()
-                        .flatMap(ref -> ref.problemId() == null
-                                ? resultProblems.getOrDefault(ref.resultId(), List.of()).stream()
-                                : Stream.of(ref.problemId()))
-                        .map(suppressed::get)
-                        .filter(Objects::nonNull)
-                        .toList();
-                if (!copyReasons.isEmpty()) withheldCopies.put(copy.id(), suppressionReason(copyReasons));
-            }
-            if (reason == null && withheldCopies.size() == draft.copies().size())
-                reason = suppressionReason(new ArrayList<>(withheldCopies.values()));
-        } else if (reason == null && !suppressed.isEmpty()) {
-            reason = suppressionReason(new ArrayList<>(suppressed.values()));
-        }
-        List<FeedbackBasisInput> edges = new ArrayList<>(draft.basis());
-        int ordinal = edges.stream().mapToInt(FeedbackBasisInput::ordinal).max().orElse(-1) + 1;
-        for (var row : support)
-            if (!ids.contains(row.getId())) edges.add(new FeedbackBasisInput(row.getId(), null, ordinal++));
+                && draft.copies().stream()
+                        .anyMatch(copy -> trace.copies().stream()
+                                .noneMatch(
+                                        entry -> entry.kind() == copy.kind() && entry.position() == copy.position())))
+            throw conflict("A public copy needs its exact support.");
+        var edges = withSupport(draft, ids, support);
         List<FeedbackCopyInput> planned = new ArrayList<>();
         for (var copy : draft.copies()) {
             if ((copy.kind() == FeedbackCopyKind.LINE_NOTE || copy.kind() == FeedbackCopyKind.FILE_NOTE)
@@ -266,6 +222,16 @@ public class FeedbackPreparationService {
         }
         if (reason == null && body == null && planned.stream().noneMatch(copy -> copy.body() != null))
             reason = FeedbackStopReason.EMPTY_AFTER_SANITIZE;
+        var omitted = window != null
+                        && draft.destination() == FeedbackDestination.PRACTICE_PAGE
+                        && existing.isEmpty()
+                        && reason == null
+                ? edges.stream()
+                        .filter(edge -> !ids.contains(edge.resultId())
+                                && !window.occurrenceIds().contains(edge.resultId()))
+                        .map(FeedbackBasisInput::ordinal)
+                        .toList()
+                : List.<Integer>of();
         return new Preparation(
                 new FeedbackDraft(
                         draft.id(),
@@ -287,13 +253,16 @@ public class FeedbackPreparationService {
                         draft.model(),
                         draft.copiedPeople()),
                 replacesId,
-                withheldCopies);
+                omitted);
     }
 
-    private static FeedbackStopReason suppressionReason(List<FeedbackStopReason> reasons) {
-        return reasons.contains(FeedbackStopReason.REACTED_DISAGREE)
-                ? FeedbackStopReason.REACTED_DISAGREE
-                : FeedbackStopReason.REACTED_NOT_APPLICABLE;
+    private static List<FeedbackBasisInput> withSupport(
+            FeedbackDraft draft, List<UUID> explicit, List<Result> support) {
+        var edges = new ArrayList<>(draft.basis());
+        int ordinal = edges.stream().mapToInt(FeedbackBasisInput::ordinal).max().orElse(-1) + 1;
+        for (var row : support)
+            if (!explicit.contains(row.getId())) edges.add(new FeedbackBasisInput(row.getId(), null, ordinal++));
+        return List.copyOf(edges);
     }
 
     public void recorded(Preparation preparation, Feedback row) {

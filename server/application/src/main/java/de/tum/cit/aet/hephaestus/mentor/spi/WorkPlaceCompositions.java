@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.spi;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -9,13 +10,17 @@ import org.jspecify.annotations.Nullable;
 /**
  * The work place of a sealed review, for the mentor's work call (ADR 0121, ADR 0160): the composer's session over the
  * review's work-place handoff and the public history of Hephaestus's own copies on the work, and the check of the
- * model's answer against it. Nothing private reaches the session. Each read of the public history runs under the
- * sealed job's copy admission and indexes the copies it read on the job's receipt, so an erasure that follows finds
- * them. Each method runs its own transactions; the caller holds none.
+ * model's answer against it. Nothing private reaches the session: a developer's private answer only leaves its point
+ * out. Each read of the public history runs under the sealed job's copy admission and indexes the copies it read on the
+ * job's receipt, so an erasure that follows finds them. Each method runs its own transactions; the caller holds none.
  */
 public interface WorkPlaceCompositions {
-    /** The session of the review's work place, or empty when its handoff is gone or its copy authority is refused. */
-    Optional<Prompt> prompt(SealedReviewRef review);
+    /**
+     * The session of the review's work place, or empty when its handoff is gone or its copy authority is refused. The
+     * points that the developer answered before the session's cutoff are left out, as the legacy composition leaves
+     * them out. When that leaves nothing to compose, the review is quiet and no model is called.
+     */
+    Optional<Session> prompt(SealedReviewRef review);
 
     /**
      * Why the review's work place has no handoff by the seal's own rule: no admitted public result is Not met. Empty when
@@ -30,6 +35,22 @@ public interface WorkPlaceCompositions {
      * arguments fail the check. A checked answer is a draft that only a commit admits: nothing is stored.
      */
     Check call(PlaceKind place, SealedReviewRef review, Prompt prompt, String tool, String arguments);
+
+    /** What the work place offers the mentor's work call. */
+    sealed interface Session {
+        /** A session to call the model with. */
+        record Open(Prompt prompt) implements Session {}
+
+        /**
+         * Nothing is left to compose: the developer answered every point that the work place could raise before the
+         * cutoff. The review is quiet, as a quiet answer leaves it, and these withheld drafts record that.
+         */
+        record Quiet(List<FeedbackDraft> drafts) implements Session {
+            public Quiet {
+                drafts = List.copyOf(drafts);
+            }
+        }
+    }
 
     /**
      * Whether a prompt of the review may still be sent: the review's handoff is still there, and the sealed job's
@@ -46,6 +67,7 @@ public interface WorkPlaceCompositions {
      * @param handoffDigest the digest of the handoff the session read, its basis edge
      * @param publicHistory the public history the session read, as the check reads it again
      * @param historyPeople everyone whose words that history can hold; null when not all of them are known
+     * @param answerCutoff the database time before which an answer leaves its point out; the check reads the same
      */
     record Prompt(
             String system,
@@ -56,7 +78,8 @@ public interface WorkPlaceCompositions {
             String handoffDigest,
             String publicHistory,
             @Nullable String publicationContext,
-            @Nullable List<PersonCopyIdentity> historyPeople)
+            @Nullable List<PersonCopyIdentity> historyPeople,
+            Instant answerCutoff)
             implements ReviewModelCalls.Prompt {
         public Prompt {
             historyPeople = historyPeople == null ? null : List.copyOf(historyPeople);
