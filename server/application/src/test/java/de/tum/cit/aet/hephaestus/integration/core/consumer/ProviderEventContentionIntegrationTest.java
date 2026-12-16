@@ -51,8 +51,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ProviderEventStore store;

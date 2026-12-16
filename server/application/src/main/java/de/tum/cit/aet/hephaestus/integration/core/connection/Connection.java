@@ -326,6 +326,8 @@ public class Connection {
 
     /** Encrypts or clears this connection's credentials. */
     public void setCredentials(@Nullable CredentialBundle bundle, CredentialBundleConverter converter) {
+        if (bundle != null && config instanceof ConnectionConfig.FigmaConfig)
+            throw new IllegalArgumentException("A Figma connection cannot hold a workspace credential");
         this.credentialsGeneration++;
         if (bundle == null) {
             this.credentialsEncrypted = null;
@@ -436,6 +438,7 @@ public class Connection {
             case ConnectionConfig.GitLabConfig ignored -> IntegrationKind.GITLAB;
             case ConnectionConfig.SlackConfig ignored -> IntegrationKind.SLACK;
             case ConnectionConfig.OutlineConfig ignored -> IntegrationKind.OUTLINE;
+            case ConnectionConfig.FigmaConfig ignored -> IntegrationKind.FIGMA;
         };
         if (kind != expected) {
             throw new IllegalStateException("Connection kind=" + kind

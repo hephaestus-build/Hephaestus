@@ -338,6 +338,7 @@ public class SyncStatusService {
 
         IntegrationManifestRegistry manifests = connectionAdminService.manifests();
         return manifests.registeredKinds().stream()
+                .filter(kind -> !kind.readerOnly())
                 .sorted()
                 .filter(kind -> activeScm == null || kind.family() != IntegrationFamily.SCM || kind == activeScm)
                 .map(kind -> {

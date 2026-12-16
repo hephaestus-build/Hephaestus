@@ -83,6 +83,7 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
             case GITLAB -> gitlabEnabled;
             case SLACK -> slackEnabled;
             case OUTLINE -> outlineEnabled;
+            case FIGMA -> false;
         };
     }
 
@@ -110,6 +111,9 @@ public class WorkspaceEventSubscriptions implements ProviderEventSubscriptions {
     private Set<String> filters(Workspace workspace, ConnectionView connection) {
         Set<String> subjects = new HashSet<>();
         switch (connection.kind()) {
+            case FIGMA -> {
+                return Set.of();
+            }
             case GITHUB -> {
                 workspace.getRepositoriesToMonitor().stream()
                         .map(RepositoryToMonitor::getNameWithOwner)
