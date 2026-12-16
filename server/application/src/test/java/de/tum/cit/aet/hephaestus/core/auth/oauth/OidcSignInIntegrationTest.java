@@ -300,6 +300,44 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldLinkADisconnectedIdentityToAnotherAccountAfterFreshProof() {
+        String original = provider("original");
+        Account first = accounts.saveAndFlush(new Account("First account"));
+        long firstId = Objects.requireNonNull(first.getId());
+        SignIn remaining = signIn(original, first, UnaryOperator.identity());
+        String registration = providerWithClaim("relink", "uid");
+        SignIn linked = signIn(registration, first, claims -> claims.claim("uid", "zz00aaa"));
+        IdentityRow old = onlyIdentity(registration, linked.subject());
+        assertThat(old.accountId()).isEqualTo(firstId);
+        assertThat(old.identifier()).isEqualTo("zz00aaa");
+        long oldId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM identity WHERE account_id = ? AND provider_id = ?", Long.class, firstId, old.providerId()));
+        accountService.unlinkIdentity(firstId, oldId);
+
+        Account second = accounts.saveAndFlush(new Account("Second account"));
+        SignIn relinked = signIn(registration, second, claims -> claims.claim("uid", "zz11bbb"), linked.subject());
+
+        assertThat(relinked.location()).doesNotContain("/auth/error");
+        IdentityRow current = onlyIdentity(registration, linked.subject());
+        assertThat(current.accountId()).isEqualTo(second.getId());
+        assertThat(current.linkedVia()).isEqualTo("MANUAL");
+        assertThat(current.identifier()).isEqualTo("zz11bbb");
+        assertThat(identities.existsById(oldId)).isFalse();
+        assertThat(identityAttributes.identifierOf(firstId, registration)).isEmpty();
+        assertThat(onlyIdentity(original, remaining.subject()).accountId()).isEqualTo(firstId);
+        assertThat(jdbc.queryForList(
+                        "SELECT event_type FROM auth_event WHERE account_id = ? AND identity_id IS NULL",
+                        String.class,
+                        firstId))
+                .contains("IDENTITY_UNLINKED");
+        assertThat(jdbc.queryForList(
+                        "SELECT event_type FROM auth_event WHERE account_id = ? AND result = 'SUCCESS'",
+                        String.class,
+                        second.getId()))
+                .contains("IDENTITY_LINKED");
+    }
+
+    @Test
     void shouldSignInWithoutCapturingAnIdentifierWhenNoClaimIsConfigured() {
         String registration = provider("no-claim");
         SignIn login = signIn(
