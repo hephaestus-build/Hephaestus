@@ -366,7 +366,7 @@ Hephaestus never sends an open question as feedback.
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
 | **Decision** | An admin action on feedback: approve, reject, withdraw or restore. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
-| **Disagreement** | A response that says the feedback is wrong and gives a reason. | dispute, disputed |
+| **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
 | **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
 
 ### Destinations
@@ -392,7 +392,7 @@ Unknown visibility never permits an automatic repeat write.
 A decision to withdraw feedback does not change its observations.
 Restore reverses the withdrawal if the feedback remains eligible.
 A disagreement does not change an observation or a standing by itself.
-An admin can inspect it and mark an observation incorrect.
+No staff surface shows it, its note or its existence (ADR 0164, amendment of 2026-12-05).
 Removing a usefulness answer does not remove the developer's disagreement.
 
 ## People and product surfaces
@@ -405,7 +405,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Identity** | A provider login linked to an account. |  |
 | **Review setup** | Proposed (ADR 0165, ADR 0167): a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
 | **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Its current members can read that work's reviews. A provider team is a different thing. |  |
-| **Team project join link** | A link that a workspace admin makes for one team project. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |
+| **Team project join link** | A link that a workspace admin makes for one team project. It stops working 30 days after it was made. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |
 | **Team placement** | Planned: a workspace admin's entry that places one person in one team project before the person joins. It names a login provider and the identifier that this provider gives the person, such as a university ID. When the person signs in with that provider, Hephaestus adds them to the team once. Assign means to choose a model, so this is not an assignment. | team assignment, roster entry |
 | **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project can see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
 | **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |

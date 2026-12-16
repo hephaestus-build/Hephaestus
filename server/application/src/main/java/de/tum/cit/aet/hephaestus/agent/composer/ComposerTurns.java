@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
@@ -43,11 +42,9 @@ final class ComposerTurns {
 
     /** The practices the review took on and admitted no result for: not settled, so nothing is said about them. */
     static List<String> notReached(JsonNode practiceIndex, Admission state) {
-        var admitted = new LinkedHashSet<String>();
-        state.results().forEach(result -> admitted.add(Evidence.text(result.path("practiceSlug"))));
         return Js.listOf(practiceIndex).stream()
                 .map(practice -> Evidence.text(practice.path("slug")))
-                .filter(slug -> !admitted.contains(slug))
+                .filter(slug -> !state.admittedPractices().contains(slug))
                 .toList();
     }
 

@@ -75,7 +75,8 @@ export function withdrawalCorrection(
 }
 
 /**
- * A write with unknown visibility can be checked after its send settles. A queued retraction can
+ * A write with unknown visibility can be checked after its send settles, or when the send is gone:
+ * the outbox deletes an ended send, and the copies then decide. A queued retraction can
  * also be checked when the server says it waits for proof of that write. A post or edit already
  * in progress reports `checking`. The same rules apply to withdrawn feedback, whose found copies
  * can be retracted after the check.
@@ -88,7 +89,6 @@ export function deliveryCheck(
 	const [send] = feedback.sends;
 	if (
 		feedback.destination !== "ON_WORK" ||
-		send === undefined ||
 		!feedback.copies.some(
 			(copy) =>
 				copy.state === "WRITE_STARTED" &&
@@ -101,6 +101,7 @@ export function deliveryCheck(
 		return undefined;
 	}
 	if (
+		send === undefined ||
 		send.state === "DONE" ||
 		(send.state === "PENDING" && send.action === "RETRACT" && send.awaitingWriteProof)
 	) {

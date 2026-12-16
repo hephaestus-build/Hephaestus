@@ -287,6 +287,7 @@ class WorkPlaceShadowComparisonTest {
     private static CompositionPlans plans(ComposerReplay.Server server) {
         return new CompositionPlans(
                 server.admission,
+                server.compositionAdmissions,
                 server.continuation,
                 server.assignments,
                 server.items,

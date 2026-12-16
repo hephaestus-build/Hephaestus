@@ -56,7 +56,7 @@ import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/dates";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { hasText } from "@/lib/text";
-import type { WorkspaceRole } from "@/lib/workspace-roles";
+import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
 
 import { PendingMembers, useMemberPending } from "./pending-members";
 import { WORKSPACE_ROLE_LABELS, type WorkspaceMemberRow } from "./workspace-members";
@@ -198,7 +198,7 @@ function RoleSourceNote({ member, providerLabel, onFollowProvider, pending }: Ro
 	return (
 		<div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
 			<span>Set in Hephaestus</span>
-			{onFollowProvider && role !== "OWNER" && (
+			{onFollowProvider && !hasMinimumWorkspaceRole(role, "OWNER") && (
 				<Button
 					pending={pending}
 					variant="link"

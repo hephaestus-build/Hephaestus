@@ -66,9 +66,6 @@ public record ReviewProblemDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant acceptedAt,
 
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        Instant disagreedAt,
-
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant recordedAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ProblemDTO problem,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewBoundResultDTO result) {}

@@ -29,19 +29,21 @@ function renderList(feedback = answered) {
 }
 
 describe("OwnFeedbackList", () => {
-	it("refuses a disagreement made of blanks through the field rather than in silence", () => {
-		const { responses } = renderList();
+	it("writes a disagreement without a reason when the reader gives none", () => {
+		const { feedback, responses } = renderList();
 
 		fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
 		const comment = screen.getByRole<HTMLInputElement>("textbox", {
 			name: "Why do you disagree?",
 		});
+		expect(comment.required).toBe(false);
 		fireEvent.change(comment, { target: { value: "   " } });
 		fireEvent.click(screen.getByRole("button", { name: "Send" }));
 
-		expect(comment.value).toBe("");
-		expect(comment.validity.valueMissing).toBe(true);
-		expect(responses.write).not.toHaveBeenCalled();
+		expect(responses.write).toHaveBeenCalledExactlyOnceWith(feedback.id, recorded, {
+			resolution: "DISAGREE",
+			comment: undefined,
+		});
 	});
 
 	it("writes a disagreement as a change of resolution and reason, by the feedback's id", () => {
@@ -59,7 +61,7 @@ describe("OwnFeedbackList", () => {
 		});
 	});
 
-	it("closes a disagreement's band on Skip without recording it", () => {
+	it("closes a disagreement's band on Skip and keeps the answer that stands", () => {
 		const { responses } = renderList();
 
 		fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
@@ -67,8 +69,8 @@ describe("OwnFeedbackList", () => {
 
 		expect(responses.write).not.toHaveBeenCalled();
 		expect(screen.queryByRole("textbox")).toBeNull();
-		expect(screen.getByRole("button", { name: "Disagree" }).getAttribute("aria-pressed")).toBe(
-			"false",
+		expect(screen.getByRole("button", { name: "Addressed" }).getAttribute("aria-pressed")).toBe(
+			"true",
 		);
 	});
 

@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
@@ -105,13 +105,14 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String recordSchemaResource() {
-        return "contracts/items/scm/pull_request.schema.json";
-    }
-
-    @Override
-    public SourceKind recordSource() {
-        return PullRequestContentSource.CORE;
+    public ItemEvidence evidence() {
+        // Not the discussion yet: a review on opened can run before any read of it, so its capture is partial even with
+        // no comments (#6645). Not the checks: they are CI output, and GitLab never observes check runs.
+        // Linked work and the tree are context.
+        return new ItemEvidence(
+                "contracts/items/scm/pull_request.schema.json",
+                PullRequestContentSource.CORE,
+                Set.of(PullRequestContentSource.DIFF));
     }
 
     @Override
