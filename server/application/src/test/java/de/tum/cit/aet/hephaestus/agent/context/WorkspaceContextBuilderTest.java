@@ -443,14 +443,26 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
                 .hasMessage("Selected capture sources are outside the permitted plan");
     }
 
+    @Test
+    void shouldLimitSlackWorkspaceSourcesToThePracticeCatalogAndWorkspaceName() {
+        assertThat(WorkspaceContextBuilder.WORKSPACE_SOURCES)
+                .isEqualTo(Set.of(PracticeCatalogContentSource.class, WorkspaceContentSource.class));
+    }
+
+    private enum GrantCategory {
+        GOALS_AND_AGREEMENTS,
+        EARLIER_DECISIONS,
+        RECENT_REQUEST_STATUS_AND_RESULTS,
+        ANSWER_PREFERENCES
+    }
+
     /**
-     * The terms of the Slack grant name four categories: goals and agreements, earlier decisions, the status and results
-     * of the person's requests, and answer preferences. To add a source to the grant, add it here with the category it
-     * holds, and add a case to {@code SlackTurnDocumentsIntegrationTest} that shows a granted Slack turn reads it.
+     * To add a source to the grant, name its category here.
+     * Add a case to {@code SlackTurnDocumentsIntegrationTest} that shows a granted Slack turn reads it.
      */
     @Test
     void shouldAddOnlySourcesThatATestNamesToTheSlackGrant() {
-        Map<Class<? extends ContentSource>, String> namedCategories = Map.of();
+        Map<Class<? extends ContentSource>, GrantCategory> namedCategories = Map.of();
 
         assertThat(WorkspaceContextBuilder.GRANTED_ADDITIONS).isEqualTo(namedCategories.keySet());
     }

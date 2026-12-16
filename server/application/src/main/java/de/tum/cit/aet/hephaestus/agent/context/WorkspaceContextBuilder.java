@@ -38,7 +38,7 @@ public class WorkspaceContextBuilder {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceContextBuilder.class);
 
     // ADR 0161. Neither workspace source serves detail paths.
-    private static final Set<Class<? extends ContentSource>> WORKSPACE_SOURCES =
+    static final Set<Class<? extends ContentSource>> WORKSPACE_SOURCES =
             Set.of(PracticeCatalogContentSource.class, WorkspaceContentSource.class);
 
     /**

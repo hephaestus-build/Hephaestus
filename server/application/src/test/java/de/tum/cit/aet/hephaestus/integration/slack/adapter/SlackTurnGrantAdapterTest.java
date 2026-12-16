@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +29,14 @@ class SlackTurnGrantAdapterTest extends BaseUnitTest {
         var config = new ConnectionConfig.SlackConfig("T1", "UBOT", null, "Slack", null, Set.of());
         when(connections.findActive(1L, IntegrationKind.SLACK))
                 .thenReturn(Optional.of(new ConnectionQueries.ConnectionSnapshot(3L, 1L, config)));
+    }
+
+    @Test
+    void shouldRejectTheBoundDirectMessageWhenTheConnectionBelongsToAnotherTeam() {
+        assertThat(adapter.allowsPersonalContext(1L, 2L, "slack:T2:D1:1.0", new ConversationAudience("T2", "D1", "U1")))
+                .isFalse();
+        verify(connections).findActive(1L, IntegrationKind.SLACK);
+        verifyNoInteractions(identities, grants);
     }
 
     @Test
