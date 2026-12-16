@@ -571,6 +571,7 @@ erDiagram
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
         TIMESTAMPTZ metadata_observed_at
+        TIMESTAMPTZ readers_listed_at
     }
 
     RepositoryCollaborator {

@@ -76,6 +76,11 @@ Option 4.
     - "Your employer sees nothing about you" appears only where the operator declares that it is not the employer.
 11. **Activity shows each reader only what that reader may read.** Its sort stays as ADR 0093 decides it.
     - A member-visible Activity projection follows the provider reader rules of [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md). Or it shows only sources that every member may read. So ADR 0093 rule 1 changes.
+      Member Activity shows a repository only when the server can confirm that every member may read it.
+      A repository counts while the provider recently confirmed it public.
+      It also counts while the last collaborator listing of the repository completed within the visibility bound.
+      That listing must give the provider link of each current member a role that reads code.
+      On GitLab, Guest does not read code.
     - No member-visible projection shows conversations, personal records or practice feedback.
     - The owner's item cards live on a separate owner-only route with its own cache (ADR 0150, proposed in #4862).
 12. **The copy on the work names its developer,** as the work itself does. The admin guide tells the operator that this copy is public to the employer.
