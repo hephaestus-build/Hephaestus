@@ -64,8 +64,7 @@ class FigmaSubtreeFilterTest {
         var instance = kept.document().path("children").path(0);
         assertThat(instance.path("componentId").asString()).isEqualTo("3:2");
         assertThat(instance.at("/overrides/0/overriddenFields/0").asString()).isEqualTo("characters");
-        assertThat(instance.at("/componentProperties/Label#3:3/value").asString())
-                .isEqualTo("Book");
+        assertThat(instance.has("componentProperties")).isFalse();
         assertThat(instance.at("/children/0/characters").asString()).isEqualTo("Book");
         assertThat(kept.document().at("/children/1/children/0/name").asString()).isEqualTo("Local button");
         assertThat(kept.limitations())
@@ -74,6 +73,57 @@ class FigmaSubtreeFilterTest {
         assertThat(JSON.writeValueAsString(raw)).isEqualTo(before);
         assertThat(kept.toString()).doesNotContain("Book", "Screen flow");
         assertThat(logs).doesNotContain(MARKER, "Book", "Screen flow");
+    }
+
+    @Test
+    void shouldExcludeHiddenLayerTextEvenWhenTheInstanceRepeatsItInAProperty() {
+        var raw = page("""
+                {"id":"2:1","type":"FRAME","children":[
+                  {"id":"2:2","type":"INSTANCE","componentId":"3:2",
+                   "componentProperties":{
+                     "Show helper#1:0":{"type":"BOOLEAN","value":false},
+                     "Helper#1:1":{"type":"TEXT","value":"LEAK-MARKER-7"}},
+                   "children":[{"id":"I2:2;3:3","type":"TEXT","visible":false,"characters":"LEAK-MARKER-7",
+                     "componentPropertyReferences":{"visible":"Show helper#1:0","characters":"Helper#1:1"}}]}]}
+                """);
+        assertThat(JSON.writeValueAsString(raw).split(MARKER, -1)).hasSize(3);
+        var kept = (Kept) filter(raw, "2:1");
+        assertThat(kept.limitations()).containsExactly(Limitation.HIDDEN);
+        assertThat(JSON.writeValueAsString(kept)).doesNotContain(MARKER, "componentProperties", "Helper#1:1");
+    }
+
+    @Test
+    void shouldExcludePropertyNamesAndVariantValuesFromAnOutsideComponentSet() {
+        var raw = page("""
+                {"id":"2:1","type":"FRAME","children":[
+                  {"id":"2:2","type":"INSTANCE","componentId":"3:2","componentProperties":{
+                    "LEAK-MARKER-7#3:3":{"type":"BOOLEAN","value":true},
+                    "LEAK-MARKER-7":{"type":"VARIANT","value":"LEAK-MARKER-7"}}}]},
+                {"id":"3:1","type":"COMPONENT_SET","children":[{"id":"3:2","type":"COMPONENT"}]}
+                """);
+        assertThat(JSON.writeValueAsString(raw).split(MARKER, -1)).hasSize(4);
+        var kept = (Kept) filter(raw, "2:1");
+        assertThat(JSON.writeValueAsString(kept)).doesNotContain(MARKER, "componentProperties");
+        assertThat(kept.limitations())
+                .containsExactly(Limitation.EXTERNAL_COMPONENT, Limitation.EXTERNAL_COMPONENT_SET);
+    }
+
+    @Test
+    void shouldKeepInheritedTextThatRendersInsideTheLinkedFrameWithoutAnOverride() {
+        var raw = page("""
+                {"id":"1","type":"FRAME","children":[
+                  {"id":"2","type":"INSTANCE","componentId":"3","children":[
+                    {"id":"I2;4","type":"TEXT","characters":"Reserve"}]},
+                  {"id":"5","type":"INSTANCE","componentId":"3"},
+                  {"id":"6","type":"INSTANCE","componentId":"7","visible":false}]},
+                {"id":"3","type":"COMPONENT","children":[{"id":"4","type":"TEXT","characters":"Reserve"}]},
+                {"id":"7","type":"COMPONENT","name":"Hidden use"},
+                {"id":"8","type":"COMPONENT_SET","children":[{"id":"9","type":"COMPONENT","name":"Unused"}]}
+                """);
+        var kept = (Kept) filter(raw, "1");
+        assertThat(kept.document().at("/children/0/children/0/characters").asString())
+                .isEqualTo("Reserve");
+        assertThat(kept.limitations()).containsExactly(Limitation.HIDDEN, Limitation.EXTERNAL_COMPONENT);
     }
 
     @Test
@@ -122,20 +172,17 @@ class FigmaSubtreeFilterTest {
     }
 
     @Test
-    void shouldCountDetachedMetadataWithoutCopyingBodiesOrUnknownFields() {
+    void shouldCountOnlyReferencedDefinitionsInDetachedMetadata() {
         var root = JSON.readTree("""
                 {"id":"1","type":"FRAME","children":[{"id":"2","type":"INSTANCE","componentId":"3",
                   "mainComponent":{"characters":"LEAK-MARKER-7"},"pluginData":{"note":"LEAK-MARKER-7"}}]}
                 """);
         var data = new FigmaClient.Node(root, JSON.readTree("""
-                {"3":{"description":"LEAK-MARKER-7"},"4":{"name":"LEAK-MARKER-7"}}
-                """), JSON.createObjectNode(), Set.of("5"));
+                {"3":{"description":"LEAK-MARKER-7","componentSetId":"5"},"4":{"name":"LEAK-MARKER-7","componentSetId":"6"}}
+                """), JSON.readTree("{\"7\":{}}"), Set.of("5", "6"));
         var kept = (Kept) filter(new FigmaClient.Nodes(Map.of("1", data)), "1");
         assertThat(kept.limitations())
-                .containsExactlyInAnyOrder(
-                        Limitation.EXTERNAL_COMPONENT,
-                        Limitation.EXTERNAL_COMPONENT,
-                        Limitation.EXTERNAL_COMPONENT_SET);
+                .containsExactlyInAnyOrder(Limitation.EXTERNAL_COMPONENT, Limitation.EXTERNAL_COMPONENT_SET);
         assertThat(JSON.writeValueAsString(kept)).doesNotContain(MARKER);
     }
 

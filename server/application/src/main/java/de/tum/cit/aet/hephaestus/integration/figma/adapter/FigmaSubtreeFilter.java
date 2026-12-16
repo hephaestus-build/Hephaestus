@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.integration.figma.client.FigmaClient;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -117,9 +119,16 @@ public final class FigmaSubtreeFilter {
         private final Set<String> components = new HashSet<>();
         private final Set<String> sets = new HashSet<>();
         private final Set<String> styles = new HashSet<>();
+        private final Map<String, String> setByComponent = new HashMap<>();
+        private final Set<String> usedComponents = new HashSet<>();
+        private final Set<String> usedStyles = new HashSet<>();
 
         void add(FigmaClient.Node node) {
-            components.addAll(node.components().propertyNames());
+            for (var entry : node.components().properties()) {
+                components.add(entry.getKey());
+                var set = entry.getValue().path("componentSetId");
+                if (set.isString()) setByComponent.put(entry.getKey(), set.stringValue());
+            }
             sets.addAll(node.componentSetIds());
             styles.addAll(node.styles().propertyNames());
         }
@@ -129,7 +138,14 @@ public final class FigmaSubtreeFilter {
             Set<String> bodies;
             switch (node.path("type").stringValue()) {
                 case "COMPONENT" -> bodies = components;
-                case "COMPONENT_SET" -> bodies = sets;
+                case "COMPONENT_SET" -> {
+                    bodies = sets;
+                    for (var variant : node.path("children")) {
+                        if ("COMPONENT".equals(variant.path("type").asString(""))
+                                && variant.path("id").isString())
+                            setByComponent.put(variant.path("id").stringValue(), id);
+                    }
+                }
                 default -> {
                     return;
                 }
@@ -138,7 +154,21 @@ public final class FigmaSubtreeFilter {
             else bodies.add(id);
         }
 
+        /** Only references in the visible copy count. A shared page can contain unrelated teams' libraries. */
+        void references(JsonNode node) {
+            var component = node.path("componentId");
+            if ("INSTANCE".equals(node.path("type").stringValue()) && component.isString())
+                usedComponents.add(component.stringValue());
+            for (var style : node.path("styles")) {
+                if (style.isString()) usedStyles.add(style.stringValue());
+            }
+        }
+
         List<Limitation> list() {
+            components.retainAll(usedComponents);
+            setByComponent.keySet().retainAll(usedComponents);
+            sets.retainAll(new HashSet<>(setByComponent.values()));
+            styles.retainAll(usedStyles);
             var limitations = new ArrayList<Limitation>();
             limitations.addAll(Collections.nCopies(hiddenNodes, Limitation.HIDDEN));
             limitations.addAll(Collections.nCopies(components.size(), Limitation.EXTERNAL_COMPONENT));
@@ -158,6 +188,7 @@ public final class FigmaSubtreeFilter {
             var next = pending.remove();
             var source = next.source();
             copyFields(source, next.target());
+            omissions.references(next.target());
             if (!source.has("children")) continue;
             var children = next.target().putArray("children");
             if (contentsHidden(source)) continue;
@@ -202,12 +233,7 @@ public final class FigmaSubtreeFilter {
                 if (entry.getValue().isString()) styles.set(entry.getKey(), entry.getValue());
             });
         }
-        if (source.path("componentProperties").isObject()) {
-            var properties = target.putObject("componentProperties");
-            source.path("componentProperties")
-                    .properties()
-                    .forEach(entry -> scalars(entry.getValue(), properties.putObject(entry.getKey()), "type", "value"));
-        }
+        // componentProperties can repeat hidden text and names from an external set. Visible text is in children.
         if (source.path("overrides").isArray()) {
             var overrides = target.putArray("overrides");
             for (var override : source.path("overrides")) {
