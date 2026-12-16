@@ -138,6 +138,8 @@ public class FeedbackDecisionService {
                 .contentDigest(contentDigest)
                 .decidedAt(now)
                 .build());
+        if (action == FeedbackDecisionAction.RESTORE && feedback.getDestination() == FeedbackDestination.ON_WORK)
+            copies.requestRestore(workspaceId, feedbackId);
         if ((action == FeedbackDecisionAction.WITHDRAW || action == FeedbackDecisionAction.RESTORE)
                 && feedback.getDestination() == FeedbackDestination.ON_WORK
                 && send.map(row -> row.getState() == FeedbackSendState.DONE).orElse(true)) {
