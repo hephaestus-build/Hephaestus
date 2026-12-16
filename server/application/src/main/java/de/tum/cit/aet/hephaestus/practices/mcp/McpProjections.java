@@ -237,7 +237,8 @@ final class McpProjections {
     static final String ITEM_REFERENCE_SCHEMA = """
             {"type": "object", "required": ["id", "kind", "provider", "label"], "additionalProperties": false,
              "properties": {"id": {"type": "string", "description": "The item id, which list_reviews takes as itemId"},
-                            "kind": {"type": "string"}, "provider": {"type": ["string", "null"]},
+                            "kind": {"type": "string", "description": "The item kind. create_practice lists each kind with its name"},
+                            "provider": {"type": ["string", "null"]},
                             "label": {"type": ["string", "null"], "description": "owner/name#number, or owner/name!number for a GitLab merge request, for source control items; null otherwise"}}}
             """;
 

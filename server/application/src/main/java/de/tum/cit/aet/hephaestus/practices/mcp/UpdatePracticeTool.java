@@ -61,7 +61,8 @@ class UpdatePracticeTool implements McpTool {
                         "Change a practice",
                         "Changes to criteria, evidence, applicability, attribution, scripts, scans or review limits save"
                                 + " the whole edit beside the current version. Pass proposedVersionId as practiceVersionId to try_practice and"
-                                + " ask an admin to review it in Practice setup in the web app. Other edits apply directly. Name"
+                                + " approve it in Practice setup in the web app: this client cannot approve it, and the current version stays"
+                                + " in use until an admin does. Other edits apply directly. Name"
                                 + " the expectedVersionId from get_practice; if the practice changed since, nothing is saved."
                                 + " Set reviewedBy.by to NOBODY, with humanReason null and the current limits, to stop"
                                 + " reviewing a practice: it keeps its reads, script, scan and limits unused. Undo it by"
