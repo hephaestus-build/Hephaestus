@@ -85,6 +85,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
 | `ENTRY_DELETED` | `workspaceId`, `entryId`: a conversation message, or a team member's question that its author took back. A question also has `accountId`, its author | `conversation.message_deleted` |
+| `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`: a developer's whole conversation in a workspace, every entry created at or before `through` | `conversation.deleted` |
 | `RECORD_DELETED` | `recordId` | the fact's object in the journal bucket |
 | `TEAM_VERSION_WITHDRAWN` | `workspaceId`, `versionId` | the journal event |
 | `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy` | the journal event |
