@@ -10,10 +10,11 @@ import java.util.UUID;
 public interface MentorDispatchFence {
     /**
      * Runs {@code send} in a transaction that holds the person-data copy fence shared, then the attempt's fence: a live
-     * lease at {@code leaseEpoch} on the frozen route of {@code modelId} and {@code connectionId}, and the owner's or
+     * lease at {@code leaseEpoch} on the frozen route of {@code modelId} and {@code connectionId} in {@code catalog}, and the owner's or
      * the team's authority over the review.
      */
-    Admission send(UUID attemptId, long leaseEpoch, long modelId, long connectionId, Runnable send);
+    Admission send(
+            UUID attemptId, long leaseEpoch, ModelCatalog catalog, long modelId, long connectionId, Runnable send);
 
     /** Whether the call was sent. */
     enum Admission {

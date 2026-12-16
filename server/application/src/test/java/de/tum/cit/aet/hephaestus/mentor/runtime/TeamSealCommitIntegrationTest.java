@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
@@ -219,7 +220,7 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
                 teamId,
                 workspace);
         admitSealedReview();
-        FrozenRoute route = FrozenRoute.workspace(workspace, 11L, 12L);
+        FrozenRoute route = FrozenRoute.workspace(workspace, ModelCatalog.WORKSPACE, 11L, 12L);
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {
             @Override
             public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef sealed) {
@@ -420,7 +421,22 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(send(lease, 11L, sent)).isEqualTo(MentorDispatchFence.Admission.SENT);
         assertThat(send(lease, 99L, sent)).as("another model").isEqualTo(MentorDispatchFence.Admission.ENDED);
-        assertThat(fence().send(lease.attemptId(), lease.leaseEpoch() + 1, 11L, 12L, sent::incrementAndGet))
+        assertThat(fence().send(
+                                lease.attemptId(),
+                                lease.leaseEpoch(),
+                                ModelCatalog.INSTANCE,
+                                11L,
+                                12L,
+                                sent::incrementAndGet))
+                .as("the other catalog's model with the same ids")
+                .isEqualTo(MentorDispatchFence.Admission.ENDED);
+        assertThat(fence().send(
+                                lease.attemptId(),
+                                lease.leaseEpoch() + 1,
+                                ModelCatalog.WORKSPACE,
+                                11L,
+                                12L,
+                                sent::incrementAndGet))
                 .as("another epoch")
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace);
@@ -502,7 +518,13 @@ class TeamSealCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     private MentorDispatchFence.Admission send(TeamAttemptLease lease, long model, AtomicInteger sent) {
-        return fence().send(lease.attemptId(), lease.leaseEpoch(), model, 12L, sent::incrementAndGet);
+        return fence().send(
+                        lease.attemptId(),
+                        lease.leaseEpoch(),
+                        ModelCatalog.WORKSPACE,
+                        model,
+                        12L,
+                        sent::incrementAndGet);
     }
 
     /** Records what a read of the review finds as the attempt's basis, under the read's locks. */

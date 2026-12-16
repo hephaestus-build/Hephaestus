@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEvidenceBasis;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptCredential;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalAttemptLeases;
@@ -369,10 +370,21 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
         List<Function<AttemptCredential, AttemptCredential>> wrong = List.of(
                 c -> new AttemptCredential(
+                        c.accountId(),
+                        c.attemptId(),
+                        c.leaseEpoch(),
+                        c.leaseToken(),
+                        ModelCatalog.INSTANCE,
+                        MODEL,
+                        CONNECTION,
+                        c.payer(),
+                        c.payerWorkspaceId()),
+                c -> new AttemptCredential(
                         linkedAccount(),
                         c.attemptId(),
                         c.leaseEpoch(),
                         c.leaseToken(),
+                        c.catalog(),
                         MODEL,
                         CONNECTION,
                         c.payer(),
@@ -382,6 +394,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         c.attemptId(),
                         c.leaseEpoch() + 1,
                         c.leaseToken(),
+                        c.catalog(),
                         MODEL,
                         CONNECTION,
                         c.payer(),
@@ -391,6 +404,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         c.attemptId(),
                         c.leaseEpoch(),
                         UUID.randomUUID(),
+                        c.catalog(),
                         MODEL,
                         CONNECTION,
                         c.payer(),
@@ -400,6 +414,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         c.attemptId(),
                         c.leaseEpoch(),
                         c.leaseToken(),
+                        c.catalog(),
                         MODEL + 1,
                         CONNECTION,
                         c.payer(),
@@ -409,6 +424,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         c.attemptId(),
                         c.leaseEpoch(),
                         c.leaseToken(),
+                        c.catalog(),
                         MODEL,
                         CONNECTION + 1,
                         c.payer(),
@@ -418,6 +434,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         c.attemptId(),
                         c.leaseEpoch(),
                         c.leaseToken(),
+                        c.catalog(),
                         MODEL,
                         CONNECTION,
                         PayerKind.PERSONAL_PURSE,
@@ -427,6 +444,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                         c.attemptId(),
                         c.leaseEpoch(),
                         c.leaseToken(),
+                        c.catalog(),
                         MODEL,
                         CONNECTION,
                         c.payer(),
@@ -708,7 +726,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
 
         // Every personal term stays frozen: only the payer differs, so this row isolates the payer check.
         owner.update(
-                "UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ? WHERE id = ?",
+                "UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_model_catalog = 'WORKSPACE', route_workspace_id = ? WHERE id = ?",
                 workspace,
                 lease.attemptId());
         assertThat(isCurrent(personal(lease, frozen)))
@@ -740,7 +758,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = claimOne(WorkClass.INTERACTIVE);
         freezeOn(lease, admitted);
         owner.update(
-                "UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ? WHERE id = ?",
+                "UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_model_catalog = 'WORKSPACE', route_workspace_id = ? WHERE id = ?",
                 workspace,
                 lease.attemptId());
 
@@ -1571,7 +1589,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** What prepare (R2a4) freezes: the payer, model and connection of the route. */
     private void prepare(AttemptLease lease) {
         owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_workspace_id = ?, route_model_id = ?,
+                UPDATE mentor_attempt SET route_payer = 'WORKSPACE', route_model_catalog = 'WORKSPACE', route_workspace_id = ?, route_model_id = ?,
                     route_connection_id = ? WHERE id = ?
                 """, workspace, MODEL, CONNECTION, lease.attemptId());
     }
@@ -1618,6 +1636,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                 lease.attemptId(),
                 lease.leaseEpoch(),
                 lease.leaseToken(),
+                ModelCatalog.WORKSPACE,
                 MODEL,
                 CONNECTION,
                 PayerKind.WORKSPACE,
@@ -1657,7 +1676,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     /** What personal admission freezes on a held attempt: the purse pays, on {@link #route}'s terms. */
     private void freezePersonal(AttemptLease lease) {
         owner.update("""
-                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_workspace_id = NULL, route_model_id = ?,
+                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_model_catalog = 'INSTANCE', route_workspace_id = NULL, route_model_id = ?,
                     route_connection_id = ?, route_tier = 'CLOUD', route_price_id = 1,
                     route_context_window_tokens = 128000, route_max_output_tokens = 4096
                 WHERE id = ?
@@ -1721,7 +1740,7 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private void freezeOn(AttemptLease lease, PersonalRoute route) {
         owner.update(
                 """
-                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_workspace_id = NULL, route_model_id = ?,
+                UPDATE mentor_attempt SET route_payer = 'PERSONAL_PURSE', route_model_catalog = 'INSTANCE', route_workspace_id = NULL, route_model_id = ?,
                     route_connection_id = ?, route_tier = ?, route_price_id = ?, route_context_window_tokens = ?,
                     route_max_output_tokens = ?
                 WHERE id = ?

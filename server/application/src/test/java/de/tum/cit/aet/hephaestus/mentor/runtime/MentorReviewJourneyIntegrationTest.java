@@ -67,6 +67,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.feedback.PostedText;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewRouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
@@ -322,7 +323,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         ReviewRouteAdmission routes = new ReviewRouteAdmission() {
             @Override
             public RouteAdmission admitReview(ReviewScope scope, SealedReviewRef review) {
-                return new RouteAdmission.Admitted(FrozenRoute.workspace(review.workspaceId(), 11L, 12L));
+                return new RouteAdmission.Admitted(
+                        FrozenRoute.workspace(review.workspaceId(), ModelCatalog.WORKSPACE, 11L, 12L));
             }
 
             @Override

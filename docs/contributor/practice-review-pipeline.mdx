@@ -1428,6 +1428,12 @@ The limit itself never grows.
 When the lean call is cut too, the review ends with `OUTPUT_LIMIT`, and a team post stays silent.
 The outcome is never `ANSWER_INVALID`: an admin can act on the model's limit or effort ([Troubleshooting](/admin/troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)).
 
+An attempt freezes its route before its first call: the payer, the model, the connection and the catalog that numbers them.
+The instance catalog and each workspace's own catalog number their rows apart, so the same IDs can name a model in each.
+Every later match of the route compares the catalog too: the dispatch fence, the lease check, and the check that the route is still current.
+A person's own model is always an instance model.
+The route freezes a person's model limits, and reads a workspace model's limits again for each call.
+
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
 `ReviewCallRefusals` ends, counts and logs the refusal for all three.
 Its `limits_changed` value is the end reason `LIMIT_REACHED`.

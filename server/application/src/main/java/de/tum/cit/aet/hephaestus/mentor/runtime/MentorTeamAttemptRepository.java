@@ -409,7 +409,8 @@ public interface MentorTeamAttemptRepository extends Repository<MentorAttempt, U
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET route_payer = :#{#r.payer().name()},
-                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint), route_model_id = :#{#r.modelId()},
+                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint),
+                route_model_catalog = :#{#r.catalog().name()}, route_model_id = :#{#r.modelId()},
                 route_connection_id = :#{#r.connectionId()}
             WHERE workspace_id = :#{#l.team().workspaceId()} AND team_id = :#{#l.team().teamId()}
                 AND owner_kind = 'TEAM' AND id = :#{#l.attemptId()}
