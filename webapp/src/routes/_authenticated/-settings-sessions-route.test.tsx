@@ -97,9 +97,10 @@ describe("active sessions on the settings page", () => {
 		);
 		renderRouteAt("/settings");
 		const region = await sessionsRegion();
+		// A row's button reads "Signing out …" while its request runs.
 		const signOut = (name: string) =>
 			within(within(region).getByRole("listitem", { name })).getByRole("button", {
-				name: `Sign out ${name}`,
+				name: /^Sign(?:ing)? out /u,
 			});
 		await within(region).findByRole(
 			"listitem",
@@ -200,9 +201,10 @@ describe("active sessions on the settings page", () => {
 		renderRouteAt("/settings");
 		const region = await sessionsRegion();
 		await within(region).findByRole("listitem", { name: extension }, ROUTE_RENDER_WAIT);
+		// A row's button reads "Signing out …" while its request runs.
 		const signOut = (name: string) =>
 			within(within(region).getByRole("listitem", { name })).getByRole("button", {
-				name: `Sign out ${name}`,
+				name: /^Sign(?:ing)? out /u,
 			});
 
 		fireEvent.click(signOut(extension));

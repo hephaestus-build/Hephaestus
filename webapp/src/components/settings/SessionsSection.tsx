@@ -278,10 +278,10 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 											state.onRevoke(session.sessionId);
 										}
 									}}
-									aria-label={`Sign out ${name}`}
+									aria-label={isRevokingThis ? `Signing out ${name}` : `Sign out ${name}`}
 									data-agent-hidden
 								>
-									Sign out
+									{isRevokingThis ? "Signing out…" : "Sign out"}
 								</Button>
 							)}
 						</div>
@@ -316,8 +316,14 @@ export function SessionsSection({ state }: SessionsSectionProps) {
 									className="mt-1 shrink-0"
 									data-agent-hidden
 								>
-									Sign out {otherSessionCount} other{" "}
-									{otherSessionCount === 1 ? "session" : "sessions"}
+									{state.revokingOthers ? (
+										"Signing out…"
+									) : (
+										<>
+											Sign out {otherSessionCount} other{" "}
+											{otherSessionCount === 1 ? "session" : "sessions"}
+										</>
+									)}
 								</Button>
 							}
 						/>
