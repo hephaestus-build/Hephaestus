@@ -468,6 +468,16 @@ class ScanCallGuardTest extends BaseUnitTest {
         verify(jobs, never()).findCall(any(), anyLong());
     }
 
+    /** A person's lean call after a cut answer is served while the epoch holds the first call and one retried call. */
+    @Test
+    void shouldServeAPersonsLeanCallAfterTwoCallsOfItsEpoch() {
+        ordinaryReview();
+        mentorAnswers(1L, 2);
+
+        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+                .isEmpty();
+    }
+
     @Test
     void shouldRefuseAMentorCallPastTwiceTheCallsOfItsEpoch() {
         ordinaryReview();

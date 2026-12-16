@@ -1392,7 +1392,7 @@ An answer that the provider stopped at the call's output limit is no reply, even
 A reasoning model can spend the whole limit on its reasoning, so the same call would be cut again.
 When an admin set the model's reasoning effort, the next call is lean: it asks for the effort `none`.
 This holds for a person's review, a work place's review and a team's calls.
-With **Provider default**, or on the Messages API, no effort lowers the reasoning, so the lean call answers `Answer.Cut` without a call.
+With **Provider default**, at the effort `none` already, or on the Messages API, no effort lowers the reasoning, so the lean call answers `Answer.Cut` without a call.
 The limit itself never grows.
 
 When the lean call is cut too, the review ends with `OUTPUT_LIMIT`, and a team post stays silent.
