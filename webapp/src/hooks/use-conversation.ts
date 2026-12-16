@@ -116,15 +116,15 @@ function usePendingMessages(
 	});
 	const storedRequests = new Set(stored.map(({ requestId }) => requestId));
 	const latest = new Map<string, PendingMessage>();
-	const storedFailures = new Set<string>();
+	const storedSends = new Set<string>();
 	for (const { request, status, error, submittedAt } of sends) {
 		if (request === undefined || request.parentEntryId !== parentEntryId) {
 			continue;
 		}
 		const { requestId, text } = request;
 		if (status === "idle" || storedRequests.has(requestId)) {
-			if (status === "error") {
-				storedFailures.add(requestId);
+			if (storedRequests.has(requestId)) {
+				storedSends.add(requestId);
 			}
 			latest.delete(requestId);
 			continue;
@@ -137,14 +137,16 @@ function usePendingMessages(
 				: { ...base, status: "sending" },
 		);
 	}
-	// The server stored this send although its request failed. It is forgotten, not only hidden: a
-	// delete that takes the stored copy off the screen must not bring its words back as unsent.
+	// The server stored these sends, whether their requests have ended or not. They are forgotten, not
+	// only hidden: a delete that takes a stored copy off the screen must not bring its words back as
+	// sending or unsent. Forgetting at first sight also covers a delete whose new scope reaches the
+	// pages before its own response, and a delete made elsewhere.
 	useEffect(() => {
-		if (storedFailures.size > 0) {
+		if (storedSends.size > 0) {
 			forgetSends(
 				queryClient,
 				workspaceSlug,
-				({ requestId }) => requestId !== undefined && storedFailures.has(requestId),
+				({ requestId }) => requestId !== undefined && storedSends.has(requestId),
 			);
 		}
 	});
@@ -388,6 +390,7 @@ export function useDeleteConversation(
 			observeScopeEpoch(queryClient, workspaceSlug, epoch);
 			// A send whose response was lost may have been stored, and then this delete erased it. One
 			// still in flight stays: if it fails, the words the developer typed must not just vanish.
+			// That holds for the main conversation only: a thread's reply goes with its thread.
 			forgetSends(queryClient, workspaceSlug, ({ status }) => status !== "pending");
 			rereadInOrder(queryClient, workspaceSlug, async () =>
 				forgetConversation(queryClient, workspaceSlug),

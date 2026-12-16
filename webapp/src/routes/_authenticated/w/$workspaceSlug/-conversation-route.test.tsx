@@ -913,6 +913,46 @@ it("keeps a question still on its way when the conversation is deleted, and offe
 	expect(screen.getAllByText("A question still on its way")).toHaveLength(1);
 });
 
+it("does not show a deleted question as sending when its stored copy showed before its request ended", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "ANSWER", text: "An answer beside a stalled request" });
+	serve(fake);
+	const held = deferred();
+	server.use(
+		http.post<PathParams, ConversationTurnRequest>(
+			"*/workspaces/acme/conversation/turns",
+			async ({ request }) => {
+				const { text, requestId } = await request.json();
+				fake.add({ kind: "USER", text, requestId });
+				await held.promise;
+				return HttpResponse.error();
+			},
+			{ once: true },
+		),
+	);
+
+	const { queryClient } = renderRouteAtWithRouter("/w/acme/conversation");
+	await ask("A question behind a stalled response");
+	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
+	// The stored copy is in the pages while the request is still on its way.
+	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await waitFor(() => expect(screen.queryByText("An answer beside a stalled request")).toBeNull());
+	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+	expect(screen.queryByText("A question behind a stalled response")).toBeNull();
+	held.resolve();
+	await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+	expect(screen.queryByText("A question behind a stalled response")).toBeNull();
+});
+
 it("forgets a failed send once its stored copy shows, so a delete elsewhere cannot bring it back", async () => {
 	const fake = new ConversationFake();
 	serve(fake);
