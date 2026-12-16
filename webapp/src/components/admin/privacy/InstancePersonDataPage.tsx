@@ -392,6 +392,11 @@ function RequestCard({
 								Erasure does not remove provider comments. Remove them first. The runbook section on
 								un-delivering external feedback explains how.
 							</p>
+							<p className="mt-2">
+								If a line says that a provider write is unresolved, remove nothing for it yet. Open
+								that feedback and select <strong>Check delivery</strong>. A copy that the check
+								confirms then appears here as a comment to remove.
+							</p>
 							<ul className="mt-2 space-y-1">
 								{adminCopies.map((delivery) => (
 									<li key={`${delivery.workspaceId}:${delivery.locator}`} className="break-all">

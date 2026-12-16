@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
@@ -78,6 +79,7 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -555,6 +557,94 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
             assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
             assertThat(waitingForAdministrator(events)).isEqualTo(1);
         }
+    }
+
+    /**
+     * A replayed account erasure that meets a copy whose provider write is unresolved is admitted and waits for an
+     * administrator with its hold. Only a running server can check the copy's delivery, so startup goes on. The request
+     * page names the copy, Resume names it again while it is unresolved, and the erasure finishes once it is settled.
+     */
+    @Test
+    void shouldStartAndHoldARestoredAccountErasureThatMeetsAnUnresolvedCopy() throws Exception {
+        var store = new GrowingStore();
+        var growing = growingService(store);
+        store.add("before the restore", null);
+        store.unresolved(true);
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long person = account("Person with an unresolved copy");
+        long provider = githubProvider();
+        String subject = Long.toString(7_000_000 + person % 1_000_000);
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                        + " VALUES (?,?,?,'',now(),'MANUAL')",
+                person,
+                provider,
+                subject);
+
+        var events = recover(
+                manifest(personFacts(
+                        administratorId,
+                        "{\"accountId\":%d,\"identities\":[],\"externalCopiesRemoved\":false}".formatted(person))),
+                growing);
+
+        UUID request = jdbc.queryForObject(
+                "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
+                UUID.class,
+                Long.toString(person));
+        var stopped = new StoppedErasure(Objects.requireNonNull(request), administratorId, person, provider, subject);
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+        assertThat(store.erased()).isEmpty();
+        assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+        assertThat(growing.get(stopped.request()).copies())
+                .as("the request page names the copy for the administrator")
+                .contains(new PersonDataService.ListedCopy(
+                        0, GrowingStore.UNRESOLVED_COPY, PersonDataService.CopyHandler.ADMINISTRATOR));
+
+        assertThatThrownBy(() -> growing.requestErasure(stopped.request(), administratorId, false, true))
+                .isInstanceOf(PersonDataCopyUnresolved.class)
+                .hasMessageContaining(GrowingStore.UNRESOLVED_REASON);
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+
+        store.unresolved(false);
+        growing.requestErasure(stopped.request(), administratorId, false, false);
+        growing.run(stopped.request());
+
+        assertStopped(stopped, "COMPLETE", null, false);
+        assertThat(store.erased()).extracting(row -> row.columns().get("key")).containsExactly("before the restore");
+    }
+
+    /** A replayed erasure of identities without an account waits the same way, and startup goes on. */
+    @Test
+    void shouldStartAndHoldARestoredIdentityErasureThatMeetsAnUnresolvedCopy() throws Exception {
+        var store = new GrowingStore();
+        var growing = growingService(store);
+        store.add("before the restore", null);
+        store.unresolved(true);
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long provider = githubProvider();
+        String subject = Long.toString(5_000_000 + administratorId % 1_000_000);
+
+        var events = recover(factsManifest(administratorId, """
+                        {"kind":"PERSON_ERASED","refs":{"identities":[
+                         {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                         "externalCopiesRemoved":false}}""".formatted(subject)), growing);
+
+        UUID request = jdbc.queryForObject(
+                "SELECT id FROM person_data_request WHERE administrator_account_id = ?", UUID.class, administratorId);
+        var stopped = new StoppedErasure(Objects.requireNonNull(request), administratorId, 0, provider, subject);
+        assertStopped(stopped, "FAILED", RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR, true);
+        assertThat(waitingForAdministrator(events)).isEqualTo(1);
+        assertThat(store.erased()).isEmpty();
+        assertThat(growing.get(stopped.request()).copies())
+                .contains(new PersonDataService.ListedCopy(
+                        0, GrowingStore.UNRESOLVED_COPY, PersonDataService.CopyHandler.ADMINISTRATOR));
     }
 
     /**
@@ -2866,10 +2956,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     @PersonDataStores({"recovery_growing_store"})
     private record GrowingStores(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 
-    /** A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. */
+    /**
+     * A store whose rows a test adds after the admission. A row with a locator is a copy outside Hephaestus. While a test
+     * marks a copy unresolved, the store refuses as a copy whose provider write nothing settled does.
+     */
     private static final class GrowingStore implements PersonDataContributor {
+        static final String UNRESOLVED_COPY = "Copy 1: unresolved provider write. Check its delivery.";
+        static final String UNRESOLVED_REASON = "Copy 1 has an unresolved provider write.";
+
         private final List<PersonDataSelection.RowKey> rows = new CopyOnWriteArrayList<>();
         private final List<PersonDataSelection.RowKey> erased = new CopyOnWriteArrayList<>();
+        private final AtomicBoolean unresolved = new AtomicBoolean();
+
+        void unresolved(boolean unresolved) {
+            this.unresolved.set(unresolved);
+        }
 
         void add(String key, @Nullable String locator) {
             rows.add(new PersonDataSelection.RowKey(
@@ -2902,12 +3003,21 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
 
         @Override
+        public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
+            if (unresolved.get()) throw new PersonDataCopyUnresolved(UNRESOLVED_REASON, List.of());
+        }
+
+        @Override
         public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
-            return selection.rows().stream()
+            var copies = selection.rows().stream()
                     .map(row -> row.columns().get("locator"))
                     .filter(Objects::nonNull)
                     .map(locator -> new ExternalDelivery(0, locator))
                     .toList();
+            if (!unresolved.get()) return copies;
+            var listed = new ArrayList<>(copies);
+            listed.add(new ExternalDelivery(0, UNRESOLVED_COPY));
+            throw new PersonDataCopyUnresolved(UNRESOLVED_REASON, listed);
         }
     }
 
