@@ -136,9 +136,10 @@ public class SlackPersonErasureService {
      * lock timeout fails the publication, which the registry retries ({@code NotificationRedeliveryJob}). The erasure
      * selects the results again, so a retry erases what is there and an empty one does nothing.
      *
-     * <p>It erases the results of the stored account first and only then reads the account that the Slack identity
-     * belongs to now. An absorption locks the results that it moves. The first erasure locks the same rows, so it
-     * waits for the absorption to commit, and the read after it sees the moved identity.
+     * <p>It erases the results of the stored account first and only then reads the account that holds the Slack
+     * identity now, also when a disconnect disabled the link. An absorption locks the results that it moves. The first
+     * erasure locks the same rows, so it waits for the absorption to commit, and the read after it sees the moved
+     * identity.
      */
     @ApplicationModuleListener
     public void onOptOutResultErasure(OptOutResultErasure event) {
@@ -149,7 +150,7 @@ public class SlackPersonErasureService {
         Long current = subject == null
                 ? null
                 : identities
-                        .resolveLinkedAccountId(subject.teamId(), subject.subject())
+                        .resolveLinkHolderAccountId(subject.teamId(), subject.subject())
                         .filter(account -> account != event.accountId())
                         .orElse(null);
         if (current != null)

@@ -217,6 +217,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         when(identityResolver.resolveLinkedAccountId(any(), anyString()))
                 .thenAnswer(invocation -> accountIdentities.resolveAccountId(
                         slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
+        when(identityResolver.resolveLinkHolderAccountId(any(), anyString()))
+                .thenAnswer(invocation -> accountIdentities.resolveHolderAccountId(
+                        slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
         ConnectionService connections = mock(ConnectionService.class);
         when(connections.findSlackConfig(workspaceId))
                 .thenReturn(Optional.of(new ConnectionConfig.SlackConfig(TEAM, null, null, Set.of())));
@@ -334,8 +337,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The opting-out Slack user belongs to an unclaimed account when the opt-out stores the publication. Before the
-     * redelivery, a sign-in absorbs that account into a claimed one and moves the results with it. The redelivery reads
-     * the account that the Slack identity belongs to now and erases the moved results too.
+     * redelivery, a sign-in absorbs that account into a claimed one and moves the results with it, and the person then
+     * disconnects Slack. The redelivery reads the account that holds the disabled Slack identity now and erases the
+     * moved results too.
      */
     @Test
     void shouldEraseTheResultsOfTheAbsorbingAccountWhenAnAbsorptionMovesThemBeforeTheRedelivery() throws Exception {
@@ -363,12 +367,27 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT person_account_id FROM result WHERE id = ?", Long.class, slackConv.resultId()))
                 .isEqualTo(meMemberId);
+        assertThat(jdbcTemplate.update(
+                        "UPDATE identity SET disabled_at = now()"
+                                + " WHERE provider_id = ? AND provider_user_key = ? AND team_key = ?",
+                        slackProviderId,
+                        OPTING_OUT_SLACK_USER,
+                        TEAM))
+                .isEqualTo(1);
 
         redeliverResultErasure();
 
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             assertThat(practiceResultRepository.findById(slackConv.resultId())).isEmpty();
             assertThat(feedbackRepository.findById(slackConv.feedbackId())).isEmpty();
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT count(*) FROM result WHERE workspace_id = ? AND person_account_id IN (?, ?)",
+                            Long.class,
+                            workspaceId,
+                            unclaimed,
+                            meMemberId))
+                    .isZero();
+            // A completed publication is deleted; a failed one stays for the next redelivery.
             assertThat(resultErasurePublications()).isZero();
         });
     }
