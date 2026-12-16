@@ -64,6 +64,7 @@ import {
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { toast } from "@/lib/toast";
 import { WorkProviderContext } from "@/lib/work-provider-context";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { type AuthContextType, useAuth } from "@/runtime/auth/AuthContext";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import { FeatureFlagDevTools } from "@/runtime/feature-flags/FeatureFlagDevTools";
@@ -763,7 +764,7 @@ function AppSidebarContainer({ getStarted }: { getStarted: ReactNode }) {
 		<AppSidebar
 			getStarted={getStarted}
 			isAdmin={workspaceAccess.isAdmin}
-			isOwner={workspaceAccess.role === "OWNER"}
+			isOwner={hasMinimumWorkspaceRole(workspaceAccess.role, "OWNER")}
 			isAppAdmin={isAppAdmin}
 			waitingReports={waitingReports}
 			showConversation={showConversation}

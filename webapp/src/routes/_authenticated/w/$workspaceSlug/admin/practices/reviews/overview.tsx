@@ -29,6 +29,7 @@ import { useReviewReadiness } from "@/hooks/use-review-readiness";
 import { useReviewScopeSources } from "@/hooks/use-review-scope-sources";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useSearchState } from "@/lib/search-params";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview",
@@ -142,7 +143,7 @@ function PracticeReviewOverviewRoute() {
 							<ReviewReadinessAction
 								readiness={readiness}
 								workspaceSlug={workspaceSlug}
-								isOwner={role === "OWNER"}
+								isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
 							/>
 						</ReviewReadinessBanner>
 					)
