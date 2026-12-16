@@ -13,6 +13,7 @@ import {
 	ScrollText,
 	Settings2,
 	Network,
+	Users,
 	Workflow,
 } from "lucide-react";
 
@@ -50,6 +51,9 @@ export function NavAdmin({
 	);
 	const onMembers = Boolean(matchRoute({ to: "/w/$workspaceSlug/admin/members", fuzzy: true }));
 	const onTeams = Boolean(matchRoute({ to: "/w/$workspaceSlug/admin/teams", fuzzy: true }));
+	const onTeamProjects = Boolean(
+		matchRoute({ to: "/w/$workspaceSlug/admin/team-projects", fuzzy: true }),
+	);
 	const onReview = Boolean(
 		matchRoute({ to: "/w/$workspaceSlug/admin/practices/review", fuzzy: true }),
 	);
@@ -177,6 +181,16 @@ export function NavAdmin({
 					>
 						<Network />
 						<span>Team setup</span>
+					</SidebarMenuButton>
+				</SidebarMenuItem>
+				<SidebarMenuItem>
+					<SidebarMenuButton
+						tooltip="Team projects"
+						isActive={onTeamProjects}
+						render={<Link to="/w/$workspaceSlug/admin/team-projects" params={{ workspaceSlug }} />}
+					>
+						<Users />
+						<span>Team projects</span>
 					</SidebarMenuButton>
 				</SidebarMenuItem>
 				{isOwner && (
