@@ -29,8 +29,8 @@ class ListTeamProjectsToolSizeTest {
                 ListTeamProjectsTool.ITEMS_PER_TEAM,
                 new ListTeamProjectsTool.Item(Long.toString(Long.MAX_VALUE), "team.design"));
         var teams = IntStream.range(0, ListTeamProjectsTool.PAGE_SIZE)
-                .mapToObj(index ->
-                        new ListTeamProjectsTool.Team(UUID.randomUUID().toString(), "n".repeat(100), setup, items))
+                .mapToObj(index -> new ListTeamProjectsTool.Team(
+                        UUID.randomUUID().toString(), "n".repeat(100), setup, items, true))
                 .toList();
 
         assertThat(McpResultSize.bytes(new ListTeamProjectsTool.Result(teams, Integer.MAX_VALUE, true)))

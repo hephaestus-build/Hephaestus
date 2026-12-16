@@ -96,7 +96,8 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
 
         JsonNode row = row(team);
 
-        assertThat(row.propertyNames()).containsExactlyInAnyOrder("teamId", "name", "reviewSetup", "items");
+        assertThat(row.propertyNames())
+                .containsExactlyInAnyOrder("teamId", "name", "reviewSetup", "items", "moreItems");
         assertThat(row.path("name").asString()).isEqualTo("Cups");
         assertThat(row.path("reviewSetup").propertyNames()).containsExactlyInAnyOrder("setupId", "practiceSlugs");
         assertThat(row.path("reviewSetup").path("setupId").asString())
@@ -119,6 +120,32 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(row.path("reviewSetup").isNull()).isTrue();
         assertThat(row.path("items").isEmpty()).isTrue();
+        assertThat(row.path("moreItems").asBoolean(true)).isFalse();
+    }
+
+    @Test
+    void shouldListTheTwentyNewestItemsAndSayWhenATeamHasMore() {
+        UUID crowded = team(course, "Forks");
+        var boards = new ArrayList<Long>();
+        for (int i = 0; i <= ListTeamProjectsTool.ITEMS_PER_TEAM; i++) boards.add(item(course, crowded));
+        UUID single = team(course, "Knives");
+        long only = item(course, single);
+
+        JsonNode many = row(crowded);
+        JsonNode one = row(single);
+
+        assertThat(many.path("items")
+                        .valueStream()
+                        .map(item -> item.path("itemId").asString())
+                        .toList())
+                .containsExactlyElementsOf(boards.reversed().stream()
+                        .limit(ListTeamProjectsTool.ITEMS_PER_TEAM)
+                        .map(String::valueOf)
+                        .toList());
+        assertThat(many.path("moreItems").asBoolean()).isTrue();
+        assertThat(one.path("items").size()).isOne();
+        assertThat(one.path("items").path(0).path("itemId").asString()).isEqualTo(Long.toString(only));
+        assertThat(one.path("moreItems").asBoolean(true)).isFalse();
     }
 
     @Test
