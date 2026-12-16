@@ -830,17 +830,85 @@ it("leaves no words in an open thread when the conversation is deleted somewhere
 	});
 	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
 
-	// Another device deletes the conversation: the server no longer has the thread.
+	// Another device deletes the conversation: the stream starts over with a snapshot of the new scope,
+	// and the server no longer has the thread.
 	fake.entries.length = 0;
 	fake.scopeEpoch = 1;
-	const turn = fake.addTurn({ status: "DONE", scopeEpoch: 1 });
 	act(() => {
-		stream.emit("turn", turn);
+		stream.emit("snapshot", fake.conversation());
 	});
 
 	await within(panel).findByText("We could not find this thread");
 	expect(screen.queryByText("A reply deleted elsewhere")).toBeNull();
 	expect(screen.queryByText("A parent answer deleted elsewhere")).toBeNull();
+});
+
+/** The server stores the next question, but its answer to the request never arrives. */
+function loseNextResponse(fake: ConversationFake) {
+	server.use(
+		http.post<PathParams, ConversationTurnRequest>(
+			"*/workspaces/acme/conversation/turns",
+			async ({ request }) => {
+				const { text, requestId } = await request.json();
+				fake.add({ kind: "USER", text, requestId });
+				return HttpResponse.error();
+			},
+			{ once: true },
+		),
+	);
+}
+
+async function ask(text: string) {
+	await userEvent.type(
+		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
+		`${text}{Enter}`,
+	);
+}
+
+it("does not bring a deleted question back as unsent when its response was lost", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "ANSWER", text: "An earlier answer" });
+	serve(fake);
+	loseNextResponse(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await ask("A question with a lost response");
+	await screen.findByRole("button", { name: /^Retry \(/u });
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await waitFor(() => expect(screen.queryByText("An earlier answer")).toBeNull());
+	expect(screen.queryByText("A question with a lost response")).toBeNull();
+	expect(screen.queryByRole("button", { name: /^Retry \(/u })).toBeNull();
+});
+
+it("forgets a failed send once its stored copy shows, so a delete elsewhere cannot bring it back", async () => {
+	const fake = new ConversationFake();
+	serve(fake);
+	loseNextResponse(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await ask("A question stored despite the error");
+	await screen.findByRole("button", { name: /^Retry \(/u });
+	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
+	// The stored copy takes the place of the unsent one.
+	await waitFor(() => expect(screen.queryByRole("button", { name: /^Retry \(/u })).toBeNull());
+	expect(screen.getAllByText("A question stored despite the error")).toHaveLength(1);
+
+	fake.entries.length = 0;
+	fake.scopeEpoch = 1;
+	act(() => {
+		stream.emit("snapshot", fake.conversation());
+	});
+
+	await waitFor(() => expect(screen.queryByText("A question stored despite the error")).toBeNull());
+	expect(screen.queryByRole("button", { name: /^Retry \(/u })).toBeNull();
 });
 
 it("keeps the conversation and says it was not deleted when the server refuses", async () => {

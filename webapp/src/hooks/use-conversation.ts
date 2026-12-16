@@ -3,6 +3,7 @@ import {
 	useMutation,
 	useMutationState,
 	useQuery,
+	type QueryClient,
 	useQueryClient,
 	type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
@@ -56,6 +57,20 @@ const NOT_SENT = "Hephaestus did not get this message.";
 
 const submitKey = (workspaceSlug: string) => ["submitConversationTurn", workspaceSlug] as const;
 
+/** Removes the workspace's sends that `matches` names from the unsent messages, every attempt of each. */
+function forgetSends(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	matches: (requestId: string | undefined) => boolean,
+) {
+	const sends = queryClient.getMutationCache();
+	for (const mutation of sends.findAll({ mutationKey: submitKey(workspaceSlug) })) {
+		if (matches(turnRequestOf(mutation.state.variables)?.requestId)) {
+			sends.remove(mutation);
+		}
+	}
+}
+
 function earlierOf<TData, TError>(
 	query: Pick<
 		UseInfiniteQueryResult<TData, TError>,
@@ -87,6 +102,7 @@ function usePendingMessages(
 	parentEntryId: string | undefined,
 	stored: ConversationEntry[],
 ): PendingMessage[] {
+	const queryClient = useQueryClient();
 	const sends = useMutationState({
 		filters: { mutationKey: submitKey(workspaceSlug) },
 		select: ({ state }) => ({
@@ -98,12 +114,16 @@ function usePendingMessages(
 	});
 	const storedRequests = new Set(stored.map(({ requestId }) => requestId));
 	const latest = new Map<string, PendingMessage>();
+	const storedFailures = new Set<string>();
 	for (const { request, status, error, submittedAt } of sends) {
 		if (request === undefined || request.parentEntryId !== parentEntryId) {
 			continue;
 		}
 		const { requestId, text } = request;
 		if (status === "idle" || storedRequests.has(requestId)) {
+			if (status === "error") {
+				storedFailures.add(requestId);
+			}
 			latest.delete(requestId);
 			continue;
 		}
@@ -115,6 +135,13 @@ function usePendingMessages(
 				: { ...base, status: "sending" },
 		);
 	}
+	// The server stored this send although its request failed. It is forgotten, not only hidden: a
+	// delete that takes the stored copy off the screen must not bring its words back as unsent.
+	useEffect(() => {
+		if (storedFailures.size > 0) {
+			forgetSends(queryClient, workspaceSlug, (id) => id !== undefined && storedFailures.has(id));
+		}
+	});
 	return [...latest.values()];
 }
 
@@ -243,14 +270,8 @@ function useVote(workspaceSlug: string) {
 /** Every write the developer can make to their conversation. A user view renders none of them. */
 export function useConversationActions(workspaceSlug: string): ConversationActions {
 	const queryClient = useQueryClient();
-	/** Removes every attempt to send one message from the unsent ones. */
 	const forgetSend = (requestId: string) => {
-		const sends = queryClient.getMutationCache();
-		for (const mutation of sends.findAll({ mutationKey: submitKey(workspaceSlug) })) {
-			if (turnRequestOf(mutation.state.variables)?.requestId === requestId) {
-				sends.remove(mutation);
-			}
-		}
+		forgetSends(queryClient, workspaceSlug, (id) => id === requestId);
 	};
 	const submit = useMutation({
 		...submitConversationTurnMutation(),
@@ -338,7 +359,8 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 
 /**
  * Deletes the developer's whole conversation. Everything the pages held leaves the cache and is read
- * again, so no deleted words stay on screen. `onDeleted` runs while the caller is still mounted.
+ * again, and every send still pending or failed is forgotten, so no deleted words stay on screen.
+ * `onDeleted` runs while the caller is still mounted.
  */
 export function useDeleteConversation(
 	workspaceSlug: string,
@@ -358,6 +380,8 @@ export function useDeleteConversation(
 		},
 		onSuccess: (epoch) => {
 			observeScopeEpoch(queryClient, workspaceSlug, epoch);
+			// A send whose response was lost may have been stored, and then this delete erased it.
+			forgetSends(queryClient, workspaceSlug, () => true);
 			rereadInOrder(queryClient, workspaceSlug, async () =>
 				forgetConversation(queryClient, workspaceSlug),
 			);
