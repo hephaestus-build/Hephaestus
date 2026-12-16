@@ -230,7 +230,7 @@ tags:
      is removed or belongs to another workspace, as for one that does not exist.
   name: team-project-work-end
 - description: |-
-    A workspace admin offers a team project the practice that reviews its work (ADR 0165). Every route answers 404 while
+    A workspace admin offers a team project the practices that review its work (ADR 0165). Every route answers 404 while
      team mentoring is off in the workspace, as the other team project routes do.
   name: team-review-setup
 - description: |-
@@ -9045,8 +9045,9 @@ paths:
       tags:
       - team-review-setup
     post:
-      description: Each offer is a new setup and replaces the team's last one. A review
-        that already started keeps the setup it started with.
+      description: Offer a set of practices that review the same kind of team work.
+        Each new offer replaces the team's last setup. A review that already started
+        keeps its setup.
       operationId: offerTeamReviewSetup
       parameters:
       - description: Workspace slug
@@ -9077,7 +9078,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/TeamReviewSetup"
           description: "The setup, new or offered earlier with the same request key,\
-            \ team and practice"
+            \ team and set of practices"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Choose 1 to 20 distinct positive practice IDs and supply a
+            request key
         "404":
           content:
             application/problem+json:
@@ -9097,7 +9105,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The practice does not review team work
+          description: The practices do not all review the same kind of team work
         "4XX":
           content:
             application/problem+json:
@@ -9110,7 +9118,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Offer a team project one practice as its review setup
+      summary: Offer a team project a set of practices as its review setup
       tags:
       - team-review-setup
   /workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end:
@@ -28699,18 +28707,24 @@ components:
     OfferTeamReviewSetupRequest:
       type: object
       properties:
-        practiceId:
-          type: integer
-          format: int64
-          description: A practice of the workspace that is in use.
-          exclusiveMinimum: 0
+        practiceIds:
+          type: array
+          description: Active practices in this workspace that review the same kind
+            of team work.
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+          maxItems: 20
+          minItems: 1
+          uniqueItems: true
         requestKey:
           type: string
           format: uuid
-          description: "A new id for each offer. The same id, team and practice again\
-            \ answers with the same setup."
+          description: Use a new ID for each offer. Reuse it with the same team and
+            set of practices to get the same setup.
       required:
-      - practiceId
+      - practiceIds
       - requestKey
     OffsetPageDTOAdminAccountView:
       type: object
@@ -38630,13 +38644,16 @@ components:
           type: string
           format: uuid
           description: The setup. A member submits work for review with it.
-        practiceId:
-          type: integer
-          format: int64
-          description: The practice that reviews the team's work.
+        practiceIds:
+          type: array
+          description: "The practices that review the team's work, in ascending ID\
+            \ order."
+          items:
+            type: integer
+            format: int64
       required:
       - id
-      - practiceId
+      - practiceIds
     TeamRevisit:
       type: object
       description: What a later review says about a decision that the team recorded.

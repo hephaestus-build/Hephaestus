@@ -453,7 +453,7 @@ TeamInfoDTO.parentId  # identifier
 TeamInfoDTO.repoPermissionCount  # repositories
 TeamProjectMemberDTO.accountId  # identifier
 TeamRefDTO.id  # identifier
-TeamReviewSetupDTO.practiceId  # identifier
+TeamReviewSetupDTO.practiceIds  # identifiers
 TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
 TeamVersionDTO.itemId  # identifier

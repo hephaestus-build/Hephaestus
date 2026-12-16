@@ -208,12 +208,13 @@ The review queue counts the review's jobs, but does not list them.
 The overview counts the review on that day, and the review timing leaves it out.
 Workspace owners and admins who belong to the team can read the full review and cancel it.
 
-A workspace owner or admin chooses the practice that reviews a team's work: they offer the team project one practice as its review setup.
-The practice must review team work, such as a team board. Hephaestus refuses an offer of a practice for pull requests or other provider work.
-No page does this yet. Owners and admins do it through the API.
+A workspace owner or admin offers a team project a set of practices through the API.
+This set is the team's review setup. It can include 1 to 20 active practices from the workspace.
+They must all review the same kind of team work, such as a team board.
+For example, one review can check a journey map against several practices.
 
-Each new offer replaces the last one.
-A review that already started keeps the setup and the practice that it started with.
+Each new offer replaces the previous set.
+A review that already started keeps its original setup and practices.
 After a withdrawal, the team has no review setup until the next offer.
 
 A member of the team asks for the review of a version that the team submitted.
@@ -230,7 +231,7 @@ These can hold an arrow or text.
 
 If the review failed or stopped before it checked every practice, a member can ask again.
 If a workspace owner or admin cancels it, the version is reviewed again only after they offer a review setup again.
-If a workspace owner or admin changes the practice, the next request starts a new review.
+If a workspace owner or admin changes any of the practices, the next request starts a new review.
 If the workspace does not let AI read team work, the request is refused, and no review starts.
 Owners and admins who are not in the team cannot ask for a team review.
 A member's requests count toward their hourly limit, together with their own reviews.

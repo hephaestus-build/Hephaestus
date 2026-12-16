@@ -2716,7 +2716,7 @@ export const zNotificationPreferences = z.object({
 });
 
 export const zOfferTeamReviewSetupRequest = z.object({
-	practiceId: z.int(),
+	practiceIds: z.array(z.int()).min(1).max(20),
 	requestKey: z.uuid(),
 });
 
@@ -6867,7 +6867,7 @@ export const zTeamReviewRequested = z.object({
  */
 export const zTeamReviewSetup = z.object({
 	id: z.uuid(),
-	practiceId: z.int(),
+	practiceIds: z.array(z.int()),
 });
 
 export const zTeamRevisitConclusion = z.enum([
