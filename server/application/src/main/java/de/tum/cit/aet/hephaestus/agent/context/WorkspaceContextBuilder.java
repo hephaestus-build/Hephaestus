@@ -37,10 +37,16 @@ import tools.jackson.databind.node.ObjectNode;
 public class WorkspaceContextBuilder {
     private static final Logger log = LoggerFactory.getLogger(WorkspaceContextBuilder.class);
 
-    // ADR 0161. Neither workspace source serves detail paths. No current source isolates a category in the grant.
+    // ADR 0161. Neither workspace source serves detail paths.
     private static final Set<Class<? extends ContentSource>> WORKSPACE_SOURCES =
             Set.of(PracticeCatalogContentSource.class, WorkspaceContentSource.class);
-    private static final Set<Class<? extends ContentSource>> GRANTED_ADDITIONS = Set.of();
+
+    /**
+     * The sources that a Slack grant adds: only those that hold one of the categories the grant's terms name (ADR 0161
+     * decision 4). No current source holds one without other personal data, so it is empty.
+     * {@code WorkspaceContextBuilderTest} pins it: a source added here also needs a test that names its category.
+     */
+    static final Set<Class<? extends ContentSource>> GRANTED_ADDITIONS = Set.of();
 
     private final List<ContentSource> conversationSources;
     private final List<ItemSource> itemSources;
