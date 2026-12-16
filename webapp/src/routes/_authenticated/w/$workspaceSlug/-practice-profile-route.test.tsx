@@ -1522,6 +1522,7 @@ const feedback: PracticePageFeedback = {
 	cleanNeeded: 3,
 	cleanWork: [],
 	evidence: [],
+	copy: null,
 };
 
 /** The practice's own picture and guide, as the server returns them for the open practice. */
@@ -2635,6 +2636,17 @@ const commandOf = (body: Record<string, unknown>, rest: Record<string, unknown>)
 	...rest,
 });
 
+/** The page's summary of a card read: its state and a staged copy's deadline, or none for a 404. */
+function summaryOf(read: unknown) {
+	if (!isRecord(read)) {
+		return null;
+	}
+	return {
+		state: String(read.copyState),
+		deadline: typeof read.deadlineAt === "string" ? read.deadlineAt : null,
+	};
+}
+
 /** A card of the page, and the control that opens its copy on the work. */
 async function copyCard(headline = feedback.headline) {
 	const article = await screen.findByRole("article", { name: headline }, ROUTE_RENDER_WAIT);
@@ -2707,6 +2719,8 @@ describe("the copy on the work of a feedback card", () => {
 	interface CardWire {
 		/** What each card read returns now, by feedback id; a missing id is the uniform 404. */
 		cards: Map<string, unknown>;
+		/** A summary that the page states instead of its card's, by feedback id. */
+		summaries: Map<string, PracticePageFeedback["copy"]>;
 		/** The bodies of every confirmation. */
 		posts: { feedbackId: string; body: Record<string, unknown> }[];
 		/** The ids of every card read. */
@@ -2732,6 +2746,7 @@ describe("the copy on the work of a feedback card", () => {
 	function serveCards(feedbackCards: PracticePageFeedback[], initial: Record<string, unknown>) {
 		const wire: CardWire = {
 			cards: new Map(Object.entries(initial)),
+			summaries: new Map(),
 			posts: [],
 			cardReads: [],
 			commandReads: [],
@@ -2741,8 +2756,14 @@ describe("the copy on the work of a feedback card", () => {
 			afterCommandRead: {},
 		};
 		server.use(
+			// As the server does, the page states of each card what its card read returns.
 			http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
-				HttpResponse.json(feedbackCards),
+				HttpResponse.json(
+					feedbackCards.map((item) => ({
+						...item,
+						copy: wire.summaries.get(item.id) ?? summaryOf(wire.cards.get(item.id)),
+					})),
+				),
 			),
 			http.get(
 				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card",
@@ -2982,6 +3003,8 @@ describe("the copy on the work of a feedback card", () => {
 
 	it("says there is no copy to show for a card the reader has no copy for", async () => {
 		const wire = serveCards([card(FIRST, feedback.headline)], {});
+		// The page read saw a copy that the card read no longer knows.
+		wire.summaries.set(FIRST, { state: "POSTED", deadline: null });
 		renderRouteAtWithRouter(PAGE);
 		const { article, toggle } = await copyCard();
 
@@ -2994,6 +3017,60 @@ describe("the copy on the work of a feedback card", () => {
 		);
 		expect(wire.cardReads).toStrictEqual([FIRST]);
 		expect(within(article).queryByRole("region", { name: "Copy on the work" })).toBeNull();
+	});
+
+	it("says the state of each copy on a cold load and reads no card", async () => {
+		const wire = serveCards(
+			[
+				card(FIRST, "Pull requests bundle a fix with a refactor"),
+				card(SECOND, "Tests miss the empty case"),
+			],
+			{
+				[FIRST]: {
+					copyState: "STAGED",
+					revision: REVISION,
+					allowedCommands: [],
+					item: WORK,
+					deadlineAt: "2026-09-10T14:00:00Z",
+					words: WORDS,
+					problems: [],
+				},
+				[SECOND]: posted,
+			},
+		);
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+
+		const staged = await copyCard("Pull requests bundle a fix with a refactor");
+		const onTheWork = await copyCard("Tests miss the empty case");
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+
+		expect(staged.toggle.getAttribute("aria-expanded")).toBe("false");
+		within(staged.article).getByText(/If posting has not started by .+, the copy is not posted\./u);
+		within(onTheWork.article).getByText("The copy is on the work.");
+		expect(wire.cardReads).toStrictEqual([]);
+	});
+
+	it.each([
+		{ summary: "is null", reads: {} },
+		{
+			summary: "says that the review put none",
+			reads: {
+				[FIRST]: { copyState: "NONE", revision: REVISION, allowedCommands: [], item: WORK },
+			},
+		},
+	])("shows nothing about a copy on a card whose summary $summary", async ({ reads }) => {
+		const wire = serveCards([card(FIRST, feedback.headline)], reads);
+		renderRouteAtWithRouter(PAGE);
+
+		const article = await screen.findByRole(
+			"article",
+			{ name: feedback.headline },
+			ROUTE_RENDER_WAIT,
+		);
+
+		expect(within(article).queryByRole("button", { name: "Copy on the work" })).toBeNull();
+		expect(within(article).queryByText(/copy/iu)).toBeNull();
+		expect(wire.cardReads).toStrictEqual([]);
 	});
 
 	it("reads no card on a cold load, and only the card that the reader opens", async () => {
@@ -3031,6 +3108,15 @@ describe("the copy on the work of a feedback card", () => {
 		const again = await copySection("Pull requests bundle a fix with a refactor");
 		await again.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
 		expect(wire.cardReads).toStrictEqual([FIRST, FIRST]);
+
+		// Closed, the card says what that read found, not what the page said on load.
+		await userEvent.click(bundled.toggle);
+		await within(bundled.article).findByText(
+			"You took the copy off the work.",
+			undefined,
+			SETTLE_WAIT,
+		);
+		expect(within(bundled.article).queryByText("The copy is on the work.")).toBeNull();
 	});
 
 	it("updates the two cards of one review together after a command on one", async () => {

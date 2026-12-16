@@ -1,6 +1,16 @@
-import type { CardCommandKind, CardProblem, FeedbackCard } from "@/api/types.gen";
+import type {
+	CardCommandKind,
+	CardProblem,
+	FeedbackCard,
+	FeedbackCopySummary,
+} from "@/api/types.gen";
 import type { CopyCommand, CopyCommands } from "@/components/practice-vocabulary/copy-commands";
-import type { CopyOnTheWork, CopyProblem } from "@/components/practice-vocabulary/copy-on-the-work";
+import type {
+	CopyOnTheWork,
+	CopyProblem,
+	CopyState,
+	CopySummary,
+} from "@/components/practice-vocabulary/copy-on-the-work";
 
 /** The commands that act on the whole copy. The problem commands live in each problem. */
 const CARD_COMMANDS: ReadonlySet<CardCommandKind> = new Set<CopyCommand>([
@@ -19,6 +29,29 @@ function isCardCommand(command: CardCommandKind): command is CopyCommand {
  */
 function problemOf({ problemId, label }: CardProblem): CopyProblem {
 	return { problemId, label, excluded: false, exclusionAllowed: false };
+}
+
+/** The state that the page shows for each state of the summary. Any other code reads as unknown. */
+const SUMMARY_STATE = new Map<string, CopyState>(
+	Object.entries({
+		NONE: "NONE",
+		STAGED: "STAGED",
+		APPROVAL_REQUIRED: "UNKNOWN",
+		POSTING: "POSTING",
+		READBACK_FAILED: "READBACK_FAILED",
+		POSTED: "POSTED",
+		WITHDRAWN: "WITHDRAWN",
+		DEADLINE_PASSED: "DEADLINE_PASSED",
+		WITHHELD: "WITHHELD",
+	} satisfies Record<FeedbackCopySummary["state"], CopyState>),
+);
+
+/** The page read's summary of a card's copy, in the words of the closed card. */
+export function toCopySummary({ state, deadline }: FeedbackCopySummary): CopySummary {
+	return {
+		copyState: SUMMARY_STATE.get(state) ?? "UNKNOWN",
+		deadlineAt: deadline ?? undefined,
+	};
 }
 
 /**

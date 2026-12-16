@@ -33,6 +33,7 @@ import {
 	type CopyProblem,
 	type CopyWords,
 	noteLocation,
+	stagedDeadlineText,
 	UNKNOWN_COPY_STATE_TEXT,
 	withheldReasonText,
 	withdrawnText,
@@ -254,10 +255,7 @@ function CopyBody({
 					<Lead
 						text={COPY_STATE_TEXT.STAGED}
 						detail={
-							// The deadline is for the start of the write. The post can land after it.
-							copy.deadlineAt === undefined
-								? undefined
-								: `If posting has not started by ${at(copy.deadlineAt)}, the copy is not posted.`
+							copy.deadlineAt === undefined ? undefined : stagedDeadlineText(at(copy.deadlineAt))
 						}
 					/>
 					<Words words={copy.words} />

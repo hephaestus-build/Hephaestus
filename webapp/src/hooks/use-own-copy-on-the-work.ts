@@ -10,6 +10,7 @@ import {
 import {
 	getCardCommandOptions,
 	getFeedbackCardOptions,
+	getOwnPracticePageFeedbackOptions,
 	sendCardCommandMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { CardCommand, FeedbackCard } from "@/api/types.gen";
@@ -134,8 +135,40 @@ export function useOwnCopyOnTheWork(
 		path: { workspaceSlug, feedbackId, operationId: sentId ?? "" },
 	});
 
+	// A closed card says the page read's summary. Read the page again when a card read shows that the
+	// copy has moved on, so the two never disagree.
+	const pageKey = getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }).queryKey;
+	const reconcilePage = (read: FeedbackCard | undefined) => {
+		const summary = queryClient
+			.getQueryData(pageKey)
+			?.find((feedback) => feedback.id === feedbackId)?.copy;
+		const deadline = read?.copyState === "STAGED" ? read.deadlineAt : undefined;
+		if (
+			summary !== undefined &&
+			(summary?.state !== read?.copyState || summary?.deadline?.getTime() !== deadline?.getTime())
+		) {
+			void queryClient.invalidateQueries({ queryKey: pageKey, exact: true });
+		}
+	};
+	const readCard = cardOptions.queryFn;
+
 	const card = useQuery({
 		...cardOptions,
+		queryFn:
+			typeof readCard === "function"
+				? async (context) => {
+						try {
+							const read = await readCard(context);
+							reconcilePage(read);
+							return read;
+						} catch (error) {
+							if (problemStatusOf(error) === 404) {
+								reconcilePage(undefined);
+							}
+							throw error;
+						}
+					}
+				: skipToken,
 		// A read that failed is not read again until the reader retries it.
 		refetchInterval: ({ state }) =>
 			state.status !== "error" && isOpen(state.data?.pendingCommand) ? POLL_MS : false,

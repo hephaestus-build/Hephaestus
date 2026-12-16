@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { FeedbackCard, ItemRef } from "@/api/types.gen";
 
-import { toCopyOnTheWork } from "./own-copy-on-the-work";
+import { toCopyOnTheWork, toCopySummary } from "./own-copy-on-the-work";
 
 const item: ItemRef = { id: "pr-42", kind: "PULL_REQUEST", label: "#42" };
 const read = { revision: "rev-1", item, allowedCommands: [] };
@@ -76,6 +76,27 @@ describe("the card read as the copy on the work", () => {
 				copyState: "UNKNOWN",
 				item,
 			});
+		},
+	);
+});
+
+describe("the page's summary of a card's copy", () => {
+	it("keeps the state and a staged copy's deadline", () => {
+		const deadline = new Date("2026-12-01T14:00:00Z");
+
+		expect(toCopySummary({ state: "STAGED", deadline })).toStrictEqual({
+			copyState: "STAGED",
+			deadlineAt: deadline,
+		});
+	});
+
+	it.each(["APPROVAL_REQUIRED", "SOMETHING_NEW"])(
+		"reads the summary state %s as one this page cannot show",
+		(state) => {
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- An open code that a newer server sends, which the generated union cannot name.
+			const summary = toCopySummary({ state: state as "APPROVAL_REQUIRED", deadline: null });
+
+			expect(summary.copyState).toBe("UNKNOWN");
 		},
 	);
 });

@@ -6,7 +6,7 @@ import {
 	FootprintsIcon,
 	PackageIcon,
 } from "lucide-react";
-import { type ComponentProps, type ComponentType, type ReactNode, useId } from "react";
+import { type ComponentProps, type ComponentType, type ReactNode, useId, useState } from "react";
 
 import { cn } from "cn";
 import type { ItemRef } from "@/api/types.gen";
@@ -36,7 +36,7 @@ import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
-import { COPY_TITLE } from "./copy-on-the-work";
+import { COPY_TITLE, type CopySummary, copySummaryText } from "./copy-on-the-work";
 import {
 	DISAGREEMENT_READ_PERIOD,
 	FEEDBACK_RESOLUTION_DEFS,
@@ -167,6 +167,8 @@ export interface PracticeFeedbackCardEntry {
 	timestamp: Date;
 	/** Immutable preparation time; the footer timestamp may instead describe a later closure. */
 	preparedAt: Date;
+	/** What the closed card says about the copy on the work; absent for a card that has no copy. */
+	copySummary?: CopySummary;
 }
 
 /** The card props that let one piece of feedback be rated and answered. */
@@ -208,6 +210,49 @@ export interface FeedbackRatingProps {
 	onResolve?: (answer: ResolvingAnswer) => void;
 }
 
+/**
+ * The copy on the work, closed by default. Closed, it says the line of the page's summary. Open, only
+ * the copy's own read speaks, which may be newer. A card whose work got no copy has nothing to open.
+ */
+function CopyDisclosure({ summary, children }: { summary?: CopySummary; children?: ReactNode }) {
+	const [open, setOpen] = useState(false);
+	const now = new Date(useNow());
+	const lineId = useId();
+	if (summary === undefined || summary.copyState === "NONE" || children === undefined) {
+		return null;
+	}
+	return (
+		// Above the card's link, which would take a press on a command.
+		<div className={cn("relative z-10 border-t px-4 py-2", INNER_RULE)}>
+			<Collapsible open={open} onOpenChange={setOpen}>
+				<CollapsibleTrigger
+					render={
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							className="group -ml-2.5"
+							aria-describedby={open ? undefined : lineId}
+						/>
+					}
+				>
+					<ChevronRightIcon
+						aria-hidden
+						className="size-4 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
+					/>
+					{COPY_TITLE}
+				</CollapsibleTrigger>
+				<CollapsibleContent className="pt-2 pb-1">{children}</CollapsibleContent>
+			</Collapsible>
+			{!open && (
+				<p id={lineId} className="pb-1 text-sm text-muted-foreground">
+					{copySummaryText(summary, (date) => formatDayTime(date, now))}
+				</p>
+			)}
+		</div>
+	);
+}
+
 export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	card: PracticeFeedbackCardEntry;
 	/** Opens the practice's own words; without it, like its siblings, the button is not drawn. */
@@ -221,9 +266,9 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	onOpenObservation?: (work: WorkObservation) => void;
 	/**
 	 * The copy of this feedback on the work, under the work reviewed, behind a control that starts
-	 * closed. It is mounted only while open, so a copy that reads for itself reads for no closed card.
-	 * The route supplies it, since only the feedback's owner sees it; a card without one has no
-	 * control, as does a withdrawn card.
+	 * closed and says the card's `copySummary`. It is mounted only while open, so a copy that reads for
+	 * itself reads for no closed card. The route supplies it, since only the feedback's owner sees it.
+	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
 	className?: string;
@@ -344,6 +389,7 @@ export function PracticeFeedbackCard({
 		timestamp,
 		preparedAt,
 		unverifiedHistory,
+		copySummary,
 	},
 	usefulness,
 	resolution,
@@ -612,23 +658,7 @@ export function PracticeFeedbackCard({
 				</div>
 			</div>
 
-			{copy !== undefined && (
-				// Above the card's link, which would take a press on a command.
-				<div className={cn("relative z-10 border-t px-4 py-2", INNER_RULE)}>
-					<Collapsible>
-						<CollapsibleTrigger
-							render={<Button type="button" variant="ghost" size="sm" className="group -ml-2.5" />}
-						>
-							<ChevronRightIcon
-								aria-hidden
-								className="size-4 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
-							/>
-							{COPY_TITLE}
-						</CollapsibleTrigger>
-						<CollapsibleContent className="pt-2 pb-1">{copy}</CollapsibleContent>
-					</Collapsible>
-				</div>
-			)}
+			<CopyDisclosure summary={copySummary}>{copy}</CopyDisclosure>
 
 			{/* When it was written, and how the reader rates it. */}
 			<div
