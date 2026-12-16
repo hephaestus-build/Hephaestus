@@ -200,11 +200,11 @@ beforeAll(async () => {
 }, ROUTE_RENDER_WAIT.timeout);
 
 describe("the other-person sweep over every attachable page", () => {
-	it.each(Object.entries(SWEPT_ROUTES))(
-		"%s gives the page tools no other person's text and no secret",
-		async (_, route) => {
+	it.for(Object.entries(SWEPT_ROUTES).map(([name, route]) => ({ name, route })))(
+		"$name gives the page tools no other person's text and no secret",
+		async ({ route }, { signal }) => {
 			serve();
-			const read = await readRoute(route, route.prepare);
+			const read = await readRoute(route, signal, route.prepare);
 
 			for (const text of SEEDED) {
 				expect(
