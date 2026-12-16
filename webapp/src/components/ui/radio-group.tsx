@@ -8,7 +8,18 @@ import type { ComponentProps } from "react";
 
 import { cn } from "cn";
 
-/** A press always checks a radio, so `onValueChange` never receives the `null` of "none checked". */
+/* A press always checks a radio, so `onValueChange` never receives the `null` of "none checked". */
+/**
+ * **Use it** for a short list of choices when only one can apply.
+ * **Not for** independent choices. Use Checkbox for those, or Select for a long list.
+ *
+ * Do: name the group and give each RadioGroupItem a visible label.
+ * Don't: use a radio button as a toggle. A press selects it and cannot clear it.
+ *
+ * A group can start without a selection. The form supplies validation messages and decides what to show when no options exist.
+ *
+ * [APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) · [UI SDK](https://ui-sdk.dev/docs/components/radio)
+ */
 function RadioGroup<Value extends string>({
 	className,
 	onValueChange,
@@ -35,6 +46,7 @@ function RadioGroup<Value extends string>({
 	);
 }
 
+/** Selects one value and clears the previous choice. */
 function RadioGroupItem({
 	className,
 	...props
