@@ -84,8 +84,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
     /** Evidence authorization has its own tests; here the page shows each card whose evidence it reads. */
     @BeforeEach
     void readAsThePerson() {
-        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
-        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(developerId);
+        asThePerson();
         when(resultVisibility.asOneRead(anyLong(), any()))
                 .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
         when(resultVisibility.permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class)))
@@ -114,8 +113,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         withdrawAndRestore(first);
         withdrawFromThePage(first);
 
-        restoreAfterTheWorkMerged(first);
+        var restore = restoreAfterTheWorkMerged(first);
 
+        assertThat(command(first, restore).path("reason").asString()).isEqualTo("work-moved-on");
         var card = onThePage(first);
         assertThat(card.path("copy").path("state").asString()).isEqualTo("WITHDRAWN");
         assertThat(allowed(card(first))).isEmpty();
@@ -171,6 +171,48 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(writes()).isEqualTo(writes);
     }
 
+    /**
+     * Another member of the workspace, signed in as themselves, reads and commands the person's replaced card. The current
+     * developer is that member for each of their requests, so a command path that took the person from anywhere else
+     * would act on the card.
+     */
+    @Test
+    void shouldGiveAnotherMemberNeitherTheReplacedCardNorItsCommands() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        var first = posted();
+        withEvidence(first);
+        replaceUnanswered(first, otherWork());
+        long member = anotherMember("Second member");
+        var revision = card(first).path("revision").asString();
+
+        asTheMember(member);
+        var unknown = notFound(asMember(member, client.get().uri(path(UUID.randomUUID()) + "/card")));
+        long writes = writes();
+        assertThat(notFound(asMember(member, client.get().uri(path(first) + "/card"))))
+                .isEqualTo(unknown);
+        assertThat(notFound(asMember(member, command(first, revision, "WITHDRAW"))))
+                .isEqualTo(unknown);
+        assertThat(onTheMembersPage(member, first).isMissingNode()).isTrue();
+        assertThat(cards.copies(workspace.getId(), member, List.of(first)).summaries())
+                .isEmpty();
+        assertThat(writes()).isEqualTo(writes);
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+
+        asThePerson();
+        withdrawFromThePage(first);
+        revision = card(first).path("revision").asString();
+
+        asTheMember(member);
+        writes = writes();
+        assertThat(notFound(asMember(member, command(first, revision, "POST_EXACT"))))
+                .isEqualTo(unknown);
+        assertThat(onTheMembersPage(member, first).isMissingNode()).isTrue();
+        assertThat(writes()).isEqualTo(writes);
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
+        assertThat(decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspace.getId(), feedbackId))
+                .noneMatch(decision -> Objects.equals(decision.getActorAccountId(), member));
+    }
+
     @Test
     void shouldKeepTheReplacedCardFromAnotherWorkspace() {
         var first = posted();
@@ -204,12 +246,15 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         withdrawAndRestore(first);
         withdrawFromThePage(first);
 
-        restoreAfterTheWorkMerged(first);
+        var restore = restoreAfterTheWorkMerged(first);
 
         assertThat(onThePage(first).isMissingNode()).isTrue();
         assertThat(cards.copies(workspace.getId(), developerId, List.of(first)).summaries())
                 .isEmpty();
-        assertThat(notFound(card(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
+        var unknown = notFound(card(path(UUID.randomUUID())));
+        assertThat(notFound(card(path(first)))).isEqualTo(unknown);
+        // A card that the page no longer shows has no commands to read either.
+        assertThat(notFound(commandOf(first, restore))).isEqualTo(unknown);
     }
 
     @Test
@@ -331,7 +376,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
      * The person asks for the copy back, but the work merged before the restore ran. The policy refuses the restore, so
      * the copy stays off the work and no restore is offered again: the copy offers no command any more.
      */
-    private void restoreAfterTheWorkMerged(UUID first) {
+    private UUID restoreAfterTheWorkMerged(UUID first) {
         UUID operationId = UUID.randomUUID();
         accepted(send(first, operationId, card(first).path("revision").asString(), "POST_EXACT"));
         assertThat(onThePage(first).isMissingNode()).isFalse();
@@ -347,10 +392,15 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
 
         run();
 
-        var command = command(first, operationId);
-        assertThat(command.path("state").asString()).isEqualTo("REFUSED");
-        assertThat(command.path("reason").asString()).isEqualTo("work-moved-on");
+        // The row, since a card that the page held only for its copy is gone with the command's outcome.
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, reason FROM card_command WHERE workspace_id=? AND operation_id=?",
+                        workspace.getId(),
+                        operationId))
+                .containsEntry("state", "REFUSED")
+                .containsEntry("reason", "WORK_MOVED_ON");
         assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
+        return operationId;
     }
 
     /** Nobody answered the card when the replacement came. */
@@ -444,6 +494,44 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
                 .headers(TestAuthUtils.withCurrentUser())
                 .bodyValue(Map.of("operationId", UUID.randomUUID(), "revision", "0".repeat(64), "command", "WITHDRAW"))
                 .exchange();
+    }
+
+    /** The current developer, as the lookup reads it from the signed-in account, is the person. */
+    private void asThePerson() {
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
+        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(developerId);
+    }
+
+    /** The current developer is the other member, who signs in with their own token. */
+    private void asTheMember(long member) {
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(member));
+        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(member);
+    }
+
+    private WebTestClient.ResponseSpec asMember(long member, WebTestClient.RequestHeadersSpec<?> request) {
+        return request.headers(headers -> headers.setBearerAuth("mock-jwt-member-" + member))
+                .exchange();
+    }
+
+    private WebTestClient.RequestHeadersSpec<?> command(UUID page, String revision, String command) {
+        return client.post()
+                .uri(path(page) + "/card/commands")
+                .bodyValue(Map.of("operationId", UUID.randomUUID(), "revision", revision, "command", command));
+    }
+
+    /** The card on the other member's own practice page, or a missing node. */
+    private JsonNode onTheMembersPage(long member, UUID id) {
+        var page = json(asMember(
+                        member,
+                        client.get()
+                                .uri("/workspaces/" + workspace.getWorkspaceSlug()
+                                        + "/practices/feedback/practice-page"))
+                .expectStatus()
+                .isOk());
+        for (var card : page) {
+            if (card.path("id").asString().equals(id.toString())) return card;
+        }
+        return MissingNode.getInstance();
     }
 
     /** The 404 body without what belongs to the request alone: its path, which names the ID, and its request ID. */
