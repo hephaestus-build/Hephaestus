@@ -35,8 +35,8 @@ public interface TeamReviewObservations {
     /**
      * The review and one page of its observations, newest first, or empty for a review that the account may not read,
      * of another workspace, unknown, not a team review, or of no version that the workspace stores: the caller answers
-     * it as for an unknown review. Once the
-     * version that the review read ended, the page has no observation and {@link Page#evidenceAvailable()} is false.
+     * it as for an unknown review. Once the version that the review read ended, or while a restriction withholds its
+     * source, the page has no observation and {@link Page#evidenceAvailable()} is false.
      *
      * @param cursor {@link Page#nextCursor()} of the page before, or null for the first page
      * @param size the most observations on the page, from 1 to {@link #MAX_PAGE_SIZE}
