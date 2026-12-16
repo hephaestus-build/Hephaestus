@@ -28,9 +28,10 @@ const QUERY_CUT = 100;
  * A page with many controls behind closed sections takes a few seconds per step there: each step opens
  * the places in front of its control, frame by frame. The review settings page has the most such
  * controls, and a CI runner on a shared host runs it a few times slower than a developer machine, so
- * the timeout only catches a sweep that hangs.
+ * the timeout only catches a sweep that hangs. The sweep over the pages that open_page opens takes it
+ * too: it renders a page again for each pressable button.
  */
-const SWEEP_TIMEOUT = 300_000;
+export const SWEEP_TIMEOUT = 300_000;
 
 /** The steps that the production `allow` decided while the sweep ran. */
 const decided: Step[] = [];
