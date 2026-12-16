@@ -278,15 +278,19 @@ public class ReviewOutputService {
         try {
             verified = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
             // After the verifier, so every cited source is one the catalog knows.
-            var evidence = items.descriptorFor(assignment.item().kind())
-                    .orElseThrow(() -> new IllegalStateException("No descriptor for item kind "
-                            + assignment.item().kind().value()))
-                    .evidence();
-            var read = readSources(assignment.practice().definition().reads(level), evidence);
-            requireDeclaredSources(read, verified);
+            var reads = assignment.practice().definition().reads(level);
+            requireDeclaredSources(reads, verified);
             // A file's search covers its assigned file, whose complete read the check above requires.
             if (level == PracticeLevel.ITEM)
-                requireSearchedAbsence(candidate, captured, searchedAsCaptured, evidence, read);
+                requireSearchedAbsence(
+                        candidate,
+                        captured,
+                        searchedAsCaptured,
+                        items.descriptorFor(assignment.item().kind())
+                                .orElseThrow(() -> new IllegalStateException("No descriptor for item kind "
+                                        + assignment.item().kind().value()))
+                                .evidence(),
+                        reads);
         } catch (CandidateEvidenceVerifier.Unverified refusal) {
             refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
         }
@@ -386,8 +390,9 @@ public class ReviewOutputService {
 
     /**
      * A duty problem says the item lacks something. It speaks for each source it cites and each of the item's own
-     * sources ({@link ItemEvidence#itemSources()}) that the capture lists, if the practice reads it. Every practice
-     * reads the record. As for an explicit search, a partial capture supports
+     * sources ({@link ItemEvidence#itemSources()}) that the capture lists, if the practice reads it, and always for the
+     * record. A session cannot read a source its practice does not declare, so a partial record that the practice does
+     * not declare withholds the result. As for an explicit search, a partial capture supports
      * absence only when a search of that source bounds the claim to its text and names all {@link UnreadContent}
      * left out ({@link UnreadBoundary}). A could-not-determine result makes no claim about the work.
      *
@@ -401,7 +406,7 @@ public class ReviewOutputService {
             CapturedEvidence captured,
             Predicate<ReadReceipt> searchedAsCaptured,
             ItemEvidence evidence,
-            Set<SourceKind> read) {
+            PracticeReads reads) {
         if (candidate.outcome() == ResultOutcome.COULD_NOT_DETERMINE
                 || !(candidate.coverage() instanceof HostCoverage host)) return;
         var consulted = new LinkedHashSet<SourceKind>();
@@ -417,6 +422,8 @@ public class ReviewOutputService {
                 .forEach(cited::add);
         boolean claimed = AbsenceClaims.claimed(candidate);
         if (consulted.isEmpty() && cited.isEmpty() && !claimed) return;
+        var declared = new LinkedHashSet<SourceKind>();
+        reads.sources().forEach(read -> declared.add(read.source()));
         var listed = captured.listedSources();
         var checkouts = listed.stream()
                 .filter(kind -> catalogs.requireSource(kind).authority() == SourceAuthority.UPSTREAM_SNAPSHOT)
@@ -424,7 +431,11 @@ public class ReviewOutputService {
         var sources = new LinkedHashSet<>(consulted);
         if (!cited.isEmpty()) {
             sources.addAll(cited);
-            for (var kind : read) {
+            // The record is part of the work even for a practice that does not declare it.
+            var scope = new LinkedHashSet<SourceKind>();
+            scope.add(evidence.recordSource());
+            scope.addAll(declared);
+            for (var kind : scope) {
                 if (evidence.itemSources().contains(kind) && listed.contains(kind)) sources.add(kind);
             }
         }
@@ -436,7 +447,8 @@ public class ReviewOutputService {
             // the whole work, and the content left out may be the very work it says is not there.
             boolean warranted =
                     inapplicability != null && inapplicability.consulted().contains(kind);
-            var unread = warranted ? null : captured.unreadOnly(kind);
+            // A session can neither read nor search a source that its practice does not declare.
+            var unread = warranted || !declared.contains(kind) ? null : captured.unreadOnly(kind);
             if (unread == null)
                 throw new CandidateEvidenceVerifier.Unverified(
                         CandidateRefusal.SOURCE_UNAVAILABLE,
@@ -534,24 +546,16 @@ public class ReviewOutputService {
                     null);
     }
 
-    /** The sources a practice reads: those it declares and the item's record, which every practice's inputs carry. */
-    private static Set<SourceKind> readSources(PracticeReads reads, ItemEvidence evidence) {
-        var read = new LinkedHashSet<SourceKind>();
-        read.add(evidence.recordSource());
-        reads.sources().forEach(source -> read.add(source.source()));
-        return read;
-    }
-
     /**
-     * Refuses a result that cites, or says it consulted, a source its practice does not read: such a result rests
+     * Refuses a result that cites, or says it consulted, a source its practice does not declare: such a result rests
      * on evidence the practice never asked for. The session's opening and its read tools hold only declared sources,
      * but {@code bash} can read every captured file (ADR 0086 § Update 2026-11-14). Every session reads the sources
      * of {@link #READ_THROUGH_GIT} in its checkout. Capture-only Applies when sources do not grant runtime
      * reads. The server creates a proven Does not apply result separately, without a runtime candidate.
      */
-    private void requireDeclaredSources(Set<SourceKind> read, Candidate candidate) {
+    private void requireDeclaredSources(PracticeReads reads, Candidate candidate) {
         var declared = new HashSet<SourceKind>(READ_THROUGH_GIT);
-        declared.addAll(read);
+        reads.sources().forEach(read -> declared.add(read.source()));
         var cited = new ArrayList<SourceKind>();
         candidate.allCitations().forEach(citation -> cited.add(citation.sourceKind()));
         var search = candidate.search();

@@ -1689,6 +1689,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         "scm.pull_request, scm.pull-request.diff, CHANGED_FILE_NOT_CAPTURED, true",
         "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
         "scm.pull_request, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request, scm.general-review-comments, DISCUSSION_NOT_READ_WHOLE, false",
         "scm.pull_request, scm.pull-request.checks, CHECK_RUNS_NOT_OBSERVED, false",
         "scm.pull_request, scm.linked-work-items, LINKED_WORK_NOT_READ, false",
         "scm.pull_request_review, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
@@ -1783,9 +1784,9 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         });
     }
 
-    /** Every practice's inputs carry the board, so a practice that declares only the supporting files may search it. */
+    /** A practice that does not declare the board never read it, so no search can bound its partial capture. */
     @Test
-    void shouldAdmitABoundedSearchOfTheBoardByAPracticeThatDeclaresOnlyTheSupportingFiles() {
+    void shouldWithholdADutyOverAPartialBoardThatThePracticeDoesNotDeclare() {
         var definition = DefinitionTestFixtures.teamBoard();
         itemPractice(
                 TeamBoardDescriptor.BOARD,
@@ -1804,14 +1805,21 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         definition.lineNotes(),
                         definition.guidance()));
         captureOfBoard(List.of("IMAGE"), List.of());
-        var request = boardNotMet(
-                "Among the text on the board, no environmental impact is named; images were not read", DUTY, """
-                {"search":{"consulted":["team.work.elements"],"lookedFor":"an environmental impact entry",
-                 "boundary":"the text on the board; images were not read"}}""");
+        var request = boardNotMet("No environmental impact is named", DUTY, "{}");
+        var problem = (ObjectNode)
+                request.results().getFirst().candidate().path("problems").get(0);
+        problem.putArray("citations")
+                .addObject()
+                .put("sourceKind", TEAM_SUPPORTING.value())
+                .put("sourcePath", "inputs/context/supporting/brief.txt")
+                .put("path", "context/supporting/brief.txt")
+                .put("startLine", 1)
+                .put("endLine", 1)
+                .put("quote", "Brief: the station serves the whole street");
 
-        assertThat(service.check(job, request)).isEmpty();
         prepare(job, request).record(job);
-        assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
+
+        assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "team.work.elements");
     }
 
     /** A search of another source does not bound the duty's claim about the board. */
