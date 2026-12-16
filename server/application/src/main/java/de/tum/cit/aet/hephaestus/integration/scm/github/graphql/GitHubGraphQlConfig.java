@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
+import de.tum.cit.aet.hephaestus.integration.core.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.integration.core.graphql.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
@@ -27,6 +28,7 @@ import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.netty.resolver.DefaultAddressResolverGroup;
 import java.io.Serial;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -63,6 +65,8 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration
 public class GitHubGraphQlConfig {
 
+    private final ProviderGraphQlThrottle throttle;
+
     private static final Logger log = LoggerFactory.getLogger(GitHubGraphQlConfig.class);
 
     private static final String GITHUB_GRAPHQL_URL = "https://api.github.com/graphql";
@@ -86,7 +90,8 @@ public class GitHubGraphQlConfig {
     private final AtomicInteger rateLimitLimit = new AtomicInteger(0);
     private final AtomicInteger rateLimitUsed = new AtomicInteger(0);
 
-    public GitHubGraphQlConfig(MeterRegistry meterRegistry) {
+    public GitHubGraphQlConfig(MeterRegistry meterRegistry, Clock clock) {
+        this.throttle = new ProviderGraphQlThrottle(clock);
         Gauge.builder(GitHubMetrics.GITHUB_GRAPHQL_RATELIMIT_REMAINING, rateLimitRemaining, AtomicInteger::get)
                 .description("GitHub GraphQL API rate limit points remaining")
                 .register(meterRegistry);
@@ -173,6 +178,7 @@ public class GitHubGraphQlConfig {
                 .exchangeStrategies(strategies)
                 // Outermost, so it sees the answer after every retry.
                 .filter(credentialRefusalFilter)
+                .filter(throttle.capture(GitHubGraphQlClientProvider.EXCHANGE_ATTRIBUTE))
                 .filter(exchangeCapture())
                 .filter(rateLimitLoggingFilter())
                 .filter(retryFilter())
@@ -196,7 +202,7 @@ public class GitHubGraphQlConfig {
                         new ClassPathResource("graphql/github/fragments/")),
                 List.of(".graphql", ".gql"),
                 fragmentFiles);
-        return clientFactory.create(gitHubGraphQlWebClient, documentSource);
+        return clientFactory.create(gitHubGraphQlWebClient, documentSource, throttle);
     }
 
     /** Records the final status and headers of a response for the caller that asked with an exchange. */
