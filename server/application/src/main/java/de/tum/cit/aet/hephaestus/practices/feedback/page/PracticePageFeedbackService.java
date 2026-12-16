@@ -57,7 +57,8 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 public class PracticePageFeedbackService {
 
-    static final Duration CLOSED_CARD_STAYS = Duration.ofDays(30);
+    /** How long the page shows a closed card, and a replaced card after its newest command was refused. */
+    public static final Duration CLOSED_CARD_STAYS = Duration.ofDays(30);
 
     private final FeedbackRepository feedbackRepository;
     private final PracticePageFeedbackBasis basis;

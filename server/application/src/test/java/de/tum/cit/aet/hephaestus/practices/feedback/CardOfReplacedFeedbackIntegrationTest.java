@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardCopyState;
+import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
@@ -26,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import java.sql.Timestamp;
@@ -76,8 +79,6 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
     @MockitoBean
     PracticePageFeedbackRouter pageRouter;
 
-    @SuppressWarnings(
-            "UnusedVariable") // Shares FeedbackPreparationReceiptIntegrationTest's context, which spies on the clock.
     @MockitoSpyBean
     Clock clock;
 
@@ -248,12 +249,22 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
 
         var restore = restoreAfterTheWorkMerged(first);
 
+        // The page shows why the restore was refused for as long as it shows a closed card.
+        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("WITHDRAWN");
+        assertThat(allowed(card(first))).isEmpty();
+        var refused = command(first, restore);
+        assertThat(refused.path("state").asString()).isEqualTo("REFUSED");
+        assertThat(refused.path("reason").asString()).isEqualTo("work-moved-on");
+
+        doReturn(Instant.now().plus(PracticePageFeedbackService.CLOSED_CARD_STAYS).plusSeconds(60))
+                .when(clock)
+                .instant();
+
         assertThat(onThePage(first).isMissingNode()).isTrue();
         assertThat(cards.copies(workspace.getId(), developerId, List.of(first)).summaries())
                 .isEmpty();
         var unknown = notFound(card(path(UUID.randomUUID())));
         assertThat(notFound(card(path(first)))).isEqualTo(unknown);
-        // A card that the page no longer shows has no commands to read either.
         assertThat(notFound(commandOf(first, restore))).isEqualTo(unknown);
     }
 
@@ -392,8 +403,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
 
         run();
 
-        // The row, since a card that the page held only for its copy is gone with the command's outcome.
-        assertThat(jdbc.queryForMap(
+        // The owner's connection: the app role reads a command only in the owner scope of its workspace.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                .queryForMap(
                         "SELECT state, reason FROM card_command WHERE workspace_id=? AND operation_id=?",
                         workspace.getId(),
                         operationId))
@@ -498,14 +510,17 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
 
     /** The current developer, as the lookup reads it from the signed-in account, is the person. */
     private void asThePerson() {
-        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
-        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(developerId);
+        stubbedAs(developerId);
     }
 
     /** The current developer is the other member, who signs in with their own token. */
     private void asTheMember(long member) {
-        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(member));
-        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(member);
+        stubbedAs(member);
+    }
+
+    private void stubbedAs(long id) {
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(id));
+        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(id);
     }
 
     private WebTestClient.ResponseSpec asMember(long member, WebTestClient.RequestHeadersSpec<?> request) {
