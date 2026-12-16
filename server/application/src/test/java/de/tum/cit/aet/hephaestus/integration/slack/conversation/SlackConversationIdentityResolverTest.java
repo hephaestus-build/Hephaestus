@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -111,6 +114,19 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
 
         assertThat(resolver.resolveLinkedAccountId("T1", "U1")).contains(7L);
         assertThat(resolver.resolveLinkedAccountId(null, "U1")).isEmpty();
+        verifyNoInteractions(memberships, users);
+    }
+
+    @Test
+    void shouldResolveTheHolderOfADisconnectedLinkWithinTheExactTeamWhenAnErasureFollowsThePerson() {
+        when(providers.resolveProviderId("SLACK", "https://slack.com")).thenReturn(5L);
+        when(identities.resolveHolderAccountId(5L, "U1", "T1")).thenReturn(Optional.of(7L));
+
+        assertThat(resolver.resolveLinkHolderAccountId("T1", "U1")).contains(7L);
+        assertThat(resolver.resolveLinkHolderAccountId(null, "U1")).isEmpty();
+        assertThat(resolver.resolveLinkHolderAccountId(" ", "U1")).isEmpty();
+        verify(identities).resolveHolderAccountId(5L, "U1", "T1");
+        verify(identities, never()).resolveAccountId(any(), any(), any());
         verifyNoInteractions(memberships, users);
     }
 

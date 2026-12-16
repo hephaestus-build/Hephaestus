@@ -1092,6 +1092,41 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(monitors.findById(monitorId)).isEmpty();
     }
 
+    /**
+     * Row 30 after a disconnect: the person disconnected Slack before the opt-out, so the link is disabled. The replayed
+     * opt-out still erases the conversation results about the account that holds the link.
+     */
+    @Test
+    void shouldWithdrawAgainASlackParticipantWhoDisconnectedSlackBeforeTheOptOut() throws Exception {
+        long linked = slackAccount("U-disconnected");
+        jdbc.update("UPDATE identity SET disabled_at = now() WHERE provider_user_key = 'U-disconnected'"
+                + " AND team_key = 'T-restore'");
+        long thread = slackThread("1700000303." + System.nanoTime() % 1_000_000, linked);
+        var conversation = SlackThreadTestSupport.seedBoundConversation(
+                reviews,
+                assignments,
+                reviewItems,
+                items,
+                results,
+                feedbacks,
+                feedbackBases,
+                workspace.getId(),
+                SlackThreadTestSupport.newPractice(practiceVersions, workspace, "restore-off"),
+                thread,
+                linked);
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"SLACK_PARTICIPANT_WITHDRAWN","refs":{"workspaceId":%d,"slackTeamId":"T-restore",
+                  "slackUserId":"U-disconnected","scope":"MONITORED_CHANNELS","decidedAt":"2026-01-02T00:00:00Z"}}]}
+                """.formatted(workspace.getId());
+
+        recover(manifest);
+
+        assertThat(feedbacks.findById(conversation.feedbackId())).isEmpty();
+        assertThat(results.findById(conversation.resultId())).isEmpty();
+        assertThat(threadParticipants(thread)).doesNotContain(linked);
+    }
+
     /** Row 29, the kept work of a repository that the workspace's scope excludes. */
     @Test
     void shouldRemoveAgainTheKeptWorkOfAnExcludedRepository() throws Exception {
