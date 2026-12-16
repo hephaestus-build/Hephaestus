@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemoval;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.SlackReplyDeletion;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -15,9 +17,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** The copies outside Hephaestus that an erasure lists. */
 final class ListedCopies {
+    private static final Logger log = LoggerFactory.getLogger(ListedCopies.class);
+
     private ListedCopies() {}
 
     /**
@@ -93,5 +99,20 @@ final class ListedCopies {
             if (!listUnresolved) throw unresolved;
             return unresolved.copies();
         }
+    }
+
+    /**
+     * Records an erasure that stopped for a copy whose provider write is unresolved. The refusal names the copy and its
+     * delivery check, for the administrator only.
+     */
+    static void stopped(MeterRegistry meters, UUID request, PersonDataCopyUnresolved unresolved) {
+        meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).increment();
+        log.atError()
+                .addKeyValue("event.name", "person_data.erasure.failed")
+                .addKeyValue("person_data.request.id", request)
+                .addKeyValue("person_data.refusal", unresolved.getReason())
+                .addKeyValue("error.type", unresolved.getClass().getName())
+                .addKeyValue("person_data.failure_recorded", true)
+                .log("Person data erasure stopped; an instance admin must resume it");
     }
 }

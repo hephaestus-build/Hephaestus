@@ -234,7 +234,7 @@ public class PersonDataService {
                 // The erasure keeps waiting with its hold and its rebuilt selection, and Resume names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
                 requests.saveAndFlush(r);
-                stoppedForCopy(id, unresolved);
+                ListedCopies.stopped(meters, id, unresolved);
                 throw unresolved;
             }
             if (resolved) resolve.accept(id);
@@ -293,7 +293,7 @@ public class PersonDataService {
         r.startErasure(administratorId);
         if (unresolved != null) {
             r.fail(WAITING_FOR_ADMINISTRATOR);
-            stoppedForCopy(id, unresolved);
+            ListedCopies.stopped(meters, id, unresolved);
         }
     }
 
@@ -354,7 +354,7 @@ public class PersonDataService {
                     .isEmpty();
         } catch (PersonDataCopyUnresolved unresolved) {
             // The member sees only that the deletion waits for an administrator. The request page names the copy.
-            stoppedForCopy(request.getId(), unresolved);
+            ListedCopies.stopped(meters, request.getId(), unresolved);
             waits = true;
         }
         if (waits) {
@@ -669,21 +669,6 @@ public class PersonDataService {
                                                                 + " state");
             }
         }
-    }
-
-    /**
-     * Records an erasure that stopped for a copy whose provider write is unresolved. The refusal names the copy and its
-     * delivery check, for the administrator only.
-     */
-    private void stoppedForCopy(UUID id, PersonDataCopyUnresolved unresolved) {
-        meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).increment();
-        log.atError()
-                .addKeyValue("event.name", "person_data.erasure.failed")
-                .addKeyValue("person_data.request.id", id)
-                .addKeyValue("person_data.refusal", unresolved.getReason())
-                .addKeyValue("error.type", unresolved.getClass().getName())
-                .addKeyValue("person_data.failure_recorded", true)
-                .log("Person data erasure stopped; an instance admin must resume it");
     }
 
     /** A store whose frozen selection lacks data stops with its own code: Resume rebuilds the selection. */
