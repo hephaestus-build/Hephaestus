@@ -125,6 +125,7 @@ de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateRepository
 de.tum.cit.aet.hephaestus.contributors.ContributorController
 de.tum.cit.aet.hephaestus.contributors.ContributorService
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.countChangedSinceInCoverage(java.util.UUID, long, long, java.time.Instant)
+de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.dropReasoningInTreesOf([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findDueForRetention(long, de.tum.cit.aet.hephaestus.core.privacy.spi.DueWorkKind, java.lang.Long, de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository$DuePage, int)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findOwnMessages(long)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findRedactionTargets([Ljava.util.UUID;, [Ljava.util.UUID;, boolean, boolean, boolean, [Ljava.util.UUID;)

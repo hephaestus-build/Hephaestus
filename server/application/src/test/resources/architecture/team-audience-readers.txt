@@ -23,8 +23,8 @@ FeedbackBasisRepository#findLaterOpportunities ALL_ROWS NEVER_SERVED practice-pa
 FeedbackBasisRepository#findPrivateDecisions ALL_ROWS NEVER_SERVED the preparation store reads private decisions for the composer of the addressee's own pieces
 FeedbackBasisRepository#findProblemIds ONE_REVIEW derives the delivery key from problem IDs in the basis of one feedback row the send queue owns
 FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a guarded read chose: FeedbackHistoryQueryService (TeamAudience.feedbackShown), the weekly digest's pieces, and the readback of a piece the pipeline holds
+FeedbackBasisRepository#findAnsweredProblems ALL_ROWS NEVER_SERVED the composition query returns only IDs of excluded problems for the scoped developer
 FeedbackBasisRepository#findStatedProblems ONE_REVIEW FeedbackCardService reads the problems of the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)
-FeedbackBasisRepository#findSuppressedProblems ALL_ROWS NEVER_SERVED the composer's response suppression filter returns a stop reason per problem; no text
 FeedbackBasisRepository#incorrectFeedbackIds CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamAudience.feedbackShown, the gate and readback the pieces they write; ids only
 FeedbackCopyRepository#copyCounts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
 FeedbackCopyRepository#findById ALL_ROWS NEVER_SERVED the thread steps writer reads the copy it writes
@@ -105,8 +105,6 @@ ProblemRepository#shareKeysInIdOrder ALL_ROWS NEVER_SERVED the advice writer key
 ProfileOverviewRepository#activeReview CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked
 ResearchDatasetRepository#reviewSubjects CHECKED_IN_JAVA its reviews come from REVIEWS, whose result and feedback pieces apply TeamAudience.RESULT and FEEDBACK; its other UNION pieces read only those reviews' rows
 ResultCommunicationRepository#boundFeedback CHECKED_IN_JAVA ResultPresentation reads the feedback bound to a result its caller already admitted; the feedback_basis trigger keeps that feedback on the result's side of a team boundary
-ResultCommunicationRepository#disagreements CHECKED_IN_JAVA ResultPresentation reads responses to feedback bound to a result its caller already admitted; the feedback_basis trigger keeps that feedback on the result's side
-ResultCommunicationRepository#latestDisagreements CHECKED_IN_JAVA ResultPresentation reads the latest disagreement per result its caller already admitted; a time per result
 ResultCommunicationRepository#ownCopies CHECKED_IN_JAVA ResultPresentation reads the posted copies of the developer's own pieces that ownFeedback bound to admitted results
 ResultCommunicationRepository#ownFeedback CHECKED_IN_JAVA ResultPresentation reads the developer's own feedback bound to results its caller already admitted; the feedback_basis trigger keeps it on the result's side
 ResultHistoryRepository#forAssignment CHECKED_IN_JAVA its own SQL keeps results of reviews with the assignment review's own team, or with none

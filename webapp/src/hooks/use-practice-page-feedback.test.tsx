@@ -338,6 +338,24 @@ describe("usePracticePageFeedback", () => {
 		expect(result.current.ratingProps(feedbackId).openBand).toBeUndefined();
 	});
 
+	it("writes a disagreement with no reason when Send carries an empty line", async () => {
+		const { result, written } = renderFeedback({ usefulness: "HELPFUL" });
+		await waitFor(() => expect(result.current.cards).toHaveLength(1));
+
+		act(() => {
+			result.current.ratingProps(feedbackId).onDisagree?.();
+		});
+		act(() => {
+			result.current.ratingProps(feedbackId).onSendDisagreement?.("   ");
+		});
+
+		await waitFor(() => expect(written).toHaveLength(1));
+		expect(written[0]).toStrictEqual({
+			method: "PUT",
+			body: { usefulness: "HELPFUL", resolution: "DISAGREE" },
+		});
+	});
+
 	it("takes a standing disagreement back on Disagree, keeping the rating", async () => {
 		const { result, written } = renderFeedback({
 			usefulness: "UNHELPFUL",

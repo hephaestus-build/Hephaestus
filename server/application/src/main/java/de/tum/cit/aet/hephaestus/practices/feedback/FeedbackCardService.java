@@ -139,7 +139,8 @@ public class FeedbackCardService {
 
     private Map<UUID, Carded> carded(long workspaceId, long developerId, Collection<UUID> feedbackIds) {
         if (feedbackIds.isEmpty()) return Map.of();
-        // The predicate of the practice page's own read (findReadablePracticePage), so the card exists for its cards.
+        // READY and DELIVERED only. The page also keeps a replaced feedback for its answer (findReadablePracticePage);
+        // that one has no card, as its replacement takes the decisions on the copy.
         var shown = feedback.findShownByIds(feedbackIds, workspaceId).stream()
                 .filter(row -> row.getDeveloperId() == developerId
                         && row.getDestination() == FeedbackDestination.PRACTICE_PAGE

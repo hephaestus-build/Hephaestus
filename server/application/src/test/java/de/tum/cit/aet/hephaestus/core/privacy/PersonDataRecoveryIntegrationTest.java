@@ -375,6 +375,31 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
+    /**
+     * A runtime role that cannot move an ID sequence stops the recovery before its first fact. The monitor sequence
+     * stands for every sequence that a fact can name: the application role keeps its use of the sequence meanwhile.
+     */
+    @Test
+    void shouldReplayNothingWhenTheRuntimeRoleCannotMoveAnIdSequence(CapturedOutput output) throws Exception {
+        long blocked = account("Blocked after the recovery point, before a sequence that cannot move");
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%d}}]}
+                """.formatted(blocked));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("REVOKE UPDATE ON SEQUENCE public.repository_to_monitor_id_seq FROM "
+                + PostgreSQLTestContainer.APP_USER);
+        try {
+            assertBlocked(manifest);
+        } finally {
+            owner.execute("GRANT UPDATE ON SEQUENCE public.repository_to_monitor_id_seq TO "
+                    + PostgreSQLTestContainer.APP_USER);
+        }
+
+        assertThat(output).contains("ID_SEQUENCES").doesNotContain("ERASURE_INCOMPLETE");
+        assertThat(accounts.findById(blocked).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+    }
+
     /** #4968 B1: a self-deletion after the recovery point is erased before the first read, with no administrator. */
     @Test
     void shouldEraseAnAccountAgainWithoutAnAdministrator() throws Exception {
@@ -429,11 +454,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     void shouldStartWhenTheRestoreLacksTheAccountOrTheProviderOfAnErasure() throws Exception {
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"ACCOUNT_ERASED","refs":{"accountId":987654321987}},
+                 {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
                  {"kind":"PERSON_ERASED","refs":{"identities":[{"providerType":"GITLAB",
                   "serverUrl":"https://gitlab.added-after-the-restore.example.test","subject":"4242"}],
                   "externalCopiesRemoved":false}}]}
-                """);
+                """.formatted(absentAccount()));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -489,7 +514,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty())
             inventory.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
-        long accountId = accountRestored ? account("Restored account with an unlinked identity") : 987654321989L;
+        long accountId = accountRestored ? account("Restored account with an unlinked identity") : absentAccount();
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
@@ -1277,9 +1302,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":%d,
-                 "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":987654321990,"identities":[],
+                 "facts":[{"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],
                   "externalCopiesRemoved":true}}]}
-                """.formatted(administratorId));
+                """.formatted(administratorId, absentAccount()));
         var processing = new AtomicBoolean();
         try (var context = context(manifest, processing)) {
             context.refresh();
@@ -2273,6 +2298,17 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         return Objects.requireNonNull(accounts.saveAndFlush(new Account(name)).getId());
     }
 
+    /**
+     * An account ID that no row holds, just above the account sequence and table. Recovery moves the shared sequence
+     * past every account that a fact names, so a far ID would move the account IDs of every later test with it.
+     */
+    private long absentAccount() {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT GREATEST((SELECT last_value FROM public.account_id_seq),
+                                (SELECT COALESCE(max(id), 0) FROM public.account)) + 10000
+                """, Long.class));
+    }
+
     /** A new version with a note in a new team of the workspace, written as a submission writes it. */
     private UUID teamVersion(long workspace, long account) {
         return teamVersion(workspace, account, null);
@@ -2684,7 +2720,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
     /** An erasure of an account that the restore lacks needs no administrator: nothing is erased under the account. */
     @Test
     void shouldStartWithoutAnAdministratorWhenTheRestoreLacksTheErasedAccount() throws Exception {
-        long absentAccountId = 987654321991L;
+        long absentAccountId = absentAccount();
         Path manifest = manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"administratorAccountId":-1,"facts":[
                  {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[],"externalCopiesRemoved":false}}]}

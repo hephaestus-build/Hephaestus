@@ -38,7 +38,6 @@ import { hasText } from "@/lib/text";
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
 import { COPY_TITLE, type CopySummary, copySummaryText } from "./copy-on-the-work";
 import {
-	DISAGREEMENT_READ_PERIOD,
 	FEEDBACK_RESOLUTION_DEFS,
 	type FeedbackResolution,
 	type KnownFeedbackResolution,
@@ -295,10 +294,8 @@ const RESOLVING_ANSWERS: ResolvingAnswer[] = ["ADDRESSED", "NOT_APPLICABLE"];
  * description. The registry's "Addressed" and "Not applicable" read as statuses, not as something
  * to press. Both close the card as "Marked by
  * you" and the clean work count goes on (`practice-review-glossary.mdx` § How feedback resolves);
- * only "Not applicable" also holds back the same claim on the same work in a later review
- * (`FeedbackResponseSuppressionFilter`), so only its line says so. The card is private, so the
- * answer holds back only private feedback, never a comment on the work. A press on the chosen answer
- * takes it back.
+ * only "Not applicable" also leaves the same point out of later feedback on the same work
+ * (`AnsweredProblemsQuery`), so only its line says so. A press on the chosen answer takes it back.
  */
 const ANSWER_WORDS: Record<ResolvingAnswer, { label: string; effect: string }> = {
 	ADDRESSED: {
@@ -316,7 +313,7 @@ const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
 
 const DISAGREE = {
 	label: "Disagree",
-	description: "Tell workspace admins what is wrong in this feedback.",
+	description: "Say that this feedback is wrong. Only you see your answer.",
 } as const;
 
 /**
@@ -740,9 +737,7 @@ export function PracticeFeedbackCard({
 						key="disagreement"
 						name="Why you disagree"
 						label="What is wrong in this feedback?"
-						placeholder="One or two sentences on what is wrong"
-						required
-						audience={`Workspace admins read your sentence, not the card. ${DISAGREEMENT_READ_PERIOD} They can correct its observations or withdraw it. Your disagreement does not close the card.`}
+						placeholder="Optional: a note to yourself"
 						pending={pending}
 						sending={pendingControl === "send"}
 						onSend={onSendDisagreement}

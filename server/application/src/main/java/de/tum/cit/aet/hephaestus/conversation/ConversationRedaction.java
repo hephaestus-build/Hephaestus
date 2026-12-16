@@ -39,6 +39,9 @@ import tools.jackson.databind.ObjectMapper;
  *       read one of them ({@link ConversationBasis}), and on through the entries derived from those. Retention, a
  *       Slack edit and the other redactions keep the derived entries: each has its own retention, and an edit keeps
  *       Hephaestus's answers to the earlier words.
+ *   <li>The model's reasoning leaves every assistant message of each conversation tree where a redaction or an edit
+ *       erases words. The reasoning that a turn wrote after it read an entry can hold the entry's words, and no
+ *       request reads stored reasoning.
  * </ul>
  *
  * <p>A redaction or an edit locks the main conversation row of every tree it changes, in id order, before it reads
@@ -151,6 +154,9 @@ public class ConversationRedaction {
             }
         }
         List<ConversationEntryRepository.EntryRef> messages = new ArrayList<>(redacted.values());
+        Set<UUID> erased = new HashSet<>(Arrays.asList(locked));
+        messages.forEach(message -> erased.add(message.getId()));
+        entries.dropReasoningInTreesOf(erased.toArray(UUID[]::new));
         // Tool results, summaries and system entries are never shown, so only messages change an open conversation.
         Map<Conversation, List<UUID>> byConversation = new LinkedHashMap<>();
         for (ConversationEntryRepository.EntryRef message : messages) {
@@ -170,7 +176,8 @@ public class ConversationRedaction {
     private record Conversation(long workspaceId, UUID id, long accountId) {}
 
     /**
-     * Erases every copy of these entries' words but keeps the entries: an edit replaced their text. The caller locked
+     * Erases every copy of these entries' words, and the stored reasoning of their trees, but keeps the entries: an edit
+     * replaced their text. The caller locked
      * their trees before it changed them ({@link ConversationEntryRepository#lockTreesOf}).
      */
     @Transactional
@@ -180,6 +187,7 @@ public class ConversationRedaction {
             UUID[] ids = entryIds.toArray(UUID[]::new);
             entries.redactWithCopies(
                     ids, entries.unredactedAmong(ids).toArray(UUID[]::new), ERASED, false, false, false);
+            entries.dropReasoningInTreesOf(ids);
         }
     }
 
@@ -187,8 +195,8 @@ public class ConversationRedaction {
      * Erases the copies an attempt just appended that read an entry erased or edited since the attempt started: a
      * {@code search_conversation} result that quotes one, or a summary whose range holds one. An entry erased or edited
      * before the attempt started was in its path as it is now. It erases every entry that the attempt appended but its
-     * question when the attempt read words that were erased since. The caller holds the main conversation row of the
-     * attempt's tree.
+     * question when the attempt read words that were erased since. When an entry of its path was edited since, it also
+     * removes the stored reasoning of the attempt's tree. The caller holds the main conversation row of the attempt's tree.
      *
      * <p>A person erasure needs no check here: its step holds the context fence of each workspace it erases in and revokes
      * their sandboxes ({@link ConversationContextFence}), so an attempt there either ended before the step selected, or
@@ -217,6 +225,13 @@ public class ConversationRedaction {
                     .forEach(stale::add);
         }
         redactWithCopies(stale);
+        if (!appended.isEmpty()
+                && entries.editedInPathSince(attempt.getWorkspaceId(), attempt.getConversationId(), attemptStart)) {
+            // An edit erased words that the attempt may have read, and its reasoning can quote them. An edit leaves
+            // no lost source in the basis, and a plain answer is no copy, so only this drop removes that reasoning.
+            entries.dropReasoningInTreesOf(
+                    appended.stream().map(ConversationEntry::getId).toArray(UUID[]::new));
+        }
         return basisLost;
     }
 

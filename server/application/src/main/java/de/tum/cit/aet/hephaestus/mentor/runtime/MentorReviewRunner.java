@@ -60,8 +60,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * for minutes and deadlock with an erasure.
  *
  * <p>The work outcome is the one code that the commit records: {@code SUBMITTED} when preparation took the checked
- * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted),
- * or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
+ * feedback, {@code NOTHING_TO_SAY} when the composer withheld every result (its withheld drafts are still submitted)
+ * or when the developer answered every point it could raise (its quiet drafts are submitted, and no model is
+ * called), or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
  * contact outcome is {@code NO_CHECK_IN}. A call that the gateway refused for good, such as a spent budget, ends the
  * attempt at once with its refusal. A call that it could not make for a passing reason commits nothing: the lease
  * lapses, and a later claim tries the attempt again until its claims run out.
@@ -280,11 +281,22 @@ class MentorReviewRunner {
         if (!(prepared instanceof PrepareResult.Prepared(FrozenRoute route, var ignored))) return null;
         @Nullable SealedReviewRef review = lease.sealed().get().orElse(null);
         if (review == null) return decide(lease, ReviewOutcome.HANDOFF_EXPIRED);
-        WorkPlaceCompositions.@Nullable Prompt prompt =
+        WorkPlaceCompositions.@Nullable Session session =
                 workPlaces.prompt(review).orElse(null);
-        if (prompt == null) return decide(lease, withoutHandoff(review));
-        // A newer review of the same work speaks for it now, so this one makes no paid call (V6).
+        if (session == null) return decide(lease, withoutHandoff(review));
+        // A newer review of the same work speaks for it now, so this one makes no paid call (V6), open or quiet.
         if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
+        return switch (session) {
+            case WorkPlaceCompositions.Session.Quiet(List<FeedbackDraft> drafts) ->
+                submit(lease, ReviewOutcome.NOTHING_TO_SAY, drafts);
+            case WorkPlaceCompositions.Session.Open(WorkPlaceCompositions.Prompt prompt) ->
+                call(lease, route, review, prompt);
+        };
+    }
+
+    /** The model call of an open session, then the check of its answer. */
+    private @Nullable CommitResult call(
+            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt) {
         var call = new ReviewModelCalls.Call(
                 lease.attemptId(),
                 lease.leaseEpoch(),

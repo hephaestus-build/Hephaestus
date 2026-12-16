@@ -13,6 +13,8 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -364,6 +366,68 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
             assertThat(path.get(i).path("parentId").asString())
                     .isEqualTo(path.get(i - 1).path("id").asString());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"redact", "redactWithReaders", "eraseCopiesOf"})
+    void shouldEraseTheStoredReasoningOfTheConversationWhenARedactionOrAnEditErasesWords(String erasure) {
+        ask(main, "Look it up");
+        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ObjectNode step = ConversationLedgerFixtures.toolCall(
+                ConversationLedgerFixtures.piId(),
+                "call-1",
+                "fetch_context",
+                JsonNodeFactory.instance.objectNode().put("path", "user.json"));
+        ArrayNode stepContent = (ArrayNode) step.path("message").path("content");
+        stepContent.insert(0, reasoning("Before the read."));
+        ((ObjectNode) stepContent.get(stepContent.size() - 1)).put("thoughtSignature", "sealed-reasoning");
+        ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Done.");
+        ((ArrayNode) answer.path("message").path("content")).insert(0, reasoning("The result says: erased words."));
+        turns.end(
+                turn.getWorkspaceId(),
+                turn.getId(),
+                turn.getAttempt(),
+                Objects.requireNonNull(turn.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                step,
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(),
+                                        "call-1",
+                                        "fetch_context",
+                                        "erased words",
+                                        false),
+                                answer),
+                        null,
+                        null));
+        UUID toolResult = entryRepository
+                .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
+                        workspace.getId(), turn.getId(), ConversationEntry.Kind.TOOL_RESULT)
+                .getFirst()
+                .getId();
+
+        switch (erasure) {
+            case "redact" -> redaction.redact(List.of(toolResult));
+            case "redactWithReaders" -> redaction.redactWithReaders(List.of(toolResult));
+            default -> redaction.eraseCopiesOf(List.of(toolResult));
+        }
+
+        List<ConversationEntry> stored = entryRepository.findAll().stream()
+                .filter(entry -> entry.getConversationId().equals(main.getId()))
+                .toList();
+        assertThat(stored)
+                .extracting(entry -> String.valueOf(entry.getPayload()))
+                .noneMatch(payload -> payload.contains("The result says")
+                        || payload.contains("Before the read.")
+                        || payload.contains("\"thinking\"")
+                        || payload.contains("sealed-reasoning"));
+        assertThat(entryRepository
+                        .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
+                                workspace.getId(), turn.getId(), ConversationEntry.Kind.ANSWER)
+                        .getLast()
+                        .getText())
+                .isEqualTo("Done.");
     }
 
     @Test
