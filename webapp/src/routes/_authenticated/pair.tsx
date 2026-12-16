@@ -69,7 +69,7 @@ async function readFreshIdentity(queryClient: QueryClient, returnTo: string) {
 		return await queryClient.query({ ...options, staleTime: 0 });
 	} catch (error) {
 		if (error instanceof Error && error.cause instanceof Response && error.cause.status === 401) {
-			redirectToLogin(returnTo);
+			redirectToLogin(queryClient, returnTo);
 			return null;
 		}
 		throw error;
