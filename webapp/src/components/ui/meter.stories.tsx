@@ -106,6 +106,47 @@ export const Segmented = meta.story({
 /** The reading and its fill stay visible in the dark theme. */
 export const DarkMode = meta.story({ ...Default.input, globals: { theme: "dark" } });
 
+/** The success segments keep the same reading in the dark theme. */
+export const SegmentedDark = meta.story({ ...Segmented.input, globals: { theme: "dark" } });
+
+/** The track stays bounded even when the supplied range is invalid or very large. */
+export const SegmentRanges = meta.story({
+	render: () => (
+		<div className="flex flex-col gap-3">
+			{[
+				{ label: "Unknown limit", max: Infinity, value: 25 },
+				{ label: "Large limit", max: 1_000_000, value: 500_000 },
+				{ label: "Fractional limit", max: 2.5, value: 1.25 },
+				{ label: "Reversed limits", min: 5, max: 2, value: 3 },
+			].map(({ label, ...range }) => (
+				<Meter key={label} {...range}>
+					<MeterLabel>{label}</MeterLabel>
+					<MeterValue />
+					<MeterTrack>
+						<MeterSegments />
+					</MeterTrack>
+				</Meter>
+			))}
+		</div>
+	),
+	play: async ({ canvas }) => {
+		for (const [name, max, count, filled] of [
+			["Unknown limit", "100", 20, 5],
+			["Large limit", "1000000", 20, 10],
+			["Fractional limit", "2.5", 3, 2],
+			["Reversed limits", "5", 0, 0],
+		] as const) {
+			const meter = canvas.getByRole("meter", { name });
+			await expect(meter).toHaveAttribute("aria-valuemax", max);
+			await expect(meter.querySelectorAll('[data-slot="meter-segment"]')).toHaveLength(count);
+			await expect(meter.querySelectorAll('[data-slot="meter-segment"][data-filled]')).toHaveLength(
+				filled,
+			);
+		}
+		await expectNoPageOverflow();
+	},
+});
+
 /** The small meter stacks the reading above a track. The first segment starts at the minimum. */
 export const Small = meta.story({
 	args: { size: "sm", min: 1, max: 5, value: 3, format: { style: "decimal" } },

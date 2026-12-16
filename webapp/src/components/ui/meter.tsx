@@ -13,7 +13,8 @@ import { rendersContent } from "@/lib/react-node";
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
-const MeterRange = createContext<{ value: number; min: number; max: number } | null>(null);
+const MAX_SEGMENTS = 20;
+const MeterRange = createContext<{ count: number; percent: number } | null>(null);
 
 /**
  * **Use it** for a measurement within a known range, such as storage used out of a quota.
@@ -33,14 +34,18 @@ function Meter({
 	size = "default",
 	tone = "default",
 	value,
-	min = 0,
-	max = 100,
+	min: minimum = 0,
+	max: maximum = 100,
 	...props
 }: Omit<Styled<ComponentProps<typeof MeterPrimitive>>, "children"> & {
 	children?: ReactNode;
 	size?: "default" | "sm";
 	tone?: "default" | "success";
 }) {
+	// Match the SDK's gauge bounds. Its render state supplies the clamped percentage.
+	const min = Number.isFinite(minimum) ? minimum : 0;
+	const max = Math.max(min, Number.isFinite(maximum) ? maximum : 100);
+	const count = Math.min(MAX_SEGMENTS, Math.ceil(max - min));
 	return (
 		<MeterPrimitive
 			value={value}
@@ -58,7 +63,7 @@ function Meter({
 		>
 			{/* A custom track must replace the default. Callers that supply only a label or value also supply the track. */}
 			{rendersContent(children) ? (
-				<MeterRange value={{ value, min, max }}>{children}</MeterRange>
+				({ percent }) => <MeterRange value={{ count, percent }}>{children}</MeterRange>
 			) : (
 				<MeterTrack>
 					<MeterIndicator />
@@ -97,15 +102,19 @@ function MeterIndicator({
 	);
 }
 
-/** Draws one segment per unit. The root announces the reading once for the whole track. */
+/**
+ * Rounds the range up to a whole number of segments, up to 20. The fill rounds to
+ * the nearest segment, with ties rounded up. The root announces the original reading.
+ */
 function MeterSegments() {
 	const range = useContext(MeterRange);
 	if (!range) {
 		throw new Error("MeterSegments needs a Meter");
 	}
-	const { min, max, value } = range;
-	return Array.from({ length: max - min }, (_, index) => {
-		const filled = min + index < value;
+	const { count, percent } = range;
+	const filledCount = Math.round((percent * count) / 100);
+	return Array.from({ length: count }, (_, index) => {
+		const filled = index < filledCount;
 		return (
 			<span
 				key={index}
