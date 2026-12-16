@@ -11,7 +11,7 @@ import {
 	type StorageReply,
 	type StorageCommand,
 } from "./session-storage.ts";
-import { createShowInFile } from "./show-in-file.ts";
+import { createShowInFile, isVisibleOnPage } from "./show-in-file.ts";
 
 /** Beside the first selected node, in canvas coordinates. The panel does not follow later moves. */
 function panelPosition(): { x: number; y: number } | undefined {
@@ -37,16 +37,7 @@ const showInFile = createShowInFile<SceneNode>(
 		}
 		return node;
 	},
-	(node) => {
-		let current: BaseNode | null = node;
-		while (current && current.type !== "PAGE") {
-			if (current.removed || ("visible" in current && !current.visible)) {
-				return false;
-			}
-			current = current.parent;
-		}
-		return current?.id === figma.currentPage.id;
-	},
+	(node) => isVisibleOnPage(node, figma.currentPage.id),
 	(nodes) => {
 		figma.currentPage.selection = nodes;
 		figma.viewport.scrollAndZoomIntoView(nodes);

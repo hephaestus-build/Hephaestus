@@ -1,7 +1,37 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { createShowInFile } from "./show-in-file.ts";
+import { createShowInFile, isVisibleOnPage } from "./show-in-file.ts";
+
+await test("Hide section keeps the section selectable and hides even nested visible children", async () => {
+	const page = { id: "page", removed: false, parent: null };
+	const section = {
+		id: "section",
+		removed: false,
+		visible: true,
+		sectionContentsHidden: true,
+		parent: page,
+	};
+	const group = { id: "group", removed: false, visible: true, parent: section };
+	const note = { id: "note", removed: false, visible: true, parent: group };
+	const visits: string[][] = [];
+	const show = createShowInFile(
+		async (id) => (id === note.id ? note : section),
+		(node) => isVisibleOnPage(node, page.id),
+		(nodes) => {
+			visits.push(nodes.map(({ id }) => id));
+		},
+	);
+	assert.equal(await show(["note"]), "missing");
+	assert.deepEqual(visits, []);
+	assert.equal(await show(["section", "note"]), "partial");
+	assert.deepEqual(visits, [["section"]]);
+	section.sectionContentsHidden = false;
+	assert.equal(await show(["note"]), "shown");
+	assert.equal(isVisibleOnPage(note, "another page"), false);
+	group.visible = false;
+	assert.equal(isVisibleOnPage(note, page.id), false);
+});
 
 await test("only available nodes move the selection and viewport", async () => {
 	const visits: string[][] = [];
