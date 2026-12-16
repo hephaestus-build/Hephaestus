@@ -33,6 +33,11 @@ on:
         required: false
         type: string
         default: "true"
+      evals_changed:
+        description: "Whether the evals package changed"
+        required: false
+        type: string
+        default: "false"
       windows_changed:
         description: "Whether the pull request changes Windows inputs or requests the queue tier"
         required: false
@@ -521,6 +526,26 @@ jobs:
       - run: |
           test -z "$(git config core.hooksPath)"
           grep -qF "# Hephaestus hook dispatcher" "$(git rev-parse --git-common-dir)/hooks/pre-push"
+
+  # A folder owner merges this code without a maintainer's approval, so it runs only for a pull request
+  # and a merge group, and the job writes no cache: docs/contributor/ci-cd.mdx § Merge policy.
+  evals:
+    name: Evals tests
+    if: >-
+      (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
+      inputs.should_skip != 'true' && inputs.evals_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - run: vp run test:evals
 
   # Generates a Swift and a Kotlin client from server/openapi.yaml, compiles both and decodes the
   # fixtures. docs/contributor/ci-cd.mdx § API compatibility.

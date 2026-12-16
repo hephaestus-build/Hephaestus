@@ -177,6 +177,7 @@ export default defineConfig({
 			// Each leg saturates the machine on its own, so they run one after another.
 			verification: run([
 				"vp run quality",
+				"vp run test:evals",
 				"vp run verification:webapp-tests",
 				"vp run verification:storybook-tests",
 				"vp run verification:extension-tests",
@@ -401,7 +402,9 @@ export default defineConfig({
 			"gate:figma-plugin-typecheck": cached("tsc -p figma-plugin/tsconfig.json --noEmit"),
 			"gate:owned-code": run("node scripts/owned-source-sbom.ts"),
 			"gate:release-image-inventory": run("node scripts/check-release-image-inventory.ts"),
-			"gate:tooling-tests": group(["test:tooling", "test:evals"]),
+			"gate:tooling-tests": group(["test:tooling"]),
+			// Not a gate: CI runs a folder owner's code only for a pull request and a merge group, in a job
+			// of its own (docs/contributor/ci-cd.mdx § Merge policy).
 			"test:evals": run("vp run --filter @hephaestus/evals test"),
 			"gate:agents": group([
 				...agentStaticGates,
@@ -526,6 +529,7 @@ export default defineConfig({
 			// Scoped selections for check:affected
 			"affected:agents": group([
 				...agentGates,
+				"test:evals",
 				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",
