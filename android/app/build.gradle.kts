@@ -33,8 +33,9 @@ android {
     }
     compileOptions {
         // The Android bytecode target is independent of the JDK that runs Gradle.
-        sourceCompatibility = JavaVersion.toVersion(libs.versions.jvmTarget.get())
-        targetCompatibility = sourceCompatibility
+        val bytecodeVersion = JavaVersion.toVersion(libs.versions.jvmTarget.get())
+        sourceCompatibility = bytecodeVersion
+        targetCompatibility = bytecodeVersion
     }
     buildFeatures {
         compose = true
