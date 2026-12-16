@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Objects;
 import liquibase.Contexts;
 import liquibase.LabelExpression;
 import liquibase.Liquibase;
@@ -16,6 +18,7 @@ import liquibase.database.jvm.JdbcConnection;
 import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /**
  * The change set removes the thinking blocks of every assistant message in each conversation tree that holds a redacted
@@ -26,8 +29,6 @@ import org.junit.jupiter.api.Test;
 class RedactionRemovesStoredReasoningMigrationTest {
     private static final TestDatabase DATABASE =
             PostgreSQLTestContainer.createDatabase("redaction_removes_stored_reasoning");
-    private static final String CHANGELOG =
-            "db/changelog/next/20261216030857-fix-redaction-removes-stored-reasoning.xml";
 
     @Test
     void shouldRemoveTheReasoningOfEveryTreeWithARedactedEntryWhenTheChangelogRunsAgain() throws Exception {
@@ -73,7 +74,7 @@ class RedactionRemovesStoredReasoningMigrationTest {
 
             var database =
                     DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection));
-            try (Liquibase liquibase = new Liquibase(CHANGELOG, new ClassLoaderResourceAccessor(), database)) {
+            try (Liquibase liquibase = new Liquibase(changelog(), new ClassLoaderResourceAccessor(), database)) {
                 var contexts = new Contexts("prod");
                 var labels = new LabelExpression();
                 liquibase.update(contexts, labels);
@@ -94,6 +95,14 @@ class RedactionRemovesStoredReasoningMigrationTest {
                         .hasStackTraceContaining("Restore the backup taken before this upgrade");
             }
         }
+    }
+
+    /** The change set's file, found by its slug: a reorder renames the timestamp. */
+    private static String changelog() throws IOException {
+        var files = new PathMatchingResourcePatternResolver()
+                .getResources("classpath*:db/changelog/next/*-fix-redaction-removes-stored-reasoning.xml");
+        assertThat(files).hasSize(1);
+        return "db/changelog/next/" + Objects.requireNonNull(files[0].getFilename());
     }
 
     private static String content(Connection connection, int entry) throws SQLException {
