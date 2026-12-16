@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -659,6 +660,17 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
         sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
         var newest = sendQueue.current(workspace.getId(), onWork.getId()).orElseThrow();
+        // On a few rows every index of the workspace costs the same, and the planner may take any of them.
+        var schemaOwner = PostgreSQLTestContainer.ownerJdbc();
+        schemaOwner.update("""
+                INSERT INTO agent_action (id, workspace_id, kind, lane_key, idempotency_key, delivery_key, state,
+                                          payload, attempts, max_attempts, lease_epoch, next_attempt_at,
+                                          created_at, updated_at)
+                SELECT gen_random_uuid(), ?, 'EMAIL', 'other:' || n, 'other:' || n, 'other:' || n, 'ADMITTED',
+                       '{}'::jsonb, 0, 3, 0, now() + interval '1 day', now(), now()
+                  FROM generate_series(1, 2000) n
+                """, workspace.getId());
+        schemaOwner.execute("ANALYZE agent_action");
 
         var read =
                 reads.measure(() -> sendQueue.current(workspace.getId(), List.of(onWork.getId(), UUID.randomUUID())));
