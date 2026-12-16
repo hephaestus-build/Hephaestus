@@ -195,8 +195,9 @@ async function pause(milliseconds: number): Promise<void> {
  * runner. A sweep that went on would unmount that page in the middle of its load, and its router would
  * never become idle. So a page that does not settle within the route wait fails here, by name.
  *
- * Every step of a sweep ends here, so a sweep whose test timed out stops here too. Vitest does not
- * wait for the test's promise: it runs the next test in the same document, and each further render,
+ * Every step of a sweep ends here, and the few places that act before their wait check the signal
+ * themselves. So a sweep whose test timed out stops at its next wait or check. Vitest does not wait
+ * for the test's promise: it runs the next test in the same document, and each further render,
  * press or `cleanup()` of the old sweep would act on the next test's page.
  */
 async function settle(
@@ -321,6 +322,7 @@ export async function sweepRoute(
 	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	signal.throwIfAborted();
 
 	// The bridge waits for the page to take each change, so React commits as in a browser, not at the
 	// end of an `act` scope. Testing Library's own waits do the same.
@@ -431,6 +433,7 @@ export async function sweepRoute(
 				// A refused or failed step changed nothing; the sweep only counts the requests it caused.
 				let result = await agent.act({ steps: [{ ref: entry.ref, action, args }] });
 				if (result.error?.message.startsWith(`No component "${entry.ref}"`) === true) {
+					signal.throwIfAborted();
 					result = (await actOnRemounted(agent, entry, remembered, { action, args })) ?? result;
 				}
 				await settle(queryClient, router, signal);
@@ -628,6 +631,7 @@ export async function readRoute(
 	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	signal.throwIfAborted();
 	await prepare?.();
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
