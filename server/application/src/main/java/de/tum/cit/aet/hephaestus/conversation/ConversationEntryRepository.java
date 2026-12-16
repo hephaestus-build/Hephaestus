@@ -76,9 +76,14 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
      * ones included, and Hephaestus's messages that have text or call a link tool ({@code link_result}, {@code link_problem},
      * {@code show_feedback}). Tool results, summaries, system entries and erased Hephaestus messages stay out. A Hephaestus message
      * without text whose calls show nothing matches, but the app does not show it ({@code ConversationEntryViews.shows}).
+     * Entries created at or before the tree's {@code cleared_through} stay out, redacted ones included: the developer
+     * deleted the conversation.
      */
     String SHOWN = """
              e.kind IN ('USER', 'ANSWER', 'DIGEST')
+             AND e.created_at > COALESCE((SELECT m.cleared_through FROM conversation c0
+                 JOIN conversation m ON m.id = COALESCE(c0.parent_conversation_id, c0.id)
+                 WHERE c0.id = e.conversation_id), CAST('-infinity' AS timestamptz))
              AND NOT EXISTS (SELECT 1 FROM conversation_turn t
                  WHERE (t.id,t.workspace_id)=(e.turn_id,e.workspace_id)
                    AND t.surface='SYSTEM' AND t.status<>'DONE')
@@ -178,9 +183,11 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<ThreadSummary> findThreadSummaries(
             @Param("workspaceId") Long workspaceId, @Param("parentEntryIds") Collection<UUID> parentEntryIds);
 
-    /** The threads of a main conversation, latest activity first. */
+    /** The threads of a main conversation that the developer has not deleted, latest activity first. */
     @Query(value = THREAD_SUMMARIES + """
             WHERE c.workspace_id = :workspaceId AND c.parent_conversation_id = :mainId
+              AND c.created_at > COALESCE(
+                  (SELECT m.cleared_through FROM conversation m WHERE m.id = :mainId), CAST('-infinity' AS timestamptz))
             GROUP BY c.id, c.parent_entry_id, c.last_activity_at
             ORDER BY c.last_activity_at DESC, c.id
             LIMIT :limit
@@ -573,6 +580,39 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("before") @Nullable Instant before,
             @Param("after") @Nullable Instant after,
             @Param("limit") int limit);
+
+    /** The entries of a conversation tree that still hold words, of every kind and surface. */
+    @Query(value = """
+            SELECT e.id FROM conversation_entry e
+            WHERE e.workspace_id = :workspaceId AND e.redacted_at IS NULL
+              AND e.conversation_id IN (
+                  SELECT c.id FROM conversation c
+                  WHERE c.workspace_id = :workspaceId AND (c.id = :mainId OR c.parent_conversation_id = :mainId))
+            """, nativeQuery = true)
+    List<UUID> findUnredactedIdsInTree(@Param("workspaceId") long workspaceId, @Param("mainId") UUID mainId);
+
+    /** The entries of a conversation tree that were created at or before {@code through} and still hold words. */
+    @Query(value = """
+            SELECT e.id FROM conversation_entry e
+            WHERE e.workspace_id = :workspaceId AND e.redacted_at IS NULL
+              AND e.created_at <= :through
+              AND e.conversation_id IN (
+                  SELECT c.id FROM conversation c
+                  WHERE c.workspace_id = :workspaceId AND (c.id = :mainId OR c.parent_conversation_id = :mainId))
+            """, nativeQuery = true)
+    List<UUID> findUnredactedIdsInTreeThrough(
+            @Param("workspaceId") long workspaceId, @Param("mainId") UUID mainId, @Param("through") Instant through);
+
+    /** Whether the app still shows an entry of a conversation tree ({@link #SHOWN}). */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM conversation_entry e
+             WHERE e.workspace_id = :workspaceId
+               AND e.conversation_id IN (
+                   SELECT c.id FROM conversation c
+                   WHERE c.workspace_id = :workspaceId AND (c.id = :mainId OR c.parent_conversation_id = :mainId))
+               AND
+            """ + SHOWN + ")", nativeQuery = true)
+    boolean hasShownInTree(@Param("workspaceId") long workspaceId, @Param("mainId") UUID mainId);
 
     /** Also the erased ones: what derives from an erased entry can still hold its words. */
     @Query("""

@@ -128,6 +128,9 @@ final class PersonDataRecovery implements SmartLifecycle {
     /** A conversation message that its developer deleted. */
     record MessageDeletion(long workspaceId, UUID entryId) {}
 
+    /** A developer's whole conversation in a workspace that they deleted: every entry created at or before {@code through}. */
+    record ConversationDeletion(long workspaceId, long accountId, Instant through) {}
+
     record NativeIdentity(
             String providerType,
             String serverUrl,

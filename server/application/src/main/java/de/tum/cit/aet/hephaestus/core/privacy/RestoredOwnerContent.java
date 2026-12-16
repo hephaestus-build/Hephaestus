@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
@@ -21,6 +22,7 @@ final class RestoredOwnerContent {
 
     private final JdbcTemplate jdbc;
     private final RestoredMessageDeletions messages;
+    private final RestoredConversationDeletions conversations;
     private final RestoredRecordDeletions records;
     private final RestoredTeamWork teamWork;
     private final RestoredTeamProjects teams;
@@ -28,11 +30,13 @@ final class RestoredOwnerContent {
     RestoredOwnerContent(
             JdbcTemplate jdbc,
             RestoredMessageDeletions messages,
+            RestoredConversationDeletions conversations,
             RestoredRecordDeletions records,
             RestoredTeamWork teamWork,
             RestoredTeamProjects teams) {
         this.jdbc = jdbc;
         this.messages = messages;
+        this.conversations = conversations;
         this.records = records;
         this.teamWork = teamWork;
         this.teams = teams;
@@ -71,8 +75,13 @@ final class RestoredOwnerContent {
         }
     }
 
-    void deleteAgain(List<PersonDataRecovery.MessageDeletion> deletedMessages, Set<UUID> recordIds) {
+    void deleteAgain(
+            List<PersonDataRecovery.MessageDeletion> deletedMessages,
+            List<PersonDataRecovery.ConversationDeletion> deletedConversations,
+            Set<UUID> recordIds) {
         for (var message : deletedMessages) messages.deleteAgain(message.workspaceId(), message.entryId());
+        for (var deletion : deletedConversations)
+            conversations.deleteAgain(deletion.workspaceId(), deletion.accountId(), deletion.through());
         if (recordIds.isEmpty()) return;
 
         // The manifest has goal IDs only. The owning adapter checks them under each account's row policy.

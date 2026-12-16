@@ -927,6 +927,61 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
         get("").jsonPath("$.scopeEpoch").isEqualTo(1);
     }
 
+    @Test
+    void shouldDeleteTheWholeConversationAndShowItEmptyWhenTheDeveloperDeletesIt() {
+        Conversation main = main();
+        entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Hi"));
+        ConversationTurnService.Submission question = submit(main, "Never mind this.");
+
+        write("DELETE", "", null)
+                .expectStatus()
+                .isNoContent()
+                .expectHeader()
+                .valueEquals("X-Conversation-Scope-Epoch", "1")
+                .expectBody(Void.class);
+
+        assertThat(entryRepository
+                        .findById(question.question().getId())
+                        .orElseThrow()
+                        .isRedacted())
+                .isTrue();
+        assertThat(turnRepository
+                        .findById(question.turn().getId())
+                        .orElseThrow()
+                        .getStatus())
+                .isEqualTo(ConversationTurn.Status.STOPPED);
+        get("/entries").jsonPath("$.content").isEmpty();
+        write("DELETE", "", null)
+                .expectStatus()
+                .isNoContent()
+                .expectHeader()
+                .valueEquals("X-Conversation-Scope-Epoch", "1")
+                .expectBody(Void.class);
+        ConversationTurnService.Submission later = submit(main, "Asked after the delete");
+        write("DELETE", "/entries/" + later.question().getId(), null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        get("/entries")
+                .jsonPath("$.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.content[0].id")
+                .isEqualTo(later.question().getId().toString())
+                .jsonPath("$.content[0].deleted")
+                .isEqualTo(true);
+    }
+
+    @Test
+    void shouldAnswerNotFoundWhenTheDeveloperDeletesTheConversationOfAnUnknownWorkspace() {
+        client.delete()
+                .uri("/workspaces/no-such-workspace/conversation")
+                .headers(headers -> headers.setBearerAuth(MEMBER))
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
     private @Nullable String scopeEpochOf(String path) {
         return client.get()
                 .uri("/workspaces/ask-api/conversation" + path)

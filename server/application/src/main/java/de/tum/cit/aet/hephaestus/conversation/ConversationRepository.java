@@ -69,6 +69,28 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             nativeQuery = true)
     Optional<Conversation> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
 
+    /** When the developer deleted the tree of a conversation, {@code null} while they have not. */
+    @Query(value = """
+            SELECT m.cleared_through FROM conversation c
+            JOIN conversation m ON m.id = COALESCE(c.parent_conversation_id, c.id)
+            WHERE c.id = :id AND c.workspace_id = :workspaceId
+            """, nativeQuery = true)
+    Optional<Instant> findClearedThrough(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
+
+    /**
+     * Hides the main conversation's entries created at or before {@code through}. The marker only moves forward.
+     * A query, not the entity: a redaction clears the persistence context, which detaches a loaded conversation.
+     *
+     * @return {@code 1} when the marker moved
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Conversation c SET c.clearedThrough = :through
+            WHERE c.id = :id AND c.workspaceId = :workspaceId AND c.parentConversationId IS NULL
+              AND (c.clearedThrough IS NULL OR c.clearedThrough < :through)
+            """)
+    int clearThrough(@Param("id") UUID id, @Param("workspaceId") Long workspaceId, @Param("through") Instant through);
+
     /** The developer's account a conversation belongs to, read without loading the conversation. */
     @Query("SELECT c.accountId FROM Conversation c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     Optional<Long> findAccountIdByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);

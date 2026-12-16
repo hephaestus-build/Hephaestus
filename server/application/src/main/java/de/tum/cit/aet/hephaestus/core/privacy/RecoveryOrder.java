@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ACCO
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.COLLECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONSENT_WITHDRAWN;
+import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.CONVERSATION_DELETED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.ENTRY_DELETED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.MEMBERSHIP_ENDED;
 import static de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind.PERSON_ERASED;
@@ -53,6 +54,7 @@ final class RecoveryOrder {
             WORKSPACE_PURGED,
             COLLECTION_ERASED,
             ENTRY_DELETED,
+            CONVERSATION_DELETED,
             RECORD_DELETED,
             TEAM_VERSION_WITHDRAWN,
             MEMBERSHIP_ENDED,
@@ -114,6 +116,13 @@ final class RecoveryOrder {
     static List<PersonDataRecovery.MessageDeletion> messageDeletions(List<Replay> replays) {
         return of(replays, ENTRY_DELETED).stream()
                 .map(fact -> new PersonDataRecovery.MessageDeletion(id(fact, "workspaceId"), uuid(fact, "entryId")))
+                .toList();
+    }
+
+    static List<PersonDataRecovery.ConversationDeletion> conversationDeletions(List<Replay> replays) {
+        return of(replays, CONVERSATION_DELETED).stream()
+                .map(fact -> new PersonDataRecovery.ConversationDeletion(
+                        id(fact, "workspaceId"), id(fact, "accountId"), instant(fact, "through")))
                 .toList();
     }
 

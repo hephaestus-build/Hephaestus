@@ -195,7 +195,8 @@ public class ConversationTimeline {
 
     /**
      * The account's entry as the live stream sends it. Empty when it is another account's or the app does not show it.
-     * A Hephaestus message that was erased is sent as deleted, so the app removes it.
+     * A Hephaestus message that was erased is sent as deleted, so the app removes it. An entry of a conversation that the
+     * developer deleted is not sent: the app reads the conversation again when the scope epoch moves.
      */
     @Transactional(readOnly = true)
     public Optional<ConversationEntryDTO> liveEntry(long workspaceId, long accountId, UUID entryId) {
@@ -205,7 +206,7 @@ public class ConversationTimeline {
             return Optional.empty();
         }
         ConversationEntry entry = changed.get();
-        if (!entry.getKind().isMessage()) {
+        if (!entry.getKind().isMessage() || cleared(entry)) {
             return Optional.empty();
         }
         if (entry.getSurface() == ConversationEntry.Surface.SYSTEM
@@ -233,7 +234,16 @@ public class ConversationTimeline {
 
     private Optional<ConversationEntry> ownedEntry(long workspaceId, long accountId, UUID entryId) {
         return entries.findByIdAndWorkspaceId(entryId, workspaceId)
-                .filter(entry -> owner(entry).getAccountId() == accountId);
+                .filter(entry -> owner(entry).getAccountId() == accountId)
+                .filter(entry -> !cleared(entry));
+    }
+
+    /** Whether the developer deleted the whole conversation after this entry was created. */
+    private boolean cleared(ConversationEntry entry) {
+        return conversations
+                .findClearedThrough(entry.getConversationId(), entry.getWorkspaceId())
+                .filter(through -> !entry.getCreatedAt().isAfter(through))
+                .isPresent();
     }
 
     private Conversation owner(ConversationEntry entry) {

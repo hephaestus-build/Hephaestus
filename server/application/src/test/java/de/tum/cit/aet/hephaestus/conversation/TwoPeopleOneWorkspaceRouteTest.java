@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -132,8 +133,10 @@ class TwoPeopleOneWorkspaceRouteTest extends AbstractWorkspaceIntegrationTest {
         long owner = accountId(developer);
         var own = conversationOf(workspace.getId(), owner);
 
+        // The delete of the whole conversation last: no route finds a message after it.
         var routes = routes().stream()
                 .filter(route -> !route.path().endsWith("/events"))
+                .sorted(Comparator.comparing(Route::deletesTheConversation))
                 .toList();
         assertThat(routes).extracting(Route::method).contains(RequestMethod.GET, RequestMethod.POST);
         for (Route route : routes) {
@@ -238,6 +241,10 @@ class TwoPeopleOneWorkspaceRouteTest extends AbstractWorkspaceIntegrationTest {
         /** Whether the path names a message or a turn after the conversation. */
         boolean namesAnId() {
             return path.substring(CONVERSATION.length() - 1).contains("{");
+        }
+
+        boolean deletesTheConversation() {
+            return method == RequestMethod.DELETE && !namesAnId();
         }
     }
 

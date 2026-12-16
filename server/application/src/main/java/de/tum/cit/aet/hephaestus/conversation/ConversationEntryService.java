@@ -89,12 +89,11 @@ public class ConversationEntryService {
             String excerpt) {}
 
     /**
-     * Appends an entry with the conversation's next sequence number, under the conversation's lock
-     * ({@link ConversationRepository#lockByIdAndWorkspaceId}).
+     * Appends an entry with the conversation's next sequence number, under the locks of {@link #lockWithTree}.
      */
     @Transactional
     public ConversationEntry append(long workspaceId, UUID conversationId, ConversationEntryDraft draft) {
-        Conversation conversation = lock(workspaceId, conversationId);
+        Conversation conversation = lockWithTree(workspaceId, conversationId);
         ConversationEntry entry = insert(conversation, draft);
         appended(conversation, List.of(entry));
         return entry;
@@ -111,7 +110,7 @@ public class ConversationEntryService {
     @Transactional
     public Appended appendOnce(long workspaceId, UUID conversationId, ConversationEntryDraft draft) {
         String requestId = Objects.requireNonNull(draft.requestId(), "An idempotent append needs a request id");
-        Conversation conversation = lock(workspaceId, conversationId);
+        Conversation conversation = lockWithTree(workspaceId, conversationId);
         Optional<ConversationEntry> earlier = entries.findByWorkspaceIdAndRequestId(workspaceId, requestId);
         if (earlier.isPresent()) {
             ConversationEntry entry = earlier.get();
@@ -344,7 +343,7 @@ public class ConversationEntryService {
     }
 
     /**
-     * Appends to a conversation whose row the caller's transaction already locked. The caller tells listeners with
+     * Appends to a conversation that the caller's transaction locked with {@link #lockWithTree}. The caller tells listeners with
      * {@link #appended} once it appended all it appends.
      */
     ConversationEntry insert(Conversation conversation, ConversationEntryDraft draft) {
@@ -376,8 +375,9 @@ public class ConversationEntryService {
     }
 
     /**
-     * Locks a conversation for an append that may copy its tree's history: its main conversation's row first, as a
-     * redaction does ({@link ConversationRedaction}), then a thread's own row.
+     * Locks a conversation for an append: its main conversation's row first, as a redaction does
+     * ({@link ConversationRedaction}), then a thread's own row. An append may copy its tree's history, and a delete of
+     * the whole conversation ({@link ConversationDeletions}) locks only the main row, so every append takes it.
      */
     Conversation lockWithTree(long workspaceId, UUID conversationId) {
         Conversation conversation = conversations

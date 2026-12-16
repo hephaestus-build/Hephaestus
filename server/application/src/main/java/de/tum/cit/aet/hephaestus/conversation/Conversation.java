@@ -97,6 +97,14 @@ public class Conversation implements Persistable<UUID> {
     @Column(name = "last_read_at")
     private Instant lastReadAt;
 
+    /**
+     * When the developer deleted the whole conversation, set on the main conversation only. The app shows no entry of
+     * the tree that was created at or before it. The entries themselves are redacted.
+     */
+    @Nullable
+    @Column(name = "cleared_through")
+    private Instant clearedThrough;
+
     /** The main conversation's removal generation. Only the removal transaction advances it. */
     @Column(name = "scope_epoch", nullable = false, updatable = false)
     @ColumnDefault("0")
