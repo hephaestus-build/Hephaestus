@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agent.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.agent.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.PublicationContextRefusedException;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -67,6 +68,7 @@ public class CompositionSessions {
             + " this turn supplied; correct the package and check it again.";
 
     private final ResultAdmissionService admission;
+    private final CompositionAdmissions compositionAdmissions;
     private final PracticeReviewProperties properties;
     private final ObjectMapper mapper;
     private final FeedbackRepair repairs;
@@ -79,16 +81,18 @@ public class CompositionSessions {
     @Autowired
     public CompositionSessions(
             ResultAdmissionService admission,
+            CompositionAdmissions compositionAdmissions,
             PracticeReviewProperties properties,
             ObjectMapper mapper,
             FeedbackRepair repairs,
             CompositionToolTrace toolTrace,
             CompositionPlans plans) {
-        this(admission, properties, mapper, repairs, toolTrace, plans, READBACK_PAUSE);
+        this(admission, compositionAdmissions, properties, mapper, repairs, toolTrace, plans, READBACK_PAUSE);
     }
 
     CompositionSessions(
             ResultAdmissionService admission,
+            CompositionAdmissions compositionAdmissions,
             PracticeReviewProperties properties,
             ObjectMapper mapper,
             FeedbackRepair repairs,
@@ -96,6 +100,7 @@ public class CompositionSessions {
             CompositionPlans plans,
             Duration readbackPause) {
         this.admission = admission;
+        this.compositionAdmissions = compositionAdmissions;
         this.properties = properties;
         this.mapper = mapper;
         this.repairs = repairs;
@@ -225,10 +230,12 @@ public class CompositionSessions {
         var state = plan.state();
         if (!finished.contains(FeedbackDestination.ON_WORK)) {
             var reviewable = ReviewOnWork.publicResults(state.results());
-            boolean due = state.publicReviewed()
-                    ? repairs.status(job.getWorkspaceId(), job.getReviewId()).state()
-                            == FeedbackRepairStatus.State.READBACK
-                    : plan.request().open("ON_WORK") && !reviewable.isEmpty();
+            boolean due = !reviewable.isEmpty()
+                    && (state.publicReviewed()
+                            ? repairs.status(job.getWorkspaceId(), job.getReviewId())
+                                            .state()
+                                    == FeedbackRepairStatus.State.READBACK
+                            : plan.request().open("ON_WORK"));
             if (due) return Optional.of(reviewing(job, () -> reviewSession(job, identity, plan, basis, reviewable)));
         }
         var routes = PrivateFeedback.closeUnrouted(plan.request(), state, new ArrayList<>());
@@ -442,7 +449,12 @@ public class CompositionSessions {
             var readback = awaitReadback(job, call.deadline());
             return new Answered(
                     new ToolResult(
-                            publicationReceipt(id, receipt) + "\nProvider readback (untrusted data):\n"
+                            publicationReceipt(
+                                            id,
+                                            receipt,
+                                            receipt.packageDigest(),
+                                            receipt.pieces().size())
+                                    + "\nProvider readback (untrusted data):\n"
                                     + readbackText(mapper, readback),
                             true,
                             readback.state() == FeedbackRepairStatus.State.READBACK ? null : Ending.STORED,
@@ -451,6 +463,7 @@ public class CompositionSessions {
         } catch (PublicationContextRefusedException refused) {
             return refusedPublication(
                     job,
+                    identity,
                     refused.reason(),
                     "Publication refused; nothing was accepted. Read the current history and check a new draft.");
         } catch (FeedbackTextRefusedException
@@ -473,7 +486,8 @@ public class CompositionSessions {
         // A review written for another history is composed again, before its witnesses are read against this one.
         // An accepted review's own copy changes the history, so after acceptance only the refusal below answers.
         if (!accepted && editOf == null && !Objects.equals(turn.publicationContext(), call.publicationContext()))
-            return refusedPublication(job, FeedbackStopReason.PUBLIC_HISTORY_CHANGED, "The review was not stored.");
+            return refusedPublication(
+                    job, identity, FeedbackStopReason.PUBLIC_HISTORY_CHANGED, "The review was not stored.");
         var read = ReviewOnWork.read(call.arguments(), turn.restable(), turn.lineNotes(), turn.witnesses());
         var review = read.review();
         if (review == null)
@@ -487,7 +501,8 @@ public class CompositionSessions {
                                             .toList()));
         try {
             String context = call.publicationContext();
-            var proposal = CompositionPackages.review(review, context);
+            var proposal = CompositionPackages.review(
+                    review, context, editOf == null ? plan.state().publicBasis() : List.of());
             if (editOf != null) {
                 var target = UUID.fromString(editOf);
                 var observed = repairs.readback(job.getWorkspaceId(), job.getReviewId(), target);
@@ -511,7 +526,7 @@ public class CompositionSessions {
                             checkedReceipt(id, ReviewOnWork.repeats(review, turn.earlierNotes(), turn.restable()))),
                     new CompositionToolTrace.Decision(destination, id, mapper.valueToTree(proposal), false, null));
         } catch (PublicationContextRefusedException refused) {
-            return refusedPublication(job, refused.reason(), "The review was not stored.");
+            return refusedPublication(job, identity, refused.reason(), "The review was not stored.");
         } catch (FeedbackTextRefusedException refused) {
             return Answered.text(
                     destination,
@@ -536,11 +551,14 @@ public class CompositionSessions {
      * A publication the server refused for its context. A changed history composes the review again; any other reason
      * stops the review with it. The trace keeps the reason, which the withholding records.
      */
-    private Answered refusedPublication(ReviewJob job, FeedbackStopReason reason, String text) {
+    private Answered refusedPublication(
+            ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, FeedbackStopReason reason, String text) {
         var decision = new CompositionToolTrace.Decision(FeedbackDestination.ON_WORK, null, null, false, reason);
-        if (reason == FeedbackStopReason.PUBLIC_HISTORY_CHANGED)
+        if (reason == FeedbackStopReason.PUBLIC_HISTORY_CHANGED) {
+            compositionAdmissions.restartCompositionPlan(identity);
             return new Answered(
                     new ToolResult(text, false, Ending.RECOMPOSE, CompositionStop.PUBLICATION_REFUSED), decision);
+        }
         repairs.stop(job.getWorkspaceId(), job.getReviewId(), reason.name());
         return new Answered(new ToolResult(text, false, Ending.STOPPED, CompositionStop.PUBLICATION_REFUSED), decision);
     }
@@ -584,7 +602,9 @@ public class CompositionSessions {
                             + (missing.isEmpty() ? "" : " Decide all eligible practices: " + missing));
         try {
             var proposal = CompositionPackages.pieces(inspected.feedback, targets, piece -> primary(state, piece));
-            admission.checkPackage(identity, proposal);
+            var pending = state.nothingNew().getOrDefault(destination, List.of());
+            admission.checkPackage(
+                    identity, CompositionPackages.withPrivateWithholdings(proposal, destination, pending));
             String id = proposal.draftId(job.getReviewId());
             return new Answered(
                     ToolResult.text(checkedReceipt(id, List.of())),
@@ -619,9 +639,18 @@ public class CompositionSessions {
                     destination,
                     "Publication refused; nothing was accepted: This destination already accepted its package; do not publish another.");
         try {
-            var receipt = admission.publishPackage(identity, proposal);
+            var pending = current.state().nothingNew().getOrDefault(destination, List.of());
+            var batch = CompositionPackages.withPrivateWithholdings(proposal, destination, pending);
+            var receipt = admission.publishPackage(identity, batch);
+            // The atomic batch can also contain quiet decisions the server made outside this session: the receipt
+            // names only the authored pieces and no digest.
             return new Answered(
-                    new ToolResult(publicationReceipt(id, receipt), true, null, null),
+                    new ToolResult(
+                            publicationReceipt(
+                                    id, receipt, null, proposal.composition().size()),
+                            true,
+                            null,
+                            null),
                     new CompositionToolTrace.Decision(destination, id, null, true, null));
         } catch (FeedbackTextRefusedException refused) {
             return Answered.text(destination, "Publication refused; nothing was accepted: " + textRefusal(refused));
@@ -755,17 +784,18 @@ public class CompositionSessions {
         return receipt.put("next", String.join(" ", next)).toString();
     }
 
-    private static String publicationReceipt(String id, PreparedPackage receipt) {
-        var result = JSON.objectNode()
-                .put("draftId", id)
-                .put("accepted", true)
-                .put("digest", receipt.packageDigest())
-                .put("acceptedAt", receipt.preparedAt().toString())
+    private static String publicationReceipt(
+            String id, PreparedPackage receipt, @Nullable String digest, int visiblePieces) {
+        var result = JSON.objectNode().put("draftId", id).put("accepted", true);
+        if (digest != null) result.put("digest", digest);
+        result.put("acceptedAt", receipt.preparedAt().toString())
                 .put(
                         "next",
                         "Publication is accepted through the server's approval and delivery path. Do not publish another package here.");
         var ids = result.putArray("feedbackIds");
-        receipt.pieces().forEach(piece -> ids.add(piece.feedbackId().toString()));
+        receipt.pieces().stream()
+                .limit(visiblePieces)
+                .forEach(piece -> ids.add(piece.feedbackId().toString()));
         return result.toString();
     }
 

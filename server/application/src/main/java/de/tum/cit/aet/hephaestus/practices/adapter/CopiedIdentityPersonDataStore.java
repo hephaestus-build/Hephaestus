@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -13,14 +12,14 @@ final class CopiedIdentityPersonDataStore extends CopyingPersonDataStore {
     CopiedIdentityPersonDataStore(
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
-            PersonIdentityResolver identities,
+            PersonBindings bindings,
             String table,
             String owner,
             int order) {
         super(
                 jdbc,
                 mapper,
-                identities,
+                bindings,
                 table,
                 table,
                 "EXISTS(SELECT 1 FROM " + table + " copy"

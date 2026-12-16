@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
@@ -53,6 +54,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
@@ -473,6 +475,46 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .thenAnswer(call -> call.<Collection<Result>>getArgument(1).stream()
                         .map(Result::getId)
                         .collect(Collectors.toSet()));
+    }
+
+    @Test
+    void shouldApplyTheSameLivePermissionLossToBothCardBases() {
+        supportOnWorkFeedback();
+        var kept = resultWithStateFilter("state", "open");
+        var revoked = resultWithStateFilter("state", "open");
+        long ws = workspace.getId();
+        var unanswered = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        var answered = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        var mask = JsonNodeFactory.instance.objectNode();
+        mask.putArray(FeedbackDisplayEvidence.OMITTED).add("1");
+        answered.setComposition(mask);
+        feedback.saveAndFlush(answered);
+        var pair = List.of(unanswered, answered);
+        for (var card : pair) {
+            bind(card, kept);
+            basis.saveAndFlush(FeedbackBasis.builder()
+                    .id(FeedbackIds.basis(card.getId(), revoked.getId(), null))
+                    .workspaceId(ws)
+                    .feedbackId(card.getId())
+                    .resultId(revoked.getId())
+                    .developerId(developerId)
+                    .ordinal(1)
+                    .build());
+        }
+        when(authorization.permitsForNewDelivery(eq(ws), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(kept.getId(), revoked.getId()));
+        assertThat(gate.evaluateAll(ws, pair, FeedbackCheckStage.EGRESS, false).values())
+                .allSatisfy(check -> assertThat(check.allowed()).isTrue());
+        when(authorization.permitsForNewDelivery(eq(ws), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
+                .thenReturn(Set.of(kept.getId()));
+        var denied = delivery.checkAll(ws, pair, FeedbackCheckStage.EGRESS, false);
+        assertThat(denied.values()).hasSize(2).allSatisfy(check -> {
+            assertThat(check.allowed()).isFalse();
+            assertThat(check.reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED);
+        });
+        assertThat(Objects.requireNonNull(denied.get(answered.getId())).facts())
+                .isEqualTo(
+                        Objects.requireNonNull(denied.get(unanswered.getId())).facts());
     }
 
     @Test

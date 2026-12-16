@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipWorkspaces;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -11,9 +13,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 @RequiredArgsConstructor
-public class AccountMembershipQueryAdapter implements AccountMembershipQuery {
+public class AccountMembershipQueryAdapter implements AccountMembershipQuery, AccountMembershipWorkspaces {
     private final MembershipRepository memberships;
     private final WorkspaceRepository workspaces;
+
+    @Override
+    public List<Long> membershipWorkspaceIds(long accountId) {
+        return memberships.findById_AccountId(accountId).stream()
+                .map(member -> Objects.requireNonNull(member.getId().getWorkspaceId()))
+                .distinct()
+                .toList();
+    }
 
     @Override
     public List<MembershipView> membershipsForAccount(long accountId) {

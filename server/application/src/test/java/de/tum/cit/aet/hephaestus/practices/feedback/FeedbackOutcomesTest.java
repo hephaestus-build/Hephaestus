@@ -22,6 +22,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
@@ -128,7 +129,7 @@ class FeedbackOutcomesTest {
                 .reviewId(UUID.randomUUID())
                 .destination(FeedbackDestination.CONVERSATION)
                 .state(FeedbackState.WITHHELD)
-                .stopReason(FeedbackStopReason.COMPOSER_WITHHELD)
+                .stopReason(FeedbackStopReason.VOLUME_CAPPED)
                 .build();
 
         try (var logs = new LogCapture(FeedbackOutcomes.class)) {
@@ -139,9 +140,41 @@ class FeedbackOutcomesTest {
                 assertThat(fields).containsEntry("feedback.id", withheld.getId().toString());
                 assertThat(fields).containsEntry("feedback.destination", "conversation");
                 assertThat(fields).containsEntry("feedback.state", "withheld");
-                assertThat(fields).containsEntry("feedback.reason", "composer_withheld");
+                assertThat(fields).containsEntry("feedback.reason", "volume_capped");
             });
         }
+    }
+
+    /**
+     * A developer's answer counts and logs as one with the other reasons that hold feedback back, as staff read it (ADR
+     * 0164, amendment of 2026-12-05): a count or a log line of its own would say, beside the feedback id, that the
+     * developer answered.
+     */
+    @Test
+    void shouldCountAndLogAnAnswerAsNotSentAgainLikeTheReasonsThatNeedNoAnswer() {
+        var reasons = List.of(
+                FeedbackStopReason.REACTED_DISAGREE,
+                FeedbackStopReason.REACTED_NOT_APPLICABLE,
+                FeedbackStopReason.COMPOSER_WITHHELD);
+        try (var logs = new LogCapture(FeedbackOutcomes.class)) {
+            for (var reason : reasons) {
+                outcomes.created(Feedback.builder()
+                        .id(UUID.randomUUID())
+                        .workspaceId(1)
+                        .reviewId(UUID.randomUUID())
+                        .destination(FeedbackDestination.ON_WORK)
+                        .state(FeedbackState.WITHHELD)
+                        .stopReason(reason)
+                        .build());
+            }
+            assertThat(logs.events("feedback.copy.settled"))
+                    .hasSize(3)
+                    .allSatisfy(fields -> assertThat(fields).containsEntry("feedback.reason", "not_sent_again"));
+        }
+        assertThat(settled("withheld", "not_sent_again")).isEqualTo(3);
+        assertThat(registry.get(PracticeMetrics.FEEDBACK_SETTLED).counters())
+                .extracting(counter -> counter.getId().getTag("reason"))
+                .doesNotContain("reacted_disagree", "reacted_not_applicable", "composer_withheld");
     }
 
     @Test
@@ -152,14 +185,14 @@ class FeedbackOutcomesTest {
                 .reviewId(UUID.randomUUID())
                 .destination(FeedbackDestination.CONVERSATION)
                 .state(FeedbackState.WITHHELD)
-                .stopReason(FeedbackStopReason.COMPOSER_WITHHELD)
+                .stopReason(FeedbackStopReason.VOLUME_CAPPED)
                 .build();
 
         outcomes.created(withheld);
         outcomes.created(row(FeedbackState.READY, null));
 
         assertThat(registry.get(PracticeMetrics.FEEDBACK_SETTLED)
-                        .tags("destination", "conversation", "state", "withheld", "reason", "composer_withheld")
+                        .tags("destination", "conversation", "state", "withheld", "reason", "volume_capped")
                         .counter()
                         .count())
                 .isEqualTo(1);

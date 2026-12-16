@@ -40,6 +40,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -78,7 +79,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             "digest",
             "[]",
             null,
-            List.of());
+            List.of(),
+            Instant.parse("2026-12-06T10:00:00Z"));
 
     /** A tool call of {@code check_package}, with the usage that the ledger row records. */
     private static final String ANSWER = """
@@ -222,7 +224,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                         null,
                         true));
         when(routes.current(any(), any(), any())).thenReturn(Optional.of(routed));
-        when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(workPlaces.vouches(any())).thenReturn(true);

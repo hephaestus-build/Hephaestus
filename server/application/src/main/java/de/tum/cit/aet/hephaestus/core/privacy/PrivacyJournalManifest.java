@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
@@ -29,10 +30,13 @@ record PrivacyJournalManifest(
      * @param entryId the journal entry ID; a hand fact may leave it out, and recovery then names it from its kind and
      *     references, so a restart names the same fact
      * @param recordedAt when the journal recorded the fact; a hand fact may leave it out
+     * @param idMarks the highest ID of each journal-named sequence when the journal recorded the fact, by table, from
+     *     the event's {@code privacy.journal.id.marks}; a hand fact or a fact of an earlier release has none
      */
     record Fact(
             @Nullable UUID entryId,
             PrivacyJournalKind kind,
             JsonNode refs,
-            @Nullable Instant recordedAt) {}
+            @Nullable Instant recordedAt,
+            @Nullable Map<String, Long> idMarks) {}
 }

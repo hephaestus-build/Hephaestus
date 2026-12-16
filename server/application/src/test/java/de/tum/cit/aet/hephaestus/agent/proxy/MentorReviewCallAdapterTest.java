@@ -61,7 +61,8 @@ class MentorReviewCallAdapterTest {
             "digest",
             "[]",
             null,
-            List.of());
+            List.of(),
+            DEADLINE);
 
     private final LlmProxyService proxy = mock(LlmProxyService.class);
     private final MentorReviewRouteAdapter routes = mock(MentorReviewRouteAdapter.class);
