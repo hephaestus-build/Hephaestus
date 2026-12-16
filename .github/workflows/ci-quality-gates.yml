@@ -111,6 +111,11 @@ jobs:
         with:
           install: "frozen"
 
+      # The alert-rule checks run Prometheus: scripts/check-alert-rules.ts pins the same reference.
+      - uses: ./.github/actions/pinned-images
+        if: env.QUALITY_LEG == 'tooling' && env.NODE_TEST_SHARD == ''
+        with:
+          images: prom/prometheus:v3.15.1-distroless@sha256:451a845bae1d51622b41af1780eb2ad911bbb79a9855bc8e9bb67fabbc03f934
       - uses: ./.github/actions/setup-ci-tool
         if: env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows'
         with:
@@ -583,7 +588,9 @@ jobs:
       (github.event_name == 'pull_request' || github.event_name == 'merge_group') &&
       inputs.should_skip != 'true' && inputs.ios_changed == 'true'
     runs-on: ubuntu-latest
-    container: swift:6.4.2@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
+    # The runner pulls a job container before any step can set up the Docker Hub mirror, so this names
+    # Docker Hub's image on the mirror directly: docs/contributor/ci-cd.mdx § Docker Hub images.
+    container: mirror.gcr.io/library/swift:6.4.2@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
     timeout-minutes: 15
     permissions:
       contents: read
@@ -639,6 +646,12 @@ jobs:
       - uses: ./.github/actions/setup-ci-tool
         with:
           tool: openapi-generator-cli
+      # scripts/check-client-generators.ts pins the same reference. At 1.2 GB the image stays out of
+      # the Actions cache budget, so every run pulls it with backoff.
+      - uses: ./.github/actions/pinned-images
+        with:
+          images: swift:6.2.4@sha256:3459518b2e723a7c363d0f8cfa44fc796c77ecd8c18e92fd10e6f92dd78c0b12
+          cache: "false"
       - name: Generator round trip
         env:
           GITHUB_TOKEN: ${{ github.token }}

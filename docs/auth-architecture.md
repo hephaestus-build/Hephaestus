@@ -33,11 +33,10 @@ Each registration has its own callback path. Before the code exchange, Spring co
 The repository returns it only when the callback path exactly matches the path in the saved redirect URI.
 This check applies to sign-in and linking ([RFC 9700 § 4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.4.2.2)).
 
-Identity linking uses the same OAuth exchange but binds its sealed intent to the already
-signed-in account. It cannot create an authenticated link from an anonymous request. Slack and
-Outline support linking only, not sign-in. A generic OpenID Connect provider signs in: its ID token is
-validated against the issuer's discovered key set, and its identity is keyed on the full issuer and the
-subject ([ADR 0088, update of 2026-11-27](decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md#update--2026-11-27-rule-1-an-openid-connect-provider-signs-in)).
+Identity linking uses the same OAuth exchange. The sealed intent binds the link to the signed-in account.
+An anonymous request cannot create a link. Slack and Outline support linking only.
+For OpenID Connect sign-in, Hephaestus checks the ID token against the issuer's discovered keys.
+The full issuer and subject identify the account ([ADR 0187, rule 4](decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md#decision)).
 
 Each [`identity`](./auth-glossary.md) row keys an account to one provider user by
 `(provider_id, provider_user_key, team_key)`. Roster sync creates an unclaimed account for each new

@@ -52,8 +52,8 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
         var first = closed(upstream, setup);
         var second = closed(upstream, setup);
 
-        assertThat(summary(first).change()).isNull();
-        assertThat(summary(second).change())
+        assertThat(summary(first, accountId(upstream.admin())).change()).isNull();
+        assertThat(summary(second, accountId(upstream.admin())).change())
                 .isEqualTo(new ReviewChangeDTO(
                         first.id(), ReviewDifference.SAME, ReviewDifference.UNKNOWN, ReviewDifference.SAME));
         // The baseline fields of SARIF, before the harness normalises them.
@@ -83,7 +83,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
         push(upstream, Map.of("src/Main.java", "class Main { }\n"));
         var second = closed(upstream, setup);
 
-        assertThat(summary(second).change())
+        assertThat(summary(second, accountId(upstream.admin())).change())
                 .isEqualTo(new ReviewChangeDTO(
                         first.id(), ReviewDifference.CHANGED, ReviewDifference.UNKNOWN, ReviewDifference.SAME));
     }
@@ -102,10 +102,10 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
         edit(practice, definition -> withCriteria(definition, definition.criteria() + " It names its purpose."));
         var stricter = closed(upstream, setup);
 
-        assertThat(summary(guided).change())
+        assertThat(summary(guided, accountId(upstream.admin())).change())
                 .isEqualTo(new ReviewChangeDTO(
                         first.id(), ReviewDifference.SAME, ReviewDifference.UNKNOWN, ReviewDifference.SAME));
-        assertThat(summary(stricter).change())
+        assertThat(summary(stricter, accountId(upstream.admin())).change())
                 .isEqualTo(new ReviewChangeDTO(
                         guided.id(), ReviewDifference.SAME, ReviewDifference.UNKNOWN, ReviewDifference.CHANGED));
     }
@@ -115,7 +115,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
         var cut = budgetCut();
 
         assertThat(awaitClosed(cut.second())).containsEntry("status", "PARTIAL").containsEntry("stop_reason", "BUDGET");
-        var summary = summary(cut.second());
+        var summary = summary(cut.second(), cut.reader());
         assertThat(summary.coverage()).singleElement().satisfies(coverage -> {
             assertThat(coverage.counts().listed()).isEqualTo(2);
             assertThat(coverage.counts().reviewed()).isEqualTo(1);
@@ -150,7 +150,7 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
     }
 
     /** Two files that each miss the practice, then a later commit of both that a one-file budget reviews only once. */
-    private record Cut(Scan first, Scan second, String judged, String skipped) {}
+    private record Cut(Scan first, Scan second, String judged, String skipped, long reader) {}
 
     private Cut budgetCut() throws Exception {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
@@ -166,7 +166,12 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
         awaitClosed(second);
         assertThat(sandbox.judged).hasSize(1);
         String judged = sandbox.judged.getFirst().path();
-        return new Cut(first, second, judged, judged.equals("src/Main.java") ? "src/Util.java" : "src/Main.java");
+        return new Cut(
+                first,
+                second,
+                judged,
+                judged.equals("src/Main.java") ? "src/Util.java" : "src/Main.java",
+                accountId(upstream.admin()));
     }
 
     private Scan closed(Upstream upstream, UUID setup) {
@@ -232,13 +237,13 @@ class SetupReviewChangeIntegrationTest extends ScanEndToEndFixtures {
                 accountId(upstream.admin()));
     }
 
-    private ReviewSummaryDTO summary(Scan scan) {
+    private ReviewSummaryDTO summary(Scan scan, long reader) {
         return summaries
                 .list(
                         scan.workspaceId(),
                         new ReviewFilterParams(null, null, scan.id(), null, null, null, null, null, null, null),
                         null,
-                        null,
+                        reader,
                         PageRequest.of(0, 1))
                 .getContent()
                 .getFirst();

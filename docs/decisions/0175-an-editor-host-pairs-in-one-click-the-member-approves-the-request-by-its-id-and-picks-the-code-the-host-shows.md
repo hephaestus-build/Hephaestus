@@ -10,7 +10,7 @@
 
 **Amended by:** [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) (Figma signs in; the code pick stays)
 
-**Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md), [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
+**Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md), [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
 **Relates to:** [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md)
 
