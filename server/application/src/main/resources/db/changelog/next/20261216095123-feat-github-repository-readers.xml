@@ -204,7 +204,8 @@ BEGIN
         -- Rows that the listing names again keep their key, so an erasure that selected them still finds them.
         DELETE FROM public.resource_reader AS rr
         WHERE rr.workspace_id = p_workspace AND rr.repository_to_monitor_id = p_monitor
-            AND NOT (rr.provider_id = p_provider AND rr.reader_native_id = ANY (COALESCE(p_readers, '{}')));
+            AND (rr.provider_id <> p_provider
+                OR (rr.provider_id = p_provider AND NOT (rr.reader_native_id = ANY (COALESCE(p_readers, '{}')))));
         INSERT INTO public.resource_reader (workspace_id, repository_to_monitor_id, provider_id, reader_native_id)
         SELECT p_workspace, p_monitor, p_provider, reader FROM unnest(COALESCE(p_readers, '{}')) AS reader
         ON CONFLICT ON CONSTRAINT uk_resource_reader_monitor_reader DO NOTHING;

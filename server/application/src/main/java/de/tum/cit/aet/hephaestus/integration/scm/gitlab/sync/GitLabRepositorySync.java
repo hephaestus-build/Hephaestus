@@ -350,7 +350,8 @@ public class GitLabRepositorySync {
                 // not list GitLab members yet, so no GitLab proof waits for a sync that cannot end it.
                 admission.runWrite(
                         read,
-                        () -> syncTargetProvider.recordRepositoryReaders(metadataRead, new ReaderListing.NotListable()));
+                        () -> syncTargetProvider.recordRepositoryReaders(
+                                metadataRead, new ReaderListing.NotListable()));
                 availableRepos.add(repo);
                 availableTargetIds.put(repo.getId(), rtmId);
             } catch (StaleRepositoryMetadataException e) {

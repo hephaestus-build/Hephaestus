@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspace;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import java.time.Instant;
-import org.jspecify.annotations.Nullable;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -23,21 +22,14 @@ public interface ResourceReaderRepository extends JpaRepository<ResourceReader, 
      * @return whether the answer applied
      */
     @Query(value = """
-            SELECT public.store_repository_readers(:workspaceId, CAST(:connectionId AS bigint),
-                CAST(:credentialGeneration AS bigint), CAST(:lifecycleGeneration AS bigint), :providerId,
-                :repositoryNativeId, :monitorId, :generation, CAST(:requestedAt AS timestamptz), :outcome,
-                CAST(:readers AS bigint[]))
+            SELECT public.store_repository_readers(:workspaceId, CAST(:#{#read.credential()?.connectionId()} AS bigint),
+                CAST(:#{#read.credential()?.generation()} AS bigint), CAST(:#{#read.credential()?.lifecycleGeneration()} AS bigint),
+                :#{#read.providerId()}, :#{#read.repositoryNativeId()}, :#{#read.syncTargetId()}, :#{#read.generation()},
+                CAST(:#{#read.requestedAt()} AS timestamptz), :outcome, CAST(:readers AS bigint[]))
             """, nativeQuery = true)
     boolean storeReaders(
             @Param("workspaceId") long workspaceId,
-            @Param("connectionId") @Nullable Long connectionId,
-            @Param("credentialGeneration") @Nullable Long credentialGeneration,
-            @Param("lifecycleGeneration") @Nullable Long lifecycleGeneration,
-            @Param("providerId") long providerId,
-            @Param("repositoryNativeId") long repositoryNativeId,
-            @Param("monitorId") long monitorId,
-            @Param("generation") long generation,
-            @Param("requestedAt") Instant requestedAt,
+            @Param("read") ReadersRead read,
             @Param("outcome") String outcome,
             @Param("readers") Long[] readers);
 
@@ -45,8 +37,9 @@ public interface ResourceReaderRepository extends JpaRepository<ResourceReader, 
      * Drops the person from every monitor of these repositories on the provider and moves each monitor's generation
      * on, so a listing that began before the removal cannot name the person again.
      */
-    @WorkspaceAgnostic("The provider removed a person's access to these repositories: a fact about the repositories that"
-            + " ends that person's reader rows in every workspace that monitors them")
+    @WorkspaceAgnostic(
+            "The provider removed a person's access to these repositories: a fact about the repositories that"
+                    + " ends that person's reader rows in every workspace that monitors them")
     @Query(
             value = "SELECT public.forget_repository_reader(:providerId, CAST(:repositories AS bigint[]),"
                     + " :readerNativeId)",

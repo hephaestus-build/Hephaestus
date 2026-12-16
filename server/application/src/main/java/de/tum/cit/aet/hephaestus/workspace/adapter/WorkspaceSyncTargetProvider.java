@@ -276,25 +276,13 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
         List<Long> admitted = listing instanceof ReaderListing.Listed listed
                 ? admitted(read.providerId(), listed.readerNativeIds())
                 : List.of();
-        String outcome =
-                switch (listing) {
-                    case ReaderListing.Listed _ -> "LISTED";
-                    case ReaderListing.Stopped stopped -> stopped.reason().name();
-                    case ReaderListing.NotListable _ -> ProofReason.READERS_NOT_LISTABLE.name();
-                };
-        var credential = read.credential();
-        boolean applied = resourceReaderRepository.storeReaders(
-                read.scopeId(),
-                credential == null ? null : credential.connectionId(),
-                credential == null ? null : credential.generation(),
-                credential == null ? null : credential.lifecycleGeneration(),
-                read.providerId(),
-                read.repositoryNativeId(),
-                monitorId,
-                read.generation(),
-                read.requestedAt(),
-                outcome,
-                admitted.toArray(Long[]::new));
+        String outcome = switch (listing) {
+            case ReaderListing.Listed _ -> "LISTED";
+            case ReaderListing.Stopped stopped -> stopped.reason().name();
+            case ReaderListing.NotListable _ -> ProofReason.READERS_NOT_LISTABLE.name();
+        };
+        boolean applied =
+                resourceReaderRepository.storeReaders(read.scopeId(), read, outcome, admitted.toArray(Long[]::new));
         if (!applied) {
             log.debug(
                     "Skipped reader listing: reason=answerOverlappedOrCredentialChanged, scopeId={}, syncTargetId={},"
@@ -330,8 +318,7 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
     @Transactional
     public void recordReaderRemoved(long providerId, long readerNativeId, Collection<Long> repositoryNativeIds) {
         if (!repositoryNativeIds.isEmpty()) {
-            resourceReaderRepository.forgetReader(
-                    providerId, repositoryNativeIds.toArray(Long[]::new), readerNativeId);
+            resourceReaderRepository.forgetReader(providerId, repositoryNativeIds.toArray(Long[]::new), readerNativeId);
         }
     }
 

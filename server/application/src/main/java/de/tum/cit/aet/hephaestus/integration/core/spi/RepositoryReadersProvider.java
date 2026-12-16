@@ -78,7 +78,8 @@ public interface RepositoryReadersProvider {
         record Stopped(ProofReason reason) implements ReaderListing {
             public Stopped {
                 if (reason != ProofReason.RATE_LIMITED && reason != ProofReason.LISTING_INCOMPLETE) {
-                    throw new IllegalArgumentException("A stopped listing waits for a rate limit or a full answer: " + reason);
+                    throw new IllegalArgumentException(
+                            "A stopped listing waits for a rate limit or a full answer: " + reason);
                 }
             }
         }

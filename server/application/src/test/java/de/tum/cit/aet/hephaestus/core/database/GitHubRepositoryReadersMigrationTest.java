@@ -98,8 +98,7 @@ class GitHubRepositoryReadersMigrationTest {
             assertThat(PracticeMigrationFixture.column(owner, """
                             SELECT public.store_repository_readers(979501, NULL, NULL, NULL, 979501, 979513, 979523, 0,
                                 statement_timestamp(), 'RATE_LIMITED', NULL)::text
-                            """))
-                    .containsExactly("true");
+                            """)).containsExactly("true");
             assertThat(PracticeMigrationFixture.column(owner, """
                             SELECT visibility_class || ' ' || proof_state || ' ' || proof_reason || ' '
                                    || (SELECT count(*) FROM resource_reader WHERE repository_to_monitor_id = 979523)

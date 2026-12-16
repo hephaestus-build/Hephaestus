@@ -103,7 +103,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private static long scope(RepositoryToMonitor monitor) {
-        return Objects.requireNonNull(Objects.requireNonNull(monitor.getWorkspace()).getId());
+        return Objects.requireNonNull(
+                Objects.requireNonNull(monitor.getWorkspace()).getId());
     }
 
     /** A read begun now with the workspace's credential, as the GitHub sync begins one before it lists the readers. */
@@ -608,7 +609,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
         jdbc.update("UPDATE repository SET name = 'project-renamed' WHERE id = ?", project);
         // What a GitLab answer that shows the project private writes for every monitor of the project.
-        jdbc.queryForObject("SELECT public.narrow_repository_monitors(?, ?)", Integer.class, gitLab, repositoryNativeId);
+        jdbc.queryForObject(
+                "SELECT public.narrow_repository_monitors(?, ?)", Integer.class, gitLab, repositoryNativeId);
         jdbc.update("DELETE FROM repository_collaborator WHERE repository_id = ?", project);
         jdbc.update("DELETE FROM repository WHERE id = ?", project);
 
@@ -641,7 +643,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var monitor = monitor("credential-revoked");
         ReadersRead beforeRevocation = read(monitor);
 
-        jdbc.update("UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?", scope(monitor));
+        jdbc.update(
+                "UPDATE connection SET attention_problem = 'CREDENTIAL_REVOKED' WHERE workspace_id = ?",
+                scope(monitor));
         provider.recordRepositoryReaders(beforeRevocation, new ReaderListing.Listed(Set.of(11L)));
         provider.recordRepositoryReaders(read(monitor), new ReaderListing.Listed(Set.of(11L)));
 

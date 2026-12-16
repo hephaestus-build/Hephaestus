@@ -478,7 +478,9 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         readOf(Repository.Visibility.PRIVATE, true);
         ReadersRead listingRead = new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 9L, Instant.EPOCH);
         when(syncTargetProvider.beginReadersProof(eq(SCOPE_ID), eq(SYNC_TARGET_ID), eq(NATIVE_ID), eq(PROVIDER_ID)))
-                .thenReturn(new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 8L, Instant.EPOCH), listingRead);
+                .thenReturn(
+                        new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 8L, Instant.EPOCH),
+                        listingRead);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         CollaboratorListing listing =
@@ -525,7 +527,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         service.syncSyncTarget(syncTarget(null, null));
 
         verify(syncTargetProvider)
-                .recordRepositoryLoss(new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, Instant.EPOCH));
+                .recordRepositoryLoss(
+                        new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, Instant.EPOCH));
         verify(syncTargetProvider, never()).recordRepositoryReaders(any(), any());
     }
 
