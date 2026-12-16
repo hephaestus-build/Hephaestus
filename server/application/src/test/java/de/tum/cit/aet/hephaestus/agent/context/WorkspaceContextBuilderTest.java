@@ -76,24 +76,29 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         };
     }
 
-    @Test
-    void shouldSkipNewSourcesAndPersonalQueriesWhenOnlyWorkspaceDocumentsAreAllowed() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDenyUnlistedSourcesWithOrWithoutAGrant(boolean granted) {
         var accounts = mock(AccountSummaryQuery.class);
         var work = mock(ConversationWorkQuery.class);
         var summaries = mock(WorkspaceSummaryQuery.class);
         when(summaries.findById(1L))
                 .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, "acme", "Acme")));
         var json = new JsonMapper();
+        var unknown = mock(ContentSource.class);
         var contexts = builder(
+                unknown,
                 new WorkspaceContentSource(accounts, summaries, work, json),
                 new PracticeCatalogContentSource(mock(ConversationPracticeQuery.class), json),
                 source("inputs/context/new.json", new byte[0]));
 
         var built = contexts.build(new ConversationContextRequest(
-                1L, 2L, UUID.randomUUID(), null, false, ConversationContextRequest.Sources.NONE));
+                1L, 2L, UUID.randomUUID(), null, granted, ConversationContextRequest.Sources.NONE));
 
         assertThat(built).containsOnlyKeys(WorkspaceContentSource.OUTPUT_KEY, PracticeCatalogContentSource.OUTPUT_KEY);
-        verifyNoInteractions(accounts, work);
+        assertThat(contexts.read(1, 2, "inputs/context/new/1.json", ConversationContextRequest.Sources.NONE))
+                .isEmpty();
+        verifyNoInteractions(accounts, work, unknown);
     }
 
     @Test

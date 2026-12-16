@@ -686,6 +686,46 @@ function offers(request: FauxRequest | undefined, tool: string): boolean {
 	return JSON.stringify(request ?? null).includes(`"name":"${tool}"`);
 }
 
+void test("a restricted folder offers read and bash only and contains exactly the staged documents", async () => {
+	const files = {
+		"INDEX.md": "inputs/context/practice_catalog.json and inputs/context/workspace.json",
+		"FIELDS.md": "Workspace practices",
+		"inputs/context/practice_catalog.json": '{"practices":["small changes"]}',
+		"inputs/context/workspace.json": '{"workspace":{"slug":"test","displayName":"Test"}}',
+	};
+	const context = { ...contextOf([], "Which practices apply?"), loadContext: false };
+	const worker = fakeWorker(context, files);
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			(request) => {
+				assert.ok(offers(request, "read"));
+				assert.ok(offers(request, "bash"));
+				assert.equal(offers(request, "load_context"), false);
+				return faux.fauxAssistantMessage(
+					[
+						faux.fauxToolCall("read", { path: "inputs/context/practice_catalog.json" }),
+						faux.fauxToolCall("bash", { command: "find . -type f | sort" }),
+					],
+					{ stopReason: "toolUse" },
+				);
+			},
+			() => faux.fauxAssistantMessage("Keep changes small."),
+		]),
+	);
+	assert.equal(end.outcome, "DONE");
+	const [catalog, listing] = toolRuns(worker.appended);
+	assert.equal(catalog?.text, files["inputs/context/practice_catalog.json"]);
+	assert.equal(
+		listing?.text,
+		Object.keys(files)
+			.toSorted()
+			.map((name) => `./${name}\n`)
+			.join(""),
+	);
+	assert.deepEqual(worker.loads, []);
+});
+
 void test("Hephaestus has read, bash and load_context only in a turn whose context says the worker serves them", async () => {
 	for (const contextFolder of [false, true]) {
 		const requests: FauxRequest[] = [];

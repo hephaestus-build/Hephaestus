@@ -2,22 +2,49 @@ package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptKeyFixtures;
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptSigningKey;
+import de.tum.cit.aet.hephaestus.agent.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.agent.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.DeliveredFeedbackContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.PreparedConversationFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.ResultHistoryContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.ReviewAttemptsContentSource;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
+import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnContextLoads;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
+import de.tum.cit.aet.hephaestus.agent.conversation.turn.TurnRunsAdapter;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRunKind;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunLease;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agent.run.AgentRunsFixtures;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.context.IssueDetailSource;
+import de.tum.cit.aet.hephaestus.integration.scm.context.MergeReadinessContentSource;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackPersonalContextService;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewLookupData;
+import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -31,9 +58,12 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
@@ -45,9 +75,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 @TestPropertySource(
@@ -57,6 +89,8 @@ import tools.jackson.databind.json.JsonMapper;
         })
 class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String MARKER = "personal-context-42b7";
+    private static final String PREPARED = "prepared-feedback-b39a";
+    private static final String WORK = "Reviewed work";
     private static final String ASK = "What should I do next?";
 
     @Autowired
@@ -94,6 +128,8 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private final String team = "TDOCS" + System.nanoTime();
     private final UUID feedbackId = UUID.randomUUID();
+    private final UUID preparedId = UUID.randomUUID();
+    private final Set<String> details = new LinkedHashSet<>();
     private UUID resultId;
     private Conversation main;
     private ConversationTurnContexts contexts;
@@ -106,6 +142,10 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         workspace = scenario.workspace().getId();
         account = Objects.requireNonNull(scenario.account().getId());
         var ref = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        long pull = Objects.requireNonNull(ref.sourceId());
+        details.add(MergeReadinessContentSource.resourceOf(pull));
+        details.add(IssueDetailSource.resourceOf(pull));
+        details.add(ReviewAttemptsContentSource.resourceOf(ref.kind(), pull));
         var work = new ReviewIntegrationData.Scenario(
                 scenario.workspace(),
                 scenario.account(),
@@ -148,6 +188,27 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 feedbackId,
                 resultId,
                 account);
+        jdbc.update(
+                "INSERT INTO feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at)"
+                        + " VALUES(?,?,?,?,?,'CONVERSATION','READY',?,?)",
+                preparedId,
+                workspace,
+                result.getReviewId(),
+                result.getItemId(),
+                account,
+                PREPARED,
+                Timestamp.from(at));
+        jdbc.update(
+                "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
+                        + " VALUES(?,?,?,?,?,0)",
+                FeedbackIds.basis(preparedId, resultId, null),
+                workspace,
+                preparedId,
+                resultId,
+                account);
+        details.add(DeliveredFeedbackContentSource.resourceOf(feedbackId));
+        details.add(DeliveredFeedbackContentSource.resourceOf(preparedId));
+        details.add(ResultHistoryContentSource.resourceOf(resultId));
         ConversationTurnFixtures.connectSlack(beans, scenario.workspace(), account, team);
         main = conversations.findOrCreateMain(workspace, account);
         contexts = ConversationTurnFixtures.contexts(beans);
@@ -158,6 +219,28 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertRestricted(slack(team, "D1", "1.0"));
     }
 
+    // No source yet projects just confirmed goals, agreements, decisions, requests or answer preferences.
+    @Test
+    void shouldKeepWorkAndPracticeFeedbackOutOfTheWholeGrantedTurn() throws IOException {
+        grant();
+        var turn = slack(team, "D1", "1.0");
+        assertFolder(turn, true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseResultAndProblemLinksAndFeedbackClaimsBeforeReadingThem(boolean granted) {
+        if (granted) grant();
+        var turn = slack(team, "D1", "1.0");
+        var assessments = mock(AssessmentPort.class);
+        var feedback = mock(ConversationClaims.class);
+        var guarded = ConversationTurnFixtures.contexts(beans, assessments, feedback);
+        assertThat(guarded.admitsResult(turn, resultId)).isFalse();
+        assertThat(guarded.admitsProblem(turn, UUID.randomUUID())).isFalse();
+        assertThat(guarded.showFeedback(turn, preparedId)).isFalse();
+        verifyNoInteractions(assessments, feedback);
+    }
+
     @Test
     void shouldUseOnlyWorkspaceDocumentsWhileARevocationHoldsTheGrant() throws Exception {
         grant();
@@ -165,24 +248,18 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var writer = HeldTransaction.holdIn(transactions, jdbc, () -> personalContext.revoke(workspace, account));
         var read = CompletableFuture.supplyAsync(() -> contexts.context(turn).context());
         writer.commitAfter(read, () -> assertThat(read).isDone());
-        assertRestrictedArchive(read.get());
+        assertArchive(read.get(), false);
     }
 
     @Test
-    void shouldWithholdAnArchiveAndFetchWhenTheGrantEndsBeforeHandoff() {
+    void shouldWithholdAGrantedArchiveWhenTheGrantEndsBeforeHandoff() {
         grant();
         var turn = slack(team, "D1", "1.0");
         var prepared = contexts.context(turn);
-        var fetched = contexts.document(turn, DeliveredFeedbackContentSource.resourceOf(feedbackId))
-                .orElseThrow();
 
         personalContext.revoke(workspace, account);
 
         assertThatThrownBy(() -> transactions.executeWithoutResult(status -> contexts.bindSources(turn, prepared)))
-                .isInstanceOfSatisfying(
-                        ErrorResponseException.class,
-                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(503));
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> contexts.bindFetch(turn, fetched)))
                 .isInstanceOfSatisfying(
                         ErrorResponseException.class,
                         refused -> assertThat(refused.getStatusCode().value()).isEqualTo(503));
@@ -192,7 +269,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldStopReadingPersonalDocumentsWhenTheGrantEnds() throws IOException {
         grant();
         var first = slack(team, "D1", "1.0");
-        assertPersonal(first);
+        assertFolder(first, true);
         personalContext.revoke(workspace, account);
         assertThat(contexts.document(first, DeliveredFeedbackContentSource.resourceOf(feedbackId)))
                 .isEmpty();
@@ -231,16 +308,106 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertRestricted(slack("TOTHER", "D1", "1.0"));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldGiveSlackAFreshSandboxAndRefuseRepositoryLoads(boolean granted) {
+        if (granted) grant();
+        var sandboxes = SandboxOwnerFixtures.owner(
+                beans,
+                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
+                AgentRunsFixtures.withoutTurnCap(beans));
+        var held = ConversationTurnFixtures.turns(beans, sandboxes);
+        var kind = new TurnSandboxRunKind(
+                ConversationTurnStarts.admitting(beans, metrics),
+                beans.getBean(TurnRunsAdapter.class),
+                beans.getBean(AgentRuns.class),
+                held,
+                contexts,
+                beans.getBean(ConversationTurnAccess.class),
+                turns,
+                beans.getBean(ConversationTurnCompletion.class),
+                json,
+                metrics);
+        turns.submit(
+                workspace,
+                main.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.APP,
+                        "Earlier question",
+                        UUID.randomUUID().toString(),
+                        null,
+                        null));
+        var app = claim(sandboxes, kind);
+        assertThat(kind.context(app).path("contextFolder").asBoolean()).isTrue();
+        transactions.executeWithoutResult(status -> kind.end(app, SandboxRunKind.Outcome.COMPLETED));
+
+        submitSlack(team, "D1", "1.0");
+        // Even scratch files outside the extracted folder belong to the previous physical sandbox.
+        assertThat(lease(sandboxes, kind, app.sandbox())).isEmpty();
+        assertThat(sandboxes.isLive(app.sandbox())).isFalse();
+        var run = claim(sandboxes, kind);
+        assertThat(run.sandbox().id()).isNotEqualTo(app.sandbox().id());
+        // The chart test checks this template's exact mounts and volumes.
+        assertThat(run.sandbox().kind()).isEqualTo(AgentSandboxKind.CONVERSATION);
+        var served = kind.context(run);
+        assertThat(served.path("situation").asString())
+                .contains(granted ? "Personal context is on." : "Personal context is off.");
+        assertThat(served.path("contextFolder").asBoolean()).isTrue();
+        assertThat(served.path("loadContext").asBoolean()).isFalse();
+        try (TurnContextLoads folder = ConversationTurnFixtures.folder(beans)) {
+            var controller = new TurnContextController(contexts, held, folder, mock(AgentRunAuthority.class));
+            var request = new TurnContextController.LoadRequest("repos/github.com/acme/project");
+            assertThatThrownBy(() -> controller
+                            .load(run, request, new MockHttpServletResponse())
+                            .getCallable()
+                            .call())
+                    .isInstanceOfSatisfying(
+                            ResponseStatusException.class,
+                            refused ->
+                                    assertThat(refused.getStatusCode().value()).isEqualTo(404));
+        }
+    }
+
+    private SandboxRun claim(AgentSandboxes sandboxes, TurnSandboxRunKind kind) {
+        var ensured = sandboxes.ensure(workspace, TurnRunsAdapter.subject(main.getId()), AgentSandboxKind.CONVERSATION);
+        var sandbox = sandboxes
+                .authenticate(
+                        new SandboxJwt(
+                                ensured.id(),
+                                workspace,
+                                ensured.subjectKey(),
+                                "test",
+                                Instant.now().plusSeconds(300)),
+                        "127.0.0.1")
+                .sandbox()
+                .orElseThrow();
+        var lease = lease(sandboxes, kind, sandbox).orElseThrow();
+        return new SandboxRun(sandbox, lease.fence(), lease.kind(), lease.attempt());
+    }
+
+    private Optional<AgentRunLease> lease(
+            AgentSandboxes sandboxes, TurnSandboxRunKind kind, AgentSandboxes.LiveSandbox sandbox) {
+        return sandboxes.lease(
+                sandbox,
+                Set.of(AgentRunKind.TURN),
+                () -> kind.beforeWrite(sandbox),
+                claimed -> kind.claimed(sandbox, claimed));
+    }
+
     private void grant() {
         personalContext.grant(workspace, account, SlackPersonalContextGrant.TERMS_VERSION);
     }
 
-    private TurnAttempt slack(String teamId, String channel, String ts) {
+    private void submitSlack(String teamId, String channel, String ts) {
         turns.submit(
                 workspace,
                 main.getId(),
                 new ConversationTurnService.Question(
                         ConversationTurn.Surface.SLACK, ASK, "slack:" + teamId + ":" + channel + ":" + ts, ts, null));
+    }
+
+    private TurnAttempt slack(String teamId, String channel, String ts) {
+        submitSlack(teamId, channel, ts);
         return attempt(ConversationTurnStarts.start(
                         beans, ConversationTurnStarts.admitting(beans, metrics), workspace, main.getId())
                 .orElseThrow()
@@ -258,25 +425,76 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void assertRestricted(TurnAttempt turn) throws IOException {
-        assertRestrictedArchive(contexts.context(turn).context());
-        assertThat(contexts.admitsResult(turn, resultId)).isFalse();
-        assertThat(contexts.document(turn, DeliveredFeedbackContentSource.resourceOf(feedbackId)))
-                .isEmpty();
-        assertThat(contexts.document(turn, ResultHistoryContentSource.resourceOf(resultId)))
-                .isEmpty();
+        assertFolder(turn, false);
     }
 
-    private void assertRestrictedArchive(ConversationTurnContexts.Context context) throws IOException {
+    private void assertFolder(TurnAttempt turn, boolean granted) throws IOException {
+        var context = contexts.context(turn).context();
         var files = documents(context);
-        assertThat(files).containsOnlyKeys("inputs/context/practice_catalog.json", "inputs/context/workspace.json");
+        var resources = new LinkedHashSet<>(details);
+        files.forEach((name, text) -> {
+            if (name.endsWith(".json")) {
+                json.readTree(text).findValues("resource").forEach(value -> resources.add(value.asString()));
+            }
+        });
+        var fetched = new LinkedHashMap<String, String>();
+        for (String path : resources) {
+            contexts.document(turn, path).ifPresent(item -> fetched.put(path, item.document()));
+        }
+        var hits = contexts.search(
+                turn,
+                new ConversationEntryService.SearchQuery(
+                        null, ConversationEntryService.SearchScope.ALL, null, null, 50));
+        var input =
+                json.writeValueAsString(Map.of("context", context, "files", files, "fetched", fetched, "hits", hits));
+        assertThat(input)
+                .doesNotContain(
+                        MARKER,
+                        PREPARED,
+                        WORK,
+                        "UDEVELOPER",
+                        resultId.toString(),
+                        feedbackId.toString(),
+                        preparedId.toString());
+        assertThat(fetched).isEmpty();
+        assertArchive(context, granted);
+    }
+
+    private void assertArchive(ConversationTurnContexts.Context context, boolean granted) throws IOException {
+        var files = documents(context);
+        assertThat(files)
+                .containsOnlyKeys(
+                        "INDEX.md",
+                        "FIELDS.md",
+                        "inputs/context/practice_catalog.json",
+                        "inputs/context/workspace.json");
+        assertThat(context.contextFolder()).isTrue();
+        assertThat(json.valueToTree(context).path("loadContext").asBoolean(false))
+                .isFalse();
+        assertThat(files.get("INDEX.md"))
+                .contains("inputs/context/practice_catalog.json", "inputs/context/workspace.json")
+                .doesNotContain(
+                        "load_context",
+                        "repos/",
+                        "review_attempts",
+                        "results_history",
+                        "delivered_feedback",
+                        "merge_readiness",
+                        "issue/",
+                        "reviews they owe");
+        assertThat(json.readTree(Objects.requireNonNull(files.get("inputs/context/practice_catalog.json")))
+                        .path("practices")
+                        .isArray())
+                .isTrue();
         var description = json.readTree(Objects.requireNonNull(files.get("inputs/context/workspace.json")));
         assertThat(description.propertyNames()).containsExactly("workspace");
         assertThat(description.path("workspace").propertyNames()).containsExactlyInAnyOrder("slug", "displayName");
-        assertThat(files.values()).allSatisfy(text -> assertThat(text).doesNotContain(MARKER));
-        assertThat(context.contextFolder()).isFalse();
         assertThat(context.situation())
-                .doesNotContain("read INDEX.md", "S5 developer")
-                .contains("This turn has no context folder.");
+                .doesNotContain("Their accounts:", "S5 developer", "UDEVELOPER")
+                .contains(
+                        "Calendar in ",
+                        "This turn's context folder holds no documents about the developer's work.",
+                        granted ? "Personal context is on." : "Personal context is off.");
     }
 
     private void assertPersonal(TurnAttempt turn) throws IOException {
@@ -284,6 +502,12 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var files = documents(context);
         assertThat(files.get(DeliveredFeedbackContentSource.OUTPUT_KEY)).contains(MARKER);
         assertThat(files.get(ResultHistoryContentSource.OUTPUT_KEY)).contains(MARKER);
+        assertThat(files.get(PreparedConversationFeedbackContentSource.OUTPUT_KEY))
+                .contains(PREPARED);
+        assertThat(json.valueToTree(context).path("loadContext").asBoolean(false))
+                .isTrue();
+        assertThat(files.get("INDEX.md")).contains("load_context", "inputs/context/results_history/");
+        assertThat(contexts.admitsResult(turn, resultId)).isTrue();
         assertThat(context.contextFolder()).isTrue();
         assertThat(contexts.document(turn, DeliveredFeedbackContentSource.resourceOf(feedbackId))
                         .orElseThrow()
@@ -297,8 +521,10 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                 new ByteArrayInputStream(Base64.getDecoder().decode(context.documents())))) {
             TarArchiveEntry entry;
             while ((entry = tar.getNextEntry()) != null) {
-                if (!entry.isDirectory())
-                    files.put(entry.getName(), new String(tar.readAllBytes(), StandardCharsets.UTF_8));
+                if (entry.isDirectory()) continue;
+                assertThat(entry.isFile()).isTrue();
+                assertThat(files.put(entry.getName(), new String(tar.readAllBytes(), StandardCharsets.UTF_8)))
+                        .isNull();
             }
         }
         return files;
