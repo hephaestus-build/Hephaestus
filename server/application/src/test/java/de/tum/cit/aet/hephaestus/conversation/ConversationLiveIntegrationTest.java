@@ -31,6 +31,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatus;
@@ -342,6 +345,86 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .contains("\"id\":\"" + own.turn().getConversationId() + "\"");
         } finally {
             second.subscription().dispose();
+        }
+    }
+
+    /**
+     * Two developers reconnect at the same time, with or without naming the last event they saw. Each stream starts
+     * with its own developer's snapshot and then carries only that developer's changes, never the other's.
+     */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "snapshot-1")
+    void shouldKeepEachDevelopersSnapshotAndChangesSeparateWhenBothReconnect(@Nullable String lastEventId) {
+        User other = persistUser("testuser");
+        ensureMembership(workspace, other, WorkspaceRole.MEMBER);
+        String otherToken = "mock-jwt-token-for-test-user";
+        Stream first = open();
+        Stream firstColleague = open(otherToken, null);
+        try {
+            await().atMost(WAIT)
+                    .until(() -> first.has(SNAPSHOT, "\"activeTurns\":[]")
+                            && firstColleague.has(SNAPSHOT, "\"activeTurns\":[]"));
+        } finally {
+            first.subscription().dispose();
+            firstColleague.subscription().dispose();
+        }
+
+        var foreign = submit(other, "A colleague's question");
+        claims.claim(foreign.turn());
+        var own = submit(developer, "My question");
+
+        Stream developerStream = open(lastEventId);
+        Stream colleagueStream = open(otherToken, lastEventId);
+        try {
+            await().atMost(WAIT)
+                    .until(() ->
+                            developerStream.has(SNAPSHOT, own.turn().getId().toString())
+                                    && colleagueStream.has(
+                                            SNAPSHOT, foreign.turn().getId().toString()));
+            assertThat(developerStream.events().getFirst().event()).isEqualTo(SNAPSHOT);
+            assertThat(developerStream.events().getFirst().data())
+                    .contains(own.turn().getConversationId().toString());
+            assertThat(colleagueStream.events().getFirst().event()).isEqualTo(SNAPSHOT);
+            assertThat(colleagueStream.events().getFirst().data())
+                    .contains(foreign.turn().getConversationId().toString(), "\"status\":\"RUNNING\"");
+            awaitListening();
+
+            var foreignFollowUp = submit(other, "A colleague's follow-up question");
+            var ownFollowUp = submit(developer, "My follow-up question");
+            await().atMost(WAIT)
+                    .until(() -> colleagueStream.has(
+                                    ENTRY, foreignFollowUp.question().getId().toString())
+                            && colleagueStream.has(
+                                    TURN, foreignFollowUp.turn().getId().toString())
+                            && developerStream.has(
+                                    ENTRY, ownFollowUp.question().getId().toString())
+                            && developerStream.has(
+                                    TURN, ownFollowUp.turn().getId().toString()));
+
+            assertThat(developerStream.events())
+                    .extracting(ServerSentEvent::data)
+                    .filteredOn(Objects::nonNull)
+                    .allSatisfy(data -> assertThat(data)
+                            .doesNotContain(
+                                    foreign.turn().getConversationId().toString(),
+                                    foreign.turn().getId().toString(),
+                                    foreign.question().getId().toString(),
+                                    foreignFollowUp.turn().getId().toString(),
+                                    foreignFollowUp.question().getId().toString()));
+            assertThat(colleagueStream.events())
+                    .extracting(ServerSentEvent::data)
+                    .filteredOn(Objects::nonNull)
+                    .allSatisfy(data -> assertThat(data)
+                            .doesNotContain(
+                                    own.turn().getConversationId().toString(),
+                                    own.turn().getId().toString(),
+                                    own.question().getId().toString(),
+                                    ownFollowUp.turn().getId().toString(),
+                                    ownFollowUp.question().getId().toString()));
+        } finally {
+            developerStream.subscription().dispose();
+            colleagueStream.subscription().dispose();
         }
     }
 
