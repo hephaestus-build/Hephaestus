@@ -1,0 +1,44 @@
+name: Cache / Pinned images
+
+# Every cached `pinned-images` step reads an entry that this job writes, whichever workflows ran on
+# main. docs/contributor/ci-cd.mdx § Docker Hub images.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/actions/docker-hub-mirror/**
+      - .github/actions/pinned-images/**
+      - .github/workflows/cache-images.yml
+  # A full cache evicts the least recently used entries, so a daily run republishes an evicted
+  # entry instead of leaving every run to pull from the mirror or Docker Hub.
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# Cache warming is independent of release validation; a cold cache remains a valid pull.
+concurrency:
+  group: cache-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: Pinned images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/docker-hub-mirror
+      # One step per image list, because the list names the cache entry.
+      # scripts/ci-contract-images.test.ts keeps these lists equal to those of the jobs that run them.
+      - uses: ./.github/actions/pinned-images
+        with:
+          images: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+      - uses: ./.github/actions/pinned-images
+        with:
+          images: prom/prometheus:v3.15.1-distroless@sha256:451a845bae1d51622b41af1780eb2ad911bbb79a9855bc8e9bb67fabbc03f934

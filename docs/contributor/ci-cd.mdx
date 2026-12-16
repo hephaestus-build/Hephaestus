@@ -860,6 +860,7 @@ The required checks are job names, so a display name does not change them.
 | `ci-quality-gates.yml`                | Called by cicd.yml                                                            | Selects quality legs, clean-install verification and story tests                                                                                                                                                                 |
 | `cache-toolchain.yml`                 | Main push changing install inputs or setup                                    | Seeds trusted Linux x64, Linux arm64 and Windows install caches without repeating quality gates                                                                                                                                  |
 | `cache-gradle.yml`                    | Main push changing Gradle inputs, daily, or dispatch                          | The only Gradle cache producer: builds what the server jobs restore                                                                                                                                                              |
+| `cache-images.yml` | Main push changing the image actions, daily, or dispatch | Writes the cache entries of the digest-pinned Docker Hub images that jobs run |
 | `ci-browser-tests.yml`              | Called by cicd.yml | Webapp and extension browser suites from the packaged server |
 | `ci-build.yml`                        | Called by cicd.yml                                                            | Runs the OpenAPI, schema, database and PostgreSQL drill gates against the server artifact packaged by cicd.yml                                                                                                                        |
 | `ci-tests.yml`                        | Called by cicd.yml                                                            | The server unit, architecture and integration suites, on the package job's compiled classes                                                                                                                                     |
@@ -1450,7 +1451,9 @@ CI then reads Docker Hub images in three ways:
 1. The `pinned-images` action loads the digest-pinned images that a job runs from the Actions cache.
    Only a run on `main` writes that cache.
    Every pull request, fork and merge group can read it.
-   Semgrep fills it on every push to `main`. Quality fills it only on a version bump.
+   The `cache-images.yml` job fills it daily and when a push to `main` changes the two actions.
+   It writes one entry per image list, so `scripts/ci-contract-images.test.ts` keeps its lists equal to those of the jobs.
+   The cache keeps an image only in Docker's containerd image store, which hosted runners use.
    On a miss, the action pulls each image and tries again after 30 s and 90 s.
 2. The `docker-hub-mirror` action sets `mirror.gcr.io`, Google's pull-through cache of Docker Hub, as the `registry-mirrors` of dockerd.
    dockerd reads the mirror first and Docker Hub second.

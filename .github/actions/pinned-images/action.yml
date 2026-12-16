@@ -64,7 +64,8 @@ runs:
         done
         if [[ "$SAVE" == true && "$HIT" != true ]]; then
           # `docker save` drops the name of an image that a digest reference names, and a loaded image
-          # without a name answers to no reference. Saved by name and tag, it answers to the pinned one.
+          # without a name answers to no reference. Saved by name and tag, it answers to the pinned one,
+          # but only in the containerd image store: the classic store loses the digest and pulls.
           names=()
           for image in "${images[@]}"; do
             docker tag "$image" "${image%@*}"
