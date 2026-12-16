@@ -44,6 +44,9 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
    It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. **Check again** reads it again.
 6. **Back to selection** stops checking for updates. After a restart, choose the team and the item.
    **Show latest feedback** opens the newest review of that item.
+6. Choose **Show in file** under a finding to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
+   This action is available for the latest version you sent from this panel for the current team. After you close the plugin or switch teams, it cannot verify which file the citations belong to.
+   The plugin adds nothing to the board. **Back to selection** shows the new selection.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.
 After a lost reply, choose **Get feedback** again. The plugin keeps one request key for the same selection, team and item, so Hephaestus stores one version. The key also stays when you have to reconnect in between.

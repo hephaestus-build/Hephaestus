@@ -11,6 +11,7 @@ import {
 	type StorageReply,
 	type StorageCommand,
 } from "./session-storage.ts";
+import { createShowInFile } from "./show-in-file.ts";
 
 /** Beside the first selected node, in canvas coordinates. The panel does not follow later moves. */
 function panelPosition(): { x: number; y: number } | undefined {
@@ -27,6 +28,30 @@ function sendSelection() {
 }
 
 const preview = createPreviewer();
+
+const showInFile = createShowInFile<SceneNode>(
+	async (id) => {
+		const node = await figma.getNodeByIdAsync(id);
+		if (!node || node.type === "DOCUMENT" || node.type === "PAGE") {
+			return null;
+		}
+		return node;
+	},
+	(node) => {
+		let current: BaseNode | null = node;
+		while (current && current.type !== "PAGE") {
+			if (current.removed || ("visible" in current && !current.visible)) {
+				return false;
+			}
+			current = current.parent;
+		}
+		return current?.id === figma.currentPage.id;
+	},
+	(nodes) => {
+		figma.currentPage.selection = nodes;
+		figma.viewport.scrollAndZoomIntoView(nodes);
+	},
+);
 
 /** The node types an instructor can give the relaunch button (PLUGIN-DESIGN § 1). */
 const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
@@ -78,6 +103,10 @@ async function handleStorage(id: number, command: StorageCommand) {
 	figma.ui.postMessage(reply, { origin: "*" });
 }
 
+async function showCitation(id: number, nodes: string[]) {
+	send({ type: "shown", id, result: await showInFile(nodes) });
+}
+
 figma.ui.on("message", (value: unknown) => {
 	const session = parseSessionMessage(value);
 	if (session?.type === "open-pairing") {
@@ -103,6 +132,10 @@ figma.ui.on("message", (value: unknown) => {
 		if (message.save) {
 			saved = saveSize(saved, { width, height });
 		}
+		return;
+	}
+	if (message.type === "show") {
+		void showCitation(message.id, message.nodes);
 		return;
 	}
 	if (message.type === "preview") {
