@@ -435,8 +435,9 @@ written after the preview, and exports none of them. This is the last step of th
 after every step that erases data that a context folder result can read. It also removes the turn
 sandboxes of those workspaces.
 
-Other tool results stay. Hephaestus's messages stay whole, including their stored hidden reasoning and
-tool-call arguments. These can repeat what a context folder result showed.
+Other tool results stay. Hephaestus's messages stay, including their tool-call arguments.
+These can repeat what a context folder result showed. Their stored hidden reasoning is removed.
+Each redaction or edit removes it from the conversation where it erases words, and from that conversation's main conversation and threads.
 
 A conversation turn stores its context folder results when it ends. The last step holds a lock on each
 workspace that it selects until it commits. A turn in such a workspace cannot write or end while the

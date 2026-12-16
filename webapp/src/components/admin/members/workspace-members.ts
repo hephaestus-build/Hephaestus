@@ -1,7 +1,7 @@
 import type { WorkspaceMembership } from "@/api/types.gen";
 import { accountName } from "@/components/admin/users/account-labels";
 import { hasText } from "@/lib/text";
-import type { WorkspaceRole } from "@/lib/workspace-roles";
+import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
 
 export const WORKSPACE_ROLE_LABELS: Record<WorkspaceRole, string> = {
 	OWNER: "Owner",
@@ -50,4 +50,4 @@ const ADMIN_ASSIGNS: readonly WorkspaceRole[] = ["ADMIN", "MEMBER"];
 
 /** Only an owner gives or takes the owner role; the server refuses it to anyone else. */
 export const assignableWorkspaceRoles = (readerRole: WorkspaceRole | undefined) =>
-	readerRole === "OWNER" ? OWNER_ASSIGNS : ADMIN_ASSIGNS;
+	hasMinimumWorkspaceRole(readerRole, "OWNER") ? OWNER_ASSIGNS : ADMIN_ASSIGNS;
