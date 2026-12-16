@@ -75,6 +75,8 @@ const serverInputsOfTheWebapp = [
 export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
 const serverDocs = new Set([FEEDBACK_WRITING_GUIDE, "docs/admin/dsms/personal-data-map.mdx"]);
 
+const treesCheckedWithTooling = ["docker/agents/", "figma-plugin/", "evals/"];
+
 // Server resources the tooling tests judge (`practice-catalog-schema.test.ts`, `practice-guidance.test.ts`).
 // Keep in step with the `tooling` filter in `cicd.yml`.
 const serverInputsOfTheTooling = [
@@ -142,8 +144,8 @@ export function scopesFor(paths: string[]): Scope[] {
 			} else {
 				scopes.add("server");
 			}
-		} else if (file.startsWith("docker/agents/") || file.startsWith("figma-plugin/")) {
-			// The Figma plugin is checked with the tooling: its gates are agent static gates, its tests run in test:tooling.
+		} else if (treesCheckedWithTooling.some((tree) => file.startsWith(tree))) {
+			// Their gates are agent static gates, and their tests run beside test:tooling.
 			scopes.add("agents");
 		} else if (file.startsWith("deploy/chart/")) {
 			// The chart suites run in test:tooling, which affected:agents runs.

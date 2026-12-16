@@ -401,7 +401,8 @@ export default defineConfig({
 			"gate:figma-plugin-typecheck": cached("tsc -p figma-plugin/tsconfig.json --noEmit"),
 			"gate:owned-code": run("node scripts/owned-source-sbom.ts"),
 			"gate:release-image-inventory": run("node scripts/check-release-image-inventory.ts"),
-			"gate:tooling-tests": group(["test:tooling"]),
+			"gate:tooling-tests": group(["test:tooling", "test:evals"]),
+			"test:evals": run("vp run --filter @hephaestus/evals test"),
 			"gate:agents": group([
 				...agentStaticGates,
 				"gate:release-image-inventory",

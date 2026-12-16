@@ -3,6 +3,14 @@
 
 * @hephaestus-build/maintainer
 
+# Folder owners. A pull request by a person named here that changes only their folders is approved
+# automatically: docs/contributor/ci-cd.mdx § Merge policy. Code-owner review is not required.
+/ios/           @Subfly @hephaestus-build/maintainer
+/android/       @Subfly @hephaestus-build/maintainer
+/evals/         @troyriverabusiness @hephaestus-build/maintainer
+# What CI trusts when it builds the iOS app.
+/ios/ci/        @hephaestus-build/maintainer
+
 # Auth and identity: ADR 0017.
 server/application/src/main/java/de/tum/cit/aet/hephaestus/core/auth/   @FelixTJDietrich @hephaestus-build/maintainer
 docs/decisions/0017-replace-keycloak-with-spring-native-auth.md          @FelixTJDietrich

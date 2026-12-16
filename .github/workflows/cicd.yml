@@ -447,6 +447,8 @@ jobs:
               - 'scripts/**'
               # The Figma plugin's gates and tests run with the tooling.
               - 'figma-plugin/**'
+              # The evals tests run with the tooling.
+              - 'evals/**'
               - 'security/semgrep/**'
               - 'security/dependency-baseline.json'
               - 'security/retired-dependencies.json'

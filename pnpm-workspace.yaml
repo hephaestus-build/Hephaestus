@@ -4,6 +4,7 @@ packages:
   - docs
   - extension
   - figma-plugin
+  - evals
   - scripts/api-generator
 
 linkWorkspacePackages: true

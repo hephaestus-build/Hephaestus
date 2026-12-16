@@ -12,7 +12,9 @@ import {
 	approvalStands,
 	decide,
 	enforce,
+	ownersOf,
 	type ActionsContext,
+	type ChangedFile,
 	type CreateReviewRequest,
 	type GitHubApi,
 	type PullRequest,
@@ -43,11 +45,23 @@ const theirs = (over: Partial<Review> & Pick<Review, "id">): Review => ({
 	...over,
 });
 
+const REPOSITORY = { full_name: "owner/repo", default_branch: "main" };
+
 const pull: PullRequest = {
 	number: 7,
-	head: { sha: HEAD },
+	changed_files: 1,
+	head: { sha: HEAD, repo: REPOSITORY },
+	base: { ref: "main", repo: REPOSITORY },
 	user: { login: "MaIntAiner" },
 };
+
+const CODEOWNERS = [
+	"# comment",
+	"* @org/maintainer",
+	"/evals/ @Owner @org/maintainer",
+	"/ios/ @Other @org/maintainer",
+	"/ios/ci/ @org/maintainer",
+].join("\n");
 
 const makeCore = () => {
 	const infos: string[] = [];
@@ -72,6 +86,11 @@ interface GitHubOptions {
 	readonly failPullWith?: Error;
 	readonly failReviewWith?: Error;
 	readonly failMinimizeWith?: Error;
+	readonly files?: readonly ChangedFile[];
+	/** The primary author of each commit, one page per entry; `null` resolves to no account. */
+	readonly commitPages?: readonly (readonly (string | null)[])[];
+	/** The head the commit query reports. */
+	readonly commitHead?: string;
 }
 
 const makeGitHub = (options: GitHubOptions = {}) => {
@@ -87,6 +106,23 @@ const makeGitHub = (options: GitHubOptions = {}) => {
 
 	const github: GitHubApi = {
 		graphql: async (query, variables) => {
+			if (query.includes("commits(")) {
+				const pages = options.commitPages ?? [["Owner"]];
+				const page = Number(variables.after ?? 0);
+				return {
+					repository: {
+						pullRequest: {
+							headRefOid: options.commitHead ?? HEAD,
+							commits: {
+								pageInfo: { hasNextPage: page + 1 < pages.length, endCursor: String(page + 1) },
+								nodes: (pages[page] ?? []).map((login) => ({
+									commit: { authors: { nodes: [{ user: login === null ? null : { login } }] } },
+								})),
+							},
+						},
+					},
+				};
+			}
 			if (query.startsWith("query")) {
 				assert.deepEqual(variables, {
 					...context.repo,
@@ -111,10 +147,14 @@ const makeGitHub = (options: GitHubOptions = {}) => {
 			minimized.push(variables.subjectId);
 			return {};
 		},
-		paginate: async () => reviews,
+		paginate: async (endpoint, params) => {
+			const { data } = await endpoint(params);
+			return data;
+		},
 		rest: {
 			pulls: {
 				get: getPull,
+				listFiles: async () => ({ data: [...(options.files ?? [])] }),
 				listReviews: async () => ({ data: reviews }),
 				createReview: async (params) => {
 					if (options.failReviewWith) {
@@ -280,7 +320,7 @@ void describe("review policy", () => {
 		void it("submits an approving review for a listed maintainer, pinned to the head commit", async () => {
 			const { submitted, github } = makeGitHub();
 			const core = makeCore();
-			await enforce({ github, context, core });
+			await enforce({ github, context, core, codeowners: CODEOWNERS });
 
 			const review = onlyReview(submitted);
 			assert.equal(review.event, "APPROVE");
@@ -296,7 +336,7 @@ void describe("review policy", () => {
 				reviewDecision: "REVIEW_REQUIRED",
 			});
 			const core = makeCore();
-			await enforce({ github, context, core });
+			await enforce({ github, context, core, codeowners: CODEOWNERS });
 			assert.equal(onlyReview(submitted).commit_id, HEAD);
 			assert.deepEqual(minimized, ["review-5891029650"]);
 			assert.deepEqual(core.failures, []);
@@ -305,7 +345,7 @@ void describe("review policy", () => {
 		void it("keeps its current approval when GitHub requires no fresh approval", async () => {
 			for (const reviewDecision of ["APPROVED", "CHANGES_REQUESTED", null]) {
 				const { submitted, github } = makeGitHub({ reviews: [ours({ id: 1 })], reviewDecision });
-				await enforce({ github, context, core: makeCore() });
+				await enforce({ github, context, core: makeCore(), codeowners: CODEOWNERS });
 				assert.deepEqual(submitted, []);
 			}
 		});
@@ -318,7 +358,7 @@ void describe("review policy", () => {
 			]) {
 				const { submitted, github } = makeGitHub({ reviewResponse });
 				const core = makeCore();
-				await enforce({ github, context, core });
+				await enforce({ github, context, core, codeowners: CODEOWNERS });
 				assert.deepEqual(submitted, []);
 				assert.equal(core.failures.length, 1);
 			}
@@ -334,7 +374,7 @@ void describe("review policy", () => {
 					reviews: [ours({ id: 1 })],
 					reviewDecision: "REVIEW_REQUIRED",
 				});
-				await enforce({ github, context, core: makeCore() });
+				await enforce({ github, context, core: makeCore(), codeowners: CODEOWNERS });
 				assert.deepEqual(submitted, []);
 			}
 		});
@@ -345,7 +385,7 @@ void describe("review policy", () => {
 				reviewDecision: "UNKNOWN",
 			});
 			const core = makeCore();
-			await enforce({ github, context, core });
+			await enforce({ github, context, core, codeowners: CODEOWNERS });
 			assert.deepEqual(submitted, []);
 			assert.match(core.failures.join("\n"), /Unknown native review decision/u);
 		});
@@ -358,7 +398,7 @@ void describe("review policy", () => {
 					ours({ id: 3, user: { login: "reviewer" } }),
 				],
 			});
-			await enforce({ github, context, core: makeCore() });
+			await enforce({ github, context, core: makeCore(), codeowners: CODEOWNERS });
 
 			assert.equal(submitted.length, 1);
 			assert.deepEqual(minimized, ["review-1", "review-2"]);
@@ -369,7 +409,7 @@ void describe("review policy", () => {
 				resolvedPull: { ...pull, user: { login: "Contributor" } },
 			});
 			const core = makeCore();
-			await enforce({ github, context, core });
+			await enforce({ github, context, core, codeowners: CODEOWNERS });
 
 			assert.deepEqual(submitted, []);
 			assert.deepEqual(core.failures, []);
@@ -383,7 +423,7 @@ void describe("review policy", () => {
 					ours({ id: 3, state: "COMMENTED" }),
 				],
 			});
-			await enforce({ github, context, core: makeCore() });
+			await enforce({ github, context, core: makeCore(), codeowners: CODEOWNERS });
 
 			assert.deepEqual(submitted, []);
 			assert.deepEqual(minimized, ["review-1"]);
@@ -395,7 +435,7 @@ void describe("review policy", () => {
 				failMinimizeWith: new Error("minimization rejected"),
 			});
 			const core = makeCore();
-			await enforce({ github, context, core });
+			await enforce({ github, context, core, codeowners: CODEOWNERS });
 
 			assert.equal(submitted.length, 1);
 			assert.equal(core.warnings.length, 1);
@@ -407,7 +447,7 @@ void describe("review policy", () => {
 			delete process.env.MAINTAINERS;
 			const { submitted, github } = makeGitHub();
 			const core = makeCore();
-			await enforce({ github, context, core });
+			await enforce({ github, context, core, codeowners: CODEOWNERS });
 
 			assert.deepEqual(submitted, []);
 			assert.equal(core.warnings.length, 1);
@@ -418,7 +458,7 @@ void describe("review policy", () => {
 		void it("fails the job when the pull request cannot be read", async () => {
 			const { submitted, github } = makeGitHub({ failPullWith: new Error("API is down") });
 			const core = makeCore();
-			await enforce({ github, context, core });
+			await enforce({ github, context, core, codeowners: CODEOWNERS });
 
 			assert.deepEqual(submitted, []);
 			assert.equal(core.failures.length, 1);
@@ -428,7 +468,7 @@ void describe("review policy", () => {
 		void it("fails the job when the review cannot be submitted", async () => {
 			const { github } = makeGitHub({ failReviewWith: new Error("review rejected") });
 			const core = makeCore();
-			await enforce({ github, context, core });
+			await enforce({ github, context, core, codeowners: CODEOWNERS });
 
 			assert.equal(core.failures.length, 1);
 			assert.match(String(core.failures[0]), /review rejected/u);
@@ -440,11 +480,126 @@ void describe("review policy", () => {
 			await enforce({
 				github,
 				core,
+				codeowners: CODEOWNERS,
 				context: { eventName: "workflow_run", repo: context.repo, payload: {} },
 			});
 
 			assert.deepEqual(submitted, []);
 			assert.equal(core.failures.length, 1);
+		});
+	});
+
+	void describe("a folder owner", () => {
+		const owned: PullRequest = { ...pull, user: { login: "Owner" } };
+
+		const run = async (over: GitHubOptions) => {
+			const files = over.files ?? [{ filename: "evals/run.ts" }];
+			const { submitted, github } = makeGitHub({
+				files,
+				resolvedPull: { ...owned, changed_files: files.length },
+				...over,
+			});
+			const core = makeCore();
+			await enforce({ github, context, core, codeowners: CODEOWNERS });
+			assert.deepEqual(core.failures, []);
+			return { submitted, log: core.infos.join("\n") };
+		};
+
+		void it("is approved when every changed file is theirs, on the head commit", async () => {
+			const { submitted } = await run({
+				files: [
+					{ filename: "evals/run.ts" },
+					{ filename: "evals/b.ts", previous_filename: "evals/a.ts" },
+				],
+				commitPages: [["owner"], ["Maintainer"]],
+			});
+
+			const review = onlyReview(submitted);
+			assert.equal(review.event, "APPROVE");
+			assert.equal(review.commit_id, HEAD);
+			assert.ok(review.body.includes(APPROVAL_MARKER));
+			assert.match(review.body, /CODEOWNERS/u);
+		});
+
+		void it("is not approved when a file lies outside their folders", async () => {
+			for (const filename of [
+				"server/application/A.java",
+				"ios/App.swift",
+				"package.json",
+				"pnpm-lock.yaml",
+				"pnpm-workspace.yaml",
+				".github/workflows/cicd.yml",
+				"evals/.claude/settings.json",
+				"evals/.github/a.yml",
+				"evals/CODEOWNERS",
+				"evals-other/a.ts",
+			]) {
+				const { submitted, log } = await run({
+					files: [{ filename: "evals/run.ts" }, { filename }],
+				});
+				assert.deepEqual(submitted, [], filename);
+				assert.ok(log.includes(`@Owner does not own ${filename}`), filename);
+			}
+		});
+
+		void it("is not approved when a rename leaves or enters their folder", async () => {
+			for (const file of [
+				{ filename: "evals/a.ts", previous_filename: "server/a.ts" },
+				{ filename: "server/a.ts", previous_filename: "evals/a.ts" },
+			]) {
+				const { submitted } = await run({ files: [file] });
+				assert.deepEqual(submitted, [], file.previous_filename);
+			}
+		});
+
+		void it("is not approved with a commit that is neither theirs nor a maintainer's", async () => {
+			for (const commitPages of [[["Stranger"]], [[null]], [["Owner"], ["Stranger"]], [[]]]) {
+				const { submitted, log } = await run({ commitPages });
+				assert.deepEqual(submitted, []);
+				assert.match(log, /primary author/u);
+			}
+		});
+
+		void it("is not approved from a fork, into another branch, or with an incomplete file list", async () => {
+			const changes: Partial<PullRequest>[] = [
+				{ head: { sha: HEAD, repo: { ...REPOSITORY, full_name: "Owner/repo" } } },
+				{ head: { sha: HEAD, repo: null } },
+				{ base: { ref: "feat/lower-layer", repo: REPOSITORY } },
+				{ changed_files: 3001 },
+				{ changed_files: 0 },
+			];
+			for (const change of changes) {
+				const { submitted } = await run({ resolvedPull: { ...owned, ...change } });
+				assert.deepEqual(submitted, [], JSON.stringify(change));
+			}
+		});
+
+		void it("leaves the decision to the newer run when the head moves", async () => {
+			const { submitted } = await run({ commitHead: OTHER });
+			assert.deepEqual(submitted, []);
+		});
+
+		void it("is not approved while the allow-list is empty", async () => {
+			delete process.env.MAINTAINERS;
+			const { submitted } = await run({});
+			assert.deepEqual(submitted, []);
+		});
+
+		void it("takes the last matching CODEOWNERS line, and refuses a pattern it cannot read", () => {
+			assert.deepEqual(ownersOf(CODEOWNERS, "ios/App.swift"), ["other"]);
+			assert.deepEqual(ownersOf(CODEOWNERS, "ios/ci/plugins.json"), []);
+			for (const pattern of ["docs/", "*.md", "/evals/**"]) {
+				assert.throws(() => ownersOf(`${pattern} @Owner`, "evals/a.md"), /not one that/u, pattern);
+			}
+		});
+
+		void it("finds the folders that the repository's CODEOWNERS gives away", () => {
+			const real = readFileSync(new URL("../.github/CODEOWNERS", import.meta.url), "utf8");
+			assert.deepEqual(ownersOf(real, "ios/App.swift"), ["subfly"]);
+			assert.deepEqual(ownersOf(real, "android/app/build.gradle.kts"), ["subfly"]);
+			assert.deepEqual(ownersOf(real, "evals/README.md"), ["troyriverabusiness"]);
+			assert.deepEqual(ownersOf(real, "ios/ci/plugins.json"), []);
+			assert.deepEqual(ownersOf(real, "server/application/A.java"), []);
 		});
 	});
 
@@ -477,7 +632,10 @@ void describe("review policy", () => {
 
 		void it("uses sparse checkout and keeps no credentials", () => {
 			assert.match(approvalSource, /"persist-credentials":false/u);
-			assert.match(approvalSource, /"sparse-checkout":"scripts"/u);
+			assert.match(
+				approvalSource,
+				/"sparse-checkout":"\/package\.json\\n\/scripts\/\\n\/\.github\/CODEOWNERS\\n"/u,
+			);
 		});
 
 		void it("asks for write access to pull requests and nothing else", () => {
