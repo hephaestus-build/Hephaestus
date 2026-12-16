@@ -924,7 +924,7 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
 | `setup-release-security-tools` | Installs Cosign, Trivy, and optionally Syft and Grype with its database for release-evidence jobs                                                                                                                                                                                                                                                                                                                                                                                  |
 | `download-trivy-db`            | Downloads with retries and mirror fallback, or restores the CI run's immutable advisory artifact. Checks freshness at consumption and records metadata as requested — [database identity](./vulnerability-remediation.mdx#advisory-database-identity) owns the rerun contract                                                                                                                                                                          |
-| `docker-hub-mirror`            | Logs out of Docker Hub, and sets `mirror.gcr.io` as the Docker Hub mirror of dockerd. `setup-toolchain` and the image build run it first — [Docker Hub images](#docker-hub-images) |
+| `docker-hub-mirror`            | Logs out of Docker Hub, and holds the `buildkitd.toml` that gives BuildKit `mirror.gcr.io` as its Docker Hub mirror. `setup-toolchain` and the image build run it first — [Docker Hub images](#docker-hub-images) |
 | `pinned-images`                | Loads digest-pinned Docker Hub images from the Actions cache that `main` fills, or pulls them with backoff — [Docker Hub images](#docker-hub-images) |
 | `ghcr-login`                   | Authenticates Docker to GHCR                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
@@ -1452,9 +1452,9 @@ CI then reads Docker Hub images in three ways:
    Every pull request, fork and merge group can read it.
    Semgrep fills it on every push to `main`. Quality fills it only on a version bump.
    On a miss, the action pulls each image and tries again after 30 s and 90 s.
-2. The `docker-hub-mirror` action sets `mirror.gcr.io`, Google's pull-through cache of Docker Hub, as the `registry-mirrors` of dockerd.
-   dockerd reads the mirror first and Docker Hub second.
-   The image build gives BuildKit the same mirror through the action's `buildkitd.toml`.
+2. The image build gives BuildKit `mirror.gcr.io`, Google's pull-through cache of Docker Hub, through the action's `buildkitd.toml`.
+   BuildKit reads the mirror first and Docker Hub second.
+   dockerd gets no mirror. A reload of its configuration empties its `host-gateway` address, and k3d then cannot start a cluster.
 3. A job `container:` names the image on `mirror.gcr.io` directly.
    The runner pulls it before any step, so no other path is possible, and it has no fallback.
 
@@ -1465,7 +1465,7 @@ CI then reads Docker Hub images in three ways:
 | `swift` | Quality / Client generators | Pull with backoff. At 1.2 GB the image is too large for the cache budget |
 | `swift` | Quality / Swift format | Job container on `mirror.gcr.io` |
 | The Dockerfiles' base images | Images | BuildKit: mirror, then Docker Hub |
-| Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Mirror, then Docker Hub |
+| Any other Docker Hub image that dockerd pulls | Every job after `setup-toolchain` | Docker Hub |
 
 The release evidence and the image scans read Docker Hub images anonymously through Syft, Trivy and `docker buildx imagetools`, with no mirror and no cache.
 The Syft SBOM is bound to the image's repository, and a mirror must never serve evidence.

@@ -46,7 +46,6 @@ runs:
           rm -f "$ARCHIVE"
           echo "::warning::The cached images could not be loaded under their pinned references; pulling them"
         fi
-        # dockerd tries the mirror, then Docker Hub, on each attempt.
         for wait in 30 90 0; do
           failed=0
           for image in "${images[@]}"; do
