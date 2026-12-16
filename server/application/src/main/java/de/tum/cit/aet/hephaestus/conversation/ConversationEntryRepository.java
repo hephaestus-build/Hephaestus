@@ -181,22 +181,24 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("workspaceId") Long workspaceId, @Param("parentEntryIds") Collection<UUID> parentEntryIds);
 
     /**
-     * The threads of a main conversation, latest activity first, with their replies on these surfaces. Without {@code
-     * empty}, a thread with no such reply is left out: it shows nothing on these surfaces.
+     * The threads of a main conversation with their replies on these surfaces. With {@code everySurface}, every thread
+     * is listed, latest activity first. Without it, a thread with no such reply is left out and the order follows the
+     * newest such reply: activity on another surface leaves no trace (ADR 0123 decision 4).
      */
     @Query(value = THREAD_SUMMARIES + """
               AND e.surface IN (:surfaces)
             WHERE c.workspace_id = :workspaceId AND c.parent_conversation_id = :mainId
             GROUP BY c.id, c.parent_entry_id, c.last_activity_at
-            HAVING COUNT(e.id) > 0 OR CAST(:empty AS boolean)
-            ORDER BY c.last_activity_at DESC, c.id
+            HAVING COUNT(e.id) > 0 OR CAST(:everySurface AS boolean)
+            ORDER BY CASE WHEN CAST(:everySurface AS boolean) THEN c.last_activity_at ELSE MAX(e.created_at) END DESC,
+                c.id
             LIMIT :limit
             """, nativeQuery = true)
     List<ThreadSummary> findThreadSummariesOfMain(
             @Param("workspaceId") Long workspaceId,
             @Param("mainId") UUID mainId,
             @Param("surfaces") Collection<String> surfaces,
-            @Param("empty") boolean empty,
+            @Param("everySurface") boolean everySurface,
             @Param("limit") int limit);
 
     /**

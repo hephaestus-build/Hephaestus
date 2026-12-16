@@ -79,18 +79,24 @@ public class ConversationSituation {
                     .append(".\n");
         }
         Set<ConversationEntry.Surface> readable = turn.getSurface().readable();
+        // A turn that reads one surface describes only that surface: "here" (ADR 0123 decision 4).
+        String here = turn.getSurface().readsEverySurface() ? "" : " here";
         previousMessage(workspaceId, conversation, question, readable)
                 .ifPresentOrElse(
-                        previous -> text.append("Their conversation was quiet for ")
+                        previous -> text.append("Their conversation")
+                                .append(here)
+                                .append(" was quiet for ")
                                 .append(span(Duration.between(previous.getCreatedAt(), question.getCreatedAt())))
                                 .append(" before this message; the message before it is from ")
                                 .append(at(previous.getCreatedAt(), zone))
                                 .append(".\n"),
-                        () -> text.append("This is the first message of the conversation.\n"));
+                        () -> text.append("This is the first message of the conversation")
+                                .append(here)
+                                .append(".\n"));
         if (conversation.isThread()) {
-            thread(workspaceId, conversation, zone, readable, text, quoted);
+            thread(workspaceId, conversation, zone, turn.getSurface(), text, quoted);
         } else {
-            openThreads(workspaceId, conversation, zone, readable, text, quoted);
+            openThreads(workspaceId, conversation, zone, turn.getSurface(), text, quoted);
         }
         UUID attemptBasis = turn.getBasisId();
         if (attemptBasis != null) {
@@ -123,7 +129,7 @@ public class ConversationSituation {
             long workspaceId,
             Conversation thread,
             ZoneId zone,
-            Set<ConversationEntry.Surface> readable,
+            ConversationTurn.Surface surface,
             StringBuilder text,
             List<UUID> quoted) {
         UUID parentId = thread.getParentEntryId();
@@ -139,16 +145,19 @@ public class ConversationSituation {
         String anchor = message.getText();
         text.append("This is a thread on the message from ").append(at(message.getCreatedAt(), zone));
         if (anchor == null) {
-            text.append(" (deleted since)");
+            text.append(" (its words are not available)");
         } else {
             quoted.add(message.getId());
             text.append(": \"").append(excerpt(anchor)).append("\"");
         }
-        text.append(". The thread opened ")
-                .append(at(thread.getCreatedAt(), zone))
-                .append(". You see the main conversation only up to that message.\n");
+        text.append(".");
+        // The thread can have opened on another surface; its time would show activity there (ADR 0123 decision 4).
+        if (surface.readsEverySurface()) {
+            text.append(" The thread opened ").append(at(thread.getCreatedAt(), zone)).append(".");
+        }
+        text.append(" You see the main conversation only up to that message.\n");
         ConversationEntryRepository.MessageSpan since =
-                entries.findMessageSpan(workspaceId, thread.rootId(), message.getSeq(), readable);
+                entries.findMessageSpan(workspaceId, thread.rootId(), message.getSeq(), surface.readable());
         Instant newest = since.getNewest();
         if (since.getCount() == 0 || newest == null) {
             text.append("The main conversation has no newer message.\n");
@@ -167,17 +176,17 @@ public class ConversationSituation {
             long workspaceId,
             Conversation main,
             ZoneId zone,
-            Set<ConversationEntry.Surface> readable,
+            ConversationTurn.Surface surface,
             StringBuilder text,
             List<UUID> quoted) {
         List<ConversationEntryRepository.ThreadSummary> threads = entries.findThreadSummariesOfMain(
                 workspaceId,
                 main.getId(),
-                readable.stream().map(Enum::name).toList(),
-                readable.size() == ConversationEntry.Surface.values().length,
+                surface.readable().stream().map(Enum::name).toList(),
+                surface.readsEverySurface(),
                 MAX_THREADS + 1);
         if (threads.isEmpty()) {
-            text.append("The conversation has no threads.\n");
+            text.append(surface.readsEverySurface() ? "The conversation has no threads.\n" : "The conversation has no threads here.\n");
             return;
         }
         List<ConversationEntryRepository.ThreadSummary> listed =
@@ -206,7 +215,7 @@ public class ConversationSituation {
                         .append(at(parent.getCreatedAt(), zone))
                         .append(")");
             } else {
-                text.append("a deleted message");
+                text.append(parent == null ? "a deleted message" : "a message whose words are not available");
             }
             text.append(": ").append(messages).append(messages == 1 ? " message" : " messages");
             Instant lastReply = thread.getLastReplyAt();

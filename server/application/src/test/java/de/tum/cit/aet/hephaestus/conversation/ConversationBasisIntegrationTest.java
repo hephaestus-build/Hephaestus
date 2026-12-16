@@ -575,7 +575,7 @@ class ConversationBasisIntegrationTest extends AbstractWorkspaceIntegrationTest 
         ConversationTurn running = claim(ask(main, "What threads are open?"));
         context(running);
 
-        assertThat(situation(running)).doesNotContain(marker).contains("a deleted message");
+        assertThat(situation(running)).doesNotContain(marker).contains("a message whose words are not available");
         assertThat(sources(running)).doesNotContain(anchored.answer());
     }
 

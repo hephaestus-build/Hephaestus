@@ -37,6 +37,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,18 +88,11 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
     @ParameterizedTest(name = "personal context granted: {0}")
     @ValueSource(booleans = {false, true})
     void shouldKeepEveryAppEntryOutOfASlackTurn(boolean granted) {
-        User owner = persistUser("slack-canary-owner-" + System.nanoTime());
-        Workspace workspace =
-                createWorkspace("slack-canary-" + System.nanoTime(), "Canary", "canary-org", AccountType.ORG, owner);
-        long account = Objects.requireNonNull(
-                accountRepository.saveAndFlush(new Account("Slack developer")).getId());
-        workspaceMembershipService.createMembership(workspace, account, Membership.WorkspaceRole.MEMBER);
-        String team = "TCANARY" + TEAMS.incrementAndGet();
-        connectSlack(workspace, account, team);
-        if (granted) {
-            personalContext.grant(workspace.getId(), account, SlackPersonalContextGrant.TERMS_VERSION);
-        }
-        Conversation main = conversations.findOrCreateMain(workspace.getId(), account);
+        Developer developer = slackDeveloper(granted);
+        Workspace workspace = developer.workspace();
+        long account = developer.account();
+        String team = developer.team();
+        Conversation main = developer.main();
 
         // In the app: a question and its answer, with a compaction that summarizes them, and a thread on the question.
         ConversationTurnService.Submission asked = ask(workspace, main, "In the app: " + CANARY + " question");
@@ -131,13 +125,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                         null));
         ConversationTurn slack = start(workspace, main);
         assertThat(slack.getSurface()).isEqualTo(ConversationTurn.Surface.SLACK);
-        TurnAttempt attempt = new TurnAttempt(
-                slack.getId(),
-                workspace.getId(),
-                account,
-                main.getId(),
-                slack.getAttempt(),
-                Objects.requireNonNull(slack.getRunId()));
+        TurnAttempt attempt = attempt(slack, account);
         ConversationTurnContexts contexts = ConversationTurnFixtures.contexts(beans);
 
         ConversationTurnContexts.Context context = contexts.context(attempt).context();
@@ -153,12 +141,103 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(context.situation())
                 .as("the situation")
                 .doesNotContain(CANARY)
-                .contains("This is the first message of the conversation.")
-                .contains("The conversation has no threads.");
+                .contains("This is the first message of the conversation here.")
+                .contains("The conversation has no threads here.");
         assertThat(new String(Base64.getDecoder().decode(context.documents()), StandardCharsets.UTF_8))
                 .as("the documents")
                 .doesNotContain(CANARY);
         assertThat(hits).as("search_conversation").isEmpty();
+    }
+
+    /**
+     * A thread on a Slack message that the app also used: the app asked in the thread and in the main conversation
+     * after it. The Slack reply in the thread sees none of it: not when the thread opened, and not the app's newer
+     * messages in the main conversation.
+     */
+    @Test
+    void shouldKeepAppActivityOutOfASlackThread() {
+        Developer developer = slackDeveloper(false);
+        Workspace workspace = developer.workspace();
+        Conversation main = developer.main();
+        ConversationTurnService.Submission slackQuestion = askInSlack(developer, main, "1.0", "Slack question");
+        end(
+                start(workspace, main),
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "Slack question"),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Slack answer"));
+        Conversation thread =
+                conversations.openThread(workspace.getId(), slackQuestion.question().getId());
+        ask(workspace, thread, "App thread " + CANARY);
+        end(
+                start(workspace, thread),
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "App thread " + CANARY),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "App thread answer " + CANARY));
+        ask(workspace, main, "App main " + CANARY);
+        end(
+                start(workspace, main),
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "App main " + CANARY),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "App main answer " + CANARY));
+
+        askInSlack(developer, thread, "2.0", "Slack reply");
+        ConversationTurn slack = start(workspace, thread);
+        assertThat(slack.getSurface()).isEqualTo(ConversationTurn.Surface.SLACK);
+        ConversationTurnContexts.Context context = ConversationTurnFixtures.contexts(beans)
+                .context(attempt(slack, developer.account()))
+                .context();
+
+        assertThat(context.entries())
+                .as("the path")
+                .allSatisfy(entry -> assertThat(entry.toString()).doesNotContain(CANARY));
+        assertThat(context.situation())
+                .as("the situation")
+                .doesNotContain(CANARY)
+                .doesNotContain("The thread opened")
+                .contains("This is a thread on the message from")
+                .as("only the Slack answer is newer in the main conversation")
+                .contains("The main conversation has 1 newer message,")
+                .contains("before this message");
+        assertThat(new String(Base64.getDecoder().decode(context.documents()), StandardCharsets.UTF_8))
+                .as("the documents")
+                .doesNotContain(CANARY);
+    }
+
+    private record Developer(Workspace workspace, long account, String team, Conversation main) {}
+
+    private Developer slackDeveloper(boolean granted) {
+        User owner = persistUser("slack-canary-owner-" + System.nanoTime());
+        Workspace workspace =
+                createWorkspace("slack-canary-" + System.nanoTime(), "Canary", "canary-org", AccountType.ORG, owner);
+        long account = Objects.requireNonNull(
+                accountRepository.saveAndFlush(new Account("Slack developer")).getId());
+        workspaceMembershipService.createMembership(workspace, account, Membership.WorkspaceRole.MEMBER);
+        String team = "TCANARY" + TEAMS.incrementAndGet();
+        connectSlack(workspace, account, team);
+        if (granted) {
+            personalContext.grant(workspace.getId(), account, SlackPersonalContextGrant.TERMS_VERSION);
+        }
+        return new Developer(workspace, account, team, conversations.findOrCreateMain(workspace.getId(), account));
+    }
+
+    private ConversationTurnService.Submission askInSlack(
+            Developer developer, Conversation conversation, String ts, String text) {
+        return turns.submit(
+                developer.workspace().getId(),
+                conversation.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.SLACK,
+                        text,
+                        "slack:" + developer.team() + ":D1:" + ts,
+                        ts,
+                        null));
+    }
+
+    private static TurnAttempt attempt(ConversationTurn turn, long account) {
+        return new TurnAttempt(
+                turn.getId(),
+                turn.getWorkspaceId(),
+                account,
+                turn.getConversationId(),
+                turn.getAttempt(),
+                Objects.requireNonNull(turn.getRunId()));
     }
 
     private ConversationTurnService.Submission ask(Workspace workspace, Conversation conversation, String text) {

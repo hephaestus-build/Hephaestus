@@ -50,7 +50,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(copies.record(copy)).thenReturn(true);
         var source = new DeliveredFeedbackContentSource(
                 feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
-        var payload = source.buildPayload(1L, 2L);
+        var payload = source.buildPayload(1L, 2L, true);
         assertThat(payload.path("deliveredFeedback").get(0).path("body").asString())
                 .isEqualTo("Confirmed shown words");
         assertThat(payload.path("deliveredFeedback").get(0).has("bodyTruncated"))
@@ -78,6 +78,77 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         assertThat(state.has("reviewId")).isFalse();
         assertThat(payload.path("deliveredFeedback").get(0).has("practiceSlugs"))
                 .isFalse();
+    }
+
+    /** A turn that reads one surface gets no answer words; they can be from an app answer (ADR 0123 decision 4). */
+    @Test
+    void shouldGiveATurnThatReadsOneSurfaceNoConversationWordsButKeepWordsOnWork() {
+        var feedback = mock(FeedbackHistoryQuery.class);
+        var copies = mock(HistoryCopies.class);
+        Instant now = Instant.now();
+        var shown = delivered(FeedbackDestination.CONVERSATION, "Words of an app answer", now);
+        var onWork = delivered(FeedbackDestination.ON_WORK, "Words posted on the work", now);
+        when(feedback.forDeveloper(eq(1L), eq(2L), any(), eq(31))).thenReturn(List.of(shown, onWork));
+        when(feedback.find(1L, shown.feedbackId(), 2L)).thenReturn(Optional.of(shown));
+        var copy = new HistoryCopy(true, List.of(), List.of(), List.of());
+        when(copies.of(any())).thenReturn(copy);
+        when(copies.record(copy)).thenReturn(true);
+        var source = new DeliveredFeedbackContentSource(
+                feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
+        var oneSurface = new ConversationContextRequest.Sources() {
+            @Override
+            public void outlineDocument(long documentId, String file) {}
+
+            @Override
+            public void repository(long repositoryId, String file) {}
+
+            @Override
+            public boolean everySurface() {
+                return false;
+            }
+        };
+
+        var payload = source.buildPayload(1L, 2L, false);
+
+        assertThat(payload.path("feedbackStates")).hasSize(2);
+        assertThat(payload.path("deliveredFeedback")).hasSize(1);
+        assertThat(payload.path("deliveredFeedback").get(0).path("body").asString())
+                .isEqualTo("Words posted on the work");
+        assertThat(payload.toString()).doesNotContain("Words of an app answer");
+        var path = DeliveredFeedbackContentSource.resourceOf(shown.feedbackId());
+        assertThat(source.read(1L, 2L, path, oneSurface).orElseThrow().path("status").asString())
+                .isEqualTo("NOT_FOUND");
+        assertThat(source.read(1L, 2L, path, ConversationContextRequest.Sources.NONE)
+                        .orElseThrow()
+                        .path("body")
+                        .asString())
+                .isEqualTo("Words of an app answer");
+    }
+
+    private static FeedbackHistoryEntry delivered(FeedbackDestination destination, String body, Instant at) {
+        return new FeedbackHistoryEntry(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                null,
+                2L,
+                destination,
+                FeedbackState.DELIVERED,
+                body,
+                at,
+                at,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                null,
+                List.of(),
+                List.of(),
+                List.of(),
+                null,
+                true,
+                null,
+                true,
+                true);
     }
 
     @Test
@@ -111,7 +182,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         var source = new DeliveredFeedbackContentSource(
                 feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
 
-        var row = source.buildPayload(1L, 2L).path("deliveredFeedback").get(0);
+        var row = source.buildPayload(1L, 2L, true).path("deliveredFeedback").get(0);
 
         assertThat(row.path("body").asString()).hasSize(DeliveredFeedbackContentSource.LISTED_BODY_CHARS);
         assertThat(row.path("bodyTruncated").asBoolean()).isTrue();
@@ -189,7 +260,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         lenient().when(copies.record(copy)).thenReturn(true);
         var payload = new DeliveredFeedbackContentSource(
                         feedback, copies, mock(ConversationConsentGate.class), new JsonMapper())
-                .buildPayload(1L, 2L);
+                .buildPayload(1L, 2L, true);
 
         assertThat(payload.path("deliveredFeedback")).isEmpty();
         var row = payload.path("feedbackStates").get(0);
@@ -221,7 +292,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
 
         var payload = new DeliveredFeedbackContentSource(
                         feedback, copies, mock(ConversationConsentGate.class), new JsonMapper())
-                .buildPayload(1L, 2L);
+                .buildPayload(1L, 2L, true);
 
         assertThat(payload.path("deliveredFeedback")).isEmpty();
         assertThat(payload.path("feedbackStates").get(0).has("developerResponse"))
@@ -235,6 +306,6 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(feedback.forDeveloper(eq(1L), eq(2L), any(), eq(31))).thenReturn(List.of());
         var source = new DeliveredFeedbackContentSource(
                 feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
-        assertThat(source.buildPayload(1L, 2L).path("deliveredFeedback").size()).isZero();
+        assertThat(source.buildPayload(1L, 2L, true).path("deliveredFeedback").size()).isZero();
     }
 }
