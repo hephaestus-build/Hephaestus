@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectA
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -111,7 +112,7 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldStopForALongDeadlineWithoutChargingTheCircuitBreaker() {
-        var deadline = java.time.Instant.now().plusSeconds(600);
+        var deadline = Instant.now().plusSeconds(600);
         when(requestSpec.execute()).thenReturn(Mono.error(new ProviderReply.ThrottleException(deadline)));
 
         assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.abortedRateLimit(0));
@@ -120,10 +121,10 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldRetryTheSameIssuePageAfterTheProviderDeadline() {
-        var deadline = java.time.Instant.now().plusMillis(100);
+        var deadline = Instant.now().plusMillis(100);
         when(requestSpec.execute()).thenReturn(Mono.error(new ProviderReply.ThrottleException(deadline)))
                 .thenAnswer(invocation -> {
-                    assertThat(java.time.Instant.now()).isAfterOrEqualTo(deadline);
+                    assertThat(Instant.now()).isAfterOrEqualTo(deadline);
                     return Mono.just(page("GetProjectIssues", false));
                 });
         when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));

@@ -20,20 +20,23 @@ public final class ScmGraphQlRead {
 
     public static @Nullable ClientGraphQlResponse execute(Mono<ClientGraphQlResponse> read, Duration timeout) {
         try {
-            return read.block(timeout);
-        } catch (RuntimeException failure) {
-            var throttle = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class);
-            if (throttle == null) throw failure;
+            return attempt(read, timeout);
+        } catch (ProviderReply.ThrottleException throttle) {
             Duration wait = Duration.between(Instant.now(), throttle.until());
             if (wait.compareTo(INLINE_WAIT) > 0) throw throttle;
             try {
                 if (wait.isPositive()) Thread.sleep(wait);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
+                throttle.addSuppressed(interrupted);
                 throw throttle;
             }
         }
         // One replay only. A second refusal leaves the new deadline in the credential's throttle.
+        return attempt(read, timeout);
+    }
+
+    private static @Nullable ClientGraphQlResponse attempt(Mono<ClientGraphQlResponse> read, Duration timeout) {
         try {
             return read.block(timeout);
         } catch (RuntimeException failure) {
