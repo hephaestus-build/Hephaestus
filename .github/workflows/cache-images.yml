@@ -39,6 +39,8 @@ jobs:
       - uses: ./.github/actions/pinned-images
         with:
           images: semgrep/semgrep:1.187.0@sha256:0c8dfa7aa1ca8c50233ec9110e8cd88d139dedd603d56507493f74c6f4b3e062
+      # Each entry warms on its own, even when the step before it fails.
       - uses: ./.github/actions/pinned-images
+        if: ${{ !cancelled() }}
         with:
           images: prom/prometheus:v3.15.1-distroless@sha256:451a845bae1d51622b41af1780eb2ad911bbb79a9855bc8e9bb67fabbc03f934
