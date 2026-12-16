@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.workspace.ScmMemberRepository;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -45,13 +47,22 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     }
 
     @Override
-    public Optional<User> member(long workspaceId, String login, long providerId) {
-        return members.findMemberByLogin(workspaceId, login, providerId);
+    public Optional<Long> memberId(long workspaceId, String login, long providerId) {
+        return members.findMemberByLogin(workspaceId, login, providerId).map(User::getId);
     }
 
     @Override
-    public List<Team> organizationTeams(String organization, long providerId) {
-        return teams.findAllByOrganizationIgnoreCaseAndProviderId(organization, providerId);
+    public Set<Long> memberTeamIds(long userId, String organization, long providerId) {
+        Set<Long> organizationTeamIds =
+                teams.findAllByOrganizationIgnoreCaseAndProviderId(organization, providerId).stream()
+                        .map(Team::getId)
+                        .collect(Collectors.toSet());
+        return users.findById(userId).stream()
+                .flatMap(user -> user.getTeamMemberships().stream())
+                .map(membership -> membership.getTeam())
+                .filter(team -> team != null && organizationTeamIds.contains(team.getId()))
+                .map(Team::getId)
+                .collect(Collectors.toSet());
     }
 
     @Override

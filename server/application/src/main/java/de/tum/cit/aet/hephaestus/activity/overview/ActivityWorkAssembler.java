@@ -4,10 +4,9 @@ import de.tum.cit.aet.hephaestus.activity.overview.ActivityQueryRepository.WorkG
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityActionDTO;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.activity.overview.dto.WorkItemDTO;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
-import de.tum.cit.aet.hephaestus.integration.scm.spi.ActivityScmFacts;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.ActivityWorkItems;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.ActivityWorkItems.WorkItem;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +16,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -29,8 +29,7 @@ class ActivityWorkAssembler {
 
     private static final String WORK = "work:";
 
-    private final WorkItemQueryRepository workItems;
-    private final ActivityScmFacts scm;
+    private final ActivityWorkItems workItems;
 
     List<ActivityWorkDTO> assemble(List<WorkGroup> groups) {
         Set<Long> workIds = groups.stream()
@@ -38,24 +37,20 @@ class ActivityWorkAssembler {
                 .filter(id -> id.startsWith(WORK))
                 .map(ActivityWorkAssembler::workId)
                 .collect(Collectors.toSet());
-        Map<Long, Issue> workById = workIds.isEmpty()
-                ? Map.of()
-                : workItems.findAllByIdIn(workIds).stream()
-                        .collect(Collectors.toMap(Issue::getId, Function.identity()));
-        Map<Long, User> userById =
-                scm
-                        .users(groups.stream()
+        Map<Long, WorkItem> workById =
+                workItems.available(workIds).stream().collect(Collectors.toMap(WorkItem::id, Function.identity()));
+        Map<Long, UserInfoDTO> userById =
+                workItems
+                        .people(groups.stream()
                                 .flatMap(ActivityWorkAssembler::actorIds)
                                 .collect(Collectors.toSet()))
                         .stream()
-                        .collect(Collectors.toMap(User::getId, Function.identity()));
+                        .collect(Collectors.toMap(UserInfoDTO::id, Function.identity()));
 
         return groups.stream()
                 .map(group -> new ActivityWorkDTO(
                         group.getId(),
-                        group.getId().startsWith(WORK)
-                                ? WorkItemDTO.fromAvailable(workById.get(workId(group.getId())))
-                                : null,
+                        group.getId().startsWith(WORK) ? available(workById.get(workId(group.getId()))) : null,
                         Arrays.stream(ActivityKind.values())
                                 .filter(kind -> group.count(kind) > 0)
                                 .map(kind -> new ActivityActionDTO(kind, (int) group.count(kind)))
@@ -65,9 +60,13 @@ class ActivityWorkAssembler {
                                 .map(userById::get)
                                 .filter(Objects::nonNull)
                                 .sorted(ActivityScopeResolver.BY_NAME)
-                                .map(user -> Objects.requireNonNull(UserInfoDTO.fromUser(user)))
                                 .toList()))
                 .toList();
+    }
+
+    /** The work, or null when it is gone or was deleted upstream. */
+    private static @Nullable WorkItemDTO available(@Nullable WorkItem work) {
+        return work == null ? null : WorkItemDTO.from(work);
     }
 
     private static Stream<Long> actorIds(WorkGroup group) {

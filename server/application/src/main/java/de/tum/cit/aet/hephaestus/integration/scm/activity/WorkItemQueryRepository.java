@@ -1,6 +1,7 @@
-package de.tum.cit.aet.hephaestus.activity.overview;
+package de.tum.cit.aet.hephaestus.integration.scm.activity;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedReviewer;
@@ -16,12 +17,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-/**
- * Pull requests and issues for the Activity pages. Open work is scoped to the workspace's monitored
- * repositories; it lives here rather than in {@code integration.scm} because it joins workspace entities.
- */
+/** Pull requests and issues for the Activity pages. Open work is scoped to the workspace's monitored repositories. */
 @org.springframework.stereotype.Repository
-public interface WorkItemQueryRepository extends Repository<Issue, Long> {
+interface WorkItemQueryRepository extends Repository<Issue, Long> {
 
     String MONITORED = """
             EXISTS (
@@ -37,7 +35,6 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             JOIN work.requestedReviewers request
             LEFT JOIN FETCH work.repository
             LEFT JOIN FETCH work.author
-            JOIN FETCH work.provider
             WHERE request.user.id = :userId
             AND work.state = de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue$State.OPEN
             AND work.isDraft = false
@@ -58,7 +55,6 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             SELECT work FROM PullRequest work
             LEFT JOIN FETCH work.repository
             LEFT JOIN FETCH work.author
-            JOIN FETCH work.provider
             WHERE EXISTS (
                 SELECT 1 FROM RequestedTeam teamRequest
                 WHERE teamRequest.pullRequest = work
@@ -94,7 +90,6 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
             SELECT work FROM PullRequest work
             LEFT JOIN FETCH work.repository
             LEFT JOIN FETCH work.author
-            JOIN FETCH work.provider
             WHERE work.author.id = :userId
             AND work.state = de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue$State.OPEN
             AND work.deletedAt IS NULL
@@ -132,7 +127,8 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
 
     @WorkspaceAgnostic("Hydrates pull requests already read from this workspace's open work")
     @Query("""
-            SELECT request.pullRequest.id AS pullRequestId, reviewer AS reviewer, request.reviewState AS reviewState
+            SELECT request.pullRequest.id AS pullRequestId, reviewer AS reviewer, request.reviewState AS reviewState,
+                request.pullRequest.provider.type AS providerType
             FROM RequestedReviewer request
             JOIN request.user reviewer
             WHERE request.pullRequest.id IN :ids
@@ -171,6 +167,8 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
         User getReviewer();
 
         RequestedReviewer.@Nullable ReviewState getReviewState();
+
+        IdentityProviderType getProviderType();
     }
 
     interface TeamReviewRequest {

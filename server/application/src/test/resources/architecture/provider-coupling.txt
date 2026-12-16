@@ -6,8 +6,6 @@
 de/tum/cit/aet/hephaestus/activity/ActivityLedgerRepository.java GITHUB x1
 de/tum/cit/aet/hephaestus/activity/overview/ActivityPeopleQueryRepository.java GITHUB x2
 de/tum/cit/aet/hephaestus/activity/overview/ActivityPeopleQueryRepository.java GITLAB x2
-de/tum/cit/aet/hephaestus/activity/overview/OpenWorkService.java GITLAB x1
-de/tum/cit/aet/hephaestus/activity/overview/WorkItemQueryRepository.java scm.domain x6
 de/tum/cit/aet/hephaestus/agent/adapter/AgentPersonDataCatalog.java scm.issue x1
 de/tum/cit/aet/hephaestus/agent/adapter/AgentPersonDataCatalog.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/agent/adapter/EvidenceFolderPersonDataCatalog.java OUTLINE x1

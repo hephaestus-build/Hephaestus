@@ -1,17 +1,14 @@
 package de.tum.cit.aet.hephaestus.activity.overview.dto;
 
-import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.State;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.CheckState;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryInfoDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
+import de.tum.cit.aet.hephaestus.integration.scm.spi.ActivityWorkItems;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
-import org.hibernate.Hibernate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -68,48 +65,21 @@ public record WorkItemDTO(
         ISSUE
     }
 
-    /** The work, or null when it is gone or was deleted upstream. */
-    public static @Nullable WorkItemDTO fromAvailable(@Nullable Issue work) {
-        return work == null || work.getDeletedAt() != null ? null : from(work);
-    }
-
-    public static WorkItemDTO from(Issue work) {
-        // SINGLE_TABLE: a proxy of Issue is never instanceof PullRequest, even when the row is one.
-        if (Hibernate.unproxy(work) instanceof PullRequest pullRequest) {
-            // A check state observed for an earlier head says nothing about the current one.
-            boolean checksCurrent = pullRequest.getHeadCheckSha() != null
-                    && Objects.equals(pullRequest.getHeadCheckSha(), pullRequest.getHeadRefOid());
-            return new WorkItemDTO(
-                    pullRequest.getId(),
-                    WorkItemType.PULL_REQUEST,
-                    pullRequest.getNumber(),
-                    pullRequest.getTitle(),
-                    pullRequest.getState(),
-                    pullRequest.isDraft(),
-                    pullRequest.getReviewDecision(),
-                    checksCurrent ? pullRequest.getHeadCheckState() : null,
-                    pullRequest.getHtmlUrl(),
-                    RepositoryInfoDTO.fromRepositoryWithoutLabels(pullRequest.getRepository()),
-                    UserInfoDTO.fromUser(pullRequest.getAuthor()),
-                    pullRequest.getCreatedAt(),
-                    pullRequest.getUpdatedAt(),
-                    null,
-                    null);
-        }
+    public static WorkItemDTO from(ActivityWorkItems.WorkItem work) {
         return new WorkItemDTO(
-                work.getId(),
-                WorkItemType.ISSUE,
-                work.getNumber(),
-                work.getTitle(),
-                work.getState(),
-                false,
-                null,
-                null,
-                work.getHtmlUrl(),
-                RepositoryInfoDTO.fromRepositoryWithoutLabels(work.getRepository()),
-                UserInfoDTO.fromUser(work.getAuthor()),
-                work.getCreatedAt(),
-                work.getUpdatedAt(),
+                work.id(),
+                work.pullRequest() ? WorkItemType.PULL_REQUEST : WorkItemType.ISSUE,
+                work.number(),
+                work.title(),
+                work.state(),
+                work.draft(),
+                work.reviewDecision(),
+                work.checks(),
+                work.htmlUrl(),
+                work.repository(),
+                work.author(),
+                work.createdAt(),
+                work.updatedAt(),
                 null,
                 null);
     }
