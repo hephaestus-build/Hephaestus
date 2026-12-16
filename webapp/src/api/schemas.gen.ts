@@ -19396,6 +19396,11 @@ export const SlackUserWorkspacePreferencesSchema = {
 		personalContext: {
 			$ref: "#/components/schemas/SlackPersonalContext",
 		},
+		slackAccountConnected: {
+			type: "boolean",
+			description:
+				"whether the person's Slack account is connected to their account now; after a\n     disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them",
+		},
 		slackTeamId: {
 			type: "string",
 		},
@@ -19409,7 +19414,14 @@ export const SlackUserWorkspacePreferencesSchema = {
 			type: "string",
 		},
 	},
-	required: ["paused", "personalContext", "slackTeamId", "workspaceName", "workspaceSlug"],
+	required: [
+		"paused",
+		"personalContext",
+		"slackAccountConnected",
+		"slackTeamId",
+		"workspaceName",
+		"workspaceSlug",
+	],
 } as const;
 
 export const StagedCardSchema = {

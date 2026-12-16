@@ -6225,6 +6225,7 @@ export const zSlackUserWorkspacePreferences = z.object({
 	channelMessagesAllowed: z.boolean().optional(),
 	paused: z.boolean(),
 	personalContext: zSlackPersonalContext,
+	slackAccountConnected: z.boolean(),
 	slackTeamId: z.string(),
 	slackTeamName: z.string().optional(),
 	workspaceName: z.string(),

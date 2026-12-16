@@ -8674,6 +8674,11 @@ export type SlackUserWorkspacePreferences = {
 	 */
 	paused: boolean;
 	personalContext: SlackPersonalContext;
+	/**
+	 * whether the person's Slack account is connected to their account now; after a
+	 * disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them
+	 */
+	slackAccountConnected: boolean;
 	slackTeamId: string;
 	slackTeamName?: string;
 	workspaceName: string;
