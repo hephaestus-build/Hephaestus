@@ -87,7 +87,7 @@ Without the patch, both stories fail there every time.
 - The pull request that moves `@ui-sdk/core` owns this patch.
 - A new version fails the install with `ERR_PNPM_UNUSED_PATCH` until the patch is made again with `pnpm patch @ui-sdk/core@<version>`.
 - Then run `node scripts/ci-browser.ts node scripts/check-story-plays.ts <storybook-static> --only detaildrawerstack` on a built Storybook, and update the fields above.
-- Upstream: no issue is filed yet. Remove the patch when a release hides the content of a drawer that opens during the wait.
+- Remove the patch when a release hides the content of a drawer that opens during the wait.
 
 ### License
 
