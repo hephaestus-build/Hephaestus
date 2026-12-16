@@ -92,7 +92,7 @@ export const Unavailable = meta.story({
 	play: async ({ args, canvas }) => {
 		canvas.getByText("Hephaestus is not reachable right now");
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "Try again" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
 		await expect(args.onRetrySession).toHaveBeenCalledOnce();
 	},
 });

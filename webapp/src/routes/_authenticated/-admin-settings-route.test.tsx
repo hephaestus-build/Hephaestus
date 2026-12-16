@@ -262,6 +262,7 @@ describe("instance settings route", () => {
 			await screen.findByText("Handed to mail server");
 			expect(body).toStrictEqual(expectedBody);
 			await screen.findByText("<abc@hephaestus.example>");
+			expect(screen.queryByText(/The mail server accepted the test email/u)).toBeNull();
 		},
 	);
 
@@ -277,7 +278,8 @@ describe("instance settings route", () => {
 			await screen.findByRole("button", { name: "Send test email" }, ROUTE_RENDER_WAIT),
 		);
 
-		await screen.findAllByText("Withheld by silent mode");
+		// The card reports the outcome, and no toast repeats it.
+		await expect(screen.findAllByText("Withheld by silent mode")).resolves.toHaveLength(1);
 		expect(screen.queryByText("Handed to mail server")).toBeNull();
 	});
 
