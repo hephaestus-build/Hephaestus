@@ -31,6 +31,9 @@ await test("a dropped connection, a 5xx and a hung read are transient", () => {
 		'failed to get the layer content (sha256:a8): Get "https://cdn01.quay.io/quayio-production-s3/sha256/f0/f0": remote error: tls: internal error',
 		// Docker Hub's token service failing an anonymous pull, as `docker pull` reports it.
 		"Error response from daemon: authentication required - incorrect username or password",
+		// Docker Hub's token service rate-limiting a runner, as `docker buildx imagetools` reports it.
+		"ERROR: failed to authorize: failed to fetch oauth token: unexpected status from POST request to https://auth.docker.io/token: 429 Too Many Requests",
+		"toomanyrequests: You have reached your unauthenticated pull rate limit.",
 	]) {
 		assert.equal(isTransientRegistryFailure(failure(stderr)), true, stderr);
 	}
