@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A Hephaestus turn's request for its context documents.
  *
+ * @param personalContext whether the turn may read documents about the developer
  * @param sources hears each source whose words a content source writes into a document
  */
 public record ConversationContextRequest(
@@ -14,6 +15,7 @@ public record ConversationContextRequest(
         long developerId,
         UUID threadId,
         @Nullable UUID stimulusEntryId,
+        boolean personalContext,
         Sources sources) {
 
     /**
@@ -49,7 +51,7 @@ public record ConversationContextRequest(
 
     public ConversationContextRequest(
             long workspaceId, long developerId, UUID threadId, @Nullable UUID stimulusEntryId) {
-        this(workspaceId, developerId, threadId, stimulusEntryId, Sources.NONE);
+        this(workspaceId, developerId, threadId, stimulusEntryId, true, Sources.NONE);
     }
 
     public ConversationContextRequest {

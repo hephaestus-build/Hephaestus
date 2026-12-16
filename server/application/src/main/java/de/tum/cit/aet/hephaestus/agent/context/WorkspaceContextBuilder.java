@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.context;
 
+import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.PracticeCatalogContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.WorkspaceContentSource;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.HiddenCharacters;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
@@ -91,6 +93,10 @@ public class WorkspaceContextBuilder {
     public Map<String, byte[]> build(ConversationContextRequest request) {
         var files = new LinkedHashMap<String, byte[]>();
         for (var source : conversationSources) {
+            // ADR 0161: only these sources have a workspace-only projection. New sources are personal by default.
+            if (!request.personalContext()
+                    && !(source instanceof PracticeCatalogContentSource)
+                    && !(source instanceof WorkspaceContentSource)) continue;
             if (!source.supports(request)) continue;
             var contributed = new LinkedHashMap<String, byte[]>();
             try {

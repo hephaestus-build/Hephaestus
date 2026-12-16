@@ -145,19 +145,25 @@ public class ConversationTurnContexts {
      */
     Prepared context(TurnAttempt turn) {
         requireNoTransaction();
-        ZoneId zone = zone(turn);
-        ConversationContextPathBuilder.TurnContext path = paths.forTurn(turn.workspaceId(), turn.turnId(), zone);
-        ConversationTurnAdmission admitted = ConversationTurnAdmission.read(
-                        turns.require(turn.workspaceId(), turn.turnId()).getAdmission())
+        var stored = turns.require(turn.workspaceId(), turn.turnId());
+        ConversationTurnAdmission admitted = ConversationTurnAdmission.read(stored.getAdmission())
                 .orElseThrow(() ->
                         new IllegalStateException("Conversation turn " + turn.turnId() + " has no admitted model"));
+        boolean personal = turns.allowsPersonalContext(stored);
+        ZoneId zone = personal ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
+        ConversationContextPathBuilder.TurnContext path = paths.forTurn(turn.workspaceId(), turn.turnId(), zone);
         var sources = new ArrayList<ConversationBasis.Source>();
-        Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, sources);
-        String loadable = folder.situation(turn);
-        String situation = situations.render(turn, zone, admitted.route())
-                + "\n"
-                + (loadable.isEmpty() ? "" : loadable + "\n")
-                + ConversationTurnEvidence.receipt(mapper, built);
+        Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, personal, sources);
+        String situation;
+        if (personal) {
+            String loadable = folder.situation(turn);
+            situation = situations.render(turn, zone, admitted.route())
+                    + "\n"
+                    + (loadable.isEmpty() ? "" : loadable + "\n")
+                    + ConversationTurnEvidence.receipt(mapper, built);
+        } else {
+            situation = situations.history(turn, zone);
+        }
         var effort = admitted.reasoningEffort();
         var context = new Context(
                 path.sessionId(),
@@ -170,11 +176,11 @@ public class ConversationTurnContexts {
                         admitted.maxOutputTokens(),
                         effort == null ? null : effort.name()),
                 situation,
-                true,
+                personal,
                 SYSTEM_PROMPT,
                 Base64.getEncoder()
                         .encodeToString(folder.documentsArchive(
-                                turn, prettyDocuments(built), ContextTimes.local(clock.instant(), zone))));
+                                turn, prettyDocuments(built), ContextTimes.local(clock.instant(), zone), personal)));
         return new Prepared(context, List.copyOf(sources));
     }
 
@@ -183,6 +189,8 @@ public class ConversationTurnContexts {
      * the sandbox and the turn ({@link ConversationTurns#read}).
      */
     void bindSources(TurnAttempt turn, Prepared prepared) {
+        // The build runs outside the handoff transaction. A revocation during the build requires a new archive.
+        if (prepared.context().contextFolder() && !allowsPersonalContext(turn)) throw ConversationTurns.busy();
         // A source erased after the build read it: the loop asks again and gets a context built on current data.
         if (!turns.bindSources(turn.workspaceId(), turn.turnId(), prepared.sources())) throw ConversationTurns.busy();
     }
@@ -204,12 +212,17 @@ public class ConversationTurnContexts {
      */
     record Fetched(String document, Set<Long> repositories) {}
 
+    boolean allowsPersonalContext(TurnAttempt turn) {
+        return turns.allowsPersonalContext(turns.require(turn.workspaceId(), turn.turnId()));
+    }
+
     /**
      * Reads an item document from its owning source, with that source's workspace and developer checks. Like
      * {@link #context}, it refuses a caller in a transaction.
      */
     Optional<Fetched> document(TurnAttempt turn, String path) {
         requireNoTransaction();
+        if (!allowsPersonalContext(turn)) return Optional.empty();
         Set<Long> repositories = new TreeSet<>();
         boolean everySurface = everySurface(turn);
         var sources = new ConversationContextRequest.Sources() {
@@ -239,6 +252,7 @@ public class ConversationTurnContexts {
 
     /** Binds the repositories of a fetched document, in the handoff that answers the fetch ({@link ConversationTurns#read}). */
     void bindFetch(TurnAttempt turn, Fetched fetched) {
+        if (!allowsPersonalContext(turn)) throw ConversationTurns.busy();
         turns.bindFetch(
                 turn.workspaceId(), turn.turnId(), BasisSourceEdge.SourceKind.REPOSITORY, fetched.repositories());
     }
@@ -261,6 +275,7 @@ public class ConversationTurnContexts {
 
     /** Whether the turn may link this result: one of the developer's own, readable in a conversation. */
     public boolean admitsResult(TurnAttempt turn, UUID resultId) {
+        if (!allowsPersonalContext(turn)) return false;
         return assessments
                 .observation(turn.workspaceId(), turn.accountId(), resultId)
                 .isPresent();
@@ -268,6 +283,7 @@ public class ConversationTurnContexts {
 
     /** Whether the turn may link this problem. A problem is shown under its result, which decides for both. */
     public boolean admitsProblem(TurnAttempt turn, UUID problemId) {
+        if (!allowsPersonalContext(turn)) return false;
         return assessments
                 .observations(
                         turn.workspaceId(), turn.accountId(), clock.instant().minus(PROBLEM_LOOKBACK), PROBLEM_RESULTS)
@@ -288,7 +304,8 @@ public class ConversationTurnContexts {
      * @return whether the attempt holds the claim
      */
     public boolean showFeedback(TurnAttempt turn, UUID feedbackId) {
-        if (turns.require(turn.workspaceId(), turn.turnId()).getSurface() == ConversationTurn.Surface.SYSTEM)
+        var stored = turns.require(turn.workspaceId(), turn.turnId());
+        if (stored.getSurface() == ConversationTurn.Surface.SYSTEM || !turns.allowsPersonalContext(stored))
             return false;
         return feedback.claimConversationCopy(
                         turn.workspaceId(), turn.accountId(), feedbackId, turn.turnId(), turn.attempt())
@@ -307,7 +324,7 @@ public class ConversationTurnContexts {
     public List<SearchHit> search(TurnAttempt turn, ConversationEntryService.SearchQuery query) {
         UUID main =
                 conversations.require(turn.workspaceId(), turn.conversationId()).rootId();
-        ZoneId zone = zone(turn);
+        ZoneId zone = allowsPersonalContext(turn) ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
         return entries.searchForTurn(turn.workspaceId(), turn.turnId(), query).stream()
                 .map(hit -> new SearchHit(
                         hit.entryId(),
@@ -331,13 +348,18 @@ public class ConversationTurnContexts {
 
     /** The turn's context documents, each time in them in the developer's zone ({@link ContextTimes}). */
     private Map<String, byte[]> build(
-            TurnAttempt turn, UUID questionEntryId, ZoneId zone, List<ConversationBasis.Source> sources) {
+            TurnAttempt turn,
+            UUID questionEntryId,
+            ZoneId zone,
+            boolean personal,
+            List<ConversationBasis.Source> sources) {
         boolean everySurface = everySurface(turn);
         Map<String, byte[]> built = contextBuilder.build(new ConversationContextRequest(
                 turn.workspaceId(),
                 turn.accountId(),
                 turn.conversationId(),
                 questionEntryId,
+                personal,
                 new ConversationContextRequest.Sources() {
                     @Override
                     public void outlineDocument(long documentId, String file) {

@@ -55,10 +55,15 @@ public class TurnSituation {
     private final ConversationAnchors attachments;
     private final MemberAiRoutingAdapter routing;
 
+    /** The conversation alone, without account identities, attachments or the developer's calendar. */
+    String history(TurnAttempt turn, ZoneId zone) {
+        return situations.render(turn.workspaceId(), turn.turnId(), zone);
+    }
+
     /** The situation of an attempt that runs on {@code model}, the model that its admission routed it to. */
     @Transactional
     public String render(TurnAttempt turn, ZoneId zone, ConversationTurnAdmission.Route model) {
-        String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
+        String situation = history(turn, zone);
         // The admitted model receives this text, so it alone decides whether team work may be in it.
         boolean onTeamModel = routing.isTeamModel(
                 turn.workspaceId(),

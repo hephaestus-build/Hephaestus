@@ -1,6 +1,7 @@
 # ADR 0161: A verified Slack DM can use personal context with a grant
 
 **Status:** Proposed
+**Decision status:** Decisions 1 and 2 are Accepted. The coordinator (COORD) accepted them on 2026-12-16 on the evidence of PR1 and PR2. Decisions 3–7 stay Proposed.
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 
@@ -36,6 +37,9 @@ Already priced and declined are mirrored conversations and bidirectional sync. [
 The mentor can answer a goal-related question in a DM the person chose. Export readers may see the authorized conclusion in a posted answer. A person can revoke future use from the app. The app has to show a clear reason when more context is unavailable. Both default and granted answers need a delivery receipt or an explicit unconfirmed state.
 
 ## Confirmation
+
+`SlackTurnReadsNoAppEntryIntegrationTest` (PR1) checks that Slack turns exclude app entries.
+`SlackTurnDocumentsIntegrationTest` (PR2) checks which documents a Slack turn can read before and after a grant.
 
 The 1.0 release walk-through checks these cases before the grant is enabled.
 

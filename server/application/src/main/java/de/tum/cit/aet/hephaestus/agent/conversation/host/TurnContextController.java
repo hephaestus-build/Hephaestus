@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
+import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.agent.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
@@ -100,7 +101,10 @@ public class TurnContextController {
         // The task can start later than the route's recheck, and a capture can take long: both ends read again.
         authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);
         var turn = turns.write(run, false, held -> held);
-        var admission = turns.write(run, false, ignored -> folder.admit(turn));
+        var admission = turns.write(run, false, held -> {
+            requireFolder(held);
+            return folder.admit(held);
+        });
         if (admission.isPresent())
             return ResponseEntity.ok()
                     .contentType(MediaType.APPLICATION_JSON)
@@ -120,6 +124,7 @@ public class TurnContextController {
             authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);
             // The last handoff before the archive streams binds the repository, so an erasure finds what it shapes.
             turns.write(run, false, true, held -> {
+                requireFolder(held);
                 contexts.bindLoad(
                         held,
                         prepared.source().repositoryId(),
@@ -129,6 +134,10 @@ public class TurnContextController {
             archive(prepared, response);
             return null;
         }
+    }
+
+    private void requireFolder(TurnAttempt turn) {
+        if (!contexts.allowsPersonalContext(turn)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     /** The response task owns source cleanup, including cancellation before streaming or during a blocked write. */

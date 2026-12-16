@@ -7,8 +7,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.PracticeCatalogContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.WorkspaceContentSource;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
@@ -18,13 +22,16 @@ import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.practices.spi.ConversationPracticeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
@@ -67,6 +74,26 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
                 files.put(path, bytes);
             }
         };
+    }
+
+    @Test
+    void shouldSkipNewSourcesAndPersonalQueriesWhenOnlyWorkspaceDocumentsAreAllowed() {
+        var accounts = mock(AccountSummaryQuery.class);
+        var work = mock(ConversationWorkQuery.class);
+        var summaries = mock(WorkspaceSummaryQuery.class);
+        when(summaries.findById(1L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, "acme", "Acme")));
+        var json = new JsonMapper();
+        var contexts = builder(
+                new WorkspaceContentSource(accounts, summaries, work, json),
+                new PracticeCatalogContentSource(mock(ConversationPracticeQuery.class), json),
+                source("inputs/context/new.json", new byte[0]));
+
+        var built = contexts.build(new ConversationContextRequest(
+                1L, 2L, UUID.randomUUID(), null, false, ConversationContextRequest.Sources.NONE));
+
+        assertThat(built).containsOnlyKeys(WorkspaceContentSource.OUTPUT_KEY, PracticeCatalogContentSource.OUTPUT_KEY);
+        verifyNoInteractions(accounts, work);
     }
 
     @Test

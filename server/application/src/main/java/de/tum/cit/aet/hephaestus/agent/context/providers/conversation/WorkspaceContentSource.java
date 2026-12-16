@@ -63,7 +63,9 @@ public class WorkspaceContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        ObjectNode payload = buildPayload(request.workspaceId(), request.developerId());
+        ObjectNode payload = request.personalContext()
+                ? buildPayload(request.workspaceId(), request.developerId())
+                : description(request.workspaceId());
         try {
             files.put(OUTPUT_KEY, objectMapper.writeValueAsBytes(payload));
         } catch (JacksonException e) {
@@ -71,20 +73,24 @@ public class WorkspaceContentSource implements ContentSource {
         }
     }
 
-    /** Reads the current context; formatted personal copies are not retained between turns. */
-    public ObjectNode buildPayload(Long workspaceId, Long developerId) {
-        var account = accounts.findAllByIds(List.of(developerId)).get(developerId);
-        if (account == null) throw new EntityNotFoundException("Account", developerId.toString());
+    private ObjectNode description(Long workspaceId) {
         var workspace = workspaceSummaries
                 .findById(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId.toString()));
 
         ObjectNode root = objectMapper.createObjectNode();
-        root.putObject("user").put("name", account.displayName());
-
         ObjectNode workspaceNode = root.putObject("workspace");
         workspaceNode.put("slug", workspace.slug());
         workspaceNode.put("displayName", workspace.displayName());
+        return root;
+    }
+
+    /** Reads the current context; formatted personal copies are not retained between turns. */
+    public ObjectNode buildPayload(Long workspaceId, Long developerId) {
+        var account = accounts.findAllByIds(List.of(developerId)).get(developerId);
+        if (account == null) throw new EntityNotFoundException("Account", developerId.toString());
+        ObjectNode root = description(workspaceId);
+        root.putObject("user").put("name", account.displayName());
 
         // Work that Hephaestus cannot read is unknown, not none: no lists then.
         Reach reach = queryRepository.reach(workspaceId, developerId);

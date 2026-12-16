@@ -508,6 +508,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "OutlineResourceAdapter", // The client is conditional on Outline runtime; resource identities
                     // remain
                     // capturable when disabled.
+                    "ConversationTurnContextStore", // The Slack grant port exists only on a server with Slack enabled.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
                     "MentorEffectProofs", // MentorEvidenceBasis has no implementation yet; an absent port proves no

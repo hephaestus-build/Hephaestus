@@ -87,7 +87,7 @@ public class ConversationTurns {
 
     static ErrorResponseException busy() {
         var busy = new ErrorResponseException(HttpStatus.SERVICE_UNAVAILABLE);
-        busy.setDetail("Conversation context is being erased");
+        busy.setDetail("Conversation context is changing. Try again.");
         busy.getHeaders().set("Retry-After", "1");
         return busy;
     }

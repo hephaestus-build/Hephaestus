@@ -160,7 +160,8 @@ class TurnContextLoadsTest extends BaseUnitTest {
     void shouldArchiveTheContextBuildWithItsIndexAndFieldGuide() throws IOException {
         beans.registerSingleton("loader", new Loader(temp));
         Map<String, byte[]> built = Map.of("inputs/context/user.json", "{}".getBytes(StandardCharsets.UTF_8));
-        Map<String, String> archived = entries(new ByteArrayInputStream(folder.documentsArchive(turn(), built, "now")));
+        Map<String, String> archived =
+                entries(new ByteArrayInputStream(folder.documentsArchive(turn(), built, "now", true)));
         assertThat(archived).containsEntry("inputs/context/user.json", "{}");
         assertThat(archived.get("INDEX.md")).contains("inputs/context/user.json", "repos/");
         assertThat(archived.get("FIELDS.md")).isNotBlank();

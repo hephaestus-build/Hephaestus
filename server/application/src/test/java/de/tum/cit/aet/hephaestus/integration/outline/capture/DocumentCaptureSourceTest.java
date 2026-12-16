@@ -115,7 +115,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
         provider.contribute(
                 new ConversationContextRequest(
-                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, new ConversationContextRequest.Sources() {
+                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, true, new ConversationContextRequest.Sources() {
                             @Override
                             public void outlineDocument(long documentId, String file) {
                                 documents.add(documentId);
@@ -379,7 +379,7 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
         var documents = new ArrayList<String>();
         provider.contribute(
                 new ConversationContextRequest(
-                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, new ConversationContextRequest.Sources() {
+                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, true, new ConversationContextRequest.Sources() {
                             @Override
                             public void outlineDocument(long documentId, String file) {
                                 documents.add(documentId + " " + file);

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.ResultHistoryContentSource;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewLookupData;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.ByteArrayInputStream;
@@ -33,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry;
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,6 +47,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.ErrorResponseException;
 import tools.jackson.databind.json.JsonMapper;
 
 @TestPropertySource(
@@ -155,6 +159,36 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldUseOnlyWorkspaceDocumentsWhileARevocationHoldsTheGrant() throws Exception {
+        grant();
+        var turn = slack(team, "D1", "1.0");
+        var writer = HeldTransaction.holdIn(transactions, jdbc, () -> personalContext.revoke(workspace, account));
+        var read = CompletableFuture.supplyAsync(() -> contexts.context(turn).context());
+        writer.commitAfter(read, () -> assertThat(read).isDone());
+        assertRestrictedArchive(read.get());
+    }
+
+    @Test
+    void shouldWithholdAnArchiveAndFetchWhenTheGrantEndsBeforeHandoff() {
+        grant();
+        var turn = slack(team, "D1", "1.0");
+        var prepared = contexts.context(turn);
+        var fetched = contexts.document(turn, DeliveredFeedbackContentSource.resourceOf(feedbackId))
+                .orElseThrow();
+
+        personalContext.revoke(workspace, account);
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> contexts.bindSources(turn, prepared)))
+                .isInstanceOfSatisfying(
+                        ErrorResponseException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(503));
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> contexts.bindFetch(turn, fetched)))
+                .isInstanceOfSatisfying(
+                        ErrorResponseException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(503));
+    }
+
+    @Test
     void shouldStopReadingPersonalDocumentsWhenTheGrantEnds() throws IOException {
         grant();
         var first = slack(team, "D1", "1.0");
@@ -224,18 +258,23 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private void assertRestricted(TurnAttempt turn) throws IOException {
-        var context = contexts.context(turn).context();
-        var files = documents(context);
-        assertThat(files).containsOnlyKeys("inputs/context/practice_catalog.json", "inputs/context/workspace.json");
-        var description = json.readTree(files.get("inputs/context/workspace.json"));
-        assertThat(description.propertyNames()).containsExactly("workspace");
-        assertThat(description.path("workspace").propertyNames()).containsExactlyInAnyOrder("slug", "displayName");
-        assertThat(files.values()).allSatisfy(text -> assertThat(text).doesNotContain(MARKER));
-        assertThat(context.contextFolder()).isFalse();
+        assertRestrictedArchive(contexts.context(turn).context());
+        assertThat(contexts.admitsResult(turn, resultId)).isFalse();
         assertThat(contexts.document(turn, DeliveredFeedbackContentSource.resourceOf(feedbackId)))
                 .isEmpty();
         assertThat(contexts.document(turn, ResultHistoryContentSource.resourceOf(resultId)))
                 .isEmpty();
+    }
+
+    private void assertRestrictedArchive(ConversationTurnContexts.Context context) throws IOException {
+        var files = documents(context);
+        assertThat(files).containsOnlyKeys("inputs/context/practice_catalog.json", "inputs/context/workspace.json");
+        var description = json.readTree(Objects.requireNonNull(files.get("inputs/context/workspace.json")));
+        assertThat(description.propertyNames()).containsExactly("workspace");
+        assertThat(description.path("workspace").propertyNames()).containsExactlyInAnyOrder("slug", "displayName");
+        assertThat(files.values()).allSatisfy(text -> assertThat(text).doesNotContain(MARKER));
+        assertThat(context.contextFolder()).isFalse();
+        assertThat(context.situation()).doesNotContain("read INDEX.md", "S5 developer");
     }
 
     private void assertPersonal(TurnAttempt turn) throws IOException {
