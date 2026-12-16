@@ -175,7 +175,9 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         String appInput = modelInput(contexts, attempt(followUp, account));
         assertThat(appInput).contains(shown);
         var control = mapper.readTree(appInput);
-        assertThat(control.path("files").path(DeliveredFeedbackContentSource.OUTPUT_KEY).asString())
+        assertThat(control.path("files")
+                        .path(DeliveredFeedbackContentSource.OUTPUT_KEY)
+                        .asString())
                 .contains(shown);
         assertThat(control.path("fetched").path(detail).asString()).contains(shown);
     }
