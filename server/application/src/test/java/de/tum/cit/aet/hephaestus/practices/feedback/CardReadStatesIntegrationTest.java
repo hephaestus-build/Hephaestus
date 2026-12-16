@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -46,6 +48,12 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     private static final String WORDS = "Add a focused regression test.";
+
+    @Autowired
+    private SqlReadMeasurement reads;
+
+    @Autowired
+    private QueryPlans plans;
 
     @Autowired
     WebTestClient client;
@@ -642,6 +650,28 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
         assertThat(card.path("copyState").asString()).isEqualTo("POSTING");
         assertThat(Instant.parse(card.path("startedAt").asString())).isEqualTo(restoredAt);
+    }
+
+    /** The page reads the sends of all its cards at once, without reading the other sends of the workspace. */
+    @Test
+    void shouldReadTheNewestSendOfEachCardThroughTheKeyPrefixIndex() {
+        var onWork = onWork(reviewId, FeedbackState.DELIVERED, null, AT);
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+        sendQueue.queue(onWork, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+        var newest = sendQueue.current(workspace.getId(), onWork.getId()).orElseThrow();
+
+        var read =
+                reads.measure(() -> sendQueue.current(workspace.getId(), List.of(onWork.getId(), UUID.randomUUID())));
+
+        assertThat(read.value()).containsOnlyKeys(onWork.getId());
+        assertThat(read.value().get(onWork.getId())).usingRecursiveComparison().isEqualTo(newest);
+        // The key bounds must narrow the index read: a plan that reads the workspace's rows and filters them uses
+        // the same index.
+        assertThat(plans.indexScans(read.sql())).singleElement().satisfies(scan -> {
+            assertThat(scan.index()).isEqualTo("idx_agent_action_key_prefix");
+            assertThat(scan.condition())
+                    .contains("workspace_id", "idempotency_key)::text >=", "idempotency_key)::text <");
+        });
     }
 
     /** A send that retracts a copy whose result is marked incorrect restores nothing (G11). */

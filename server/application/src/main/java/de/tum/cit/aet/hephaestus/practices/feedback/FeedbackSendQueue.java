@@ -71,7 +71,7 @@ public class FeedbackSendQueue {
     public Map<UUID, FeedbackSend> current(long workspaceId, Collection<UUID> feedbackIds) {
         if (feedbackIds.isEmpty()) return Map.of();
         var prefixes = feedbackIds.stream().map(FeedbackSendQueue::ownerPrefix).toList();
-        return actions.newestWithKeyPrefixes(workspaceId, prefixes.getFirst().length(), prefixes).stream()
+        return actions.newestWithKeyPrefixes(workspaceId, prefixes).stream()
                 .map(action -> FeedbackSend.of(feedbackOf(action.idempotencyKey()), workspaceId, action))
                 .collect(Collectors.toMap(FeedbackSend::getFeedbackId, Function.identity()));
     }

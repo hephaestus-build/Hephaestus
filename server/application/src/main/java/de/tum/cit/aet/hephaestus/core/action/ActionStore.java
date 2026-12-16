@@ -298,8 +298,10 @@ class ActionStore {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(ActionStore::lane);
     }
 
-    List<LaneAction> newestWithKeyPrefixes(long workspaceId, int length, Collection<String> prefixes) {
-        return actions.newestWithKeyPrefixes(workspaceId, length, prefixes).stream()
+    List<LaneAction> newestWithKeyPrefixes(long workspaceId, Collection<String> prefixes) {
+        return actions
+                .newestWithKeyPrefixes(workspaceId, prefixes.stream().distinct().toArray(String[]::new))
+                .stream()
                 .map(ActionStore::lane)
                 .toList();
     }

@@ -96,10 +96,10 @@ public class AgentActions {
         return store.newestWithKeyPrefix(workspaceId, prefix);
     }
 
-    /** {@link #newestWithKeyPrefix} of many owners in one read, for prefixes that are all {@code length} long. */
+    /** {@link #newestWithKeyPrefix} of many owners in one read. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public List<LaneAction> newestWithKeyPrefixes(long workspaceId, int length, Collection<String> prefixes) {
-        return store.newestWithKeyPrefixes(workspaceId, length, prefixes);
+    public List<LaneAction> newestWithKeyPrefixes(long workspaceId, Collection<String> prefixes) {
+        return store.newestWithKeyPrefixes(workspaceId, prefixes);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
