@@ -132,9 +132,9 @@ The amended ADRs carry this ADR in their `**Amended by:**` line. This section is
 
 ## Update — 2026-12-16: rule 8, Hephaestus in the file
 
-Rule 8 now reads: **Hephaestus is present in a Figma file. Its review shows only on request, to a current member.**
+Rule 8 now reads: **Hephaestus is present in a Figma file. Its review shows only on request, to a current member. Hephaestus writes no comment, and no member posts a Hephaestus finding through Hephaestus.**
 
-- The file holds no feedback text, count, state or time of a review.
+- The file holds no feedback text, count or state of a review. The one record is the checkpoint of the read route, below.
   Everything stored in a file can be read by everyone who can open it: widget state, annotations, plugin data, comments and version names.
   Figma has no surface on the canvas whose audience is the team.
 - A Hephaestus widget is Hephaestus's own presence, without a Figma account. Its card shows the name Hephaestus, its instance host and **Open**.
@@ -144,11 +144,11 @@ Rule 8 now reads: **Hephaestus is present in a Figma file. Its review shows only
 - The plugin panel and the Hephaestus app are the only places that show a review. Both ask the server at read time. The server writes the words.
 - **Show in file** in the panel selects the cited nodes and zooms to them. It leaves nothing in the file.
 - The plugin stores only opaque ids in shared plugin data, keyed by instance host and link id. It reads them as a hint: another plugin can write them. **Remove from file** deletes them.
-- On the read route of this ADR, **Get feedback** saves a version named "Hephaestus checkpoint", with no title.
+- On the read route of this ADR, **Get feedback** saves a version whose name is the fixed text "Hephaestus checkpoint", never the work's title.
   The opt-in of rule 7 picks only "Review: …" versions, so the two do not meet.
-  Figma cannot remove a checkpoint, and the panel and the privacy page say so.
+  Figma's history keeps the checkpoint, its saver and its time, and cannot remove it. The panel and the privacy page say so.
 - Annotations, dev resources and comments written for Hephaestus are not used. A pin on a node shows every reader of the file where the problems are.
-- A member may later post their own comment, under their own name, after the panel shows who can open the file. That is the member's act, not Hephaestus's feedback.
+- Hephaestus offers no control that posts its words as a Figma comment. A comment that a member writes in Figma, in their own words, is outside Hephaestus.
 - The published plugin reaches the instance that a member chooses: `allowedDomains: ["*"]`, `https` only, the host shown on every panel, and a confirmation for a host other than the default. The panel renders server text as text, never as HTML.
 
 The reason: feedback is to come from Hephaestus, not from a member, with no extra Figma account or seat.
