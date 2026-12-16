@@ -91,6 +91,12 @@ To show only the rows with their own mode, turn on the **Set by hand** filter.
 
 A new workspace starts with practice reviews off.
 
+Before you turn them on, tell the members of the workspace:
+
+- Reviews use the model that the workspace chose. Name the provider that runs it, and its terms.
+- Their AI choice does not select the review model. It covers their own questions to Hephaestus.
+- **No AI** stops new reviews and feedback about them.
+
 1. Assign a review model on the **AI models** page, as [AI models and spending](./ai-models.mdx#assign-models) describes.
 2. In **Review settings**, open **Automated review**.
 3. Turn on **Start practice reviews**.
@@ -100,7 +106,7 @@ A new workspace starts with practice reviews off.
 7. If the change widens the scope, select **Widen review scope**.
 
 The banner at the top of **Review settings** says **Reviews can start** when a review can run.
-Each developer's AI choice still decides whether a review runs for their work.
+No review runs for a developer who chose **No AI**.
 **Review scope** does not show what a developer chose.
 Thus, the work of a person in scope can get no review.
 
@@ -122,7 +128,7 @@ Select **Pause** to stop it, and **Resume** to continue from where it stopped.
 3. Select **Request review**.
 
 Members can also request a review of their own work, as [Activity](./activity.mdx#request-a-review) describes.
-A request follows the review scope, the developer's AI choice, and the workspace budget.
+A request follows the review scope and the workspace budget. Hephaestus refuses it for a developer who chose **No AI**.
 
 ## Feedback that waited for approval
 

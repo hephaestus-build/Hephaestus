@@ -4433,7 +4433,7 @@ export type ModelAssignment = {
 	 */
 	ready: boolean;
 	/**
-	 * The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Empty when the model assignment serves no member.
+	 * The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Practice reviews of a team workspace run on one assignment for all three. Conversations serve no member who has not chosen. Empty when the model assignment serves no member.
 	 */
 	servedTiers: Array<DataHandlingTier>;
 	timeoutSeconds?: number;
@@ -7796,7 +7796,6 @@ export type ReviewReadinessBlocker =
 	| "NO_AI"
 	| "OUTSIDE_REVIEW_SCOPE"
 	| "NOT_ELIGIBLE"
-	| "CHOICE_REQUIRED"
 	| "NO_MODEL"
 	| "NO_PRACTICE"
 	| "ON_REQUEST_ONLY";
@@ -11126,7 +11125,6 @@ export type WorkspaceMembership = {
  */
 export type WorkspaceOnboarding = {
 	aiChoice?: AiChoice;
-	aiChoiceRequired: boolean;
 	aiOptions: Array<WorkspaceAiOption>;
 	/**
 	 * Why Hephaestus declines this member here, by the rule that admits each question; null when Hephaestus can answer
@@ -11153,12 +11151,7 @@ export type WorkspaceOnboardingLink = {
 	teamName?: string;
 };
 
-/**
- * <code>aiChoiceRequired</code> is read on GET and ignored on PUT: the server latches it the first time
- * the setup page is enabled and never clears it.
- */
 export type WorkspaceOnboardingSettings = {
-	aiChoiceRequired: boolean;
 	enabled: boolean;
 	requiredConnectionIds: Array<number>;
 	revision: number;

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnection;
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.agent.catalog.ModelVisibility;
 import de.tum.cit.aet.hephaestus.agent.config.ModelAssignmentLimits;
@@ -48,8 +50,16 @@ public final class LlmCatalogTestFixtures {
         binding.setWorkspace(workspace);
         binding.setPurpose(ModelPurpose.CONVERSATION);
         binding.setInstanceModel(model);
+        binding.setDataHandlingTier(model.getDataHandlingTier());
         binding.setEnabled(true);
         return binding;
+    }
+
+    /** A model of an outside provider, which serves a person who chose Cloud. */
+    public static LlmModel cloudModel(LlmConnection connection, String slug, String upstreamModelId) {
+        LlmModel model = model(connection, slug, upstreamModelId);
+        model.setDataHandling(DataHandlingFacts.of(LlmDataOperator.PROVIDER, null));
+        return model;
     }
 
     public static LlmModel model(LlmConnection connection, String slug, String upstreamModelId) {

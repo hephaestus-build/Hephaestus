@@ -24,20 +24,20 @@ export const Unanswered = meta.story({
 		for (const name of [IN_HOUSE, CLOUD, NO_AI]) {
 			await expect(canvas.getByRole("radio", { name })).not.toBeChecked();
 		}
-		const group = canvas.getByRole("radiogroup", { name: "Which AI may handle your work?" });
+		const group = canvas.getByRole("radiogroup", { name: "Which AI may answer your questions?" });
 		await expect(group).toHaveAttribute("data-agent-hidden");
 		for (const radio of radios) {
 			await expect(radio.querySelector('[data-slot="ai-choice-header"] img')).toBeNull();
 		}
 		// Each answer says which models it permits and where requests may go, and ranks none of them.
 		await expect(canvas.getByRole("radio", { name: IN_HOUSE })).toHaveAccessibleName(
-			/Models Only in-house models Sent to Only your organization/u,
+			/Your own questions use Only in-house models Your own questions go to Only your organization/u,
 		);
 		await expect(canvas.getByRole("radio", { name: CLOUD })).toHaveAccessibleName(
-			/Models In-house and cloud models Sent to Your organization or a cloud provider/u,
+			/Your own questions use In-house and cloud models Your own questions go to Your organization or a cloud provider/u,
 		);
 		await expect(canvas.getByRole("radio", { name: NO_AI })).toHaveAccessibleName(
-			/AI help No new AI requests Models None Sent to Nowhere/u,
+			/AI help No new AI requests Your own questions use None Your own questions go to Nowhere/u,
 		);
 		await expect(canvas.queryByText("Speed")).toBeNull();
 		const save = canvas.getByRole("button", { name: "Save AI choice" });

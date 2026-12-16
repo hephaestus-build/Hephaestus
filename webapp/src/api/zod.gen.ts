@@ -5004,7 +5004,6 @@ export const zReviewReadinessBlocker = z.enum([
 	"NO_AI",
 	"OUTSIDE_REVIEW_SCOPE",
 	"NOT_ELIGIBLE",
-	"CHOICE_REQUIRED",
 	"NO_MODEL",
 	"NO_PRACTICE",
 	"ON_REQUEST_ONLY",
@@ -8459,7 +8458,6 @@ export const zWorkspaceOnboardingLink = z.object({
  */
 export const zWorkspaceOnboarding = z.object({
 	aiChoice: zAiChoice.optional(),
-	aiChoiceRequired: z.boolean(),
 	aiOptions: z.array(zWorkspaceAiOption),
 	conversationRefusal: zAiRefusalReason.optional(),
 	enabled: z.boolean(),
@@ -8469,12 +8467,7 @@ export const zWorkspaceOnboarding = z.object({
 	workspaceSetupOpen: z.boolean().optional(),
 });
 
-/**
- * <code>aiChoiceRequired</code> is read on GET and ignored on PUT: the server latches it the first time
- * the setup page is enabled and never clears it.
- */
 export const zWorkspaceOnboardingSettings = z.object({
-	aiChoiceRequired: z.boolean(),
 	enabled: z.boolean(),
 	requiredConnectionIds: z.array(z.int()).min(0).max(20),
 	revision: z.int(),

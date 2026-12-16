@@ -547,33 +547,37 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 ### Member onboarding and AI choices
 
 An account's AI choice applies in every workspace.
+It covers personal scope: the person's own questions to Hephaestus, and reviews in a personal workspace.
+A practice review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
 A connected identity does not grant membership or permission for AI processing.
 [AI models and spending](/user/ai-models#data-handling-and-ai-choices) describes model tiers and their enforcement.
 
 | Choice | Meaning |
 | --- | --- |
-| In-house | Allow new AI requests only to models declared In-house. |
-| Cloud | Also allow new AI requests to models declared Cloud. |
-| No AI | Refuse new AI requests and feedback delivery about the developer. |
+| In-house | In personal scope, allow new AI requests only to models declared In-house. |
+| Cloud | In personal scope, also allow new AI requests to models declared Cloud. |
+| No AI | Refuse new AI requests and feedback delivery about the developer, in every workspace. |
 
 No AI does not stop source sync, storage or authorized reads.
 It does not retract a request already sent to a model.
-A required choice that is missing is a policy refusal, not missing evidence.
-In a review, an AI choice covers the person's own work and the feedback about them ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
+The server records a refusal due to No AI as a policy decision.
+The server checks erasure and the applicable AI choice for the people whose work it reviews.
+In a review, No AI covers the person's own work and the feedback about them ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
+
 An unanswered choice is not explicit consent.
-Where a choice is optional, the existing unchosen-model policy still applies.
+An account without a choice gets no processing in personal scope.
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
 | **Member onboarding** | The first-visit setup for a person who already belongs to a workspace. |  |
 | **Get started** | The list of a member's setup steps, such as the AI choice and the first practice review. It also lists ways to learn, such as the example of feedback. On a wide window, a button in the sidebar opens it. On a narrow window, a line at the top of the page leads to it. A step is done only when the server's facts say so. It goes when every step is done. | onboarding checklist, setup wizard, getting started guide |
 | **Cannot start yet** | A Get started step that waits for a step above it. | blocked, locked |
-| **AI choice** | The account-wide ceiling on where new AI requests may process the person's own work and the feedback about them. |  |
+| **AI choice** | The account-wide ceiling on where new AI requests in personal scope may process the person's data. No AI also stops team reviews about them. |  |
 | **Operated by** | The admin declaration of who operates a model: Your organization or A provider. |  |
 | **In-house** | A model declared as operated by the member's organization. |  |
 | **Cloud** | A model declared as operated by a provider. |  |
 | **Not declared** | A model with no declaration of who operates it. |  |
-| **Not set up here yet** | The selected AI ceiling has no ready model in this workspace. |  |
+| **Not set up here yet** | No ready model in this workspace can serve the request. |  |
 | **Unavailable right now** | The needed account integration does not work. |  |
 
 Member onboarding is not a request for access or research consent.
@@ -583,9 +587,9 @@ A model declaration does not verify location, retention or use for model trainin
 A model brand is a display choice, not evidence of its operator.
 
 A missing brand has no logo.
-Not declared models cannot serve either explicit AI ceiling.
-They can serve only someone who has not chosen, where a choice is optional.
-The admin row is Members who have not chosen.
+No AI ceiling allows a Not declared model.
+It serves only a team workspace's practice reviews, when no In-house or Cloud model is ready.
+The admin row is Not declared.
 A workspace can change its models without changing the member's choice.
 Keep a choice visible when its model or integration is unavailable.
 

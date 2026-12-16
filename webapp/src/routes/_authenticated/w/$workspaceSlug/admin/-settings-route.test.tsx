@@ -163,7 +163,6 @@ function serveSetupReads(workspaceSlug: string) {
 			record(request);
 			return HttpResponse.json({
 				enabled: false,
-				aiChoiceRequired: false,
 				requiredConnectionIds: [],
 				revision: 1,
 			});

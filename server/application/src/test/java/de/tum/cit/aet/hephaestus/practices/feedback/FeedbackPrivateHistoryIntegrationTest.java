@@ -208,7 +208,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 scenario.practice().getId());
         AdmittedReviewJobFixtures.snapshot(scenario.workspace(), connections, models, bindings, resolver, mapper);
-        AdmittedReviewJobFixtures.conversationBinding(scenario.workspace(), bindings);
+        AdmittedReviewJobFixtures.conversationBinding(scenario.workspace(), connections, models, bindings);
         provider = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://private-history.example"));
     }
