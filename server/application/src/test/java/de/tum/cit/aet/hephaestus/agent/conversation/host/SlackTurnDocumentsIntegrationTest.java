@@ -130,8 +130,8 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         });
         jdbc.update(
                 "INSERT INTO"
-                    + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)"
-                    + " VALUES(?,?,?,?,?,'PRACTICE_PAGE','DELIVERED',?,?,?)",
+                        + " feedback(id,workspace_id,review_id,item_id,person_account_id,destination,state,body,created_at,delivered_at)"
+                        + " VALUES(?,?,?,?,?,'PRACTICE_PAGE','DELIVERED',?,?,?)",
                 feedbackId,
                 workspace,
                 result.getReviewId(),
