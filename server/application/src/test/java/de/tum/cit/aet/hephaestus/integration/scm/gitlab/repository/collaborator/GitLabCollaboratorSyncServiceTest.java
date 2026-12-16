@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabWorkspac
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -247,7 +248,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         var config = new GitLabGraphQlConfig(
                 new GitLabRateLimitTracker(new SimpleMeterRegistry()),
                 new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())));
+                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())), Clock.systemUTC());
         // The application's builder carries the credential health filter through its customizer.
         var health = new GitLabCredentialHealthFilter(
                 new StaticListableBeanFactory().getBeanProvider(GitLabCredentialHealth.class));

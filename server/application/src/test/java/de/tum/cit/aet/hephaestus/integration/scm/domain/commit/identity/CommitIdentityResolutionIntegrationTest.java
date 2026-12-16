@@ -302,7 +302,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 var errors = body.putArray("errors");
                 for (var error : signal.errors()) {
                     var entry = errors.addObject().put("message", error.message());
-                    if (error.type() != null) entry.put("type", error.type());
+                    if (error.type() != null) {
+                        if (reply.kind() == IntegrationKind.GITLAB) entry.putObject("extensions").put("code", error.type());
+                        else entry.put("type", error.type());
+                    }
                     if (error.underAlias())
                         entry.putArray("path").add("repository").add("commit1");
                 }

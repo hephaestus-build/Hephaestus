@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
 
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier.ClassificationResult;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -48,8 +49,7 @@ public class GitLabGraphQlResponseHandler {
     /**
      * Validates a GraphQL response and classifies errors.
      * <p>
-     * If the response is rate-limited, this method sleeps for the suggested duration
-     * (up to 120 s) and returns {@link HandleResult.Action#RETRY}.
+     * A throttle within the inline wait budget waits until the deadline and returns {@link HandleResult.Action#RETRY}.
      * For all other errors it returns {@link HandleResult.Action#ABORT}.
      *
      * @param response the raw GraphQL response (may be null)
@@ -58,37 +58,27 @@ public class GitLabGraphQlResponseHandler {
      * @return action to take, or {@code CONTINUE} if response is valid
      */
     public HandleResult handle(@Nullable ClientGraphQlResponse response, String context, Logger log) {
-        if (response != null && Objects.requireNonNull(response).isValid()) {
-            // Check for partial errors even on valid responses
-            var errors = Objects.requireNonNull(response).getErrors();
-            if (errors != null && !errors.isEmpty()) {
-                var classification = exceptionClassifier.classifyGraphQlResponse(response);
-                if (classification != null) {
-                    log.warn(
-                            "Partial GraphQL errors (data still valid): context={}, category={}, message={}",
-                            context,
-                            classification.category(),
-                            classification.message());
-                }
+        var classification = exceptionClassifier.classifyGraphQlResponse(response);
+        boolean throttled = classification != null && classification.category() == Category.RATE_LIMITED;
+        if (response != null && response.isValid() && !throttled) {
+            if (classification != null) {
+                log.warn(
+                        "Partial GraphQL errors (data still valid): context={}, category={}, message={}",
+                        context, classification.category(), classification.message());
             }
             return new HandleResult(HandleResult.Action.CONTINUE, null);
         }
 
-        // Response is null or invalid — classify the error
-        var classification = response != null ? exceptionClassifier.classifyGraphQlResponse(response) : null;
-
         if (classification != null) {
             log.warn(
                     "GraphQL error classified: context={}, category={}, message={}",
-                    context,
-                    classification.category(),
-                    classification.message());
+                    context, classification.category(), classification.message());
 
-            if (classification.category() == Category.RATE_LIMITED && classification.suggestedWait() != null) {
-                long waitMs = Math.min(classification.suggestedWait().toMillis(), MAX_RATE_LIMIT_WAIT_MS);
-                log.info("Rate-limited, waiting {}ms before retry: context={}", waitMs, context);
+            var wait = classification.suggestedWait();
+            if (throttled && wait != null && wait.compareTo(Duration.ofMillis(MAX_RATE_LIMIT_WAIT_MS)) <= 0) {
+                log.info("Rate-limited, waiting {}ms before retry: context={}", wait.toMillis(), context);
                 try {
-                    Thread.sleep(waitMs);
+                    Thread.sleep(wait);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return new HandleResult(HandleResult.Action.ABORT, classification);
@@ -96,7 +86,6 @@ public class GitLabGraphQlResponseHandler {
                 return new HandleResult(HandleResult.Action.RETRY, classification);
             }
 
-            // CLIENT_ERROR (complexity), AUTH_ERROR, NOT_FOUND, UNKNOWN -> abort
             return new HandleResult(HandleResult.Action.ABORT, classification);
         }
 

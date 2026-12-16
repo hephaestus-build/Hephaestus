@@ -180,14 +180,6 @@ public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
     }
 
     private static ProviderReply classify(ProviderReply.Exchange exchange, ClientGraphQlResponse response) {
-        List<ProviderReply.BodyError> errors = response.getErrors().stream()
-                .map(error -> new ProviderReply.BodyError(
-                        error.getExtensions().get("code") instanceof String code ? code : null,
-                        error.getMessage(),
-                        false))
-                .toList();
-        int status = exchange.status() == 0 ? 200 : exchange.status();
-        return ProviderReply.classify(
-                new ProviderReply.Signal(status, exchange.headers(), errors, null, null), Instant.now());
+        return ProviderReply.classify(ProviderReply.graphQlSignal(response, exchange, error -> false), Instant.now());
     }
 }

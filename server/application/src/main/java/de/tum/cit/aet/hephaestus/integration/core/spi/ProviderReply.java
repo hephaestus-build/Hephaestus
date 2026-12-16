@@ -9,7 +9,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -32,7 +36,35 @@ public sealed interface ProviderReply {
     record AuthLost() implements ProviderReply {}
 
     /** Any other failure. {@code reason} names its kind only, never provider text. */
-    record Failed(String reason) implements ProviderReply {}
+    record Failed(FailureKind kind, String reason) implements ProviderReply {
+        public Failed(String reason) {
+            this(FailureKind.UNKNOWN, reason);
+        }
+    }
+
+    enum FailureKind {
+        CLIENT,
+        SERVER,
+        TIMEOUT,
+        RESOURCE_LIMIT,
+        UNKNOWN,
+    }
+
+    /** Carries an observed deadline through a failed or deferred transport read. */
+    final class ThrottleException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        private final Instant until;
+
+        public ThrottleException(Instant until) {
+            super("Provider throttled until " + until);
+            this.until = until;
+        }
+
+        public Instant until() {
+            return until;
+        }
+    }
 
     /**
      * What the transport saw of one response. A filter of the provider's client fills it, so an answered request is
@@ -62,11 +94,15 @@ public sealed interface ProviderReply {
      * so the classification looks through the causes.
      */
     static @Nullable WebClientResponseException refusalOf(Throwable failure) {
+        return causeOf(failure, WebClientResponseException.class);
+    }
+
+    static <T extends Throwable> @Nullable T causeOf(Throwable failure, Class<T> type) {
         // A bounded walk: a cause chain can loop.
         Throwable cause = failure;
         int depth = 0;
         while (cause != null && depth++ < 16) {
-            if (cause instanceof WebClientResponseException refusal) return refusal;
+            if (type.isInstance(cause)) return type.cast(cause);
             cause = cause.getCause();
         }
         return null;
@@ -78,6 +114,54 @@ public sealed interface ProviderReply {
         List<BodyError> errors =
                 status == 403 ? List.of(new BodyError(null, refusal.getResponseBodyAsString(), false)) : List.of();
         return new Signal(status, headersOf(refusal.getHeaders()), errors, null, null);
+    }
+
+    static Signal signalOf(FieldAccessException failure) {
+        List<ResponseError> fieldErrors = failure.getField().getErrors();
+        return graphQlSignal(
+                failure.getResponse(), null, error -> !fieldErrors.isEmpty() && !fieldErrors.contains(error));
+    }
+
+    /** Reads the HTTP exchange and the GraphQL envelope while leaving the original data and paths available. */
+    static Signal graphQlSignal(
+            ClientGraphQlResponse response, @Nullable Exchange exchange, Predicate<ResponseError> underAlias) {
+        List<BodyError> errors = new ArrayList<>();
+        List<ResponseError> responseErrors = response.getErrors();
+        for (int index = 0; index < responseErrors.size(); index++) {
+            ResponseError error = responseErrors.get(index);
+            errors.add(new BodyError(errorType(response, index), error.getMessage(), underAlias.test(error)));
+        }
+        var field = response.isValid() ? response.field("rateLimit") : null;
+        Integer remaining = null;
+        Instant resetAt = null;
+        if (field != null && field.getValue() instanceof Map<?, ?> quota) {
+            if (quota.get("remaining") instanceof Number left) remaining = left.intValue();
+            if (quota.get("resetAt") instanceof String reset) {
+                try {
+                    resetAt = Instant.parse(reset);
+                } catch (DateTimeParseException ignored) {
+                    // No usable reset in the body.
+                }
+            }
+        }
+        int status = exchange == null || exchange.status() == 0 ? 200 : exchange.status();
+        return new Signal(status, exchange == null ? Map.of() : exchange.headers(), errors, remaining, resetAt);
+    }
+
+    /** GitHub can put its type alongside the message. GitLab can put it in extensions.code. */
+    static @Nullable String errorType(ClientGraphQlResponse response, int index) {
+        Map<String, Object> extensions = response.getErrors().get(index).getExtensions();
+        if (extensions != null) {
+            if (extensions.get("type") instanceof String type) return type.toUpperCase(Locale.ROOT);
+            if (extensions.get("code") instanceof String code) return code.toUpperCase(Locale.ROOT);
+        }
+        if (response.toMap().get("errors") instanceof List<?> errors
+                && index < errors.size()
+                && errors.get(index) instanceof Map<?, ?> error
+                && error.get("type") instanceof String type) {
+            return type.toUpperCase(Locale.ROOT);
+        }
+        return null;
     }
 
     /** The first value of each header, by its name in lower case, as a {@link Signal} holds them. */
@@ -111,6 +195,17 @@ public sealed interface ProviderReply {
             headers = Map.copyOf(headers);
             errors = List.copyOf(errors);
         }
+
+        public String summary(ProviderReply reply) {
+            if (reply instanceof Failed failed) return failed.reason();
+            if (status / 100 != 2) return "HTTP " + status;
+            if (reply instanceof Throttled) return "GraphQL rate limit";
+            return errors.stream()
+                    .filter(error -> !error.underAlias())
+                    .findFirst()
+                    .map(error -> "GraphQL " + error.type())
+                    .orElse("No provider error");
+        }
     }
 
     /**
@@ -133,7 +228,7 @@ public sealed interface ProviderReply {
         boolean throttled = status == 429
                 || throttleInBody
                 || (status == 403 && (retryAfter != null || exhausted))
-                || (status / 100 == 2 && !signal.errors().isEmpty() && exhausted);
+                || (status / 100 == 2 && !signal.errors().isEmpty() && (exhausted || retryAfter != null));
         if (throttled) {
             List<Instant> deadlines = new ArrayList<>();
             if (retryAfter != null) deadlines.add(retryAfter);
@@ -148,27 +243,53 @@ public sealed interface ProviderReply {
         }
         if (status == 401 || status == 403) return new AuthLost();
         if (status == 404) return new NotFound();
-        if (status / 100 != 2) return new Failed("HTTP " + status);
+        if (status / 100 != 2) {
+            return new Failed(switch (status / 100) {
+                case 4 -> FailureKind.CLIENT;
+                case 5 -> FailureKind.SERVER;
+                default -> FailureKind.UNKNOWN;
+            }, "HTTP " + status);
+        }
         for (BodyError error : signal.errors()) {
             if (error.underAlias()) continue;
             String type = error.type() == null ? "" : error.type();
             return switch (type) {
                 case "NOT_FOUND" -> new NotFound();
-                case "UNAUTHORIZED", "FORBIDDEN" -> new AuthLost();
-                default -> new Failed("GraphQL " + (type.matches("[A-Z_]{1,64}") ? type : "error"));
+                case "UNAUTHENTICATED", "UNAUTHORIZED", "FORBIDDEN" -> new AuthLost();
+                case "MAX_NODE_LIMIT_EXCEEDED", "RESOURCE_LIMITS_EXCEEDED", "MAX_COMPLEXITY_EXCEEDED" ->
+                    new Failed(FailureKind.RESOURCE_LIMIT, "GraphQL resource limit: " + type);
+                case "INTERNAL_ERROR", "SERVICE_UNAVAILABLE" -> new Failed(FailureKind.SERVER, "GraphQL " + type);
+                default -> classifyGraphQlFailure(error, signal.errors().size());
             };
         }
         return new Ok();
     }
 
+    private static Failed classifyGraphQlFailure(BodyError error, int count) {
+        String text = lowerMessage(error);
+        if (text.contains("couldn't respond in time") || text.contains("could not respond in time")
+                || text.contains("something went wrong while executing") || text.contains("timedout")
+                || text.contains("timed out")) {
+            return new Failed(FailureKind.TIMEOUT, "GraphQL timeout");
+        }
+        String type = error.type() != null && error.type().matches("[A-Z_]{1,64}") ? error.type() : "other";
+        return new Failed("Unclassified GraphQL error: type=" + type + ", errors=" + count);
+    }
+
     /** A rate limit, a secondary limit or GitHub's abuse detection, by its type or by its text, whatever its type. */
     private static boolean isThrottle(BodyError error) {
-        if ("RATE_LIMIT".equals(error.type()) || "RATE_LIMITED".equals(error.type())) return true;
-        String text = error.message() == null ? "" : error.message().toLowerCase(Locale.ROOT);
+        if ("RATE_LIMIT".equals(error.type()) || "RATE_LIMITED".equals(error.type())
+                || "TOO_MANY_REQUESTS".equals(error.type())) return true;
+        String text = lowerMessage(error);
         return text.contains("rate limit")
                 || text.contains("ratelimit")
                 || text.contains("secondary rate")
-                || text.contains("abuse detection");
+                || text.contains("abuse detection")
+                || text.contains("throttled");
+    }
+
+    private static String lowerMessage(BodyError error) {
+        return error.message() == null ? "" : error.message().toLowerCase(Locale.ROOT);
     }
 
     private static @Nullable String first(Map<String, String> headers, String... names) {

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -79,17 +79,7 @@ public final class GitHubGraphQlErrorUtils {
      * Reads the native GitHub error type that Spring retains in its response map, or its standard extension.
      */
     public static @Nullable String errorType(ClientGraphQlResponse response, int index) {
-        Map<String, Object> extensions = response.getErrors().get(index).getExtensions();
-        if (extensions != null && extensions.get("type") instanceof String type) {
-            return type;
-        }
-        if (response.toMap().get("errors") instanceof List<?> errors
-                && index < errors.size()
-                && errors.get(index) instanceof Map<?, ?> error
-                && error.get("type") instanceof String type) {
-            return type;
-        }
-        return null;
+        return ProviderReply.errorType(response, index);
     }
 
     /**
@@ -155,55 +145,19 @@ public final class GitHubGraphQlErrorUtils {
      */
     @Nullable
     public static TransientError detectTransientError(@Nullable ClientGraphQlResponse response) {
-        if (response == null) {
-            return null;
-        }
-
-        List<ResponseError> errors = response.getErrors();
-        if (errors == null || errors.isEmpty()) {
-            return null;
-        }
-
-        for (int index = 0; index < errors.size(); index++) {
-            ResponseError error = errors.get(index);
-            String message = error.getMessage();
-            String lowerMessage = message != null ? message.toLowerCase(Locale.ROOT) : "";
-
-            // GitHub timeout responses - these come back as HTTP 200 with error in body
-            // Examples: "couldn't respond in time", "Something went wrong while executing your query"
-            if (lowerMessage.contains("couldn't respond in time")
-                    || lowerMessage.contains("could not respond in time")
-                    || lowerMessage.contains("something went wrong while executing")
-                    || lowerMessage.contains("timedout")
-                    || lowerMessage.contains("timed out")) {
-                return new TransientError(TransientErrorType.TIMEOUT, "GitHub could not respond in time");
-            }
-
-            // Rate limit errors in GraphQL
-            if (lowerMessage.contains("rate limit")
-                    || lowerMessage.contains("ratelimit")
-                    || lowerMessage.contains("abuse detection")
-                    || lowerMessage.contains("secondary rate")) {
-                return new TransientError(TransientErrorType.RATE_LIMIT, "GitHub rate limit");
-            }
-
-            String type = errorType(response, index);
-            if (type == null) continue;
-            if ("RATE_LIMIT".equals(type) || "RATE_LIMITED".equals(type)) {
-                return new TransientError(TransientErrorType.RATE_LIMIT, "GitHub rate limit");
-            }
-            if ("RESOURCE_LIMITS_EXCEEDED".equals(type) || "MAX_NODE_LIMIT_EXCEEDED".equals(type)) {
-                return new TransientError(TransientErrorType.RESOURCE_LIMIT, type);
-            }
-            if ("INTERNAL_ERROR".equals(type) || "SERVICE_UNAVAILABLE".equals(type)) {
-                return new TransientError(TransientErrorType.SERVER_ERROR, type);
-            }
-            if ("FORBIDDEN".equals(type) && lowerMessage.contains("rate")) {
-                return new TransientError(TransientErrorType.RATE_LIMIT, "GitHub rate limit");
-            }
-        }
-
-        return null;
+        if (response == null || response.getErrors().isEmpty()) return null;
+        var now = Instant.now();
+        return switch (ProviderReply.classify(ProviderReply.graphQlSignal(response, null, error -> false), now)) {
+            case ProviderReply.Throttled throttle ->
+                new TransientError(TransientErrorType.RATE_LIMIT, "GitHub rate limit", Duration.between(now, throttle.until()));
+            case ProviderReply.Failed failed -> switch (failed.kind()) {
+                case TIMEOUT -> new TransientError(TransientErrorType.TIMEOUT, failed.reason());
+                case SERVER -> new TransientError(TransientErrorType.SERVER_ERROR, failed.reason());
+                case RESOURCE_LIMIT -> new TransientError(TransientErrorType.RESOURCE_LIMIT, failed.reason());
+                case CLIENT, UNKNOWN -> null;
+            };
+            default -> null;
+        };
     }
 
     /**
@@ -226,26 +180,22 @@ public final class GitHubGraphQlErrorUtils {
      * @param type the type of transient error
      * @param message a fixed summary or GitHub's error type, never its error text, which can name private resources
      */
-    public record TransientError(TransientErrorType type, String message) {
-        /**
-         * Returns the recommended wait duration before retrying.
-         *
-         * @return recommended wait duration
-         */
-        public Duration getRecommendedWait() {
-            return switch (type) {
+    public record TransientError(TransientErrorType type, String message, Duration waitTime) {
+        public TransientError(TransientErrorType type, String message) {
+            this(type, message, switch (type) {
                 case TIMEOUT -> Duration.ofSeconds(5);
-                case RATE_LIMIT -> Duration.ofMinutes(1); // Secondary rate limits need 1 min minimum
+                case RATE_LIMIT -> ProviderReply.UNNAMED_WAIT;
                 case SERVER_ERROR -> Duration.ofSeconds(10);
-                case RESOURCE_LIMIT -> Duration.ofSeconds(0); // No wait - must reduce query complexity
-            };
+                case RESOURCE_LIMIT -> Duration.ZERO;
+            });
         }
 
-        /**
-         * Returns true if this error should be retried.
-         */
+        public Duration getRecommendedWait() {
+            return waitTime;
+        }
+
         public boolean isRetryable() {
-            return true; // All transient errors are retryable
+            return true;
         }
     }
 }

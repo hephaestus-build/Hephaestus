@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlErrorUtils;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
@@ -30,7 +29,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -594,7 +592,7 @@ public class CommitAuthorEnrichmentService {
             return new ProviderReply.Failed("no response");
         }
         graphQlClientProvider.trackRateLimit(scopeId, response);
-        var reply = ProviderReply.classify(signal(exchange, response), Instant.now());
+        var reply = ProviderReply.classify(ProviderReply.graphQlSignal(response, exchange, error -> commitAlias(error) != null), Instant.now());
         if (reply instanceof ProviderReply.Ok || reply instanceof ProviderReply.Throttled) {
             graphQlClientProvider.recordSuccess();
             if (response.isValid()) extractActors(response, batch, actors, reply instanceof ProviderReply.Throttled);
@@ -602,33 +600,6 @@ public class CommitAuthorEnrichmentService {
             graphQlClientProvider.recordFailure(new IllegalStateException("GraphQL reply " + reply));
         }
         return reply;
-    }
-
-    /** The response as the classification reads it: the transport's status and headers, the errors, the quota. */
-    private static ProviderReply.Signal signal(ProviderReply.Exchange exchange, ClientGraphQlResponse response) {
-        List<ProviderReply.BodyError> errors = new ArrayList<>();
-        for (int index = 0; index < response.getErrors().size(); index++) {
-            ResponseError error = response.getErrors().get(index);
-            errors.add(new ProviderReply.BodyError(
-                    GitHubGraphQlErrorUtils.errorType(response, index),
-                    error.getMessage(),
-                    commitAlias(error) != null));
-        }
-        Integer remaining = null;
-        Instant resetAt = null;
-        ClientResponseField quotaField = response.isValid() ? response.field("rateLimit") : null;
-        if (quotaField != null && quotaField.getValue() instanceof Map<?, ?> quota) {
-            if (quota.get("remaining") instanceof Number left) remaining = left.intValue();
-            if (quota.get("resetAt") instanceof String reset) {
-                try {
-                    resetAt = Instant.parse(reset);
-                } catch (DateTimeParseException ignored) {
-                    // No usable reset in the body
-                }
-            }
-        }
-        int status = exchange.status() == 0 ? 200 : exchange.status();
-        return new ProviderReply.Signal(status, exchange.headers(), errors, remaining, resetAt);
     }
 
     /**

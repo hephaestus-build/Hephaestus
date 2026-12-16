@@ -147,6 +147,13 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepASecondaryLimitDistinctFromPublicAccessLoss() {
+        assertThatThrownBy(() -> publicProjectResponse(HttpStatus.FORBIDDEN, "secondary rate limit")
+                        .isPublicProjectMissing(42L))
+                .isInstanceOf(WebClientResponseException.Forbidden.class);
+    }
+
+    @Test
     void shouldLeavePublicProjectRateLimitingOnTheRetryPath() {
         assertThatThrownBy(() -> publicProjectResponse(HttpStatus.TOO_MANY_REQUESTS, "Try later")
                         .isPublicProjectMissing(42L))
@@ -214,14 +221,17 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource({
-        "RATE_LIMITED, true",
-        "UNAUTHORIZED, true",
-        "FORBIDDEN, true",
-        "FORBIDDEN, false",
-        "NOT_FOUND, true",
-        "NOT_FOUND, false"
+        "RATE_LIMITED, true, false",
+        "UNAUTHORIZED, true, false",
+        "FORBIDDEN, true, false",
+        "FORBIDDEN, true, true",
+        "FORBIDDEN, false, true",
+        "NOT_FOUND, true, false",
+        "NOT_FOUND, true, true",
+        "NOT_FOUND, false, true"
     })
-    void shouldClassifyFieldErrorsBeforeTreatingProjectAsUnavailable(String errorType, boolean projectMissing) {
+    void shouldClassifyFieldErrorsBeforeTreatingProjectAsUnavailable(
+            String errorType, boolean projectMissing, boolean nestedError) {
         var webClient = WebClient.builder()
                 .exchangeFunction(request -> Mono.just(ClientResponse.create(HttpStatus.OK)
                         .header(HttpHeaders.CONTENT_TYPE, "application/json")
@@ -230,7 +240,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                                 "path":%s,"extensions":{"code":"%s"}}]}
                                 """.formatted(
                                         projectMissing ? "null" : "{\"id\":\"gid://gitlab/Project/123\"}",
-                                        projectMissing ? "[\"project\"]" : "[\"project\",\"group\"]",
+                                        nestedError ? "[\"project\",\"group\"]" : "[\"project\"]",
                                         errorType))
                         .build()))
                 .build();
@@ -244,7 +254,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                         (errorType.equals("NOT_FOUND")
                                                 || errorType.equals("FORBIDDEN")
                                                 || errorType.equals("UNAUTHORIZED"))
-                                        && projectMissing
+                                        && projectMissing && !nestedError
                                 ? RepositoryNotFoundOnGitProviderException.class
                                 : GitLabSyncException.class);
     }

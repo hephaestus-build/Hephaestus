@@ -9,6 +9,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSync
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.TRANSPORT_MAX_RETRIES;
 
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
+import de.tum.cit.aet.hephaestus.integration.core.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.integration.core.graphql.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClie
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebClients;
 import java.io.Serial;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -58,11 +60,13 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabGraphQlConfig {
 
+    private final ProviderGraphQlThrottle throttle;
+
     private static final Logger log = LoggerFactory.getLogger(GitLabGraphQlConfig.class);
 
     private static final int MAX_BUFFER_SIZE = 16 * 1024 * 1024; // 16MB
 
-    // Retry configuration for GitLab 5xx and 429 errors
+    // Retry configuration for GitLab 5xx errors
     private static final int MAX_RETRIES = 5;
     private static final Duration INITIAL_BACKOFF = Duration.ofSeconds(5);
     private static final Duration MAX_BACKOFF = Duration.ofSeconds(60);
@@ -71,7 +75,9 @@ public class GitLabGraphQlConfig {
 
     private final ScmServerEndpointPolicy endpoints;
 
-    public GitLabGraphQlConfig(@Lazy GitLabRateLimitTracker rateLimitTracker, ScmServerEndpointPolicy endpoints) {
+    public GitLabGraphQlConfig(
+            @Lazy GitLabRateLimitTracker rateLimitTracker, ScmServerEndpointPolicy endpoints, Clock clock) {
+        this.throttle = new ProviderGraphQlThrottle(clock);
         this.rateLimitTracker = rateLimitTracker;
         this.endpoints = endpoints;
     }
@@ -120,6 +126,7 @@ public class GitLabGraphQlConfig {
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .defaultHeader(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE)
                 .exchangeStrategies(strategies)
+                .filter(throttle.capture(GitLabGraphQlClientProvider.EXCHANGE_ATTRIBUTE))
                 .filter(rateLimitTrackingFilter())
                 .filter(retryFilter())
                 .filter(transportErrorRetryFilter())
@@ -141,7 +148,7 @@ public class GitLabGraphQlConfig {
                         new ClassPathResource("graphql/gitlab/fragments/")),
                 List.of(".graphql", ".gql"),
                 List.of(fragmentFile));
-        return clientFactory.create(webClient, documentSource);
+        return clientFactory.create(webClient, documentSource).mutate().interceptor(throttle).build();
     }
 
     /**
@@ -203,17 +210,13 @@ public class GitLabGraphQlConfig {
         }
     }
 
-    /** Commit correction reads the 429 deadline itself. Other callers still retry within the transport's bound. */
+    /** Pass throttles through so the provider deadline reaches the read that asked. */
     ExchangeFilterFunction retryFilter() {
         return (request, next) -> next.exchange(request)
                 .flatMap(response -> {
                     HttpStatusCode status = Objects.requireNonNull(response).statusCode();
 
-                    boolean retryThrottle = status.value() == 429
-                            && request.attribute(GitLabGraphQlClientProvider.EXCHANGE_ATTRIBUTE)
-                                    .isEmpty();
-
-                    if (status.is5xxServerError() || retryThrottle) {
+                    if (status.is5xxServerError()) {
                         return Objects.requireNonNull(response)
                                 .releaseBody()
                                 .then(Mono.error(new RetryableStatusException(status.value())));

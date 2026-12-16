@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -212,15 +213,16 @@ public class GitLabProjectSyncService {
                     .toBodilessEntity()
                     .block(gitLabProperties.graphqlTimeout());
             return false;
-        } catch (WebClientResponseException.NotFound e) {
+        } catch (WebClientResponseException e) {
+            var reply = ProviderReply.classify(ProviderReply.signalOf(e), Instant.now());
+            if (reply instanceof ProviderReply.AuthLost) return false;
+            if (!(reply instanceof ProviderReply.NotFound)) throw e;
             MediaType type = e.getHeaders().getContentType();
             if (type == null || !MediaType.APPLICATION_JSON.isCompatibleWith(type)) return false;
             JsonNode error = e.getResponseBodyAs(JsonNode.class);
             return error != null
                     && error.path("message").isString()
                     && "404 Project Not Found".equals(error.path("message").asString());
-        } catch (WebClientResponseException.Unauthorized | WebClientResponseException.Forbidden e) {
-            return false;
         }
     }
 
@@ -311,21 +313,25 @@ public class GitLabProjectSyncService {
         }
         var handled = complete
                         && response != null
-                        && response.isValid()
                         && !response.getErrors().isEmpty()
                 ? new GitLabGraphQlResponseHandler.HandleResult(
                         GitLabGraphQlResponseHandler.HandleResult.Action.ABORT,
                         exceptionClassifier.classifyGraphQlResponse(response))
                 : responseHandler.handle(response, context, log);
         var classification = handled.classification();
-        if (classification != null
+        if (response != null && classification != null
                 && (classification.category() == GitLabExceptionClassifier.Category.NOT_FOUND
                         || classification.category() == GitLabExceptionClassifier.Category.AUTH_ERROR)) {
-            Object projectData = response != null
-                    ? response.field(GET_PROJECT_DOCUMENT.equals(document) ? "project" : "projects.nodes")
-                            .getValue()
-                    : null;
-            if (projectData == null || (projectData instanceof List<?> projects && projects.isEmpty())) {
+            boolean single = GET_PROJECT_DOCUMENT.equals(document);
+            Object projectData = response.field(single ? "project" : "projects.nodes").getValue();
+            var refusal = ProviderReply.classify(ProviderReply.graphQlSignal(response, null, error -> {
+                var path = error.getParsedPath();
+                return !path.isEmpty() && !(single
+                        ? path.equals(List.of("project"))
+                        : path.equals(List.of("projects")) || path.equals(List.of("projects", "nodes")));
+            }), Instant.now());
+            if ((refusal instanceof ProviderReply.NotFound || refusal instanceof ProviderReply.AuthLost)
+                    && (projectData == null || (projectData instanceof List<?> projects && projects.isEmpty()))) {
                 throw new RepositoryNotFoundOnGitProviderException(context);
             }
         }
