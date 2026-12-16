@@ -169,14 +169,26 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
         assertThat(claims.path("sub").asString()).isEqualTo(Long.toString(member));
     }
 
-    // A8: a path under the host API that names no route answers 404 with a valid token
     @Test
-    void shouldAnswerNotFoundForAnUnknownHostRoute() {
+    void shouldDenyUnlistedHostPathsEvenWhenTheTokenHoldsEveryScope() {
+        var token = session.accessToken();
+        assertThat(List.of(McpAuthorizationFlow.payload(token)
+                        .path("scope")
+                        .asString()
+                        .split(" ")))
+                .containsExactlyInAnyOrderElementsOf(
+                        Arrays.stream(HostScope.values()).map(HostScope::value).toList());
+        for (String path : List.of("/host/nothing", teamPath(course, team) + "/nothing")) {
+            assertThat(problem(host.get(token, path), HttpStatus.FORBIDDEN))
+                    .as(path)
+                    .containsEntry("status", 403);
+        }
+    }
+
+    // A8: a workspace host path without a team still answers like an unknown team.
+    @Test
+    void shouldAnswerNotFoundForAWorkspaceHostRouteWithoutATeam() {
         var unknown = unknownTeam();
-        host.get(session.accessToken(), "/host/nothing")
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
         String workspace = "/workspaces/" + course.getWorkspaceSlug() + "/host";
         for (String uri : List.of(workspace, workspace + "/nothing", workspace + "/teams")) {
             assertThat(stable(problem(host.get(session.accessToken(), uri), HttpStatus.NOT_FOUND)))

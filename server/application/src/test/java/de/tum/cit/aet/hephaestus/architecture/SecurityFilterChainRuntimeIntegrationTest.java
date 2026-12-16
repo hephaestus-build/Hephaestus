@@ -70,10 +70,15 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(violations).isEmpty();
     }
 
+    // Independent of the chain so a new exemption must also be justified here.
     private static final Set<String> HOST_WITHOUT_TOKEN = Set.of(
+            // The editor has no session when it asks to pair.
             "POST /api/host/pairings",
+            // Member approval and the PKCE verifier authorize redemption.
             "POST /api/host/pairings/{pairingId}/session",
+            // The refresh secret renews a session even after the access token expires.
             "POST /api/host/session/refresh",
+            // The refresh secret identifies and ends the session.
             "POST /api/host/session/logout");
 
     @Test

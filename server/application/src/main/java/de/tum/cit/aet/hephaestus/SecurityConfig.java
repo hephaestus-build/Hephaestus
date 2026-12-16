@@ -240,15 +240,15 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /**
-     * The host routes that a host calls without an access token (ADR 0166 rule 7): creating a pairing request, redeeming
-     * it, and refreshing or ending a session by its refresh secret in the body. Exact patterns, so no other method or
-     * path shape inherits the exemption.
-     */
+    /** Exact methods and paths so no other route inherits an exemption (ADR 0175). */
     private static final RequestMatcher HOST_WITHOUT_TOKEN = new OrRequestMatcher(
+            // The editor asks to pair before it has a session.
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/pairings"),
+            // The member approves the pairing and the editor proves it holds the PKCE verifier.
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/pairings/{pairingId}/session"),
+            // The refresh secret renews a session even when the access token has expired.
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/session/refresh"),
+            // The refresh secret lets the editor end its session after the access token expires.
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/session/logout"));
 
     /** The host API: the account's own routes, and the routes of a workspace. */
@@ -301,8 +301,7 @@ public class SecurityConfig {
                                     api.matcher(HttpMethod.POST, team + "/submissions"),
                                     api.matcher(HttpMethod.POST, team + "/reviews"))
                             .hasAuthority(HostScope.SUBMIT.authority());
-                    // Let MVC return 404 for an unknown path. The mapping test covers every host handler.
-                    requests.anyRequest().authenticated();
+                    requests.anyRequest().denyAll();
                 })
                 // Before CORS, which answers a preflight itself and ends it: a preflight with the cookie is refused
                 // too.
