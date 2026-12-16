@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.env.Environment;
@@ -65,7 +66,7 @@ public class FigmaClient {
             @Nullable String nextPage) {}
 
     /** Raw dependencies can include other teams' work. Filter before storage, logging or use as evidence. */
-    public record Node(JsonNode document, JsonNode components, JsonNode styles) {
+    public record Node(JsonNode document, JsonNode components, JsonNode styles, Set<String> componentSetIds) {
         @Override
         public String toString() {
             return "Node[redacted]";
@@ -145,7 +146,12 @@ public class FigmaClient {
                 var document = node.path("document");
                 if (!id.equals(text(document, "id")) || !document.path("type").isString())
                     throw new IllegalArgumentException();
-                nodes.put(id, new Node(document, metadata(node, "components"), metadata(node, "styles")));
+                var componentSetIds = node.has("componentSets")
+                        ? Set.copyOf(metadata(node, "componentSets").propertyNames())
+                        : Set.<String>of();
+                nodes.put(
+                        id,
+                        new Node(document, metadata(node, "components"), metadata(node, "styles"), componentSetIds));
             }
             return new FigmaReply.Ok<>(new Nodes(Map.copyOf(nodes)));
         });
