@@ -11,6 +11,8 @@ import type {
 	PracticeProfileOverview,
 	PracticeGuidanceDto,
 	PracticeGroupStanding,
+	PracticePageCard,
+	PracticePageCopyOnly,
 	PracticePageFeedback,
 	ProfileReview,
 	ProfileReviewDetail,
@@ -1502,6 +1504,7 @@ describe("complete practice observations", () => {
 
 /** One piece of feedback on the page, about the practice the level opens. */
 const feedback: PracticePageFeedback = {
+	kind: "FEEDBACK",
 	unverifiedHistory: false,
 	id: "00000000-0000-0000-0000-000000000201",
 	headline: "Pull requests bundle a fix with a refactor",
@@ -2729,7 +2732,7 @@ describe("the copy on the work of a feedback card", () => {
 		/** What each card read returns now, by feedback id; a missing id is the uniform 404. */
 		cards: Map<string, unknown>;
 		/** A summary that the page states instead of its card's, by feedback id. */
-		summaries: Map<string, PracticePageFeedback["copy"]>;
+		summaries: Map<string, PracticePageCard["copy"]>;
 		/** How often the page was read. */
 		pageReads: number;
 		/** The bodies of every confirmation. */
@@ -2754,7 +2757,7 @@ describe("the copy on the work of a feedback card", () => {
 	}
 
 	/** Serves the page's cards, their card reads and the command endpoints. */
-	function serveCards(feedbackCards: PracticePageFeedback[], initial: Record<string, unknown>) {
+	function serveCards(feedbackCards: PracticePageCard[], initial: Record<string, unknown>) {
 		const wire: CardWire = {
 			cards: new Map(Object.entries(initial)),
 			summaries: new Map(),
@@ -3377,6 +3380,87 @@ describe("the copy on the work of a feedback card", () => {
 		gate.resolve();
 		await section.findByRole("button", { name: "Post these exact words" }, SETTLE_WAIT);
 		expect(wire.posts).toHaveLength(1);
+	});
+
+	/** The heading of a card that shows only its copy on the work. */
+	const COPY_ONLY = "This page no longer shows this feedback";
+
+	/** A card whose words the page cannot show: only its work and the copy on it. */
+	const copyOnly = (id: string): PracticePageCopyOnly => ({
+		kind: "COPY_ONLY",
+		id,
+		item: { ...WORK, provider: "GITHUB" },
+		preparedAt: new Date("2026-09-09T14:10:00Z"),
+		copy: { state: "POSTED", deadline: null },
+	});
+
+	it("shows only the work and its copy on a copy-only card, and takes the copy off the work from it", async () => {
+		const wire = serveCards([copyOnly(FIRST)], { [FIRST]: posted });
+		wire.confirmation = (body) =>
+			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		wire.commandAnswers = [{ state: "DONE", settledAt }];
+		renderRouteAtWithRouter(`${PAGE}?feedback=all`);
+		const { article } = await copyCard(COPY_ONLY);
+
+		within(article).getByText("#42");
+		within(article).getByText("The copy is on the work.");
+		expect(within(article).queryByText("Why this was raised")).toBeNull();
+		expect(within(article).queryByText("Next step")).toBeNull();
+		expect(within(article).queryByRole("button", { name: "Helpful" })).toBeNull();
+		expect(within(article).queryByRole("button", { name: "I fixed this" })).toBeNull();
+		expect(within(article).queryByRole("button", { name: "Disagree" })).toBeNull();
+		expect(within(article).queryByText("New")).toBeNull();
+
+		await confirm(await copySection(COPY_ONLY), "Withdraw");
+
+		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
+		expect(wire.posts.map(({ feedbackId }) => feedbackId)).toStrictEqual([FIRST]);
+		expect(wire.posts[0]?.body).toMatchObject({ revision: REVISION, command: "WITHDRAW" });
+	});
+
+	it("puts the copy back from a copy-only card after the reader took it off the work", async () => {
+		const wire = serveCards([{ ...copyOnly(FIRST), copy: { state: "WITHDRAWN", deadline: null } }], {
+			[FIRST]: withdrawn,
+		});
+		wire.command = "POST_EXACT";
+		wire.confirmation = (body) =>
+			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		wire.commandAnswers = [{ state: "DONE", settledAt }];
+		renderRouteAtWithRouter(`${PAGE}?feedback=all`);
+		const { article } = await copyCard(COPY_ONLY);
+		within(article).getByText("You took the copy off the work.");
+
+		await confirm(await copySection(COPY_ONLY), "Post these exact words");
+
+		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
+		expect(wire.posts[0]?.body).toMatchObject({ revision: "rev-2", command: "POST_EXACT" });
+	});
+
+	it("lists a copy-only card among all the feedback only", async () => {
+		serveCards([card(FIRST, feedback.headline), copyOnly(SECOND)], {
+			[FIRST]: posted,
+			[SECOND]: posted,
+		});
+		renderRouteAtWithRouter(PAGE);
+		await copyCard();
+		expect(screen.queryByRole("article", { name: COPY_ONLY })).toBeNull();
+
+		await userEvent.click(screen.getByRole("tab", { name: /^All/u }));
+
+		await copyCard(COPY_ONLY);
+		await copyCard();
+	});
+
+	it("offers no answer on a replaced card, and keeps its copy and its words", async () => {
+		serveCards([{ ...card(FIRST, feedback.headline), kind: "REPLACED" }], { [FIRST]: posted });
+		renderRouteAtWithRouter(`${PAGE}?feedback=all`);
+		const { article } = await copyCard();
+
+		within(article).getByText(feedback.body);
+		expect(within(article).queryByRole("button", { name: "Helpful" })).toBeNull();
+		expect(within(article).queryByRole("button", { name: "I fixed this" })).toBeNull();
+		expect(within(article).queryByRole("button", { name: "Disagree" })).toBeNull();
+		await (await copySection()).findByRole("button", { name: "Withdraw" }, SETTLE_WAIT);
 	});
 
 	it("sends one confirmation for a double click on Confirm", async () => {

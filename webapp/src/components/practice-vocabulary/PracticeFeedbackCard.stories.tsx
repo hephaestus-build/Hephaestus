@@ -15,6 +15,7 @@ import type { CopySummary } from "./copy-on-the-work";
 import { CopyOnTheWork, NoCopyOnTheWork } from "./CopyOnTheWork";
 import { text, work } from "./feedback-text";
 import {
+	type CopyOnlyFeedbackCardEntry,
 	PracticeFeedbackCard,
 	PracticeFeedbackCardSkeleton,
 	type PracticeFeedbackCardEntry,
@@ -1411,6 +1412,194 @@ export const WithoutACopy = meta.story({
 	args: { card: { ...card, state: "open" }, copy: <NoCopyOnTheWork /> },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Copy on the work" })).toBeNull();
+	},
+});
+
+/** A card whose words the page cannot show, with the copy on the work in this state. */
+const copyOnly = (copySummary: CopySummary): CopyOnlyFeedbackCardEntry => ({
+	kind: "copy-only",
+	feedbackId: card.feedbackId,
+	work: pullRequest(42),
+	preparedAt: inStoryYear("09-09T14:10"),
+	copySummary,
+});
+
+/** The card read of a copy on #42 that the person took off the work. */
+const withdrawnCopy = {
+	revision: "rev-2",
+	copyState: "WITHDRAWN",
+	item: pullRequest(42),
+	words: { summary: "The tests cover the new refund path.", notes: [] },
+	withdrawnAt: inStoryYear("09-11T09:00"),
+	withdrawnBy: "PERSON",
+} as const;
+
+/** The card read of a copy on #42 that is on the work. */
+const postedCopy = {
+	revision: "rev-1",
+	copyState: "POSTED",
+	item: pullRequest(42),
+	postedAt: inStoryYear("09-10T09:00"),
+	copies: [
+		{
+			id: "c-1",
+			kind: "REVIEW",
+			postedAt: inStoryYear("09-10T09:00"),
+			externalUrl: "https://github.com/acme/shop/pull/42#pullrequestreview-1",
+		},
+	],
+	problems: [],
+} as const;
+
+/** A copy-only card shows the work and the copy, and none of the words or answers of the feedback. */
+const showsOnlyTheCopy = async ({ canvas }: { canvas: StoryContext["canvas"] }) => {
+	await expect(
+		canvas.getByRole("article", { name: "This page no longer shows this feedback" }),
+	).toBeVisible();
+	await expect(canvas.getByText("Only its copy on the work shows here.")).toBeVisible();
+	await expect(canvas.getByRole("link", { name: /#42/u })).toBeVisible();
+	await expect(canvas.queryByText("Why this was raised")).toBeNull();
+	await expect(canvas.queryByText("Next step")).toBeNull();
+	await expect(canvas.queryByText(WRITTEN_BY_HEPHAESTUS)).toBeNull();
+	await expect(canvas.queryByRole("meter")).toBeNull();
+	await expect(canvas.queryByText("New")).toBeNull();
+	await expect(canvas.queryByRole("group", { name: "Rate this feedback" })).toBeNull();
+	await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
+};
+
+/**
+ * The page cannot show the words of this feedback: newer feedback replaced it before anyone
+ * answered it, the practice no longer sends feedback to the page, or its observations are gone. The
+ * copy on the work is still there, so the card keeps the work and the copy with its commands, and
+ * nothing else. The rating and answer handlers are passed and draw nothing.
+ */
+export const CopyOnly = meta.story({
+	args: {
+		card: copyOnly({ copyState: "POSTED" }),
+		copy: (
+			<CopyOnTheWork
+				state={{ status: "ready", copy: { ...postedCopy, allowedCommands: ["WITHDRAW"] } }}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async (context) => {
+		await showsOnlyTheCopy(context);
+		const { canvas, userEvent: user } = context;
+		await expect(canvas.getByText("The copy is on the work.")).toBeVisible();
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
+		await expect(section.getByRole("button", { name: "Withdraw" })).toBeVisible();
+	},
+});
+
+/** The person took the copy off the work from this card, and can put it back from it. */
+export const CopyOnlyWithdrawn = meta.story({
+	args: {
+		card: copyOnly({ copyState: "WITHDRAWN" }),
+		copy: (
+			<CopyOnTheWork
+				state={{ status: "ready", copy: { ...withdrawnCopy, allowedCommands: ["POST_EXACT"] } }}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async (context) => {
+		await showsOnlyTheCopy(context);
+		const { canvas, userEvent: user } = context;
+		await expect(canvas.getByText("You took the copy off the work.")).toBeVisible();
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
+		await expect(section.getByRole("button", { name: "Post these exact words" })).toBeVisible();
+	},
+});
+
+/** A command on the copy runs: the card says so and offers no command until it ends. */
+export const CopyOnlySending = meta.story({
+	args: {
+		card: copyOnly({ copyState: "POSTED" }),
+		copy: (
+			<CopyOnTheWork
+				state={{
+					status: "ready",
+					copy: { ...postedCopy, allowedCommands: [], pendingCommand: { command: "WITHDRAW" } },
+				}}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async (context) => {
+		await showsOnlyTheCopy(context);
+		const { canvas, userEvent: user } = context;
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
+		await expect(section.getByRole("status")).toHaveTextContent("Taking the copy off the work…");
+		await expect(section.queryByRole("button", { name: "Withdraw" })).toBeNull();
+	},
+});
+
+/**
+ * The work merged before the copy went back, so the restore was refused. The card stays for as long
+ * as the page shows a closed card, so the person reads why, and offers no command.
+ */
+export const CopyOnlyRefused = meta.story({
+	args: {
+		card: copyOnly({ copyState: "WITHDRAWN" }),
+		copy: (
+			<CopyOnTheWork
+				state={{ status: "ready", copy: { ...withdrawnCopy, allowedCommands: [] } }}
+				outcome={{ kind: "refused", reason: "work-moved-on" }}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async (context) => {
+		await showsOnlyTheCopy(context);
+		const { canvas, userEvent: user } = context;
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
+		await expect(
+			section.getByText("The work was merged, closed or updated first, so nothing was posted."),
+		).toBeVisible();
+		await expect(section.queryByRole("button", { name: "Post these exact words" })).toBeNull();
+	},
+});
+
+/** The copy's own read is under way: a skeleton under the work. */
+export const CopyOnlyLoading = meta.story({
+	args: {
+		card: copyOnly({ copyState: "POSTED" }),
+		copy: <CopyOnTheWork state={{ status: "loading" }} onConfirm={fn()} />,
+	},
+	play: async (context) => {
+		await showsOnlyTheCopy(context);
+		const { canvas, userEvent: user } = context;
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		await expect(await canvas.findByRole("region", { name: "Copy on the work" })).toBeVisible();
+	},
+});
+
+/** The copy's read failed: the card says so, and offers to read it again. */
+export const CopyOnlyFailed = meta.story({
+	args: {
+		card: copyOnly({ copyState: "POSTED" }),
+		copy: (
+			<CopyOnTheWork
+				state={{
+					status: "error",
+					error: { status: 503, title: "Service Unavailable" },
+					onRetry: fn(),
+					pending: false,
+				}}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async (context) => {
+		await showsOnlyTheCopy(context);
+		const { canvas, userEvent: user } = context;
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		await expect(await canvas.findByText("We could not load the copy on the work")).toBeVisible();
 	},
 });
 
