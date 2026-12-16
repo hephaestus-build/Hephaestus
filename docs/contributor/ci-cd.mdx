@@ -1750,7 +1750,7 @@ When a shard drifts towards its timeout, refresh the seconds from a recent merge
 The command keeps the mean of each class's committed and measured seconds and drops classes that no longer ran.
 
 A weekly maintainer job runs `node scripts/integration-test-durations.ts drift`.
-The command measures the last five green merge groups that kept the reports of every numbered shard.
+The command measures the last ten green merge groups that kept the reports of every numbered shard.
 It exits with code 3 when the file names less than 95% of the measured classes.
 It also exits with code 3 when the slowest numbered shard takes more than 10% over the median shard.
 For shard balance, it counts only the runs that started after the file last changed.
