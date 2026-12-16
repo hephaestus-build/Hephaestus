@@ -9,7 +9,7 @@ import org.springframework.data.domain.Pageable;
 public interface ReviewQueries {
     /**
      * @param setupId the review setup whose reviews to list, or null for reviews of any setup or of none
-     * @param trialRequesterId the only requester whose trials to list, or null for the MCP status list
+     * @param trialRequesterId the only requester whose trials to list
      * @param content the teams whose results a filter by practice or group may match (ADR 0167 decision 3),
      *     and the reviews whose submitted version ended, which the filter excludes
      */
@@ -17,7 +17,7 @@ public interface ReviewQueries {
             long workspaceId,
             ReviewFilterParams filter,
             @Nullable UUID setupId,
-            @Nullable Long trialRequesterId,
+            long trialRequesterId,
             TeamContent content,
             Pageable page);
 

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
 import de.tum.cit.aet.hephaestus.core.time.TimeRangeFilterParams;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO;
@@ -111,13 +112,14 @@ public class ReviewOverviewController {
             operationId = "getReviewQueue")
     @ApiResponse(responseCode = "200", description = "Practice review queue returned")
     public ResponseEntity<ReviewQueueDTO> getPracticeReviewQueue(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(queueService.queue(workspaceContext.id()));
+        return ResponseEntity.ok(queueService.queue(
+                workspaceContext.id(), SecurityUtils.getCurrentAccountId().orElseThrow()));
     }
 
     @GetMapping("/health")
     @Operation(summary = "Show current practice review health problems", operationId = "getReviewHealth")
     @ApiResponse(responseCode = "200", description = "Practice review health problems returned")
     public ResponseEntity<ReviewHealthDTO> getPracticeReviewHealth(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(new ReviewHealthDTO(healthService.health(workspaceContext)));
+        return ResponseEntity.ok(new ReviewHealthDTO(healthService.health(workspaceContext, SecurityUtils.getCurrentAccountId().orElseThrow())));
     }
 }

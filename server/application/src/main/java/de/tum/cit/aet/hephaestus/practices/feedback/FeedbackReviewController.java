@@ -180,6 +180,7 @@ public class FeedbackReviewController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "listReviewFeedbackChecks")
     public List<FeedbackCheckDTO> checks(WorkspaceContext workspace, @PathVariable UUID reviewId) {
-        return reader.reviewChecks(workspace.id(), reviewId);
+        return reader.reviewChecks(
+                workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }
