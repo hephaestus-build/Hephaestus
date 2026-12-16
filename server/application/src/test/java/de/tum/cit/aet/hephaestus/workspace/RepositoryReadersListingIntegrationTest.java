@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspace.adapter.WorkspaceSyncTargetProvider;
@@ -121,7 +122,7 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private List<Long> readers(RepositoryToMonitor monitor) {
-        return jdbc
+        return PostgreSQLTestContainer.ownerJdbc()
                 .queryForList(
                         "SELECT reader_native_id FROM resource_reader WHERE repository_to_monitor_id = ? ORDER BY 1",
                         Long.class,
@@ -405,10 +406,9 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     // --- The person-data fence and erasure ---
 
-    private LiveJdbcPersonDataStore readerStore() {
+    private PersonDataContributor readerStore() {
         return catalog.contributors().stream()
                 .filter(contributor -> contributor.store().equals("resource_reader"))
-                .map(LiveJdbcPersonDataStore.class::cast)
                 .findFirst()
                 .orElseThrow();
     }
@@ -433,6 +433,28 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(erasedElsewhere).isZero();
         assertThat(readers(monitor)).containsExactly(reader);
         assertThat(sameProvider.rows()).hasSize(1);
+        assertThat(readerStore().export(sameProvider, person(gitHub, reader))).hasSize(1);
+        assertThat(readerStore().export(sameProvider, person(gitLab, reader))).isEmpty();
+        assertThat(jdbc.queryForList("SELECT id FROM resource_reader WHERE reader_native_id = ?", Long.class, reader))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldExportOnlyFrozenKeysButEraseCurrentMatchesAcrossWorkspaces() {
+        var first = monitor("first-reader");
+        var second = monitor("second-reader");
+        long reader = readerNativeId();
+        var scope = person(gitHub, reader);
+        listed(first, reader);
+        var selection = readerStore().select(scope);
+        listed(second, reader);
+
+        var exported = readerStore().export(selection, scope);
+        assertThat(exported).hasSize(1);
+        assertThat(exported.getFirst().path("workspace_id").asLong()).isEqualTo(scope(first));
+        assertThat(readerStore().erase(selection, scope)).isEqualTo(2);
+        assertThat(readers(first)).isEmpty();
+        assertThat(readers(second)).isEmpty();
     }
 
     /** An erased person is never stored again, also when a later complete listing names them. */

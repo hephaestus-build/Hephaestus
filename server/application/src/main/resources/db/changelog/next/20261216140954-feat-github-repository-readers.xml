@@ -119,6 +119,34 @@ ALTER TABLE slack_monitored_channel
     <changeSet id="1797414683562-13" author="hephaestus">
         <comment>A complete listing of a private GitHub repository's collaborators proves its readers for one monitor. The database owns every write of that proof, as it owns the repository's other answers. A trigger stamps each change of a monitor's proof and drops the readers that no listing proves. A removal that GitHub reports or that the membership mirror records moves every monitor of the repository on and removes the person. A team's lost access, the repository's deletion, and a change of the workspace's credential end the listing. A metadata read that shows the repository private keeps it.</comment>
         <sql splitStatements="false"><![CDATA[
+ALTER TABLE public.resource_reader ENABLE ROW LEVEL SECURITY;
+CREATE POLICY resource_reader_owner ON public.resource_reader TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+
+-- A person-data request spans workspaces. Only the keys of the frozen provider identities belong to it.
+CREATE FUNCTION public.repository_reader_keys(identities jsonb)
+    RETURNS TABLE(workspace_id bigint, repository_to_monitor_id bigint, provider_id bigint, reader_native_id bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT r.workspace_id, r.repository_to_monitor_id, r.provider_id, r.reader_native_id
+    FROM public.resource_reader r
+    WHERE EXISTS (SELECT 1 FROM jsonb_to_recordset(identities) i("providerId" bigint, subject text)
+                  WHERE i."providerId" = r.provider_id AND i.subject = r.reader_native_id::text)
+$$;
+REVOKE ALL ON FUNCTION public.repository_reader_keys(jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.repository_reader_keys(jsonb) TO hephaestus_app;
+
+CREATE FUNCTION public.erase_repository_readers(identities jsonb) RETURNS bigint
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    WITH erased AS (
+        DELETE FROM public.resource_reader r USING public.repository_reader_keys(identities) k
+        WHERE r.workspace_id = k.workspace_id AND r.repository_to_monitor_id = k.repository_to_monitor_id
+          AND r.provider_id = k.provider_id AND r.reader_native_id = k.reader_native_id RETURNING 1
+    ) SELECT count(*) FROM erased
+$$;
+REVOKE ALL ON FUNCTION public.erase_repository_readers(jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_repository_readers(jsonb) TO hephaestus_app;
+
 -- A monitor reads the repository on its workspace's source provider. A workspace with no active source connection
 -- cannot show which provider it read, so its monitors count for every provider; the callers only ever narrow them.
 CREATE FUNCTION public.monitors_of_repository(p_provider bigint, p_native bigint) RETURNS SETOF bigint
@@ -143,8 +171,10 @@ $$;
 -- Every path that changes a monitor's class or proof state, in Java or in SQL, passes here. Operators read how long a
 -- proof has waited from the stamp. A monitor holds readers only while a complete listing proves them, so every other
 -- answer drops them in the same transaction.
-CREATE FUNCTION public.record_repository_proof_change() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE FUNCTION public.record_repository_proof_change() RETURNS trigger LANGUAGE plpgsql
+    SET hephaestus.owner_workspace = '' AS $$
 BEGIN
+    PERFORM set_config('hephaestus.owner_workspace', NEW.workspace_id::text, true);
     UPDATE public.repository_to_monitor SET proof_changed_at = clock_timestamp()
     WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
     IF NOT (NEW.visibility_class = 'RESTRICTED' AND NEW.proof_state = 'PROVEN') THEN
@@ -167,7 +197,7 @@ CREATE FUNCTION public.store_repository_readers(
     p_workspace bigint, p_connection bigint, p_credential_generation bigint, p_lifecycle_generation bigint,
     p_provider bigint, p_native bigint, p_monitor bigint, p_generation bigint, p_observed_at timestamptz,
     p_outcome text, p_readers bigint[]
-) RETURNS boolean LANGUAGE plpgsql AS $$
+) RETURNS boolean LANGUAGE plpgsql SET hephaestus.owner_workspace = '' AS $$
 DECLARE
     monitor_current boolean;
     monitor_native bigint;
@@ -197,6 +227,7 @@ BEGIN
 
     IF p_outcome = 'LISTED' THEN
         IF monitor_current IS NOT TRUE THEN RETURN false; END IF;
+        PERFORM set_config('hephaestus.owner_workspace', p_workspace::text, true);
         UPDATE public.repository_to_monitor
         SET proof_generation = proof_generation + 1, readers_synced_at = p_observed_at,
             visibility_class = 'RESTRICTED', proof_state = 'PROVEN', proof_reason = 'READERS_LISTED'
@@ -229,9 +260,10 @@ $$;
 -- when it held no row for the person, so a listing that began before the removal cannot name the person again. The
 -- monitors are locked in id order, so two removals never wait on each other in a cycle.
 CREATE FUNCTION public.forget_repository_reader(p_provider bigint, p_repositories bigint[], p_reader bigint)
-    RETURNS integer LANGUAGE plpgsql AS $$
+    RETURNS integer LANGUAGE plpgsql SET hephaestus.owner_workspace = '' AS $$
 DECLARE
     target_native bigint;
+    target record;
     counted integer;
     moved integer := 0;
 BEGIN
@@ -244,9 +276,13 @@ BEGIN
         WHERE m.id IN (SELECT public.monitors_of_repository(p_provider, target_native));
         GET DIAGNOSTICS counted = ROW_COUNT;
         moved := moved + counted;
-        DELETE FROM public.resource_reader AS rr
-        WHERE rr.repository_to_monitor_id IN (SELECT public.monitors_of_repository(p_provider, target_native))
-            AND rr.provider_id = p_provider AND rr.reader_native_id = p_reader;
+        FOR target IN SELECT m.workspace_id, m.id FROM public.repository_to_monitor m
+            WHERE m.id IN (SELECT public.monitors_of_repository(p_provider, target_native)) ORDER BY m.id LOOP
+            PERFORM set_config('hephaestus.owner_workspace', target.workspace_id::text, true);
+            DELETE FROM public.resource_reader AS rr
+            WHERE rr.workspace_id = target.workspace_id AND rr.repository_to_monitor_id = target.id
+                AND rr.provider_id = p_provider AND rr.reader_native_id = p_reader;
+        END LOOP;
     END LOOP;
     RETURN moved;
 END
@@ -541,6 +577,10 @@ $$;
 ]]></sql>
         <rollback>
             <sql splitStatements="false"><![CDATA[
+DROP FUNCTION public.erase_repository_readers(jsonb);
+DROP FUNCTION public.repository_reader_keys(jsonb);
+DROP POLICY resource_reader_owner ON public.resource_reader;
+ALTER TABLE public.resource_reader DISABLE ROW LEVEL SECURITY;
 DROP TRIGGER organization_membership_removed ON public.organization_membership;
 DROP FUNCTION public.forget_removed_organization_member();
 DROP TRIGGER team_repository_permission_removed ON public.team_repository_permission;
