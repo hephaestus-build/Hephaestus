@@ -507,7 +507,9 @@ These are the parts of the turn that the arrows alone do not explain:
 Each turn is a `TURN` run in band `INTERACTIVE`, keyed to its conversation.
 A sandbox that receives a turn context serves no later run.
 The next turn can have different permissions, and a process can keep data outside the context folder.
-When the run ends below the sandbox cap, the server requests a new sandbox at once, unless it is still deleting an earlier sandbox of the conversation. Then the dispatch of the next turn requests it. At the cap, the next turn waits for a slot ([ADR 0079, update of 2026-12-16](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-16-a-conversation-sandbox-serves-one-context)).
+When the run ends below the sandbox cap, the server requests a new sandbox at once.
+If it still deletes an earlier sandbox of the conversation, the dispatch of the next turn requests the new one.
+At the cap, the next turn waits for a slot ([ADR 0079, update of 2026-12-16](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md#update--2026-12-16-a-conversation-sandbox-serves-one-context)).
 
 The reaper deletes an idle sandbox after `conversation-sandbox-idle` (15 minutes).
 
