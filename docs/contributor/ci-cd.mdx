@@ -1748,6 +1748,15 @@ A test that relies on a row of an earlier test would then fail in some unrelated
 When a shard drifts towards its timeout, refresh the seconds from a recent merge group with
 `node scripts/integration-test-durations.ts refresh <run-id>`.
 The command keeps the mean of each class's committed and measured seconds and drops classes that no longer ran.
+
+A weekly maintainer job runs `node scripts/integration-test-durations.ts drift`.
+The command measures the last five green merge groups that kept the reports of every numbered shard.
+It exits with code 3 when the file names less than 95% of the measured classes.
+It also exits with code 3 when the slowest numbered shard takes more than 20% over the median shard.
+For shard balance, it counts only the runs that started after the file last changed.
+
+With `--write`, the command also rebuilds the file from the mean seconds of each class over the measured runs.
+The job then opens a pull request with the file.
 When selected, the Architecture check verifies the partition on the pull request.
 A merge group with selected server suites runs every shard with the new partition.
 
@@ -1968,7 +1977,8 @@ or mixed attempts. Keep raw API evidence under `tmp/`, not in committed performa
 `Security / Rescan images` runs daily and on dispatch.
 It rescans the images from `main`, the supported release, dependency locks, and the one-host platform pins.
 Platform image scans cover both release architectures and resolve each subject to a digest.
-Dependency and platform findings go to access-controlled code-scanning alerts, without public report artifacts.
+Dependency, platform and deployed-image findings go to access-controlled code-scanning alerts, without public report artifacts.
+The issues that the rescan opens give counts and due dates, not the findings of a deployed image.
 
 Dependency and platform scans run only on the default branch.
 Select that branch for a manual rescan.

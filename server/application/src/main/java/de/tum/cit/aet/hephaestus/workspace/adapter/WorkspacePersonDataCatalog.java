@@ -37,7 +37,7 @@ public class WorkspacePersonDataCatalog implements PersonDataCatalog {
                         "workspace_onboarding_settings",
                         "workspace_onboarding_settings",
                         "FALSE",
-                        "workspace_id,ai_choice_required,enabled,required_connection_ids,revision",
+                        "workspace_id,enabled,required_connection_ids,revision",
                         "workspace_id",
                         "",
                         0),

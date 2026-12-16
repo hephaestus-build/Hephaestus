@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
@@ -680,6 +681,40 @@ class ConversationTurnCompletionIntegrationTest extends AbstractWorkspaceIntegra
                 .as("a retried call that failed does not fail the turn")
                 .isNull();
         assertThat(row.getFailedCallStatus()).isNull();
+    }
+
+    @Test
+    void shouldCountAnEndedTurnByTheKindOfFailureItsSandboxReportedWhenItEnds() {
+        ConversationTurn failed = admittedTurn(Duration.ofMinutes(5));
+        double cutBefore = completed("failed", "output_limit");
+        double doneBefore = completed("success", "none");
+
+        completion.end(
+                failed.getWorkspaceId(),
+                failed.getId(),
+                failed.getAttempt(),
+                Objects.requireNonNull(failed.getRunId()),
+                new ConversationTurnCompletion.Ending(
+                        ConversationTurn.Status.FAILED,
+                        List.of(),
+                        "Hephaestus could not finish this reply. Try again.",
+                        ConversationTurn.SANDBOX_REPORTED_CAUSE + "ERROR: output_limit",
+                        null,
+                        null));
+        end(admittedTurn(Duration.ofMinutes(5)), ConversationTurn.Status.DONE, List.of());
+
+        assertThat(completed("failed", "output_limit")).isEqualTo(cutBefore + 1);
+        assertThat(completed("success", "none"))
+                .as("a turn that did not fail carries no kind of failure")
+                .isEqualTo(doneBefore + 1);
+    }
+
+    /** How many ended turns the completed counter holds for the outcome and the kind of failure. */
+    private double completed(String outcome, String detail) {
+        Counter counter = metrics.find(AgentMetrics.CONVERSATION_TURN_COMPLETED)
+                .tags("outcome", outcome, "detail", detail)
+                .counter();
+        return counter == null ? 0 : counter.count();
     }
 
     @Test

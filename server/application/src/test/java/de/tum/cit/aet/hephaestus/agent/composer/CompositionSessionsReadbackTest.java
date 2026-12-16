@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -39,6 +40,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -145,6 +147,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
 
         Fixture(FeedbackRepairStatus.State state) {
             var admission = mock(ResultAdmissionService.class);
+            var compositionAdmissions = mock(CompositionAdmissions.class);
             var assignments = mock(ReviewJobAssignments.class);
             when(assignments.review(job))
                     .thenReturn(
@@ -155,7 +158,9 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
             var items = new ItemDescriptorRegistry(List.of(descriptor));
             var published = new AtomicBoolean();
             when(admission.privateProgress(job)).thenReturn(PrivateFeedbackProgress.NONE);
-            when(admission.admittedResponse(job)).thenAnswer(call -> admitted(published.get()));
+            when(compositionAdmissions.compositionAdmission(job))
+                    .thenAnswer(call -> new CompositionAdmissions.CompositionAdmission(
+                            admitted(published.get()), Set.of(), Map.of()));
             when(admission.publishPackage(any(), any())).thenAnswer(call -> {
                 FeedbackPackage proposal = call.getArgument(1);
                 if (CLOSED.equals(proposal.editOf()))
@@ -187,12 +192,14 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
                     .thenReturn(new FeedbackRepairStatus(FEEDBACK, state, 0, copies));
             sessions = new CompositionSessions(
                     admission,
+                    compositionAdmissions,
                     new PracticeReviewProperties(false, 15, 5, null, 12, 16000, 342_000, Duration.ofMinutes(10)),
                     JSON,
                     repairs,
                     trace,
                     new CompositionPlans(
                             admission,
+                            compositionAdmissions,
                             mock(ReviewCompositionContinuation.class),
                             assignments,
                             items,

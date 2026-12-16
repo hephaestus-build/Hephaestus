@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.account.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.relationship.MentoringEventMetrics;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLogEvent;
@@ -297,7 +298,8 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         checkEmitterInputs(classes.get(MentoringLog.class));
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
-        checkEmitterInputs(classes.get(MentorCounts.class), MentorCount.class);
+        checkEmitterInputs(
+                classes.get(MentorCounts.class), MentorCount.class, WorkPlaceCompositions.CheckRefusal.class);
     }
 
     private static void checkEmitterInputs(JavaClass emitter, Class<?>... codes) {

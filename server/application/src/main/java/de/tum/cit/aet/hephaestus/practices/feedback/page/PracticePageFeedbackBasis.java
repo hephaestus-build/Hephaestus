@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDisplayEvidence;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
@@ -45,6 +46,16 @@ public class PracticePageFeedbackBasis {
     private final ResultViewQuery views;
 
     public Map<UUID, List<Result>> visibleEvidence(long workspaceId, Collection<UUID> feedbackIds) {
+        return evidence(workspaceId, feedbackIds, Map.of());
+    }
+
+    public Map<UUID, List<Result>> cardEvidence(long workspaceId, List<Feedback> cards) {
+        var byId = cards.stream().collect(Collectors.toMap(Feedback::getId, card -> card));
+        return evidence(workspaceId, byId.keySet(), byId);
+    }
+
+    private Map<UUID, List<Result>> evidence(
+            long workspaceId, Collection<UUID> feedbackIds, Map<UUID, Feedback> cardViews) {
         if (feedbackIds.isEmpty()) {
             return Map.of();
         }
@@ -59,15 +70,16 @@ public class PracticePageFeedbackBasis {
                 edges.stream().collect(Collectors.groupingBy(FeedbackBasis::getFeedbackId));
         Map<UUID, List<Result>> visible = new LinkedHashMap<>();
         byFeedback.forEach((feedbackId, support) -> {
+            // Permission still covers the full basis when the card shows only some of its evidence.
             if (support.stream().allMatch(edge -> permitted.contains(edge.getResultId()))) {
-                visible.put(
-                        feedbackId,
-                        support.stream()
-                                .map(edge -> Objects.requireNonNull(byId.get(edge.getResultId())))
-                                .distinct()
-                                .sorted(Comparator.comparing(Result::getRecordedAt)
-                                        .reversed())
-                                .toList());
+                var card = cardViews.get(feedbackId);
+                var shown = support.stream()
+                        .filter(edge -> card == null || !FeedbackDisplayEvidence.excludes(card, edge.getOrdinal()))
+                        .map(edge -> Objects.requireNonNull(byId.get(edge.getResultId())))
+                        .distinct()
+                        .sorted(Comparator.comparing(Result::getRecordedAt).reversed())
+                        .toList();
+                if (!shown.isEmpty()) visible.put(feedbackId, shown);
             }
         });
         return visible;

@@ -1,18 +1,43 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamMessageSourceKind;
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.context.ContextPacket;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * What one request kind adds to the runtime's prepare and commit, for every owner: the request and attempt rows carry
- * the owner ({@link MentorRequest#owner()}). One bean per kind. A kind with no bean is never admitted. Each method runs
- * in the caller's transaction, after the request and attempt locks, and may lock only what comes after them.
+ * the owner ({@link MentorRequest#owner()}). One bean per kind and owner kind that it {@link #serves}. A request with no
+ * bean is never admitted. Each method runs in the caller's transaction, after the request and attempt locks, and may
+ * lock only what comes after them.
  */
 interface MentorRequestKindRules {
     MentorRequest.Kind kind();
+
+    /**
+     * The reviews that a team's commit locks before its request: the request's own review and, for a team answer, each
+     * review that the answer cites.
+     */
+    default List<UUID> teamReviews(UUID review, Outcome outcome) {
+        if (!(outcome instanceof Outcome.TeamAnswered(TeamPost post))) return List.of(review);
+        return Stream.concat(
+                        Stream.of(review),
+                        post.sources().stream()
+                                .filter(source -> source.kind() == TeamMessageSourceKind.REVIEW)
+                                .map(TeamPost.Source::id))
+                .distinct()
+                .toList();
+    }
+
+    /** Whether these rules also hold for a request of the owner kind. */
+    default boolean serves(OwnerKind owner) {
+        return true;
+    }
 
     /**
      * Takes what the kind locks before the request (RV3 § 4, position 4), in the commit's transaction after the owner
@@ -26,6 +51,14 @@ interface MentorRequestKindRules {
      */
     default boolean waiting(MentorRequest request) {
         return false;
+    }
+
+    /**
+     * Why the request must end before any attempt of it is leased, or null when a claim may lease it. It reads without
+     * a lock, because the claim holds only the team's owner row at that point.
+     */
+    default MentorRequest.@Nullable EndReason refusedBeforeLease(MentorRequest request) {
+        return null;
     }
 
     /** The route for a prepared attempt that has none frozen yet. */

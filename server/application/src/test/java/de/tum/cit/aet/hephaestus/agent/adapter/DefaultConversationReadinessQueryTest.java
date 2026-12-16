@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -12,10 +13,13 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 
 class DefaultConversationReadinessQueryTest extends BaseUnitTest {
@@ -40,16 +44,18 @@ class DefaultConversationReadinessQueryTest extends BaseUnitTest {
                 modelAssignmentRepository, llmModelResolver, WorkspacePortFixtures.queries(workspaceRepository));
     }
 
-    @Test
-    void shouldReportReadyWhenAnEnabledBindingResolvesToAModel() {
+    @ParameterizedTest
+    @CsvSource({"IN_HOUSE, true", "CLOUD, true", "UNDECLARED, false"})
+    void shouldReportReadyOnlyForAnAssignmentThatCanAnswerSomeone(DataHandlingTier tier, boolean expected) {
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();
         binding.setId(10L);
         binding.setPurpose(ModelPurpose.CONVERSATION);
+        binding.setDataHandlingTier(tier);
         binding.setEnabled(true);
         when(modelAssignmentRepository.findByWorkspaceIdWithModels(1L)).thenReturn(List.of(binding));
-        when(llmModelResolver.isAvailable(binding)).thenReturn(true);
+        lenient().when(llmModelResolver.isAvailable(binding)).thenReturn(true);
 
-        assertThat(query.isReady(1L)).isTrue();
+        assertThat(query.isReady(1L)).isEqualTo(expected);
     }
 
     @Test
@@ -63,6 +69,7 @@ class DefaultConversationReadinessQueryTest extends BaseUnitTest {
         WorkspaceModelAssignment binding = new WorkspaceModelAssignment();
         binding.setId(10L);
         binding.setPurpose(ModelPurpose.CONVERSATION);
+        binding.setDataHandlingTier(DataHandlingTier.CLOUD);
         binding.setEnabled(true);
         when(modelAssignmentRepository.findByWorkspaceIdWithModels(1L)).thenReturn(List.of(binding));
         when(llmModelResolver.isAvailable(binding)).thenReturn(false);
@@ -75,6 +82,7 @@ class DefaultConversationReadinessQueryTest extends BaseUnitTest {
         WorkspaceModelAssignment disabled = new WorkspaceModelAssignment();
         disabled.setId(10L);
         disabled.setPurpose(ModelPurpose.CONVERSATION);
+        disabled.setDataHandlingTier(DataHandlingTier.IN_HOUSE);
         disabled.setEnabled(false);
         when(modelAssignmentRepository.findByWorkspaceIdWithModels(1L)).thenReturn(List.of(disabled));
 

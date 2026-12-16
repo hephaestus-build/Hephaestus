@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
 /**
- * Whether Hephaestus can answer in a workspace: the workspace is active and one of its enabled Hephaestus model
- * bindings resolves to an available model. Admins turn Hephaestus on and off through those bindings.
+ * Whether an active workspace has a model that can answer a member's question under at least one AI choice.
+ * An enabled In-house or Cloud conversation assignment must resolve to an available model.
  * Implementations fail closed.
  */
 public interface ConversationReadinessQuery {

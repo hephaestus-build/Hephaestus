@@ -36,8 +36,18 @@ import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.IssueItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestReviewItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.RepositoryItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamBoardDescriptor;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -68,6 +78,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -84,6 +95,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 class ReviewOutputServiceTest extends BaseUnitTest {
@@ -99,8 +111,20 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final ReviewEvidence attemptEvidence = new ReviewJobOutput.AttemptEvidence(job, files);
     private List<ResultCandidate> staged = List.of();
+    private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(
+            new ThreadItemDescriptor(),
+            new DocumentItemDescriptor(),
+            new FileItemDescriptor(),
+            new IssueItemDescriptor(),
+            new PullRequestItemDescriptor(),
+            new PullRequestReviewItemDescriptor(),
+            new RepositoryItemDescriptor(),
+            new TeamBoardDescriptor()));
     private final ReviewJobOutput service = new ReviewJobOutput(
-            assignments, files, mapper, new ReviewOutputService(verifier, results, mapper, catalogs, membership));
+            assignments,
+            files,
+            mapper,
+            new ReviewOutputService(verifier, results, mapper, catalogs, membership, items));
 
     @BeforeEach
     void setup() {
@@ -1304,19 +1328,44 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     private static final SourceKind TEAM_ELEMENTS = new SourceKind("team.work.elements");
+    private static final SourceKind TEAM_SUPPORTING = new SourceKind("team.work.supporting");
     private static final SourceKind DOCUMENT = new SourceKind("docs.document.core");
     /** What the live Design capture of drill-design-labels left out (FIGMA-DESIGN, JAR b517a490e7). */
     private static final List<String> DESIGN_LIMITS = List.of("HIDDEN", "IMAGE", "PROTOTYPE");
 
     /** One source captured whole, or with {@code limitations} left out; the verifier passes every citation. */
     private void captureOf(SourceKind source, List<String> limitations) {
+        captureOf(manifestOf(
+                source, limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL, limitations));
+    }
+
+    /** The board's elements and its supporting files, each captured whole or with its limitations left out. */
+    private void captureOfBoard(List<String> elements, List<String> supporting) {
+        var both = manifestOf(TEAM_ELEMENTS, SourceCompleteness.COMPLETE, List.of());
+        var captures = new ArrayList<SourceCapture>();
+        for (var source : List.of(TEAM_ELEMENTS, TEAM_SUPPORTING)) {
+            var limitations = source.equals(TEAM_ELEMENTS) ? elements : supporting;
+            captures.add(manifestOf(
+                            source,
+                            limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
+                            limitations)
+                    .sources()
+                    .getFirst());
+        }
+        captureOf(new JobFolderIndex(
+                both.contractVersion(),
+                both.catalogDigest(),
+                both.itemKind(),
+                both.capturedAt(),
+                captures,
+                both.refusals(),
+                both.files(),
+                both.citableTexts()));
+    }
+
+    private void captureOf(JobFolderIndex manifest) {
         var capture = mapper.createObjectNode();
-        capture.set(
-                "manifest",
-                mapper.valueToTree(manifestOf(
-                        source,
-                        limitations.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL,
-                        limitations)));
+        capture.set("manifest", mapper.valueToTree(manifest));
         job.setCapture(capture);
         var real = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
         when(catalogs.requireSource(any())).thenAnswer(invocation -> real.requireSource(invocation.getArgument(0)));
@@ -1349,23 +1398,52 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
     /** A team practice with no special definition: it reads the team's elements, as drill-design-labels does. */
     private void teamPractice() {
+        itemPractice(TeamBoardDescriptor.BOARD, DefinitionTestFixtures.teamBoard());
+    }
+
+    /** The team board practice, also reading the team's supporting files. */
+    private void teamPracticeWithSupporting() {
+        itemPracticeWith(TeamBoardDescriptor.BOARD, DefinitionTestFixtures.teamBoard(), TEAM_SUPPORTING);
+    }
+
+    private void itemPracticeWith(ItemKind kind, PracticeDefinition definition, SourceKind extra) {
+        var sources = new ArrayList<>(definition.reads().sources());
+        sources.add(new PracticeReadSource(extra, ReadNeed.OPTIONAL));
+        itemPractice(
+                kind,
+                new PracticeDefinition(
+                        definition.name(),
+                        definition.reviewOn(),
+                        definition.appliesWhen(),
+                        definition.about(),
+                        new PracticeReads(definition.reads().contract(), sources),
+                        definition.reviewedBy(),
+                        definition.criteria(),
+                        definition.script(),
+                        definition.scan(),
+                        definition.lineNotes(),
+                        definition.guidance()));
+    }
+
+    private void itemPractice(ItemKind kind, PracticeDefinition definition) {
         var base = RuntimeReviewTestData.assignment(5L, null);
         var pinned = base.practice();
-        var team = new ReviewAssignmentSnapshot(
+        var item = base.item();
+        var assigned = new ReviewAssignmentSnapshot(
                 base.id(),
-                base.item(),
+                new ItemRef(item.workspaceId(), item.itemId(), kind, item.sourceId(), item.parentId(), item.path()),
                 base.version(),
                 base.developerId(),
                 base.practiceSlug(),
                 new PinnedPractice(
                         pinned.practiceId(),
                         pinned.practiceVersionId(),
-                        DefinitionTestFixtures.teamBoard(),
+                        definition,
                         pinned.reviewDigest(),
                         pinned.method(),
                         pinned.level()));
-        when(assignments.admissible(job)).thenReturn(List.of(team));
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, team));
+        when(assignments.admissible(job)).thenReturn(List.of(assigned));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assigned));
     }
 
     private AdmissionRequestDTO submitted(JsonNode candidate) {
@@ -1376,6 +1454,479 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                 0,
                 List.of(new SubmittedResultDTO("clear-names", "2", "docs:one", candidate, List.of())),
                 List.of());
+    }
+
+    /**
+     * A Not met on a journey map that says the Environmental Impact row names no impact, searched over the board's
+     * text. The summary is also the problem's explanation; each test names the unread kinds there and in the boundary,
+     * or leaves them out.
+     */
+    private AdmissionRequestDTO missingImpact(String summary, String boundary) {
+        return boardNotMet(summary, """
+                {"type":"duty","criterionQuote":"at least one specifically described impact","event":0,
+                 "explanation":"The row holds a heading only"}""", """
+                {"search":{"consulted":["team.work.elements"],"lookedFor":"an environmental impact entry",
+                 "boundary":"%s"}}""".formatted(boundary));
+    }
+
+    /** A Not met on the Environmental Impact row with this basis and evidence; the summary is also the explanation. */
+    private AdmissionRequestDTO boardNotMet(String summary, String basis, String evidence) {
+        var candidate = (ObjectNode) mapper.readTree("""
+            {"outcome":"NOT_MET",
+             "summary":"%s",
+             "explanation":"The map shows user actions in each phase.",
+             "citations":[],
+             "problems":[{"key":"q1-specific-impact-in-each-row","severity":"MINOR",
+               "summary":"The Environmental Impact row describes no specific impact yet",
+               "explanation":"%s",
+               "citations":[{"sourceKind":"team.work.elements","sourcePath":"inputs/context/snapshot/main.txt",
+                 "path":"context/snapshot/main.txt","startLine":4,"endLine":4,
+                 "quote":"Row 6, column 1: Environmental Impact"}],
+               "basis":%s}],
+             "evidence":%s,
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],
+               "complete":true}}
+            """.formatted(summary, summary, basis, evidence));
+        return submitted(candidate);
+    }
+
+    @Test
+    void shouldAdmitAnAbsenceOverABoardWhoseImagesItNamesAsTheLimit() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE", "WIDGET"));
+        var request = missingImpact(
+                "Among the text on the board, no environmental impact is named; images and widgets were not read",
+                "the text on the board; 2 images and 1 widget were not read");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged)
+                .singleElement()
+                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    private static final String DUTY = """
+            {"type":"duty","criterionQuote":"at least one specifically described impact","event":0,
+             "explanation":"The row holds a heading only"}""";
+    private static final String INTRODUCED = """
+            {"type":"introduced","head":0,"explanation":"The row names a feeling where the criteria ask for an impact"}""";
+
+    /** A duty that the board lacks is an absence: over unread images it needs a search whose boundary names them. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "No environmental impact is named",
+                "Among the text on the board, no environmental impact is named; images were not read"
+            })
+    void shouldOfferACorrectionForADutyThatTheBoardLacksWithoutASearch(String summary) {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE"));
+        var request = boardNotMet(summary, DUTY, "{}");
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message())
+                    .isEqualTo(
+                            "The result says that what team.work.elements shows lacks what a duty of the criteria asks for, but"
+                                    + " its capture did not read images, and the result names no search of it whose boundary"
+                                    + " names them");
+        });
+    }
+
+    @Test
+    void shouldAdmitADutyThatTheBoardLacksWhenItsSearchNamesTheImagesItDidNotRead() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE"));
+        var request = boardNotMet(
+                "Among the text on the board, no environmental impact is named; images were not read", DUTY, """
+                {"search":{"consulted":["team.work.elements"],"lookedFor":"an environmental impact entry",
+                 "boundary":"the text on the board; images were not read"}}""");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged)
+                .singleElement()
+                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    /** A drawing or a hidden, excluded or other node can hold what the duty asks for, so no wording makes it true. */
+    @ParameterizedTest
+    @ValueSource(strings = {"DRAWING", "HIDDEN", "EXCLUDED", "NOT_CAPTURED"})
+    void shouldWithholdADutyThatTheBoardLacksWhenItsCaptureLeftOutMoreThanUnreadContent(String code) {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE", code));
+        var request = boardNotMet(
+                "Among the text on the board, no environmental impact is named; images were not read", DUTY, "{}");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        assertWithheldAs(
+                CandidateRefusal.SOURCE_UNAVAILABLE,
+                "The result says that what team.work.elements shows lacks what a duty of the criteria asks for, but its capture"
+                        + " left part of it out");
+    }
+
+    /** A problem with what the board holds speaks only for the lines it cites, as on any other work. */
+    @ParameterizedTest
+    @ValueSource(strings = {"IMAGE", "DRAWING", "HIDDEN"})
+    void shouldAdmitAProblemWithWhatTheBoardHoldsWhateverItsCaptureLeftOut(String code) {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of(code));
+        var request = boardNotMet("The Environmental Impact row names a feeling", INTRODUCED, "{}");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+
+        verify(membership, never()).withhold(anyLong(), any(), any(), any());
+        assertThat(staged)
+                .singleElement()
+                .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    @Test
+    void shouldRequireABoundedSearchOfUncitedSupportingImages() {
+        teamPracticeWithSupporting();
+        captureOfBoard(List.of(), List.of("IMAGE"));
+        var request = boardNotMet("No environmental impact is named", DUTY, "{}");
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message()).contains("team.work.supporting", "part of the work", "images");
+        });
+
+        var bounded = boardNotMet("No environmental impact is named in the text. Images were not read.", DUTY, """
+                {"search":{"consulted":["team.work.supporting"],"lookedFor":"an environmental impact entry",
+                 "boundary":"the supporting text, excluding images"}}""");
+        assertThat(service.check(job, bounded)).isEmpty();
+        prepare(job, bounded).record(job);
+        assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
+    }
+
+    @Test
+    void shouldIgnoreAnUncitedSupportingSourceThatOnlyAnotherPracticeReads() {
+        teamPractice();
+        captureOfBoard(List.of(), List.of("IMAGE"));
+
+        prepare(job, boardNotMet("No environmental impact is named", DUTY, "{}"))
+                .record(job);
+
+        assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ResultOutcome.class,
+            names = {"MET", "NOT_MET"})
+    void shouldAdmitAMetOrAnIntroducedProblemDespiteUncitedSupportingImages(ResultOutcome outcome) {
+        teamPracticeWithSupporting();
+        captureOfBoard(List.of(), List.of("IMAGE"));
+        var request = boardNotMet("The row names a feeling", INTRODUCED, "{}");
+        absenceOutcome((ObjectNode) request.results().getFirst().candidate(), outcome);
+
+        prepare(job, request).record(job);
+
+        assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(outcome);
+    }
+
+    private AdmissionRequestDTO missingPlan(SourceKind cited, boolean searched) {
+        var candidate = (ObjectNode) mapper.readTree("""
+            {"outcome":"NOT_MET","summary":"No test plan is given",
+             "explanation":"The discussion covers the change.","citations":[],
+             "problems":[{"severity":"MINOR","summary":"The test plan is missing",
+               "explanation":"The discussion omits the test plan.",
+               "citations":[{"sourceKind":"%s","sourcePath":"inputs/context/text.txt","path":"context/text.txt",
+                 "startLine":1,"endLine":1,"quote":"Update the labels"}],
+               "basis":{"type":"duty","criterionQuote":"Give a test plan","event":0,
+                 "explanation":"The change needs a test plan."}}],
+             "evidence":{},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(cited.value()));
+        if (searched)
+            candidate
+                    .putObject("evidence")
+                    .putObject("search")
+                    .put("lookedFor", "a test plan")
+                    .put("boundary", "the captured messages")
+                    .putArray("consulted")
+                    .add(cited.value());
+        return submitted(candidate);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, true",
+        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, false",
+        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, true",
+        "chat.thread, slack.conversation.thread, '', false",
+        "chat.thread, slack.conversation.thread, '', true"
+    })
+    void shouldWithholdADutyOverATruncatedDiscussion(String item, String source, String gap, boolean searched) {
+        var kind = new ItemKind(item);
+        var discussion = new SourceKind(source);
+        var definition = DefinitionTestFixtures.definition(kind, "Test plan", "Give a test plan", null);
+        if (discussion.equals(recordOf(kind))) itemPractice(kind, definition);
+        else itemPracticeWith(kind, definition, discussion);
+        captureOf(manifestOf(discussion, SourceCompleteness.PARTIAL, gap.isEmpty() ? List.of() : List.of(gap)));
+
+        prepare(job, missingPlan(discussion, searched)).record(job);
+
+        assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, source);
+    }
+
+    /**
+     * A pull request's own sources are its record and its diff; a review's and an issue's, their record. A discussion
+     * is partial whenever no read of it has finished yet, and GitLab never observes check runs, so neither may withhold
+     * a duty that does not cite them.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "scm.pull_request, scm.pull-request.diff, CHANGED_FILE_NOT_CAPTURED, true",
+        "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request, scm.general-review-comments, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request, scm.pull-request.checks, CHECK_RUNS_NOT_OBSERVED, false",
+        "scm.pull_request, scm.linked-work-items, LINKED_WORK_NOT_READ, false",
+        "scm.pull_request_review, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request_review, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.issue, scm.issue.comments, COMMENT_COUNT_UNKNOWN, false",
+        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, false"
+    })
+    void shouldCheckOnlyTheItemsOwnUncitedSources(String item, String source, String gap, boolean withheld) {
+        var kind = new ItemKind(item);
+        var extra = new SourceKind(source);
+        itemPracticeWith(kind, DefinitionTestFixtures.definition(kind, "Test plan", "Give a test plan", null), extra);
+        var record = recordOf(kind);
+        captureOfSources(kind, record, List.of(), extra, List.of(gap));
+
+        prepare(job, missingPlan(record, false)).record(job);
+
+        if (withheld) assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, source);
+        else assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
+    }
+
+    /** Every practice's inputs carry the record, so a duty speaks for it even when the practice reads only the diff. */
+    @Test
+    void shouldWithholdADutyOverAPartialRecordThatThePracticeDoesNotDeclare() {
+        var kind = new ItemKind("scm.pull_request");
+        var diff = new SourceKind("scm.pull-request.diff");
+        var definition = DefinitionTestFixtures.definition();
+        itemPractice(
+                kind,
+                new PracticeDefinition(
+                        definition.name(),
+                        definition.reviewOn(),
+                        definition.appliesWhen(),
+                        definition.about(),
+                        new PracticeReads(
+                                definition.reads().contract(),
+                                List.of(new PracticeReadSource(diff, ReadNeed.REQUIRED))),
+                        definition.reviewedBy(),
+                        definition.criteria(),
+                        definition.script(),
+                        definition.scan(),
+                        definition.lineNotes(),
+                        definition.guidance()));
+        captureOfSources(kind, recordOf(kind), List.of("RETAINED_BODY_UNKNOWN"), diff, List.of());
+
+        prepare(job, missingPlan(diff, false)).record(job);
+
+        assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "scm.pull-request.core");
+    }
+
+    private SourceKind recordOf(ItemKind kind) {
+        return items.descriptorFor(kind).orElseThrow().evidence().recordSource();
+    }
+
+    /** A capture of two sources of the item, each complete unless it names limitations. */
+    private void captureOfSources(
+            ItemKind kind, SourceKind first, List<String> firstGaps, SourceKind second, List<String> secondGaps) {
+        var one = manifestOf(
+                first, firstGaps.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL, firstGaps);
+        var two = manifestOf(
+                second, secondGaps.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL, secondGaps);
+        captureOf(new JobFolderIndex(
+                one.contractVersion(),
+                one.catalogDigest(),
+                kind.value(),
+                one.capturedAt(),
+                List.of(one.sources().getFirst(), two.sources().getFirst()),
+                List.of(),
+                List.of(),
+                List.of()));
+    }
+
+    /** A duty cites the board and its supporting file: only the one whose capture is partial needs a search. */
+    @Test
+    void shouldAskForASearchOnlyOfTheCitedSourceWhoseCaptureIsPartial() {
+        teamPracticeWithSupporting();
+        captureOfBoard(List.of(), List.of("IMAGE"));
+        var request = boardNotMet("No environmental impact is named", DUTY, "{}");
+        var problem = (ObjectNode)
+                request.results().getFirst().candidate().path("problems").get(0);
+        ((ArrayNode) problem.path("citations"))
+                .addObject()
+                .put("sourceKind", TEAM_SUPPORTING.value())
+                .put("sourcePath", "inputs/context/supporting/brief.txt")
+                .put("path", "context/supporting/brief.txt")
+                .put("startLine", 1)
+                .put("endLine", 1)
+                .put("quote", "Brief: the station serves the whole street");
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message()).startsWith("The result says that what team.work.supporting shows lacks");
+        });
+    }
+
+    /** A practice that does not declare the board never read it, so no search can bound its partial capture. */
+    @Test
+    void shouldWithholdADutyOverAPartialBoardThatThePracticeDoesNotDeclare() {
+        var definition = DefinitionTestFixtures.teamBoard();
+        itemPractice(
+                TeamBoardDescriptor.BOARD,
+                new PracticeDefinition(
+                        definition.name(),
+                        definition.reviewOn(),
+                        definition.appliesWhen(),
+                        definition.about(),
+                        new PracticeReads(
+                                definition.reads().contract(),
+                                List.of(new PracticeReadSource(TEAM_SUPPORTING, ReadNeed.REQUIRED))),
+                        definition.reviewedBy(),
+                        definition.criteria(),
+                        definition.script(),
+                        definition.scan(),
+                        definition.lineNotes(),
+                        definition.guidance()));
+        captureOfBoard(List.of("IMAGE"), List.of());
+        var request = boardNotMet("No environmental impact is named", DUTY, "{}");
+        var problem = (ObjectNode)
+                request.results().getFirst().candidate().path("problems").get(0);
+        problem.putArray("citations")
+                .addObject()
+                .put("sourceKind", TEAM_SUPPORTING.value())
+                .put("sourcePath", "inputs/context/supporting/brief.txt")
+                .put("path", "context/supporting/brief.txt")
+                .put("startLine", 1)
+                .put("endLine", 1)
+                .put("quote", "Brief: the station serves the whole street");
+
+        prepare(job, request).record(job);
+
+        assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "team.work.elements");
+    }
+
+    /** A search of another source does not bound the duty's claim about the board. */
+    @Test
+    void shouldAskForASearchOfTheBoardWhenTheResultSearchedOnlyAnotherSource() {
+        teamPracticeWithSupporting();
+        captureOfBoard(List.of("IMAGE"), List.of());
+        var request = boardNotMet(
+                "Among the text on the board, no environmental impact is named; images were not read", DUTY, """
+                {"search":{"consulted":["team.work.supporting"],"lookedFor":"an environmental impact entry",
+                 "boundary":"the supporting files; images were not read"}}""");
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message())
+                    .startsWith("The result says that what team.work.elements shows lacks")
+                    .endsWith("the result names no search of it whose boundary names them");
+        });
+    }
+
+    /** Each place must name each kind: the boundary for admission, the reader's text for the team. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "No environmental impact is named | the text on the board; images were not read | images",
+                "Among the text, no environmental impact is named; images were not read | the text on the board"
+                        + " | images",
+                "Among the text, no environmental impact is named; images were not read"
+                        + " | the text on the board; images were not read | widgets",
+                "Among the text, no environmental impact is named; images were not read"
+                        + " | the text on the board; images were not read | embeds"
+            })
+    void shouldOfferACorrectionForAnAbsenceOverUnreadContentThatItDoesNotName(
+            String summary, String boundary, String unnamed) {
+        teamPractice();
+        captureOf(
+                TEAM_ELEMENTS,
+                switch (unnamed) {
+                    case "widgets" -> List.of("IMAGE", "WIDGET");
+                    case "embeds" -> List.of("IMAGE", "EMBED");
+                    default -> List.of("IMAGE");
+                });
+        var request = missingImpact(summary, boundary);
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message())
+                    .isEqualTo("The result names team.work.elements as consulted, but its capture did not read "
+                            + unnamed + ", and the result does not name them as the limit of what it says is absent");
+        });
+        prepare(job, request).record(job);
+        assertWithheldAs(CandidateRefusal.ABSENCE_UNBOUNDED, "did not read " + unnamed);
+    }
+
+    /** A drawing can be the arrow that a claim calls absent, and a hidden layer can hold any text. */
+    @ParameterizedTest
+    @ValueSource(strings = {"DRAWING", "HIDDEN", "NOT_CAPTURED"})
+    void shouldWithholdAnAbsenceOverABoardThatLeftOutMoreThanUnreadContent(String code) {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE", code));
+        var request = missingImpact(
+                "Among the text, no environmental impact is named; images were not read",
+                "the text on the board; images were not read");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+        assertWithheldAs(
+                CandidateRefusal.SOURCE_UNAVAILABLE,
+                "The result names team.work.elements as consulted, but its capture left part of it out");
+    }
+
+    /** A warrant speaks for the whole work, so it cannot bound itself to the text even when it names the images. */
+    @Test
+    void shouldWithholdAnInapplicabilityWarrantOverABoardWithUnreadImages() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of("IMAGE"));
+        var request = missingImpact(
+                "Among the text, the map has no impact rows; images were not read",
+                "the text on the board; images were not read");
+        var candidate =
+                absenceOutcome((ObjectNode) request.results().getFirst().candidate(), ResultOutcome.DOES_NOT_APPLY);
+        ((ObjectNode) candidate.path("evidence").path("inapplicability"))
+                .put("ruledOutBy", "Among the text on the board, no row is an impact row; images were not read")
+                .putArray("consulted")
+                .add(TEAM_ELEMENTS.value());
+
+        prepare(job, request).record(job);
+        assertWithheldAs(
+                CandidateRefusal.SOURCE_UNAVAILABLE,
+                "The result names team.work.elements as consulted, but its capture left part of it out");
+    }
+
+    @Test
+    void shouldAdmitAUniversalMetOverTheTextThatNamesTheImagesItDidNotRead() {
+        var bounded = universalMet(
+                TEAM_ELEMENTS, "Every phase among the text on the board has a user action; images were not read");
+        var unbounded = universalMet(TEAM_ELEMENTS, "Every phase has a user action");
+        var images = CapturedEvidence.of(manifestOf(TEAM_ELEMENTS, SourceCompleteness.PARTIAL, List.of("IMAGE")));
+        var drawings =
+                CapturedEvidence.of(manifestOf(TEAM_ELEMENTS, SourceCompleteness.PARTIAL, List.of("IMAGE", "DRAWING")));
+
+        assertThat(ReviewOutputService.incompleteCapture(bounded, images)).isNull();
+        assertThat(ReviewOutputService.incompleteCapture(unbounded, images))
+                .contains("team.work.elements left out IMAGE");
+        assertThat(ReviewOutputService.incompleteCapture(bounded, drawings))
+                .contains("team.work.elements left out IMAGE, DRAWING");
     }
 
     /** A live candidate exactly as the runner submitted it. */

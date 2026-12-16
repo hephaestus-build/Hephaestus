@@ -176,13 +176,13 @@ public class PracticeTrialService {
         // On one person's work, the answer would tell the caller that person's AI choice, which no staff path may
         // show (ADR 0125 decision 1). Only that person reads it.
         if (people.size() == 1 && !people.contains(accountId)) return false;
-        return people.stream().allMatch(person -> chosenCloud(workspaceId, person));
+        return people.stream().allMatch(this::chosenCloud);
     }
 
-    private boolean chosenCloud(long workspaceId, long developerId) {
+    private boolean chosenCloud(long developerId) {
         if (suppression.isAccountSuppressed(developerId)) return false;
         try {
-            return preferences.forDeveloper(workspaceId, developerId).choice() == AiChoice.CLOUD;
+            return preferences.forDeveloper(developerId).choice() == AiChoice.CLOUD;
         } catch (EntityNotFoundException gone) {
             return false;
         }

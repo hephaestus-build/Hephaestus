@@ -108,16 +108,20 @@ public class TeamSealHandler implements TeamReviewWork {
      * Calls the model at most {@link #CALLS} times. A reply that fails its check, or no reply, gets one more call
      * (V25). So does an accepted reply whose due revisits were missing or failed their own check (V53): the reply with
      * fewer refused revisits is posted, and a revisit refused in it stays silent, counted by its reason. A second call
-     * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out.
+     * that fails without ending the attempt leaves the accepted reply to post: only its revisits are left out. A reply
+     * that the output limit cut makes the next call lean: a reasoning model that spent the limit on its reasoning would
+     * spend it again on the same prompt. When the last call is cut too, the post stays silent as {@code OUTPUT_LIMIT}.
      */
     private CommitResult post(TeamAttemptLease lease, FrozenRoute route, TeamSealRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
         Instant deadline = lease.leasedUntil();
         TeamSealReply.@Nullable Accepted best = null;
+        boolean cut = false;
         for (int asked = 0; asked < CALLS; asked++) {
             var call = new ReviewModelCalls.Call(
-                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt);
+                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt, cut);
             var answer = calls.ask(call);
+            cut = answer instanceof ReviewModelCalls.Answer.Cut;
             if (answer instanceof ReviewModelCalls.Answer.Refused refused) {
                 // The commit can wait past the lease for a member's row, so a final refusal renews it first.
                 // The refusal is counted before that, because a lease that already ended cannot be renewed.
@@ -144,12 +148,10 @@ public class TeamSealHandler implements TeamReviewWork {
             if (best != null && missed(best) == 0) break;
         }
         if (best == null) {
+            var silent = cut ? ReviewOutcome.OUTPUT_LIMIT : ReviewOutcome.ANSWER_INVALID;
             return counted(
-                    ReviewOutcome.ANSWER_INVALID,
-                    attempts.commit(
-                            lease,
-                            new Outcome.Reviewed(new ReviewDecision(
-                                    null, ReviewOutcome.ANSWER_INVALID, null, ReviewOutcome.ANSWER_INVALID))));
+                    silent,
+                    attempts.commit(lease, new Outcome.Reviewed(new ReviewDecision(null, silent, null, silent))));
         }
         var post = TeamSealPost.of(lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), best);
         var committed = counted(
@@ -190,6 +192,7 @@ public class TeamSealHandler implements TeamReviewWork {
             case NOTHING_TO_SAY -> MentorCount.TEAM_POST_NOTHING_TO_SAY;
             case NOT_ENABLED -> MentorCount.TEAM_POST_NOT_ENABLED;
             case TOO_LARGE -> MentorCount.TEAM_POST_TOO_LARGE;
+            case OUTPUT_LIMIT -> MentorCount.TEAM_POST_OUTPUT_LIMIT;
             default -> throw new IllegalArgumentException("A team post has no outcome " + outcome.name());
         };
     }
@@ -224,7 +227,7 @@ public class TeamSealHandler implements TeamReviewWork {
      * A team review records its advice and its post; it has no work comment and no contact. The advice is {@code
      * NOT_RUN} here: a silent read made no model call, and the commit of a written post replaces it with what became of
      * the reply's guidance changes. Calls whose replies all failed their check record {@code ANSWER_INVALID} for both,
-     * since no guidance change could be read.
+     * since no guidance change could be read, or {@code OUTPUT_LIMIT} when the output limit cut the last one.
      */
     private static ReviewDecision decision(ReviewOutcome post) {
         return new ReviewDecision(null, ReviewOutcome.NOT_RUN, null, post);

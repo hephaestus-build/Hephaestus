@@ -824,6 +824,7 @@ export type ChangePracticeEditedInRequest = {
  * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
  */
 export type ChangePracticeStateRequest = {
+	expectedVersionId?: string;
 	state: PracticeState;
 };
 
@@ -2286,6 +2287,13 @@ export type DeliveryEvidence = {
 	deliveryStatus: PracticeDeliveryStatus;
 };
 
+/**
+ * The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.
+ */
+export type DismissRestoreNoticeRequest = {
+	restoredAt: Date;
+};
+
 export type DispatchHoldEvidence = {
 	admitted: number;
 	congested: number;
@@ -2437,18 +2445,6 @@ export type FeedbackAccountRef = {
 	id: number;
 };
 
-/**
- * Not sent: a staff feedback read says nothing of the developer's answer
- */
-export type FeedbackAnswer = {
-	/**
-	 * Only for a disagreement, and only for 30 days after the developer gave it
-	 */
-	comment: string | null;
-	createdAt: Date;
-	resolution: FeedbackResolution;
-};
-
 export type FeedbackBasis = {
 	ordinal: number;
 	problemId: string | null;
@@ -2581,19 +2577,6 @@ export type FeedbackDecisionReason =
  */
 export type FeedbackDestination = string;
 
-/**
- * A developer's current disagreement with feedback, as a workspace admin reads it on a result.
- */
-export type FeedbackDisagreement = {
-	/**
-	 * The developer's explanation, only for 30 days after they gave it (ADR 0125)
-	 */
-	comment: string | null;
-	destination: FeedbackDestination;
-	feedbackId: string;
-	respondedAt: Date;
-};
-
 export type FeedbackFilter = "OPEN" | "IN_FLIGHT" | "ON_GITHUB" | "RESOLVED" | "ALL";
 
 export type FeedbackItem = {
@@ -2710,7 +2693,7 @@ export type FeedbackResponse = {
  */
 export type FeedbackResponseRequest = {
 	/**
-	 * Optional explanation; required when resolution is DISAGREE.
+	 * Optional note. Only the recipient reads it, a disagreement's included.
 	 */
 	comment?: string;
 	/**
@@ -3228,8 +3211,8 @@ export type HostPairingRequest = {
 };
 
 /**
- * A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
- * no status, outcome or severity name.
+ * A team review as an editor host shows it. A host can use the outcome and severity codes to style the
+ * server's text. It shows the text even when it does not recognize a code.
  */
 export type HostReview = {
 	audienceText: string;
@@ -3262,6 +3245,7 @@ export type HostReview = {
 export type HostReviewObservation = {
 	citations: Array<HostObservationCitation>;
 	observationId: string;
+	outcome: HostReviewOutcome;
 	outcomeText: string;
 	practiceName: string;
 	problems: Array<HostReviewProblem>;
@@ -3269,8 +3253,14 @@ export type HostReviewObservation = {
 	summary?: string;
 };
 
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type HostReviewOutcome = string;
+
 export type HostReviewProblem = {
 	problemId: string;
+	severity: HostReviewSeverity;
 	severityText: string;
 	summary?: string;
 };
@@ -3283,6 +3273,11 @@ export type HostReviewProblem = {
 export type HostReviewRequest = {
 	versionId: string;
 };
+
+/**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type HostReviewSeverity = string;
 
 /**
  * The team's review of the version: the one this request started, or the one the version already had.
@@ -4269,7 +4264,13 @@ export type LlmUsageByJobType = {
 	unpricedEventCount: number;
 };
 
-export type LoginProviderProviderType = "GITHUB" | "GITLAB" | "SLACK" | "OUTLINE" | "OIDC";
+export type LoginProviderProviderType =
+	| "GITHUB"
+	| "GITLAB"
+	| "SLACK"
+	| "OUTLINE"
+	| "OIDC"
+	| "FIGMA";
 
 /**
  * Admin view of a login provider. The client secret is never included.
@@ -4420,7 +4421,7 @@ export type ModelAssignment = {
 	 */
 	ready: boolean;
 	/**
-	 * The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Empty when the model assignment serves no member.
+	 * The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Practice reviews of a team workspace run on one assignment for all three. Conversations serve no member who has not chosen. Empty when the model assignment serves no member.
 	 */
 	servedTiers: Array<DataHandlingTier>;
 	timeoutSeconds?: number;
@@ -4561,11 +4562,11 @@ export type NotificationPreferences = {
 
 export type OfferTeamReviewSetupRequest = {
 	/**
-	 * A practice of the workspace that is in use.
+	 * Active practices in this workspace that review the same kind of team work.
 	 */
-	practiceId: number;
+	practiceIds: Array<number>;
 	/**
-	 * A new id for each offer. The same id, team and practice again answers with the same setup.
+	 * Use a new ID for each offer. Reuse it with the same team and set of practices to get the same setup.
 	 */
 	requestKey: string;
 };
@@ -5592,6 +5593,20 @@ export type PracticeProfileOverview = {
 	reviewReadiness: MemberReviewReadiness | null;
 	reviewedItems: Array<ItemRef>;
 	window: OverviewWindow;
+};
+
+/**
+ * A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.
+ */
+export type PracticeProposal = {
+	definition: PracticeDefinition;
+	expectedVersionId: string;
+	ownTrialId?: string;
+	slug: string;
+	state: PracticeState;
+	tried: boolean;
+	versionId: string;
+	versionNumber: number;
 };
 
 export type PracticeReadSource = {
@@ -6639,7 +6654,7 @@ export type RefusedCardCommand = {
 	confirmedAt: Date;
 	operationId: string;
 	/**
-	 * An open code: attempt-limit, deadline or work-moved-on
+	 * An open code: attempt-limit, deadline, work-moved-on or restored
 	 */
 	reason: string;
 	settledAt: Date;
@@ -6901,6 +6916,16 @@ export type ResourceCounts = {
 	 * Total resources known to this connection
 	 */
 	total: number;
+};
+
+/**
+ * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
+ * and whether they dismissed the notice for this restore.
+ */
+export type RestoreNotice = {
+	dismissed: boolean;
+	restorePoint: Date;
+	restoredAt: Date;
 };
 
 export type ResultCoverage = {
@@ -7310,10 +7335,6 @@ export type ReviewFeedback = {
 	createdAt: Date;
 	deliveredAt: Date | null;
 	destination: FeedbackDestination;
-	/**
-	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
-	 */
-	disagreedAt: Date | null;
 	id: string;
 	item: ItemRef | null;
 	location: FeedbackLocation;
@@ -7343,10 +7364,6 @@ export type ReviewFeedbackCounts = {
 };
 
 export type ReviewFeedbackDetail = {
-	/**
-	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
-	 */
-	answer: FeedbackAnswer | null;
 	basis: Array<FeedbackBasis>;
 	body: string | null;
 	bodyPreview: string | null;
@@ -7359,10 +7376,6 @@ export type ReviewFeedbackDetail = {
 	decisions: Array<FeedbackDecision>;
 	deliveredAt: Date | null;
 	destination: FeedbackDestination;
-	/**
-	 * Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)
-	 */
-	disagreedAt: Date | null;
 	id: string;
 	item: ItemRef | null;
 	location: FeedbackLocation;
@@ -7646,7 +7659,6 @@ export type ReviewProblem = {
 	 */
 	capturedAt: Date | null;
 	currentness: Currentness;
-	disagreedAt: Date | null;
 	endLine: null | number;
 	evidenceHidden: boolean;
 	group: GroupRef | null;
@@ -7687,7 +7699,6 @@ export type ReviewProblemDetail = {
 	 */
 	capturedAt: Date | null;
 	currentness: Currentness;
-	disagreedAt: Date | null;
 	endLine: null | number;
 	evidenceHidden: boolean;
 	group: GroupRef | null;
@@ -7769,7 +7780,6 @@ export type ReviewReadinessBlocker =
 	| "NO_AI"
 	| "OUTSIDE_REVIEW_SCOPE"
 	| "NOT_ELIGIBLE"
-	| "CHOICE_REQUIRED"
 	| "NO_MODEL"
 	| "NO_PRACTICE"
 	| "ON_REQUEST_ONLY";
@@ -7852,7 +7862,6 @@ export type ReviewResultDetail = {
 	capturedAt: Date | null;
 	coverage: HostCoverage | null;
 	currentness: Currentness;
-	disagreements: Array<FeedbackDisagreement>;
 	endReason: ResultEndReason | null;
 	endedAt: Date | null;
 	evidence: ResultEvidence | null;
@@ -9304,7 +9313,7 @@ export type TeamProject = {
 export type TeamProjectDisclosure =
 	| "JOINING_MAKES_YOU_A_WORKSPACE_MEMBER"
 	| "TEAM_HISTORY_IS_SHARED"
-	| "COURSE_AI_RULE"
+	| "TEAM_AI_RULE"
 	| "PERSONAL_CONVERSATIONS_STAY_PRIVATE";
 
 /**
@@ -9326,6 +9335,10 @@ export type TeamProjectJoin = {
  */
 export type TeamProjectJoinLink = {
 	createdAt: Date;
+	/**
+	 * The time after which the link no longer works
+	 */
+	expiresAt: Date;
 	/**
 	 * Whether only current members of the workspace can join through the link. True when the workspace's members come from a provider roster sync, which would remove a person who joined by the link at its next run
 	 */
@@ -9463,7 +9476,7 @@ export type TeamReviewRequested = {
 };
 
 /**
- * The review setup that a team project is offered: one version, which never changes what it names.
+ * The review setup that a team project is offered and the practices it contains at the time of the offer.
  */
 export type TeamReviewSetup = {
 	/**
@@ -9471,9 +9484,9 @@ export type TeamReviewSetup = {
 	 */
 	id: string;
 	/**
-	 * The practice that reviews the team's work.
+	 * The practices that review the team's work, in ascending ID order.
 	 */
-	practiceId: number;
+	practiceIds: Array<number>;
 };
 
 /**
@@ -11099,7 +11112,6 @@ export type WorkspaceMembership = {
  */
 export type WorkspaceOnboarding = {
 	aiChoice?: AiChoice;
-	aiChoiceRequired: boolean;
 	aiOptions: Array<WorkspaceAiOption>;
 	/**
 	 * Why Hephaestus declines this member here, by the rule that admits each question; null when Hephaestus can answer
@@ -11126,12 +11138,7 @@ export type WorkspaceOnboardingLink = {
 	teamName?: string;
 };
 
-/**
- * <code>aiChoiceRequired</code> is read on GET and ignored on PUT: the server latches it the first time
- * the setup page is enabled and never clears it.
- */
 export type WorkspaceOnboardingSettings = {
-	aiChoiceRequired: boolean;
 	enabled: boolean;
 	requiredConnectionIds: Array<number>;
 	revision: number;
@@ -17646,6 +17653,74 @@ export type AnswerPublicActivityOnboardingResponses = {
 export type AnswerPublicActivityOnboardingResponse =
 	AnswerPublicActivityOnboardingResponses[keyof AnswerPublicActivityOnboardingResponses];
 
+export type GetRestoreNoticeData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/user/restore-notice";
+};
+
+export type GetRestoreNoticeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetRestoreNoticeError = GetRestoreNoticeErrors[keyof GetRestoreNoticeErrors];
+
+export type GetRestoreNoticeResponses = {
+	/**
+	 * The notice
+	 */
+	200: RestoreNotice;
+	/**
+	 * The instance was never restored, or the account is newer than the restore
+	 */
+	204: void;
+};
+
+export type GetRestoreNoticeResponse = GetRestoreNoticeResponses[keyof GetRestoreNoticeResponses];
+
+export type DismissRestoreNoticeData = {
+	body: DismissRestoreNoticeRequest;
+	path?: never;
+	query?: never;
+	url: "/user/restore-notice";
+};
+
+export type DismissRestoreNoticeErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DismissRestoreNoticeError =
+	DismissRestoreNoticeErrors[keyof DismissRestoreNoticeErrors];
+
+export type DismissRestoreNoticeResponses = {
+	/**
+	 * The notice
+	 */
+	200: RestoreNotice;
+	/**
+	 * The instance was never restored, or the account is newer than the restore
+	 */
+	204: void;
+};
+
+export type DismissRestoreNoticeResponse =
+	DismissRestoreNoticeResponses[keyof DismissRestoreNoticeResponses];
+
 export type RevokeOtherSessionsData = {
 	body?: never;
 	path?: never;
@@ -19033,7 +19108,7 @@ export type GetTeamProjectJoinLinkData = {
 
 export type GetTeamProjectJoinLinkErrors = {
 	/**
-	 * The team project has no join link or does not exist, or team mentoring is off
+	 * The team project has no working join link or does not exist, or team mentoring is off
 	 */
 	404: ProblemDetail;
 	/**
@@ -19096,7 +19171,7 @@ export type CreateTeamProjectJoinLinkError =
 
 export type CreateTeamProjectJoinLinkResponses = {
 	/**
-	 * The team's existing join link
+	 * The team's working join link, made earlier
 	 */
 	200: TeamProjectJoinLink;
 	/**
@@ -19264,6 +19339,10 @@ export type OfferTeamReviewSetupData = {
 
 export type OfferTeamReviewSetupErrors = {
 	/**
+	 * Choose 1 to 20 distinct positive practice IDs and supply a request key
+	 */
+	400: ProblemDetail;
+	/**
 	 * The workspace has no such team project or no such practice in use, or team mentoring is off
 	 */
 	404: ProblemDetail;
@@ -19272,7 +19351,7 @@ export type OfferTeamReviewSetupErrors = {
 	 */
 	409: ProblemDetail;
 	/**
-	 * The practice does not review team work
+	 * The practices do not all review the same kind of team work
 	 */
 	422: ProblemDetail;
 	/**
@@ -19290,7 +19369,7 @@ export type OfferTeamReviewSetupError =
 
 export type OfferTeamReviewSetupResponses = {
 	/**
-	 * The setup, new or offered earlier with the same request key, team and practice
+	 * The setup, new or offered earlier with the same request key, team and set of practices
 	 */
 	201: TeamReviewSetup;
 };
@@ -22716,6 +22795,42 @@ export type ListPracticeDraftsResponses = {
 export type ListPracticeDraftsResponse =
 	ListPracticeDraftsResponses[keyof ListPracticeDraftsResponses];
 
+export type ListPracticeProposalsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-drafts/proposals";
+};
+
+export type ListPracticeProposalsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListPracticeProposalsError =
+	ListPracticeProposalsErrors[keyof ListPracticeProposalsErrors];
+
+export type ListPracticeProposalsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<PracticeProposal>;
+};
+
+export type ListPracticeProposalsResponse =
+	ListPracticeProposalsResponses[keyof ListPracticeProposalsResponses];
+
 export type DeletePracticeDraftData = {
 	body?: never;
 	path: {
@@ -25565,7 +25680,6 @@ export type ListReviewProblemsData = {
 		currentness?: Currentness;
 		markedIncorrect?: boolean;
 		accepted?: boolean;
-		disagreed?: boolean;
 		from?: Date;
 		to?: Date;
 		resultId?: string;
@@ -25693,7 +25807,6 @@ export type ListReviewResultsData = {
 		currentness?: Currentness;
 		markedIncorrect?: boolean;
 		accepted?: boolean;
-		disagreed?: boolean;
 		from?: Date;
 		to?: Date;
 		sort?: ResultSort;
@@ -27552,7 +27665,7 @@ export type ListTeamReviewResultsErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Evidence no longer available: the work that the review read ended
+	 * Evidence no longer available: the work that the review read ended or is withheld
 	 */
 	410: ProblemDetail;
 	/**

@@ -230,7 +230,7 @@ tags:
      is removed or belongs to another workspace, as for one that does not exist.
   name: team-project-work-end
 - description: |-
-    A workspace admin offers a team project the practice that reviews its work (ADR 0165). Every route answers 404 while
+    A workspace admin offers a team project the practices that review its work (ADR 0165). Every route answers 404 while
      team mentoring is off in the workspace, as the other team project routes do.
   name: team-review-setup
 - description: |-
@@ -7036,6 +7036,69 @@ paths:
       summary: Show or hide yourself and finish this workspace's onboarding
       tags:
       - public-activity-onboarding
+  /user/restore-notice:
+    get:
+      operationId: getRestoreNotice
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreNotice"
+          description: The notice
+        "204":
+          description: "The instance was never restored, or the account is newer than\
+            \ the restore"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the notice of the last restore
+      tags:
+      - Account
+    put:
+      description: Hides the notice on every device. A restoredAt of an older restore
+        changes nothing.
+      operationId: dismissRestoreNotice
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DismissRestoreNoticeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreNotice"
+          description: The notice
+        "204":
+          description: "The instance was never restored, or the account is newer than\
+            \ the restore"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Dismiss the notice of the last restore
+      tags:
+      - Account
   /user/sessions:
     delete:
       description: |-
@@ -8794,8 +8857,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The team project has no join link or does not exist, or team\
-            \ mentoring is off"
+          description: "The team project has no working join link or does not exist,\
+            \ or team mentoring is off"
         "4XX":
           content:
             application/problem+json:
@@ -8812,9 +8875,12 @@ paths:
       tags:
       - team-project
     post:
-      description: "Any current member of the workspace who has the link can join\
-        \ the team. A team has one link; a repeated call answers it unchanged. To\
-        \ replace a link, revoke it and make a new one."
+      description: "A signed-in person who has the link can join the team, and becomes\
+        \ a member of the workspace if they are not one. Where the workspace's members\
+        \ come from a provider roster sync, only current members can join. A team\
+        \ has one link, which stops working 30 days after it was made. A repeated\
+        \ call answers a working link unchanged and replaces an expired one. To end\
+        \ a link sooner, revoke it."
       operationId: createTeamProjectJoinLink
       parameters:
       - description: Workspace slug
@@ -8838,7 +8904,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TeamProjectJoinLink"
-          description: The team's existing join link
+          description: "The team's working join link, made earlier"
         "201":
           content:
             application/json:
@@ -9045,8 +9111,9 @@ paths:
       tags:
       - team-review-setup
     post:
-      description: Each offer is a new setup and replaces the team's last one. A review
-        that already started keeps the setup it started with.
+      description: Offer a set of practices that review the same kind of team work.
+        Each new offer replaces the team's last setup. A review that already started
+        keeps its setup.
       operationId: offerTeamReviewSetup
       parameters:
       - description: Workspace slug
@@ -9077,7 +9144,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/TeamReviewSetup"
           description: "The setup, new or offered earlier with the same request key,\
-            \ team and practice"
+            \ team and set of practices"
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Choose 1 to 20 distinct positive practice IDs and supply a
+            request key
         "404":
           content:
             application/problem+json:
@@ -9097,7 +9171,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The practice does not review team work
+          description: The practices do not all review the same kind of team work
         "4XX":
           content:
             application/problem+json:
@@ -9110,7 +9184,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Offer a team project one practice as its review setup
+      summary: Offer a team project a set of practices as its review setup
       tags:
       - team-review-setup
   /workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end:
@@ -13358,6 +13432,43 @@ paths:
       summary: List the draft practices
       tags:
       - practice-draft
+  /workspaces/{workspaceSlug}/practice-drafts/proposals:
+    get:
+      operationId: listPracticeProposals
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PracticeProposal"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Review draft practices and proposed definitions
+      tags:
+      - practice-draft
   /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}:
     delete:
       operationId: deletePracticeDraft
@@ -17102,11 +17213,6 @@ paths:
         schema:
           type: boolean
       - in: query
-        name: disagreed
-        required: false
-        schema:
-          type: boolean
-      - in: query
         name: from
         required: false
         schema:
@@ -17330,11 +17436,6 @@ paths:
           type: boolean
       - in: query
         name: accepted
-        required: false
-        schema:
-          type: boolean
-      - in: query
-        name: disagreed
         required: false
         schema:
           type: boolean
@@ -19717,7 +19818,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: "Evidence no longer available: the work that the review read\
-            \ ended"
+            \ ended or is withheld"
         "4XX":
           content:
             application/problem+json:
@@ -22751,6 +22852,9 @@ components:
       description: The state to move a draft practice to. Only <code>ACTIVE</code>
         is a change a draft can make.
       properties:
+        expectedVersionId:
+          type: string
+          pattern: "[1-9][0-9]*"
         state:
           $ref: "#/components/schemas/PracticeState"
       required:
@@ -24916,6 +25020,16 @@ components:
           $ref: "#/components/schemas/PracticeDeliveryStatus"
       required:
       - deliveryStatus
+    DismissRestoreNoticeRequest:
+      type: object
+      description: The <code>restoredAt</code> of the notice that the person saw.
+        A value of an older restore dismisses nothing.
+      properties:
+        restoredAt:
+          type: string
+          format: date-time
+      required:
+      - restoredAt
     DispatchHoldEvidence:
       type: object
       properties:
@@ -25197,26 +25311,6 @@ components:
       required:
       - displayName
       - id
-    FeedbackAnswer:
-      type: object
-      description: "Not sent: a staff feedback read says nothing of the developer's\
-        \ answer"
-      properties:
-        comment:
-          type:
-          - string
-          - "null"
-          description: "Only for a disagreement, and only for 30 days after the developer\
-            \ gave it"
-        createdAt:
-          type: string
-          format: date-time
-        resolution:
-          $ref: "#/components/schemas/FeedbackResolution"
-      required:
-      - comment
-      - createdAt
-      - resolution
     FeedbackBasis:
       type: object
       properties:
@@ -25529,30 +25623,6 @@ components:
       - ON_WORK
       - PRACTICE_PAGE
       - CONVERSATION
-    FeedbackDisagreement:
-      type: object
-      description: "A developer's current disagreement with feedback, as a workspace\
-        \ admin reads it on a result."
-      properties:
-        comment:
-          type:
-          - string
-          - "null"
-          description: "The developer's explanation, only for 30 days after they gave\
-            \ it (ADR 0125)"
-        destination:
-          $ref: "#/components/schemas/FeedbackDestination"
-        feedbackId:
-          type: string
-          format: uuid
-        respondedAt:
-          type: string
-          format: date-time
-      required:
-      - comment
-      - destination
-      - feedbackId
-      - respondedAt
     FeedbackFilter:
       type: string
       enum:
@@ -25796,7 +25866,8 @@ components:
       properties:
         comment:
           type: string
-          description: Optional explanation; required when resolution is DISAGREE.
+          description: "Optional note. Only the recipient reads it, a disagreement's\
+            \ included."
           maxLength: 2000
           minLength: 0
         resolution:
@@ -26560,8 +26631,8 @@ components:
     HostReview:
       type: object
       description: |-
-        A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
-         no status, outcome or severity name.
+        A team review as an editor host shows it. A host can use the outcome and severity codes to style the
+         server's text. It shows the text even when it does not recognize a code.
       properties:
         audienceText:
           type: string
@@ -26615,6 +26686,8 @@ components:
         observationId:
           type: string
           format: uuid
+        outcome:
+          $ref: "#/components/schemas/HostReviewOutcome"
         outcomeText:
           type: string
         practiceName:
@@ -26631,22 +26704,35 @@ components:
       required:
       - citations
       - observationId
+      - outcome
       - outcomeText
       - practiceName
       - problems
       - recordedAt
+    HostReviewOutcome:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - MET
+      - NOT_MET
+      - DOES_NOT_APPLY
+      - COULD_NOT_DETERMINE
     HostReviewProblem:
       type: object
       properties:
         problemId:
           type: string
           format: uuid
+        severity:
+          $ref: "#/components/schemas/HostReviewSeverity"
         severityText:
           type: string
         summary:
           type: string
       required:
       - problemId
+      - severity
       - severityText
     HostReviewRequest:
       type: object
@@ -26660,6 +26746,15 @@ components:
           format: uuid
       required:
       - versionId
+    HostReviewSeverity:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - CRITICAL
+      - MAJOR
+      - MINOR
+      - TRIVIAL
     HostReviewStarted:
       type: object
       description: "The team's review of the version: the one this request started,\
@@ -27011,6 +27106,7 @@ components:
       - GITLAB
       - SLACK
       - OUTLINE
+      - FIGMA
       - OIDC
     IdentityProviderView:
       type: object
@@ -27214,6 +27310,7 @@ components:
       - SCM
       - MESSAGING
       - DOCUMENTATION
+      - SUBMISSION
     IntegrationKind:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -27223,6 +27320,7 @@ components:
       - GITLAB
       - SLACK
       - OUTLINE
+      - FIGMA
     IntegrationState:
       type: string
       enum:
@@ -28198,6 +28296,7 @@ components:
       - SLACK
       - OUTLINE
       - OIDC
+      - FIGMA
     LoginProviderView:
       type: object
       description: Admin view of a login provider. The client secret is never included.
@@ -28434,8 +28533,10 @@ components:
           type: array
           description: "The members this model assignment serves now, named by the\
             \ tier of their choice: IN_HOUSE and CLOUD for the members who chose them,\
-            \ UNDECLARED for the members who have not chosen. Empty when the model\
-            \ assignment serves no member."
+            \ UNDECLARED for the members who have not chosen. Practice reviews of\
+            \ a team workspace run on one assignment for all three. Conversations\
+            \ serve no member who has not chosen. Empty when the model assignment\
+            \ serves no member."
           items:
             $ref: "#/components/schemas/DataHandlingTier"
         timeoutSeconds:
@@ -28675,18 +28776,24 @@ components:
     OfferTeamReviewSetupRequest:
       type: object
       properties:
-        practiceId:
-          type: integer
-          format: int64
-          description: A practice of the workspace that is in use.
-          exclusiveMinimum: 0
+        practiceIds:
+          type: array
+          description: Active practices in this workspace that review the same kind
+            of team work.
+          items:
+            type: integer
+            format: int64
+            minimum: 1
+          maxItems: 20
+          minItems: 1
+          uniqueItems: true
         requestKey:
           type: string
           format: uuid
-          description: "A new id for each offer. The same id, team and practice again\
-            \ answers with the same setup."
+          description: Use a new ID for each offer. Reuse it with the same team and
+            set of practices to get the same setup.
       required:
-      - practiceId
+      - practiceIds
       - requestKey
     OffsetPageDTOAdminAccountView:
       type: object
@@ -30544,6 +30651,37 @@ components:
       - reviewReadiness
       - reviewedItems
       - window
+    PracticeProposal:
+      type: object
+      description: "A draft or a definition saved beside a practice in use, and the\
+        \ caller's latest finished trial, if any."
+      properties:
+        definition:
+          $ref: "#/components/schemas/PracticeDefinition"
+        expectedVersionId:
+          type: string
+        ownTrialId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        state:
+          $ref: "#/components/schemas/PracticeState"
+        tried:
+          type: boolean
+        versionId:
+          type: string
+        versionNumber:
+          type: integer
+          format: int32
+      required:
+      - definition
+      - expectedVersionId
+      - slug
+      - state
+      - tried
+      - versionId
+      - versionNumber
     PracticeReadSource:
       type: object
       properties:
@@ -31831,6 +31969,7 @@ components:
           - GITLAB
           - SLACK
           - OUTLINE
+          - FIGMA
       required:
       - provider
     ProviderResourceAdapterResourceType:
@@ -32574,7 +32713,7 @@ components:
           format: uuid
         reason:
           type: string
-          description: "An open code: attempt-limit, deadline or work-moved-on"
+          description: "An open code: attempt-limit, deadline, work-moved-on or restored"
         settledAt:
           type: string
           format: date-time
@@ -33002,6 +33141,24 @@ components:
       - pending
       - stale
       - total
+    RestoreNotice:
+      type: object
+      description: |-
+        What a person sees after a database restore: when it finished, the time of the backup that the database came from,
+         and whether they dismissed the notice for this restore.
+      properties:
+        dismissed:
+          type: boolean
+        restorePoint:
+          type: string
+          format: date-time
+        restoredAt:
+          type: string
+          format: date-time
+      required:
+      - dismissed
+      - restorePoint
+      - restoredAt
     ResultCoverage:
       discriminator:
         propertyName: source
@@ -34113,13 +34270,6 @@ components:
           format: date-time
         destination:
           $ref: "#/components/schemas/FeedbackDestination"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "Always null: a staff feedback read says nothing of the developer's\
-            \ answer (ADR 0125)"
         id:
           type: string
           format: uuid
@@ -34169,7 +34319,6 @@ components:
       - createdAt
       - deliveredAt
       - destination
-      - disagreedAt
       - id
       - item
       - location
@@ -34221,14 +34370,6 @@ components:
     ReviewFeedbackDetail:
       type: object
       properties:
-        answer:
-          anyOf:
-          - $ref: "#/components/schemas/FeedbackAnswer"
-            description: "Always null: a staff feedback read says nothing of the developer's\
-              \ answer (ADR 0125)"
-          - type: "null"
-          description: "Always null: a staff feedback read says nothing of the developer's\
-            \ answer (ADR 0125)"
         basis:
           type: array
           items:
@@ -34271,13 +34412,6 @@ components:
           format: date-time
         destination:
           $ref: "#/components/schemas/FeedbackDestination"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
-          description: "Always null: a staff feedback read says nothing of the developer's\
-            \ answer (ADR 0125)"
         id:
           type: string
           format: uuid
@@ -34325,7 +34459,6 @@ components:
         withdrawn:
           type: boolean
       required:
-      - answer
       - basis
       - body
       - bodyPreview
@@ -34338,7 +34471,6 @@ components:
       - decisions
       - deliveredAt
       - destination
-      - disagreedAt
       - id
       - item
       - location
@@ -35008,11 +35140,6 @@ components:
             \ Null when the capture record is missing."
         currentness:
           $ref: "#/components/schemas/Currentness"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
         endLine:
           type:
           - "null"
@@ -35080,7 +35207,6 @@ components:
       - acceptedAt
       - capturedAt
       - currentness
-      - disagreedAt
       - endLine
       - evidenceHidden
       - group
@@ -35136,11 +35262,6 @@ components:
             \ Null when the capture record is missing."
         currentness:
           $ref: "#/components/schemas/Currentness"
-        disagreedAt:
-          type:
-          - string
-          - "null"
-          format: date-time
         endLine:
           type:
           - "null"
@@ -35212,7 +35333,6 @@ components:
       - acceptedAt
       - capturedAt
       - currentness
-      - disagreedAt
       - endLine
       - evidenceHidden
       - group
@@ -35355,7 +35475,6 @@ components:
       - NO_AI
       - OUTSIDE_REVIEW_SCOPE
       - NOT_ELIGIBLE
-      - CHOICE_REQUIRED
       - NO_MODEL
       - NO_PRACTICE
       - ON_REQUEST_ONLY
@@ -35584,10 +35703,6 @@ components:
           - type: "null"
         currentness:
           $ref: "#/components/schemas/Currentness"
-        disagreements:
-          type: array
-          items:
-            $ref: "#/components/schemas/FeedbackDisagreement"
         endReason:
           anyOf:
           - $ref: "#/components/schemas/ResultEndReason"
@@ -35685,7 +35800,6 @@ components:
       - capturedAt
       - coverage
       - currentness
-      - disagreements
       - endReason
       - endedAt
       - evidence
@@ -38363,7 +38477,7 @@ components:
       enum:
       - JOINING_MAKES_YOU_A_WORKSPACE_MEMBER
       - TEAM_HISTORY_IS_SHARED
-      - COURSE_AI_RULE
+      - TEAM_AI_RULE
       - PERSONAL_CONVERSATIONS_STAY_PRIVATE
     TeamProjectJoin:
       type: object
@@ -38400,6 +38514,10 @@ components:
         createdAt:
           type: string
           format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+          description: The time after which the link no longer works
         onlyCurrentMembersCanJoin:
           type: boolean
           description: "Whether only current members of the workspace can join through\
@@ -38412,6 +38530,7 @@ components:
             \ never in its path or query"
       required:
       - createdAt
+      - expiresAt
       - onlyCurrentMembersCanJoin
       - token
     TeamProjectJoinPreview:
@@ -38599,20 +38718,23 @@ components:
       - reviewId
     TeamReviewSetup:
       type: object
-      description: "The review setup that a team project is offered: one version,\
-        \ which never changes what it names."
+      description: The review setup that a team project is offered and the practices
+        it contains at the time of the offer.
       properties:
         id:
           type: string
           format: uuid
           description: The setup. A member submits work for review with it.
-        practiceId:
-          type: integer
-          format: int64
-          description: The practice that reviews the team's work.
+        practiceIds:
+          type: array
+          description: "The practices that review the team's work, in ascending ID\
+            \ order."
+          items:
+            type: integer
+            format: int64
       required:
       - id
-      - practiceId
+      - practiceIds
     TeamRevisit:
       type: object
       description: What a later review says about a decision that the team recorded.
@@ -40837,8 +40959,6 @@ components:
       properties:
         aiChoice:
           $ref: "#/components/schemas/AiChoice"
-        aiChoiceRequired:
-          type: boolean
         aiOptions:
           type: array
           items:
@@ -40863,7 +40983,6 @@ components:
             or a repository in review scope. Present only for workspace admins and
             owners.
       required:
-      - aiChoiceRequired
       - aiOptions
       - enabled
       - links
@@ -40898,12 +41017,7 @@ components:
       - required
     WorkspaceOnboardingSettings:
       type: object
-      description: |-
-        <code>aiChoiceRequired</code> is read on GET and ignored on PUT: the server latches it the first time
-         the setup page is enabled and never clears it.
       properties:
-        aiChoiceRequired:
-          type: boolean
         enabled:
           type: boolean
         requiredConnectionIds:
@@ -40918,7 +41032,6 @@ components:
           type: integer
           format: int64
       required:
-      - aiChoiceRequired
       - enabled
       - requiredConnectionIds
       - revision

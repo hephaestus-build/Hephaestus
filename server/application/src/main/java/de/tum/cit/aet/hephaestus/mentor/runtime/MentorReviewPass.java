@@ -18,9 +18,9 @@ import org.springframework.stereotype.Component;
 /**
  * Runs the mentor's review work on its own thread while {@link MentorReviewProperties#enabled()} is set: for each
  * account and then each project team with review work, the intake of its sealed reviews, then the control pass over its
- * review requests; then the intake and control pass of each work place with a sealed review (ADR 0160). All are
- * database only and skip a row that another transaction
- * holds, so every replica can run them at once. The review attempts, which call a model, run on their own schedule
+ * review requests, and for a team over its members' questions too; then the intake and control pass of each work place
+ * with a sealed review (ADR 0160). All are database only and skip a row that another transaction holds, so every
+ * replica can run them at once. The review attempts, which call a model, run on their own schedule
  * ({@link MentorReviewRunner}), so a slow call never delays this pass. A step that fails for an owner is counted
  * ({@link MentorMetrics#REVIEW_PASS_FAILURES}) and passed over until the next run, and the account's other step still
  * runs. Each review request that the control pass ends counts as {@code NOT_RUN} in
@@ -135,9 +135,11 @@ public class MentorReviewPass {
                     failed("intake");
                     log.warn("The mentor's review intake failed for one team; the next run tries it again", failed);
                 }
-                // A failed intake must not keep the team's overdue work from ending.
+                // A failed intake must not keep the team's overdue work from ending. A member's question that ran
+                // out of time or claims ends too; it writes nothing in the thread.
                 try {
                     var _ = teamAttempts.control(team, MentorRequest.Kind.REVIEW, EVENTS_PER_ACCOUNT);
+                    var _ = teamAttempts.control(team, MentorRequest.Kind.MESSAGE, EVENTS_PER_ACCOUNT);
                 } catch (TeamReviewEndings.Busy _) {
                     log.debug("A team's review ending found its rows held; the next run tries it again");
                 } catch (RuntimeException failed) {

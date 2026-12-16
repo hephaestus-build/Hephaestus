@@ -40,11 +40,10 @@ class FeedbackRestoreWrites {
         if (!evidence.recovered().isEmpty()) {
             recoverPosted(row, evidence);
             // A send that reconciles an uncertain write ends here, not in its own finish: the recovered copies resolve
-            // that write, or its work-target lane stays blocked for every later copy. Only copies found by their own
-            // key prove it: a part found by its lane alone leaves the write to the send's readback.
-            if (evidence.byOwnKey())
-                PriorWrites.resolve(
-                        actions, workspaceId, check.payload(), copies.lockByFeedbackId(workspaceId, row.getId()));
+            // that write, or its work-target lane stays blocked for every later copy. A started copy took a receipt
+            // above only from its own marker.
+            PriorWrites.resolve(
+                    actions, workspaceId, check.payload(), copies.lockByFeedbackId(workspaceId, row.getId()));
         }
         var adoption = evidence.adoption();
         if (adoption != null)
@@ -62,12 +61,12 @@ class FeedbackRestoreWrites {
         var at = clock.instant();
         boolean changed = false;
         for (var copy : copies.lockByFeedbackId(workspaceId, row.getId())) {
-            if (!FeedbackRestoreLookup.awaitsReceipt(copy)) continue;
             var marker = evidence.recovered().get(FeedbackRestoreLookup.part(copy));
-            if (marker != null)
-                changed |= copies.recoverPosted(
-                                workspaceId, row.getId(), copy.getId(), marker.nativeRef(), marker.threadRef(), at)
-                        > 0;
+            if (marker == null) continue;
+            if (copy.getWriteStartedAt() != null
+                    && !FeedbackRestoreLookup.StartedPart.of(copy).matches(marker)) continue;
+            if (FeedbackRestoreLookup.awaitsReceipt(copy))
+                changed |= copies.recoverPosted(workspaceId, row.getId(), copy.getId(), marker, at) > 0;
         }
         if (changed) {
             var projection = FeedbackSendStateMachine.project(row, copies.lockByFeedbackId(workspaceId, row.getId()));

@@ -80,6 +80,7 @@ const ICONS: Record<string, LucideIcon | typeof GitHubIcon> = {
 	scans: FileSearch,
 	members: BookUser,
 	"team-setup": Network,
+	"team-projects": Users,
 	"member-onboarding": Handshake,
 	integrations: PlugZapIcon,
 	"workspace-ai-models": BrainCircuit,
@@ -162,20 +163,34 @@ export interface CommandPaletteProps {
 	onAsk?: (query: string) => void;
 }
 
+/**
+ * Where a command put focus, such as the draft in the open conversation panel. UI SDK returns focus
+ * after `onOpenChangeComplete` ran the command, so without this it takes focus back from the command.
+ */
+function focusMovedByCommand() {
+	const active = document.activeElement;
+	return active instanceof HTMLElement && active !== document.body ? active : undefined;
+}
+
 /** Find a page or an action by name, and go there or run it. */
 export function CommandPalette({ open, onOpenChange, ...search }: CommandPaletteProps) {
 	const chosen = useRef<(() => void) | undefined>(undefined);
+	// Only a command that ran keeps the focus it moved. Escape returns focus where it was.
+	const ran = useRef(false);
 	return (
 		<CommandDialog
 			title="Search pages and actions"
 			description="Type to filter. Enter goes to the highlighted page or runs the highlighted action."
 			open={open}
 			onOpenChange={onOpenChange}
+			finalFocus={() => (ran.current ? focusMovedByCommand() : undefined)}
 			onOpenChangeComplete={(isOpen) => {
 				const run = chosen.current;
 				chosen.current = undefined;
+				ran.current = false;
 				if (!isOpen && run) {
 					run();
+					ran.current = true;
 				}
 			}}
 		>

@@ -30,6 +30,7 @@ beforeEach(() => {
 	vi.setSystemTime(new Date("2026-09-07T12:00:00Z"));
 });
 afterEach(() => {
+	vi.unstubAllGlobals();
 	vi.useRealTimers();
 	vi.restoreAllMocks();
 });
@@ -60,10 +61,55 @@ function mountSession(expiresInSec = 61) {
 			</StrictMode>
 		),
 	});
-	return { refreshCalls: () => refreshCalls, userCalls: () => userCalls, unmount };
+	return { queryClient, refreshCalls: () => refreshCalls, userCalls: () => userCalls, unmount };
+}
+
+function stubNavigation() {
+	const reload = vi.fn();
+	const assign = vi.fn();
+	vi.stubGlobal("location", {
+		reload,
+		assign,
+		pathname: "/settings",
+		search: "",
+		origin: "http://localhost",
+	});
+	return { reload, assign };
 }
 
 describe("useSessionKeepAlive", () => {
+	it("keeps the tab and its data when the same account renews", async () => {
+		const { reload, assign } = stubNavigation();
+		const { queryClient } = mountSession();
+		queryClient.setQueryData(["private"], "previous answer");
+		const renewed = userPayload(3600);
+		server.use(http.get("*/user", () => HttpResponse.json(renewed)));
+		await advance(1000);
+		await act(async () =>
+			vi.waitFor(() =>
+				expect(queryClient.getQueryData(getCurrentUserQueryKey())).toMatchObject(renewed),
+			),
+		);
+		expect(queryClient.getQueryData(["private"])).toBe("previous answer");
+		expect(assign).not.toHaveBeenCalled();
+		expect(reload).not.toHaveBeenCalled();
+	});
+
+	it("clears the tab and asks for sign-in when the identity is refused after renewal", async () => {
+		const { reload, assign } = stubNavigation();
+		const { queryClient } = mountSession();
+		queryClient.setQueryData(["private"], "previous answer");
+		server.use(http.get("*/user", () => new HttpResponse(null, { status: 401 })));
+		await advance(1000);
+		await act(async () =>
+			vi.waitFor(() =>
+				expect(assign).toHaveBeenCalledWith("http://localhost/login?returnTo=%2Fsettings"),
+			),
+		);
+		expect(queryClient.getQueryData(["private"])).toBeUndefined();
+		expect(reload).not.toHaveBeenCalled();
+	});
+
 	it("renews once on mount even when Strict Mode replays the effect", async () => {
 		const session = mountSession();
 		await advance(1000);

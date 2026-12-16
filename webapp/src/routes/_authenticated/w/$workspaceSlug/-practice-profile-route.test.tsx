@@ -2113,20 +2113,26 @@ describe("Get started", () => {
 
 	it("waits in the sidebar while a step is open, opens nothing by itself, and Continue leads to the step", async () => {
 		server.use(
-			dayOneOverview({ ...READY_REVIEW_READINESS, blocker: "CHOICE_REQUIRED" }),
-			onboardingAnswers({ enabled: true, aiChoiceRequired: true, links: [GITLAB_LINK] }),
+			dayOneOverview({ ...READY_REVIEW_READINESS, blocker: "NOT_ELIGIBLE" }),
+			onboardingAnswers({
+				enabled: true,
+				links: [GITLAB_LINK],
+				aiOptions: [
+					{ choice: "CLOUD", conversationReady: true, practiceReviewsReady: true, models: [] },
+				],
+			}),
 		);
 		await renderProfile();
 		await getStartedPill("0 of 3");
 		expect(screen.queryByRole("dialog", { name: "Get started" })).toBeNull();
 		const card = await openGetStarted("0 of 3");
 		const next = within(card).getByRole("link", {
-			name: "Continue: Choose how AI handles your work",
+			name: "Continue: Choose which AI may answer your questions",
 		});
 		const href = new URL(String(next.getAttribute("href")), "https://app.invalid");
 		expect(href.pathname).toBe("/w/acme/onboarding");
 		expect(href.searchParams.get("returnTo")).toBe(PAGE);
-		// The review waits for the choice above it, so it offers no second way on.
+		// The review waits for the account above it, so it offers no second way on.
 		within(card).getByText("Cannot start yet");
 	});
 

@@ -12,7 +12,7 @@ const readyBinding: ModelAssignment = {
 	enabled: true,
 	ready: true,
 	instanceModelId: 20,
-	servedTiers: ["IN_HOUSE", "CLOUD"],
+	servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
 };
 const settings = reviewSettings({ deliverToMerged: false, cooldownMinutes: 15 });
 const repositories = {

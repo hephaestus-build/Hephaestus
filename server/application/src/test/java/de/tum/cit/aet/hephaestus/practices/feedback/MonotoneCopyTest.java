@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.WorkCopyGenerations;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class MonotoneCopyTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
-    private WorkCopyGenerationRepository generations;
+    private WorkCopyGenerations generations;
 
     @Test
     void neverPostsAnUnstartedCopyBelowTheRestoredFloor() {

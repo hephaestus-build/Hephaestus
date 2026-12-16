@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decisions 2, 3, 7 and 9. [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) decision 8.
 
-**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow). The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-private-disagreement-stays-private) (accepted, Felix 12-05 call) for decision 4. The [amendment of 2026-12-06](#amendment-of-2026-12-06-an-operator-is-not-a-default-reader) (accepted) for decision 8 and for elevation.
+**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow). The [amendment of 2026-12-05](#amendment-of-2026-12-05-a-private-disagreement-stays-private) (accepted, Felix 12-05 call) for decision 4. The [amendment of 2026-12-06](#amendment-of-2026-12-06-an-operator-is-not-a-default-reader) (accepted) for decision 8 and for elevation.
 
 **Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0128](0128-a-derived-record-keeps-its-basis-and-revocation-travels-by-generation.md)
 

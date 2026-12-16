@@ -17,10 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The model route of a sealed review's mentor work: the workspace's practice review model, as it routes for the scope
- * now. A person's review routes as that person's own review job does, within their AI choice. A team's review routes
- * only to the course-approved model, the workspace's team model ({@link MemberAiRoutingAdapter#isTeamModel}); any other
- * model is refused, so no call is made. A work place's review routes to the workspace's practice review model with no
- * member. All are refused when the team AI rule keeps the review from every model.
+ * now. Mentor work for one person stays within their AI choice and has no route without one. A team's review routes
+ * only to the course-approved model, the workspace's team model ({@link MemberAiRoutingAdapter#isTeamModel}).
+ * A work place's review uses the workspace's practice review model without a member. The team AI rule can refuse
+ * all three routes before the mentor makes a call.
  */
 @Component
 @ConditionalOnServerRole

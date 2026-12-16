@@ -4,9 +4,16 @@ import path from "node:path";
 
 import { XMLParser } from "fast-xml-parser";
 
-import { COMMITTED, parseDurations, record } from "./lib/integration-durations.ts";
-import { isRecord, parseJson } from "./lib/json.ts";
-import { run } from "./lib/process.ts";
+import {
+	COMMITTED,
+	drift,
+	parseDurations,
+	rebuild,
+	record,
+	type RunSeconds,
+} from "./lib/integration-durations.ts";
+import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
+import { output, run } from "./lib/process.ts";
 
 /**
  * The top-level class and seconds of one Gradle JUnit report, which holds one class. The suite's
@@ -36,12 +43,14 @@ export function classSeconds(xml: string): [string, number] | undefined {
 }
 
 /**
- * Measured seconds per top-level class below `directory`. When a run was attempted again, the report
- * of the later attempt (`…-reports-<attempt>/`) replaces the earlier one.
+ * Measured seconds per top-level class below `directory`, or below the downloaded reports of one
+ * numbered `shard`. When a run was attempted again, the report of the later attempt
+ * (`…-reports-<attempt>/`) replaces the earlier one.
  */
-async function measure(directory: string): Promise<Map<string, number>> {
+async function measure(directory: string, shard?: number): Promise<Map<string, number>> {
 	const latest = new Map<string, { attempt: number; name: string; seconds: number }>();
-	for await (const file of glob(`${directory}/**/TEST-*.xml`)) {
+	const reports = shard === undefined ? "" : `server-integration-${shard}-reports-*/`;
+	for await (const file of glob(`${directory}/${reports}**/TEST-*.xml`)) {
 		const attempt = Number(
 			/-reports-(?<attempt>\d+)\//u.exec(path.relative(directory, file))?.groups?.attempt ?? 0,
 		);
@@ -113,12 +122,135 @@ async function refresh(runId: string): Promise<void> {
 	}
 }
 
+/** The exit code of `drift` when the committed file needs a refresh. */
+const DRIFTED = 3;
+const REPORTS = /^server-integration-(?<shard>\d+)-reports-\d+$/u;
+
+/** The numbered shards whose integration reports a run still keeps. */
+async function reportedShards(runId: number): Promise<Set<number>> {
+	const listing = asRecord(
+		parseJson(
+			await output("gh", [
+				"api",
+				`repos/{owner}/{repo}/actions/runs/${runId}/artifacts?per_page=100`,
+			]),
+		),
+		"artifacts",
+	);
+	const shards = new Set<number>();
+	for (const artifact of asArray(listing.artifacts, "artifacts")) {
+		const { name, expired } = asRecord(artifact, "artifact");
+		const shard = REPORTS.exec(asString(name, "artifact name"))?.groups?.shard;
+		if (shard !== undefined && expired !== true) {
+			shards.add(Number(shard));
+		}
+	}
+	return shards;
+}
+
+/**
+ * Rebuilds the durations from the last `count` green merge groups that ran every numbered shard, and
+ * exits with {@link DRIFTED} when the committed file covers too few classes or splits the shards
+ * unevenly. With `write`, it also writes the rebuilt file, which a pull request then carries.
+ */
+async function checkDrift(count: number, write: boolean): Promise<void> {
+	const committed = parseDurations(parseJson(await readFile(COMMITTED, "utf8")), COMMITTED);
+	const lastChange = await output("git", ["log", "-1", "--format=%cI", "--", COMMITTED]);
+	const changedAt = Date.parse(lastChange.trim());
+	const listing = asRecord(
+		parseJson(
+			await output("gh", [
+				"api",
+				"repos/{owner}/{repo}/actions/workflows/cicd.yml/runs?event=merge_group&status=success&per_page=50",
+			]),
+		),
+		"runs",
+	);
+	const directory = await mkdtemp(path.join(tmpdir(), "integration-reports-"));
+	const runs: RunSeconds[] = [];
+	try {
+		for (const value of asArray(listing.workflow_runs, "runs")) {
+			if (runs.length === count) {
+				break;
+			}
+			const { id, created_at: createdAt } = asRecord(value, "run");
+			if (typeof id !== "number") {
+				throw new TypeError("A run lacks its id");
+			}
+			const shards = await reportedShards(id);
+			if (!Array.from({ length: committed.shards }, (_, i) => i + 1).every((n) => shards.has(n))) {
+				continue;
+			}
+			const reports = path.join(directory, String(id));
+			await run(
+				"gh",
+				[
+					"run",
+					"download",
+					String(id),
+					"--pattern",
+					"server-integration-*-reports-*",
+					"--dir",
+					reports,
+				],
+				{ stdout: "stderr" },
+			);
+			const totals: number[] = [];
+			for (let shard = 1; shard <= committed.shards; shard += 1) {
+				const measured = await measure(reports, shard);
+				totals.push([...measured.values()].reduce((a, b) => a + b, 0));
+			}
+			runs.push({
+				classes: await measure(reports),
+				shards: totals,
+				current: Date.parse(asString(createdAt, "run created_at")) >= changedAt,
+			});
+			console.log(`Measured merge group run ${id}.`);
+		}
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+	if (runs.length === 0) {
+		throw new Error("No green merge group keeps the integration reports of every shard");
+	}
+	const result = drift(committed, runs);
+	console.log(
+		`Coverage ${(result.coverage * 100).toFixed(1)}% over ${runs.length} runs. Shard seconds: ${
+			result.shards.length === 0
+				? "no run split by the committed file yet"
+				: result.shards.map((seconds) => seconds.toFixed(0)).join(", ")
+		}.`,
+	);
+	if (result.reasons.length === 0) {
+		console.log("The committed integration test durations still split the shards well.");
+		return;
+	}
+	for (const reason of result.reasons) {
+		console.log(`Refresh needed: ${reason}.`);
+	}
+	if (write) {
+		const rebuilt = rebuild(runs, committed.shards, new Date());
+		await writeFile(COMMITTED, `${JSON.stringify(rebuilt, null, "\t")}\n`);
+		console.log(`Wrote ${Object.keys(rebuilt.seconds).length} classes from ${runs.length} runs.`);
+	}
+	process.exitCode = DRIFTED;
+}
+
 async function main(): Promise<void> {
 	const [command, ...args] = process.argv.slice(2);
 	switch (command ?? "") {
 		// refresh <run-id>
 		case "refresh": {
 			await refresh(args[0] ?? "");
+			return;
+		}
+		// drift [--runs <n>] [--write]
+		case "drift": {
+			const runs = args.includes("--runs") ? Number(args[args.indexOf("--runs") + 1]) : 5;
+			if (!Number.isSafeInteger(runs) || runs < 1) {
+				throw new Error("Usage: drift [--runs <n>] [--write]");
+			}
+			await checkDrift(runs, args.includes("--write"));
 			return;
 		}
 		// summary <shard> <report-directory>
@@ -132,7 +264,7 @@ async function main(): Promise<void> {
 		}
 		default: {
 			throw new Error(
-				"Usage: integration-test-durations.ts refresh <run-id> | summary <shard> <reports>",
+				"Usage: integration-test-durations.ts refresh <run-id> | drift [--runs <n>] [--write] | summary <shard> <reports>",
 			);
 		}
 	}

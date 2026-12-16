@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -71,7 +72,16 @@ class MentorReviewRunnerTest {
     private static final List<PersonCopyIdentity> COPIED =
             List.of(new PersonCopyIdentity("GITHUB", "https://github.com", "42", null));
     private static final WorkPlaceCompositions.Prompt PROMPT = new WorkPlaceCompositions.Prompt(
-            "system", "input", "check_package", "Check the draft", "{}", "digest", "[]", null, null);
+            "system",
+            "input",
+            "check_package",
+            "Check the draft",
+            "{}",
+            "digest",
+            "[]",
+            null,
+            null,
+            Instant.parse("2026-12-06T10:00:00Z"));
 
     private final MentorAttempts attempts = mock(MentorAttempts.class);
     private final MentorWorkPlaceAttempts places = mock(MentorWorkPlaceAttempts.class);
@@ -88,6 +98,7 @@ class MentorReviewRunnerTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
     private final TeamReviewWork teamWork = mock(TeamReviewWork.class);
+    private final TeamQuestionWork questionWork = mock(TeamQuestionWork.class);
     private final MentorReviewRunner runner = new MentorReviewRunner(
             attempts,
             places,
@@ -99,7 +110,8 @@ class MentorReviewRunnerTest {
             new MentorReviewProperties(true),
             meters,
             teamAttempts,
-            teamWork);
+            teamWork,
+            questionWork);
     private final AttemptLease lease = new AttemptLease(
             ACCOUNT,
             UUID.randomUUID(),
@@ -116,7 +128,7 @@ class MentorReviewRunnerTest {
                 .thenReturn(List.of(lease));
         when(attempts.prepare(lease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
         when(intake.sealed(lease)).thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
-        when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(attempts.commit(any(), any()))
                 .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
@@ -239,23 +251,78 @@ class MentorReviewRunnerTest {
         assertThat(settled(ReviewOutcome.ANSWER_INVALID)).isZero();
     }
 
-    /** V21 (work): the composer says nothing, its check refuses, or the model calls no tool. */
+    /**
+     * V21 (work): the composer says nothing, its check refuses, the model calls no tool, or the output limit cuts its
+     * answer.
+     */
     @Test
     void shouldCommitEachSilenceWithItsReason() {
         when(calls.ask(any()))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
-                .thenReturn(new ReviewModelCalls.Answer.NoCall());
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
+                .thenReturn(new ReviewModelCalls.Answer.Cut());
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()))
-                .thenReturn(new WorkPlaceCompositions.Check.Refused(List.of("no support")));
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED, List.of("no support")));
 
         runner.run(ACCOUNT);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.NOTHING_TO_SAY);
+        assertThat(committed().decision().workRefusal()).isNull();
         runner.run(ACCOUNT);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.CHECK_REFUSED);
+        assertThat(committed().decision().workRefusal())
+                .isEqualTo(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED);
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED))
+                .isOne();
         runner.run(ACCOUNT);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
+        assertThat(committed().decision().workRefusal()).isNull();
+        runner.run(ACCOUNT);
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
+    }
+
+    /**
+     * A refused answer whose commit records nothing, as when a newer claim holds the attempt, is not counted, and its line
+     * says that the commit did not record it.
+     */
+    @Test
+    void shouldNotCountARefusalWhenTheCommitDoesNotRecordIt() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.NOT_JSON, List.of("not json")));
+        when(attempts.commit(any(), any())).thenReturn(new CommitResult.Lost());
+        var logger = (Logger) LoggerFactory.getLogger(MentorReviewRunner.class);
+        var lines = new ListAppender<ILoggingEvent>();
+        lines.start();
+        logger.addAppender(lines);
+        try {
+            runner.run(ACCOUNT);
+        } finally {
+            logger.detachAppender(lines);
+        }
+
+        assertThat(committed().decision().workRefusal()).isEqualTo(WorkPlaceCompositions.CheckRefusal.NOT_JSON);
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.NOT_JSON)).isZero();
+        assertThat(lines.list)
+                .extracting(ILoggingEvent::getFormattedMessage)
+                .contains("The work place refused the mentor's answer; the commit did not record it");
+    }
+
+    /** Each step that can refuse an answer has its own series, which reads 0 before the first refusal. */
+    @Test
+    void shouldCountEachCheckRefusalFromZero() {
+        for (var refusal : WorkPlaceCompositions.CheckRefusal.values())
+            assertThat(checkRefused(refusal)).as("%s", refusal).isZero();
+    }
+
+    private double checkRefused(WorkPlaceCompositions.CheckRefusal refusal) {
+        return meters.get(MentorMetrics.CHECK_REFUSED)
+                .tag("refusal", refusal.name())
+                .counter()
+                .count();
     }
 
     /** V21 (work): an expired handoff, or a refused copy authority, gives no session, and no model is called. */
@@ -326,6 +393,38 @@ class MentorReviewRunnerTest {
         verifyNoInteractions(attempts, intake);
     }
 
+    /** A work place agrees no check-in, so its refused answer names the step beside the work outcome alone. */
+    @Test
+    void shouldNameTheStepThatRefusedAWorkPlacesAnswer() {
+        var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
+        var placeLease = new WorkPlaceAttemptLease(
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 4L, UUID.randomUUID(), lease.leasedUntil());
+        when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
+        when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
+        when(places.sealed(placeLease))
+                .thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
+        when(places.commit(any(), any()))
+                .thenReturn(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID, List.of("no support")));
+
+        runner.run(place);
+
+        var outcome = ArgumentCaptor.forClass(Outcome.class);
+        verify(places).commit(eq(placeLease), outcome.capture());
+        assertThat(((Outcome.Reviewed) outcome.getValue()).decision())
+                .isEqualTo(new ReviewDecision(
+                        ReviewOutcome.CHECK_REFUSED,
+                        null,
+                        null,
+                        null,
+                        WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .isOne();
+    }
+
     /**
      * A work place has no person and no consent: when the proxy refuses its call for the AI choice, the workspace no
      * longer allows the model, so the request ends not admitted, never as a changed consent.
@@ -358,6 +457,53 @@ class MentorReviewRunnerTest {
     @Test
     void shouldCommitASupersededReviewWithoutCallingTheModel() {
         when(onWork.superseded(WORKSPACE, REVIEW)).thenReturn(true);
+
+        runner.run(ACCOUNT);
+
+        verifyNoInteractions(calls);
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.SUPERSEDED);
+    }
+
+    /**
+     * C11: the developer answered every point the work place could raise, so its session is quiet. The commit records
+     * NOTHING_TO_SAY and submits the quiet drafts as they are, and no model is called.
+     */
+    @Test
+    void shouldCommitAQuietSessionAsNothingToSayWithoutCallingTheModel() {
+        var quiet = new FeedbackDraft(
+                UUID.randomUUID(),
+                WORKSPACE,
+                REVIEW,
+                5L,
+                ACCOUNT,
+                FeedbackDestination.ON_WORK,
+                FeedbackState.WITHHELD,
+                FeedbackStopReason.COMPOSER_WITHHELD,
+                null,
+                List.of(),
+                List.of(),
+                Map.of(),
+                null,
+                null,
+                "sealed-job-model",
+                COPIED);
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of(quiet))));
+
+        assertThat(runner.run(ACCOUNT)).isOne();
+
+        verifyNoInteractions(calls);
+        verify(workPlaces, never()).call(any(), any(), any(), any(), any());
+        var outcome = committed();
+        assertThat(outcome.decision())
+                .isEqualTo(new ReviewDecision(ReviewOutcome.NOTHING_TO_SAY, null, ReviewOutcome.NO_CHECK_IN, null));
+        assertThat(outcome.work()).containsExactly(quiet);
+    }
+
+    /** V6 holds for a quiet session as well: a newer review of the same work speaks for it, so nothing is submitted. */
+    @Test
+    void shouldCommitASupersededReviewEvenWhenItsSessionIsQuiet() {
+        when(onWork.superseded(WORKSPACE, REVIEW)).thenReturn(true);
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of())));
 
         runner.run(ACCOUNT);
 
@@ -469,6 +615,28 @@ class MentorReviewRunnerTest {
     }
 
     /**
+     * A team's slot answers a member's question before it runs the team's review, on the review runner's own schedule.
+     */
+    @Test
+    void shouldAnswerATeamsQuestionBeforeItsReviewInTheTeamsSlot() {
+        var team = new ReviewScope.Team(1L, UUID.randomUUID());
+        when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
+        var question = teamLease(team);
+        var review = teamLease(team);
+        when(teamAttempts.claim(team, WorkClass.INTERACTIVE, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(question));
+        when(teamAttempts.claim(team, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(review));
+
+        runner.tick();
+
+        verify(teamWork, timeout(5_000)).run(review);
+        var order = inOrder(questionWork, teamWork);
+        order.verify(questionWork).run(question);
+        order.verify(teamWork).run(review);
+    }
+
+    /**
      * A tick whose owner listing fails counts it as the step run and starts no listed owner. The team pass still runs in
      * the free slots, so a failing listing cannot leave the teams' work to expire.
      */
@@ -510,7 +678,8 @@ class MentorReviewRunnerTest {
                 new MentorReviewProperties(false),
                 new SimpleMeterRegistry(),
                 teamAttempts,
-                teamWork);
+                teamWork,
+                questionWork);
 
         off.tick();
 

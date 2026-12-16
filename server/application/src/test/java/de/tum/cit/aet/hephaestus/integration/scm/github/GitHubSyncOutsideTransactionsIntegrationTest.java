@@ -133,6 +133,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     private long repositoryId;
     private long repositoryNativeId;
 
+    /**
+     * The test's base for GitHub's own IDs. GitHub's {@code databaseId} is a 32-bit Int, and the repository sequence
+     * can be far above that range when other tests moved it, so no GitHub ID derives from {@link #repositoryId}.
+     */
+    private long gitHubId;
+
     @BeforeEach
     void repositoryAndGitHub() {
         String unique = UUID.randomUUID().toString();
@@ -148,7 +154,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .orElseGet(() ->
                         providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
                 .getId());
-        long nativeId = 2_000_000L + (unique.hashCode() & 0xfffffL) * 1_000L;
+        gitHubId = 2_000L + (unique.hashCode() & 0xfffffL);
+        long nativeId = gitHubId * 1_000L;
         repositoryNativeId = nativeId;
         repositoryId =
                 Objects.requireNonNull(jdbc.queryForObject("""
@@ -192,13 +199,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAskGitHubWithNoTransactionOpenAndStoreTheRepository() {
-        long nativeId = 4_000_000L + repositoryId;
+        long nativeId = 4_000_000L + gitHubId;
         String name = "outside-org-" + repositoryId + "/fresh";
         serve("""
                 {"data":{%s,"repository":{"databaseId":%d,"name":"fresh","nameWithOwner":"%s",
                 "url":"https://github.com/%s","isPrivate":false,"isArchived":false,"isDisabled":false,
                 "owner":{"__typename":"Organization","databaseId":%d,"login":"outside-org-%d"}}}}
-                """.formatted(RATE_LIMIT, nativeId, name, name, 5_000_000L + repositoryId, repositoryId));
+                """.formatted(RATE_LIMIT, nativeId, name, name, 5_000_000L + gitHubId, repositoryId));
 
         var provider = IdentityProviderFixtures.gitHub(providers);
         var metadata = context.getBean(SyncTargetProvider.class)
@@ -332,12 +339,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """.formatted(
                         RATE_LIMIT,
                         repositoryId,
-                        7_000_000L + repositoryId,
+                        7_000_000L + gitHubId,
                         slug,
                         organization.getLogin(),
                         slug,
                         repositoryId,
-                        8_000_000L + repositoryId,
+                        8_000_000L + gitHubId,
                         member,
                         repositoryId,
                         repositoryNativeId));
@@ -378,7 +385,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """, Long.class, second, repositoryId));
         String kept = "kept-member-" + repositoryId;
         String unreached = "unreached-member-" + repositoryId;
-        var members = Map.of(kept, 8_100_000L + repositoryId, unreached, 8_200_000L + repositoryId);
+        var members = Map.of(kept, 8_100_000L + gitHubId, unreached, 8_200_000L + gitHubId);
         serve(teamListing(organization, slug, members, false, List.of(first, second), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
@@ -438,7 +445,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """.formatted(
                         RATE_LIMIT,
                         slug,
-                        7_500_000L + repositoryId,
+                        7_500_000L + gitHubId,
                         slug,
                         organization.getLogin(),
                         slug,
@@ -497,7 +504,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "totalCount":1,"edges":[{"permission":"WRITE","node":{"id":"U_%d","databaseId":%d,"login":"%s",
                 "avatarUrl":"https://avatars.example.com/u","name":"A Collaborator","email":null,
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}
-                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_000_000L + repositoryId, login));
+                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_000_000L + gitHubId, login));
 
         int synced = collaborators().syncCollaboratorsForRepository(workspaceId, repositoryId);
 
@@ -523,7 +530,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 {"permission":"READ","node":{"id":"U_%d","databaseId":%d,"login":"reader-%d",
                 "avatarUrl":"https://avatars.example.com/u","name":"A Reader","email":null,
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}
-                """.formatted(repositoryId, 9_100_000L + repositoryId, repositoryId);
+                """.formatted(repositoryId, 9_100_000L + gitHubId, repositoryId);
         String pageInfo =
                 shape.equals("withoutPageInfo") ? "" : "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},";
         String errors = shape.equals("withFieldErrors")
@@ -558,7 +565,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "edges":[{"permission":"READ","node":{"id":"U_%d","databaseId":%d,"login":"first-page-%d",
                 "avatarUrl":"https://avatars.example.com/u","name":"A Reader","email":null,
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}
-                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_200_000L + repositoryId, repositoryId));
+                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_200_000L + gitHubId, repositoryId));
         serve("""
                 {"data":{%s,"repository":{"databaseId":%d,"collaborators":{
                 "pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":2,"edges":[]}}},
@@ -576,7 +583,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "INSERT INTO \"user\"(native_id,provider_id,login,type) SELECT ?,provider_id,?,'USER' FROM repository"
                         + " WHERE id = ?",
-                9_300_000L + repositoryId,
+                9_300_000L + gitHubId,
                 login,
                 repositoryId);
         jdbc.update(
@@ -647,7 +654,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private Organization organization() {
         Organization organization = new Organization();
-        organization.setNativeId(3_000_000L + repositoryId);
+        organization.setNativeId(3_000_000L + gitHubId);
         organization.setLogin("outside-org-" + repositoryId);
         organization.setHtmlUrl("https://github.com/outside-org-" + repositoryId);
         organization.setProvider(IdentityProviderFixtures.gitHub(providers));

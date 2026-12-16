@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
@@ -106,6 +108,9 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private AccountDirectory accountDirectory;
 
     @Autowired
     private LlmConnectionRepository llmConnections;
@@ -514,9 +519,10 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
     /** Binds a conversation model to the workspace, so Hephaestus accepts questions there. */
     private void enableConversation(Workspace ws) {
         var connection = llmConnections.save(LlmCatalogTestFixtures.connection("ask-" + ws.getWorkspaceSlug()));
-        var model =
-                llmModels.save(LlmCatalogTestFixtures.model(connection, "ask-" + ws.getWorkspaceSlug(), "ask-model"));
+        var model = llmModels.save(
+                LlmCatalogTestFixtures.cloudModel(connection, "ask-" + ws.getWorkspaceSlug(), "ask-model"));
         modelAssignments.save(LlmCatalogTestFixtures.conversationBinding(ws, model));
+        accountDirectory.setAiChoice(accountId(overlapUser), AiChoice.CLOUD);
     }
 
     /** One of Hephaestus's answers in the shared developer's main conversation of {@code ws}. */

@@ -1967,7 +1967,6 @@
             "capturedAt": "2026-12-01T09:00:00Z",
             "markedIncorrectAt": null,
             "acceptedAt": null,
-            "disagreedAt": null,
             "recordedAt": "2026-12-01T09:10:00Z"
           },
           "priorProblemId": "9a0b0000-0000-4000-8000-000000000053"

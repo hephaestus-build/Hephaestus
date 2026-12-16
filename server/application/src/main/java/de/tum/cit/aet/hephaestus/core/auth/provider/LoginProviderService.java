@@ -201,6 +201,7 @@ public class LoginProviderService implements SystemSecretOwner {
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
+        if (Boolean.TRUE.equals(patch.enabled())) requireAvailable(provider.getType());
         // Field NAMES only — this list goes into the audit trail, so it must stay free of values.
         List<String> changed = new ArrayList<>();
         if (patch.displayName() != null && !patch.displayName().isBlank()) {
@@ -329,6 +330,13 @@ public class LoginProviderService implements SystemSecretOwner {
             if (!seed.configured()) {
                 return;
             }
+            if (!seed.type().available()) {
+                log.error(
+                        "auth.login-provider: skipping seed '{}' because {} is not available in this version",
+                        id,
+                        seed.type());
+                return;
+            }
             if (!id.matches("^[a-z][a-z0-9-]{1,62}$")) {
                 log.error(
                         "auth.login-provider: NOT seeding '{}' — invalid"
@@ -431,8 +439,14 @@ public class LoginProviderService implements SystemSecretOwner {
         return saved;
     }
 
+    private static void requireAvailable(LoginProvider.ProviderType type) {
+        if (!type.available())
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This provider is unavailable.");
+    }
+
     // GitHub login endpoints are fixed to github.com; self-hosted GitLab and Outline origins require SSRF validation.
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
+        requireAvailable(type);
         if (type == LoginProvider.ProviderType.GITHUB) {
             return GITHUB_COM;
         }
@@ -470,8 +484,9 @@ public class LoginProviderService implements SystemSecretOwner {
     }
 
     private boolean isApproved(LoginProvider provider) {
-        return (provider.getType() != LoginProvider.ProviderType.OUTLINE
-                || outlineOriginPolicy.allows(provider.getBaseUrl()));
+        return provider.getType().available()
+                && (provider.getType() != LoginProvider.ProviderType.OUTLINE
+                        || outlineOriginPolicy.allows(provider.getBaseUrl()));
     }
 
     private static String resolveScopes(LoginProvider.ProviderType type, @Nullable String scopes) {
@@ -484,6 +499,8 @@ public class LoginProviderService implements SystemSecretOwner {
             case SLACK -> SLACK_SCOPES;
             case OUTLINE -> OUTLINE_SCOPES;
             case OIDC -> OIDC_SCOPES;
+            case FIGMA ->
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This provider is unavailable.");
         };
     }
 

@@ -952,15 +952,23 @@ if (import.meta.main) {
 		outputPath,
 		`${JSON.stringify({ image, platform, digest, status: result.errors.length === 0 && result.rejected.length === 0 ? "pass" : "fail", ...result }, null, 2)}\n`,
 	);
+	// The run log and the step summary of a public repository are public. A job that sends its findings to
+	// access-controlled code scanning sets this, so the evaluator says only that the output file has them.
+	const findingsPrivate = process.env.VULNERABILITY_FINDINGS_PRIVATE === "true";
 	const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-	if (isSet(summaryPath)) {
+	if (isSet(summaryPath) && !findingsPrivate) {
 		appendFileSync(summaryPath, renderSummary({ digest, image, platform }, result));
 	}
 	if (result.errors.length > 0 || result.rejected.length > 0) {
-		for (const message of [
-			...result.errors,
-			...result.rejected.map((finding) => `undispositioned finding: ${finding}`),
-		]) {
+		const messages = findingsPrivate
+			? [
+					`${result.errors.length} evaluation errors and ${result.rejected.length} undispositioned findings; the policy result file lists them`,
+				]
+			: [
+					...result.errors,
+					...result.rejected.map((finding) => `undispositioned finding: ${finding}`),
+				];
+		for (const message of messages) {
 			process.stderr.write(`${values["no-annotations"] === true ? "" : "::error::"}${message}\n`);
 		}
 		process.exitCode = 1;

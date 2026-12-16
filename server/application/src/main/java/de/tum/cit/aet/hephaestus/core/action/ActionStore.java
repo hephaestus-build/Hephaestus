@@ -66,11 +66,23 @@ class ActionStore {
         }
 
         Optional<ActionEnded> ended(@Nullable String decisionCode) {
+            return ended(decisionCode, false);
+        }
+
+        Optional<ActionEnded> ended(@Nullable String decisionCode, boolean foundDuringRestore) {
             ActionStopReason stop = reason;
             return stop == null
                     ? Optional.empty()
                     : Optional.of(new ActionEnded(
-                            id, workspaceId, kind, idempotencyKey, state, stop, readbackRef, decisionCode));
+                            id,
+                            workspaceId,
+                            kind,
+                            idempotencyKey,
+                            state,
+                            stop,
+                            readbackRef,
+                            decisionCode,
+                            foundDuringRestore));
         }
     }
 

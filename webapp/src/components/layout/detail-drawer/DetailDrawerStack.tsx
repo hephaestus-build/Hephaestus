@@ -146,6 +146,12 @@ function DetailDrawerLevelView<TKind extends string>({
 				if (next) {
 					return;
 				}
+				// UI SDK keeps a level that the URL removed while open on its parent's list of nested
+				// popups, and closing the parent asks that level to close too. Nothing is left to close.
+				if (!mounted.current) {
+					details.cancel();
+					return;
+				}
 				// Every way out is the same way out: Escape, a press outside, a swipe and the panel's
 				// own controls all just close it. What protects a draft is the prompt
 				// `useUnsavedChanges` raises on the navigation, not a gesture this refuses.

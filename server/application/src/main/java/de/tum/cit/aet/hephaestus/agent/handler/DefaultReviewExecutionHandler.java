@@ -111,6 +111,7 @@ public class DefaultReviewExecutionHandler {
         // declares it, as on a retry whose remaining practices read only the code.
         var recordSource = items.descriptorFor(item.kind())
                 .orElseThrow(() -> new IllegalStateException("The captured item kind has no descriptor"))
+                .evidence()
                 .recordSource();
         var required = pinned.stream()
                 .flatMap(a -> practiceSources(a, level, item, recordSource).stream())

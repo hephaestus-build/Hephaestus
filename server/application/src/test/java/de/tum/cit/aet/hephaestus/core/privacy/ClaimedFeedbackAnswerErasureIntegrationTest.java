@@ -133,6 +133,7 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         teammateResult = modelFixtures.result(work, teammate, "Teammate result");
         copyingJob = work.job().getId();
         // The review's evidence copied the erased developer's data; its folder is already gone.
+        modelFixtures.copied(teammateResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "4242", null));
         jdbc.update(
                 "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
                         + " VALUES (?,?,?,'ERASED',CAST(? AS jsonb))",

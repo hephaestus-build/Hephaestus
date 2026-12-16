@@ -44,12 +44,40 @@ scope their operations to the supplied workspace.
 | `@RequireWorkspaceAdminMembership` | Requires an ADMIN or OWNER membership, not elevation    |
 | `@RequireWorkspaceOwner`           | Requires OWNER role only                                |
 
+## Row security for new tables
+
+Declare the [scope of each table](./database-migration.mdx#table-scope) in `TableScope`.
+The first migration of each table with an owner must enable row security and add its owner policy.
+Apply the policy to `hephaestus_app`. Check reads with `USING` and writes with `WITH CHECK`.
+Set `security_invoker` on each view over these rows.
+
+For a workspace, use `workspace_id = public.current_owner_workspace()`.
+For a team, make that policy restrictive and add a permissive policy for `team_id = public.current_owner_team()`.
+Two permissive policies would let either condition grant access.
+
+An authorized job binds the workspace from its stored work with `OwnerScope.ofWorkspaceJob`.
+Use `ofTeamJob` or `ofWorkPlaceJob` for a narrower audience.
+Each transaction binds one owner. A transaction without a workspace cannot read rows that require one.
+The binding ends when the transaction commits or rolls back.
+
+`PersonTableRlsCompletenessTest` checks each owner policy against the migrated schema.
+The changelog check refuses additions to `legacy-owner-policies.txt`.
+Remove an older table from that list when you add its policy.
+
+For `card_command`, the card read binds the workspace of the person's authorized feedback.
+The end of a send binds the workspace of the stored action.
+
+A person-data request keeps its account binding across workspaces.
+`card_command_keys` selects cleanup keys for the feedback in the request.
+`card_command_export` checks the frozen keys and returns the command only to the account that owns the page.
+For another person's feedback it returns only the keys.
+When erasure deletes either the page or the copy, the foreign key deletes the command.
+
 ## Person-owned tables
 
 Mark a person-owned entity with `@PersonOwned`.
 Its migration must add an indexed account column and an owner policy that calls `public.current_owner_account()`.
-Set `security_invoker` on each view over those rows.
-`PersonTableRlsCompletenessTest` checks the policy, index and views of each marked entity.
+The completeness test also checks the index of each marked entity.
 
 Bind the signed-in account with `OwnerScope.fromPrincipal` in the transaction that accesses the rows.
 A worker binds the account from its stored job.

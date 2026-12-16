@@ -1182,6 +1182,33 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(sent).hasValue(1);
     }
 
+    /** A refused answer stores its step on a work place's request too, beside the work outcome and no other outcome. */
+    @Test
+    void shouldStoreTheStepThatRefusedAWorkPlacesAnswer() {
+        var sealed = seeds.sealed("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+        WorkPlaceAttemptLease lease = placeClaim(place);
+        assertThat(placePrepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+
+        assertThat(placeCommit(
+                        lease,
+                        new Outcome.Reviewed(new ReviewDecision(
+                                ReviewOutcome.CHECK_REFUSED,
+                                null,
+                                null,
+                                null,
+                                WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(owner.queryForMap("SELECT * FROM mentor_request WHERE id = ?", lease.requestId()))
+                .containsEntry("work_outcome", "CHECK_REFUSED")
+                .containsEntry("work_refusal", "DRAFT_INVALID")
+                .containsEntry("contact_outcome", null);
+    }
+
     private boolean holdForCall(AttemptLease lease) {
         return Boolean.TRUE.equals(new TransactionTemplate(transactions)
                 .execute(status -> callSources.holdForCall(lease.attemptId(), lease.leaseEpoch())));

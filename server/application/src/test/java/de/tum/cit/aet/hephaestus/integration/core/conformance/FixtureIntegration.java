@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersionScheme;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OccasionKind;
@@ -116,13 +117,8 @@ final class FixtureIntegration {
             }
 
             @Override
-            public String recordSchemaResource() {
-                return "fixture/widget.schema.json";
-            }
-
-            @Override
-            public SourceKind recordSource() {
-                return new SourceKind("fixture.widget.parts");
+            public ItemEvidence evidence() {
+                return ItemEvidence.record("fixture/widget.schema.json", new SourceKind("fixture.widget.parts"));
             }
 
             @Override

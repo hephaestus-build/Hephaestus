@@ -168,6 +168,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             WITH picked AS (
               SELECT e.id FROM provider_event e
               WHERE e.state = 'QUEUED' AND e.available_at <= clock_timestamp()
+                AND e.provider IN (:providers)
                 AND\s""" + MaintenanceBarrier.LIFTED + """
                 AND (e.workspace_id IS NULL OR EXISTS (SELECT 1 FROM workspace w
                                                        WHERE w.id = e.workspace_id AND w.status = 'ACTIVE'))
@@ -183,7 +184,7 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
                       CAST(e.headers AS text) AS headers, e.payload AS payload, e.received_at AS "receivedAt",
                       e.attempt AS attempt, e.failures AS failures, e.lease_epoch AS "leaseEpoch"
             """, nativeQuery = true)
-    Optional<ClaimedRow> claim(@Param("leaseSeconds") long leaseSeconds);
+    Optional<ClaimedRow> claim(@Param("leaseSeconds") long leaseSeconds, @Param("providers") List<String> providers);
 
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
