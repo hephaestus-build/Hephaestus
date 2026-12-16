@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.events;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.event.ContentFree;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -11,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMessageRepository
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationFeedbackErasure;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,6 +37,7 @@ public class SlackPersonErasureService {
     private final GitProviderRegistry providers;
     private final ConversationContextFence contextFence;
     private final ApplicationEventPublisher events;
+    private final SlackConversationIdentityResolver identities;
 
     public SlackPersonErasureService(
             SlackMessageRepository messageRepository,
@@ -44,7 +47,8 @@ public class SlackPersonErasureService {
             ConnectionService connections,
             GitProviderRegistry providers,
             ConversationContextFence contextFence,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            SlackConversationIdentityResolver identities) {
         this.messageRepository = messageRepository;
         this.threadRepository = threadRepository;
         this.conversationFeedbackErasure = conversationFeedbackErasure;
@@ -53,10 +57,18 @@ public class SlackPersonErasureService {
         this.providers = providers;
         this.contextFence = contextFence;
         this.events = events;
+        this.identities = identities;
     }
 
-    /** The conversation results about a person, which an opt-out erases once the context fence is free. */
-    public record OptOutResultErasure(long workspaceId, long accountId) {}
+    /**
+     * The conversation results about a person, which an opt-out erases once the context fence is free. The Slack
+     * identity names the person again when the listener runs, because an absorption can move the results to another
+     * account before then. Person erasure matches this publication on the account and on the identity.
+     */
+    public record OptOutResultErasure(
+            long workspaceId,
+            long accountId,
+            @ContentFree @Nullable PersonIdentity subjectIdentity) {}
 
     @Transactional
     public void eraseAccount(long workspaceId, long accountId, @Nullable String slackUserId) {
@@ -72,20 +84,22 @@ public class SlackPersonErasureService {
         erasePersonInternal(workspaceId, accountId, slackUserId);
     }
 
-    /** Erases the durable actions addressed to this Slack user in the workspace's exact Slack team. */
-    private void eraseRecipient(long workspaceId, String slackUserId) {
-        connections
+    /** The Slack user in the workspace's exact Slack team. */
+    private Optional<PersonIdentity> slackIdentity(long workspaceId, @Nullable String slackUserId) {
+        if (slackUserId == null || slackUserId.isBlank()) return Optional.empty();
+        return connections
                 .findSlackConfig(workspaceId)
                 .map(config -> config.teamId())
                 .filter(team -> !team.isBlank())
                 .flatMap(team -> providers
                         .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
-                        .map(provider -> new PersonIdentity(provider, slackUserId, team)))
-                .ifPresent(recipient -> actions.eraseRecipient(workspaceId, recipient));
+                        .map(provider -> new PersonIdentity(provider, slackUserId, team)));
     }
 
     private void erasePersonInternal(long workspaceId, @Nullable Long accountId, @Nullable String slackUserId) {
-        if (slackUserId != null && !slackUserId.isBlank()) eraseRecipient(workspaceId, slackUserId);
+        PersonIdentity subject = slackIdentity(workspaceId, slackUserId).orElse(null);
+        // The durable actions addressed to this Slack user.
+        if (subject != null) actions.eraseRecipient(workspaceId, subject);
         int messagesBySlackId = slackUserId == null || slackUserId.isBlank()
                 ? 0
                 : messageRepository.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
@@ -101,7 +115,7 @@ public class SlackPersonErasureService {
                 derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, accountId);
             } else {
                 later = true;
-                events.publishEvent(new OptOutResultErasure(workspaceId, accountId));
+                events.publishEvent(new OptOutResultErasure(workspaceId, accountId, subject));
             }
         }
         int messages = messagesBySlackId + messagesByAccountId;
@@ -121,16 +135,30 @@ public class SlackPersonErasureService {
      * Erases the conversation results of an opt-out that found the context fence held. It waits for the fence, and a
      * lock timeout fails the publication, which the registry retries ({@code NotificationRedeliveryJob}). The erasure
      * selects the results again, so a retry erases what is there and an empty one does nothing.
+     *
+     * <p>It erases the results of the stored account first and only then reads the account that the Slack identity
+     * belongs to now. An absorption locks the results that it moves. The first erasure locks the same rows, so it
+     * waits for the absorption to commit, and the read after it sees the moved identity.
      */
     @ApplicationModuleListener
     public void onOptOutResultErasure(OptOutResultErasure event) {
-        contextFence.exclude(List.of(event.workspaceId()));
-        int derived =
-                conversationFeedbackErasure.eraseConversationFeedbackAboutUser(event.workspaceId(), event.accountId());
+        long workspaceId = event.workspaceId();
+        contextFence.exclude(List.of(workspaceId));
+        int derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, event.accountId());
+        PersonIdentity subject = event.subjectIdentity();
+        Long current = subject == null
+                ? null
+                : identities
+                        .resolveLinkedAccountId(subject.teamId(), subject.subject())
+                        .filter(account -> account != event.accountId())
+                        .orElse(null);
+        if (current != null)
+            derived += conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, current);
         log.info(
-                "Slack person erasure of derived results: workspace={} account={} → derivedRows={}",
-                event.workspaceId(),
+                "Slack person erasure of derived results: workspace={} account={} currentAccount={} → derivedRows={}",
+                workspaceId,
                 event.accountId(),
+                current,
                 derived);
     }
 }

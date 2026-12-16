@@ -251,7 +251,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         mock(ConnectionService.class),
                         mock(GitProviderRegistry.class),
                         contextFence,
-                        event -> {}),
+                        event -> {},
+                        subjects),
                 personWriteFence,
                 subjects);
         var withdrawal = CompletableFuture.runAsync(() -> tx.executeWithoutResult(

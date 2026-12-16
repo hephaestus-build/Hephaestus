@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
+import java.sql.ResultSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,15 +38,16 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * The result step of a person's erasure holds the context fence of every workspace that it erases in, before it locks
  * the first result. Only then does it read the feedback that copied the person, so feedback that commits while the
- * step waits is in the read.
+ * step waits is in the read. That read can name one more workspace, whose fence the step takes before the delete.
  */
 @Tag("unit")
 class ResultStepLockOrderTest {
     private static final long RESULTS = 5L;
     private static final long COPIES = 9L;
+    private static final long LATE = 11L;
 
     @Test
-    void shouldHoldEveryContextFenceBeforeTheResultsAndReadTheFeedbackAfterThem() {
+    void shouldHoldEveryContextFenceBeforeTheResultsAndReadTheFeedbackAfterThem() throws Exception {
         var jdbc = mock(NamedParameterJdbcTemplate.class);
         var context = mock(ConversationContextLocks.class);
         var lateFeedback = mock(FeedbackResultErasure.class);
@@ -71,6 +74,17 @@ class ResultStepLockOrderTest {
         // Feedback in another workspace copied the person; it cites none of the person's results.
         when(jdbc.queryForList(contains("DISTINCT f.workspace_id"), anyMap(), eq(Long.class)))
                 .thenReturn(List.of(COPIES));
+        // Feedback in a further workspace copied the person while the step waited for the fences.
+        var lateCopy = UUID.randomUUID();
+        var row = mock(ResultSet.class);
+        when(row.getLong(1)).thenReturn(LATE);
+        when(row.getObject(2, UUID.class)).thenReturn(lateCopy);
+        doAnswer(invocation -> {
+                    invocation.<RowCallbackHandler>getArgument(2).processRow(row);
+                    return null;
+                })
+                .when(jdbc)
+                .query(contains("SELECT f.workspace_id,f.id"), anyMap(), any(RowCallbackHandler.class));
         var result = UUID.randomUUID();
         var selection = new PersonDataSelection(List.of(new PersonDataSelection.RowKey(
                 Map.of("id", result.toString(), "workspace_id", Long.toString(RESULTS)))));
@@ -82,6 +96,8 @@ class ResultStepLockOrderTest {
         order.verify(context).exclude(eq(Set.of(RESULTS, COPIES)));
         order.verify(lateFeedback).lockResults(eq(RESULTS), anyCollection());
         order.verify(jdbc).query(contains("SELECT f.workspace_id,f.id"), anyMap(), any(RowCallbackHandler.class));
+        order.verify(context).exclude(eq(Set.of(RESULTS, COPIES, LATE)));
         order.verify(lateFeedback).delete(eq(RESULTS), anyCollection(), anyCollection());
+        order.verify(lateFeedback).delete(eq(LATE), eq(Set.of()), eq(Set.of(lateCopy)));
     }
 }

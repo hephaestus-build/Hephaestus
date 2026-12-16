@@ -55,10 +55,11 @@ public class ConversationContextFence {
     }
 
     /**
-     * {@link #exclude} for one workspace, without waiting. A caller that a person waits for takes it, so that another
-     * eraser's hold never rolls back what the person asked for.
+     * {@link #exclude} for one workspace, without waiting. A caller that a person waits for takes it, so that a lock
+     * timeout on the fence never rolls back what the person asked for.
      *
-     * @return {@code false} while another transaction holds the fence: the caller defers what needs it
+     * @return {@code false} while another transaction holds the fence, an eraser or a turn that shares it: the caller
+     *     defers what needs it
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean tryExclude(long workspaceId) {

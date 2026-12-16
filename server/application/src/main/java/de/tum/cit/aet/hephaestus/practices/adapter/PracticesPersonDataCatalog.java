@@ -537,8 +537,10 @@ public class PracticesPersonDataCatalog
                                                     .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
                                         });
                                 // Feedback in a workspace that only this read names committed during the wait. Its
-                                // fence comes after the result locks: a holder of it waits at the fences above
-                                // before it locks these rows.
+                                // fence comes after the result locks. Only one person erasure pass at a time holds
+                                // the copy fence, and only these passes hold the fences of several workspaces. Any
+                                // other holder of this fence locks rows of its own workspace only, and no result
+                                // locked above is in it, so this wait closes no cycle of waits.
                                 context.exclude(copying.keySet());
                                 long late = 0;
                                 for (var group : copying.entrySet())
