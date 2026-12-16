@@ -64,7 +64,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * or the reason it stayed silent. Advice is not written in this layer, and no check-in is agreed, so the
  * contact outcome is {@code NO_CHECK_IN}. A call that the gateway refused for good, such as a spent budget, ends the
  * attempt at once with its refusal. A call that it could not make for a passing reason commits nothing: the lease
- * lapses, and a later claim tries the attempt again until its claims run out.
+ * lapses, and a later claim tries the attempt again until its claims run out. An answer that the output limit cut is
+ * asked once more with a lean call; when that one is cut too, the outcome is {@code OUTPUT_LIMIT}.
  *
  * <p>Each request that one of its transactions settles counts its work outcome ({@link MentorMetrics#REVIEW_OUTCOME}):
  * the decision's code, or {@code NOT_RUN} for a request that failed.
@@ -285,16 +286,16 @@ class MentorReviewRunner {
         if (prompt == null) return decide(lease, withoutHandoff(review));
         // A newer review of the same work speaks for it now, so this one makes no paid call (V6).
         if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
-        var call = new ReviewModelCalls.Call(
-                lease.attemptId(),
-                lease.leaseEpoch(),
-                lease.leasedUntil(),
-                lease.scope(),
-                route,
-                review,
-                prompt,
-                false);
-        return switch (calls.ask(call)) {
+        var call = call(lease, route, review, prompt, false);
+        var answer = calls.ask(call);
+        if (answer instanceof ReviewModelCalls.Answer.Cut) {
+            // A reasoning model that spent the output limit on its reasoning would spend it again on the same prompt,
+            // so
+            // the second call is lean. The limit itself never grows.
+            call = call(lease, route, review, prompt, true);
+            answer = calls.ask(call);
+        }
+        return switch (answer) {
             // After a passing refusal the lease lapses, and a later claim calls again.
             case ReviewModelCalls.Answer.Refused refused ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
@@ -314,6 +315,12 @@ class MentorReviewRunner {
                                                 .toList());
                 };
         };
+    }
+
+    private static ReviewModelCalls.Call call(
+            Work lease, FrozenRoute route, SealedReviewRef review, WorkPlaceCompositions.Prompt prompt, boolean lean) {
+        return new ReviewModelCalls.Call(
+                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt, lean);
     }
 
     /**

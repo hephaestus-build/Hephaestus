@@ -274,6 +274,38 @@ class MentorReviewRunnerTest {
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
     }
 
+    /** An answer that the output limit cut is asked once more, lean, and the lean answer is checked as the first. */
+    @Test
+    void shouldAskLeanOnceMoreAfterTheOutputLimitCutTheAnswer() {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Cut())
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "mentor-model"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft("sealed-job-model"))));
+
+        runner.run(ACCOUNT);
+
+        var call = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(2)).ask(call.capture());
+        assertThat(call.getAllValues()).extracting(ReviewModelCalls.Call::lean).containsExactly(false, true);
+        assertThat(call.getAllValues())
+                .extracting(ReviewModelCalls.Call::leaseEpoch)
+                .containsOnly(2L);
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+    }
+
+    /** When the lean call is cut too, the review ends with {@code OUTPUT_LIMIT} and makes no third call. */
+    @Test
+    void shouldEndWithTheOutputLimitWhenTheLeanCallIsCutToo() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Cut());
+
+        runner.run(ACCOUNT);
+
+        verify(calls, times(2)).ask(any());
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
+        verify(workPlaces, never()).call(any(), any(), any(), any(), any());
+    }
+
     /**
      * A refused answer whose commit records nothing, as when a newer claim holds the attempt, is not counted, and its line
      * says that the commit did not record it.

@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionRepository;
@@ -157,6 +158,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     private MentorReviewRunner runner;
     private @Nullable ProxyRefusal policyRefusal;
     private LongConsumer callEnded;
+    private MentorReviewRouteAdapter routes;
+    private MentorReviewRouteAdapter.Routed routed;
     private Runnable afterPrepare = () -> {};
 
     @BeforeEach
@@ -206,19 +209,19 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 onWork,
                 (workspaceId, reviewId) -> true,
                 mock(TeamSealCommit.class)));
-        var routes = mock(MentorReviewRouteAdapter.class);
-        when(routes.current(any(), any(), any()))
-                .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
-                        new LlmModelResolver.ConnectionRef(
-                                UsageFundingSource.WORKSPACE, connectionId, modelId, seeds.workspace()),
-                        new ResolvedLlmModel(
-                                upstream.url("/").toString(),
-                                LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
-                                "scripted-model",
-                                32_000,
-                                2_048,
-                                null,
-                                true))));
+        routes = mock(MentorReviewRouteAdapter.class);
+        routed = new MentorReviewRouteAdapter.Routed(
+                new LlmModelResolver.ConnectionRef(
+                        UsageFundingSource.WORKSPACE, connectionId, modelId, seeds.workspace()),
+                new ResolvedLlmModel(
+                        upstream.url("/").toString(),
+                        LlmApiProtocol.OPENAI_COMPLETIONS.wire(),
+                        "scripted-model",
+                        32_000,
+                        2_048,
+                        null,
+                        true));
+        when(routes.current(any(), any(), any())).thenReturn(Optional.of(routed));
         when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
@@ -499,6 +502,46 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * An answer that the output limit cut is asked once more in the same claim, with the effort {@code none} when an admin
+     * set one: both calls bill the attempt's lease epoch, and the lean answer decides the review.
+     */
+    @Test
+    void shouldAskLeanInTheSameClaimAfterTheOutputLimitCutTheAnswer() throws Exception {
+        var model = routed.model();
+        when(routes.current(any(), any(), any()))
+                .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
+                        routed.ref(),
+                        new ResolvedLlmModel(
+                                model.baseUrl(),
+                                model.apiProtocol(),
+                                model.upstreamModelId(),
+                                model.contextWindow(),
+                                model.maxOutputTokens(),
+                                ReasoningEffort.HIGH,
+                                model.forcedToolChoice()))));
+        upstream.enqueue(cut());
+        upstream.enqueue(answer());
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(upstream.getRequestCount()).isEqualTo(2);
+        assertThat(Objects.requireNonNull(upstream.takeRequest().getBody()).utf8())
+                .containsPattern("\"reasoning_effort\"\\s*:\\s*\"high\"");
+        assertThat(Objects.requireNonNull(upstream.takeRequest().getBody()).utf8())
+                .containsPattern("\"reasoning_effort\"\\s*:\\s*\"none\"");
+        var attempt = attempt();
+        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("work_outcome", "NOTHING_TO_SAY");
+        var epochs = new ArrayList<Long>();
+        for (Map<String, @Nullable Object> row : calls(id(attempt))) epochs.add(number(row, "source_attempt"));
+        assertThat(epochs).containsExactly(number(attempt, "lease_epoch"), number(attempt, "lease_epoch"));
+        assertThat(refusals()).isEmpty();
+    }
+
+    /**
      * A provider that fails each claim's call is bounded by the claims: after the last lapsed lease, the control pass
      * ends the request with its reason, and no later run claims or calls again.
      */
@@ -545,6 +588,16 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     private TransactionTemplate steps() {
         return new TransactionTemplate(transactions);
+    }
+
+    /** An answer that the provider stopped at the call's output limit. */
+    private static MockResponse cut() {
+        return new MockResponse.Builder()
+                .addHeader("Content-Type", "application/json")
+                .body("""
+                        {"choices":[{"message":{"role":"assistant","content":""},"finish_reason":"length"}],
+                        "usage":{"prompt_tokens":120,"completion_tokens":2048}}""")
+                .build();
     }
 
     private static MockResponse answer() {
