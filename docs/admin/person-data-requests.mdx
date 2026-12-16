@@ -330,7 +330,7 @@ A person who deleted their own account sees only that an administrator must fini
 1. Find the workspace from the workspace id of the listed copy.
 2. As an administrator of that workspace, open the named feedback and select **Check delivery**.
    [Check delivery](/user/practice-reviews#check-delivery) describes the check.
-   If the feedback shows no **Check delivery**, send `POST /api/workspaces/{workspaceSlug}/practices/reviews/feedback/{feedbackId}/recheck` with the feedback id from the refusal.
+   If the feedback shows no **Check delivery**, report the ids from the refusal to the maintainers.
 3. Wait until the feedback no longer shows **Delivery unconfirmed**.
    The check confirms the copy or proves it absent.
    A confirmed copy then appears in the erasure report, for you to delete on the work.

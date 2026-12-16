@@ -74,9 +74,8 @@ public class FeedbackCopyCleanupCustody {
                         ? copy + " is in an answer of Hephaestus that has no receipt yet."
                                 + " Try again when the answer's turn has ended and its receipt settled the copy."
                         : copy + " has an unresolved provider write."
-                                + " Open that feedback and select Check delivery, or send POST"
-                                + " /api/workspaces/{workspaceSlug}/practices/reviews/feedback/" + feedbackId
-                                + "/recheck. Try again when the check has confirmed the copy or proved it absent.",
+                                + " Open that feedback and select Check delivery."
+                                + " Try again when the check has confirmed the copy or proved it absent.",
                 List.of(new ExternalDelivery(workspaceId, unresolvedLocator(feedbackId, copyId, kind))));
     }
 

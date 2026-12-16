@@ -249,7 +249,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("of feedback " + feedback)
                 .hasMessageContaining("in review " + migrated.getReviewId())
                 .hasMessageContaining("(workspace " + migrated.getWorkspaceId() + ")")
-                .hasMessageContaining("/practices/reviews/feedback/" + feedback + "/recheck");
+                .hasMessageContaining("select Check delivery");
     }
 
     /**

@@ -31,8 +31,7 @@ class FeedbackCopyCleanupCustodyIntegrationTest extends AbstractFeedbackIntegrat
                 .hasMessageContaining("of feedback " + parent.getId())
                 .hasMessageContaining("in review " + parent.getReviewId())
                 .hasMessageContaining("(workspace " + workspace.getId() + ")")
-                .hasMessageContaining("select Check delivery")
-                .hasMessageContaining("/practices/reviews/feedback/" + parent.getId() + "/recheck");
+                .hasMessageContaining("select Check delivery");
         assertThat(feedback.expiredIds(workspace.getId(), AT, 100))
                 .as("retention reads the same rule")
                 .doesNotContain(parent.getId());
