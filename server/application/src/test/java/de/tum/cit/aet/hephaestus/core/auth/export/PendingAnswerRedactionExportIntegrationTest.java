@@ -109,7 +109,12 @@ class PendingAnswerRedactionExportIntegrationTest extends AbstractWorkspaceInteg
         administrator =
                 Objects.requireNonNull(persistInstanceAdmin("Administrator").getId());
         erased = erasedDeveloper(5668L, 56_681L);
-        derived = delivered(modelFixtures.result(copyingWork(workspace, 56_681L), teammate, "Derived"), DERIVED);
+        var copying = modelFixtures.result(copyingWork(workspace, 56_681L), teammate, "Derived");
+        var copied = Objects.requireNonNull(evidenceCopies.get(56_681L));
+        // Admission records the people that a copying result's receipt names as the result's own copied identities.
+        modelFixtures.copied(
+                copying, new PersonCopyIdentity("GITLAB", copied.provider().getServerUrl(), copied.subject(), null));
+        derived = delivered(copying, DERIVED);
         var unrelated = modelFixtures.work(workspace, "pending-answer-own", "scm.pull_request", 56_682L);
         own = delivered(modelFixtures.result(unrelated, teammate, "Own result"), OWN);
     }

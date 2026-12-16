@@ -366,11 +366,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var kept = modelFixtures.work(workspace, "kept", "scm.pull_request", 72L);
         String withdrawnWords = "Feedback withdrawn before erasure.";
         String keptWords = "Unrelated feedback for the same recipient.";
+        var affectedResult = modelFixtures.result(affected, developer, "Affected result");
+        modelFixtures.copied(affectedResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
         var withdrawn = modelFixtures.feedback(
-                modelFixtures.result(affected, developer, "Affected result"),
-                FeedbackDestination.PRACTICE_PAGE,
-                FeedbackState.DELIVERED,
-                withdrawnWords);
+                affectedResult, FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, withdrawnWords);
         modelFixtures.feedback(
                 modelFixtures.result(kept, developer, "Unrelated result"),
                 FeedbackDestination.PRACTICE_PAGE,
@@ -2653,6 +2652,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             var copiedResult = practiceResultRepository
                     .findById(derived.practiceResultIds().getFirst())
                     .orElseThrow();
+            modelFixtures.copied(copiedResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
             resultMarks.saveAndFlush(ResultMark.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(copiedResult.getWorkspaceId())

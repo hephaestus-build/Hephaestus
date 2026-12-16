@@ -1329,8 +1329,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Intended (#6506): nobody can name every person of earlier feedback without a record, so feedback composed from it
-     * gets an incomplete record. It names the people whom its jobs' receipts name, and an erasure also decides it by
-     * its job, which can delete too much but never too little.
+     * gets an incomplete record. It names the people whom its jobs' receipts name, and an erasure decides it by these
+     * rows, which can delete too much but never too little.
      */
     @Test
     void shouldRecordThePeopleOfItsJobsOnFeedbackComposedFromEarlierFeedbackWithoutARecord() {
@@ -1351,7 +1351,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Intended (#6506): nothing proves which private history the review's own composer read, so its private feedback
-     * gets an incomplete record with the people whom its jobs' receipts name, and an erasure also decides it by its job.
+     * gets an incomplete record with the people whom its jobs' receipts name, and an erasure decides it by these rows.
      */
     @Test
     void shouldRecordThePeopleOfItsJobsOnThePrivateFeedbackOfTheReviewsOwnComposer() {
