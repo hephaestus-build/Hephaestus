@@ -614,3 +614,70 @@ void test("a JRE pin below the fix of the 2026-11-17 OpenJDK advisory is refused
 	assert.throws(() => versionBelow("25.0.4+7", JRE_FLOOR), /not <numbers>_<build>/u);
 	assert.throws(() => versionBelow("27.0.1_1", JRE_FLOOR), /not on the Java 25 line/u);
 });
+
+/** A first component without a dot or a port names a Docker Hub namespace, not a registry. */
+function dockerHub(image: string): boolean {
+	const head = image.includes("/") ? (image.split("/")[0] ?? "") : "";
+	return head === "" || head === "docker.io" || (!/[.:]/u.test(head) && head !== "localhost");
+}
+
+// docs/contributor/ci-cd.mdx § Docker Hub images: Docker Hub refuses anonymous reads in bursts.
+await test("CI reads Docker Hub images from the cache or through the mirror", async () => {
+	const toolchain = parseDocument(
+		await readFile(".github/actions/setup-toolchain/action.yml", "utf8"),
+	);
+	assert.equal(
+		toolchain.getIn(["runs", "steps", 0, "uses"]),
+		"./.github/actions/docker-hub-mirror",
+		"setup-toolchain sets up the mirror before a job reads Docker Hub",
+	);
+	// `docker logout docker.io` leaves the runner's https://index.docker.io/v1/ credential in place.
+	assert.match(
+		await readFile(".github/actions/docker-hub-mirror/action.yml", "utf8"),
+		/^\s*docker logout\s*$/mu,
+	);
+	const sources = await workflowSources();
+	const build = parseDocument(sources.get(".github/workflows/reusable-docker-build.yml") ?? "");
+	const steps = build.getIn(["jobs", "build", "steps"]);
+	assert.ok(isSeq(steps));
+	const uses = steps.items.map((item) => (isMap(item) ? String(item.get("uses")) : ""));
+	const mirror = uses.indexOf("./.github/actions/docker-hub-mirror");
+	const buildx = uses.findIndex((value) => value.startsWith("docker/setup-buildx-action@"));
+	assert.ok(
+		mirror !== -1 && mirror < buildx,
+		"dockerd pulls the BuildKit image anonymously, through the mirror",
+	);
+	assert.equal(
+		step(build, ["jobs", "build"], "docker/setup-buildx-action").get("buildkitd-config"),
+		".github/actions/docker-hub-mirror/buildkitd.toml",
+	);
+	for (const [file, source] of sources) {
+		// The runner pulls a job or service container before any step can set up the mirror.
+		const jobs = parseDocument(source).get("jobs");
+		for (const definition of isMap(jobs) ? jobs.items.map((item) => item.value) : []) {
+			if (!isMap(definition)) {
+				continue;
+			}
+			const services = definition.get("services");
+			for (const container of [
+				definition.get("container"),
+				...(isMap(services) ? services.items.map((item) => item.value) : []),
+			]) {
+				const image = isMap(container) ? container.get("image") : container;
+				if (typeof image === "string") {
+					assert.equal(dockerHub(image), false, `${file}: ${image}`);
+				}
+			}
+		}
+	}
+	// The workflow loads the image that the script runs.
+	const quality = sources.get(".github/workflows/ci-quality-gates.yml") ?? "";
+	for (const [script, pattern] of [
+		["scripts/check-alert-rules.ts", /prom\/prometheus:[^@\s]+@sha256:[a-f0-9]{64}/u],
+		["scripts/check-client-generators.ts", /swift:[^@\s"]+@sha256:[a-f0-9]{64}/u],
+	] as const) {
+		const pinned = pattern.exec(await readFile(script, "utf8"))?.[0];
+		assert.ok(pinned !== undefined, script);
+		assert.ok(quality.includes(`images: ${pinned}`), `ci-quality-gates.yml loads ${pinned}`);
+	}
+});

@@ -1,0 +1,3 @@
+# BuildKit reads the Dockerfiles' Docker Hub base images through the mirror first and Docker Hub second.
+[registry."docker.io"]
+mirrors = ["mirror.gcr.io"]
