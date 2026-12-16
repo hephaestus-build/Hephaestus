@@ -568,7 +568,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
             hidden.add(withheld.getId());
         }
 
-        var states = contextFile.buildPayload(workspace.getId(), developerId, true).get("feedbackStates");
+        var states =
+                contextFile.buildPayload(workspace.getId(), developerId, true).get("feedbackStates");
         assertThat(states.valueStream()
                         .map(row -> UUID.fromString(row.get("feedbackId").asString())))
                 .containsExactlyInAnyOrderElementsOf(visible);

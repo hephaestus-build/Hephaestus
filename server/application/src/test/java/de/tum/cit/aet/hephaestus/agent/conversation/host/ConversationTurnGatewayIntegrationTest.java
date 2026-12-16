@@ -457,7 +457,10 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
             assertThat(Objects.requireNonNull(request.getBody()).utf8())
                     .contains("What should I check next?")
                     .doesNotContain(FIRST_QUESTION)
-                    .contains(inThread ? "(its words are not available)" : "- On a message whose words are not available:");
+                    .contains(
+                            inThread
+                                    ? "(its words are not available)"
+                                    : "- On a message whose words are not available:");
         }
     }
 

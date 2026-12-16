@@ -195,8 +195,8 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 start(workspace, main),
                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "Slack question"),
                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Slack answer"));
-        Conversation thread =
-                conversations.openThread(workspace.getId(), slackQuestion.question().getId());
+        Conversation thread = conversations.openThread(
+                workspace.getId(), slackQuestion.question().getId());
         ask(workspace, thread, "App thread " + CANARY);
         end(
                 start(workspace, thread),
@@ -274,11 +274,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 developer.workspace().getId(),
                 conversation.getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK,
-                        text,
-                        "slack:" + developer.team() + ":D1:" + ts,
-                        ts,
-                        null));
+                        ConversationTurn.Surface.SLACK, text, "slack:" + developer.team() + ":D1:" + ts, ts, null));
     }
 
     private static TurnAttempt attempt(ConversationTurn turn, long account) {

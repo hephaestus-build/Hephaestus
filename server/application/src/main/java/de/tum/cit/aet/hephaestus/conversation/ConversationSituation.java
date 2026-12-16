@@ -153,7 +153,9 @@ public class ConversationSituation {
         text.append(".");
         // The thread can have opened on another surface; its time would show activity there (ADR 0123 decision 4).
         if (surface.readsEverySurface()) {
-            text.append(" The thread opened ").append(at(thread.getCreatedAt(), zone)).append(".");
+            text.append(" The thread opened ")
+                    .append(at(thread.getCreatedAt(), zone))
+                    .append(".");
         }
         text.append(" You see the main conversation only up to that message.\n");
         ConversationEntryRepository.MessageSpan since =
@@ -186,7 +188,10 @@ public class ConversationSituation {
                 surface.readsEverySurface(),
                 MAX_THREADS + 1);
         if (threads.isEmpty()) {
-            text.append(surface.readsEverySurface() ? "The conversation has no threads.\n" : "The conversation has no threads here.\n");
+            text.append(
+                    surface.readsEverySurface()
+                            ? "The conversation has no threads.\n"
+                            : "The conversation has no threads here.\n");
             return;
         }
         List<ConversationEntryRepository.ThreadSummary> listed =

@@ -322,7 +322,7 @@ public class ConversationTurnContexts {
     }
 
     private boolean everySurface(TurnAttempt turn) {
-        return turns.require(turn.workspaceId(), turn.turnId()).getSurface().readsEverySurface();
+        return turns.readsEverySurface(turn.workspaceId(), turn.turnId());
     }
 
     private ZoneId zone(TurnAttempt turn) {

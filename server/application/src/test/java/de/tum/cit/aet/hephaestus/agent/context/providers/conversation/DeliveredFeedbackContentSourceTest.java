@@ -116,7 +116,10 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
                 .isEqualTo("Words posted on the work");
         assertThat(payload.toString()).doesNotContain("Words of an app answer");
         var path = DeliveredFeedbackContentSource.resourceOf(shown.feedbackId());
-        assertThat(source.read(1L, 2L, path, oneSurface).orElseThrow().path("status").asString())
+        assertThat(source.read(1L, 2L, path, oneSurface)
+                        .orElseThrow()
+                        .path("status")
+                        .asString())
                 .isEqualTo("NOT_FOUND");
         assertThat(source.read(1L, 2L, path, ConversationContextRequest.Sources.NONE)
                         .orElseThrow()
@@ -306,6 +309,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
         when(feedback.forDeveloper(eq(1L), eq(2L), any(), eq(31))).thenReturn(List.of());
         var source = new DeliveredFeedbackContentSource(
                 feedback, copies, mock(ConversationConsentGate.class), new JsonMapper());
-        assertThat(source.buildPayload(1L, 2L, true).path("deliveredFeedback").size()).isZero();
+        assertThat(source.buildPayload(1L, 2L, true).path("deliveredFeedback").size())
+                .isZero();
     }
 }
