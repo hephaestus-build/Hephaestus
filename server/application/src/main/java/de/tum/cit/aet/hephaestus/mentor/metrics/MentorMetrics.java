@@ -42,7 +42,7 @@ public final class MentorMetrics {
 
     /**
      * A team seal post whose request the commit settled, by {@code outcome}: {@code WRITTEN}, or the code of a post that
-     * stayed silent, such as {@code NOTHING_TO_SAY}, {@code NOT_ENABLED}, {@code ANSWER_INVALID} or {@code TOO_LARGE}.
+     * stayed silent, such as {@code NOTHING_TO_SAY}, {@code NOT_ENABLED}, {@code ANSWER_INVALID}, {@code TOO_LARGE} or {@code OUTPUT_LIMIT}.
      */
     public static final String TEAM_POST = "mentor.review.team.post";
 

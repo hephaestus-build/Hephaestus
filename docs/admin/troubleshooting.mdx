@@ -340,6 +340,22 @@ The budget is fixed in each release, and no setting changes it.
 
 **Check:** After the release that fixes it, the `TOO_LARGE` count stops increasing.
 
+## The mentor ends a review without feedback because the model's output limit cut its answer
+
+**Cause:** The model stopped its answer at its output limit, so the mentor had no complete reply to check.
+A reasoning model can spend the whole limit on its reasoning.
+When the model has a reasoning effort, a team review first asks the model again with the effort `none`.
+The mentor posts nothing and makes no claim about the work.
+The review records the outcome `OUTPUT_LIMIT`.
+
+**Fix:**
+
+1. Read `mentor_review_outcome_total` and `mentor_review_team_post_total` with `outcome="OUTPUT_LIMIT"`, as [Mentor metrics](./metrics#mentor-metrics) describes.
+2. In **AI providers**, open the model of the review route.
+3. Raise its **Max output tokens**, or set a lower reasoning effort.
+
+**Check:** New reviews no longer add to the `OUTPUT_LIMIT` count.
+
 ## A practice script stopped without a candidate observation: `it ran out of time`
 
 **Cause:** The model provider is slow or limits the rate of calls, or the script itself is slow.
