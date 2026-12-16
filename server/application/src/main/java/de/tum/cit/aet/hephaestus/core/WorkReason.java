@@ -48,6 +48,7 @@ public enum WorkReason {
     DIGEST_CONFLICT(Conclusion.FAILED),
     REVIEWED(Conclusion.DONE),
     LIMIT_REACHED(Conclusion.WITHHELD),
+    PROVIDER_REFUSED(Conclusion.FAILED),
     PROVIDER_UNAVAILABLE(Conclusion.FAILED),
     ALREADY_ANSWERED(Conclusion.NOTHING_TO_DO),
     REVIEW_NOT_COMPLETED(Conclusion.CANCELLED),
