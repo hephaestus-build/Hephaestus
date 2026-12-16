@@ -28,7 +28,7 @@ final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
-    private static final Set<String> OWNER_READ = Set.of("account_export", "reply_coverage");
+    private static final Set<String> OWNER_READ = Set.of("account_export", "reply_coverage", "card_command");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -1747,6 +1747,8 @@ final class PersonErasureAllStoresFixture {
                         owner.queryForList(ReadyExportFence.LOCK, values.get("account_id"));
                         new SchemaRowSeeder(owner).insert(table, values);
                     });
+        } else if ("card_command".equals(table)) {
+            new SchemaRowSeeder(owner).insert(table, values);
         } else {
             rows.insert(table, values);
         }
@@ -1770,7 +1772,7 @@ final class PersonErasureAllStoresFixture {
             predicates.add("t.\"" + key + "\"=?");
             arguments.add(value);
         });
-        // Row-level security hides an export, a mentor row and reply coverage from the unbound application role.
+        // The unbound application role cannot see protected rows.
         boolean hidden = row.table().startsWith("mentor_") || OWNER_READ.contains(row.table());
         JdbcTemplate reader = hidden ? owner : jdbc;
         return reader.query(

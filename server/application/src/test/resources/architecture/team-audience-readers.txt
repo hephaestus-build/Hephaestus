@@ -75,6 +75,7 @@ FeedbackRepository#workspacesWithExpiredFeedback ALL_ROWS NEVER_SERVED retention
 FeedbackThreadResolutionRepository#findOwnedThreads ALL_ROWS NEVER_SERVED the thread resolver job decides which of the developer's threads on the work to resolve; copy ids and thread refs
 FeedbackThreadResolutionRepository#humanControlled ALL_ROWS NEVER_SERVED the thread resolver job asks whether a person controls a thread; a boolean
 ItemTraceRepository#reviewsForItem CHECKED_IN_JAVA its own SQL drops TEAM reviews with TeamAudience.REVIEW's text, which the guard cannot match once literals are blanked
+PracticesPersonDataCatalog#contributors ALL_ROWS NEVER_SERVED erasure and export select card commands for feedback addressed to the person or that copied them, across all audiences. Only workspace and operation ids enter the selection
 PracticesPersonDataCatalog#conversationCopies ALL_ROWS NEVER_SERVED the person-data stores find the conversation entries that hold the person's feedback copies; workspace and entry ids only
 PracticesPersonDataCatalog$3#erase ALL_ROWS NEVER_SERVED erasure finds the results of a job that copied the person, and the pieces that copied them, every audience; ids only
 PracticesPrivacyRepository#chatCopiesOf ALL_ROWS NEVER_SERVED erasure finds the conversation copies of feedback it erases
