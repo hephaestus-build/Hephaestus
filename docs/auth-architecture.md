@@ -46,8 +46,11 @@ this key rather than comparing login names.
 
 An active link to a claimed account prevents another account from linking the same identity.
 After a disconnect, a person can link that identity to another account with fresh provider proof.
-The new link replaces the disabled row in one transaction. This keeps the old account's export and
-erasure separate. The audit events stay with the original account and lose the reference to the old row.
+The new link replaces the disabled row in one transaction. A person data request then finds one owner
+for this key. Account records stay with each account. Provider records still use the provider identity.
+The audit events stay with the original account and lose the reference to the old row.
+Slack replies, edits and votes use the current account. A Slack deletion still redacts the original
+message in its own conversation, including after a change of account.
 
 ## Key properties
 

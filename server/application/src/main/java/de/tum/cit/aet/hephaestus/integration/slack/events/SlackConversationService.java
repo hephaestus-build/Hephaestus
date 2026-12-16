@@ -223,8 +223,7 @@ public class SlackConversationService {
     private UUID thread(
             long workspaceId, long accountId, String teamId, String slackUserId, String channelId, String parentTs) {
         ConversationEntry parent = conversations
-                .findMainBySlack(workspaceId, teamId, slackUserId, channelId)
-                .filter(main -> main.getAccountId() == accountId)
+                .findMainBySlack(workspaceId, accountId, teamId, slackUserId, channelId)
                 .flatMap(main -> entries.findBySlackTs(workspaceId, main.getId(), parentTs))
                 .orElseThrow(() ->
                         new ConversationRejectedException(ConversationRejectedException.Reason.NOT_A_THREAD_PARENT));
@@ -235,7 +234,12 @@ public class SlackConversationService {
     public void handleEdit(String teamId, String channelId, String slackUserId, String messageTs, String text) {
         ownMessage(teamId, channelId, slackUserId, messageTs).ifPresent(found -> {
             ConversationEntry entry = found.entry();
-            if (entry.getKind() == ConversationEntry.Kind.USER && !entry.isRedacted() && !text.isBlank()) {
+            if (!entry.isRedacted()
+                    && !text.isBlank()
+                    && identityResolver
+                            .resolveActiveAccountId(found.workspaceId(), teamId, slackUserId)
+                            .filter(entry.getAccountId()::equals)
+                            .isPresent()) {
                 workspaceResolver.whileConnected(found.workspaceId(), teamId, () -> {
                     if (DeliveryInbox.claim("slack.conversation.edit")) {
                         entries.editSlackMessage(found.workspaceId(), entry.getConversationId(), messageTs, text);
@@ -248,16 +252,14 @@ public class SlackConversationService {
 
     /** The developer deleted a DM: the ledger erases it and stops Hephaestus's work on it. */
     public void handleDelete(String teamId, String channelId, String slackUserId, String deletedTs) {
-        ownMessage(teamId, channelId, slackUserId, deletedTs).ifPresent(found -> {
-            if (found.entry().getKind() == ConversationEntry.Kind.USER) {
-                workspaceResolver.whileConnected(found.workspaceId(), teamId, () -> {
+        // A Slack deletion still redacts the original message after the sender links a different account.
+        ownMessage(teamId, channelId, slackUserId, deletedTs)
+                .ifPresent(found -> workspaceResolver.whileConnected(found.workspaceId(), teamId, () -> {
                     if (DeliveryInbox.claim("slack.conversation.delete")) {
                         entries.deleteMessage(found.workspaceId(), found.entry().getId());
                     }
                     return true;
-                });
-            }
-        });
+                }));
     }
 
     /** The developer pressed Helpful or Not helpful under one of Hephaestus's answers. */
@@ -268,7 +270,10 @@ public class SlackConversationService {
             return;
         }
         long workspaceId = workspaceOpt.get();
-        Optional<Conversation> main = conversations.findMainBySlack(workspaceId, teamId, slackUserId, channelId);
+        Optional<Conversation> main = identityResolver
+                .resolveActiveAccountId(workspaceId, teamId, slackUserId)
+                .flatMap(accountId ->
+                        conversations.findMainBySlack(workspaceId, accountId, teamId, slackUserId, channelId));
         if (main.isEmpty()) {
             return;
         }
@@ -295,10 +300,11 @@ public class SlackConversationService {
             return Optional.empty();
         }
         long workspaceId = workspaceOpt.get();
-        return conversations
-                .findMainBySlack(workspaceId, teamId, slackUserId, channelId)
-                .flatMap(main -> entries.findSlackMessage(workspaceId, main.getId(), ts))
-                .filter(entry -> entry.getSurface() == ConversationEntry.Surface.SLACK)
+        return entries.findSlackMessage(workspaceId, requestId(teamId, channelId, ts))
+                .filter(entry -> ts.equals(entry.getSlackTs()))
+                .filter(entry -> conversations
+                        .findMainBySlack(workspaceId, entry.getAccountId(), teamId, slackUserId, channelId)
+                        .isPresent())
                 .map(entry -> new OwnMessage(workspaceId, entry));
     }
 

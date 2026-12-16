@@ -792,6 +792,47 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
+    void shouldUseTheLinkedAccountWhenAnotherConversationOnTheSameDmWasActiveLast() {
+        long workspaceId = workspace.getId();
+        long previous = accountId(persistUser("previous-slack-owner"));
+        Conversation old = conversations.findOrCreateMain(workspaceId, previous);
+        conversations.bindSlackIdentity(workspaceId, old.getId(), TEAM, SLACK_USER, CHANNEL);
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "My question", "100.1", "100.1");
+        jdbc.update(
+                "UPDATE conversation SET last_activity_at = now() + interval '1 minute' WHERE id = ? AND workspace_id = ?",
+                old.getId(),
+                workspaceId);
+
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "Tell me more", "100.5", "100.1");
+        assertThat(question("100.5").getAccountId()).isEqualTo(developerId);
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.5", "New question");
+        assertThat(question("100.5").getText()).isEqualTo("New question");
+        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.5");
+        assertThat(question("100.5").isRedacted()).isTrue();
+        assertThat(question("100.1").isRedacted()).isFalse();
+    }
+
+    @Test
+    void shouldHonorAnOriginalSlackDeleteButRefuseEditsAndVotesOnThePreviousAccountAfterRelinking() {
+        service.handleDm(TEAM, CHANNEL, SLACK_USER, "Original question", "100.1", "100.1");
+        ConversationEntry answer = answerPostedAt("100.2");
+        long next = accountId(persistUser("next-slack-owner"));
+        when(identities.resolveActiveAccountId(workspace.getId(), TEAM, SLACK_USER))
+                .thenReturn(Optional.of(next));
+
+        service.handleEdit(TEAM, CHANNEL, SLACK_USER, "100.1", "Changed");
+        service.handleFeedback(TEAM, CHANNEL, SLACK_USER, "HELPFUL:" + answer.getId());
+        assertThat(question("100.1").getText()).isEqualTo("Original question");
+        assertThat(entryRepository.findById(answer.getId()).orElseThrow().getVote())
+                .isNull();
+
+        service.handleDelete(TEAM, CHANNEL, "U2", "100.1");
+        assertThat(question("100.1").isRedacted()).isFalse();
+        service.handleDelete(TEAM, CHANNEL, SLACK_USER, "100.1");
+        assertThat(question("100.1").isRedacted()).isTrue();
+    }
+
+    @Test
     void shouldKeepTheNewTextMarkedEditedAndAskNothingNewWhenTheDeveloperEditsADm() {
         service.handleDm(TEAM, CHANNEL, SLACK_USER, "How is my review practise?", "100.1", "100.1");
 
