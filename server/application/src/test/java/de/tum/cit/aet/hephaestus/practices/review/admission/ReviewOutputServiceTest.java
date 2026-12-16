@@ -36,13 +36,23 @@ import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.IssueItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.PullRequestReviewItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.RepositoryItemDescriptor;
+import de.tum.cit.aet.hephaestus.integration.submission.adapter.TeamBoardDescriptor;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
@@ -102,8 +112,29 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final ReviewEvidence attemptEvidence = new ReviewJobOutput.AttemptEvidence(job, files);
     private List<ResultCandidate> staged = List.of();
+    private final PracticeItemOptions items = new PracticeItemOptions(new ItemDescriptorRegistry(List.of(
+            new ThreadItemDescriptor(),
+            new DocumentItemDescriptor(),
+            new FileItemDescriptor(),
+            new IssueItemDescriptor(),
+            new PullRequestItemDescriptor(),
+            new PullRequestReviewItemDescriptor(),
+            new RepositoryItemDescriptor(),
+            new TeamBoardDescriptor())));
     private final ReviewJobOutput service = new ReviewJobOutput(
-            assignments, files, mapper, new ReviewOutputService(verifier, results, mapper, catalogs, membership));
+            assignments,
+            files,
+            mapper,
+            new ReviewOutputService(verifier, results, mapper, catalogs, membership, items));
+
+    @Test
+    void shouldIncludeTheRecordAmongTheSourcesOfEveryRegisteredItem() {
+        assertThat(items.all())
+                .isNotEmpty()
+                .allSatisfy(descriptor -> assertThat(descriptor.itemSources())
+                        .as(descriptor.kind().value())
+                        .contains(descriptor.recordSource()));
+    }
 
     @BeforeEach
     void setup() {
@@ -1377,43 +1408,40 @@ class ReviewOutputServiceTest extends BaseUnitTest {
 
     /** A team practice with no special definition: it reads the team's elements, as drill-design-labels does. */
     private void teamPractice() {
-        teamPractice(DefinitionTestFixtures.teamBoard());
+        itemPractice(TeamBoardDescriptor.BOARD, DefinitionTestFixtures.teamBoard());
     }
 
     /** The team board practice, also reading the team's supporting files. */
     private void teamPracticeWithSupporting() {
-        var board = DefinitionTestFixtures.teamBoard();
-        teamPractice(new PracticeDefinition(
-                board.name(),
-                board.reviewOn(),
-                board.appliesWhen(),
-                board.about(),
-                new PracticeReads(
-                        board.reads().contract(),
-                        List.of(
-                                new PracticeReadSource(TEAM_ELEMENTS, ReadNeed.REQUIRED),
-                                new PracticeReadSource(TEAM_SUPPORTING, ReadNeed.OPTIONAL))),
-                board.reviewedBy(),
-                board.criteria(),
-                board.script(),
-                board.scan(),
-                board.lineNotes(),
-                board.guidance()));
+        itemPracticeWith(TeamBoardDescriptor.BOARD, DefinitionTestFixtures.teamBoard(), TEAM_SUPPORTING);
     }
 
-    private void teamPractice(PracticeDefinition definition) {
+    private void itemPracticeWith(ItemKind kind, PracticeDefinition definition, SourceKind extra) {
+        var sources = new ArrayList<>(definition.reads().sources());
+        sources.add(new PracticeReadSource(extra, ReadNeed.OPTIONAL));
+        itemPractice(
+                kind,
+                new PracticeDefinition(
+                        definition.name(),
+                        definition.reviewOn(),
+                        definition.appliesWhen(),
+                        definition.about(),
+                        new PracticeReads(definition.reads().contract(), sources),
+                        definition.reviewedBy(),
+                        definition.criteria(),
+                        definition.script(),
+                        definition.scan(),
+                        definition.lineNotes(),
+                        definition.guidance()));
+    }
+
+    private void itemPractice(ItemKind kind, PracticeDefinition definition) {
         var base = RuntimeReviewTestData.assignment(5L, null);
         var pinned = base.practice();
         var item = base.item();
-        var team = new ReviewAssignmentSnapshot(
+        var assigned = new ReviewAssignmentSnapshot(
                 base.id(),
-                new ItemRef(
-                        item.workspaceId(),
-                        item.itemId(),
-                        new ItemKind("team.board"),
-                        item.sourceId(),
-                        item.parentId(),
-                        item.path()),
+                new ItemRef(item.workspaceId(), item.itemId(), kind, item.sourceId(), item.parentId(), item.path()),
                 base.version(),
                 base.developerId(),
                 base.practiceSlug(),
@@ -1424,8 +1452,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         pinned.reviewDigest(),
                         pinned.method(),
                         pinned.level()));
-        when(assignments.admissible(job)).thenReturn(List.of(team));
-        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, team));
+        when(assignments.admissible(job)).thenReturn(List.of(assigned));
+        when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, assigned));
     }
 
     private AdmissionRequestDTO submitted(JsonNode candidate) {
@@ -1568,6 +1596,127 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertThat(staged)
                 .singleElement()
                 .satisfies(result -> assertThat(result.outcome()).isEqualTo(ResultOutcome.NOT_MET));
+    }
+
+    @Test
+    void shouldRequireABoundedSearchOfUncitedSupportingImages() {
+        teamPracticeWithSupporting();
+        captureOfBoard(List.of(), List.of("IMAGE"));
+        var request = boardNotMet("No environmental impact is named", DUTY, "{}");
+
+        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
+            assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
+            assertThat(refused.message()).contains("team.work.supporting", "part of the work", "images");
+        });
+
+        var bounded = boardNotMet("No environmental impact is named in the text. Images were not read.", DUTY, """
+                {"search":{"consulted":["team.work.supporting"],"lookedFor":"an environmental impact entry",
+                 "boundary":"the supporting text, excluding images"}}""");
+        assertThat(service.check(job, bounded)).isEmpty();
+        prepare(job, bounded).record(job);
+        assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
+    }
+
+    @Test
+    void shouldIgnoreAnUncitedSupportingSourceThatOnlyAnotherPracticeReads() {
+        teamPractice();
+        captureOfBoard(List.of(), List.of("IMAGE"));
+
+        prepare(job, boardNotMet("No environmental impact is named", DUTY, "{}"))
+                .record(job);
+
+        assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ResultOutcome.class,
+            names = {"MET", "NOT_MET"})
+    void shouldAdmitAMetOrAnIntroducedProblemDespiteUncitedSupportingImages(ResultOutcome outcome) {
+        teamPracticeWithSupporting();
+        captureOfBoard(List.of(), List.of("IMAGE"));
+        var request = boardNotMet("The row names a feeling", INTRODUCED, "{}");
+        absenceOutcome((ObjectNode) request.results().getFirst().candidate(), outcome);
+
+        prepare(job, request).record(job);
+
+        assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(outcome);
+    }
+
+    private AdmissionRequestDTO missingPlan(SourceKind cited, boolean searched) {
+        var candidate = (ObjectNode) mapper.readTree("""
+            {"outcome":"NOT_MET","summary":"No test plan is given",
+             "explanation":"The discussion covers the change.","citations":[],
+             "problems":[{"severity":"MINOR","summary":"The test plan is missing",
+               "explanation":"The discussion omits the test plan.",
+               "citations":[{"sourceKind":"%s","sourcePath":"inputs/context/text.txt","path":"context/text.txt",
+                 "startLine":1,"endLine":1,"quote":"Update the labels"}],
+               "basis":{"type":"duty","criterionQuote":"Give a test plan","event":0,
+                 "explanation":"The change needs a test plan."}}],
+             "evidence":{},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(cited.value()));
+        if (searched)
+            candidate
+                    .putObject("evidence")
+                    .putObject("search")
+                    .put("lookedFor", "a test plan")
+                    .put("boundary", "the captured messages")
+                    .putArray("consulted")
+                    .add(cited.value());
+        return submitted(candidate);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, true",
+        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, false",
+        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, true",
+        "chat.thread, slack.conversation.thread, '', false",
+        "chat.thread, slack.conversation.thread, '', true"
+    })
+    void shouldWithholdADutyOverATruncatedDiscussion(String item, String source, String gap, boolean searched) {
+        var kind = new ItemKind(item);
+        var discussion = new SourceKind(source);
+        var definition = DefinitionTestFixtures.definition(kind, "Test plan", "Give a test plan", null);
+        if (discussion.equals(items.require(kind).recordSource())) itemPractice(kind, definition);
+        else itemPracticeWith(kind, definition, discussion);
+        captureOf(manifestOf(discussion, SourceCompleteness.PARTIAL, gap.isEmpty() ? List.of() : List.of(gap)));
+
+        prepare(job, missingPlan(discussion, searched)).record(job);
+
+        assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, source);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "scm.pull-request.comments, true",
+        "scm.review-threads, true",
+        "scm.linked-work-items, false",
+        "scm.repository.tree, false"
+    })
+    void shouldCheckOnlyThePullRequestsOwnUncitedSources(String source, boolean withheld) {
+        var kind = new ItemKind("scm.pull_request");
+        var extra = new SourceKind(source);
+        itemPracticeWith(kind, DefinitionTestFixtures.definition(), extra);
+        var record = items.require(kind).recordSource();
+        var core = manifestOf(record, SourceCompleteness.COMPLETE, List.of());
+        var partial = manifestOf(extra, SourceCompleteness.PARTIAL, List.of());
+        captureOf(new JobFolderIndex(
+                core.contractVersion(),
+                core.catalogDigest(),
+                kind.value(),
+                core.capturedAt(),
+                List.of(core.sources().getFirst(), partial.sources().getFirst()),
+                List.of(),
+                List.of(),
+                List.of()));
+
+        prepare(job, missingPlan(record, false)).record(job);
+
+        if (withheld) assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, source);
+        else assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
     }
 
     /** A duty cites the board and its supporting file: only the one whose capture is partial needs a search. */

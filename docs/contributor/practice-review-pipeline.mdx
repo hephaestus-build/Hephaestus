@@ -848,9 +848,17 @@ Candidate omissions and failure counts describe only gaps in the sources needed 
 A result that names a source as consulted for an absence needs that source captured whole.
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
 
-In team work, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
-It speaks for each source it cites, as if it named that source as consulted.
-Over a partial capture it needs a search of that source whose boundary names what the capture left out.
+In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
+It speaks for each source it cites.
+It also speaks for each of the work's own sources that the practice reads and the capture lists.
+The checkout keeps its separate search rule below.
+
+`ItemDescriptor.itemSources()` names the work's own sources, including its record and the parts that belong to it.
+For example, a board includes its supporting files, and a pull request includes its discussion and checks.
+A linked issue and the repository around the change provide context.
+Their partial capture alone does not block a duty claim about the pull request.
+
+Each partial source that the duty claim covers needs a search whose boundary names what the capture left out.
 If the capture left out only unread content, a missing or unbounded search gives `absence_unbounded`, which a correction can fix.
 If the capture left out anything else, admission withholds it as `source_unavailable`.
 A problem on another basis says that something in the work is wrong, so it speaks only for its cited lines.
@@ -898,7 +906,7 @@ The refusal quotes the segment that holds the marker.
 A segment ends at a comma and before "and", "so", "but", "then", "yet" or "while".
 Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
 
-A Met about only the cited elements, a Not met, and any result on a whole capture are not affected.
+The Met rule leaves a Met about only the cited elements, a Not met and any result on a whole capture unchanged.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.

@@ -73,6 +73,12 @@ public class ThreadItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public Set<SourceKind> itemSources() {
+        // The thread record holds the opening message and its replies.
+        return Set.of(recordSource());
+    }
+
+    @Override
     public ReviewCapabilities reviewCapabilities() {
         return new ReviewCapabilities(
                 List.of(new ReviewLimitation(

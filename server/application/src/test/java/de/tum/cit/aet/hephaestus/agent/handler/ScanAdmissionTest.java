@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
@@ -229,7 +230,11 @@ class ScanAdmissionTest extends BaseUnitTest {
         var files = new EvidenceFileReads(files(), new FabricLayout(root.toString()), mock(ReviewJobRepository.class));
         var verifier = new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper)));
         var service = new ReviewJobOutput(
-                assignments, files, mapper, new ReviewOutputService(verifier, results, mapper, catalogs, membership));
+                assignments,
+                files,
+                mapper,
+                new ReviewOutputService(
+                        verifier, results, mapper, catalogs, membership, mock(PracticeItemOptions.class)));
         var assigned = assignment();
         var entry = new SubmittedResultDTO(
                 assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts);

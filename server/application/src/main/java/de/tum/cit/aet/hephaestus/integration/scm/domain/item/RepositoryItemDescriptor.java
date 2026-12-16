@@ -62,6 +62,12 @@ public class RepositoryItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public Set<SourceKind> itemSources() {
+        // The pinned tree holds the repository contents.
+        return Set.of(recordSource());
+    }
+
+    @Override
     public ReviewCapabilities reviewCapabilities() {
         return new ReviewCapabilities(
                 List.of(new ReviewLimitation(

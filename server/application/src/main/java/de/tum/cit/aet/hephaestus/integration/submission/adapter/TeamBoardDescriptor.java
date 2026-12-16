@@ -67,6 +67,12 @@ public class TeamBoardDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public Set<SourceKind> itemSources() {
+        // The team submits the board and its supporting files together.
+        return Set.of(recordSource(), TeamItemSource.SUPPORTING);
+    }
+
+    @Override
     public ReviewCapabilities reviewCapabilities() {
         return new ReviewCapabilities(
                 List.of(

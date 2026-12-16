@@ -126,6 +126,11 @@ final class FixtureIntegration {
             }
 
             @Override
+            public Set<SourceKind> itemSources() {
+                return Set.of(recordSource());
+            }
+
+            @Override
             public boolean reviewable() {
                 return reviewable;
             }

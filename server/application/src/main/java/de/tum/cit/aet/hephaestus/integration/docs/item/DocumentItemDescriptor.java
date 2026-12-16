@@ -91,6 +91,12 @@ public class DocumentItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public Set<SourceKind> itemSources() {
+        // The document record holds its body.
+        return Set.of(recordSource());
+    }
+
+    @Override
     public ReviewCapabilities reviewCapabilities() {
         return new ReviewCapabilities(
                 List.of(

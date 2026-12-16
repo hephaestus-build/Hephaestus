@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewStateDimension;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewStateValue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -112,6 +114,18 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
     @Override
     public SourceKind recordSource() {
         return PullRequestContentSource.CORE;
+    }
+
+    @Override
+    public Set<SourceKind> itemSources() {
+        // The discussion includes inline comments and decision bodies. Linked work and the tree are context.
+        return Set.of(
+                recordSource(),
+                PullRequestContentSource.DIFF,
+                PullRequestContentSource.COMMENTS,
+                ReviewThreadContentSource.KIND,
+                GeneralReviewCommentContentSource.KIND,
+                PullRequestContentSource.CHECKS);
     }
 
     @Override

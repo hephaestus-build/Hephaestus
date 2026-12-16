@@ -88,6 +88,12 @@ public class IssueItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public Set<SourceKind> itemSources() {
+        // The issue includes the comments on it.
+        return Set.of(recordSource(), IssueContentSource.COMMENTS);
+    }
+
+    @Override
     public ReviewCapabilities reviewCapabilities() {
         return new ReviewCapabilities(
                 List.of(new ReviewLimitation(

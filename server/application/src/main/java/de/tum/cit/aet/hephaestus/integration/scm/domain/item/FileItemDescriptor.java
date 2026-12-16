@@ -61,6 +61,12 @@ public class FileItemDescriptor implements ItemDescriptor {
     }
 
     @Override
+    public Set<SourceKind> itemSources() {
+        // The pinned tree supplies the file at its assigned path.
+        return Set.of(recordSource());
+    }
+
+    @Override
     public ReviewCapabilities reviewCapabilities() {
         return new ReviewCapabilities(
                 List.of(new ReviewLimitation(
