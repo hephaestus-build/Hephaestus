@@ -6,7 +6,7 @@
 
 **Supersedes:** [ADR 0015](0015-unified-integration-framework.md), [ADR 0023](0023-outline-documentation-integration.md)
 
-**Builds on:** [ADR 0010](0010-outbound-oauth-state-handrolled.md), [ADR 0014](0014-per-row-aes-gcm-aad-binding.md), [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)
+**Builds on:** [ADR 0010](0010-outbound-oauth-state-handrolled.md), [ADR 0014](0014-per-row-aes-gcm-aad-binding.md), [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md)
 
 **Relates to:** [ADR 0094](0094-a-provider-mirror-changes-only-on-a-definitive-answer-and-a-tombstone-is-not-an-erasure.md), [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md)
 
