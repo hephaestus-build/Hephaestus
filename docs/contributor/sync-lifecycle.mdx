@@ -56,8 +56,9 @@ values. An unknown note count cannot skip discussion sync.
 
 For ordinary GitHub and GitLab GraphQL requests, each server remembers the retry deadline for the endpoint and credential.
 A request before that deadline returns the same limit without contacting the provider.
-GitHub and GitLab sync wait up to two minutes for a GraphQL page and retry that page once.
-The wait does not use the request timeout. A longer wait leaves the deadline in effect for the next pass.
+The shared page reader waits up to two minutes and retries the same page once.
+The wait does not use the request timeout.
+Some sync loops, such as GitHub issue sync, can wait longer or retry again within their own limits.
 Sync does not retry a mutation this way.
 
 A GitHub installation keeps its deadline when its token changes.
