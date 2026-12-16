@@ -737,6 +737,37 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             """, nativeQuery = true)
     List<UUID> lockTreesOf(@Param("ids") UUID[] ids);
 
+    /**
+     * Removes the model's reasoning from every assistant message in each tree that holds one of these entries: its main
+     * conversation with the threads. No request reads stored reasoning ({@link ConversationContextPathBuilder}), and the
+     * reasoning that a turn wrote after it read an entry can hold that entry's words.
+     */
+    @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
+    @Modifying(flushAutomatically = true)
+    @Query(value = """
+            WITH reasoning AS (
+                SELECT e.id FROM conversation_entry e
+                CROSS JOIN LATERAL jsonb_array_elements(
+                    CASE WHEN jsonb_typeof(e.payload -> 'message' -> 'content') = 'array'
+                         THEN e.payload -> 'message' -> 'content' ELSE jsonb_build_array() END) AS blocks (b)
+                WHERE e.conversation_id IN (
+                          SELECT t.id FROM conversation t
+                          WHERE COALESCE(t.parent_conversation_id, t.id) IN (
+                              SELECT COALESCE(c.parent_conversation_id, c.id)
+                              FROM conversation_entry x JOIN conversation c ON c.id = x.conversation_id
+                              WHERE x.id = ANY(CAST(:ids AS uuid[]))))
+                  AND e.payload -> 'message' ->> 'role' = 'assistant'
+                  AND b ->> 'type' = 'thinking'
+            )
+            UPDATE conversation_entry e
+               SET payload = jsonb_set(e.payload, '{message,content}', COALESCE((
+                   SELECT jsonb_agg(b ORDER BY n)
+                   FROM jsonb_array_elements(e.payload -> 'message' -> 'content') WITH ORDINALITY AS blocks (b, n)
+                   WHERE b ->> 'type' IS DISTINCT FROM 'thinking'), jsonb_build_array()))
+             WHERE e.id IN (SELECT id FROM reasoning)
+            """, nativeQuery = true)
+    int dropReasoningInTreesOf(@Param("ids") UUID[] ids);
+
     /** The entries among these that still hold words. */
     @WorkspaceAgnostic("Person erasure and Slack removal redact entries by id across the workspaces they name")
     @Query(value = """

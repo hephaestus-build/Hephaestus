@@ -803,6 +803,10 @@ The path cuts the `fc_…` part from a tool call id and from its result's call i
 It clears the id in a text signature and keeps the phase.
 It also removes the `thoughtSignature` of a tool call, which is reasoning too.
 
+A redaction or an edit also removes stored reasoning (`dropReasoningInTreesOf`).
+It removes the reasoning of every assistant message in each conversation tree where it erases words.
+Reasoning written after a turn read an entry can hold the entry's words.
+
 The server renders each question as a Pi user message with a prefix, for example `[Thu 2026-10-08 09:12 Europe/Berlin · Slack]`.
 The time zone is the developer's `account.time_zone`, or UTC.
 A stopped answer ends with `[stopped by the developer]`.
@@ -1018,6 +1022,7 @@ The server stores it as a `SUMMARY` entry, with `fromSeq` and `toSeq` of the ent
 
 Erasure of an entry erases every summary that covers it.
 An edit of a Slack message keeps the message, but erases every summary that covers it and every `search_conversation` result that quotes it.
+It also removes the stored reasoning of its conversation tree.
 A turn that ran during an erasure or an edit erases the same copies when it ends (`ConversationRedaction.eraseStaleCopies`).
 The next turn then pays for one new compaction.
 

@@ -40,6 +40,9 @@ import tools.jackson.databind.ObjectMapper;
  *       read one of them ({@link ConversationBasis}), and on through the entries derived from those. Retention, a
  *       Slack edit and the other redactions keep the derived entries: each has its own retention, and an edit keeps
  *       Hephaestus's answers to the earlier words.
+ *   <li>The model's reasoning leaves every assistant message of each conversation tree where a redaction or an edit
+ *       erases words. The reasoning that a turn wrote after it read an entry can hold the entry's words, and no
+ *       request reads stored reasoning.
  * </ul>
  *
  * <p>A redaction or an edit locks the main conversation row of every tree it changes, in id order, before it reads
@@ -155,6 +158,9 @@ public class ConversationRedaction {
             }
         }
         List<ConversationEntryRepository.EntryRef> messages = new ArrayList<>(redacted.values());
+        Set<UUID> erased = new HashSet<>(Arrays.asList(locked));
+        messages.forEach(message -> erased.add(message.getId()));
+        entries.dropReasoningInTreesOf(erased.toArray(UUID[]::new));
         // Tool results, summaries and system entries are never shown, so only messages change an open conversation.
         Map<Conversation, List<UUID>> byConversation = new LinkedHashMap<>();
         for (ConversationEntryRepository.EntryRef message : messages) {
@@ -188,7 +194,8 @@ public class ConversationRedaction {
     private record Conversation(long workspaceId, UUID id, long accountId) {}
 
     /**
-     * Erases every copy of these entries' words but keeps the entries: an edit replaced their text. The caller locked
+     * Erases every copy of these entries' words, and the stored reasoning of their trees, but keeps the entries: an edit
+     * replaced their text. The caller locked
      * their trees before it changed them ({@link ConversationEntryRepository#lockTreesOf}).
      */
     @Transactional
@@ -198,6 +205,7 @@ public class ConversationRedaction {
             UUID[] ids = entryIds.toArray(UUID[]::new);
             entries.redactWithCopies(
                     ids, entries.unredactedAmong(ids).toArray(UUID[]::new), ERASED, false, false, false);
+            entries.dropReasoningInTreesOf(ids);
         }
     }
 
