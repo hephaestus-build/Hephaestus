@@ -3484,13 +3484,13 @@ export async function turnRoll(
 			report(outcomeChecks(outcome));
 			// A conversation can switch surfaces. Even a turn that only ran bash can leave files outside its folder.
 			await until(
-				"the app turn's sandbox remained available for the Slack turn",
+				"the app turn's sandbox was retired before the Slack turn",
 				5,
 				state,
 				(ended) => ended.sandboxId !== sandboxId && ended.claim !== claim,
 			);
 			await until(
-				"the app turn's physical sandbox claim was not deleted",
+				"the app turn's physical sandbox claim was deleted",
 				5,
 				() =>
 					kubectl([
