@@ -395,8 +395,31 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         private ApplicationEventPublisher publisher;
 
         @Test
-        void shouldStartTheOnlyConsentHeldOccasionWhenTheChannelResumes() {
+        void shouldWithholdTheOriginalVersionWhenResumeAddsAHistoryGap() {
             var recording = recordBeforePause();
+            var item = recording.item();
+            var held = occasion(item, recording.eventId());
+            assertThat(held.getReason()).isEqualTo(ReviewRequestReason.CONSENT_WITHHELD);
+
+            channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+            assertThat(source.pin(item, null).version().value()).isNotEqualTo(held.getItemVersion());
+            offer(recording);
+
+            var withheld = occasion(item, recording.eventId());
+            assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
+            assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE);
+            assertNoReviewOrResult(recording);
+        }
+
+        @Test
+        void shouldStartTheOnlyConsentHeldOccasionWhenTheChannelResumes() {
+            var recording = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                var item = reviewableThread();
+                // An earlier pause already marked the thread incomplete. Resuming again preserves this version.
+                channelConsent.transition(item.workspaceId(), "C1", ConsentState.PAUSED, null);
+                channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+                return recordAndPause(item);
+            }));
             var item = recording.item();
             var held = occasion(item, recording.eventId());
             assertThat(held.getState()).isEqualTo(ItemEventState.WAITING);
@@ -406,6 +429,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
             assertThat(incompletePublication(recording)).isEmpty();
 
             channelConsent.transition(item.workspaceId(), "C1", ConsentState.ACTIVE, null);
+            assertThat(source.pin(item, null).version().value()).isEqualTo(held.getItemVersion());
             offer(recording);
 
             var started = occasion(item, recording.eventId());
@@ -547,12 +571,14 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         }
 
         private Recording recordBeforePause() {
-            return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
-                var item = reviewableThread();
-                var recorded = record(item, clock.instant());
-                channelConsent.transition(item.workspaceId(), "C1", ConsentState.PAUSED, null);
-                return recorded;
-            }));
+            return Objects.requireNonNull(
+                    new TransactionTemplate(transactions).execute(status -> recordAndPause(reviewableThread())));
+        }
+
+        private Recording recordAndPause(ItemRef item) {
+            var recorded = record(item, clock.instant());
+            channelConsent.transition(item.workspaceId(), "C1", ConsentState.PAUSED, null);
+            return recorded;
         }
 
         private Recording record(ItemRef item, Instant at) {

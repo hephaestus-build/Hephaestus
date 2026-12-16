@@ -217,6 +217,10 @@ A refusal that can pass, such as an exhausted budget, keeps every event of the w
 
 If the source refuses consent when the server pins a version, only the occasion that names that version waits with `CONSENT_WITHHELD`.
 The next offer tries the newest occasion in the window.
+The recorded version must still match.
+When a Slack channel resumes, a new [history gap](./sync-lifecycle.mdx) can change a whole thread into an incomplete one.
+The old version then stays withheld with `OCCASION_EVIDENCE_UNAVAILABLE`.
+
 If a review starts, it coalesces the older occasions that waited for consent.
 If it expires, the ledger keeps the consent reason.
 A collection fault still leaves the publication open for retry.
