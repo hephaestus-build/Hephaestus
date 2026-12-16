@@ -156,17 +156,14 @@ class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
         }
     }
 
-    // A6: the host token carries the host audience, the kind's three scopes, the session id and no roles
+    // A6: the host token carries the host audience, the kind's scopes, the session id and no roles
     @Test
     void shouldIssueATokenWithTheHostAudienceTheKindsScopesAndNoRoles() {
         var claims = McpAuthorizationFlow.payload(session.accessToken());
 
         assertThat(claims.path("aud").toString()).contains("-host");
         assertThat(claims.path("scope").asString().split(" "))
-                .containsExactlyInAnyOrder(
-                        HostScope.SUBMIT.value(),
-                        HostScope.READ_FEEDBACK.value(),
-                        HostScope.MENTOR_CONVERSATION.value());
+                .containsExactlyInAnyOrder(HostScope.SUBMIT.value(), HostScope.READ_FEEDBACK.value());
         assertThat(claims.has("roles")).isFalse();
         assertThat(claims.path("sid").asString()).isEqualTo(sessionId(session).toString());
         assertThat(claims.path("sub").asString()).isEqualTo(Long.toString(member));

@@ -153,7 +153,8 @@ shows, and the host redeems it with its PKCE verifier for a client session of ki
 - **Own audience and scopes.** The token has the web audience with the suffix `-host`, a `scope` claim
   fixed by the kind (`InstalledClientKind`, `HostScope`) and no roles. Only the host chain
   (`/api/host/` and `/api/workspaces/{workspaceSlug}/host/`) decodes it, and that chain accepts no other
-  kind. The REST decoder refuses it by its `scope` claim.
+  kind. Each host route that requires a token checks one scope. Both the token and the current client
+  kind must grant it. The REST decoder refuses a host token by its `scope` claim.
 - **No admin rights.** The host principal is an `AccountPrincipal`: it names the account for membership
   checks. It is not the app session's JWT, so it never counts as an instance admin.
 - **Team in the path.** `/api/workspaces/{workspaceSlug}/host/teams/{teamId}/…`. Each call checks the
