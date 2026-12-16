@@ -821,6 +821,40 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void shouldRefuseASubmissionThatWaitedAtTheWorkspaceForItsAuthorsLeave() throws Exception {
+        long workspaceId = id(course);
+        var leaving = HeldTransaction.holdIn(transactions, jdbc, () -> memberships.leave(workspaceId, student));
+        var requestKey = UUID.randomUUID();
+
+        var submitting = CompletableFuture.supplyAsync(() -> submissions.submit(
+                sender(student), CaptureRoute.PLUGIN_CAPTURE, draft(null, "figma-v1.json"), requestKey));
+        leaving.commitAfter(
+                submitting,
+                () -> assertThat(leaving.blockedStatements())
+                        .anySatisfy(statement -> assertThat(statement)
+                                .containsIgnoringCase("from workspace")
+                                .containsIgnoringCase("for share")));
+
+        assertThatThrownBy(() -> submitting.get(20, TimeUnit.SECONDS))
+                .cause()
+                .isInstanceOfSatisfying(
+                        TeamSubmissionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(Reason.UNAVAILABLE));
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM team_item_version WHERE workspace_id = ? AND request_key = ?",
+                        UUID.class,
+                        workspaceId,
+                        requestKey))
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT left_at IS NOT NULL FROM membership WHERE workspace_id = ? AND account_id = ?",
+                        Boolean.class,
+                        workspaceId,
+                        student))
+                .isTrue();
+    }
+
     /** The work stays with the team; the erasure takes the person's name and note from it. */
     @Test
     void shouldKeepTheWorkAndTakeThePersonFromItWhenItsAccountIsErasedBesideASubmission() throws Exception {

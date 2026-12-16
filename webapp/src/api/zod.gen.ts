@@ -6722,7 +6722,7 @@ export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
 export const zTeamProjectDisclosure = z.enum([
 	"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 	"TEAM_HISTORY_IS_SHARED",
-	"COURSE_AI_RULE",
+	"TEAM_AI_RULE",
 	"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 ]);
 
@@ -6731,6 +6731,7 @@ export const zTeamProjectDisclosure = z.enum([
  */
 export const zTeamProjectJoinLink = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	onlyCurrentMembersCanJoin: z.boolean(),
 	token: z.string(),
 });

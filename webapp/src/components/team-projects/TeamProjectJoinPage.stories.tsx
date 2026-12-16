@@ -14,7 +14,7 @@ const team: TeamProjectJoinView = {
 	disclosures: [
 		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 		"TEAM_HISTORY_IS_SHARED",
-		"COURSE_AI_RULE",
+		"TEAM_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 	],
 };

@@ -1517,6 +1517,7 @@ export const getActivityWorkResponseTransformer = async (
 
 const teamProjectJoinLinkSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
+	data.expiresAt = new Date(data.expiresAt);
 	return data;
 };
 
