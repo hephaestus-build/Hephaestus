@@ -25,7 +25,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -37,6 +41,8 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnAgentRuntime
 public class TeamSealHandler implements TeamReviewWork {
+    private static final Logger log = LoggerFactory.getLogger(TeamSealHandler.class);
+
     /** A reply that fails its check gets one more call; after the second the post stays silent (V25). */
     static final int CALLS = 2;
 
@@ -117,9 +123,13 @@ public class TeamSealHandler implements TeamReviewWork {
         Instant deadline = lease.leasedUntil();
         TeamSealReply.@Nullable Accepted best = null;
         boolean cut = false;
+        // Why each reply was refused, in call order. A reply without the tool call has no reason: it is null here.
+        List<TeamSealReply.@Nullable Reason> refusedReplies = new ArrayList<>();
+        ReviewModelCalls.@Nullable Call last = null;
         for (int asked = 0; asked < CALLS; asked++) {
             var call = new ReviewModelCalls.Call(
                     lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt, cut);
+            last = call;
             var answer = calls.ask(call);
             cut = answer instanceof ReviewModelCalls.Answer.Cut;
             if (answer instanceof ReviewModelCalls.Answer.Refused refused) {
@@ -138,20 +148,28 @@ public class TeamSealHandler implements TeamReviewWork {
             }
             if (!attempts.renew(lease, RENEWAL)) return new CommitResult.Lost();
             deadline = clock.instant().plus(RENEWAL);
-            if (answer instanceof ReviewModelCalls.Answer.Called(String arguments, String _)
-                    && TeamSealReply.check(
-                                    mapper, arguments, packet.packet(), packet.candidates(), packet.memberNames())
-                            instanceof TeamSealReply.Accepted accepted
-                    && (best == null || missed(accepted) < missed(best))) {
-                best = accepted;
+            var checked = answer instanceof ReviewModelCalls.Answer.Called(String arguments, String _)
+                    ? TeamSealReply.check(mapper, arguments, packet.packet(), packet.candidates(), packet.memberNames())
+                    : null;
+            if (checked instanceof TeamSealReply.Accepted accepted) {
+                if (best == null || missed(accepted) < missed(best)) best = accepted;
+            } else if (!cut) {
+                // A cut answer is no reply that the check refused: the output limit stopped it (OUTPUT_LIMIT).
+                var reason = checked instanceof TeamSealReply.Refused refused ? refused.reason() : null;
+                refusedReplies.add(reason);
+                counts.increment(refusedReply(reason));
             }
             if (best != null && missed(best) == 0) break;
         }
         if (best == null) {
             var silent = cut ? ReviewOutcome.OUTPUT_LIMIT : ReviewOutcome.ANSWER_INVALID;
-            return counted(
+            var committed = counted(
                     silent,
                     attempts.commit(lease, new Outcome.Reviewed(new ReviewDecision(null, silent, null, silent))));
+            if (silent == ReviewOutcome.ANSWER_INVALID && last != null && answered(committed)) {
+                refusedAll(last, refusedReplies);
+            }
+            return committed;
         }
         var post = TeamSealPost.of(lease.team(), packet.review().reviewId(), lease.requestId(), packet.packet(), best);
         var committed = counted(
@@ -194,6 +212,42 @@ public class TeamSealHandler implements TeamReviewWork {
             case TOO_LARGE -> MentorCount.TEAM_POST_TOO_LARGE;
             case OUTPUT_LIMIT -> MentorCount.TEAM_POST_OUTPUT_LIMIT;
             default -> throw new IllegalArgumentException("A team post has no outcome " + outcome.name());
+        };
+    }
+
+    /**
+     * Says why the committed post stays silent: the reason of each refused reply, and never its text, which no row keeps.
+     * A team that waits for its post then sees only that the mentor is not mentoring this review.
+     */
+    private static void refusedAll(ReviewModelCalls.Call call, List<TeamSealReply.@Nullable Reason> reasons) {
+        log.atWarn()
+                .addKeyValue("event.name", "mentor.review.team_reply_refused")
+                .addKeyValue("workspace.id", call.review().workspaceId())
+                .addKeyValue("review.id", call.review().reviewId())
+                .addKeyValue("mentor.attempt.id", call.attemptId())
+                .addKeyValue("mentor.attempt.epoch", call.leaseEpoch())
+                .addKeyValue(
+                        "mentor.reply.reasons",
+                        String.join(
+                                ",", reasons.stream().map(TeamSealHandler::name).toList()))
+                .log("The check refused every reply of the team mentor, so its post stays silent");
+    }
+
+    private static String name(TeamSealReply.@Nullable Reason reason) {
+        return reason == null ? "NO_CALL" : reason.name();
+    }
+
+    /** The series of a reply that the check refused, or of one that did not call the tool ({@code null}). */
+    private static MentorCount refusedReply(TeamSealReply.@Nullable Reason reason) {
+        if (reason == null) return MentorCount.TEAM_REPLY_REFUSED_NO_CALL;
+        return switch (reason) {
+            case MALFORMED -> MentorCount.TEAM_REPLY_REFUSED_MALFORMED;
+            case NO_CITATION -> MentorCount.TEAM_REPLY_REFUSED_NO_CITATION;
+            case UNKNOWN_CITATION -> MentorCount.TEAM_REPLY_REFUSED_UNKNOWN_CITATION;
+            case MEMBER_NAME -> MentorCount.TEAM_REPLY_REFUSED_MEMBER_NAME;
+            case GRADE_WORD -> MentorCount.TEAM_REPLY_REFUSED_GRADE_WORD;
+            case MISSING, LEFT_OUT, UNEARNED_CONCLUSION ->
+                throw new IllegalArgumentException("The check refuses no whole reply for " + reason.name());
         };
     }
 

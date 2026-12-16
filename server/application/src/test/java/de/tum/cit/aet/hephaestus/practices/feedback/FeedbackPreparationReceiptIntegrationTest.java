@@ -122,6 +122,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
@@ -909,7 +912,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             } else if (firstRead == FirstRead.PERMISSION_LOST) {
                 assertThat(shown).isEmpty();
                 assertThat(current(card.id()).getDeliveredAt()).isNull();
-                assertThat(staffReads.reviewChecks(ws, card.reviewId()))
+                assertThat(staffReads.reviewChecks(ws, card.reviewId(), developerId))
                         .anySatisfy(check ->
                                 assertThat(check.reason()).isEqualTo(FeedbackStopReason.EVIDENCE_NOT_PERMITTED));
             } else {
@@ -930,7 +933,8 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     "lineage",
                     mapper.valueToTree(lineage.graph(
                             ws,
-                            new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()))));
+                            new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()),
+                            developerId)));
             reads.set("afterFirstRead", afterFirstRead);
             tx.setRollbackOnly();
             return mapper.writeValueAsBytes(reads);
@@ -942,7 +946,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var detail = resultReads.get(ws, occurrence.getId());
         assertThat(detail.feedback()).anySatisfy(link -> assertThat(link.id()).isEqualTo(card.id()));
         var graph = lineage.graph(
-                ws, new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()));
+                ws,
+                new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, card.id()),
+                developerId);
         assertThat(graph.edges()).anySatisfy(edge -> {
             assertThat(edge.relation()).isEqualTo("BASIS");
             assertThat(List.of(edge.from(), edge.to()))
@@ -965,14 +971,23 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                 PageRequest.of(0, 20))
                         .getContent()));
         output.set("lineage", mapper.valueToTree(graph));
+        // The fixture's developer is the workspace admin. Use the same reader for the tools and the direct reads.
+        var previous = SecurityContextHolder.getContext();
+        var reader = SecurityContextHolder.createEmptyContext();
+        reader.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
+                .header("alg", "none")
+                .subject(Long.toString(developerId))
+                .build()));
         WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
         try {
+            SecurityContextHolder.setContext(reader);
             output.set(
                     "get_review",
                     mapper.valueToTree(callReviewTool(
                             "get_review", Map.of("reviewId", card.reviewId().toString()))));
             output.set("list_reviews", mapper.valueToTree(callReviewTool("list_reviews", Map.of())));
         } finally {
+            SecurityContextHolder.setContext(previous);
             WorkspaceContextHolder.clearContext();
         }
         return output;
@@ -993,7 +1008,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 "feedbackList",
                 mapper.valueToTree(
                         staffReads.list(ws, filter, PageRequest.of(0, 20)).getContent()));
-        output.set("checks", mapper.valueToTree(staffReads.reviewChecks(ws, card.reviewId())));
+        output.set("checks", mapper.valueToTree(staffReads.reviewChecks(ws, card.reviewId(), developerId)));
         var admin = AopTestUtils.<ReviewOverviewController>getUltimateTargetObject(overview);
         var workspaceContext = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var from = clock.instant().minus(Duration.ofDays(90));
@@ -1018,7 +1033,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                 new ReviewFilterParams(
                                         null, null, null, null, null, null, null, null, ReviewListSort.NEWEST, null),
                                 null,
-                                null,
+                                developerId,
                                 PageRequest.of(0, 20))
                         .getContent()));
         return output;

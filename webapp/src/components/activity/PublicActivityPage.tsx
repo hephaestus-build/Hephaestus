@@ -97,7 +97,10 @@ export function PublicActivityPage({
 						) : (
 							<>
 								On this page? Hide yourself in{" "}
-								<InlineLink render={<Link to="/settings" />} className="underline">
+								<InlineLink
+									render={<Link to="/settings" hash="public-activity" />}
+									className="underline"
+								>
 									User settings
 								</InlineLink>
 								.

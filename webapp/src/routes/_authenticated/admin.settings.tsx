@@ -2,7 +2,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { definitionFor } from "@/components/common/status-def";
 import { usePasskeySettings } from "@/hooks/use-passkey-settings";
 import { toast } from "@/lib/toast";
 
@@ -24,7 +23,6 @@ import {
 	updatePublicActivityPolicyMutation,
 	updatePublicUsagePolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { EMAIL_TEST_OUTCOME_DEFS } from "@/components/admin/instance/email-test-outcome-defs";
 import { InstanceEmailCard } from "@/components/admin/instance/InstanceEmailCard";
 import {
 	InstanceOperatorStatementCard,
@@ -103,14 +101,7 @@ function WorkspaceSettingsPage() {
 
 	const testEmailMutation = useMutation({
 		...adminSendTestEmailMutation(),
-		onSuccess: (data) => {
-			const def = definitionFor(EMAIL_TEST_OUTCOME_DEFS, data.outcome);
-			if (data.outcome === "SENT") {
-				toast.success(`The mail server accepted the test email to ${data.to ?? "your address"}.`);
-			} else {
-				toast.warning(def.label, { description: def.description });
-			}
-		},
+		// The card reports each outcome. Only a failed request gets a toast, so no outcome is reported twice.
 		onError: (error) => {
 			toast.error(problemDetailOf(error, "We could not send the test email. Try again."));
 		},

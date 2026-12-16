@@ -124,6 +124,7 @@ const notInHook: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 			"A complete Node suite. The hook runs the changed and companion test files; PR CI runs the suite.",
 		"test:agents":
 			"A complete agent-runtime suite. The hook runs the changed spec files; PR CI runs the suite.",
+		"test:evals": "The evals package's complete suite. PR CI runs it.",
 	},
 	server: {
 		"gate:server":
