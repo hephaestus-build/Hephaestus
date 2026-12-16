@@ -107,4 +107,5 @@ patchedDependencies:
   "@earendil-works/pi-ai@1.6.0": docker/agents/pi/patches/@earendil-works__pi-ai@1.6.0.patch
   "@earendil-works/pi-coding-agent@1.6.0": docker/agents/pi/patches/@earendil-works__pi-coding-agent@1.6.0.patch
   "@hey-api/openapi-ts@0.99.0": patches/@hey-api__openapi-ts@0.99.0.patch
+  "@ui-sdk/core@0.1.0-beta.25": patches/@ui-sdk__core@0.1.0-beta.25.patch
   wxt@0.21.5: patches/wxt@0.21.5.patch

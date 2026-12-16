@@ -263,6 +263,27 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         """, nativeQuery = true)
     int retryAbsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
+    /** A refusal says nothing about a previous provider write. Preserve its error and readback. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET stop_reason=:reason
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND state='RETRACTED'
+          AND kind <> 'CHAT_TURN'
+        """, nativeQuery = true)
+    void refuseRestore(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyId") UUID copyId,
+            @Param("reason") String reason);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET stop_reason=NULL
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state='RETRACTED'
+          AND kind <> 'CHAT_TURN' AND stop_reason IS NOT NULL
+        """, nativeQuery = true)
+    void requestRestore(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
+
     /**
      * Records a provider send's error on a copy. A conversation copy gets {@code last_error} only from its receipt: a
      * person's erasure reads it as the mark that a receipt settled the claim (#5440).

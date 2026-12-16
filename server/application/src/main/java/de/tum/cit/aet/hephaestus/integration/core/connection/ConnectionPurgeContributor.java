@@ -98,6 +98,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
             case GITLAB -> "GitLab";
             case SLACK -> "Slack";
             case OUTLINE -> "Outline";
+            case FIGMA -> "Figma";
         };
     }
 

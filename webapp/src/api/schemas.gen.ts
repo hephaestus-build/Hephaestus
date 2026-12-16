@@ -4251,6 +4251,19 @@ export const DeliveryEvidenceSchema = {
 	required: ["deliveryStatus"],
 } as const;
 
+export const DismissRestoreNoticeRequestSchema = {
+	type: "object",
+	description:
+		"The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.",
+	properties: {
+		restoredAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["restoredAt"],
+} as const;
+
 export const DispatchHoldEvidenceSchema = {
 	type: "object",
 	properties: {
@@ -6729,7 +6742,7 @@ export const IdentitySchema = {
 export const IdentityProviderTypeSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC"],
+	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA", "OIDC"],
 } as const;
 
 export const IdentityProviderViewSchema = {
@@ -6946,13 +6959,13 @@ export const IntegrationCatalogEntrySchema = {
 export const IntegrationFamilySchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["SCM", "MESSAGING", "DOCUMENTATION"],
+	examples: ["SCM", "MESSAGING", "DOCUMENTATION", "SUBMISSION"],
 } as const;
 
 export const IntegrationKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE"],
+	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
 } as const;
 
 export const IntegrationStateSchema = {
@@ -8122,7 +8135,7 @@ export const LlmUsageByJobTypeSchema = {
 
 export const LoginProviderProviderTypeSchema = {
 	type: "string",
-	enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC"],
+	enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC", "FIGMA"],
 } as const;
 
 export const LoginProviderViewSchema = {
@@ -12637,7 +12650,7 @@ export const ProviderIdentityRefSchema = {
 		provider: {
 			type: "string",
 			description: "Extensible enum: a client accepts a value that the examples do not name.",
-			examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE"],
+			examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
 		},
 	},
 	required: ["provider"],
@@ -14020,6 +14033,26 @@ export const ResourceCountsSchema = {
 		},
 	},
 	required: ["errored", "pending", "stale", "total"],
+} as const;
+
+export const RestoreNoticeSchema = {
+	type: "object",
+	description:
+		"What a person sees after a database restore: when it finished, the time of the backup that the database came from,\n and whether they dismissed the notice for this restore.",
+	properties: {
+		dismissed: {
+			type: "boolean",
+		},
+		restorePoint: {
+			type: "string",
+			format: "date-time",
+		},
+		restoredAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["dismissed", "restorePoint", "restoredAt"],
 } as const;
 
 export const ResultCoverageSchema = {
@@ -20560,7 +20593,7 @@ export const TeamProjectDisclosureSchema = {
 	enum: [
 		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 		"TEAM_HISTORY_IS_SHARED",
-		"COURSE_AI_RULE",
+		"TEAM_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 	],
 } as const;
@@ -20602,6 +20635,11 @@ export const TeamProjectJoinLinkSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "The time after which the link no longer works",
+		},
 		onlyCurrentMembersCanJoin: {
 			type: "boolean",
 			description:
@@ -20613,7 +20651,7 @@ export const TeamProjectJoinLinkSchema = {
 				"The secret part of the link. Put it in the link's fragment, never in its path or query",
 		},
 	},
-	required: ["createdAt", "onlyCurrentMembersCanJoin", "token"],
+	required: ["createdAt", "expiresAt", "onlyCurrentMembersCanJoin", "token"],
 } as const;
 
 export const TeamProjectJoinPreviewSchema = {

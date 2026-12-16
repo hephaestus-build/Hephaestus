@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
-import de.tum.cit.aet.hephaestus.conversation.spi.TurnRuns;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -65,9 +64,6 @@ public class ConversationRedaction {
 
     private final ConversationEntryRepository entries;
     private final ConversationHistoryRemoval historyRemoval;
-    private final ConversationTurnRepository turns;
-    private final ErasedDigestTurns digestTurns;
-    private final TurnRuns runs;
     private final ApplicationEventPublisher events;
     private final ObjectMapper mapper;
     private final ConversationBasis basis;
@@ -158,10 +154,6 @@ public class ConversationRedaction {
         // Tool results, summaries and system entries are never shown, so only messages change an open conversation.
         Map<Conversation, List<UUID>> byConversation = new LinkedHashMap<>();
         for (ConversationEntryRepository.EntryRef message : messages) {
-            UUID turnId = message.getTurnId();
-            if ("DIGEST".equals(message.getKind()) && turnId != null) {
-                stopErasedDigest(message.getWorkspaceId(), turnId);
-            }
             byConversation
                     .computeIfAbsent(
                             new Conversation(
@@ -173,16 +165,6 @@ public class ConversationRedaction {
                         conversation.workspaceId(), conversation.id(), conversation.accountId(), changed)
                 .forEach(events::publishEvent));
         return messages;
-    }
-
-    private void stopErasedDigest(long workspaceId, UUID turnId) {
-        turns.lockByIdAndWorkspaceId(turnId, workspaceId).ifPresent(turn -> {
-            digestTurns.stop(turn, turns.databaseClock());
-            if (turn.getStatus() == ConversationTurn.Status.STOPPED) {
-                // The erased stimulus cannot drive any more work, including a claim that just started it.
-                runs.stopped(workspaceId, turn.getRunId(), false);
-            }
-        });
     }
 
     private record Conversation(long workspaceId, UUID id, long accountId) {}

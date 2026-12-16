@@ -117,6 +117,7 @@ public class LoginProviderClientRegistrationRepository
     }
 
     private boolean isApproved(LoginProvider provider) {
+        if (!provider.getType().available()) return false;
         if (provider.getType() == LoginProvider.ProviderType.GITLAB) return allowedGitLab(provider.getBaseUrl());
         return (provider.getType() != LoginProvider.ProviderType.OUTLINE
                 || outlineOriginPolicy.allows(provider.getBaseUrl()));
@@ -148,6 +149,9 @@ public class LoginProviderClientRegistrationRepository
                 .clientName(provider.getDisplayName());
 
         switch (provider.getType()) {
+            case FIGMA -> {
+                return Optional.empty();
+            }
             case GITHUB ->
                 // github.com only (GHE is out of scope). The user API lives on the api. host, not the OAuth host.
                 builder.authorizationUri("https://github.com/login/oauth/authorize")

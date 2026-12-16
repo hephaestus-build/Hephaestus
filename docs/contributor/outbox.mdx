@@ -177,6 +177,14 @@ So a decision or a mark that commits while the send runs is never lost.
 
 The copies keep their own write fences.
 A send calls `beginWrite` before it fences a copy.
+Before it restores each copy, the send holds the developer’s data and locks the feedback row.
+It then checks the delivery policy again.
+If access narrowed while the send waited, the send cannot add content.
+It can still remove a posted copy.
+A policy refusal stops automatic restores of that copy.
+A new restore decision or the removal of an incorrect mark lets the send check access again.
+The refusal leaves the provider's last response intact.
+If a previous restore still lacks confirmation, the send still needs to check it.
 While a copy's write may have reached the provider, the send returns `Reread`, and the next attempt reads the copy back by its marker.
 The `ended` hook also projects the copies of a send that ended without its own settlement.
 

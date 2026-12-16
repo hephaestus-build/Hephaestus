@@ -47,6 +47,12 @@ function noteProblemText(problem: NoteProblem, note: string): string {
 		: `${formatNumber(noteLength(note))} of ${formatNumber(NOTE_MAX_LENGTH)} characters. Shorten the note.`;
 }
 
+/**
+ * A character that shows something: the server's rule for a person's own words. A space, a control or format character,
+ * a default-ignorable code point, such as a variation selector, and the Braille blank show nothing alone.
+ */
+const VISIBLE = /[^\s\p{Z}\p{Cc}\p{Cf}\p{Cs}\p{Default_Ignorable_Code_Point}\u2800]/u;
+
 /** A note counts only with the member's own words: the template's headings alone are not a note. */
 function noteProblem(note: string): NoteProblem | undefined {
 	const trimmed = note.trim();
@@ -56,9 +62,8 @@ function noteProblem(note: string): NoteProblem | undefined {
 	const ownWords = trimmed
 		.split("\n")
 		.filter((line) => !TEMPLATE_HEADINGS.some((heading) => line.trim() === heading))
-		.join("")
-		.trim();
-	return ownWords === "" ? "MISSING" : undefined;
+		.join("");
+	return VISIBLE.test(ownWords) ? undefined : "MISSING";
 }
 
 /**

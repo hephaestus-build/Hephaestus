@@ -231,6 +231,7 @@ patchedDependencies:
   '@earendil-works/pi-ai@1.6.0': 27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7
   '@earendil-works/pi-coding-agent@1.6.0': 5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252
   '@hey-api/openapi-ts@0.99.0': 073b5170f4aa526b98778d6e7fcd7a93680e30692d335c408ef6537738f9e08f
+  '@ui-sdk/core@0.1.0-beta.25': 836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c
   wxt@0.21.5: d10a10b9acda18891b4a868a545c209f3450fff5046871ac09bed66b4a825c7f
 
 importers:
@@ -558,10 +559,10 @@ importers:
     dependencies:
       '@ui-sdk/core':
         specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25
+        version: 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
       '@ui-sdk/web':
         specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25)
+        version: 0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))
     devDependencies:
       '@figma/plugin-typings':
         specifier: 1.143.0
@@ -601,10 +602,10 @@ importers:
         version: 9.3.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@ui-sdk/core':
         specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25
+        version: 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
       '@ui-sdk/react':
         specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.25)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 0.1.0-beta.25(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -12620,19 +12621,19 @@ snapshots:
     dependencies:
       '@typescript/old': typescript@6.0.3
 
-  '@ui-sdk/core@0.1.0-beta.25': {}
+  '@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)': {}
 
-  '@ui-sdk/react@0.1.0-beta.25(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.25)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@ui-sdk/react@0.1.0-beta.25(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.25
+      '@ui-sdk/core': 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
     optionalDependencies:
       '@types/react': 19.2.18
 
-  '@ui-sdk/web@0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25)':
+  '@ui-sdk/web@0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.25
+      '@ui-sdk/core': 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
 
   '@ungap/structured-clone@1.4.0': {}
 
