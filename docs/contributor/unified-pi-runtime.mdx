@@ -896,10 +896,6 @@ The situation message gives these facts:
 - The time since the last message.
 - For a thread, its parent and the main entries since the thread started.
 - For the main conversation, up to 10 open threads.
-
-A Slack turn's situation counts, dates and orders only Slack entries.
-It lists only threads with a Slack reply and does not say when a thread opened.
-Its documents give delivered conversation feedback without the words that an answer showed: that answer can be in the app.
 - The page that the Ask Hephaestus panel was opened on, if the client sent one.
 - Who the developer is: their name and their handle in each connected system (`TurnSituation`).
   Context files mark the developer's own words with these handles, for example `byYou` on a Slack message.
@@ -922,6 +918,10 @@ Its documents give delivered conversation feedback without the words that an ans
 - The line "Start with `read INDEX.md`: it lists what this turn can read."
   Apart from the elements that the developer attached, the situation holds no other content of the work.
   So Hephaestus must read the folder before it answers about the work.
+
+A Slack turn's situation counts, dates and orders only Slack entries.
+It lists only threads with a Slack reply and does not say when a thread opened.
+Its documents give delivered conversation feedback without the words that an answer showed: that answer can be in the app.
 
 ### Context documents
 
