@@ -159,8 +159,12 @@ public class ReviewFileCoverageService {
         return coverage(workspaceId, reviewId, readerAccountId);
     }
 
-    /** Whether the reader may read the review's coverage: a team review only through the guard. */
+    /**
+     * Whether the reader may read the review's coverage: a team review only through the guard, and a trial only for
+     * the admin who started it.
+     */
     private boolean readable(Review review, long readerAccountId) {
+        if (review.isTrialOfAnother(readerAccountId)) return false;
         return review.getAudience() != ReviewAudience.TEAM
                 || audience.mayReadReview(review.getWorkspaceId(), review.getId(), readerAccountId);
     }

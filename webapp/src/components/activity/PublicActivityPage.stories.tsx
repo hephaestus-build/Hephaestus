@@ -201,7 +201,7 @@ export const SignedIn = meta.story({
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
 		await expect(canvas.getByRole("link", { name: "User settings" })).toHaveAttribute(
 			"href",
-			"/settings",
+			"/settings#public-activity",
 		);
 	},
 });
