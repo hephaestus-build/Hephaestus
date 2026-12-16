@@ -26,14 +26,10 @@ const PRIMITIVE_TREE = "webapp/src/components/ui";
 export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"checkbox",
 	"collapsible",
-	"combobox",
-	"command",
 	"hover-card",
 	"label",
-	"listbox",
 	"popover",
 	"radio-group",
-	"sheet",
 	"tabs",
 ]);
 

@@ -16,14 +16,25 @@ import { Button } from "@/components/ui/button";
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
+/**
+ * **Use it** to show details in a panel at the edge of the page.
+ * **Not for** a panel that people drag between positions. Use Drawer.
+ *
+ * **Do** give the panel a title and an obvious way to close it.
+ * **Don't** hide the close button without providing another close action.
+ *
+ * [UI SDK](https://ui-sdk.dev/docs/components/dialog) · [ARIA pattern](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/)
+ */
 function Sheet(props: React.ComponentProps<typeof DialogPrimitive>) {
 	return <DialogPrimitive {...props} />;
 }
 
+/** Opens the panel from the button that receives focus when it closes. */
 function SheetTrigger(props: React.ComponentProps<typeof DialogTrigger>) {
 	return <DialogTrigger {...props} />;
 }
 
+/** Dismisses the panel from a caller-supplied action. */
 function SheetClose(props: React.ComponentProps<typeof DialogClose>) {
 	return <DialogClose {...props} />;
 }
@@ -39,14 +50,15 @@ const SHEET_MOTION = {
 		"transition-[opacity,translate] duration-200 ease-exit data-open:duration-280 data-open:ease-enter data-ending-style:opacity-0 data-starting-style:opacity-0 motion-safe:data-[side=bottom]:data-ending-style:translate-y-10 motion-safe:data-[side=bottom]:data-starting-style:translate-y-10 motion-safe:data-[side=left]:data-ending-style:-translate-x-10 motion-safe:data-[side=left]:data-starting-style:-translate-x-10 motion-safe:data-[side=right]:data-ending-style:translate-x-10 motion-safe:data-[side=right]:data-starting-style:translate-x-10 motion-safe:data-[side=top]:data-ending-style:-translate-y-10 motion-safe:data-[side=top]:data-starting-style:-translate-y-10",
 } as const;
 
-/**
- * ⚠️ Diverges from the shadcn registry:
+/*
+ * Deliberate choices:
  *
- * 1. The registry blurs the page behind a sheet; here the backdrop is the detail drawer's own,
+ * 1. The backdrop matches the detail drawer,
  *    `bg-scrim` and never blurred (`ui/drawer.tsx`, point 6). A sheet is a side panel like a detail
  *    level, and the page beside it stays as readable as it does beside one.
  * 2. The panel takes the side panel timings of `webapp/DESIGN.md` § Motion, not `ease-in-out`.
  */
+/** Positions the panel at the chosen edge and supplies a close button by default. */
 function SheetContent({
 	className,
 	children,
@@ -84,6 +96,7 @@ function SheetContent({
 	);
 }
 
+/** Groups the title and description. */
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -94,6 +107,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
+/** Groups actions at the end of the panel. */
 function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -104,12 +118,14 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
+/** Gives the dialog its accessible name. */
 function SheetTitle({ className, ...props }: Styled<React.ComponentProps<typeof DialogTitle>>) {
 	return (
 		<DialogTitle className={cn("text-base font-medium text-foreground", className)} {...props} />
 	);
 }
 
+/** Explains the purpose of the panel. */
 function SheetDescription({
 	className,
 	...props
