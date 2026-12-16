@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
@@ -207,6 +208,7 @@ public class PracticesPersonDataCatalog
     private final AdviceRedaction advice;
     private final FeedbackResultErasure lateFeedback;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
+    private final ConversationContextLocks context;
 
     @Override
     public void eraseAccount(long accountId) {
@@ -241,6 +243,7 @@ public class PracticesPersonDataCatalog
                 custody,
                 answers,
                 replies,
+                context,
                 jdbc,
                 mapper,
                 bindings,
@@ -500,7 +503,8 @@ public class PracticesPersonDataCatalog
                             // results, also after the request was admitted, go with them (#5350, ADR 0160). Feedback
                             // that copied the person goes too when its results stay. The step's count includes that
                             // feedback, because no feedback step selected it. Advice copies only the words of the
-                            // results that are its sources, so it goes with them.
+                            // results that are its sources, so it goes with them. The context fence of every workspace
+                            // comes first, before the first workspace's results.
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 Map<Long, Set<UUID>> deleted = new TreeMap<>();
@@ -511,7 +515,6 @@ public class PracticesPersonDataCatalog
                                                             row.columns().get("workspace_id"))))
                                             .add(UUID.fromString(Objects.requireNonNull(
                                                     row.columns().get("id"))));
-                                deleted.forEach(lateFeedback::lockResults);
                                 Map<Long, Set<UUID>> copying = new TreeMap<>();
                                 deleted.keySet().forEach(workspace -> ids(copying, workspace));
                                 jdbc.query(
@@ -522,6 +525,8 @@ public class PracticesPersonDataCatalog
                                             ids(copying, row.getLong(1))
                                                     .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
                                         });
+                                context.exclude(copying.keySet());
+                                deleted.forEach(lateFeedback::lockResults);
                                 long late = 0;
                                 for (var group : copying.entrySet())
                                     late += lateFeedback.delete(

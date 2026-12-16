@@ -169,6 +169,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 && drafts.stream()
                         .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
                                 .isEmpty())) throw conflict("This review is no longer running.");
+        shareCitedResults(workspaceId, drafts);
         Instant acceptedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
         // Before any piece holds the recipient's identity: the receipt read waits for an erasure that owns the copies,
         // and that erasure may wait for the identity. The proposal's basis is what its composition read. Support that a
@@ -196,6 +197,24 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                 pieces.stream()
                         .map(piece -> new PreparedFeedback(piece.feedbackId(), piece.packageDigest(), preparedAt))
                         .toList());
+    }
+
+    /**
+     * Shares the key of every result that the package cites, and that the feedback it replaces cites, in one statement
+     * in id order. An eraser locks the review, then these results in id order, then their feedback: this composer meets
+     * it at the review or at a result, before either side holds a feedback row that the other wants.
+     */
+    private void shareCitedResults(long workspaceId, List<FeedbackDraft> drafts) {
+        var cited = new HashSet<UUID>();
+        for (var draft : drafts) {
+            draft.basis().forEach(input -> cited.add(input.resultId()));
+            var trace = draft.composition();
+            UUID replaced = trace == null ? null : trace.replacesId();
+            if (replaced != null)
+                basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, replaced)
+                        .forEach(edge -> cited.add(edge.getResultId()));
+        }
+        if (!cited.isEmpty()) results.shareKeysInIdOrder(workspaceId, cited.toArray(UUID[]::new));
     }
 
     @Override

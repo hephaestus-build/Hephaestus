@@ -154,6 +154,9 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
     private ConversationFeedbackErasure conversationFeedbackErasure;
 
     @Autowired
+    private ConversationContextFence contextFence;
+
+    @Autowired
     private ResultRepository practiceResultRepository;
 
     @Autowired
@@ -270,7 +273,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         conversationFeedbackErasure,
                         messageRepository,
                         mock(ConversationEntryService.class),
-                        mock(ConversationContextFence.class),
+                        contextFence,
                         event -> {},
                         (kind, refs) -> {}),
                 /* conversationIngestEnabled */ true,
@@ -312,7 +315,8 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                                 conversationFeedbackErasure,
                                 mock(AgentActions.class),
                                 connectionService,
-                                mock(GitProviderRegistry.class)),
+                                mock(GitProviderRegistry.class),
+                                contextFence),
                         personWriteFence,
                         identityResolver),
                 (kind, refs) -> {},

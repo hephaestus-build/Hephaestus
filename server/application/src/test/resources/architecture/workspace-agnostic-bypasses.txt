@@ -133,6 +133,7 @@ de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.ownedAmong([L
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.redactWithCopies([Ljava.util.UUID;, [Ljava.util.UUID;, java.lang.String, boolean, boolean, boolean)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.unredactedAmong([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.findMemberWorkspaceIds(long)
+de.tum.cit.aet.hephaestus.conversation.ConversationRepository.holdsExclusively(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.lockScope(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.shareHistory(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryShare(java.lang.String)
