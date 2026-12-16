@@ -378,7 +378,9 @@ Otherwise, its first case pays for Vitest's transform of the lazy route modules,
 A route test is a journey of renders and requests, and each query may wait `ROUTE_RENDER_WAIT`.
 Thus, the harness gives every file that imports it one execution limit of twice `ROUTE_RENDER_WAIT`.
 Vitest's 5-second default leaves such a journey too little room on a slow runner.
+
 No test raises its own timeout. The lint refuses `vi.setConfig` in test files.
+The one exception is the confirm sweep: it renders a page again for each control, so its tests take `SWEEP_TIMEOUT` from `webapp/src/test/confirm-sweep.ts`.
 A test waits for the event that it needs, not for a fixed time.
 
 ## Web app coverage
