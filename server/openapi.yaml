@@ -27083,6 +27083,7 @@ components:
       - GITLAB
       - SLACK
       - OUTLINE
+      - FIGMA
       - OIDC
     IdentityProviderView:
       type: object
@@ -27286,6 +27287,7 @@ components:
       - SCM
       - MESSAGING
       - DOCUMENTATION
+      - SUBMISSION
     IntegrationKind:
       type: string
       description: "Extensible enum: a client accepts a value that the examples do\
@@ -27295,6 +27297,7 @@ components:
       - GITLAB
       - SLACK
       - OUTLINE
+      - FIGMA
     IntegrationState:
       type: string
       enum:
@@ -28270,6 +28273,7 @@ components:
       - SLACK
       - OUTLINE
       - OIDC
+      - FIGMA
     LoginProviderView:
       type: object
       description: Admin view of a login provider. The client secret is never included.
@@ -31942,6 +31946,7 @@ components:
           - GITLAB
           - SLACK
           - OUTLINE
+          - FIGMA
       required:
       - provider
     ProviderResourceAdapterResourceType:

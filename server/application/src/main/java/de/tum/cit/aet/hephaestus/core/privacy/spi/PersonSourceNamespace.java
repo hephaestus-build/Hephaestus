@@ -20,6 +20,7 @@ public record PersonSourceNamespace(String providerType, String serverUrl) {
         String url = switch (kind) {
             case "GITHUB", "GITLAB", "OUTLINE" -> configuredUrl;
             case "SLACK" -> "https://slack.com";
+            case "FIGMA" -> null; // No workspace source or mirrored people (ADR 0185).
             default -> throw new IllegalArgumentException("Unsupported source provider type");
         };
         return Optional.ofNullable(url).map(value -> new PersonSourceNamespace(kind, value));

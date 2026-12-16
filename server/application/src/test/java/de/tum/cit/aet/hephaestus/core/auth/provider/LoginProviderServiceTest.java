@@ -137,6 +137,18 @@ class LoginProviderServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldNotWriteFigmaProvidersFromASeedOrAdminRequest() {
+        var type = LoginProvider.ProviderType.FIGMA;
+        var seed = new AuthProperties.LoginProviderSeed(type, "https://figma.example", "client", "secret", "Figma");
+        var providers = service(Map.of("figma", seed));
+        providers.seedFromEnvOnStartup();
+        assertThatThrownBy(() -> providers.create(new LoginProviderService.Draft(
+                        "figma", type, "Figma", seed.baseUrl(), "client", "secret", "read", null)))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void seedsConfiguredGithubWhenAbsent() {
         when(repository.existsByRegistrationId(any())).thenReturn(false);
 

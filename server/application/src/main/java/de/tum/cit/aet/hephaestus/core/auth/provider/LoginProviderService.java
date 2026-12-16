@@ -433,6 +433,8 @@ public class LoginProviderService implements SystemSecretOwner {
 
     // GitHub login endpoints are fixed to github.com; self-hosted GitLab and Outline origins require SSRF validation.
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
+        if (!type.available())
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This provider is unavailable.");
         if (type == LoginProvider.ProviderType.GITHUB) {
             return GITHUB_COM;
         }
@@ -470,8 +472,9 @@ public class LoginProviderService implements SystemSecretOwner {
     }
 
     private boolean isApproved(LoginProvider provider) {
-        return (provider.getType() != LoginProvider.ProviderType.OUTLINE
-                || outlineOriginPolicy.allows(provider.getBaseUrl()));
+        return provider.getType().available()
+                && (provider.getType() != LoginProvider.ProviderType.OUTLINE
+                        || outlineOriginPolicy.allows(provider.getBaseUrl()));
     }
 
     private static String resolveScopes(LoginProvider.ProviderType type, @Nullable String scopes) {
@@ -484,6 +487,8 @@ public class LoginProviderService implements SystemSecretOwner {
             case SLACK -> SLACK_SCOPES;
             case OUTLINE -> OUTLINE_SCOPES;
             case OIDC -> OIDC_SCOPES;
+            case FIGMA ->
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This provider is unavailable.");
         };
     }
 

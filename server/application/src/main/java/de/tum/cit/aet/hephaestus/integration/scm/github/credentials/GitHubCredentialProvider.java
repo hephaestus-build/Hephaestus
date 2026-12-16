@@ -89,6 +89,7 @@ public class GitHubCredentialProvider implements ApiCredentialProvider {
             case ConnectionConfig.GitLabConfig ignored -> Optional.empty();
             case ConnectionConfig.SlackConfig ignored -> Optional.empty();
             case ConnectionConfig.OutlineConfig ignored -> Optional.empty();
+            case ConnectionConfig.FigmaConfig ignored -> Optional.empty();
         };
     }
 }

@@ -19,7 +19,9 @@ public enum IntegrationKind {
     /** Slack workspace. */
     SLACK(IntegrationFamily.MESSAGING),
     /** Outline knowledge base (getoutline.com cloud or a self-hosted host). */
-    OUTLINE(IntegrationFamily.DOCUMENTATION);
+    OUTLINE(IntegrationFamily.DOCUMENTATION),
+    /** Figma files linked to a team project. */
+    FIGMA(IntegrationFamily.SUBMISSION);
 
     private final IntegrationFamily family;
 
