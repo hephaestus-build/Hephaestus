@@ -171,6 +171,7 @@ public class PracticeReviewOutputController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewLineage", summary = "Trace an item, review, result, problem or feedback")
     public ReviewLineageDTO lineage(WorkspaceContext ws, @Valid @ParameterObject ReviewLineageFilterParams filter) {
-        return lineage.graph(ws.id(), filter);
+        return lineage.graph(
+                ws.id(), filter, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

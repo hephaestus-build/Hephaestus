@@ -6,6 +6,7 @@ import {
 	updateWorkspacePasskeyPolicyMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 import type { WorkspacePasskeyPolicySectionProps } from "@/components/admin/settings/WorkspacePasskeyPolicySection";
@@ -36,7 +37,7 @@ export function useWorkspacePasskeySettings({ workspaceSlug }: { workspaceSlug: 
 		assuranceEnforced: policy.data?.assuranceEnforced,
 		required: membership.isError ? undefined : policy.data?.required,
 		instanceRequired: policy.data?.instanceRequired,
-		owner: membership.data?.role === "OWNER",
+		owner: hasMinimumWorkspaceRole(membership.data?.role, "OWNER"),
 		loading: policy.isPending || membership.isPending,
 		pending: mutation.isPending,
 		error,

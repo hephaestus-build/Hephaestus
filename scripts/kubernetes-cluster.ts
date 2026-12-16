@@ -2178,6 +2178,14 @@ async function sandboxClaimIdentity(name: string, sandboxId: string): Promise<st
 		"sandbox Pod",
 	);
 	const podMetadata = asRecord(pod.metadata, "sandbox Pod metadata");
+	const owner = asArray(podMetadata.ownerReferences, "sandbox Pod owners")
+		.map((reference) => asRecord(reference, "Pod owner"))
+		.find((reference) => reference.kind === "Sandbox" && reference.controller === true);
+	assert.equal(
+		asRecord(podMetadata.labels, "sandbox Pod labels")["agents.x-k8s.io/sandbox-uid"],
+		asString(owner?.uid, "owning Sandbox UID"),
+		"the controller must label the Pod with the UID used for Service routing",
+	);
 	return `${asString(metadata.uid, "claim uid")}/${asString(podMetadata.uid, "sandbox Pod uid")}`;
 }
 

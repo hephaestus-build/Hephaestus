@@ -22,6 +22,7 @@ import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
+import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
 import {
 	approvedFeedbackDetail,
@@ -213,6 +214,7 @@ const UNACKNOWLEDGED_REMOVAL = {
 
 const meta = preview.meta({
 	component: FeedbackLevel,
+	loaders: [feedbackMarkdownLoader],
 	parameters: { layout: "fullscreen" },
 	// A workspace page lists the hosts that model-written links may reach; here, the fixtures' hosts.
 	decorators: [

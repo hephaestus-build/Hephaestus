@@ -62,7 +62,6 @@ export interface CatalogTreeProps {
 	pendingGroupSlugs: ReadonlySet<string>;
 	onPracticeStatusChange: (practice: CatalogPractice, offered: boolean) => void;
 	onGroupStatusChange: (group: CatalogGroup, offered: boolean) => void;
-	onExcludePractice: (practice: CatalogPractice) => void;
 	onExcludeGroup: (group: CatalogGroup) => void;
 	onReorderGroups: (orderedSlugs: string[]) => void;
 	onPlacePractice: (practiceSlug: string, groupSlug: string | null, position: number) => void;
@@ -80,7 +79,6 @@ export function CatalogTree({
 	pendingGroupSlugs,
 	onPracticeStatusChange,
 	onGroupStatusChange,
-	onExcludePractice,
 	onExcludeGroup,
 	onReorderGroups,
 	onPlacePractice,
@@ -151,7 +149,6 @@ export function CatalogTree({
 					pending={pendingPracticeSlugs.has(entry.slug)}
 					disabled={writePending}
 					onStatusChange={onPracticeStatusChange}
-					onExclude={onExcludePractice}
 				/>
 			)}
 			getEmptyLabel={(groupSlug, total) => {
@@ -285,7 +282,6 @@ function PracticeActions({
 	pending,
 	disabled,
 	onStatusChange,
-	onExclude,
 }: {
 	entry: TreePractice;
 	groups: readonly CatalogGroup[];
@@ -294,7 +290,6 @@ function PracticeActions({
 	pending: boolean;
 	disabled: boolean;
 	onStatusChange: (practice: CatalogPractice, offered: boolean) => void;
-	onExclude: (practice: CatalogPractice) => void;
 }) {
 	const { practice } = entry;
 	const missingGroup = hasText(entry.missingGroupSlug);
@@ -322,11 +317,7 @@ function PracticeActions({
 				// The switch shows the saved choice, as the group's does.
 				onCheckedChange={(offered, details) => {
 					details.cancel();
-					if (offered) {
-						onStatusChange(practice, true);
-					} else {
-						onExclude(practice);
-					}
+					onStatusChange(practice, offered);
 				}}
 				disabled={disabled || parentUnavailable}
 				aria-busy={pending}
@@ -404,7 +395,10 @@ function PracticeActions({
 							{includeLabel}
 						</DropdownMenuItem>
 					) : (
-						<DropdownMenuItem variant="destructive" onSelect={() => onExclude(practice)}>
+						<DropdownMenuItem
+							variant="destructive"
+							onSelect={() => onStatusChange(practice, false)}
+						>
 							Exclude from workspaces
 						</DropdownMenuItem>
 					)}

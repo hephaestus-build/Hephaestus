@@ -3,6 +3,7 @@ import preview from "#.storybook/preview";
 import type { FeedbackCopy } from "@/api/types.gen";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { PRIVATE_FEEDBACK_TEXT, reviewFeedbackDetail } from "./fixtures";
 import { ReviewPackage } from "./ReviewPackage";
 
@@ -49,6 +50,7 @@ const feedback = { ...reviewFeedbackDetail, destination: "ON_WORK" as const, cop
 
 const meta = preview.meta({
 	component: ReviewPackage,
+	loaders: [feedbackMarkdownLoader],
 	parameters: {
 		layout: "padded",
 		chromatic: { viewports: [320, 1440] },

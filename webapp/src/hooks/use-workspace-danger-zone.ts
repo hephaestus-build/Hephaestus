@@ -9,6 +9,7 @@ import type { WorkspaceDangerZoneSettingsProps } from "@/components/admin/settin
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 
 /** The reader's ownership of the workspace and its deletion, for the danger zone of its settings. */
@@ -46,7 +47,7 @@ export function useWorkspaceDangerZone(
 
 	let ownerCheck: WorkspaceDangerZoneSettingsProps["ownerCheck"] = { status: "pending" };
 	if (role.data != null) {
-		ownerCheck = { status: "known", owner: role.data.role === "OWNER" };
+		ownerCheck = { status: "known", owner: hasMinimumWorkspaceRole(role.data.role, "OWNER") };
 	} else if (role.isError) {
 		ownerCheck = {
 			status: "failed",

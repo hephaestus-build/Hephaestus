@@ -539,7 +539,7 @@ class MentorReviewRunnerTest {
         "BUDGET, true, LIMITS_CHANGED, limits_changed",
         "REVIEW_UNAVAILABLE, true, AUTHORIZATION_CHANGED, review_unavailable",
         "WORK_SPENT, true, LIMITS_CHANGED, limits_changed",
-        "STATUS_400, true, PROVIDER_UNAVAILABLE, provider_unavailable",
+        "STATUS_400, true, PROVIDER_REFUSED, provider_refused",
         "ATTEMPT_ENDED, true, STALE_ATTEMPT, stale_attempt",
         "WORK_TIME, true, STALE_ATTEMPT, stale_attempt",
         "CAPACITY, false, , passing",
@@ -577,7 +577,7 @@ class MentorReviewRunnerTest {
                         "not_admitted",
                         "limits_changed",
                         "stale_attempt",
-                        "provider_unavailable",
+                        "provider_refused",
                         "review_unavailable");
     }
 

@@ -43,6 +43,7 @@ export async function expectPendingRetry(
 	readCount: () => number,
 	user = userEvent.setup(),
 	start?: () => void,
+	pendingName = "Retrying…",
 ) {
 	const expectedReads = readCount() + 1;
 	retry.focus();
@@ -54,7 +55,7 @@ export async function expectPendingRetry(
 	}
 	await waitFor(() => expect(readCount()).toBe(expectedReads));
 	await waitFor(() => expect(retry.getAttribute("aria-disabled")).toBe("true"));
-	expect(screen.getAllByRole("button", { name: "Retrying…" })).toContain(retry);
+	expect(screen.getAllByRole("button", { name: pendingName })).toContain(retry);
 	expect(document.activeElement).toBe(retry);
 
 	await user.keyboard("{Enter}");

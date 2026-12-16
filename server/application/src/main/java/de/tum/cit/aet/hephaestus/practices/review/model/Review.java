@@ -203,6 +203,14 @@ public class Review {
     @Column(name = "checks", nullable = false, columnDefinition = "jsonb")
     private JsonNode checks = JsonNodeFactory.instance.objectNode();
 
+    /**
+     * Whether this is a trial that someone other than {@code accountId} started. A trial can quote the work it read, and
+     * only the admin who started it learns that it exists: to anyone else it reads as unknown (ADR 0118).
+     */
+    public boolean isTrialOfAnother(long accountId) {
+        return origin == ReviewOrigin.TRIAL && (requestedById == null || requestedById != accountId);
+    }
+
     /** Whether the scan's inventory listed every file of its commit. */
     public boolean inventoryComplete() {
         var receipt = inventoryReceipt;
