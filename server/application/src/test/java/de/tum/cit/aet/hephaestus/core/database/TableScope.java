@@ -142,6 +142,7 @@ enum TableScope {
                         "repository_to_monitor",
                         "research_disclosure",
                         "research_disclosure_subject",
+                        "resource_reader",
                         "restore_target_read",
                         "result",
                         "result_mark",
