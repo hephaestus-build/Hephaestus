@@ -519,6 +519,7 @@ public class FeedbackSendTransactions {
         return !withdrawn
                 && children.stream()
                         .anyMatch(c -> c.getState() == FeedbackCopyState.RETRACTED
+                                && c.getStopReason() == null
                                 && c.getLastError() == null
                                 && !incorrect.contains(c.getId()))
                 && store.check(row, true).allowed();

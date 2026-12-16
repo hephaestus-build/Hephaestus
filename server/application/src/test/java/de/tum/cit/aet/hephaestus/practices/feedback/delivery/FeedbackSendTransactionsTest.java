@@ -296,7 +296,7 @@ class FeedbackSendTransactionsTest {
     void shouldRecordARefusedRestoreOnItsCopy() {
         when(store.check(row, true)).thenReturn(refused(FeedbackStopReason.NO_AI));
         assertThat(corrections.admitCorrection(1, id, owner, copyId, true)).isEqualTo(CorrectionAdmission.SKIPPED);
-        verify(copies).recordError(1, id, copyId, null, null, CopyCorrectionTransactions.RESTORE_REFUSED);
+        verify(copies).refuseRestore(1, id, copyId, FeedbackStopReason.NO_AI.name());
     }
 
     @Test
@@ -320,14 +320,13 @@ class FeedbackSendTransactionsTest {
                 .postedAt(now)
                 .externalRef("note-1");
         when(copies.lockByFeedbackId(1, id))
-                .thenReturn(List.of(copy.lastError(CopyCorrectionTransactions.RESTORE_REFUSED)
-                        .build()));
+                .thenReturn(List.of(copy.stopReason(FeedbackStopReason.NO_AI).build()));
         transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
         verify(sendQueue, never()).follow(any(), any());
 
         // Without the recorded refusal, the same copy asks for its restore.
         when(copies.lockByFeedbackId(1, id))
-                .thenReturn(List.of(copy.lastError(null).build()));
+                .thenReturn(List.of(copy.stopReason(null).build()));
         transactions.ended(1, id, ActionState.DONE, ActionStopReason.COMPLETED, false);
         verify(sendQueue).follow(row, FeedbackSendAction.RETRACT);
     }

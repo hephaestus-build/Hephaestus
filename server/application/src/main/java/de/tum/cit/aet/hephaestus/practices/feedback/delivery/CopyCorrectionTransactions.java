@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
@@ -54,14 +55,11 @@ public class CopyCorrectionTransactions {
             copies.recordError(workspaceId, feedbackId, copyId, null, readback == null ? null : readback.name(), error);
     }
 
-    /** The error a refused restore leaves on its copy. */
-    static final String RESTORE_REFUSED = "Access changed before the restore, so this copy stays withdrawn.";
-
-    // A correction of another copy must not retry a permanent refusal or replace it with a transient error.
+    // Only a new request clears the policy refusal. The provider may still owe an earlier write its answer.
     static boolean restoreBlocked(FeedbackCopy copy) {
         return copy.getState() == FeedbackCopyState.RETRACTED
-                && copy.getLastError() != null
-                && copy.getReadback() != FeedbackCopyReadback.TRANSIENT;
+                && (copy.getStopReason() != null
+                        || (copy.getLastError() != null && copy.getReadback() != FeedbackCopyReadback.TRANSIENT));
     }
 
     /** What {@link #admitCorrection} decided for one copy. */
@@ -80,7 +78,7 @@ public class CopyCorrectionTransactions {
      * It holds the developer's person-data write fence, which commits before the provider call. A refused hold
      * withholds the feedback with {@code PERSON_SUPPRESSED}. A removal goes out whatever the access is now. A restore
      * adds the copy back, so its access check comes after the waits for the developer and the feedback row. A refused
-     * restore is recorded on the copy, and a copy with a recorded error asks for no more corrections: only a new request
+     * restore is recorded on the copy, without changing the provider readback. Only a new request
      * can restore it.
      */
     @Transactional
@@ -102,8 +100,13 @@ public class CopyCorrectionTransactions {
         if (visibility.withdrawn(workspaceId, feedbackId)
                 || copies.incorrectCopyIds(workspaceId, feedbackId).contains(copyId))
             return CorrectionAdmission.SKIPPED;
-        if (store.check(row, true).allowed()) return CorrectionAdmission.ADMITTED;
-        copies.recordError(workspaceId, feedbackId, copyId, null, null, RESTORE_REFUSED);
+        var check = store.check(row, true);
+        if (check.allowed()) return CorrectionAdmission.ADMITTED;
+        copies.refuseRestore(
+                workspaceId,
+                feedbackId,
+                copyId,
+                Objects.requireNonNull(check.reason()).name());
         return CorrectionAdmission.SKIPPED;
     }
 

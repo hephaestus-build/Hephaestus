@@ -23,12 +23,14 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.util.List;
 import java.util.Set;
@@ -36,6 +38,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.node.JsonNodeFactory;
 
@@ -55,8 +59,9 @@ class PostedCopyCorrectorTest {
             proof -> proof.getAsBoolean(),
             null);
 
-    @Test
-    void shouldUpdateOnlyTheRecordedSummaryHandleAndRetainItsMarker() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRemoveAPostedOrUnconfirmedRestoredSummary(boolean unconfirmed) {
         var visibility = mock(FeedbackVisibilityService.class);
         var writer = mock(SummaryWriter.class);
         var transactions = mock(CopyCorrectionTransactions.class);
@@ -77,7 +82,9 @@ class PostedCopyCorrectorTest {
                 .feedbackId(id)
                 .workspaceId(1)
                 .kind(FeedbackCopyKind.SUMMARY)
-                .state(FeedbackCopyState.POSTED)
+                .state(unconfirmed ? FeedbackCopyState.RETRACTED : FeedbackCopyState.POSTED)
+                .readback(unconfirmed ? FeedbackCopyReadback.TRANSIENT : null)
+                .stopReason(unconfirmed ? FeedbackStopReason.NO_AI : null)
                 .externalRef("note-17")
                 .writeKey(copyId.toString())
                 .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
@@ -233,7 +240,7 @@ class PostedCopyCorrectorTest {
                                 List.of(FeedbackCopy.builder()
                                         .kind(FeedbackCopyKind.SUMMARY)
                                         .state(FeedbackCopyState.RETRACTED)
-                                        .lastError(CopyCorrectionTransactions.RESTORE_REFUSED)
+                                        .stopReason(FeedbackStopReason.NO_AI)
                                         .externalRef("1")
                                         .build()),
                                 1),

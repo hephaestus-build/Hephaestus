@@ -44,11 +44,13 @@ public class PostedCopyCorrector {
         UUID feedbackId = feedback.getId();
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.POSTED && copy.getState() != FeedbackCopyState.RETRACTED) continue;
-            if (CopyCorrectionTransactions.restoreBlocked(copy)) continue;
             // Read for each copy: a mark can change while this send writes the copies before it.
             boolean remove = visibility.withdrawn(workspaceId, feedbackId)
                     || copies.incorrectCopyIds(workspaceId, feedbackId).contains(copy.getId());
-            if (remove == (copy.getState() == FeedbackCopyState.RETRACTED)) continue;
+            if (!remove && CopyCorrectionTransactions.restoreBlocked(copy)) continue;
+            // A restore whose answer was lost can have put the text back on the work.
+            if (remove == (copy.getState() == FeedbackCopyState.RETRACTED)
+                    && !(remove && copy.getReadback() == FeedbackCopyReadback.TRANSIENT)) continue;
             // Each copy is admitted in the action's write fence, after its waits: access that narrows while an
             // earlier copy is on the provider refuses a later restore.
             var admission = new AtomicReference<@Nullable CorrectionAdmission>();
