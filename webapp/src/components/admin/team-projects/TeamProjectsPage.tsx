@@ -44,10 +44,10 @@ export interface TeamProjectsPageProps extends Pick<
 	mentor?: TeamMentorSetting;
 	onCreate: (name: string) => void;
 	creating?: boolean;
-	/** The team whose change is in flight. */
-	pendingTeamId?: string;
-	/** The team whose last change was not saved. */
-	failedTeamId?: string;
+	/** The teams whose change is in flight. */
+	pendingTeamIds?: ReadonlySet<string>;
+	/** The teams whose last change was not saved. */
+	failedTeamIds?: ReadonlySet<string>;
 }
 
 function CreateTeamProject({
@@ -93,8 +93,10 @@ function TeamMentorSwitch({ enabled, pending, onChange }: TeamMentorSetting) {
 			<Switch
 				checked={enabled}
 				disabled={pending}
-				// It decides whether an AI model reads team work, so only the person changes it (ADR 0170 decision 4).
+				// It decides whether an AI model reads team work, so page tools cannot reach it (ADR 0170
+				// decision 4). The sentence still says what it saves (decision 3).
 				data-agent-hidden
+				data-agent-confirm="Turns the team mentor on or off in this workspace. While it is on, an AI model can read the work that a team submits."
 				// The switch shows the saved value, so it refuses the change and asks for it instead.
 				onCheckedChange={(checked, details) => {
 					details.cancel();
@@ -118,8 +120,8 @@ export function TeamProjectsPage({
 	onAddMember,
 	onRemoveMember,
 	onRemoveTeam,
-	pendingTeamId,
-	failedTeamId,
+	pendingTeamIds,
+	failedTeamIds,
 }: TeamProjectsPageProps) {
 	return (
 		<PageLayout>
@@ -142,8 +144,8 @@ export function TeamProjectsPage({
 				onAddMember={onAddMember}
 				onRemoveMember={onRemoveMember}
 				onRemoveTeam={onRemoveTeam}
-				pendingTeamId={pendingTeamId}
-				failedTeamId={failedTeamId}
+				pendingTeamIds={pendingTeamIds}
+				failedTeamIds={failedTeamIds}
 			/>
 		</PageLayout>
 	);
@@ -154,8 +156,8 @@ function TeamProjectsBody({
 	onAddMember,
 	onRemoveMember,
 	onRemoveTeam,
-	pendingTeamId,
-	failedTeamId,
+	pendingTeamIds,
+	failedTeamIds,
 }: Omit<TeamProjectsPageProps, "onCreate" | "creating">) {
 	switch (state.status) {
 		case "loading": {
@@ -214,8 +216,8 @@ function TeamProjectsBody({
 									onAddMember={onAddMember}
 									onRemoveMember={onRemoveMember}
 									onRemoveTeam={onRemoveTeam}
-									pending={team.id === pendingTeamId}
-									writeError={team.id === failedTeamId}
+									pending={pendingTeamIds?.has(team.id) === true}
+									writeError={failedTeamIds?.has(team.id) === true}
 								/>
 							</li>
 						);

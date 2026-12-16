@@ -26,6 +26,7 @@ import {
 	TeamProjectsPage,
 	type TeamProjectsState,
 } from "@/components/admin/team-projects/TeamProjectsPage";
+import { pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
@@ -43,6 +44,11 @@ const PAGE_SIZE = 100;
 function laterPages(totalPages: number | undefined): number[] {
 	return Array.from({ length: Math.max(0, (totalPages ?? 1) - 1) }, (_, index) => index + 1);
 }
+
+const teamIdOf = (variables: unknown) => pathString(variables, "teamId");
+
+/** Each team change is filed under this key, so the page knows which teams have a change in flight. */
+const TEAM_CHANGE = ["team-project-change"] as const;
 
 function personOf(membership: WorkspaceMembership): TeamProjectPerson {
 	const { account } = membership;
@@ -89,7 +95,7 @@ function TeamProjectsRoute() {
 			queryKey: listTeamProjectsQueryKey({ path: { workspaceSlug } }),
 		});
 
-	const [failedTeamId, setFailedTeamId] = useState<string>();
+	const [failedTeamIds, setFailedTeamIds] = useState<ReadonlySet<string>>(new Set());
 	const [memberRemoval, setMemberRemoval] = useState<TeamMemberRemoval | null>(null);
 	const [teamRemoval, setTeamRemoval] = useState<TeamProjectRow | null>(null);
 
@@ -104,13 +110,18 @@ function TeamProjectsRoute() {
 		onSettled: rereadTeams,
 	});
 	const teamChange = (failure: string) => ({
-		onMutate: () => setFailedTeamId(undefined),
+		mutationKey: TEAM_CHANGE,
+		// A team's next change clears only that team's failure.
+		onMutate: (variables: { path: { teamId: string } }) =>
+			setFailedTeamIds(
+				(failed) => new Set([...failed].filter((id) => id !== variables.path.teamId)),
+			),
 		onError: (error: unknown, variables: { path: { teamId: string } }) => {
 			// The change is made and only its recovery record waits, so the team shows it as done.
 			if (isProblemType(error, "journal-pending")) {
 				return;
 			}
-			setFailedTeamId(variables.path.teamId);
+			setFailedTeamIds((failed) => new Set(failed).add(variables.path.teamId));
 			toast.error(failure, { description: problemDetailOf(error) });
 		},
 		onSettled: rereadTeams,
@@ -128,23 +139,22 @@ function TeamProjectsRoute() {
 		...teamChange("The team project was not removed."),
 	});
 
-	const pendingTeamId = [addMember, removeMember, removeTeam].find((change) => change.isPending)
-		?.variables.path.teamId;
-	const failed = reads.find((read) => read.isError);
-	const retryPending = reads.some((read) => read.isError && read.isFetching);
+	const pendingTeamIds = usePendingMutationIds(TEAM_CHANGE, teamIdOf);
+
+	// A read that is off while the mentor is off cannot fail the page, and Retry reads only the reads that are on.
+	const activeReads = mentorOn ? reads : [workspace];
+	const failed = activeReads.find((read) => read.isError);
+	const retryPending = activeReads.some((read) => read.isError && read.isFetching);
 
 	const state: TeamProjectsState = (() => {
-		if (failed !== undefined) {
+		// "Off" comes before an error: the mentor can be turned off while a team read had failed.
+		if (workspace.isError) {
 			return {
 				status: "error",
-				error: failed.error,
-				pending: retryPending,
+				error: workspace.error,
+				pending: workspace.isFetching,
 				onRetry: () => {
-					for (const read of reads) {
-						if (read.isError) {
-							void read.refetch();
-						}
-					}
+					void workspace.refetch();
 				},
 			};
 		}
@@ -154,6 +164,20 @@ function TeamProjectsRoute() {
 		if (!mentorOn) {
 			return { status: "off" };
 		}
+		if (failed !== undefined) {
+			return {
+				status: "error",
+				error: failed.error,
+				pending: retryPending,
+				onRetry: () => {
+					for (const read of activeReads) {
+						if (read.isError) {
+							void read.refetch();
+						}
+					}
+				},
+			};
+		}
 		if ([...teamPages, ...memberPages].some((read) => read.data === undefined)) {
 			return { status: "loading", rows: 2 };
 		}
@@ -162,7 +186,10 @@ function TeamProjectsRoute() {
 			teams: teamPages.flatMap((read) => read.data?.content ?? []),
 			workspaceMembers: memberPages
 				.flatMap((read) => read.data?.content ?? [])
-				.filter((membership) => membership.leftAt === null)
+				// The server answers the add of an account that is not active with 404.
+				.filter(
+					(membership) => membership.leftAt === null && membership.account.status === "ACTIVE",
+				)
 				.map(personOf),
 		};
 	})();
@@ -193,8 +220,8 @@ function TeamProjectsRoute() {
 				}
 				onRemoveMember={(team, member) => setMemberRemoval({ team, member })}
 				onRemoveTeam={setTeamRemoval}
-				pendingTeamId={pendingTeamId}
-				failedTeamId={failedTeamId}
+				pendingTeamIds={pendingTeamIds}
+				failedTeamIds={failedTeamIds}
 			/>
 			<RemoveTeamMemberDialog
 				removal={memberRemoval}
