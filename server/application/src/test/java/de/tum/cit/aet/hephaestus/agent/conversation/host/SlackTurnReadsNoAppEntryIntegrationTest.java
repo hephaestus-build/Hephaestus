@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.conversation.host;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.agent.conversation.sandbox.TurnAttempt;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnStarts;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -23,32 +25,46 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderTyp
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackPersonalContextService;
+import de.tum.cit.aet.hephaestus.practices.feedback.ShownConversationAnswers;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
+import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * ADR 0123 decision 4: a Slack turn reads only what Slack may show. What the developer said in the app, what Hephaestus
- * answered there, and a summary written over it never reach a Slack turn: not its path, prompt, situation or documents,
- * and not a {@code search_conversation} answer. The personal context grant of ADR 0161 does not change that.
+ * A Slack turn cannot read app questions, answers, summaries or words shown through {@code show_feedback}, even
+ * with a personal context grant (ADR 0123 decision 4 and ADR 0161 decision 4). This covers the full context,
+ * archived and on-demand documents, and {@code search_conversation}.
  */
 @TestPropertySource(
         properties = {
@@ -58,11 +74,25 @@ import tools.jackson.databind.JsonNode;
 class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final AtomicLong TEAMS = new AtomicLong(System.nanoTime() % 1_000_000);
 
-    /** A string that appears only in entries the app shows. */
     private static final String CANARY = "app-only-canary-7f3c";
 
     @Autowired
     private ApplicationContext beans;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private PracticeModelTestFixtures practiceRows;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
+
+    @Autowired
+    private OwnerScope owners;
 
     @Autowired
     private MeterRegistry metrics;
@@ -85,14 +115,24 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
     @Autowired
     private SlackPersonalContextService personalContext;
 
+    private final Set<String> seededResources = new LinkedHashSet<>();
+
     @ParameterizedTest(name = "personal context granted: {0}")
     @ValueSource(booleans = {false, true})
-    void shouldKeepEveryAppEntryOutOfASlackTurn(boolean granted) {
+    void shouldKeepEveryAppEntryOutOfASlackTurn(boolean granted) throws IOException {
         Developer developer = slackDeveloper(granted);
         Workspace workspace = developer.workspace();
         long account = developer.account();
-        String team = developer.team();
         Conversation main = developer.main();
+
+        var support = new SlackThreadTestSupport(jdbc)
+                .readableFeedbackSupport(practiceRows, workspace, developer.team(), account, "Clear tradeoff.");
+        var piece = practiceRows.feedback(
+                support, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Explain the tradeoff.");
+        String shown = "The app showed " + CANARY;
+        new ShownConversationAnswers(jdbc, transactions, owners).show(piece, shown);
+        String detail = DeliveredFeedbackContentSource.resourceOf(piece.getId());
+        seededResources.add(detail);
 
         // In the app: a question and its answer, with a compaction that summarizes them, and a thread on the question.
         ConversationTurnService.Submission asked = ask(workspace, main, "In the app: " + CANARY + " question");
@@ -114,39 +154,30 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Thread answer " + CANARY));
 
         // Then a direct message in Slack, which lands in the same main conversation.
-        turns.submit(
-                workspace.getId(),
-                main.getId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK,
-                        "What should I do next?",
-                        "slack:" + team + ":D1:9.0",
-                        "9.0",
-                        null));
+        askInSlack(developer, main, "9.0", "What should I do next?");
         ConversationTurn slack = start(workspace, main);
         assertThat(slack.getSurface()).isEqualTo(ConversationTurn.Surface.SLACK);
-        TurnAttempt attempt = attempt(slack, account);
         ConversationTurnContexts contexts = ConversationTurnFixtures.contexts(beans);
+        String slackInput = modelInput(contexts, attempt(slack, account));
 
-        ConversationTurnContexts.Context context = contexts.context(attempt).context();
-        List<ConversationTurnContexts.SearchHit> hits = contexts.search(
-                attempt,
-                new ConversationEntryService.SearchQuery(
-                        CANARY, ConversationEntryService.SearchScope.ALL, null, null, 50));
-
-        assertThat(context.entries())
-                .as("the path")
-                .allSatisfy(entry -> assertThat(entry.toString()).doesNotContain(CANARY));
-        assertThat(context.prompt()).as("the prompt").doesNotContain(CANARY);
-        assertThat(context.situation())
-                .as("the situation")
-                .doesNotContain(CANARY)
+        assertThat(slackInput).doesNotContain(CANARY);
+        assertThat(mapper.readTree(slackInput).path("context").path("situation").asString())
                 .contains("This is the first message of the conversation here.")
                 .contains("The conversation has no threads here.");
-        assertThat(new String(Base64.getDecoder().decode(context.documents()), StandardCharsets.UTF_8))
-                .as("the documents")
-                .doesNotContain(CANARY);
-        assertThat(hits).as("search_conversation").isEmpty();
+
+        end(
+                slack,
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "What should I do next?"),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Read the review."));
+        ask(workspace, main, "What feedback did you show me?");
+        ConversationTurn followUp = start(workspace, main);
+        assertThat(followUp.getSurface()).isEqualTo(ConversationTurn.Surface.APP);
+        String appInput = modelInput(contexts, attempt(followUp, account));
+        assertThat(appInput).contains(shown);
+        var control = mapper.readTree(appInput);
+        assertThat(control.path("files").path(DeliveredFeedbackContentSource.OUTPUT_KEY).asString())
+                .contains(shown);
+        assertThat(control.path("fetched").path(detail).asString()).contains(shown);
     }
 
     /**
@@ -155,7 +186,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
      * messages in the main conversation.
      */
     @Test
-    void shouldKeepAppActivityOutOfASlackThread() {
+    void shouldKeepAppActivityOutOfASlackThread() throws IOException {
         Developer developer = slackDeveloper(false);
         Workspace workspace = developer.workspace();
         Conversation main = developer.main();
@@ -180,24 +211,44 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         askInSlack(developer, thread, "2.0", "Slack reply");
         ConversationTurn slack = start(workspace, thread);
         assertThat(slack.getSurface()).isEqualTo(ConversationTurn.Surface.SLACK);
-        ConversationTurnContexts.Context context = ConversationTurnFixtures.contexts(beans)
-                .context(attempt(slack, developer.account()))
-                .context();
+        String input = modelInput(ConversationTurnFixtures.contexts(beans), attempt(slack, developer.account()));
 
-        assertThat(context.entries())
-                .as("the path")
-                .allSatisfy(entry -> assertThat(entry.toString()).doesNotContain(CANARY));
-        assertThat(context.situation())
-                .as("the situation")
-                .doesNotContain(CANARY)
+        assertThat(input).doesNotContain(CANARY);
+        assertThat(mapper.readTree(input).path("context").path("situation").asString())
                 .doesNotContain("The thread opened")
                 .contains("This is a thread on the message from")
                 .as("only the Slack answer is newer in the main conversation")
                 .contains("The main conversation has 1 newer message,")
                 .contains("before this message");
-        assertThat(new String(Base64.getDecoder().decode(context.documents()), StandardCharsets.UTF_8))
-                .as("the documents")
-                .doesNotContain(CANARY);
+    }
+
+    private String modelInput(ConversationTurnContexts contexts, TurnAttempt attempt) throws IOException {
+        var context = contexts.context(attempt).context();
+        var files = new LinkedHashMap<String, String>();
+        // A turn can request a known detail path even when the list does not advertise it.
+        var resources = new LinkedHashSet<>(seededResources);
+        byte[] archive = Base64.getDecoder().decode(context.documents());
+        try (var tar = new TarArchiveInputStream(new ByteArrayInputStream(archive))) {
+            for (var entry = tar.getNextEntry(); entry != null; entry = tar.getNextEntry()) {
+                if (!entry.isFile()) continue;
+                String file = new String(tar.readAllBytes(), StandardCharsets.UTF_8);
+                files.put(entry.getName(), file);
+                if (entry.getName().endsWith(".json")) {
+                    for (var resource : mapper.readTree(file).findValues("resource")) {
+                        resources.add(resource.asString());
+                    }
+                }
+            }
+        }
+        var fetched = new LinkedHashMap<String, String>();
+        for (String path : resources) {
+            contexts.document(attempt, path).ifPresent(item -> fetched.put(path, item.document()));
+        }
+        var hits = contexts.search(
+                attempt,
+                new ConversationEntryService.SearchQuery(
+                        CANARY, ConversationEntryService.SearchScope.ALL, null, null, 50));
+        return mapper.writeValueAsString(Map.of("context", context, "files", files, "fetched", fetched, "hits", hits));
     }
 
     private record Developer(Workspace workspace, long account, String team, Conversation main) {}
