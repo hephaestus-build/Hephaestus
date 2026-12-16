@@ -410,7 +410,7 @@ export const WithheldOtherReason = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Copy on the work")).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Copy on the work" })).toBeVisible();
 		await expect(canvas.queryByText(/the work\./u)).toBeNull();
 	},
 });

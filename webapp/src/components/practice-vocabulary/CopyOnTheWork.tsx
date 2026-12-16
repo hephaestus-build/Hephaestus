@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { InlineLink } from "@/components/common/InlineLink";
@@ -28,6 +28,7 @@ import {
 } from "./copy-commands";
 import {
 	COPY_STATE_TEXT,
+	COPY_TITLE,
 	type CopyOnTheWork as CopyOnTheWorkData,
 	type CopyProblem,
 	type CopyWords,
@@ -77,10 +78,9 @@ export function CopyOnTheWork({
 	commandUnknown = false,
 	onConfirm,
 }: CopyOnTheWorkProps) {
-	const labelId = useId();
 	return (
-		<section aria-labelledby={labelId} className="flex flex-col gap-3">
-			<SectionLabel id={labelId}>Copy on the work</SectionLabel>
+		// Named, and with no heading of its own: the control that opened it says the same words.
+		<section aria-label={COPY_TITLE} className="flex flex-col gap-3">
 			{state.status === "loading" && (
 				<div aria-busy="true" className="flex flex-col gap-2">
 					<Skeleton className="h-4 w-2/3" />
@@ -107,6 +107,11 @@ export function CopyOnTheWork({
 			)}
 		</section>
 	);
+}
+
+/** The card read found none for this feedback, such as feedback about a document. */
+export function NoCopyOnTheWork() {
+	return <p className="text-sm">There is no copy on the work to show.</p>;
 }
 
 function ReadyCopy({

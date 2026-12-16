@@ -1,4 +1,11 @@
-import { ArrowRightIcon, CheckIcon, ClockIcon, FootprintsIcon, PackageIcon } from "lucide-react";
+import {
+	ArrowRightIcon,
+	CheckIcon,
+	ChevronRightIcon,
+	ClockIcon,
+	FootprintsIcon,
+	PackageIcon,
+} from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId } from "react";
 
 import { cn } from "cn";
@@ -20,6 +27,8 @@ import {
 	pillClasses,
 	UNASSIGNED_GROUP_VISUAL,
 } from "@/components/practice-vocabulary/group-visuals";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Meter, MeterSegments, MeterTrack, MeterValue } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -27,6 +36,7 @@ import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
+import { COPY_TITLE } from "./copy-on-the-work";
 import {
 	DISAGREEMENT_READ_PERIOD,
 	FEEDBACK_RESOLUTION_DEFS,
@@ -210,8 +220,10 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 */
 	onOpenObservation?: (work: WorkObservation) => void;
 	/**
-	 * The copy of this feedback on the work, under the work reviewed. The route reads it, since only
-	 * the feedback's owner sees it; a card without one shows none, as does a withdrawn card.
+	 * The copy of this feedback on the work, under the work reviewed, behind a control that starts
+	 * closed. It is mounted only while open, so a copy that reads for itself reads for no closed card.
+	 * The route supplies it, since only the feedback's owner sees it; a card without one has no
+	 * control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
 	className?: string;
@@ -601,10 +613,20 @@ export function PracticeFeedbackCard({
 			</div>
 
 			{copy !== undefined && (
-				// Above the card's link, which would take a press on a command. A copy that draws nothing, such
-				// as one the reader has no card for, leaves no empty band.
-				<div className={cn("relative z-10 border-t px-4 py-3 empty:hidden", INNER_RULE)}>
-					{copy}
+				// Above the card's link, which would take a press on a command.
+				<div className={cn("relative z-10 border-t px-4 py-2", INNER_RULE)}>
+					<Collapsible>
+						<CollapsibleTrigger
+							render={<Button type="button" variant="ghost" size="sm" className="group -ml-2.5" />}
+						>
+							<ChevronRightIcon
+								aria-hidden
+								className="size-4 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
+							/>
+							{COPY_TITLE}
+						</CollapsibleTrigger>
+						<CollapsibleContent className="pt-2 pb-1">{copy}</CollapsibleContent>
+					</Collapsible>
 				</div>
 			)}
 

@@ -55,7 +55,7 @@ import {
 	type PracticeProfilePageProps,
 } from "@/components/practice-profile/PracticeProfilePage";
 import { ReviewRequestedNotice } from "@/components/practice-trace/ReviewRequestedNotice";
-import { CopyOnTheWork } from "@/components/practice-vocabulary/CopyOnTheWork";
+import { CopyOnTheWork, NoCopyOnTheWork } from "@/components/practice-vocabulary/CopyOnTheWork";
 import type { WorkObservation } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/components/practice-vocabulary/PracticeTable";
 import {
@@ -226,7 +226,8 @@ function PracticeProfile() {
 		});
 
 	// The copy of a card on the work is the card owner's alone, and this page lists only their own
-	// feedback. The read says so too: any card that is not theirs to act on answers 404 and draws none.
+	// feedback. The read says so too: any card that is not theirs to act on answers 404. A card draws
+	// this only once the reader opens it, so the page reads no card before that.
 	const renderCopy = (feedbackId: string) => (
 		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
 	);
@@ -382,10 +383,10 @@ function PracticeProfile() {
 	);
 }
 
-/** One card's copy on the work, which its own read and commands feed. */
+/** One open card's copy on the work, which its own read and commands feed. */
 function OwnCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedbackId: string }) {
 	const copy = useOwnCopyOnTheWork(workspaceSlug, feedbackId);
-	return copy === undefined ? null : <CopyOnTheWork {...copy} />;
+	return copy === undefined ? <NoCopyOnTheWork /> : <CopyOnTheWork {...copy} />;
 }
 
 /**

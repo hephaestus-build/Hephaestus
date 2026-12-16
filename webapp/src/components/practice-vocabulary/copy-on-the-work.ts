@@ -68,6 +68,9 @@ export interface CopyProblem {
 	exclusionAllowed: boolean;
 }
 
+/** The name of the section, and of the control on a feedback card that opens it. */
+export const COPY_TITLE = "Copy on the work";
+
 /** What the card says about the copy in each state. The server's state names it; no rule here derives it. */
 export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">, string> = {
 	NONE: "This review put no copy on the work.",

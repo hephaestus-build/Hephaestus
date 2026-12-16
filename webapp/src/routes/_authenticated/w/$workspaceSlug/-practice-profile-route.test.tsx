@@ -2635,9 +2635,19 @@ const commandOf = (body: Record<string, unknown>, rest: Record<string, unknown>)
 	...rest,
 });
 
-/** The card's section, read from its heading. */
-async function copySection(headline = feedback.headline) {
+/** A card of the page, and the control that opens its copy on the work. */
+async function copyCard(headline = feedback.headline) {
 	const article = await screen.findByRole("article", { name: headline }, ROUTE_RENDER_WAIT);
+	const toggle = within(article).getByRole("button", { name: "Copy on the work" });
+	return { article, toggle };
+}
+
+/** The card's section, which the reader opens first if it is closed. */
+async function copySection(headline = feedback.headline) {
+	const { article, toggle } = await copyCard(headline);
+	if (toggle.getAttribute("aria-expanded") !== "true") {
+		await userEvent.click(toggle);
+	}
 	return within(await within(article).findByRole("region", { name: "Copy on the work" }));
 }
 
@@ -2970,18 +2980,57 @@ describe("the copy on the work of a feedback card", () => {
 		expect(screen.queryByText(/did not work|could not confirm|stopped/iu)).toBeNull();
 	});
 
-	it("draws no copy, and no empty band, for a card the reader has no copy for", async () => {
+	it("says there is no copy to show for a card the reader has no copy for", async () => {
 		const wire = serveCards([card(FIRST, feedback.headline)], {});
 		renderRouteAtWithRouter(PAGE);
+		const { article, toggle } = await copyCard();
 
-		const article = await screen.findByRole(
-			"article",
-			{ name: feedback.headline },
-			ROUTE_RENDER_WAIT,
+		await userEvent.click(toggle);
+
+		await within(article).findByText(
+			"There is no copy on the work to show.",
+			undefined,
+			SETTLE_WAIT,
 		);
-		await waitFor(() => expect(wire.cardReads).toStrictEqual([FIRST]), SETTLE_WAIT);
+		expect(wire.cardReads).toStrictEqual([FIRST]);
 		expect(within(article).queryByRole("region", { name: "Copy on the work" })).toBeNull();
-		expect(within(article).queryByText(/copy on the work/iu)).toBeNull();
+	});
+
+	it("reads no card on a cold load, and only the card that the reader opens", async () => {
+		const wire = serveCards(
+			[
+				card(FIRST, "Pull requests bundle a fix with a refactor"),
+				card(SECOND, "Tests miss the empty case"),
+			],
+			{ [FIRST]: posted, [SECOND]: posted },
+		);
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		const bundled = await copyCard("Pull requests bundle a fix with a refactor");
+		await copyCard("Tests miss the empty case");
+		// Every read that the page's own content asks for has come back.
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		expect(wire.cardReads).toStrictEqual([]);
+
+		await userEvent.click(bundled.toggle);
+
+		const section = await copySection("Pull requests bundle a fix with a refactor");
+		await section.findByText("The copy is on the work.", undefined, SETTLE_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		expect(wire.cardReads).toStrictEqual([FIRST]);
+
+		// Closed and opened again, it shows the copy as it is now.
+		await userEvent.click(bundled.toggle);
+		await waitFor(() =>
+			expect(
+				within(bundled.article).queryByRole("region", { name: "Copy on the work" }),
+			).toBeNull(),
+		);
+		wire.cards.set(FIRST, withdrawn);
+		await userEvent.click(bundled.toggle);
+
+		const again = await copySection("Pull requests bundle a fix with a refactor");
+		await again.findByText("You took the copy off the work.", undefined, SETTLE_WAIT);
+		expect(wire.cardReads).toStrictEqual([FIRST, FIRST]);
 	});
 
 	it("updates the two cards of one review together after a command on one", async () => {

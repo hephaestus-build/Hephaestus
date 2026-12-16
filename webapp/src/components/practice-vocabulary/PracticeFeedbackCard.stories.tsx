@@ -10,7 +10,7 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
-import { CopyOnTheWork } from "./CopyOnTheWork";
+import { CopyOnTheWork, NoCopyOnTheWork } from "./CopyOnTheWork";
 import { text, work } from "./feedback-text";
 import {
 	PracticeFeedbackCard,
@@ -1237,8 +1237,8 @@ export const Loading = meta.story({
 });
 
 /**
- * The copy of this feedback on the work, under the work reviewed. Its commands sit above the card's
- * link, so a press on one does not open the practice.
+ * The copy of this feedback on the work, under the work reviewed, behind a control that starts
+ * closed. Its commands sit above the card's link, so a press on one does not open the practice.
  */
 export const WithCopyOnTheWork = meta.story({
 	args: {
@@ -1269,6 +1269,9 @@ export const WithCopyOnTheWork = meta.story({
 		),
 	},
 	play: async ({ args, canvas, userEvent: user }) => {
+		// Closed at first, so nothing of the copy is mounted, and so nothing of it is read.
+		await expect(canvas.queryByRole("region", { name: "Copy on the work" })).toBeNull();
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
 		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
 		await expect(section.getByText("The copy is on the work.")).toBeVisible();
 		await user.click(section.getByRole("button", { name: "Withdraw" }));
@@ -1279,13 +1282,14 @@ export const WithCopyOnTheWork = meta.story({
 	},
 });
 
-/** The copy's own read is under way: its heading and a skeleton, with the rest of the card in place. */
+/** The copy's own read is under way: a skeleton, with the rest of the card in place. */
 export const CopyOnTheWorkLoading = meta.story({
 	args: {
 		card: { ...card, state: "open" },
 		copy: <CopyOnTheWork state={{ status: "loading" }} onConfirm={fn()} />,
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
 		await expect(await canvas.findByRole("region", { name: "Copy on the work" })).toBeVisible();
 	},
 });
@@ -1306,16 +1310,18 @@ export const CopyOnTheWorkFailed = meta.story({
 			/>
 		),
 	},
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
 		await expect(await canvas.findByText("We could not load the copy on the work")).toBeVisible();
 	},
 });
 
-/** A card with no copy to draw leaves no empty band under its work. */
+/** The copy's read found none for this feedback: the opened control says so. */
 export const CopyOnTheWorkAbsent = meta.story({
-	args: { card: { ...card, state: "open" }, copy: null },
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("region", { name: "Copy on the work" })).toBeNull();
+	args: { card: { ...card, state: "open" }, copy: <NoCopyOnTheWork /> },
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		await expect(await canvas.findByText("There is no copy on the work to show.")).toBeVisible();
 	},
 });
 

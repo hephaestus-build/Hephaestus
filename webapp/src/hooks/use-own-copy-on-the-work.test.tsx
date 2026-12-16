@@ -165,6 +165,65 @@ describe("useOwnCopyOnTheWork", () => {
 		expect(wire.posts).toHaveLength(1);
 	});
 
+	it("reads an open command only while a view shows the card, and reads it afresh in the next", async () => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		const wire = serve();
+		wire.cards.set("feedback-1", {
+			...posted,
+			allowedCommands: [],
+			pendingCommand: command("PENDING"),
+		});
+		const client = newClient();
+		const first = mount(client);
+		await waitFor(() => expect(first.result.current?.state.status).toBe("ready"));
+
+		first.unmount();
+		const reads = wire.cardReads.length;
+		await act(async () => vi.advanceTimersByTimeAsync(10_000));
+		expect(wire.cardReads).toHaveLength(reads);
+
+		wire.cards.set("feedback-1", withdrawn);
+		const second = mount(client);
+
+		await waitFor(() =>
+			expect(second.result.current?.state).toMatchObject({ copy: { copyState: "WITHDRAWN" } }),
+		);
+		expect(wire.cardReads).toHaveLength(reads + 1);
+	});
+
+	it("shows the refusal of a command whose view was closed before the command answered", async () => {
+		const wire = serve();
+		const answer = deferred();
+		wire.post = async () => {
+			await answer.promise;
+			return HttpResponse.json(command("PENDING"), { status: 202 });
+		};
+		wire.commandAnswer = () =>
+			HttpResponse.json(
+				command("REFUSED", { reason: "edit-refused", settledAt: "2026-12-01T12:00:01Z" }),
+			);
+		const client = newClient();
+		const first = mount(client);
+		await waitFor(() => expect(first.result.current?.state.status).toBe("ready"));
+		act(() => {
+			first.result.current?.onConfirm(WITHDRAW_BODY, "rev-1");
+		});
+		await waitFor(() => expect(wire.posts).toHaveLength(1));
+		first.unmount();
+		answer.resolve();
+		await waitFor(() => expect(client.isMutating()).toBe(0));
+
+		const second = mount(client);
+
+		await waitFor(() =>
+			expect(second.result.current?.outcome).toStrictEqual({
+				kind: "refused",
+				reason: "edit-refused",
+			}),
+		);
+		expect(wire.posts).toHaveLength(1);
+	});
+
 	it("ends sending with the confirmation, and says it checks until the card is read again", async () => {
 		const wire = serve();
 		const client = newClient();
