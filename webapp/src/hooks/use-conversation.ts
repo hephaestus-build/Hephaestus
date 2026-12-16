@@ -3,6 +3,7 @@ import {
 	useMutation,
 	useMutationState,
 	useQuery,
+	type MutationStatus,
 	type QueryClient,
 	useQueryClient,
 	type UseInfiniteQueryResult,
@@ -61,11 +62,12 @@ const submitKey = (workspaceSlug: string) => ["submitConversationTurn", workspac
 function forgetSends(
 	queryClient: QueryClient,
 	workspaceSlug: string,
-	matches: (requestId: string | undefined) => boolean,
+	matches: (send: { requestId: string | undefined; status: MutationStatus }) => boolean,
 ) {
 	const sends = queryClient.getMutationCache();
 	for (const mutation of sends.findAll({ mutationKey: submitKey(workspaceSlug) })) {
-		if (matches(turnRequestOf(mutation.state.variables)?.requestId)) {
+		const { variables, status } = mutation.state;
+		if (matches({ requestId: turnRequestOf(variables)?.requestId, status })) {
 			sends.remove(mutation);
 		}
 	}
@@ -139,7 +141,11 @@ function usePendingMessages(
 	// delete that takes the stored copy off the screen must not bring its words back as unsent.
 	useEffect(() => {
 		if (storedFailures.size > 0) {
-			forgetSends(queryClient, workspaceSlug, (id) => id !== undefined && storedFailures.has(id));
+			forgetSends(
+				queryClient,
+				workspaceSlug,
+				({ requestId }) => requestId !== undefined && storedFailures.has(requestId),
+			);
 		}
 	});
 	return [...latest.values()];
@@ -271,7 +277,7 @@ function useVote(workspaceSlug: string) {
 export function useConversationActions(workspaceSlug: string): ConversationActions {
 	const queryClient = useQueryClient();
 	const forgetSend = (requestId: string) => {
-		forgetSends(queryClient, workspaceSlug, (id) => id === requestId);
+		forgetSends(queryClient, workspaceSlug, (sent) => sent.requestId === requestId);
 	};
 	const submit = useMutation({
 		...submitConversationTurnMutation(),
@@ -359,7 +365,7 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 
 /**
  * Deletes the developer's whole conversation. Everything the pages held leaves the cache and is read
- * again, and every send still pending or failed is forgotten, so no deleted words stay on screen.
+ * again, and every send that has ended is forgotten, so no deleted words stay on screen.
  * `onDeleted` runs while the caller is still mounted.
  */
 export function useDeleteConversation(
@@ -380,8 +386,9 @@ export function useDeleteConversation(
 		},
 		onSuccess: (epoch) => {
 			observeScopeEpoch(queryClient, workspaceSlug, epoch);
-			// A send whose response was lost may have been stored, and then this delete erased it.
-			forgetSends(queryClient, workspaceSlug, () => true);
+			// A send whose response was lost may have been stored, and then this delete erased it. One
+			// still in flight stays: if it fails, the words the developer typed must not just vanish.
+			forgetSends(queryClient, workspaceSlug, ({ status }) => status !== "pending");
 			rereadInOrder(queryClient, workspaceSlug, async () =>
 				forgetConversation(queryClient, workspaceSlug),
 			);

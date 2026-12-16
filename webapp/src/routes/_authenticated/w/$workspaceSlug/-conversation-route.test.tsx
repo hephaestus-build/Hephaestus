@@ -884,6 +884,35 @@ it("does not bring a deleted question back as unsent when its response was lost"
 	expect(screen.queryByRole("button", { name: /^Retry \(/u })).toBeNull();
 });
 
+it("keeps a question still on its way when the conversation is deleted, and offers Retry if it fails", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "ANSWER", text: "An answer to delete meanwhile" });
+	serve(fake);
+	const held = deferred();
+	server.use(
+		http.post(
+			"*/workspaces/acme/conversation/turns",
+			async () => {
+				await held.promise;
+				return HttpResponse.error();
+			},
+			{ once: true },
+		),
+	);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await ask("A question still on its way");
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+	await waitFor(() => expect(screen.queryByText("An answer to delete meanwhile")).toBeNull());
+	held.resolve();
+
+	await screen.findByRole("button", { name: /^Retry \(/u });
+	expect(screen.getAllByText("A question still on its way")).toHaveLength(1);
+});
+
 it("forgets a failed send once its stored copy shows, so a delete elsewhere cannot bring it back", async () => {
 	const fake = new ConversationFake();
 	serve(fake);
