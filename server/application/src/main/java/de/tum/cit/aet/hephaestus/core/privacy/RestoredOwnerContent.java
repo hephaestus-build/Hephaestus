@@ -81,7 +81,8 @@ final class RestoredOwnerContent {
             Set<UUID> recordIds) {
         for (var message : deletedMessages) messages.deleteAgain(message.workspaceId(), message.entryId());
         for (var deletion : deletedConversations)
-            conversations.deleteAgain(deletion.workspaceId(), deletion.accountId(), deletion.through());
+            conversations.deleteAgain(
+                    deletion.workspaceId(), deletion.accountId(), deletion.through(), deletion.entryIds());
         if (recordIds.isEmpty()) return;
 
         // The manifest has goal IDs only. The owning adapter checks them under each account's row policy.

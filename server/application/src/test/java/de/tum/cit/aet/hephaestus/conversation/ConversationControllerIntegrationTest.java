@@ -870,6 +870,36 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    void shouldAnswerARepeatedQuestionAndAVoteByWhatTheDeletedConversationStillHolds() {
+        Conversation main = main();
+        ConversationEntry answer =
+                entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Hi"));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Asked before the delete", null).expectStatus().isOk().expectBody(Void.class);
+        write("DELETE", "", null).expectStatus().isNoContent().expectBody(Void.class);
+
+        // A client that lost the response sends the same request again: its question was stored, and is erased now.
+        ask(requestId, "Asked before the delete", null)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.question.deleted")
+                .isEqualTo(true)
+                .jsonPath("$.question.text")
+                .isEqualTo("")
+                .jsonPath("$.turn.status")
+                .isEqualTo("STOPPED");
+        write("PUT", "/entries/" + answer.getId() + "/vote", Map.of("vote", "HELPFUL"))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        write("GET", "/entries/" + answer.getId() + "/thread", null)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    @Test
     void shouldEraseTheMessageAndStopItsTurnWhenTheDeveloperDeletesTheirQuestion() {
         Conversation main = main();
         ConversationEntry answer =

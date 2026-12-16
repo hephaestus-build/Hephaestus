@@ -5,13 +5,14 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
-import java.time.Clock;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,17 +29,19 @@ public class ConversationDeletions {
 
     private final ConversationRepository conversations;
     private final ConversationEntryRepository entries;
+    private final ConversationTurnRepository turns;
     private final ConversationRedaction redaction;
     private final PersonDataWriteFence writeFence;
     private final ConversationScopeFence scopeFence;
     private final PrivacyJournal journal;
-    private final Clock clock;
+    private final ConversationHistoryRemoval historyRemoval;
 
     /**
      * Deletes every entry of the main conversation and its threads, with every copy of it and every answer derived from
      * it ({@link ConversationRedaction#deleteHistory}), and stops the turns that have not ended. The app then shows
-     * the conversation as empty: it shows no entry created at or before the marker that this sets
-     * ({@link Conversation#getClearedThrough}). Deleting again, with nothing left to show, changes nothing.
+     * the conversation as empty: it hides the erased entries up to the marker that this sets
+     * ({@link ConversationEntryRepository#CLEARED}).
+     * Deleting again, with nothing left to show, changes nothing.
      */
     @Transactional
     public void delete(long workspaceId, long accountId) {
@@ -46,26 +49,25 @@ public class ConversationDeletions {
         Optional<Conversation> found = conversations.findMain(workspaceId, accountId);
         if (found.isEmpty()) return;
         UUID mainId = found.get().getId();
-        // The fence before the row lock, as a redaction takes them. Every append of the tree takes the main row
-        // (ConversationEntryService.lockWithTree), so the ids read below are the entries that the marker covers.
-        scopeFence.exclude(workspaceId, accountId);
-        lock(workspaceId, mainId);
+        lockTree(workspaceId, accountId, mainId);
         // An erased question stays as a placeholder in the app until the marker hides it.
         boolean shown = entries.hasShownInTree(workspaceId, mainId);
-        boolean redacted =
-                redaction.deleteHistory(workspaceId, accountId, entries.findUnredactedIdsInTree(workspaceId, mainId));
+        List<UUID> erased = entries.findUnredactedIdsInTree(workspaceId, mainId);
+        boolean redacted = redaction.deleteHistory(workspaceId, accountId, erased);
         if (!shown && !redacted) {
             journal.confirmPending(
                     PrivacyJournalKind.CONVERSATION_DELETED,
                     Map.of("workspaceId", workspaceId, "accountId", accountId));
             return;
         }
-        // The database keeps microseconds, so the marker and the journal fact name the same instant.
-        Instant through = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        Instant through = entries.markerFor(workspaceId, mainId);
         conversations.clearThrough(mainId, workspaceId, through);
+        if (!redacted) historyRemoval.readAgain(workspaceId, accountId);
+        // The ids name exactly what this delete erased. A time cannot: an account absorbed since a backup, whose older
+        // entries this delete erased, is a separate account again after the restore.
         journal.record(
                 PrivacyJournalKind.CONVERSATION_DELETED,
-                Map.of("workspaceId", workspaceId, "accountId", accountId, "through", through));
+                Map.of("workspaceId", workspaceId, "accountId", accountId, "through", through, "entryIds", erased));
         // The ids only, as for a deleted message.
         TransactionCallbacks.afterCommit(() -> log.atInfo()
                 .addKeyValue("event.name", "conversation.deleted")
@@ -76,27 +78,45 @@ public class ConversationDeletions {
     }
 
     /**
-     * Deletes again, after a restore, the entries of a conversation that its owner deleted through {@code through}:
-     * those created at or before it. A later entry stays. A restore that lacks the conversation has nothing to delete.
+     * Deletes again, after a restore, what the developer's delete erased: the entries {@code entryIds}, under whichever
+     * account the restore holds them, and no other entry. A fact written from the log events has no ids; it erases every
+     * entry of the developer's conversation created at or before {@code through}. Both set the marker again. A restore
+     * that lacks them has nothing to delete.
      *
-     * @return whether it changed the conversation
+     * @return whether it changed anything
      */
     @Transactional
-    public boolean deleteAgain(long workspaceId, long accountId, Instant through) {
-        Optional<Conversation> found = conversations.findMain(workspaceId, accountId);
-        if (found.isEmpty()) return false;
-        UUID mainId = found.get().getId();
-        scopeFence.exclude(workspaceId, accountId);
-        lock(workspaceId, mainId);
-        boolean redacted = redaction.deleteHistory(
-                workspaceId, accountId, entries.findUnredactedIdsInTreeThrough(workspaceId, mainId, through));
-        boolean marked = conversations.clearThrough(mainId, workspaceId, through) > 0;
+    public boolean deleteAgain(long workspaceId, long accountId, Instant through, @Nullable List<UUID> entryIds) {
+        Optional<UUID> mainId = conversations.findMain(workspaceId, accountId).map(Conversation::getId);
+        mainId.ifPresent(id -> lockTree(workspaceId, accountId, id));
+        boolean redacted = false;
+        if (entryIds != null) {
+            var holders = entries.findUnredactedOwners(workspaceId, entryIds.toArray(UUID[]::new)).stream()
+                    .collect(Collectors.groupingBy(
+                            ConversationEntryRepository.UnredactedEntry::getAccountId,
+                            Collectors.mapping(
+                                    ConversationEntryRepository.UnredactedEntry::getId, Collectors.toList())));
+            for (var holder : holders.entrySet()) {
+                redacted |= redaction.deleteHistory(workspaceId, holder.getKey(), holder.getValue());
+            }
+        } else if (mainId.isPresent()) {
+            redacted = redaction.deleteHistory(
+                    workspaceId, accountId, entries.findUnredactedIdsInTreeThrough(workspaceId, mainId.get(), through));
+        }
+        boolean marked = mainId.isPresent() && conversations.clearThrough(mainId.get(), workspaceId, through) > 0;
         return redacted || marked;
     }
 
-    private Conversation lock(long workspaceId, UUID conversationId) {
-        return conversations
-                .lockByIdAndWorkspaceId(conversationId, workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
+    /**
+     * Takes the history fence, then the account's active turns in id order, then the tree's main row: turn before
+     * conversation, as a turn's end and a Slack removal take them. Every append of the tree takes the main row
+     * ({@link ConversationEntryService#lockWithTree}), so what is read after this stays as it is.
+     */
+    private void lockTree(long workspaceId, long accountId, UUID mainId) {
+        scopeFence.exclude(workspaceId, accountId);
+        turns.lockActiveByWorkspaceIdAndAccountId(workspaceId, accountId);
+        var _ = conversations
+                .lockByIdAndWorkspaceId(mainId, workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Conversation", mainId.toString()));
     }
 }

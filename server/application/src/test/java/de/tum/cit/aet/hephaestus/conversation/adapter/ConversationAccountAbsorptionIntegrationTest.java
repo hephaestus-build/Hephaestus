@@ -5,13 +5,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryDraft;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLeaseLostException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationPartialUpdates;
+import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
@@ -23,6 +26,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
@@ -34,6 +38,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import jakarta.persistence.EntityManager;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -134,6 +139,85 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     private PersonIdentity identityOf(long accountId) {
         var identity = identities.findActiveByAccountId(accountId).getFirst();
         return PersonIdentity.of(identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
+    }
+
+    @Autowired
+    private ConversationDeletions deletions;
+
+    @Autowired
+    private ConversationRedaction redaction;
+
+    @Autowired
+    private ConversationEntryRepository entryRepository;
+
+    @Autowired
+    private RestoredConversationDeletions restored;
+
+    @Test
+    void shouldShowWhatAnAbsorbedAccountBringsIntoADeletedConversationAndKeepItThroughAReplay() {
+        Workspace shared = workspace("absorb-after-delete");
+        long claimed = claimedAccount("Claimed developer");
+        long unclaimed = unclaimedSlackAccount();
+        Conversation kept = conversations.findOrCreateMain(shared.getId(), claimed);
+        UUID deleted = hephaestus(shared, kept, "Deleted before the claim").getId();
+        Conversation absorbed = conversations.findOrCreateMain(shared.getId(), unclaimed);
+        UUID older = hephaestus(shared, absorbed, "Older than the delete").getId();
+        // The developer's own message: the app never shows an erased message of Hephaestus.
+        UUID erasedParent = entries.append(
+                        shared.getId(),
+                        absorbed.getId(),
+                        new ConversationEntryDraft(
+                                ConversationEntry.Kind.USER,
+                                ConversationEntry.Surface.SLACK,
+                                "Erased, with a reply below",
+                                null,
+                                null,
+                                null,
+                                null))
+                .getId();
+        Conversation thread = conversations.openThread(shared.getId(), erasedParent);
+        UUID reply = hephaestus(shared, thread, "A reply that keeps its words").getId();
+        redaction.redact(List.of(erasedParent));
+        entityManager.flush();
+        assertThat(jdbc.update(
+                        "UPDATE conversation_entry SET created_at = created_at - INTERVAL '1 day' WHERE account_id = ?",
+                        unclaimed))
+                .isEqualTo(3);
+        deletions.delete(shared.getId(), claimed);
+        entityManager.flush();
+
+        people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identityOf(unclaimed)));
+        entityManager.flush();
+        entityManager.clear();
+
+        // The erased parent stays in place, as the only way to the reply below it.
+        assertThat(entryRepository.findShownBefore(shared.getId(), kept.getId(), Long.MAX_VALUE, 50))
+                .extracting(ConversationEntry::getId)
+                .containsExactlyInAnyOrder(older, erasedParent);
+        assertThat(entryRepository.findShownBefore(shared.getId(), thread.getId(), Long.MAX_VALUE, 50))
+                .extracting(ConversationEntry::getId)
+                .containsExactly(reply);
+        assertThat(entryRepository.findThreadSummariesOfMain(shared.getId(), kept.getId(), 50))
+                .hasSize(1);
+
+        var fact = jdbc.queryForMap(
+                "SELECT refs->>'through' AS through, refs->'entryIds' #>> '{0}' AS erased,"
+                        + " jsonb_array_length(refs->'entryIds') AS count FROM privacy_journal"
+                        + " WHERE kind = 'CONVERSATION_DELETED' AND refs->>'accountId' = ?",
+                String.valueOf(claimed));
+        assertThat(fact).containsEntry("erased", deleted.toString()).containsEntry("count", 1);
+        restored.deleteAgain(
+                shared.getId(),
+                claimed,
+                Instant.parse(Objects.requireNonNull((String) fact.get("through"))),
+                List.of(deleted));
+        entityManager.flush();
+
+        assertThat(rows(kept.getId()))
+                .filteredOn(Row::redacted)
+                .extracting(Row::id)
+                .containsExactly(deleted, erasedParent);
+        assertThat(rows(thread.getId())).filteredOn(Row::redacted).isEmpty();
     }
 
     @Test

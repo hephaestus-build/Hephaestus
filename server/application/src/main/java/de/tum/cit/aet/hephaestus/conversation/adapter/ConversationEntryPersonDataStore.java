@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.conversation.adapter;
 
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -20,9 +21,7 @@ import tools.jackson.databind.ObjectMapper;
 class ConversationEntryPersonDataStore extends JdbcPersonDataStore {
     /** The selected rows as t and the entries that the app can still show as e. */
     private static final String SHOWN_ENTRIES = "conversation_entry t JOIN conversation_entry e ON e.id = t.id"
-            + " AND e.created_at > COALESCE((SELECT m.cleared_through FROM conversation c0"
-            + " JOIN conversation m ON m.id = COALESCE(c0.parent_conversation_id, c0.id)"
-            + " WHERE c0.id = e.conversation_id), CAST('-infinity' AS timestamptz))";
+            + " AND NOT " + ConversationEntryRepository.CLEARED;
 
     private final String projection;
 

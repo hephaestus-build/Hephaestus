@@ -72,6 +72,24 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     }
 
     /**
+     * A developer's delete of their whole conversation hides the entry {@code e}: it is erased, it was created at or
+     * before the marker of its tree ({@link Conversation#getClearedThrough}), and no thread under it keeps words. An
+     * entry that is not erased is never hidden, whatever its creation time: an absorbed account brings older entries,
+     * and replicas' clocks differ.
+     */
+    String CLEARED = """
+            (e.redacted_at IS NOT NULL
+             AND e.created_at <= COALESCE((SELECT m.cleared_through FROM conversation c0
+                 JOIN conversation m ON m.id = COALESCE(c0.parent_conversation_id, c0.id)
+                 WHERE c0.id = e.conversation_id), CAST('-infinity' AS timestamptz))
+             AND NOT EXISTS (SELECT 1 FROM conversation below
+                 JOIN conversation_entry reply ON reply.conversation_id = below.id
+                     AND reply.workspace_id = below.workspace_id
+                 WHERE below.parent_entry_id = e.id AND below.workspace_id = e.workspace_id
+                   AND reply.redacted_at IS NULL))
+            """;
+
+    /**
      * The entries the app can show, as a predicate on {@code e}: the developer's messages and weekly digests, deleted
      * ones included, and Hephaestus's messages that have text or call a link tool ({@code link_result}, {@code link_problem},
      * {@code show_feedback}). Tool results, summaries, system entries and erased Hephaestus messages stay out. A Hephaestus message
@@ -81,9 +99,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
      */
     String SHOWN = """
              e.kind IN ('USER', 'ANSWER', 'DIGEST')
-             AND e.created_at > COALESCE((SELECT m.cleared_through FROM conversation c0
-                 JOIN conversation m ON m.id = COALESCE(c0.parent_conversation_id, c0.id)
-                 WHERE c0.id = e.conversation_id), CAST('-infinity' AS timestamptz))
+             AND NOT\s""" + CLEARED + """
              AND NOT EXISTS (SELECT 1 FROM conversation_turn t
                  WHERE (t.id,t.workspace_id)=(e.turn_id,e.workspace_id)
                    AND t.surface='SYSTEM' AND t.status<>'DONE')
@@ -186,9 +202,9 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /** The threads of a main conversation that the developer has not deleted, latest activity first. */
     @Query(value = THREAD_SUMMARIES + """
             WHERE c.workspace_id = :workspaceId AND c.parent_conversation_id = :mainId
-              AND c.created_at > COALESCE(
-                  (SELECT m.cleared_through FROM conversation m WHERE m.id = :mainId), CAST('-infinity' AS timestamptz))
             GROUP BY c.id, c.parent_entry_id, c.last_activity_at
+            HAVING COUNT(e.id) > 0 OR c.created_at > COALESCE(
+                (SELECT m.cleared_through FROM conversation m WHERE m.id = :mainId), CAST('-infinity' AS timestamptz))
             ORDER BY c.last_activity_at DESC, c.id
             LIMIT :limit
             """, nativeQuery = true)
@@ -590,6 +606,42 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                   WHERE c.workspace_id = :workspaceId AND (c.id = :mainId OR c.parent_conversation_id = :mainId))
             """, nativeQuery = true)
     List<UUID> findUnredactedIdsInTree(@Param("workspaceId") long workspaceId, @Param("mainId") UUID mainId);
+
+    /** Whether {@link #CLEARED} holds for the entry. */
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM conversation_entry e
+             WHERE e.id = :entryId AND e.workspace_id = :workspaceId AND\s""" + CLEARED + ")", nativeQuery = true)
+    boolean isCleared(@Param("workspaceId") long workspaceId, @Param("entryId") UUID entryId);
+
+    /**
+     * The marker of a whole-conversation delete: the database clock, or the newest creation time in the tree when a
+     * replica's clock stamped one later. So it covers every entry that the delete erases.
+     */
+    @Query(value = """
+            SELECT GREATEST(clock_timestamp(), MAX(stamped.created_at)) FROM (
+                SELECT c.created_at FROM conversation c
+                WHERE c.workspace_id = :workspaceId AND (c.id = :mainId OR c.parent_conversation_id = :mainId)
+                UNION ALL
+                SELECT e.created_at FROM conversation_entry e
+                JOIN conversation c ON c.id = e.conversation_id AND c.workspace_id = e.workspace_id
+                WHERE c.workspace_id = :workspaceId AND (c.id = :mainId OR c.parent_conversation_id = :mainId)
+            ) stamped
+            """, nativeQuery = true)
+    Instant markerFor(@Param("workspaceId") long workspaceId, @Param("mainId") UUID mainId);
+
+    interface UnredactedEntry {
+        UUID getId();
+
+        long getAccountId();
+    }
+
+    /** The entries among these that still hold words, each with the account that holds it now. */
+    @Query(value = """
+            SELECT id AS id, account_id AS "accountId" FROM conversation_entry
+            WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS uuid[])) AND redacted_at IS NULL
+            ORDER BY account_id, id
+            """, nativeQuery = true)
+    List<UnredactedEntry> findUnredactedOwners(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
     /** The entries of a conversation tree that were created at or before {@code through} and still hold words. */
     @Query(value = """

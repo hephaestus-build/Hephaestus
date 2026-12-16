@@ -148,12 +148,25 @@ public class ConversationTimeline {
         return views.dtos(owner(entry), List.of(entry)).getFirst();
     }
 
-    /** Checks ownership before a writer locks and loads the entry. */
+    /**
+     * The question of a submission. Repeating a requestId returns it also after the developer deleted it, as the erased
+     * entry that it now is.
+     */
+    @Transactional(readOnly = true)
+    public ConversationEntryDTO question(long workspaceId, long accountId, UUID entryId) {
+        ConversationEntry entry = entries.findByIdAndWorkspaceId(entryId, workspaceId)
+                .filter(found -> owner(found).getAccountId() == accountId)
+                .orElseThrow(() -> new EntityNotFoundException("ConversationEntry", entryId.toString()));
+        return views.dtos(owner(entry), List.of(entry)).getFirst();
+    }
+
+    /** Checks ownership before a writer locks and loads the entry. An entry that the app no longer shows is absent. */
     @Transactional(readOnly = true)
     public void requireOwnedEntry(long workspaceId, long accountId, UUID entryId) {
         if (entries.findAccountIdByIdAndWorkspaceId(entryId, workspaceId)
-                .filter(owner -> owner == accountId)
-                .isEmpty()) {
+                        .filter(owner -> owner == accountId)
+                        .isEmpty()
+                || entries.isCleared(workspaceId, entryId)) {
             throw new EntityNotFoundException("ConversationEntry", entryId.toString());
         }
     }
@@ -206,7 +219,7 @@ public class ConversationTimeline {
             return Optional.empty();
         }
         ConversationEntry entry = changed.get();
-        if (!entry.getKind().isMessage() || cleared(entry)) {
+        if (!entry.getKind().isMessage() || entries.isCleared(workspaceId, entryId)) {
             return Optional.empty();
         }
         if (entry.getSurface() == ConversationEntry.Surface.SYSTEM
@@ -235,15 +248,7 @@ public class ConversationTimeline {
     private Optional<ConversationEntry> ownedEntry(long workspaceId, long accountId, UUID entryId) {
         return entries.findByIdAndWorkspaceId(entryId, workspaceId)
                 .filter(entry -> owner(entry).getAccountId() == accountId)
-                .filter(entry -> !cleared(entry));
-    }
-
-    /** Whether the developer deleted the whole conversation after this entry was created. */
-    private boolean cleared(ConversationEntry entry) {
-        return conversations
-                .findClearedThrough(entry.getConversationId(), entry.getWorkspaceId())
-                .filter(through -> !entry.getCreatedAt().isAfter(through))
-                .isPresent();
+                .filter(entry -> !entries.isCleared(workspaceId, entryId));
     }
 
     private Conversation owner(ConversationEntry entry) {

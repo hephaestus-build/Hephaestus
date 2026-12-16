@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.core.privacy.spi;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Deletes again, after a database restore, a developer's whole conversation in a workspace that the erasure recovery
@@ -9,11 +12,11 @@ import java.time.Instant;
 public interface RestoredConversationDeletions {
 
     /**
-     * Erases every entry of the developer's conversation in the workspace that was created at or before {@code through},
-     * with every copy of it, as the developer's delete did, and hides the conversation up to then again. A later entry
-     * stays.
+     * Does the developer's delete again: erases the entries {@code entryIds} that it erased, with every copy of them,
+     * and hides the conversation up to {@code through}. Without ids, erases every entry of the developer's conversation
+     * created at or before {@code through}.
      *
-     * @return whether it changed anything: false when the restore has no such conversation or it is deleted already
+     * @return whether it changed anything: false when the restore has nothing of it or it is deleted already
      */
-    boolean deleteAgain(long workspaceId, long accountId, Instant through);
+    boolean deleteAgain(long workspaceId, long accountId, Instant through, @Nullable List<UUID> entryIds);
 }

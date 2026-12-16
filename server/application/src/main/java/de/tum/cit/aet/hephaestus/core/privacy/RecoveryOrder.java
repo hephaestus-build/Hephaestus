@@ -122,8 +122,15 @@ final class RecoveryOrder {
     static List<PersonDataRecovery.ConversationDeletion> conversationDeletions(List<Replay> replays) {
         return of(replays, CONVERSATION_DELETED).stream()
                 .map(fact -> new PersonDataRecovery.ConversationDeletion(
-                        id(fact, "workspaceId"), id(fact, "accountId"), instant(fact, "through")))
+                        id(fact, "workspaceId"), id(fact, "accountId"), instant(fact, "through"), entryIds(fact)))
                 .toList();
+    }
+
+    /** The entries that a conversation delete erased; null for a fact that names none. */
+    private static @Nullable List<UUID> entryIds(PersonDataRecovery.Replay fact) {
+        return fact.refs().get("entryIds") instanceof List<?> ids
+                ? ids.stream().map(UUID.class::cast).toList()
+                : null;
     }
 
     static Set<UUID> recordDeletions(List<Replay> replays) {

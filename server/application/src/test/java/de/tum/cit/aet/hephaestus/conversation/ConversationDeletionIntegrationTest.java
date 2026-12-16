@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -23,6 +25,8 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -55,6 +59,9 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private ConversationDeletions deletions;
+
+    @Autowired
+    private ConversationTimeline timeline;
 
     @Autowired
     private ConversationEntryRepository entryRepository;
@@ -268,12 +275,236 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(entryRepository.hasShownInTree(workspace.getId(), main.getId()))
                 .as("a deleted message shows as a placeholder")
                 .isTrue();
+        long epoch = scopeEpoch();
 
         deletions.delete(workspace.getId(), developerAccountId);
 
         assertThat(entryRepository.hasShownInTree(workspace.getId(), main.getId()))
                 .isFalse();
         assertThat(journalFacts(workspace, developerAccountId)).isEqualTo(1);
+        assertThat(scopeEpoch())
+                .as("another open reader reads again, so the placeholder leaves it")
+                .isGreaterThan(epoch);
+    }
+
+    @Test
+    void shouldEraseOnlyTheListedEntriesWhenARestoreReplaysADeletionThatNamesThem() {
+        Tree tree = history(workspace, main, false);
+        Conversation colleaguesMain = conversations.findOrCreateMain(workspace.getId(), colleagueAccountId);
+        // As a restore from before an account claim holds it: the delete erased it, another account holds it again.
+        ConversationEntry claimedSince = entries.append(
+                workspace.getId(), colleaguesMain.getId(), ConversationLedgerFixtures.hephaestus("Claimed since"));
+        ConversationEntry theirs = entries.append(
+                workspace.getId(), colleaguesMain.getId(), ConversationLedgerFixtures.hephaestus("Never mine"));
+        ConversationEntry unlisted =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Not listed"));
+        List<UUID> listed = new ArrayList<>(
+                tree.entries().stream().map(ConversationEntry::getId).toList());
+        listed.add(claimedSince.getId());
+        Instant through = Instant.now().plus(1, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS);
+
+        assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through, listed))
+                .isTrue();
+
+        assertThat(listed)
+                .allSatisfy(id -> assertThat(
+                                entryRepository.findById(id).orElseThrow().isRedacted())
+                        .isTrue());
+        assertThat(stored(unlisted).isRedacted()).isFalse();
+        assertThat(stored(theirs).isRedacted()).isFalse();
+        assertThat(conversationRepository.findById(main.getId()).orElseThrow().getClearedThrough())
+                .isEqualTo(through);
+        assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through, listed))
+                .as("a second replay changes nothing")
+                .isFalse();
+    }
+
+    @Test
+    void shouldNameTheEntriesItErasedInTheJournal() {
+        Tree tree = history(workspace, main, true);
+
+        deletions.delete(workspace.getId(), developerAccountId);
+
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT jsonb_array_elements_text(refs->'entryIds') FROM privacy_journal"
+                                + " WHERE kind = 'CONVERSATION_DELETED' AND refs->>'workspaceId' = ?",
+                        String.class,
+                        String.valueOf(workspace.getId())))
+                .containsAll(tree.entries().stream()
+                        .map(entry -> entry.getId().toString())
+                        .toList());
+    }
+
+    @Test
+    void shouldShowAQuestionAskedAfterTheDeletionWithItsAnswer() {
+        history(workspace, main, false);
+        deletions.delete(workspace.getId(), developerAccountId);
+
+        ConversationTurnService.Submission asked = ask(workspace, main, "Asked after the delete");
+        ConversationEntry answer = ended(
+                workspace,
+                claim(asked),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Answered after it"));
+
+        assertThat(entryRepository.findShownBefore(workspace.getId(), main.getId(), Long.MAX_VALUE, 50))
+                .extracting(ConversationEntry::getId)
+                .containsExactlyInAnyOrder(asked.question().getId(), answer.getId());
+        assertThat(stored(asked.question()).getText()).isEqualTo("Asked after the delete");
+        assertThat(stored(answer).isRedacted()).isFalse();
+    }
+
+    @Test
+    void shouldHideWhatItErasedAndShowWhatItDidNotWhicheverClockStampedIt() {
+        Tree tree = history(workspace, main, false);
+        // A replica whose clock leads stamped this one.
+        stampedAt(tree.question(), Instant.now().plus(1, ChronoUnit.HOURS));
+
+        deletions.delete(workspace.getId(), developerAccountId);
+
+        assertThat(entryRepository.hasShownInTree(workspace.getId(), main.getId()))
+                .isFalse();
+        // And one whose clock trails stamped this one, after the delete.
+        ConversationEntry later =
+                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Written later"));
+        stampedAt(later, Instant.now().minus(1, ChronoUnit.DAYS));
+        assertThat(entryRepository.findShownBefore(workspace.getId(), main.getId(), Long.MAX_VALUE, 50))
+                .extracting(ConversationEntry::getId)
+                .containsExactly(later.getId());
+        assertThat(timeline.entry(workspace.getId(), developerAccountId, later.getId())
+                        .id())
+                .isEqualTo(later.getId());
+    }
+
+    @Test
+    void shouldReadNoSingleEntryOfADeletedConversation() {
+        Tree tree = history(workspace, main, false);
+        UUID erased = tree.entries().get(1).getId();
+
+        deletions.delete(workspace.getId(), developerAccountId);
+
+        assertThatThrownBy(() -> timeline.entry(workspace.getId(), developerAccountId, erased))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> timeline.requireOwnedEntry(workspace.getId(), developerAccountId, erased))
+                .isInstanceOf(EntityNotFoundException.class);
+        assertThat(timeline.liveEntry(workspace.getId(), developerAccountId, erased))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldEraseAConversationWithMoreEntriesThanAStatementTakesParameters() {
+        // PostgreSQL's protocol counts a statement's parameters in 16 bits.
+        int count = 66_000;
+        jdbcTemplate.update("""
+                INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
+                                                created_at)
+                SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', 'filler', now()
+                FROM generate_series(1, ?) s
+                """, workspace.getId(), main.getId(), developerAccountId, count);
+
+        deletions.delete(workspace.getId(), developerAccountId);
+
+        assertThat(unredactedIn(main)).isZero();
+        // Other tests read across the whole ledger.
+        jdbcTemplate.update("DELETE FROM conversation_entry WHERE conversation_id = ?", main.getId());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldEraseAThreadEntryThatIsStillBeingAppendedWhenTheDeveloperDeletesTheConversation(boolean once)
+            throws Exception {
+        Tree tree = history(workspace, main, false);
+        ConversationEntryDraft plain = ConversationLedgerFixtures.hephaestus("Appended meanwhile");
+        ConversationEntryDraft draft = new ConversationEntryDraft(
+                plain.kind(),
+                plain.surface(),
+                plain.text(),
+                plain.searchText(),
+                plain.payload(),
+                null,
+                UUID.randomUUID().toString(),
+                null);
+        List<ConversationEntry> appended = new ArrayList<>();
+        var appending = HeldTransaction.holdIn(
+                new TransactionTemplate(transactionManager),
+                jdbcTemplate,
+                () -> appended.add(
+                        once
+                                ? entries.appendOnce(
+                                                workspace.getId(), tree.thread().getId(), draft)
+                                        .entry()
+                                : entries.append(
+                                        workspace.getId(), tree.thread().getId(), draft)));
+
+        var deleting = CompletableFuture.runAsync(() -> deletions.delete(workspace.getId(), developerAccountId));
+        appending.commitAfter(deleting, () -> assertThat(deleting.isDone()).isFalse());
+        deleting.get(20, TimeUnit.SECONDS);
+
+        assertThat(stored(appended.getFirst()).isRedacted()).isTrue();
+    }
+
+    @Test
+    void shouldLetATurnThatStoresItsAnswerFinishAndEraseTheAnswer() throws Exception {
+        ConversationTurnService.Submission asked = ask(workspace, main, "Answered while deleting");
+        ConversationTurn running = claim(asked);
+        List<ConversationEntry> answers = new ArrayList<>();
+        var ending = HeldTransaction.holdIn(
+                new TransactionTemplate(transactionManager),
+                jdbcTemplate,
+                () -> turns.held(
+                        workspace.getId(),
+                        running.getId(),
+                        running.getAttempt(),
+                        Objects.requireNonNull(running.getRunId())),
+                () -> answers.add(ended(
+                        workspace,
+                        running,
+                        ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Stored meanwhile"))));
+
+        var deleting = CompletableFuture.runAsync(() -> deletions.delete(workspace.getId(), developerAccountId));
+        ending.commitAfter(deleting, () -> assertThat(deleting.isDone()).isFalse());
+        deleting.get(20, TimeUnit.SECONDS);
+
+        assertThat(stored(answers.getFirst()).isRedacted()).isTrue();
+        assertThat(stored(asked.question()).isRedacted()).isTrue();
+    }
+
+    @Test
+    void shouldLetASlackContentRemovalFinishWhenTheDeveloperDeletesTheConversationMeanwhile() throws Exception {
+        ConversationTurnService.Submission asked = turns.submit(
+                workspace.getId(),
+                main.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.SLACK,
+                        "Asked in Slack",
+                        UUID.randomUUID().toString(),
+                        "18.01",
+                        null));
+        ConversationTurn running = claim(asked);
+        // The removal stops the Slack turns, which locks each, and then redacts under the conversation's row.
+        var removing = HeldTransaction.holdIn(
+                new TransactionTemplate(transactionManager),
+                jdbcTemplate,
+                () -> {
+                    var _ = turnRepository.lockById(running.getId()).orElseThrow();
+                },
+                () -> entries.redactSlackEntries(workspace.getId()));
+
+        var deleting = CompletableFuture.runAsync(() -> deletions.delete(workspace.getId(), developerAccountId));
+        removing.commitAfter(deleting, () -> assertThat(deleting.isDone()).isFalse());
+        deleting.get(20, TimeUnit.SECONDS);
+
+        assertThat(stored(asked.question()).isRedacted()).isTrue();
+    }
+
+    private void stampedAt(ConversationEntry entry, Instant at) {
+        jdbcTemplate.update(
+                "UPDATE conversation_entry SET created_at = ? WHERE id = ?", Timestamp.from(at), entry.getId());
+    }
+
+    private long scopeEpoch() {
+        return conversationRepository
+                .readScopeEpoch(workspace.getId(), developerAccountId)
+                .orElse(0L);
     }
 
     @Test
@@ -281,7 +512,7 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
         Tree tree = history(workspace, main, true);
         Instant through = Instant.now().plus(1, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS);
 
-        assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through))
+        assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through, null))
                 .isTrue();
 
         assertThat(tree.entries())
@@ -294,7 +525,7 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .isEqualTo(through);
         assertThat(entryRepository.hasShownInTree(workspace.getId(), main.getId()))
                 .isFalse();
-        assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through))
+        assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through, null))
                 .as("a second replay changes nothing")
                 .isFalse();
     }
@@ -310,7 +541,7 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
                 Timestamp.from(through.plus(1, ChronoUnit.HOURS)),
                 later.getId());
 
-        restored.deleteAgain(workspace.getId(), developerAccountId, through);
+        restored.deleteAgain(workspace.getId(), developerAccountId, through, null);
 
         assertThat(stored(later).isRedacted()).isFalse();
         assertThat(stored(later).getText()).isEqualTo("Written later");
