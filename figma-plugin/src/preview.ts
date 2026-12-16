@@ -29,6 +29,30 @@ function count(value: number, one: string, many: string): string {
 	return value === 1 ? `1 ${one}` : `${value.toLocaleString("en")} ${many}`;
 }
 
+export function selectionLabel({ elements }: SelectionDocument) {
+	const sections = elements.filter((e) => e.kind === "section");
+	const tables = elements.filter((e) => e.kind === "table");
+	const notes = elements.filter((e) => e.kind === "sticky").length;
+	const parts = [];
+	const name = sections[0]?.name.trim() ?? "";
+	if (sections.length === 1 && name !== "") {
+		parts.push(name);
+	} else if (tables.length > 0) {
+		parts.push("Board");
+	}
+	if (tables.length === 1 && tables[0]) {
+		const { columns, headerColumn } = tables[0];
+		parts.push(count(columns - Number(headerColumn), "column", "columns"));
+	}
+	if (notes > 0) {
+		parts.push(count(notes, "note", "notes"));
+	}
+	if (parts.length > 0) {
+		return parts.join(" · ");
+	}
+	return elements.length === 0 ? "No items included" : count(elements.length, "item", "items");
+}
+
 function shown(text: string): string {
 	return text === "" ? "(empty)" : text;
 }
@@ -175,7 +199,7 @@ const NOTE: Record<SelectionDocument["limitations"][number]["code"], (value: num
 };
 
 /**
- * Exactly what Request review would send, in the panel's words. `offered` is the same selection with nothing left out,
+ * Exactly what Get feedback would send, in the panel's words. `offered` is the same selection with nothing left out,
  * so a row the member left out stays in the list and can be included again.
  */
 export function previewOf(

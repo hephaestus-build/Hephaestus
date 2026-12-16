@@ -1,67 +1,136 @@
 <!doctype html>
 <html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<style>
-			body { font: 13px/1.45 Inter, system-ui, sans-serif; margin: 12px; color: #1e1e1e; }
-			h1 { font-size: 14px; margin: 0 0 8px; }
-			h2 { font-size: 13px; margin: 12px 0 4px; }
-			p { margin: 0 0 8px; }
-			.quiet { color: #6b6b6b; }
-			details { margin-top: 16px; }
-			button { font: inherit; margin: 4px 4px 4px 0; }
-			#preview ul { list-style: none; margin: 8px 0; padding: 0; max-height: 180px; overflow: auto; }
-			#preview li { white-space: pre-line; overflow-wrap: anywhere; padding: 2px 0; }
-			#preview .headers { padding-inline-start: 20px; color: #6b6b6b; border: 0; margin: 0; }
-			button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
-			select { font: inherit; max-width: 100%; }
-			#review-result h3 { font-size: 13px; margin: 12px 0 4px; }
-			#review-result p { white-space: pre-line; overflow-wrap: anywhere; }
-			.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-			#preview .headers label { display: block; }
-		</style>
-	</head>
-	<body>
-		<h1>Hephaestus</h1>
-		<p id="session-status" role="status" aria-live="polite"></p>
-		<p>
-			<button id="session-action" type="button" hidden>Connect to Hephaestus</button>
-			<a id="session-link" target="_blank" rel="noopener noreferrer" hidden></a>
-			<button id="session-sign-out" type="button" hidden>Sign out</button>
-		</p>
-		<p id="selection" role="status" aria-live="polite"></p>
-		<p class="quiet">Nothing leaves this file until you choose Request review.</p>
-		<button id="preview-show" type="button">Preview</button>
-		<section id="preview" aria-labelledby="preview-heading" hidden>
-			<h2 id="preview-heading">What would be sent</h2>
-			<p class="quiet">Untick what should stay out. Tell Hephaestus which table rows or columns are headers.</p>
-			<p id="preview-status" role="status" aria-live="polite"></p>
-			<ul id="preview-rows"></ul>
-			<ul id="preview-notes" class="quiet"></ul>
-		</section>
-		<section id="review" aria-labelledby="review-heading" hidden>
-			<h2 id="review-heading">Request a review</h2>
-			<p id="review-no-teams" hidden>You have no teams in Hephaestus.</p>
-			<div id="review-form">
-				<p><label for="review-team">Team</label><br /><select id="review-team"></select></p>
-				<p><label for="review-target">Submit as</label><br /><select id="review-target"></select></p>
-				<p id="review-destination" class="quiet"></p>
-				<button id="review-submit" type="button" aria-disabled="true">Request review</button>
+<head>
+	<meta charset="utf-8" />
+	<style>
+		@layer ui-sdk;
+		:root {
+			--background: var(--figma-color-bg, white);
+			--foreground: var(--figma-color-text, #191919);
+			--muted: var(--figma-color-bg-secondary, #f5f5f5);
+			--muted-foreground: var(--figma-color-text-secondary, #616161);
+			--border: var(--figma-color-border, #ddd);
+			--primary: var(--figma-color-bg-brand, #0768cf);
+			--primary-foreground: var(--figma-color-text-onbrand, white);
+			--accent: var(--figma-color-bg-brand-tertiary, #edf6ff);
+			--ring: var(--figma-color-border-selected, #0768cf);
+			color-scheme: light;
+		}
+		.figma-dark { color-scheme: dark; }
+		* { box-sizing: border-box; }
+		[hidden], p:empty:not([role="status"]), ul:empty, label:has(select[hidden]) { display: none !important; }
+		body { background:var(--background);color:var(--foreground);font:13px/1.48 Inter, system-ui, sans-serif;margin:0;padding:16px 20px 26px;overflow-wrap:anywhere; }
+		button, select { font:inherit; color:inherit; border:1px solid var(--border); background:var(--background); border-radius:7px; padding:6px 10px; min-height:32px; cursor:pointer; }
+		button:hover, summary:hover { background:var(--muted); }
+		button:active { filter:brightness(.92); }
+		button:focus-visible, select:focus-visible, summary:focus-visible, input:focus-visible, a:focus-visible { outline:2px solid var(--ring);outline-offset:2px; }
+		select { width:100%;margin-top:4px; }
+		button.primary { background:var(--primary);color:var(--primary-foreground);font-weight:600;min-height:38px;border:none;width:100%; }
+		button.primary:hover { background:var(--figma-color-bg-brand-hover, #0059b6); }
+		ui-button[disabled] button, button:disabled { opacity:.5; cursor:default; }
+		h1,h2,h3,p,ul,aside { margin:0 0 10px; }
+		h1,h2 { font-size:19px; line-height:1.28; letter-spacing:-.4px; }
+		h3 { font-size:14px; }
+		label,small { display:block; }
+		small, footer, summary, #preview-status, #review-destination, #session-status, #selection, #review-result>p { color:var(--muted-foreground);font-size:12px; }
+		#session { min-height:calc(100vh - 42px);display:flex;flex-direction:column;justify-content:center;text-align:center;padding:10px;gap:12px;align-items:center; }
+		#session .art { width:100%;height:130px;display:grid;place-items:center;background:radial-gradient(var(--border) 1px, transparent 1px) center/14px 14px; }
+		.art img { width:62px;grid-area:1/1; }
+		.art svg { grid-area:1/1;max-width:290px;width:100%; }
+		#intro { display:grid;gap:12px; }
+		#intro p { color:var(--muted-foreground);font-size:14px; }
+		#session-status { margin:0; }
+		body:has(#review:not([hidden])) #session { padding:0 0 12px; min-height:0;flex-direction:row;justify-content:space-between; }
+		body:has(#review:not([hidden])) :is(#intro,#privacy) { display:none; }
+		body:has(#review:not([hidden])) #session-action, #preview-show, #review-back { color:inherit;background:transparent;width:auto;min-height:28px;border:0;font-size:12px;padding:4px 6px; }
+		#samples { display:flex;gap:8px;margin-block:12px; }
+		#samples:empty { display:none; }
+		#samples span { background:#ffdf89;color:#241e14;flex:1;min-width:0;box-shadow:0 1px 3px #0002;padding:7px;line-height:16px;font-size:11px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden; }
+		#samples span:nth-child(2) { background:#b3defc; }
+		#samples span:nth-child(3) { background:#d8c6ff; }
+		#review-form:has(#preview[hidden]) :is(#review-submit,#review-destination) { display:none; }
+		#review-form { display:grid;gap:14px; }
+		#preview { background:var(--muted);border-radius:10px;padding:14px; }
+		#preview-show { background:transparent;text-decoration:underline; }
+		details { margin-top:12px; }
+		summary { cursor:pointer; padding:6px 0; }
+		#preview-rows, #preview-notes { list-style:none; padding:0; }
+		#preview-rows { max-height:220px; overflow:auto; }
+		#preview-rows li { white-space:pre-line; margin:4px 0; }
+		.headers { border:0; }
+		#review-message:not(:empty) { margin:12px 0; }
+		p[role="status"]:empty { margin:0; }
+		#review-result { margin-block:12px; }
+		#review-result p, aside { white-space:pre-line; }
+		article { border:1px solid var(--border);padding:14px;margin:12px 0;border-radius:10px; }
+		article h4 { margin:10px 0 3px;font-size:12px; }
+		/* Never infer a tone from the server’s localized outcome or severity label. */
+		article span { display:block;width:fit-content;background:var(--muted);font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px;margin:10px 0 6px; }
+		article :last-child { margin-bottom:0; }
+		aside { padding:9px 10px;background:var(--accent);border-radius:7px; }
+		#resize { position:fixed;bottom:0;right:0;cursor:nwse-resize;touch-action:none;padding:0;width:24px;min-height:24px;border:0;color:var(--muted-foreground); }
+		.sr-only { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+	</style>
+</head>
+<body>
+	<section id="session">
+		<div id="intro">
+			<div class="art" aria-hidden="true">
+				<svg viewBox="0 0 290 120" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+					<path d="M56 53 Q72 100 109 64m-9 0h10v10 M180 56Q214 23 232 69m-9-3 10 5 1-10"/>
+					<g transform="rotate(-10 48 40)"><path d="M20 14h55v53H20z" fill="#ffdd76" stroke="none"/><path d="M32 30h29M32 38h23M32 46h17" stroke="#836122"/></g>
+					<g transform="rotate(9 243 83)"><path d="M216 55h55v53h-55z" fill="#c6afff" stroke="none"/><path d="m231 82 8 8 16-18" stroke="#533397" stroke-width="3"/></g>
+				</svg>
+				<img src="hephaestus-mark.svg" alt="" />
 			</div>
-			<p id="review-message" role="status" aria-live="polite" tabindex="-1"></p>
-			<button id="review-retry" type="button" hidden>Try again</button>
-			<button id="review-latest" type="button" hidden>Show the latest review</button>
-			<p id="review-announcement" class="sr-only" role="status" aria-live="polite"></p>
-			<div id="review-result" hidden></div>
-			<button id="review-check" type="button" hidden>Check again</button>
-		</section>
-		<details>
-			<summary>For instructors: a button on this section</summary>
-			<p class="quiet">It adds a “Review with Hephaestus” button to the selected section, frame or table. The node holds only that button.</p>
-			<button id="relaunch-add" type="button">Add the button</button>
-			<button id="relaunch-remove" type="button">Remove the button</button>
-			<p id="relaunch-status" role="status" aria-live="polite"></p>
-		</details>
-		<script type="module" src="./ui.ts"></script>
-	</body>
+			<h1>Feedback for your board</h1>
+			<p>Select your work to see what’s clear and what your team could add next.</p>
+		</div>
+		<p id="session-status" role="status"></p>
+		<button id="session-action" class="primary" type="button" hidden>Connect to Hephaestus</button>
+		<a id="session-link" target="_blank" rel="noopener noreferrer" hidden></a>
+		<button id="session-sign-out" type="button" hidden>Sign out</button>
+		<small id="privacy">Connecting won’t send your selection.</small>
+	</section>
+	<section id="review" hidden>
+		<p id="review-no-teams" hidden>You have no teams in Hephaestus.</p>
+		<button id="review-back" hidden>← Back to selection</button>
+		<p id="review-message" role="status" tabindex="-1"></p>
+		<ui-button><button id="review-retry" hidden>Try again</button></ui-button>
+		<div id="review-form">
+			<label>Team<select id="review-team"></select></label>
+			<p id="selection" role="status"></p>
+			<section id="preview" hidden>
+				<h2 id="preview-heading"></h2>
+				<p id="preview-status" role="status"></p>
+				<div id="samples" aria-hidden="true"></div>
+				<ul id="preview-notes"></ul>
+				<details>
+					<summary>Review selection</summary>
+					<p>Uncheck items to leave them out. Mark the table headers if needed.</p>
+					<ul id="preview-rows"></ul>
+				</details>
+				<button id="preview-show" type="button">Refresh selection</button>
+			</section>
+			<label>Save as<select id="review-target"></select></label>
+			<p id="review-destination"></p>
+			<ui-button id="review-submit" disabled focusable-when-disabled><button class="primary">Get feedback</button></ui-button>
+			<ui-button><button id="review-latest" hidden>Show latest feedback</button></ui-button>
+			<details>
+				<summary>For instructors</summary>
+				<p>Add a “Review with Hephaestus” button to the selected section, frame or table.</p>
+				<button id="relaunch-add" type="button">Add button</button>
+				<button id="relaunch-remove" type="button">Remove button</button>
+				<p id="relaunch-status" role="status"></p>
+			</details>
+		</div>
+		<p id="review-announcement" class="sr-only" role="status"></p>
+		<div id="review-result" hidden></div>
+		<ui-button><button id="review-check" hidden>Check again</button></ui-button>
+	</section>
+	<button id="resize" aria-label="Resize panel with arrow keys. Press Enter to reset." title="Drag to resize or click to reset">
+		<svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" aria-hidden="true"><path d="M2 12 12 2M8 12l4-4"/></svg>
+	</button>
+	<script type="module" src="./ui.ts"></script>
+</body>
 </html>
