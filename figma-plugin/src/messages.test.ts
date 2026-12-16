@@ -3,6 +3,22 @@ import { test } from "node:test";
 
 import { panelSize, parseUiMessage } from "./messages.ts";
 
+await test("show in file accepts only a bounded, nonempty list of node ids", () => {
+	const request = { type: "show", id: 1, nodes: ["1:2", "1:3"] };
+	assert.deepEqual(parseUiMessage(request), request);
+	for (const nodes of [
+		[],
+		[""],
+		[1],
+		["x".repeat(129)],
+		Array.from({ length: 5001 }, () => "1:2"),
+	]) {
+		assert.equal(parseUiMessage({ ...request, nodes }), undefined);
+	}
+	assert.equal(parseUiMessage({ ...request, id: "1" }), undefined);
+	assert.equal(parseUiMessage({ ...request, extra: true }), undefined);
+});
+
 await test("panel size is bounded for both drag requests and stored sizes", () => {
 	const size = { width: 420, height: 630 };
 	assert.deepEqual(panelSize(size), size);

@@ -63,6 +63,7 @@ jobs:
       pull-request-base: ${{ steps.opt_in.outputs.base }}
       tooling: ${{ steps.filter.outputs.tooling }}
       windows: ${{ steps.filter.outputs.windows }}
+      evals: ${{ steps.filter.outputs.evals }}
       # The seeded upgrade installs the merge group's candidate image, even for a drill-only change.
       server-image: ${{ steps.filter.outputs.server-image == 'true' || steps.filter.outputs.docker-config == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.image-scan == 'true' || (github.event_name == 'merge_group' && steps.filter.outputs.database-upgrade == 'true') }}
       e2e: ${{ steps.filter.outputs.e2e }}
@@ -449,6 +450,8 @@ jobs:
               - 'scripts/**'
               # The Figma plugin's gates and tests run with the tooling.
               - 'figma-plugin/**'
+              # The repository gates judge the evals manifest and prose.
+              - 'evals/**'
               - 'security/semgrep/**'
               - 'security/dependency-baseline.json'
               - 'security/retired-dependencies.json'
@@ -502,6 +505,8 @@ jobs:
               - 'security/scorecard-baseline.json'
               - 'project.code-workspace'
               - '.vscode/settings.json'
+            evals:
+              - 'evals/**'
             # Select Windows early for paths outside the excluded trees and instruction files.
             # The merge queue retains the full tooling leg.
             windows:
@@ -1242,6 +1247,7 @@ jobs:
       extension_changed: ${{ (needs.detect-changes.outputs.extension == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       application_server_changed: ${{ (needs.detect-changes.outputs.server == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       tooling_changed: ${{ (needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}

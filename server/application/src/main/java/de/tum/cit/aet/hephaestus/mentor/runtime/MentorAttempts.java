@@ -455,7 +455,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case BASIS_CHANGED -> MentorAttempt.EndReason.BASIS_CHANGED;
                 case TEMPORARY -> MentorAttempt.EndReason.TEMPORARY;
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
-                case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
+                case PROVIDER_REFUSED -> MentorAttempt.EndReason.PROVIDER_REFUSED;
                 case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
                 case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
@@ -490,7 +490,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                                 case AUTHORIZATION_CHANGED -> MentorRequest.EndReason.AUTHORIZATION_CHANGED;
                                 case NOT_ADMITTED -> MentorRequest.EndReason.NOT_ADMITTED;
                                 case LIMITS_CHANGED -> MentorRequest.EndReason.LIMIT_REACHED;
-                                case PROVIDER_UNAVAILABLE -> MentorRequest.EndReason.PROVIDER_UNAVAILABLE;
+                                case PROVIDER_REFUSED -> MentorRequest.EndReason.PROVIDER_REFUSED;
                                 // Both calls were made and neither reply passed: no later claim calls again.
                                 case ANSWER_INVALID -> MentorRequest.EndReason.ATTEMPTS_EXHAUSTED;
                                 default -> MentorRequest.EndReason.TEMPORARY;

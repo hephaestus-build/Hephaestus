@@ -10,7 +10,8 @@ public enum Refusal {
     UNBOUNDED,
     CAPACITY,
     LIMITS_CHANGED,
-    PROVIDER_UNAVAILABLE,
+    /** The provider refused the model call with a final client error, such as a revoked key. */
+    PROVIDER_REFUSED,
     /** The team AI rule, or another authority over the work, no longer permits the call. */
     AUTHORIZATION_CHANGED,
     /** The route that the attempt froze no longer routes: its model, connection or the scope's AI choice moved. */
@@ -31,7 +32,7 @@ public enum Refusal {
             case "ROUTE_CHANGED", "PROTOCOL_UNSUPPORTED" -> NOT_ADMITTED;
             case "BUDGET", "WORK_SPENT" -> LIMITS_CHANGED;
             case "ATTEMPT_ENDED", "WORK_TIME" -> STALE_ATTEMPT;
-            default -> PROVIDER_UNAVAILABLE;
+            default -> PROVIDER_REFUSED;
         };
     }
 }
