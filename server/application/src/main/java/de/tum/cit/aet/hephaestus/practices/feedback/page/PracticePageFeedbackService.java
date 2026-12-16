@@ -12,7 +12,9 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.feedback.PracticePageFeedbackBody;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageCardDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageCleanWorkDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageCopyOnlyDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageEvidenceDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
@@ -37,11 +39,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -60,6 +65,12 @@ public class PracticePageFeedbackService {
     /** How long the page shows a closed card, and a replaced card after its newest command was refused. */
     public static final Duration CLOSED_CARD_STAYS = Duration.ofDays(30);
 
+    /** Newest first, as {@link FeedbackRepository#findReadablePracticePage} orders the feedback. */
+    private static final Comparator<PracticePageCardDTO> NEWEST_FIRST = Comparator.comparing(
+                    PracticePageCardDTO::preparedAt)
+            .thenComparing(card -> card.id().toString())
+            .reversed();
+
     private final FeedbackRepository feedbackRepository;
     private final PracticePageFeedbackBasis basis;
     private final FeedbackResponseRepository responses;
@@ -77,8 +88,14 @@ public class PracticePageFeedbackService {
     private final FeedbackStoreService store;
     private final FeedbackCardService cards;
 
+    /**
+     * The person's cards, newest first. A card whose words the page shows is {@code FEEDBACK}, or {@code REPLACED} when
+     * the page keeps replaced feedback for its answer. A card whose words it cannot show, but whose copy on the work is
+     * live, shows only that copy ({@code COPY_ONLY}): no card leaves the page while its copy offers a command. Only a
+     * card that shows its words records a first read.
+     */
     @Transactional
-    public List<PracticePageFeedbackDTO> getOwnPracticePageFeedback(long workspaceId) {
+    public List<PracticePageCardDTO> getOwnPracticePageFeedback(long workspaceId) {
         var current = currentDeveloperLookup.currentDeveloperId();
         if (current.isEmpty()) {
             return List.of();
@@ -88,38 +105,47 @@ public class PracticePageFeedbackService {
             return List.of();
         }
         var locked = lockedAsTheyStand(
-                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId), true));
+                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId)));
+        // Also the replaced feedback that only its copy keeps on the page, read without a lock: it records nothing.
         var copies = cards.copies(
-                workspaceId, developerId, locked.stream().map(Feedback::getId).toList());
-        // A replaced card that the page reads only for its copy leaves once the copy offers the person no command.
-        var readable = locked.stream()
-                .filter(piece -> !copies.hidden().contains(piece.getId()))
-                .toList();
+                workspaceId, developerId, locked.stream().map(Feedback::getId).toList(), true);
+        var live = copies.cards().entrySet().stream()
+                .filter(entry -> entry.getValue().live())
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
         Instant now = clock.instant();
         // The gate and the page check the same evidence, so they share one read of its sources.
         var page = resultVisibility.asOneRead(
-                workspaceId, () -> page(workspaceId, eligibleReady(workspaceId, readable, true), now));
+                workspaceId, () -> page(workspaceId, eligibleReady(workspaceId, locked, true), now, live));
         var itemIds = page.stream()
                 .flatMap(card -> Stream.concat(
                         card.evidence().stream().map(Result::getItemId),
                         card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId)))
                 .collect(Collectors.toSet());
         var references = items.items(workspaceId, itemIds);
-        return page.stream()
-                .map(card -> {
-                    Instant readAt = card.feedback().getDeliveredAt();
-                    if (!card.withdrawn()
-                            && card.feedback().getState() == FeedbackState.READY
-                            && store.recordFirstRead(card.feedback(), developerId, now)) {
-                        readAt = now;
-                    }
-                    return toCard(
-                            card,
-                            references,
-                            readAt,
-                            copies.summaries().get(card.feedback().getId()));
-                })
-                .toList();
+        var shown = new HashMap<UUID, PracticePageCardDTO>();
+        for (var card : page) {
+            Instant readAt = card.feedback().getDeliveredAt();
+            if (!card.withdrawn()
+                    && card.feedback().getState() == FeedbackState.READY
+                    && store.recordFirstRead(card.feedback(), developerId, now)) {
+                readAt = now;
+            }
+            var copy = copies.cards().get(card.feedback().getId());
+            shown.put(
+                    card.feedback().getId(),
+                    toCard(card, references, readAt, copy == null ? null : copy.summary()));
+        }
+        Stream.concat(locked.stream().filter(piece -> live.contains(piece.getId())), copies.copyOnly().stream())
+                .filter(piece -> !shown.containsKey(piece.getId()))
+                .forEach(piece -> {
+                    var copy = Objects.requireNonNull(copies.cards().get(piece.getId()));
+                    shown.put(
+                            piece.getId(),
+                            new PracticePageCopyOnlyDTO(
+                                    piece.getId(), copy.item(), piece.getCreatedAt(), copy.summary()));
+                });
+        return shown.values().stream().sorted(NEWEST_FIRST).toList();
     }
 
     /**
@@ -150,12 +176,13 @@ public class PracticePageFeedbackService {
             return Map.of();
         }
         var feedback = eligibleReady(
-                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, developerIds, false), false);
+                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, developerIds), false);
         var byDeveloper = feedback.stream().collect(Collectors.groupingBy(Feedback::getDeveloperId));
         Map<Long, Integer> counts = new LinkedHashMap<>();
         for (long developerId : developerIds) {
             counts.put(developerId, (int)
-                    page(workspaceId, byDeveloper.getOrDefault(developerId, List.of()), clock.instant()).stream()
+                    page(workspaceId, byDeveloper.getOrDefault(developerId, List.of()), clock.instant(), Set.of())
+                            .stream()
                             .filter(card -> !card.withdrawn() && card.closedAt() == null)
                             .count());
         }
@@ -170,9 +197,9 @@ public class PracticePageFeedbackService {
     public List<Instant> unreadCreatedAt(long workspaceId, long developerId) {
         var feedback = eligibleReady(
                 workspaceId,
-                feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId), false),
+                feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId)),
                 false);
-        return page(workspaceId, feedback, clock.instant()).stream()
+        return page(workspaceId, feedback, clock.instant(), Set.of()).stream()
                 .filter(card -> !card.withdrawn() && card.feedback().getState() == FeedbackState.READY)
                 .map(card -> card.feedback().getCreatedAt())
                 .toList();
@@ -188,7 +215,11 @@ public class PracticePageFeedbackService {
             @Nullable FeedbackClosedBy closedBy,
             boolean withdrawn) {}
 
-    private List<Card> page(long workspaceId, List<Feedback> feedback, Instant now) {
+    /**
+     * The cards that show their words. A card leaves once it has been closed for longer than {@link #CLOSED_CARD_STAYS},
+     * unless its ID is in {@code stays}: its copy on the work is live.
+     */
+    private List<Card> page(long workspaceId, List<Feedback> feedback, Instant now, Set<UUID> stays) {
         if (feedback.isEmpty()) {
             return List.of();
         }
@@ -237,6 +268,7 @@ public class PracticePageFeedbackService {
                             PracticePageFeedbackBasis.resolvedByDeveloperAt(closureAnswer),
                             changed.get(piece.getId()));
                     if (!hidden
+                            && !stays.contains(piece.getId())
                             && closure != null
                             && closure.at().plus(CLOSED_CARD_STAYS).isBefore(now)) {
                         return null;
@@ -266,6 +298,9 @@ public class PracticePageFeedbackService {
         String name = Objects.requireNonNull(practice.getCurrentVersion().getName());
         String headline = PracticePageFeedbackBody.headlineOf(feedback.getBody());
         return new PracticePageFeedbackDTO(
+                feedback.getState() == FeedbackState.REPLACED
+                        ? PracticePageCardDTO.REPLACED
+                        : PracticePageCardDTO.FEEDBACK,
                 feedback.getId(),
                 card.withdrawn() || headline == null ? name : headline,
                 card.withdrawn() || feedback.getBody() == null

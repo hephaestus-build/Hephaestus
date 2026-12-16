@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageCleanWorkDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageFeedbackDTO;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.PracticeGroupStandingService;
@@ -420,7 +421,9 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
         assertThat(cards)
                 .filteredOn(card -> card.id().equals(piece))
                 .singleElement()
-                .satisfies(card -> assertThat(card.body()).isEqualTo("Name each change after its intent."));
+                .isInstanceOfSatisfying(
+                        PracticePageFeedbackDTO.class,
+                        card -> assertThat(card.body()).isEqualTo("Name each change after its intent."));
     }
 
     /**
@@ -491,7 +494,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 read -> assertThat(read)
                         .filteredOn(each -> each.id().equals(card))
                         .singleElement()
-                        .satisfies(each -> assertThat(each.cleanWork())
+                        .isInstanceOfSatisfying(PracticePageFeedbackDTO.class, each -> assertThat(each.cleanWork())
                                 .extracting(PracticePageCleanWorkDTO::resultId)
                                 .containsExactlyElementsOf(
                                         clean.stream().map(Result::getId).toList())));
@@ -503,6 +506,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                         scenario.workspace().getId()));
         return Objects.requireNonNull(cards).stream()
                 .filter(each -> each.id().equals(card))
+                .map(PracticePageFeedbackDTO.class::cast)
                 .findFirst()
                 .orElseThrow()
                 .cleanWork();

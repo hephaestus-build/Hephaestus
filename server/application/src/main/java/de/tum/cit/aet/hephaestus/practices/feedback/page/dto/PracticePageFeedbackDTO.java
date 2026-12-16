@@ -10,8 +10,15 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
+/**
+ * A card whose words the page shows. {@code REPLACED} is replaced feedback that the page keeps for its answer: the
+ * card shows its words and that answer, and offers no answer controls.
+ */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record PracticePageFeedbackDTO(
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"FEEDBACK", "REPLACED"})
+        String kind,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String headline,
 
@@ -59,7 +66,8 @@ public record PracticePageFeedbackDTO(
 
         /* The copy on the work, or null when the card read knows no copy of this feedback for the reader. */
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        FeedbackCopySummaryDTO copy) {
+        FeedbackCopySummaryDTO copy)
+        implements PracticePageCardDTO {
     public PracticePageFeedbackDTO {
         evidence = List.copyOf(evidence);
         cleanWork = List.copyOf(cleanWork);
