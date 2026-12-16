@@ -631,6 +631,11 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 		"./.github/actions/docker-hub-mirror",
 		"setup-toolchain sets up the mirror before a job reads Docker Hub",
 	);
+	// `docker logout docker.io` leaves the runner's https://index.docker.io/v1/ credential in place.
+	assert.match(
+		await readFile(".github/actions/docker-hub-mirror/action.yml", "utf8"),
+		/^\s*docker logout\s*$/mu,
+	);
 	const sources = await workflowSources();
 	const build = parseDocument(sources.get(".github/workflows/reusable-docker-build.yml") ?? "");
 	const steps = build.getIn(["jobs", "build", "steps"]);

@@ -38,14 +38,13 @@ runs:
         set -euo pipefail
         mapfile -t images < <(printf '%s\n' "$IMAGES" | sed '/^[[:space:]]*$/d')
         if [[ "$HIT" == true ]]; then
-          docker load --quiet --input "$ARCHIVE"
-          rm -f "$ARCHIVE"
-          # The containerd image store keeps the repository digests; the classic store drops them.
-          if docker image inspect "${images[@]}" > /dev/null 2>&1; then
+          if docker load --quiet --input "$ARCHIVE" && docker image inspect "${images[@]}" > /dev/null 2>&1; then
+            rm -f "$ARCHIVE"
             echo "Loaded ${#images[@]} pinned image(s) from the Actions cache"
             exit 0
           fi
-          echo "::warning::The cached images do not answer to their pinned references; pulling them"
+          rm -f "$ARCHIVE"
+          echo "::warning::The cached images could not be loaded under their pinned references; pulling them"
         fi
         # dockerd tries the mirror, then Docker Hub, on each attempt.
         for wait in 30 90 0; do
@@ -64,7 +63,14 @@ runs:
           sleep "$wait"
         done
         if [[ "$SAVE" == true && "$HIT" != true ]]; then
-          docker save --output "$ARCHIVE" "${images[@]}"
+          # `docker save` drops the name of an image that a digest reference names, and a loaded image
+          # without a name answers to no reference. Saved by name and tag, it answers to the pinned one.
+          names=()
+          for image in "${images[@]}"; do
+            docker tag "$image" "${image%@*}"
+            names+=("${image%@*}")
+          done
+          docker save --output "$ARCHIVE" "${names[@]}"
         fi
     - if: inputs.cache == 'true' && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

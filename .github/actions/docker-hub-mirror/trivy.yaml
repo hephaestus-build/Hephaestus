@@ -1,6 +1,0 @@
-# Trivy reads Docker Hub images through the mirror first and Docker Hub second. The action exports
-# TRIVY_CONFIG with this file's path.
-registry:
-  mirrors:
-    index.docker.io:
-      - mirror.gcr.io

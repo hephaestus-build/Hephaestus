@@ -589,7 +589,7 @@ jobs:
       inputs.should_skip != 'true' && inputs.ios_changed == 'true'
     runs-on: ubuntu-latest
     # The runner pulls a job container before any step can set up the Docker Hub mirror, so this names
-    # Docker Hub's image on the mirror directly: docs/contributor/ci-cd.mdx § Docker Hub mirror.
+    # Docker Hub's image on the mirror directly: docs/contributor/ci-cd.mdx § Docker Hub images.
     container: mirror.gcr.io/library/swift:6.4.2@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
     timeout-minutes: 15
     permissions:
