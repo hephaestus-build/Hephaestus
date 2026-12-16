@@ -138,6 +138,7 @@ const defaultSlackPreferencesProps = {
 			activeMonitoredChannelCount: 2,
 			personalContext: { granted: false, termsVersion: 1 },
 			paused: false,
+			slackAccountConnected: true,
 		},
 	],
 	isSlackLinked: true,
