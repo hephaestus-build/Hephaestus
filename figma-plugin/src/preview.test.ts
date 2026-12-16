@@ -32,7 +32,13 @@ const DOCUMENT: SelectionDocument = {
 	limitations: [
 		{ code: "HIDDEN", count: 1 },
 		{ code: "EXCLUDED", count: 2 },
-		{ code: "NOT_CAPTURED", count: 3 },
+		{ code: "IMAGE", count: 3 },
+		{ code: "MEDIA", count: 1 },
+		{ code: "EMBED", count: 2 },
+		{ code: "WIDGET", count: 1 },
+		{ code: "DRAWING", count: 2 },
+		{ code: "STAMP", count: 4 },
+		{ code: "NOT_CAPTURED", count: 1 },
 	],
 };
 
@@ -62,7 +68,13 @@ await test("previewOf: says what was left out and why", () => {
 	assert.deepStrictEqual(previewOf(DOCUMENT).notes, [
 		"1 hidden layer is left out.",
 		"2 items you left out.",
-		"3 items are not captured: images, media, embeds, stamps, widgets and drawings.",
+		"3 images are left out.",
+		"1 video or GIF is left out.",
+		"2 embeds are left out.",
+		"1 widget is left out.",
+		"2 drawings are left out, so arrows drawn by hand do not count.",
+		"4 stamps are left out.",
+		"1 item of another kind is left out.",
 	]);
 });
 
