@@ -13,7 +13,7 @@ it("keeps the header Retry focused while the session loads again", async () => {
 	const read = holdReadRetry("*/user", () => HttpResponse.json({ status: 401 }, { status: 401 }));
 	renderRouteAt("/privacy");
 	const header = await screen.findByRole("banner", {}, ROUTE_RENDER_WAIT);
-	const retry = await within(header).findByRole("button", { name: /Try again/u });
+	const retry = await within(header).findByRole("button", { name: /^Retry/u });
 	try {
 		await expectPendingRetry(retry, read.readCount);
 	} finally {
