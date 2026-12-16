@@ -492,6 +492,47 @@ export function stubOnLocalObject(vi: { stubGlobal: (name: string) => void }) {
 	]);
 });
 
+void test("webapp lint rejects inline workspace role comparisons", () => {
+	assertLintFixtures("webapp", [
+		...[
+			'membership.role === "OWNER"',
+			'membership?.role !== "ADMIN"',
+			'"MEMBER" === membership.role',
+		].map((comparison, index) => ({
+			path: `src/lint-contract-workspace-role-${index}.ts`,
+			code: "hephaestus(no-inline-workspace-role)",
+			source: `export function allowed(membership${index === 1 ? "?" : ""}: { role: string }) { return ${comparison}; }`,
+		})),
+		{
+			path: "src/lint-contract-workspace-role-bare.ts",
+			code: "hephaestus(no-inline-workspace-role)",
+			source: `export function allowed(role: string) { return role === "OWNER"; }`,
+		},
+		{
+			path: "src/lint-contract-workspace-role-named.ts",
+			code: "hephaestus(no-inline-workspace-role)",
+			source: `export function allowed(readerRole: string) { return readerRole === "OWNER"; }`,
+		},
+		{
+			path: "src/lib/workspace-roles.ts",
+			code: null,
+			source: `export function hasMinimumWorkspaceRole(role: string, minimum: string) {
+	const membership = { role };
+	return membership.role === "OWNER" || role === minimum;
+}`,
+		},
+		{
+			path: "src/lint-contract-workspace-role-valid.ts",
+			code: null,
+			source: `import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+
+export function allowed(membership: { role: string; kind: string }) {
+	return membership.kind === "OWNER" && membership.role !== "presentation" && hasMinimumWorkspaceRole(membership.role, "OWNER");
+}`,
+		},
+	]);
+});
+
 void test("webapp, docs and extension use the same lint engine options", () => {
 	const webapp = effectiveLintConfig("webapp").options;
 	for (const scope of ["docs", "extension"]) {

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.composer;
 
 import de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptCustody;
+import de.tum.cit.aet.hephaestus.agent.handler.CompositionAdmissions;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackCompositionInputs;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
@@ -38,6 +39,7 @@ public class CompositionPlans {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
     private final ResultAdmissionService admission;
+    private final CompositionAdmissions compositionAdmissions;
     private final ReviewCompositionContinuation continuation;
     private final ReviewJobAssignments assignments;
     private final ItemDescriptorRegistry items;
@@ -48,6 +50,7 @@ public class CompositionPlans {
 
     public CompositionPlans(
             ResultAdmissionService admission,
+            CompositionAdmissions compositionAdmissions,
             ReviewCompositionContinuation continuation,
             ReviewJobAssignments assignments,
             ItemDescriptorRegistry items,
@@ -56,6 +59,7 @@ public class CompositionPlans {
             ReviewAttemptCustody custody,
             MeterRegistry meters) {
         this.admission = admission;
+        this.compositionAdmissions = compositionAdmissions;
         this.continuation = continuation;
         this.assignments = assignments;
         this.items = items;
@@ -79,7 +83,12 @@ public class CompositionPlans {
     /** The attempt's plan, or null when the review has no destination to compose or no admitted result. */
     @Nullable
     Plan plan(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity) {
-        return plan(job, identity, Map.of());
+        return plan(job, identity, Map.of(), false);
+    }
+
+    @Nullable
+    Plan beforeAnswers(ReviewJob job, ResultAdmissionService.AdmissionIdentity identity) {
+        return plan(job, identity, Map.of(), true);
     }
 
     /**
@@ -104,11 +113,15 @@ public class CompositionPlans {
                                                     published.destination().name(), ignored -> new LinkedHashSet<>())
                                             .add(id.toString()))));
         }
-        return plan(job, identity, own);
+        return plan(job, identity, own, false);
     }
 
     private @Nullable Plan plan(
-            ReviewJob job, ResultAdmissionService.AdmissionIdentity identity, Map<String, Set<String>> own) {
+            ReviewJob job,
+            ResultAdmissionService.AdmissionIdentity identity,
+            Map<String, Set<String>> own,
+            boolean beforeAnswers) {
+        if (job.compositionUnrecorded()) return null;
         var review = assignments.review(job);
         var capabilities = items.descriptorFor(review.item().kind())
                 .map(ItemDescriptor::copyCapabilities)
@@ -119,8 +132,10 @@ public class CompositionPlans {
         if (requestBytes == null) return null;
         var request = PrivateFeedback.Request.of(mapper.readTree(requestBytes)).orElse(null);
         if (request == null) return null;
-        var state = admitted(job, own);
-        if (state.results().isEmpty()) return null;
+        var state = admitted(job, own, beforeAnswers);
+        if (state.results().isEmpty()
+                && state.nothingNew().isEmpty()
+                && state.unavailablePrivate().isEmpty()) return null;
         return new Plan(identity, requestBytes, request, state);
     }
 
@@ -168,13 +183,8 @@ public class CompositionPlans {
         }
     }
 
-    /** The admitted results with the private feedback each destination's prepared pieces already decide. */
-    Admission admitted(ReviewJob job) {
-        return admitted(job, Map.of());
-    }
-
     /** The admitted results with what each destination's prepared pieces decide, without the results in {@code own}. */
-    private Admission admitted(ReviewJob job, Map<String, Set<String>> own) {
+    private Admission admitted(ReviewJob job, Map<String, Set<String>> own, boolean beforeAnswers) {
         var decided = new LinkedHashMap<String, Set<String>>();
         admission.privateProgress(job).decidedByDestination().forEach((destination, results) -> {
             var ids = new LinkedHashSet<String>();
@@ -182,6 +192,10 @@ public class CompositionPlans {
             ids.removeAll(own.getOrDefault(destination.name(), Set.of()));
             decided.put(destination.name(), ids);
         });
-        return Admission.of(mapper.valueToTree(admission.admittedResponse(job)), decided);
+        var read = beforeAnswers
+                ? compositionAdmissions.beforeAnswers(job)
+                : compositionAdmissions.compositionAdmission(job);
+        return Admission.of(mapper.valueToTree(read.response()), decided)
+                .forComposition(read.answeredProblems(), read.nothingNew());
     }
 }

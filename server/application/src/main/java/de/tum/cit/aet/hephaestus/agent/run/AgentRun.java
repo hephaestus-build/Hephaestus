@@ -132,6 +132,7 @@ public class AgentRun {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** First claim. A composition keeps its plan's first admission through lease loss and resets it on recomposition. */
     @Column(name = "started_at")
     private @Nullable Instant startedAt;
 
@@ -172,6 +173,10 @@ public class AgentRun {
 
     public long getWorkspaceId() {
         return workspaceId == null ? AgentRunRef.INSTANCE_SCOPE : workspaceId;
+    }
+
+    void inheritFirstClaim(@Nullable Instant firstClaim) {
+        startedAt = firstClaim;
     }
 
     public AgentRunRef ref() {

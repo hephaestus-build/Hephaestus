@@ -125,6 +125,7 @@ de.tum.cit.aet.hephaestus.agent.usage.fx.FxRateRepository
 de.tum.cit.aet.hephaestus.contributors.ContributorController
 de.tum.cit.aet.hephaestus.contributors.ContributorService
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.countChangedSinceInCoverage(java.util.UUID, long, long, java.time.Instant)
+de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.dropReasoningInTreesOf([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findDueForRetention(long, de.tum.cit.aet.hephaestus.core.privacy.spi.DueWorkKind, java.lang.Long, de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository$DuePage, int)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findOwnMessages(long)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.findRedactionTargets([Ljava.util.UUID;, [Ljava.util.UUID;, boolean, boolean, boolean, [Ljava.util.UUID;)
@@ -272,6 +273,7 @@ de.tum.cit.aet.hephaestus.core.settings.InstanceSettingsService
 de.tum.cit.aet.hephaestus.core.settings.OperatorStatementService
 de.tum.cit.aet.hephaestus.core.settings.PublicActivityPolicyService
 de.tum.cit.aet.hephaestus.core.settings.PublicUsagePolicyService
+de.tum.cit.aet.hephaestus.core.settings.RestoreNoticeController
 de.tum.cit.aet.hephaestus.core.webvitals.WebVitalsController
 de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService.workspacesHoldingSources(java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService.workspacesWithSources(java.util.Collection, java.util.Collection)
@@ -308,7 +310,7 @@ de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.awai
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.backlog()
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.boundLocks(java.lang.String)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.boundStatements(java.lang.String)
-de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.claim(long)
+de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.claim(long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.claimStep(long, java.lang.String)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.complete(long, int)
 de.tum.cit.aet.hephaestus.integration.core.consumer.ProviderEventRepository.dead(long, int, java.lang.String)

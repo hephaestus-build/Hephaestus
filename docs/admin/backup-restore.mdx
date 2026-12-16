@@ -298,6 +298,13 @@ Sessions issued after the backup must sign in again. Sessions revoked after it c
 PostgreSQL loses the delivery history after the backup. Thus, the server cannot prevent duplicate external writes.
 Scheduled sync cannot recover every event in the gap.
 
+Each person whose account existed before the restore sees one banner in the app that names the recovery point.
+It says that settings, disagreements and mutes changed after that point may be lost.
+The recovery records the restore in `instance_settings.restored_at`.
+Each open browser drops its cached data the next time it checks.
+A tab checks when it becomes visible again, and every 5 minutes while it stays visible.
+An account that you create after the restore sees no banner.
+
 1. Set `server.stopped=true`, remove the sandbox workloads as step 4 of [Planned node maintenance](./maintenance#planned-node-maintenance) describes, and pause reconciliation.
    This stops traffic and provider reception.
    Then, at your firewall or load balancer, limit the public address of the instance to the recovery operators.

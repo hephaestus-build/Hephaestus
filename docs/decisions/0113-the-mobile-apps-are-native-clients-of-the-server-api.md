@@ -102,3 +102,18 @@ Not enforced. The native client implementation pull request adds the jobs and th
 [shopify-rebuild]: https://shopify.engineering/shopify-app-rebuild
 [swift-oag]: https://github.com/apple/swift-openapi-generator
 [oag-kotlin]: https://openapi-generator.tech/docs/generators/kotlin
+
+## Update — 2026-12-16: Start with one iOS app target
+
+This update changes the iOS part of rules 1, 3 and 7 and their CI checks.
+Use [Xcode 27.2's project format](https://developer.apple.com/documentation/xcode/updating-your-xcode-project-configuration-file-format) with a SwiftUI app and its test target.
+The project tracks source folders directly.
+Keep local state in the view and share observable data through the environment when multiple views need it.
+Add a local package when there is code that another target needs.
+
+The [OpenAPI build plugin][swift-oag] reads the server spec and generates the operations that the app uses.
+This keeps generated Swift out of Git and lets Xcode build the app directly.
+The existing Linux contract check still compiles the full client.
+Linux also checks Swift formatting.
+The macOS job builds and tests the app on the simulator.
+The [iOS guide](https://github.com/hephaestus-build/Hephaestus/blob/main/ios/AGENTS.md) gives the commands.

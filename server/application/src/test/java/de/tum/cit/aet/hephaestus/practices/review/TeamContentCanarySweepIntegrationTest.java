@@ -270,6 +270,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
             Map.entry("/user/public-activity", "PublicActivityChoiceDTO: one flag."),
+            Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
             Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),

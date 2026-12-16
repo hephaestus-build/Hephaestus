@@ -59,5 +59,8 @@ public final class MentorMetrics {
     /** A mentor answer that the work place refused, by {@code refusal}: the step that refused it. */
     public static final String CHECK_REFUSED = "mentor.review.check.refused";
 
+    /** A team post's reply that its check refused, by {@code reason}; {@code NO_CALL} when it did not call the tool. */
+    public static final String TEAM_REPLY_REFUSED = "mentor.review.team.reply.refused";
+
     private MentorMetrics() {}
 }

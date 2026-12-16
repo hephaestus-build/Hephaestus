@@ -1,6 +1,6 @@
 {
 	"suite": "composition-set",
-	"ready": true,
+	"ready": false,
 	"ruling": "THEMIS DN-87: plan 1 is complete, with outcome CLEAN (aa2 and aa3).",
 	"meaning": "Ready means that the verdict of a manual or labelled run can be trusted. Evaluations are manual-first, so the decision is never a required check.",
 	"scope": {
@@ -17,7 +17,7 @@
 		"A decision runs outside the scope."
 	],
 	"card": {
-		"ready": "Ready: a clean noise plan of 2 runs. It rules out only gross false-alarm rates.",
+		"ready": "Not ready: the noise record below describes noise plan 1, which measured a base model that was retired on 9 December 2026. Do not rely on this verdict until a new noise plan runs on the current model.",
 		"noiseRecord": "Noise record: 0 flagged of 2 runs (one-sided 95 % upper bound on the flag rate 0.78, adjusted Clopper–Pearson, DN-83).",
 		"simulatedFalseRegression": "Simulated false-REGRESSION rate, approximate: 0.46 %, at most 3.50 % with the per-case Jeffreys bound.",
 		"p4": "P4 (withholds expected): this decision would show a drop of about 20 points 9 times in 10. Smaller drops can go unseen, so INCONCLUSIVE here is not evidence of no drop."

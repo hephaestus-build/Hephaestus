@@ -129,3 +129,37 @@ The amended ADRs carry this ADR in their `**Amended by:**` line. This section is
 - [Figma file endpoints](https://developers.figma.com/docs/rest-api/file-endpoints/): `version` and `ids`, and that `ids` also returns ancestors and used components. This is rule 4's filter.
 - [Figma rate limits](https://developers.figma.com/docs/rest-api/rate-limits/): limits for each user, plan and app.
 - [Figma webhooks](https://developers.figma.com/docs/rest-api/webhooks/): edit access and caps.
+
+## Update — 2026-12-16: rule 8, Hephaestus in the file
+
+Rule 8 now reads: **Hephaestus is present in a Figma file. Its review shows only on request, to a current member. Hephaestus writes no comment, and no member posts a Hephaestus finding through Hephaestus.**
+
+- The file holds no feedback text, count or state of a review. The one record is the checkpoint of the read route, below.
+  Everything stored in a file can be read by everyone who can open it: widget state, annotations, plugin data, comments and version names.
+  Figma has no surface on the canvas whose audience is the team.
+- A Hephaestus widget is Hephaestus's own presence, without a Figma account. Its card shows the name Hephaestus, its instance host and **Open**.
+  - **Open** opens the review in the Hephaestus app, which checks current membership.
+  - The card holds the host and an opaque link id. It needs no sign-in, holds no token, makes no network request and shows no state.
+  - A widget's code runs only for the person who clicks it, so a state on the card would go stale.
+- The plugin panel and the Hephaestus app are the only places that show a review. Both ask the server at read time. The server writes the words.
+- **Show in file** in the panel selects the cited nodes and zooms to them. It leaves nothing in the file.
+- The plugin stores only opaque ids in shared plugin data, keyed by instance host and link id. It reads them as a hint: another plugin can write them. **Remove from file** deletes them.
+- On the read route of this ADR, **Get feedback** saves a version whose name is the fixed text "Hephaestus checkpoint", never the work's title.
+  The opt-in of rule 7 picks only "Review: …" versions, so the two do not meet.
+  Figma's history keeps the checkpoint, its saver and its time, and cannot remove it. The panel and the privacy page say so.
+- Annotations, dev resources and comments written for Hephaestus are not used. A pin on a node shows every reader of the file where the problems are.
+- Hephaestus offers no control that posts its words as a Figma comment. A comment that a member writes in Figma, in their own words, is outside Hephaestus.
+- The published plugin reaches the instance that a member chooses: `allowedDomains: ["*"]`, `https` only, the host shown on every panel, and a confirmation for a host other than the default. The panel renders server text as text, never as HTML.
+
+The reason: feedback is to come from Hephaestus, not from a member, with no extra Figma account or seat.
+Figma offers no author identity for an app, so Hephaestus appears as a widget, and its review stays behind a membership check.
+Rule 8 now puts no team finding into a file, so ADR 0165 decision 7 stands unchanged.
+
+Confirmation adds:
+
+- a plugin test that shared plugin data holds only ids;
+- a widget test that its synced state holds only the host and the link id;
+- a panel test that server text never becomes markup.
+
+The revisit trigger adds: Figma offers a surface on the canvas whose audience is the team.
+Sources: [how widgets run](https://developers.figma.com/docs/widgets/how-widgets-run/), [widget state](https://developers.figma.com/docs/widgets/widget-state/), [shared plugin data](https://developers.figma.com/docs/plugins/api/properties/nodes-setsharedplugindata/), [version history](https://help.figma.com/hc/en-us/articles/360038006754), [plugin manifest](https://developers.figma.com/docs/plugins/manifest/), [review guidelines](https://help.figma.com/hc/en-us/articles/360039958914).

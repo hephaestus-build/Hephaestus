@@ -125,16 +125,13 @@ export const RecordsAResponse = meta.story({
 	},
 });
 
-export const DisagreementNeedsAReason = meta.story({
+/** A disagreement's reason is optional and the reader's alone: the field asks for nothing. */
+export const DisagreementWithAReason = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
-		await expect(field).toBeRequired();
-		await expect(field).toHaveAccessibleDescription(
-			/Add your reason for workspace admins\. They can read it for 30 days after you send it\. After that, they can no longer read your reason, but they still see that you disagreed and when\./u,
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(canvas.getByRole("textbox", { name: "Why do you disagree?" })).toBeVisible();
+		await expect(field).not.toBeRequired();
+		await expect(field).not.toHaveAccessibleDescription(/admin/u);
 		await userEvent.type(field, "The value is derived, not chosen.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveAttribute(

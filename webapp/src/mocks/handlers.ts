@@ -120,6 +120,8 @@ export const handlers = [
 	http.get("*/user/check-ins", () => HttpResponse.json([] satisfies CheckIn[])),
 	// Never answered: the conversation offers the first agreement card after a Helpful answer.
 	http.get("*/user/first-agreement", () => HttpResponse.json({} satisfies FirstAgreement)),
+	// Never restored: every signed-in page reads the notice, and no banner shows.
+	http.get("*/user/restore-notice", () => new HttpResponse(null, { status: 204 })),
 	http.put<PathParams, AccountAiChoiceRequest>("*/user/ai-choice", async ({ request }) => {
 		const body = await request.json();
 		return HttpResponse.json({

@@ -860,7 +860,7 @@ void test("unchanged quality legs are skipped before runner allocation", async (
 	}
 });
 
-void test("a change to the task graph or the hooks selects every quality leg", async () => {
+void test("the quality configuration filter covers the task graph, hooks and build JDK", async () => {
 	const orchestrator = await readFile(".github/workflows/cicd.yml", "utf8");
 	const filter = pathFilter(orchestrator, "quality-config");
 	for (const entry of [

@@ -3358,7 +3358,7 @@ tests:
         values: "0 1 2 2 3x30"
       - series: 'practice_feedback_settled_total{job="hephaestus",instance="server-b:9090",destination="conversation",state="failed",reason="none"}'
         values: "0 1 2x30"
-      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="composer_withheld"}'
+      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="not_sent_again"}'
         values: "0+1x30"
     alert_rule_test:
       - eval_time: 3m
@@ -3531,6 +3531,26 @@ tests:
               severity: warning
             exp_annotations:
               summary: The mentor refused an answer post because its committed answer text was missing
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: two silent team posts in one hour fire, one does not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_team_post_total{job="hephaestus",instance="server:9090",outcome="ANSWER_INVALID"}'
+        values: "0x10 1x10 3x40"
+      - series: 'mentor_review_team_post_total{job="hephaestus",instance="server:9090",outcome="WRITTEN"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HephaestusMentorTeamPostsSilent
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HephaestusMentorTeamPostsSilent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The mentor's check refused every reply of at least two team posts in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: reviews whose first feedback mostly came after 30 minutes fire
