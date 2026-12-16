@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommand;
 import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandKind;
 import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandState;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.CardCommandDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardCopyState;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CopyNote
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CopyWordsDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.OwnFeedbackCopyRefDTO;
+import de.tum.cit.aet.hephaestus.practices.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
@@ -33,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
@@ -75,6 +78,7 @@ public class FeedbackCardService {
     private final FeedbackGate gate;
     private final CardCommandRepository commands;
     private final OwnerScope owners;
+    private final Clock clock;
 
     private static final Set<FeedbackDecisionAction> WITHDRAW_OR_RESTORE =
             EnumSet.of(FeedbackDecisionAction.WITHDRAW, FeedbackDecisionAction.RESTORE);
@@ -107,7 +111,7 @@ public class FeedbackCardService {
         // The authorized page fixes the workspace for this read and any command on the card.
         owners.ofWorkspaceJob(workspaceId);
         var row = carded.row();
-        var facts = facts(workspaceId, row == null ? List.of() : List.of(row));
+        var facts = facts(workspaceId, row == null ? List.of() : List.of(row), List.of(carded));
         var status = row == null ? Status.of(FeedbackCardCopyState.NONE) : status(row, developerId, facts);
         if (!held(carded, status.state(), developerId, facts)) throw unknown(feedbackId);
         FeedbackCardDTO card =
@@ -136,7 +140,8 @@ public class FeedbackCardService {
                 carded.cards().values().stream()
                         .map(Carded::row)
                         .filter(Objects::nonNull)
-                        .toList());
+                        .toList(),
+                carded.cards().values());
         var summaries = new HashMap<UUID, FeedbackCopySummaryDTO>();
         carded.cards().forEach((id, card) -> {
             var row = card.row();
@@ -221,13 +226,15 @@ public class FeedbackCardService {
 
     /**
      * Whether the page shows the card. A replaced card that the page does not keep for its answer stays while its copy
-     * offers the person a command, the withdrawal or the restore, and while a send of its copy runs.
+     * offers the person a command, the withdrawal or the restore, and while a send of its copy runs. After its newest
+     * command was refused, it stays as long as the page shows a closed card, so the person reads why.
      */
     private boolean held(Carded carded, FeedbackCardCopyState state, long developerId, Facts facts) {
         var row = carded.row();
         return carded.kept()
                 || (row != null
                         && (facts.openSend(row).isPresent()
+                                || facts.refusedAndShown(row, clock.instant())
                                 || !offered(state, row, carded.replaced(), developerId, facts)
                                         .isEmpty()));
     }
@@ -239,7 +246,8 @@ public class FeedbackCardService {
             Set<UUID> withdrawn,
             Set<UUID> incorrectCopies,
             Map<UUID, FeedbackSend> sendsById,
-            Set<UUID> approvalRequired) {
+            Set<UUID> approvalRequired,
+            Map<UUID, CardCommand> newestCommandsById) {
 
         List<FeedbackCopy> copies(Feedback row) {
             return copiesById.getOrDefault(row.getId(), List.of());
@@ -254,6 +262,18 @@ public class FeedbackCardService {
         Optional<FeedbackSend> openSend(Feedback row) {
             return Optional.ofNullable(sendsById.get(row.getId()))
                     .filter(send -> send.getState() != FeedbackSendState.DONE);
+        }
+
+        /** Whether the newest command on the copy was refused, and the page still shows it as a closed card. */
+        boolean refusedAndShown(Feedback row, Instant now) {
+            var command = newestCommandsById.get(row.getId());
+            var settledAt = command == null ? null : command.getSettledAt();
+            return command != null
+                    && command.getState() == CardCommandState.REFUSED
+                    && settledAt != null
+                    && !settledAt
+                            .plus(PracticePageFeedbackService.CLOSED_CARD_STAYS)
+                            .isBefore(now);
         }
 
         /**
@@ -275,16 +295,33 @@ public class FeedbackCardService {
         }
     }
 
-    private Facts facts(long workspaceId, List<Feedback> rows) {
-        if (rows.isEmpty()) return new Facts(Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Set.of());
+    /**
+     * The facts of these rows. The newest commands are read only for the copies of {@code cards} that the page holds
+     * only while their copy offers a command, so a read without such a card binds no owner scope.
+     */
+    private Facts facts(long workspaceId, List<Feedback> rows, Collection<Carded> cards) {
+        if (rows.isEmpty()) return new Facts(Map.of(), Map.of(), Set.of(), Set.of(), Map.of(), Set.of(), Map.of());
         var ids = rows.stream().map(Feedback::getId).distinct().toList();
+        var whileHeld = cards.stream()
+                .filter(card -> !card.kept() && card.row() != null)
+                .map(card -> Objects.requireNonNull(card.row()).getId())
+                .distinct()
+                .toList();
+        Map<UUID, CardCommand> newestCommands = Map.of();
+        if (!whileHeld.isEmpty()) {
+            // The authorized page fixes the workspace, as for a card read: commands are rows of its owner.
+            owners.ofWorkspaceJob(workspaceId);
+            newestCommands = commands.findNewest(workspaceId, whileHeld).stream()
+                    .collect(Collectors.toMap(CardCommand::getCopyFeedbackId, Function.identity()));
+        }
         return new Facts(
                 ownCopies(workspaceId, ids),
                 visibility.history(workspaceId, ids),
                 visibility.withdrawnAt(workspaceId, ids).keySet(),
                 copies.incorrectCopyIdsOf(workspaceId, ids),
                 sends.current(workspaceId, ids),
-                gate.requiringApproval(workspaceId, rows));
+                gate.requiringApproval(workspaceId, rows),
+                newestCommands);
     }
 
     private Map<UUID, List<FeedbackCopy>> ownCopies(long workspaceId, Collection<UUID> ids) {

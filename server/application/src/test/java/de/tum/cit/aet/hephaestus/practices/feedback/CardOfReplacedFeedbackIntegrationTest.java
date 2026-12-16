@@ -256,7 +256,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(refused.path("state").asString()).isEqualTo("REFUSED");
         assertThat(refused.path("reason").asString()).isEqualTo("work-moved-on");
 
-        doReturn(Instant.now().plus(PracticePageFeedbackService.CLOSED_CARD_STAYS).plusSeconds(60))
+        doReturn(Instant.now()
+                        .plus(PracticePageFeedbackService.CLOSED_CARD_STAYS)
+                        .plusSeconds(60))
                 .when(clock)
                 .instant();
 
@@ -405,10 +407,10 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
 
         // The owner's connection: the app role reads a command only in the owner scope of its workspace.
         assertThat(PostgreSQLTestContainer.ownerJdbc()
-                .queryForMap(
-                        "SELECT state, reason FROM card_command WHERE workspace_id=? AND operation_id=?",
-                        workspace.getId(),
-                        operationId))
+                        .queryForMap(
+                                "SELECT state, reason FROM card_command WHERE workspace_id=? AND operation_id=?",
+                                workspace.getId(),
+                                operationId))
                 .containsEntry("state", "REFUSED")
                 .containsEntry("reason", "WORK_MOVED_ON");
         assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
