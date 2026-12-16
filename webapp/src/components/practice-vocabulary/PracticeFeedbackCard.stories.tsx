@@ -340,10 +340,14 @@ export const TwoOfThreeClean = meta.story({
 		const meter = canvas.getByRole("meter", { name: "Clean work in a row" });
 		await expect(meter).toHaveAttribute("aria-valuenow", "2");
 		await expect(meter).toHaveAttribute("aria-valuemax", "3");
-		await expect(canvas.getByRole("meter", { name: "Clean work in a row" })).toHaveAttribute(
-			"aria-valuetext",
-			"2 clean in a row · 1 more resolves it",
+		await expect(
+			meter.querySelectorAll('[data-slot="meter-track"] > [data-slot="meter-segment"]'),
+		).toHaveLength(3);
+		await expect(meter.querySelectorAll('[data-slot="meter-segment"][data-filled]')).toHaveLength(
+			2,
 		);
+		await expect(meter.querySelector('[data-slot="meter-indicator"]')).toBeNull();
+		await expect(meter).toHaveAttribute("aria-valuetext", "2 clean in a row · 1 more resolves it");
 		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
 		await expect(
 			timeline
@@ -494,6 +498,7 @@ export const ProgressSides = meta.story({
 		}
 		// The count is one muted line above the track, set like "Or mark it yourself".
 		const value = within(meterElement).getByText("2 clean in a row · 1 more resolves it");
+		await expect(Math.abs(value.getBoundingClientRect().left - meter.left)).toBeLessThan(1);
 		const answersLabel = canvas.getByText("Or mark it yourself");
 		await expect(getComputedStyle(value).fontSize).toBe(getComputedStyle(answersLabel).fontSize);
 		await expect(getComputedStyle(value).color).toBe(getComputedStyle(answersLabel).color);

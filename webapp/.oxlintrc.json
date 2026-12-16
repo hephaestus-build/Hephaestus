@@ -604,7 +604,6 @@
 				"src/components/onboarding/AiChoiceCards.tsx",
 				"src/components/onboarding/WorkspaceOnboardingPage.tsx",
 				"src/components/settings/AiChoiceSection.tsx",
-				"src/components/practice-vocabulary/PracticeFeedbackCard.tsx",
 				"src/components/product-feedback/ProductFeedbackDialog.tsx"
 			],
 			"rules": {
