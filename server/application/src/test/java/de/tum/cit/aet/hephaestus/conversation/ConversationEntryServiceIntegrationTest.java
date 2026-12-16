@@ -767,6 +767,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         "searchByWorkspaceId",
                         Long.class,
                         Collection.class,
+                        Collection.class,
                         String.class,
                         Instant.class,
                         Instant.class,
@@ -779,6 +780,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 new MapSqlParameterSource()
                         .addValue("workspaceId", workspace.getId())
                         .addValue("conversationIds", List.of(main.getId()))
+                        .addValue("surfaces", List.of("APP", "SLACK", "SYSTEM"))
                         .addValue("query", "fixup", Types.VARCHAR)
                         .addValue("before", null, Types.TIMESTAMP_WITH_TIMEZONE)
                         .addValue("after", null, Types.TIMESTAMP_WITH_TIMEZONE)

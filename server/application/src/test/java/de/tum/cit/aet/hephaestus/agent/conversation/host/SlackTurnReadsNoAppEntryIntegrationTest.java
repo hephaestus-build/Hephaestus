@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGr
 import de.tum.cit.aet.hephaestus.integration.slack.preferences.SlackPersonalContextService;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
+import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
@@ -85,9 +86,11 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
     @ParameterizedTest(name = "personal context granted: {0}")
     @ValueSource(booleans = {false, true})
     void shouldKeepEveryAppEntryOutOfASlackTurn(boolean granted) {
-        User developer = persistUser("slack-canary-" + System.nanoTime());
+        User owner = persistUser("slack-canary-owner-" + System.nanoTime());
         Workspace workspace =
-                createWorkspace("slack-canary-" + System.nanoTime(), "Canary", "canary-org", AccountType.ORG, developer);
+                createWorkspace("slack-canary-" + System.nanoTime(), "Canary", "canary-org", AccountType.ORG, owner);
+        User developer = persistUser("slack-canary-" + System.nanoTime());
+        ensureMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
         long account = accountId(developer);
         String team = "TCANARY" + TEAMS.incrementAndGet();
         connectSlack(workspace, account, team);

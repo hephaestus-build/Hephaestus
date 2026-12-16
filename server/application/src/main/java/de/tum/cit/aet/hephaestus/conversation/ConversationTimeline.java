@@ -84,7 +84,16 @@ public class ConversationTimeline {
                         progress.snapshot(turn)))
                 .toList();
         List<ConversationThreadSummaryDTO> threads =
-                entries.findThreadSummariesOfMain(workspaceId, main.getId(), MAX_THREADS).stream()
+                entries
+                        .findThreadSummariesOfMain(
+                                workspaceId,
+                                main.getId(),
+                                ConversationTurn.Surface.APP.readable().stream()
+                                        .map(Enum::name)
+                                        .toList(),
+                                true,
+                                MAX_THREADS)
+                        .stream()
                         .map(ConversationThreadSummaryDTO::from)
                         .toList();
         return new ConversationDTO(

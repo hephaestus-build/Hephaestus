@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797447118456-1" author="hephaestus">
+        <comment>A Slack turn reads only Slack entries (ADR 0123 decision 4). Before, it read the whole conversation, so an answer, tool result or summary that Hephaestus stored can hold words from the app. Advancing the scope epoch of each conversation with a Slack entry withholds every earlier model output from replay and search, as a removal does. The developer's own messages stay. Nothing writes the old epoch again, and an advanced epoch is safe to keep, so the rollback leaves it.</comment>
+        <sql>UPDATE conversation c SET scope_epoch = c.scope_epoch + 1
+WHERE c.parent_conversation_id IS NULL
+  AND EXISTS (SELECT 1 FROM conversation_entry e
+              WHERE e.workspace_id = c.workspace_id AND e.account_id = c.account_id AND e.surface = 'SLACK');</sql>
+        <rollback/>
+    </changeSet>
+</databaseChangeLog>

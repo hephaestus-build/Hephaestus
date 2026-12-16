@@ -10,6 +10,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -77,7 +78,8 @@ public class ConversationSituation {
                     .append(WHITESPACE.matcher(page).replaceAll(" ").strip())
                     .append(".\n");
         }
-        previousMessage(workspaceId, conversation, question)
+        Set<ConversationEntry.Surface> readable = turn.getSurface().readable();
+        previousMessage(workspaceId, conversation, question, readable)
                 .ifPresentOrElse(
                         previous -> text.append("Their conversation was quiet for ")
                                 .append(span(Duration.between(previous.getCreatedAt(), question.getCreatedAt())))
@@ -86,9 +88,9 @@ public class ConversationSituation {
                                 .append(".\n"),
                         () -> text.append("This is the first message of the conversation.\n"));
         if (conversation.isThread()) {
-            thread(workspaceId, conversation, zone, text, quoted);
+            thread(workspaceId, conversation, zone, readable, text, quoted);
         } else {
-            openThreads(workspaceId, conversation, zone, text, quoted);
+            openThreads(workspaceId, conversation, zone, readable, text, quoted);
         }
         UUID attemptBasis = turn.getBasisId();
         if (attemptBasis != null) {
@@ -97,20 +99,34 @@ public class ConversationSituation {
         return text.append("</situation>").toString();
     }
 
-    /** The message before the question; a thread's first question follows the message it replies to. */
+    /**
+     * The message before the question that the turn can read; a thread's first question follows the message it replies
+     * to.
+     */
     private Optional<ConversationEntry> previousMessage(
-            long workspaceId, Conversation conversation, ConversationEntry question) {
+            long workspaceId,
+            Conversation conversation,
+            ConversationEntry question,
+            Set<ConversationEntry.Surface> readable) {
         Optional<ConversationEntry> own =
-                entries.findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndRedactedAtIsNullOrderBySeqDesc(
-                        workspaceId, conversation.getId(), question.getSeq(), MESSAGES);
+                entries
+                        .findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInAndRedactedAtIsNullOrderBySeqDesc(
+                                workspaceId, conversation.getId(), question.getSeq(), MESSAGES, readable);
         UUID parent = conversation.getParentEntryId();
         if (own.isPresent() || parent == null) {
             return own;
         }
-        return entries.findByIdAndWorkspaceId(parent, workspaceId).filter(entry -> !entry.isRedacted());
+        return entries.findByIdAndWorkspaceId(parent, workspaceId)
+                .filter(entry -> !entry.isRedacted() && readable.contains(entry.getSurface()));
     }
 
-    private void thread(long workspaceId, Conversation thread, ZoneId zone, StringBuilder text, List<UUID> quoted) {
+    private void thread(
+            long workspaceId,
+            Conversation thread,
+            ZoneId zone,
+            Set<ConversationEntry.Surface> readable,
+            StringBuilder text,
+            List<UUID> quoted) {
         UUID parentId = thread.getParentEntryId();
         if (parentId == null) {
             return;
@@ -133,7 +149,7 @@ public class ConversationSituation {
                 .append(at(thread.getCreatedAt(), zone))
                 .append(". You see the main conversation only up to that message.\n");
         ConversationEntryRepository.MessageSpan since =
-                entries.findMessageSpan(workspaceId, thread.rootId(), message.getSeq());
+                entries.findMessageSpan(workspaceId, thread.rootId(), message.getSeq(), readable);
         Instant newest = since.getNewest();
         if (since.getCount() == 0 || newest == null) {
             text.append("The main conversation has no newer message.\n");
@@ -147,9 +163,20 @@ public class ConversationSituation {
         }
     }
 
-    private void openThreads(long workspaceId, Conversation main, ZoneId zone, StringBuilder text, List<UUID> quoted) {
-        List<ConversationEntryRepository.ThreadSummary> threads =
-                entries.findThreadSummariesOfMain(workspaceId, main.getId(), MAX_THREADS + 1);
+    /** The threads that show a message the turn can read. */
+    private void openThreads(
+            long workspaceId,
+            Conversation main,
+            ZoneId zone,
+            Set<ConversationEntry.Surface> readable,
+            StringBuilder text,
+            List<UUID> quoted) {
+        List<ConversationEntryRepository.ThreadSummary> threads = entries.findThreadSummariesOfMain(
+                workspaceId,
+                main.getId(),
+                readable.stream().map(Enum::name).toList(),
+                readable.size() == ConversationEntry.Surface.values().length,
+                MAX_THREADS + 1);
         if (threads.isEmpty()) {
             text.append("The conversation has no threads.\n");
             return;
