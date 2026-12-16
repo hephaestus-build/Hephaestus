@@ -1095,7 +1095,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** Row 29, the kept work of a repository that the workspace's scope excludes. */
     @Test
     void shouldRemoveAgainTheKeptWorkOfAnExcludedRepository() throws Exception {
-        long repositoryId = Math.abs(System.nanoTime());
+        long repositoryId = above(JournalIdSequence.REPOSITORY);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"repositoryId":%d}}]}
@@ -1170,7 +1170,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldStopAGitLabProjectFromTheFactWhenTheBackupHoldsNoRepositoryRow() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        long absentRepository = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        long absentRepository = above(JournalIdSequence.REPOSITORY);
         String manifest = stoppedProjectRemoved(UUID.randomUUID(), gitLabWorkspace, absentRepository, nativeId);
         assertThat(repositories.findById(absentRepository)).isEmpty();
         assertThat(gitLabExclusions(gitLabWorkspace).excludes(nativeId)).isFalse();
@@ -1190,13 +1190,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldCountAStopThatAFactWithoutANativeIdAndNoRepositoryRowCannotWrite() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
-        long absentRepository = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        long absentRepository = above(JournalIdSequence.REPOSITORY);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d}}]}
                 """.formatted(
-                        UUID.randomUUID(), gitLabWorkspace.getId(), absentRepository, Math.abs(System.nanoTime()));
+                        UUID.randomUUID(), gitLabWorkspace.getId(), absentRepository, above(JournalIdSequence.ITEM));
 
         var events = recovering(manifest);
 
@@ -1655,13 +1655,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /** The journal's fact for a stopped project's removal, as the writer records it: the receipt is the entry ID. */
-    private static String stoppedProjectRemoved(
-            UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId) {
+    private String stoppedProjectRemoved(UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId) {
         return """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d}}]}
-                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, Math.abs(System.nanoTime()), nativeId);
+                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, above(JournalIdSequence.ITEM), nativeId);
     }
 
     /** Monitors the repository in the workspace and indexes it, as the live monitor list does. */
