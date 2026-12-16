@@ -1,16 +1,35 @@
 import type { Choice, Line, ReviewView } from "./review-flow.ts";
 
+// Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/components/practice-vocabulary/.
+// The open codes belong to separate vocabularies. A new severity can share an outcome's name.
+const badgeTones = {
+	outcome: new Map([
+		["MET", "success"],
+		["NOT_MET", "destructive"],
+		["DOES_NOT_APPLY", "secondary"],
+		["COULD_NOT_DETERMINE", "secondary"],
+	]),
+	severity: new Map([
+		["CRITICAL", "destructive"],
+		["MAJOR", "destructive"],
+		["MINOR", "warning"],
+		["TRIVIAL", "secondary"],
+	]),
+};
+
 /**
  * The only way server text enters the page: each line is an element that gets `textContent`. The type allows no other
  * property, so HTML in a text stays text.
  */
 export function textElements<E extends { textContent: string | null }>(
 	lines: readonly Line[],
-	create: (tag: Line["tag"]) => E,
+	create: (tag: Line["tag"], tone?: string) => E,
 ): E[] {
-	return lines.map(({ tag, text }) => {
-		const element = create(tag);
-		element.textContent = text;
+	return lines.map((line) => {
+		const tone =
+			line.tag === "span" ? (badgeTones[line.kind].get(line.code) ?? "secondary") : undefined;
+		const element = create(line.tag, tone);
+		element.textContent = line.text;
 		return element;
 	});
 }
@@ -125,9 +144,14 @@ export function reviewRenderer(root: Document) {
 		if (changed("result", view.result)) {
 			controls.result.replaceChildren();
 			let card: HTMLElement | undefined;
-			for (const part of textElements(view.result, (tag) =>
-				section.ownerDocument.createElement(tag),
-			)) {
+			const parts = textElements(view.result, (tag, tone) => {
+				const part = root.createElement(tag);
+				if (tone !== undefined) {
+					part.dataset.tone = tone;
+				}
+				return part;
+			});
+			for (const part of parts) {
 				if (part.tagName === "H3") {
 					card = section.ownerDocument.createElement("article");
 					controls.result.append(card);

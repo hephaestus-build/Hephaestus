@@ -64,8 +64,10 @@
 		#review-result p, aside { white-space:pre-line; }
 		article { border:1px solid var(--border);padding:14px;margin:12px 0;border-radius:10px; }
 		article h4 { margin:10px 0 3px;font-size:12px; }
-		/* Never infer a tone from the server’s localized outcome or severity label. */
 		article span { display:block;width:fit-content;background:var(--muted);font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px;margin:10px 0 6px; }
+		article [data-tone="success"] { background:var(--figma-color-bg-success-tertiary, var(--muted)); }
+		article [data-tone="destructive"] { background:var(--figma-color-bg-danger-tertiary, var(--muted)); }
+		article [data-tone="warning"] { background:var(--figma-color-bg-warning-tertiary, var(--muted)); }
 		article :last-child { margin-bottom:0; }
 		aside { padding:9px 10px;background:var(--accent);border-radius:7px; }
 		#resize { position:fixed;bottom:0;right:0;cursor:nwse-resize;touch-action:none;padding:0;width:24px;min-height:24px;border:0;color:var(--muted-foreground); }
