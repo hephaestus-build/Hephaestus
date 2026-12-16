@@ -137,7 +137,7 @@ function focusOf(button: HTMLButtonElement): string {
 	const name =
 		active === null
 			? "none"
-			: `${active.tagName.toLowerCase()} "${(active.textContent ?? "").slice(0, 40)}"`;
+			: `${active.tagName.toLowerCase()} "${active.textContent.slice(0, 40)}"`;
 	return `the button is ${button.isConnected ? "in" : "not in"} the page, ${
 		active === button ? "it has focus" : `focus is on ${name}`
 	}, and the document ${document.hasFocus() ? "has" : "does not have"} focus`;
