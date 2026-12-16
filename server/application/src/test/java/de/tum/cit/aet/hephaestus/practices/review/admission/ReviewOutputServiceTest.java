@@ -1680,43 +1680,33 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     /**
-     * The pull request's own sources are its record and its diff. Its discussion is partial whenever no read of it has
-     * finished yet, and GitLab never observes check runs, so neither may withhold a duty that does not cite them.
+     * A pull request's own sources are its record and its diff; a review's and an issue's, their record. A discussion
+     * is partial whenever no read of it has finished yet, and GitLab never observes check runs, so neither may withhold
+     * a duty that does not cite them.
      */
     @ParameterizedTest
     @CsvSource({
-        "scm.pull-request.diff, '', true",
-        "scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
-        "scm.review-threads, DISCUSSION_NOT_READ_WHOLE, false",
-        "scm.pull-request.checks, CHECK_RUNS_NOT_OBSERVED, false",
-        "scm.linked-work-items, '', false",
-        "scm.repository.tree, '', false"
+        "scm.pull_request, scm.pull-request.diff, CHANGED_FILE_NOT_CAPTURED, true",
+        "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request, scm.pull-request.checks, CHECK_RUNS_NOT_OBSERVED, false",
+        "scm.pull_request, scm.linked-work-items, LINKED_WORK_NOT_READ, false",
+        "scm.pull_request_review, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request_review, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.issue, scm.issue.comments, COMMENT_COUNT_UNKNOWN, false",
+        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, false"
     })
-    void shouldCheckOnlyThePullRequestsOwnUncitedSources(String source, String gap, boolean withheld) {
-        var kind = new ItemKind("scm.pull_request");
+    void shouldCheckOnlyTheItemsOwnUncitedSources(String item, String source, String gap, boolean withheld) {
+        var kind = new ItemKind(item);
         var extra = new SourceKind(source);
-        itemPracticeWith(kind, DefinitionTestFixtures.definition(), extra);
+        itemPracticeWith(kind, DefinitionTestFixtures.definition(kind, "Test plan", "Give a test plan", null), extra);
         var record = recordOf(kind);
-        captureOfSources(kind, record, List.of(), extra, gap.isEmpty() ? List.of() : List.of(gap));
+        captureOfSources(kind, record, List.of(), extra, List.of(gap));
 
         prepare(job, missingPlan(record, false)).record(job);
 
         if (withheld) assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, source);
         else assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
-    }
-
-    @Test
-    void shouldWithholdADutyOnAnIssueWhoseUncitedCommentsWereNotReadWhole() {
-        var kind = new ItemKind("scm.issue");
-        var comments = new SourceKind("scm.issue.comments");
-        itemPracticeWith(
-                kind, DefinitionTestFixtures.definition(kind, "Test plan", "Give a test plan", null), comments);
-        var record = recordOf(kind);
-        captureOfSources(kind, record, List.of(), comments, List.of("COMMENTS_NOT_READ_WHOLE"));
-
-        prepare(job, missingPlan(record, false)).record(job);
-
-        assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "scm.issue.comments");
     }
 
     /** Every practice's inputs carry the record, so a duty speaks for it even when the practice reads only the diff. */
@@ -1791,6 +1781,37 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             assertThat(refused.reason()).isEqualTo(CandidateRefusal.ABSENCE_UNBOUNDED);
             assertThat(refused.message()).startsWith("The result says that what team.work.supporting shows lacks");
         });
+    }
+
+    /** Every practice's inputs carry the board, so a practice that declares only the supporting files may search it. */
+    @Test
+    void shouldAdmitABoundedSearchOfTheBoardByAPracticeThatDeclaresOnlyTheSupportingFiles() {
+        var definition = DefinitionTestFixtures.teamBoard();
+        itemPractice(
+                TeamBoardDescriptor.BOARD,
+                new PracticeDefinition(
+                        definition.name(),
+                        definition.reviewOn(),
+                        definition.appliesWhen(),
+                        definition.about(),
+                        new PracticeReads(
+                                definition.reads().contract(),
+                                List.of(new PracticeReadSource(TEAM_SUPPORTING, ReadNeed.REQUIRED))),
+                        definition.reviewedBy(),
+                        definition.criteria(),
+                        definition.script(),
+                        definition.scan(),
+                        definition.lineNotes(),
+                        definition.guidance()));
+        captureOfBoard(List.of("IMAGE"), List.of());
+        var request = boardNotMet(
+                "Among the text on the board, no environmental impact is named; images were not read", DUTY, """
+                {"search":{"consulted":["team.work.elements"],"lookedFor":"an environmental impact entry",
+                 "boundary":"the text on the board; images were not read"}}""");
+
+        assertThat(service.check(job, request)).isEmpty();
+        prepare(job, request).record(job);
+        assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
     }
 
     /** A search of another source does not bound the duty's claim about the board. */

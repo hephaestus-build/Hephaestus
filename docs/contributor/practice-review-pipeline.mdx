@@ -855,14 +855,16 @@ Every practice reads the record, because the inputs of every practice carry it.
 The checkout keeps its separate search rule below.
 
 `ItemDescriptor.evidence().itemSources()` names the work's own sources: its record and the parts of the work that a capture can read whole.
-For example, a board includes its supporting files, an issue includes its comments, and a pull request includes its description and diff.
+For example, a board includes its supporting files, and a pull request includes its description and diff.
 
-The discussion of a pull request is not one of its own sources yet.
-A review on `opened` can run before any read of the discussion, so its capture is partial even when there are no comments (#6645).
+The discussion of a pull request or an issue is not one of its own sources yet (#6645).
+A review on `opened` can run before any read of the discussion, so its capture is partial even when there are no comments.
+A GitLab webhook does not give the comment count of an issue, so the same is true until a sync.
+Until then, a Not met can miss something said in a discussion that the capture did not read.
 The checks are CI output, and GitLab does not record check runs.
 
 A linked issue and the repository around the change provide context.
-A partial capture of context blocks a duty claim only if the problem cites that source.
+A partial capture of context blocks a duty claim only if the problem cites that source or the result names it as consulted.
 
 Each partial source that the duty claim covers needs a search whose boundary names what the capture left out.
 If the capture left out only unread content, a missing or unbounded search gives `absence_unbounded`, which a correction can fix.

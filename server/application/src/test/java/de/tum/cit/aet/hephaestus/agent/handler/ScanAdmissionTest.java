@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
@@ -234,7 +235,12 @@ class ScanAdmissionTest extends BaseUnitTest {
                 files,
                 mapper,
                 new ReviewOutputService(
-                        verifier, results, mapper, catalogs, membership, mock(ItemDescriptorRegistry.class)));
+                        verifier,
+                        results,
+                        mapper,
+                        catalogs,
+                        membership,
+                        new ItemDescriptorRegistry(List.of(new FileItemDescriptor()))));
         var assigned = assignment();
         var entry = new SubmittedResultDTO(
                 assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts);

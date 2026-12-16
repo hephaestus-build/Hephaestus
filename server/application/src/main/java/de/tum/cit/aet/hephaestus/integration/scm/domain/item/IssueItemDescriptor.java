@@ -79,9 +79,9 @@ public class IssueItemDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        // The issue includes the comments on it.
-        return new ItemEvidence(
-                "contracts/items/scm/issue.schema.json", IssueContentSource.CORE, Set.of(IssueContentSource.COMMENTS));
+        // Not the comments yet: a GitLab webhook carries no comment count, so they stay partial until a sync, even when
+        // there are none (#6645).
+        return ItemEvidence.record("contracts/items/scm/issue.schema.json", IssueContentSource.CORE);
     }
 
     @Override

@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
@@ -279,16 +278,15 @@ public class ReviewOutputService {
         try {
             verified = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
             // After the verifier, so every cited source is one the catalog knows.
-            var reads = assignment.practice().definition().reads(level);
-            requireDeclaredSources(reads, verified);
+            var evidence = items.descriptorFor(assignment.item().kind())
+                    .orElseThrow(() -> new IllegalStateException("No descriptor for item kind "
+                            + assignment.item().kind().value()))
+                    .evidence();
+            var read = readSources(assignment.practice().definition().reads(level), evidence);
+            requireDeclaredSources(read, verified);
             // A file's search covers its assigned file, whose complete read the check above requires.
             if (level == PracticeLevel.ITEM)
-                requireSearchedAbsence(
-                        candidate,
-                        captured,
-                        searchedAsCaptured,
-                        assignment.item().kind(),
-                        reads);
+                requireSearchedAbsence(candidate, captured, searchedAsCaptured, evidence, read);
         } catch (CandidateEvidenceVerifier.Unverified refusal) {
             refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
         }
@@ -402,8 +400,8 @@ public class ReviewOutputService {
             Candidate candidate,
             CapturedEvidence captured,
             Predicate<ReadReceipt> searchedAsCaptured,
-            ItemKind itemKind,
-            PracticeReads reads) {
+            ItemEvidence evidence,
+            Set<SourceKind> read) {
         if (candidate.outcome() == ResultOutcome.COULD_NOT_DETERMINE
                 || !(candidate.coverage() instanceof HostCoverage host)) return;
         var consulted = new LinkedHashSet<SourceKind>();
@@ -426,13 +424,6 @@ public class ReviewOutputService {
         var sources = new LinkedHashSet<>(consulted);
         if (!cited.isEmpty()) {
             sources.addAll(cited);
-            var evidence = items.descriptorFor(itemKind)
-                    .orElseThrow(() -> new IllegalStateException("No descriptor for item kind " + itemKind.value()))
-                    .evidence();
-            // Every practice's inputs carry the record, whatever the practice declares.
-            var read = new LinkedHashSet<SourceKind>();
-            read.add(evidence.recordSource());
-            reads.sources().forEach(source -> read.add(source.source()));
             for (var kind : read) {
                 if (evidence.itemSources().contains(kind) && listed.contains(kind)) sources.add(kind);
             }
@@ -543,16 +534,24 @@ public class ReviewOutputService {
                     null);
     }
 
+    /** The sources a practice reads: those it declares and the item's record, which every practice's inputs carry. */
+    private static Set<SourceKind> readSources(PracticeReads reads, ItemEvidence evidence) {
+        var read = new LinkedHashSet<SourceKind>();
+        read.add(evidence.recordSource());
+        reads.sources().forEach(source -> read.add(source.source()));
+        return read;
+    }
+
     /**
-     * Refuses a result that cites, or says it consulted, a source its practice does not declare: such a result rests
+     * Refuses a result that cites, or says it consulted, a source its practice does not read: such a result rests
      * on evidence the practice never asked for. The session's opening and its read tools hold only declared sources,
      * but {@code bash} can read every captured file (ADR 0086 § Update 2026-11-14). Every session reads the sources
      * of {@link #READ_THROUGH_GIT} in its checkout. Capture-only Applies when sources do not grant runtime
      * reads. The server creates a proven Does not apply result separately, without a runtime candidate.
      */
-    private void requireDeclaredSources(PracticeReads reads, Candidate candidate) {
+    private void requireDeclaredSources(Set<SourceKind> read, Candidate candidate) {
         var declared = new HashSet<SourceKind>(READ_THROUGH_GIT);
-        reads.sources().forEach(read -> declared.add(read.source()));
+        declared.addAll(read);
         var cited = new ArrayList<SourceKind>();
         candidate.allCitations().forEach(citation -> cited.add(citation.sourceKind()));
         var search = candidate.search();
