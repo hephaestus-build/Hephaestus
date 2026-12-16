@@ -583,7 +583,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                                        websearch_to_tsquery('simple', CAST(:query AS text))) END DESC,
                      e.created_at DESC, e.id
             LIMIT
-            """ + ConversationEntryService.MAX_SEARCH_HITS,
+            """
+                    + ConversationEntryService.MAX_SEARCH_HITS,
             nativeQuery = true)
     List<SearchHit> searchByWorkspaceId(
             @Param("workspaceId") Long workspaceId,

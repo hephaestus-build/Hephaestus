@@ -637,8 +637,10 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var idleSourceCopy = sandbox(source);
         var query = new ConversationEntryService.SearchQuery(
                 null, ConversationEntryService.SearchScope.ALL, null, null, 20);
-        var hits = held.read(activeRun, turn -> entries.search(
-                workspaceId, turn.conversationId(), query, Set.of(ConversationEntry.Surface.values())));
+        var hits = held.read(
+                activeRun,
+                turn -> entries.search(
+                        workspaceId, turn.conversationId(), query, Set.of(ConversationEntry.Surface.values())));
         assertThat(hits).anyMatch(hit -> hit.entryId().equals(removed.getId()));
 
         var mapper = beans.getBean(ObjectMapper.class);

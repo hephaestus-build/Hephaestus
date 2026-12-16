@@ -41,7 +41,6 @@ import tools.jackson.databind.node.ObjectNode;
 class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Set<ConversationEntry.Surface> EVERY_SURFACE = ConversationTurn.Surface.APP.readable();
 
-
     @Autowired
     private ConversationTurnClaims claims;
 
