@@ -306,6 +306,13 @@ An unconfirmed result has reason `credential`, `provider`, `rate_limited`, `tran
 Web and Slack turns both count.
 An attempt that ends before any part of an answer records no first-token time.
 
+A turn that receives context now almost always starts in a new sandbox, even if the sandbox started before the question.
+Expect few samples of `agent_run_first_token_seconds{kind="turn",start="warm"}`.
+Compare `conversation_turn_queue_wait_seconds` with `agent_run_first_token_seconds`.
+The queue time includes any wait for a new sandbox before the first attempt starts.
+The [first-token objective](./observability#service-level-objectives) is 10 seconds from the run start for 95 % of turns.
+Watch the `HephaestusConversationFirstTokenBudgetBurnFast` and `HephaestusConversationFirstTokenBudgetBurnSlow` alerts.
+
 `conversation_turn_cost_usd` has `_count`, `_sum` and `_max` series.
 An attempt records a cost only when it made a model call and each of its ended calls has a price.
 

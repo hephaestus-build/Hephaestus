@@ -27,10 +27,14 @@ The coordinator accepted decisions 1 and 2 on 2026-12-16.
 The [one-toggle amendment](#amendment-of-2026-12-09-one-toggle) remains accepted.
 Decisions 3–7 remain Proposed except for the changes in that amendment.
 
+On 2026-12-16, the coordinator added the workspace's practice catalog and name to the closed list in decision 2.
+Slack turns use only part of that list today.
+They omit posted feedback, the person's language and the preferred answer length.
+
 1. Keep one mentor relationship and separate places. A Slack ask belongs to its verified team, channel and optional native thread root. Fix that route at intake. Verify the reader set, including applicable export readers. A requested answer stays in the original place unless the person explicitly chooses a permitted handoff. App entries and legacy mixed transcripts stay in the app. Edits and deletes update the exact source message and its basis.
 2. Reply to an explicit question with the default closed list. The provider can use the ask, eligible history from the exact place, the person's language and answer length, and feedback already posted on work that all the destination's readers may read. A fixed **Open in app** pointer can accompany a useful answer or help when the allowed sources are insufficient. Its text, presence and timing depend on the ask and allowed state. Opening it authenticates the person and checks access again.
 3. Confirm delivery of the fixed retention and export notice before the first substantive reply for a person and binding. The notice links to that binding's app settings. Ordinary replies require no grant or acknowledgement action. Retire Notice and Full. A past Full setting, a Slack message, a link and a reaction grant nothing. Keep proactive contact under its own policy.
-4. Only the account owner can opt in. Record the grant and acknowledgement of the retention and export terms in the app, for that account and binding. It can cover the person's confirmed goals and agreements, typed prior decisions, eligible recent request status and results, and answer preferences. Each item keeps its original custody. App transcripts and summaries, raw private work text, unposted or withheld assessments, another owner's items and another workspace's records stay outside the grant. *Changed on 2026-11-30 (ADR 0168 decision 27):* the grant can also cover the active plan checkpoints of the person's own `PERSON` or `SOLO_PROJECT` plan assignment. Decision 5 checks each checkpoint as it checks any other item. A `TEAM_PROJECT` checkpoint never enters a DM.
+4. Only the account owner can opt in. Record the grant and acknowledgement of the retention and export terms in the app, for that account and binding. It can cover the person's confirmed goals and agreements, typed prior decisions, eligible recent request status and results, and answer preferences. Each item keeps its original custody. App transcripts and summaries, raw private work text, unposted or withheld assessments, another owner's items and another workspace's records stay outside the grant. _Changed on 2026-11-30 (ADR 0168 decision 27):_ the grant can also cover the active plan checkpoints of the person's own `PERSON` or `SOLO_PROJECT` plan assignment. Decision 5 checks each checkpoint as it checks any other item. A `TEAM_PROJECT` checkpoint never enters a DM.
 5. Check every additional item before model use. Require the active owner grant at its current generation, custody permission for this binding, an assignment and payer permitted for personal-purpose inputs, and a verified one-to-one DM with acknowledged terms. Exclude a failing item before the model call. Store each admitted source revision and grant generation in the basis. Repeat the checks at result commit, render and send. If an item used by the model fails any check, discard the entire grant-dependent draft. Revocation advances the held grant generation in the same transaction. Derived replay and summaries lose that authority as well. On recovery, invalidate restored grants before the server opens access. The person can opt in again in the app.
 6. Publish only allowed conclusions and next steps. Check the full proposed reply against the private admitted refs before render and send. Refuse raw private spans and withheld content. Fall back to an independently built default answer or a fixed app pointer. Count a possible earlier write as unconfirmed until readback resolves it. Use one terminal result and one stable delivery key. Revocation stops future use and writes. Copies already held by Slack follow its retention and export rules.
 7. A shared channel never receives a personal grant. A shared answer needs its own capability and whole-audience proof. Keep shared channels disabled until the configured audience passes the release proof. Keep app cards and approval actions in the app.
@@ -41,17 +45,21 @@ The mentor can answer a goal-related question in a DM the person chose. Export r
 
 ## Confirmation
 
-**Decision 1.** These tests cover the separation of app and Slack history.
+**Decision 1.** These tests cover separate app and Slack histories, edits and deletions.
 
 - `SlackTurnReadsNoAppEntryIntegrationTest` checks the Slack prompt, entries, situation, documents and search results for app content.
 - `ConversationContextPathBuilderIntegrationTest#shouldStartAnAppTurnFromTheAppSummaryAndNotFromASlackOne` checks that an app turn uses the app summary.
 - `ConversationContextPathBuilderIntegrationTest#shouldStartASlackTurnFromTheSlackSummaryAndLeaveEveryAppEntryOut` checks that a Slack turn uses the Slack summary and excludes app entries.
+- `ConversationEntryServiceIntegrationTest#shouldKeepNoCopyOfTheEarlierWordsWhenTheDeveloperEditsASlackMessageAfterItsTurnRan` checks that an edit replaces the old words in the stored message.
+- `SlackEventMessageHandlerTest#shouldRouteADeletionOfTheDevelopersDmWhenSlackReportsMessageDeleted` checks that the deletion identifies the original Slack message.
+
+The 1.0 release walk-through checks the route fixed at intake and the reader set, including export readers.
 
 **Decision 2.** These tests cover what the turn can read.
 
 - `SlackTurnDocumentsIntegrationTest` checks the whole model input, the exact files, fresh sandbox, refused loads, links and feedback claims, and revocation. It also checks that app turns keep full access.
 - `WorkspaceContextBuilderTest#shouldDenyUnlistedSourcesWithOrWithoutAGrant` checks both the archive and detail reads.
-- `SlackTurnGrantAdapterTest` checks a different account and a missing active link. `SlackSeamDefaultsConfigurationTest` checks the default when Slack is disabled.
+- `SlackTurnGrantAdapterTest` checks a different account, a missing active link and a connection to another team. `SlackSeamDefaultsConfigurationTest` checks the default when Slack is disabled.
 - `TurnContextLoadsTest#shouldNotAskLoadersForARestrictedIndex` checks that loaders supply no index entries.
 - `turn.spec.ts` checks that the model can read the catalog and list the folder with `bash` without `load_context`. `kubernetes-chart-render-sandboxes.test.ts` checks the exact mounts of the conversation template.
 
