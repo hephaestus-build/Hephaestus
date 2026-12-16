@@ -1235,9 +1235,17 @@ void test("Semgrep scans PRs and main without a privileged trigger or mutable ru
 		String(workflow.getIn(["jobs", "scan", "env", "SEMGREP_IMAGE"])),
 		/^semgrep\/semgrep:[\d.]+@sha256:[a-f0-9]{64}$/u,
 	);
-	for (const [command] of source.matchAll(/docker run.*/gu)) {
+	const runs = [...source.matchAll(/docker run.*/gu)].map(([command]) => command);
+	assert.equal(runs.length, 2);
+	for (const command of runs) {
 		assert.match(command, /--network none/u, "the scanner runs without a network");
+		assert.match(command, /--pull never/u, "only pinned-images reads the scanner image");
 	}
+	const pinned = source.indexOf("uses: ./.github/actions/pinned-images");
+	assert.ok(
+		pinned !== -1 && pinned < source.indexOf("docker run"),
+		"the scanner image is loaded first",
+	);
 	assert.match(source, /--test --config security\/semgrep/u);
 	assert.match(source, /--disable-nosem\b/u);
 	assert.match(source, /--strict\b/u);
