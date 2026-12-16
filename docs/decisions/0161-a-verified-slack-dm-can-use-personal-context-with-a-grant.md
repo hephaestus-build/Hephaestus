@@ -1,7 +1,7 @@
 # ADR 0161: A verified Slack DM can use personal context with a grant
 
 **Status:** Proposed
-**Decision status:** Decisions 1 and 2 are Accepted. The coordinator (COORD) accepted them on 2026-12-16 on the evidence of PR1 and PR2. Decisions 3–7 stay Proposed.
+**Decision status:** Decisions 1 and 2 accepted by the coordinator on 2026-12-16; decisions 3–7 stay Proposed.
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 
@@ -38,8 +38,13 @@ The mentor can answer a goal-related question in a DM the person chose. Export r
 
 ## Confirmation
 
-`SlackTurnReadsNoAppEntryIntegrationTest` (PR1) checks that Slack turns exclude app entries.
-`SlackTurnDocumentsIntegrationTest` (PR2) checks which documents a Slack turn can read before and after a grant.
+**Decision 1.** `SlackTurnReadsNoAppEntryIntegrationTest` checks that Slack turns exclude app entries.
+Two tests check which summaries each surface reads.
+They are `ConversationContextPathBuilderIntegrationTest#shouldStartAnAppTurnFromTheAppSummaryAndNotFromASlackOne`
+and `ConversationContextPathBuilderIntegrationTest#shouldStartASlackTurnFromTheSlackSummaryAndLeaveEveryAppEntryOut`.
+
+**Decision 2.** `SlackTurnDocumentsIntegrationTest` checks which documents a Slack turn can read before and after a grant.
+`SlackSeamDefaultsConfigurationTest` checks that the default denies personal context when Slack is disabled.
 
 The 1.0 release walk-through checks these cases before the grant is enabled.
 

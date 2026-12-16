@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.conversation;
 import java.util.Collection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConversationTurnContextStore {
     private final ConversationTurnService turns;
     private final ConversationBasis basis;
-    private final ObjectProvider<SlackGrant> slackGrants;
+    private final SlackGrant slackGrant;
 
     /** Only the Slack integration can verify the direct message that a request came from. */
     public interface SlackGrant {
@@ -22,9 +21,7 @@ public class ConversationTurnContextStore {
 
     public boolean allowsPersonalContext(ConversationTurn turn) {
         if (turn.getSurface() != ConversationTurn.Surface.SLACK) return true;
-        var grant = slackGrants.getIfAvailable();
-        return grant != null
-                && grant.allowsPersonalContext(turn.getWorkspaceId(), turn.getAccountId(), turn.getRequestId());
+        return slackGrant.allowsPersonalContext(turn.getWorkspaceId(), turn.getAccountId(), turn.getRequestId());
     }
 
     public ConversationTurn require(long workspaceId, UUID turnId) {
