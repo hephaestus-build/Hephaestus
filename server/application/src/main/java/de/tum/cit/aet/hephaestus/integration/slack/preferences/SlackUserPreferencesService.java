@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackPersonalContextGr
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,11 +46,15 @@ public class SlackUserPreferencesService {
             long workspaceId, String teamId, @Nullable String displayName, boolean paused) {}
 
     /**
-     * The Slack link that an account holds for one team.
+     * The Slack links that an account holds for one team.
      *
-     * @param connected whether the link is enabled; a disconnect disables it and leaves it on the account
+     * @param view the enabled link, else the newest disabled one; the personal context follows its Slack user
+     * @param connected whether the account has an enabled link in the team; a disconnect disables a link and leaves
+     *     it on the account
+     * @param slackUserIds every Slack user of the team that the account holds, enabled or disabled; the message-use
+     *     choice applies to all of them
      */
-    private record SlackLink(AccountIdentityQuery.IdentityView view, boolean connected) {
+    private record SlackLink(AccountIdentityQuery.IdentityView view, boolean connected, List<String> slackUserIds) {
         String slackUserId() {
             return view.providerUserKey();
         }
@@ -145,17 +150,19 @@ public class SlackUserPreferencesService {
                     HttpStatus.CONFLICT, "Connect Slack again to allow the use of your channel messages.");
         }
 
-        String slackUserId = slackLink.slackUserId();
         Instant decidedAt = Instant.now();
-        boolean recorded = channelMessagesAllowed
-                ? participantConsentService.recordChannelMessageOptIn(
-                        workspaceId, requiredTeamId, slackUserId, decidedAt)
-                : participantConsentService.recordChannelMessageOptOut(
-                        workspaceId, requiredTeamId, slackUserId, accountId, decidedAt);
-        // A choice made in Slack with a later time keeps its place, so the answer shows what is stored.
-        boolean allowed = recorded
-                ? channelMessagesAllowed
-                : participantConsentService.channelMessagesAllowed(workspaceId, slackUserId);
+        boolean allowed = true;
+        for (String slackUserId : slackLink.slackUserIds()) {
+            boolean recorded = channelMessagesAllowed
+                    ? participantConsentService.recordChannelMessageOptIn(
+                            workspaceId, requiredTeamId, slackUserId, decidedAt)
+                    : participantConsentService.recordChannelMessageOptOut(
+                            workspaceId, requiredTeamId, slackUserId, accountId, decidedAt);
+            // A choice made in Slack with a later time keeps its place, so the answer shows what is stored.
+            allowed &= recorded
+                    ? channelMessagesAllowed
+                    : participantConsentService.channelMessagesAllowed(workspaceId, slackUserId);
+        }
         return toDto(accountId, binding, slackLink, allowed).orElseThrow(() -> notFound("Workspace is not available."));
     }
 
@@ -169,26 +176,38 @@ public class SlackUserPreferencesService {
     }
 
     /**
-     * The account's Slack link for each team: the enabled one, else the newest disabled one that the account still
-     * holds. A person who disconnected Slack, and maybe lost the Slack workspace too, still needs a way to withdraw the
-     * use of their channel messages. A disabled link stands in only while the account still holds its Slack user: no
-     * enabled link and no newer link of another account names that user, so no one withdraws for another person.
+     * The account's Slack links for each team, with every Slack user of the team that the account holds. A person who
+     * disconnected Slack, and maybe lost the Slack workspace too, still needs a way to withdraw the use of their
+     * channel messages. A disabled link counts only while the account still holds its Slack user: no enabled link and
+     * no newer link of another account names that user, so no one withdraws for another person.
      */
     private Map<String, SlackLink> slackLinksByTeam(long accountId, long slackProviderId) {
-        Map<String, SlackLink> byTeam = new LinkedHashMap<>();
-        accountIdentityQuery.activeLinksForAccount(accountId).stream()
-                .filter(link -> isSlackLink(link, slackProviderId))
-                .forEach(link -> byTeam.putIfAbsent(link.teamKey(), new SlackLink(link, true)));
+        Map<String, List<AccountIdentityQuery.IdentityView>> held = new LinkedHashMap<>();
         // linksForAccounts lists the oldest first.
         accountIdentityQuery.linksForAccounts(List.of(accountId)).getOrDefault(accountId, List.of()).reversed().stream()
                 .filter(link -> isSlackLink(link, slackProviderId))
-                .filter(link -> !byTeam.containsKey(link.teamKey()))
                 .filter(link -> accountIdentityQuery
                         .resolveHolderAccountId(slackProviderId, link.providerUserKey(), link.teamKey())
                         .filter(holder -> holder == accountId)
                         .isPresent())
-                .forEach(link -> byTeam.putIfAbsent(link.teamKey(), new SlackLink(link, false)));
+                .forEach(link -> held.computeIfAbsent(link.teamKey(), team -> new ArrayList<>())
+                        .add(link));
+        Map<String, SlackLink> byTeam = new LinkedHashMap<>();
+        accountIdentityQuery.activeLinksForAccount(accountId).stream()
+                .filter(link -> isSlackLink(link, slackProviderId))
+                .forEach(link -> byTeam.putIfAbsent(
+                        link.teamKey(), new SlackLink(link, true, slackUserIds(link, held.get(link.teamKey())))));
+        held.forEach((team, links) -> byTeam.computeIfAbsent(
+                team, ignored -> new SlackLink(links.getFirst(), false, slackUserIds(links.getFirst(), links))));
         return byTeam;
+    }
+
+    private static List<String> slackUserIds(
+            AccountIdentityQuery.IdentityView first, @Nullable List<AccountIdentityQuery.IdentityView> held) {
+        return Stream.concat(Stream.of(first), held == null ? Stream.empty() : held.stream())
+                .map(AccountIdentityQuery.IdentityView::providerUserKey)
+                .distinct()
+                .toList();
     }
 
     private static boolean isSlackLink(AccountIdentityQuery.IdentityView link, long slackProviderId) {
@@ -251,10 +270,13 @@ public class SlackUserPreferencesService {
             WorkspaceSummaryQuery.WorkspaceSummary workspace) {
         long workspaceId = workspace.id();
         String slackUserId = slackLink.slackUserId();
+        // The switch is on only while every Slack user of the account in the team is in use.
         boolean allowed = channelMessagesAllowed != null
                 ? channelMessagesAllowed
-                : !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, slackUserId);
+                : slackLink.slackUserIds().stream()
+                        .noneMatch(user ->
+                                participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
+                                        workspaceId, user));
         String teamId = binding.teamId();
         return new SlackUserWorkspacePreferencesDTO(
                 workspace.slug(),
