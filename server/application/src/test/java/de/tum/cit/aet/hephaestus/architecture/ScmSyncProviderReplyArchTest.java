@@ -25,7 +25,7 @@ class ScmSyncProviderReplyArchTest extends HephaestusArchitectureTest {
             "\\b(?:getStatusCode|statusCode|rawStatusCode)\\s*\\("
                     + "|\\bWebClientResponseException\\.(?:NotFound|Forbidden|Unauthorized|TooManyRequests)\\b"
                     + "|(?i)\\b(?:getFirst|get|header)\\s*\\(\\s*(?:HEADER_(?:RETRY_AFTER|RATE_(?:LIMIT|RESET|REMAINING))"
-                    + "|(?:HttpHeaders\\.)?RETRY_AFTER|\"(?:Retry-After|(?:X-)?RateLimit-[^\"]+)\"))");
+                    + "|(?:HttpHeaders\\.)?RETRY_AFTER|\"(?:Retry-After|(?:X-)?RateLimit-[^\"]+)\")");
 
     @Test
     void syncReadersUseProviderReply() throws IOException {
