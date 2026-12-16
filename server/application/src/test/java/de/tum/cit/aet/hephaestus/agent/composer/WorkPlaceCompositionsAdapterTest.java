@@ -320,10 +320,11 @@ class WorkPlaceCompositionsAdapterTest {
 
     /**
      * With no public Not met result, the work place has nothing to say, unless a Not met result stays private only
-     * because it names no linked author. Then the silence is withheld feedback, never a pass.
+     * because it names no linked author, or only because a feedback setting keeps it off the work. Then the silence is
+     * withheld feedback, never a pass.
      */
     @Test
-    void shouldTellAMissingLinkedAuthorFromNothingToSay() {
+    void shouldTellAMissingLinkedAuthorAndAWithholdingSettingFromNothingToSay() {
         when(jobs.findByIdAndWorkspaceId(eq(JOB), anyLong())).thenReturn(Optional.of(job()));
         var notMet = result(ResultOutcome.NOT_MET);
         var met = result(ResultOutcome.MET);
@@ -335,6 +336,13 @@ class WorkPlaceCompositionsAdapterTest {
 
         when(projection.unlinkedAuthorResultIds(any(), any())).thenReturn(Set.of(notMet.id()));
         assertThat(adapter.silence(SEALED)).contains(WorkPlaceCompositions.Silence.NO_LINKED_AUTHOR);
+
+        when(projection.unlinkedAuthorResultIds(any(), any())).thenReturn(Set.of());
+        when(projection.placeWithheldResultIds(any(), any())).thenReturn(Set.of(met.id()));
+        assertThat(adapter.silence(SEALED)).contains(WorkPlaceCompositions.Silence.NOTHING_TO_SAY);
+
+        when(projection.placeWithheldResultIds(any(), any())).thenReturn(Set.of(notMet.id()));
+        assertThat(adapter.silence(SEALED)).contains(WorkPlaceCompositions.Silence.NOT_ENABLED);
     }
 
     /**

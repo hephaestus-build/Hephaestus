@@ -1356,8 +1356,9 @@ A review with no public Not met result has no handoff.
 The decision then records why, for a person's review as for a work place's:
 
 - `NO_LINKED_AUTHOR`: a Not met result stays private only because it names no linked author. That feedback is withheld, and it is not a pass. This is a guard. An item review assigns each practice to a developer, so a normal seal does not reach it.
+- `NOT_ENABLED`: a Not met result of a linked author stays off the work only because of a setting. The practice's feedback mode is Off or On request, or the workspace turned work copies off. That feedback is withheld, and it is not a pass.
 - `REVIEW_PARTIAL`: the review is partial. A capture or evidence failure is never a claim about the work, so it is not a pass.
-- `NOTHING_TO_SAY`: any other review, such as an obvious pass. This includes a review whose results are all private for their feedback mode or work copy setting.
+- `NOTHING_TO_SAY`: any other review, such as an obvious pass.
 
 A handoff that expired records `HANDOFF_EXPIRED`, also after retention deleted it.
 So does a handoff that the seal could not build from its retained inputs, because no record keeps that failure apart from an expiry.

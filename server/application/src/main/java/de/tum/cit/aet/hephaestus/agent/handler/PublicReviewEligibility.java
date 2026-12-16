@@ -50,8 +50,28 @@ public class PublicReviewEligibility {
                 .collect(Collectors.toSet());
     }
 
+    /**
+     * The results of a linked author that only their practice's feedback places keep off the work: the practice is Off
+     * or On request, or the workspace turned work copies off.
+     */
+    public Set<UUID> placeWithheldResultIds(ReviewJob job, List<AdmittedResultSnapshot> results) {
+        return authorResults(job, results, false).stream()
+                .filter(result -> result.candidate().developerId() != null)
+                .map(AdmittedResultSnapshot::id)
+                .collect(Collectors.toSet());
+    }
+
     /** The results that every rule but the linked author lets reach the work. */
     private List<AdmittedResultSnapshot> publishable(ReviewJob job, List<AdmittedResultSnapshot> results) {
+        return authorResults(job, results, true);
+    }
+
+    /**
+     * The results about the reviewed item's author, at the pinned practice version, on an item that takes a copy on the
+     * work, whose feedback places let them reach the work unasked, or, with {@code onWork} false, do not.
+     */
+    private List<AdmittedResultSnapshot> authorResults(
+            ReviewJob job, List<AdmittedResultSnapshot> results, boolean onWork) {
         var review = reviews.find(job.getWorkspaceId(), job.getReviewId());
         if (review.isEmpty() || review.get().kind() != ReviewKind.ITEM) return List.of();
         var snapshot = review.get();
@@ -74,7 +94,8 @@ public class PublicReviewEligibility {
                                                 == result.candidate().practiceVersionId()
                                         && practice.definition().about() == AboutRole.AUTHOR)
                         && places.getOrDefault(result.candidate().practiceId(), FeedbackPlaces.of(FeedbackMode.OFF))
-                                .allowsUnasked(FeedbackDestination.ON_WORK))
+                                        .allowsUnasked(FeedbackDestination.ON_WORK)
+                                == onWork)
                 .toList();
     }
 
