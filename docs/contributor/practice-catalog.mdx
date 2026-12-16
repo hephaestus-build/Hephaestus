@@ -83,7 +83,7 @@ Each bundled practice declares it in `identity`, beside its kind:
 "identity": {
   "domain": "software-engineering",
   "key": "states-how-to-verify",
-  "classes": [["v6:<first digest>", "v6:<digest of a reworded version>"]],
+  "classes": [["v7:<first digest>", "v7:<digest of a reworded version>"]],
   "related": ["software-engineering/ships-tests-with-the-change"],
   "formerly": ["software-engineering/verification-steps"]
 }
@@ -97,7 +97,9 @@ Each bundled practice declares it in `identity`, beside its kind:
   An edit can leave the judgment the same, such as a fix of a spelling error.
   Then add the new digest to the old group in the same release as the edit. A stored class never changes, so a group added later does not reach versions stored before it.
   A released digest can be in no group. To add it to a class, put it first in a new group. The release check cannot see such a digest, because the catalog does not list it.
-  A new version of the digest function, such as `v7` after `v6`, changes every digest. For each catalog definition, that release adds the new digest to the group of the old one.
+  A new version of the digest function changes every digest.
+  If the judgment uses the same fields, add each catalog definition's new digest to its old group.
+  Do this in the same release.
   A digest that no declared class lists keeps no class across the bump. An example is the digest of a version that a workspace edited.
 - `related` links other catalog practices for the reader. It never adds their counts together.
 - `formerly` lists the keys that the practice had before. A version with a former key gets the classes of this practice.
@@ -136,8 +138,11 @@ A practice version stores `identity_key` and `comparability_class` when it is wr
 - Any other practice gets `local/<workspace id>/<practice id>`. That key is not portable and never leaves its workspace.
 - Each later version keeps the key of the practice's earlier versions. A catalog edit cannot move a practice to another identity.
 - The class is the declared class of the review digest at the time of the write, or that digest itself.
-  The upgrade refreshes stored digests to version 7.
-  Existing versions and growth points keep their original classes.
+
+The upgrade recomputes the stored digests with version 7. Existing practice versions and growth points keep their original classes.
+Version 6 grouped definitions with different names or reasons. Both fields affect the judgment.
+Do not group a version 7 digest with a version 6 digest, even for a bundled practice.
+The first new version after the upgrade starts a new class, even if only `lineNotes` changed.
 
 The database refuses a change to either column after it is set.
 The upgrade runs with every role stopped, so no server of the previous release writes a version without them.
