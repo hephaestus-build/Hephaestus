@@ -128,6 +128,34 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
+    void shouldOrderThreadsBySlackRepliesWhenTheAppRepliedLastInTheOlderThread() {
+        long workspaceId = workspace.getId();
+        Conversation a = conversations.openThread(
+                workspaceId, slackQuestion("First topic", "1.0").question().getId());
+        Conversation b = conversations.openThread(
+                workspaceId, slackQuestion("Second topic", "2.0").question().getId());
+        Conversation appOnly = conversations.openThread(
+                workspaceId, slackQuestion("Third topic", "3.0").question().getId());
+
+        ask(appOnly, "Only an app reply");
+        slackQuestion(a, "Older Slack reply", "4.0");
+        slackQuestion(b, "Newer Slack reply", "5.0");
+        ask(a, "Latest app reply");
+
+        assertThat(entryRepository.findThreadSummariesOfMain(workspaceId, main.getId(), Set.of("SLACK"), false, 10))
+                .extracting(ConversationEntryRepository.ThreadSummary::getConversationId)
+                .containsExactly(b.getId(), a.getId());
+        assertThat(entryRepository.findThreadSummariesOfMain(
+                        workspaceId,
+                        main.getId(),
+                        EVERY_SURFACE.stream().map(Enum::name).toList(),
+                        true,
+                        10))
+                .extracting(ConversationEntryRepository.ThreadSummary::getConversationId)
+                .containsExactly(a.getId(), b.getId(), appOnly.getId());
+    }
+
+    @Test
     void shouldKeepNoCopyOfTheEarlierWordsWhenTheDeveloperEditsASlackMessageAfterItsTurnRan() {
         ConversationTurnService.Submission submission = slackQuestion("My token is tk-123", "1.5");
         ConversationTurn turn = claim(submission);
@@ -872,9 +900,13 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private ConversationTurnService.Submission slackQuestion(String text, String ts) {
+        return slackQuestion(main, text, ts);
+    }
+
+    private ConversationTurnService.Submission slackQuestion(Conversation conversation, String text, String ts) {
         return turns.submit(
                 workspace.getId(),
-                main.getId(),
+                conversation.getId(),
                 new ConversationTurnService.Question(
                         ConversationTurn.Surface.SLACK, text, "slack:T:D:" + ts, ts, null));
     }
