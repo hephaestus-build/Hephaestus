@@ -872,12 +872,11 @@ void test("code that a folder owner merges runs only for a pull request and a me
 			const label = `${file}#${String(key)}`;
 			guarded.push(label);
 			const condition = asString(value.get("if"), `${label} needs an event guard`);
-			const inputs = Object.fromEntries(
-				[...condition.matchAll(/inputs\.(?<name>\w+)/gu)].map((match) => [
-					match.groups?.name,
-					match.groups?.name === "should_skip" ? "false" : "true",
-				]),
-			);
+			const inputs: Record<string, string> = {};
+			for (const match of condition.matchAll(/inputs\.(?<name>\w+)/gu)) {
+				const name = asString(match.groups?.name, `${label} input`);
+				inputs[name] = name === "should_skip" ? "false" : "true";
+			}
 			for (const [event, expected] of [
 				["pull_request", "true"],
 				["merge_group", "true"],
