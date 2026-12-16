@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { ReviewContext } from "@/api/types.gen";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
-import { sweepControlsOn } from "@/test/confirm-sweep";
+import { SWEEP_TIMEOUT, sweepControlsOn } from "@/test/confirm-sweep";
 import {
 	accountHandlers,
 	instanceHandlers,
@@ -61,21 +61,25 @@ describe("the confirm sweep over the pages that open_page opens", () => {
 				"A control whose press writes takes data-agent-confirm with one sentence that says what it does (ADR 0170 decision 3).",
 			).toStrictEqual([]);
 		},
-		60_000,
+		SWEEP_TIMEOUT,
 	);
 
-	it("reaches the controls it checks, so an empty result is not a pass by default", async () => {
-		const settings = await sweep(pageOf("user-settings"));
-		expect(settings.checked).toStrictEqual(
-			expect.arrayContaining([
-				expect.stringMatching(/: "Leave Acme"$/u),
-				// Found by the press, not by its kind: a plain button that sends a request.
-				expect.stringMatching(/: "Request export"$/u),
-			]),
-		);
-		const form = await sweep(pageOf("create-practice"));
-		expect(form.checked).toStrictEqual(
-			expect.arrayContaining([expect.stringMatching(/: "Create practice"$/u)]),
-		);
-	}, 60_000);
+	it(
+		"reaches the controls it checks, so an empty result is not a pass by default",
+		async () => {
+			const settings = await sweep(pageOf("user-settings"));
+			expect(settings.checked).toStrictEqual(
+				expect.arrayContaining([
+					expect.stringMatching(/: "Leave Acme"$/u),
+					// Found by the press, not by its kind: a plain button that sends a request.
+					expect.stringMatching(/: "Request export"$/u),
+				]),
+			);
+			const form = await sweep(pageOf("create-practice"));
+			expect(form.checked).toStrictEqual(
+				expect.arrayContaining([expect.stringMatching(/: "Create practice"$/u)]),
+			);
+		},
+		SWEEP_TIMEOUT,
+	);
 });
