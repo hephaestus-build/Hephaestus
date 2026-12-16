@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -180,26 +179,15 @@ public class SlackUserPreferencesService {
         accountIdentityQuery.activeLinksForAccount(accountId).stream()
                 .filter(link -> isSlackLink(link, slackProviderId))
                 .forEach(link -> byTeam.putIfAbsent(link.teamKey(), new SlackLink(link, true)));
-        Map<String, AccountIdentityQuery.IdentityView> newestDisabled =
-                accountIdentityQuery
-                        .linksForAccounts(List.of(accountId))
-                        .getOrDefault(accountId, List.of())
-                        .reversed()
-                        .stream()
-                        .filter(link -> isSlackLink(link, slackProviderId))
-                        .filter(link -> !byTeam.containsKey(link.teamKey()))
-                        .collect(Collectors.toMap(
-                                AccountIdentityQuery.IdentityView::teamKey,
-                                Function.identity(),
-                                (newest, ignored) -> newest,
-                                LinkedHashMap::new));
-        newestDisabled.forEach((teamId, link) -> {
-            boolean held = accountIdentityQuery
-                    .resolveHolderAccountId(slackProviderId, link.providerUserKey(), teamId)
-                    .filter(holder -> holder == accountId)
-                    .isPresent();
-            if (held) byTeam.put(teamId, new SlackLink(link, false));
-        });
+        // linksForAccounts lists the oldest first: a team takes the newest disabled link that this account still holds.
+        accountIdentityQuery.linksForAccounts(List.of(accountId)).getOrDefault(accountId, List.of()).reversed().stream()
+                .filter(link -> isSlackLink(link, slackProviderId))
+                .filter(link -> !byTeam.containsKey(link.teamKey()))
+                .filter(link -> accountIdentityQuery
+                        .resolveHolderAccountId(slackProviderId, link.providerUserKey(), link.teamKey())
+                        .filter(holder -> holder == accountId)
+                        .isPresent())
+                .forEach(link -> byTeam.putIfAbsent(link.teamKey(), new SlackLink(link, false)));
         return byTeam;
     }
 
