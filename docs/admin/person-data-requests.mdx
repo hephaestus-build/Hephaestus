@@ -318,6 +318,7 @@ The erasure is admitted and keeps its hold.
 This applies to an erasure that you start, to an account deletion, and to an erasure that recovery replays after a restore.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`, and it does not start again by itself.
 Recovery does not stop startup for it.
+
 The preview and the request list the copy as `Feedback copy <copy id> of feedback <feedback id>: unresolved provider write`.
 The server log event `person_data.erasure.failed` holds the refusal in `person_data.refusal`.
 The refusal also names the review and the workspace of the copy.
