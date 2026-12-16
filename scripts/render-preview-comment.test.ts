@@ -30,27 +30,37 @@ function git(root: string, ...arguments_: string[]): string {
 	}).trim();
 }
 
-async function repository(...changedFiles: string[]): Promise<{ base: string; root: string }> {
+/**
+ * A repository whose HEAD is a pull request's merge commit, as the pull_request checkout gives it: the first parent
+ * is main, the second the pull request, which branched from main before `mainFiles` landed there.
+ */
+async function repository(changedFiles: string[], mainFiles: string[] = []): Promise<string> {
 	const root = await mkdtemp(path.resolve(tmpdir(), "preview-comment-"));
 	roots.push(root);
-	git(root, "init", "--quiet");
+	git(root, "init", "--quiet", "--initial-branch=main");
 	git(root, "config", "user.email", "test@example.invalid");
 	git(root, "config", "user.name", "Test");
 	await writeFile(path.resolve(root, "seed"), "seed");
 	git(root, "add", ".");
 	git(root, "commit", "--quiet", "-m", "seed");
-	const base = git(root, "rev-parse", "HEAD");
-	for (const changedFile of changedFiles) {
-		await mkdir(path.dirname(path.resolve(root, changedFile)), { recursive: true });
-		await writeFile(path.resolve(root, changedFile), "changed");
-	}
-	git(root, "add", ".");
-	git(root, "commit", "--quiet", "-m", "change");
-	return { base, root };
+	const commit = async (files: string[], message: string) => {
+		for (const file of files) {
+			await mkdir(path.dirname(path.resolve(root, file)), { recursive: true });
+			await writeFile(path.resolve(root, file), message);
+		}
+		git(root, "add", ".");
+		git(root, "commit", "--quiet", "--allow-empty", "-m", message);
+	};
+	git(root, "switch", "--quiet", "-c", "pull-request");
+	await commit(changedFiles, "change");
+	git(root, "switch", "--quiet", "main");
+	await commit(mainFiles, "main moves on");
+	git(root, "merge", "--quiet", "--no-ff", "-m", "merge", "pull-request");
+	return root;
 }
 
-async function render(root: string, base: string, directory: string): Promise<string> {
-	execFileSync("node", [script, directory, "https://preview.example/", base, "comments.json"], {
+async function render(root: string, directory: string): Promise<string> {
+	execFileSync("node", [script, directory, "https://preview.example/", "comments.json"], {
 		cwd: root,
 		stdio: "pipe",
 		env: environmentForGitFixture({
@@ -67,7 +77,7 @@ async function render(root: string, base: string, directory: string): Promise<st
 }
 
 void test("links only stories from changed files to their canvases", async () => {
-	const { base, root } = await repository("webapp/src/Button.stories.tsx");
+	const root = await repository(["webapp/src/Button.stories.tsx"]);
 	await mkdir(path.resolve(root, "build"));
 	await writeFile(
 		path.resolve(root, "build/index.json"),
@@ -100,7 +110,7 @@ void test("links only stories from changed files to their canvases", async () =>
 			},
 		}),
 	);
-	const comment = await render(root, base, "build");
+	const comment = await render(root, "build");
 	assert.match(comment, /Stories of changed files/u);
 	assert.ok(comment.includes("#### UI/Button (2)"));
 	assert.ok(comment.includes(String.raw`[Primary \[default\]]`));
@@ -121,8 +131,38 @@ void test("links only stories from changed files to their canvases", async () =>
 	assert.doesNotMatch(comment, /not-the-checked-out-commit/u);
 });
 
+void test("leaves out stories that main changed after the pull request branched", async () => {
+	const root = await repository(
+		["webapp/src/Button.stories.tsx"],
+		["webapp/src/Other.stories.tsx"],
+	);
+	await mkdir(path.resolve(root, "build"));
+	await writeFile(
+		path.resolve(root, "build/index.json"),
+		JSON.stringify({
+			entries: {
+				"button--primary": {
+					importPath: "./src/Button.stories.tsx",
+					name: "Primary",
+					title: "UI/Button",
+					type: "story",
+				},
+				"other--main": {
+					importPath: "./src/Other.stories.tsx",
+					name: "Main",
+					title: "Other",
+					type: "story",
+				},
+			},
+		}),
+	);
+	const comment = await render(root, "build");
+	assert.match(comment, /button--primary/u);
+	assert.doesNotMatch(comment, /other--main/u);
+});
+
 void test("links the stories of a changed component whose story file did not change", async () => {
-	const { base, root } = await repository("webapp/src/Button.tsx");
+	const root = await repository(["webapp/src/Button.tsx"]);
 	await mkdir(path.resolve(root, "build"));
 	await writeFile(
 		path.resolve(root, "build/index.json"),
@@ -151,14 +191,14 @@ void test("links the stories of a changed component whose story file did not cha
 			},
 		}),
 	);
-	const comment = await render(root, base, "build");
+	const comment = await render(root, "build");
 	assert.match(comment, /Stories of changed files \(1\)/u);
 	assert.match(comment, /\?path=\/story\/button--primary/u);
 	assert.doesNotMatch(comment, /gallery--all|card--default/u);
 });
 
 void test("shows all 106 stories without truncation or disclosure controls", async () => {
-	const { base, root } = await repository("webapp/src/Button.stories.tsx");
+	const root = await repository(["webapp/src/Button.stories.tsx"]);
 	await mkdir(path.resolve(root, "build"));
 	await writeFile(
 		path.resolve(root, "build/index.json"),
@@ -176,7 +216,7 @@ void test("shows all 106 stories without truncation or disclosure controls", asy
 			),
 		}),
 	);
-	const comment = await render(root, base, "build");
+	const comment = await render(root, "build");
 	assert.match(comment, /Stories of changed files \(106\)/u);
 	assert.match(comment, /#### Button \(106\)/u);
 	for (let index = 0; index < 106; index += 1) {
@@ -186,10 +226,10 @@ void test("shows all 106 stories without truncation or disclosure controls", asy
 });
 
 void test("does not claim files are unchanged when they have no published stories", async () => {
-	const { base, root } = await repository("webapp/src/Button.stories.tsx");
+	const root = await repository(["webapp/src/Button.stories.tsx"]);
 	await mkdir(path.resolve(root, "build"));
 	await writeFile(path.resolve(root, "build/index.json"), JSON.stringify({ entries: {} }));
-	const comment = await render(root, base, "build");
+	const comment = await render(root, "build");
 	assert.match(
 		comment,
 		/Stories of changed files\n\nNo published stories found for changed files\./u,
@@ -197,7 +237,7 @@ void test("does not claim files are unchanged when they have no published storie
 });
 
 void test("rejects an invalid Storybook index instead of publishing an empty result", async () => {
-	const { base, root } = await repository("webapp/src/Button.stories.tsx");
+	const root = await repository(["webapp/src/Button.stories.tsx"]);
 	await mkdir(path.resolve(root, "build"));
 	for (const index of [
 		{},
@@ -218,7 +258,7 @@ void test("rejects an invalid Storybook index instead of publishing an empty res
 	]) {
 		await writeFile(path.resolve(root, "build/index.json"), JSON.stringify(index));
 		await assert.rejects(
-			render(root, base, "build"),
+			render(root, "build"),
 			/Storybook (?:index\.entries|entry button--primary\.(?:importPath|componentPath)) must be/u,
 		);
 	}

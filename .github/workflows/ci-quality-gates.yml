@@ -155,11 +155,19 @@ jobs:
         if: env.QUALITY_LEG == 'webapp-report'
         run: node scripts/select-shard-blobs.ts "$RUNNER_TEMP/webapp-test-blobs" webapp/test-results/blobs
 
+      # A pull request's checkout is its merge commit, whose first parent is the base it merged into. The event's
+      # base.sha stays where the base stood at the last base update, and main's later commits would count as the
+      # pull request's own in the contract and prose gates.
+      - name: Resolve the pull request's base
+        id: pr_base
+        if: github.event_name == 'pull_request'
+        run: echo "sha=$(git rev-parse --verify HEAD^1)" >> "$GITHUB_OUTPUT"
+
       - name: Quality gates
         env:
           GITHUB_TOKEN: ${{ github.token }}
           LEG: ${{ env.QUALITY_LEG }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_BASE_SHA: ${{ steps.pr_base.outputs.sha }}
           # A merge group's bundle budget starts where the group leaves main, so a group behind another
           # judges the pull requests ahead of it too, each against the entry before it. A pull request uses
           # its merge base.
@@ -633,10 +641,9 @@ jobs:
         if: github.event_name == 'pull_request' && startsWith(steps.chromatic.outputs.storybookUrl, 'http')
         env:
           CHROMATIC_STORYBOOK_URL: ${{ steps.chromatic.outputs.storybookUrl }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: >-
           node scripts/render-preview-comment.ts webapp/storybook-static
-          "$CHROMATIC_STORYBOOK_URL" "$BASE_SHA" "$RUNNER_TEMP/storybook-preview.json"
+          "$CHROMATIC_STORYBOOK_URL" "$RUNNER_TEMP/storybook-preview.json"
       - name: Publish Storybook preview links
         if: github.event_name == 'pull_request' && startsWith(steps.chromatic.outputs.storybookUrl, 'http')
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0

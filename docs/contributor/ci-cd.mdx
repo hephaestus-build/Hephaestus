@@ -2171,7 +2171,10 @@ vp run typecheck:agents      # Agent + practice script TypeScript
 ## Static preview comments
 
 The Storybook preview lists every published story whose story file or component file changed.
-It uses the built Storybook index, not guessed routes.
+A changed file is one that the pull request changed: the check compares the merge commit with its first parent.
+A file that changed only on `main` after the pull request branched is not in the list.
+
+The preview uses the built Storybook index, not guessed routes.
 The index names a story's component file (`componentPath`) only when the story's `meta` names its `component`.
 The list does not follow imports.
 Thus, a change to a hook, a design token or a component that another component renders does not add the stories of that other component.

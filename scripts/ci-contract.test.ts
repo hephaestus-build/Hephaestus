@@ -406,7 +406,8 @@ void describe("ci-contract: tooling", () => {
 			storybook,
 			/CHROMATIC_STORYBOOK_URL: \$\{\{ steps\.chromatic\.outputs\.storybookUrl \}\}/u,
 		);
-		assert.match(storybook, /github\.event\.pull_request\.base\.sha/u);
+		// The script diffs the merge commit against its first parent. The event's base.sha can be older.
+		assert.doesNotMatch(storybook, /pull_request\.base\.sha/u);
 		assert.match(
 			storybook,
 			/PREVIEW_COMMENT_PATH: \$\{\{ runner\.temp \}\}\/storybook-preview\.json/u,
@@ -989,7 +990,12 @@ void test("the prose gate ratchets on Linux and Windows with the base history", 
 	}
 	assert.equal(
 		namedStep(workflow, ["jobs", "quality"], "Quality gates").getIn(["env", "PR_BASE_SHA"]),
-		`\${{ github.event.pull_request.base.sha }}`,
+		`\${{ steps.pr_base.outputs.sha }}`,
+	);
+	// The merge commit's first parent, not the event's base.sha, which can be older than the base it merged into.
+	assert.match(
+		String(namedStep(workflow, ["jobs", "quality"], "Resolve the pull request's base").get("run")),
+		/git rev-parse --verify HEAD\^1/u,
 	);
 });
 

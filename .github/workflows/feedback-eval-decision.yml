@@ -120,7 +120,9 @@ jobs:
       - name: Resolve the head and the merge base
         id: resolve
         env:
-          BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || inputs.base }}
+          # A pull request names its base branch: the event's base.sha can be older than the commit the head
+          # branched from, and its merge base would then hand main's later commits to the candidate arm.
+          BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.ref || inputs.base }}
         run: |
           # The input reaches git only as a revision, never as an option.
           case "$BASE_REF" in

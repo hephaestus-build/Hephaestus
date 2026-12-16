@@ -11,7 +11,7 @@ function argument(index: number): string {
 	const value = process.argv[index];
 	if (!isSet(value)) {
 		throw new Error(
-			"Usage: render-preview-comment <storybook-static-directory> <preview-url> <base-sha> <output>",
+			"Usage: render-preview-comment <storybook-static-directory> <preview-url> <output>",
 		);
 	}
 	return value;
@@ -19,11 +19,13 @@ function argument(index: number): string {
 
 const artifactDirectory = argument(2);
 const previewUrl = argument(3);
-const baseSha = argument(4);
-const output = argument(5);
+const output = argument(4);
 
+// The checkout is the pull request's merge commit. Its first parent is the base it merged into, so the diff is the
+// pull request's own change. The event's base.sha is where the base stood at the last base update, and main's later
+// commits would count as changed.
 const changedFiles = new Set(
-	execFileSync("git", ["diff", "--name-only", "--diff-filter=ACMRT", "-z", `${baseSha}...HEAD`], {
+	execFileSync("git", ["diff", "--name-only", "--diff-filter=ACMRT", "-z", "HEAD^1", "HEAD"], {
 		encoding: "utf8",
 		maxBuffer: CAPTURE_LIMIT_BYTES,
 	})

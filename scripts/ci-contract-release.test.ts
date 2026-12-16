@@ -882,11 +882,12 @@ void describe("ci-contract: release", () => {
 		const secretScan = stepInputs(namedStep(workflow, scanPath, "Secret detection"));
 		assert.equal(secretScan.get("image"), "ghcr.io/trufflesecurity/trufflehog");
 		assert.match(String(secretScan.get("version")), /^\d+\.\d+\.\d+@sha256:[a-f0-9]{64}$/u);
+		assert.equal(workflow.getIn([...scanPath, "env", "EVENT_BASE"]), undefined);
 		assert.equal(
-			workflow.getIn([...scanPath, "env", "EVENT_BASE"]),
-			`\${{ github.event.pull_request.base.sha || inputs.merge_group_base || github.event.before || '' }}`,
+			namedStep(workflow, scanPath, "Resolve the event base").getIn(["env", "GROUP_OR_PUSH_BASE"]),
+			`\${{ inputs.merge_group_base || github.event.before || '' }}`,
 		);
-		assert.equal(secretScan.get("base"), `\${{ env.EVENT_BASE }}`);
+		assert.equal(secretScan.get("base"), `\${{ steps.event.outputs.base }}`);
 		assert.equal(
 			secretScan.get("head"),
 			`\${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}`,
@@ -931,6 +932,7 @@ void describe("ci-contract: release", () => {
 			/if \[ "\$WHOLE_TREE" != true \] && \[ -n "\$EVENT_BASE" \]; then\n\s+git worktree add --detach "\$RUNNER_TEMP\/dependency-base" "\$EVENT_BASE"\n\s+\(cd "\$RUNNER_TEMP\/dependency-base" && scan "\$RUNNER_TEMP\/dependencies-base\.json"\)/u,
 		);
 		assert.equal(scanStep.getIn(["env", "WHOLE_TREE"]), `\${{ inputs.whole-tree }}`);
+		assert.equal(scanStep.getIn(["env", "EVENT_BASE"]), `\${{ steps.event.outputs.base }}`);
 		const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		assert.equal(
 			cicd.getIn(["jobs", "Security", "with", "whole-tree"]),
@@ -966,13 +968,67 @@ void describe("ci-contract: release", () => {
 		assert.deepEqual(faults, [], "security/trivy-dependency-ignore.yaml entries");
 	});
 
+	void test("measures a pull request from the base its merge commit merged into, not the event's stale base", async (context) => {
+		const workflow = parseDocument(
+			await readFile(".github/workflows/ci-security-scan.yml", "utf8"),
+		);
+		const resolveStep = namedStep(workflow, ["jobs", "security-scan"], "Resolve the event base");
+		const directory = await mkdtemp(path.join(tmpdir(), "event-base-"));
+		context.after(async () => rm(directory, { recursive: true, force: true }));
+		const env = environmentForGitFixture();
+		const git = (...args: string[]) => {
+			const result = spawnSync(
+				"git",
+				["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
+				{ cwd: directory, env, encoding: "utf8" },
+			);
+			assert.equal(result.status, 0, result.stderr);
+			return result.stdout.trim();
+		};
+		git("init", "-q", "--initial-branch=main");
+		git("commit", "-q", "--allow-empty", "-m", "the event's base.sha");
+		const stale = git("rev-parse", "HEAD");
+		git("switch", "-q", "-c", "pull-request");
+		git("commit", "-q", "--allow-empty", "-m", "change");
+		git("switch", "-q", "main");
+		git("commit", "-q", "--allow-empty", "-m", "main moves on");
+		const main = git("rev-parse", "HEAD");
+		git("merge", "-q", "--no-ff", "-m", "merge", "pull-request");
+		const output = path.join(directory, "output");
+		const resolve = async (event: string) => {
+			await writeFile(output, "");
+			const result = spawnSync(
+				"bash",
+				["--noprofile", "--norc", "-e", "-c", String(resolveStep.get("run"))],
+				{
+					cwd: directory,
+					encoding: "utf8",
+					env: {
+						...env,
+						GITHUB_EVENT_NAME: event,
+						GROUP_OR_PUSH_BASE: stale,
+						GITHUB_OUTPUT: output,
+					},
+				},
+			);
+			assert.equal(result.status, 0, result.stderr);
+			return readFile(output, "utf8");
+		};
+		assert.equal(await resolve("pull_request"), `base=${main}\n`);
+		assert.equal(await resolve("merge_group"), `base=${stale}\n`);
+	});
+
 	void test("judges released migrations against the base of every pre-merge event", async (context) => {
 		const workflow = parseDocument(
 			await readFile(".github/workflows/ci-security-scan.yml", "utf8"),
 		);
 		const scanPath = ["jobs", "security-scan"];
 		const baseline = namedStep(workflow, scanPath, "Resolve released-chain baseline");
-		assert.equal(baseline.get("env"), undefined, "the step reads the job's one EVENT_BASE");
+		assert.equal(
+			baseline.getIn(["env", "EVENT_BASE"]),
+			`\${{ steps.event.outputs.base }}`,
+			"the step reads the one event base",
+		);
 		assert.equal(
 			namedStep(workflow, scanPath, "Changelog immutability guard").get("if"),
 			"steps.baseline.outputs.base != ''",
