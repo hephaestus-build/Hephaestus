@@ -119,6 +119,15 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - A test fails when an experiment starts or a dataset is released with no journal bucket configured.
 - `PrivacyRestoreDrill` restores a database snapshot. It fails when a later fact is not in effect again. It also fails when an invalid object does not stop startup, or a person does not see the notice once.
 
+## Update — 2026-12-09: a restore records `restored_at` instead of replacing feed epochs
+
+Decision 8 said that the recovery "replaces every feed epoch, so each client reads again".
+Hephaestus has no feed and no epoch, and a universal feed is not planned.
+The recovery now records `instance_settings.restored_at` and `restore_point` in the transaction that records the replayed facts, once for each recovery point.
+Each client drops its cached data when it reads a `restored_at` that it has not seen.
+A later feed uses `restored_at` as its epoch base.
+Decision 12's notice is `GET` and `PUT /user/restore-notice`: `account.restore_notice_dismissed_at` holds the `restored_at` that the person dismissed, so a dismissal holds on every device and never hides a later restore.
+
 ## Revisit trigger
 
 - A restore drill finds a fact that the journal did not hold.

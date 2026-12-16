@@ -4251,6 +4251,19 @@ export const DeliveryEvidenceSchema = {
 	required: ["deliveryStatus"],
 } as const;
 
+export const DismissRestoreNoticeRequestSchema = {
+	type: "object",
+	description:
+		"The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.",
+	properties: {
+		restoredAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["restoredAt"],
+} as const;
+
 export const DispatchHoldEvidenceSchema = {
 	type: "object",
 	properties: {
@@ -14020,6 +14033,26 @@ export const ResourceCountsSchema = {
 		},
 	},
 	required: ["errored", "pending", "stale", "total"],
+} as const;
+
+export const RestoreNoticeSchema = {
+	type: "object",
+	description:
+		"What a person sees after a database restore: when it finished, the time of the backup that the database came from,\n and whether they dismissed the notice for this restore.",
+	properties: {
+		dismissed: {
+			type: "boolean",
+		},
+		restorePoint: {
+			type: "string",
+			format: "date-time",
+		},
+		restoredAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["dismissed", "restorePoint", "restoredAt"],
 } as const;
 
 export const ResultCoverageSchema = {

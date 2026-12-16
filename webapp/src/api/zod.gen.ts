@@ -915,6 +915,13 @@ export const zDeliveredFeedbackPractice = z.object({
 	slug: z.string(),
 });
 
+/**
+ * The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.
+ */
+export const zDismissRestoreNoticeRequest = z.object({
+	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
 export const zDispatchHoldEvidence = z.object({
 	admitted: z.int(),
 	congested: z.int(),
@@ -4411,6 +4418,16 @@ export const zResourceCounts = z.object({
 	pending: z.int(),
 	stale: z.int(),
 	total: z.int(),
+});
+
+/**
+ * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
+ * and whether they dismissed the notice for this restore.
+ */
+export const zRestoreNotice = z.object({
+	dismissed: z.boolean(),
+	restorePoint: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
 export const zResultCoverage = z.object({

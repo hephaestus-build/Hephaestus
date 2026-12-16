@@ -56,6 +56,7 @@ import type {
 	CreateTeamProjectJoinLinkResponse,
 	CreateWorkspaceResponse,
 	DeclineGitHubInstallationResponse,
+	DismissRestoreNoticeResponse,
 	DoneCardCommand,
 	EditMyProductFeedbackDraftResponse,
 	ExchangeClientSignInResponse,
@@ -105,6 +106,7 @@ import type {
 	GetPublicActivityResponse,
 	GetPublicUsagePeriodResponse,
 	GetPublicUsageResponse,
+	GetRestoreNoticeResponse,
 	GetReviewFeedbackResponse,
 	GetReviewLineageResponse,
 	GetReviewOverviewResponse,
@@ -1207,6 +1209,30 @@ export const listPersonDataDeliveriesResponseTransformer = async (
 	data: any,
 ): Promise<ListPersonDataDeliveriesResponse> => {
 	data = data.map((item: any) => personDataDeliverySchemaResponseTransformer(item));
+	return data;
+};
+
+const restoreNoticeSchemaResponseTransformer = (data: any) => {
+	data.restorePoint = new Date(data.restorePoint);
+	data.restoredAt = new Date(data.restoredAt);
+	return data;
+};
+
+export const getRestoreNoticeResponseTransformer = async (
+	data: any,
+): Promise<GetRestoreNoticeResponse> => {
+	if (data) {
+		data = restoreNoticeSchemaResponseTransformer(data);
+	}
+	return data;
+};
+
+export const dismissRestoreNoticeResponseTransformer = async (
+	data: any,
+): Promise<DismissRestoreNoticeResponse> => {
+	if (data) {
+		data = restoreNoticeSchemaResponseTransformer(data);
+	}
 	return data;
 };
 

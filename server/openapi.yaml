@@ -7036,6 +7036,69 @@ paths:
       summary: Show or hide yourself and finish this workspace's onboarding
       tags:
       - public-activity-onboarding
+  /user/restore-notice:
+    get:
+      operationId: getRestoreNotice
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreNotice"
+          description: The notice
+        "204":
+          description: "The instance was never restored, or the account is newer than\
+            \ the restore"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the notice of the last restore
+      tags:
+      - Account
+    put:
+      description: Hides the notice on every device. A restoredAt of an older restore
+        changes nothing.
+      operationId: dismissRestoreNotice
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DismissRestoreNoticeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreNotice"
+          description: The notice
+        "204":
+          description: "The instance was never restored, or the account is newer than\
+            \ the restore"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Dismiss the notice of the last restore
+      tags:
+      - Account
   /user/sessions:
     delete:
       description: |-
@@ -24967,6 +25030,16 @@ components:
           $ref: "#/components/schemas/PracticeDeliveryStatus"
       required:
       - deliveryStatus
+    DismissRestoreNoticeRequest:
+      type: object
+      description: The <code>restoredAt</code> of the notice that the person saw.
+        A value of an older restore dismisses nothing.
+      properties:
+        restoredAt:
+          type: string
+          format: date-time
+      required:
+      - restoredAt
     DispatchHoldEvidence:
       type: object
       properties:
@@ -33121,6 +33194,24 @@ components:
       - pending
       - stale
       - total
+    RestoreNotice:
+      type: object
+      description: |-
+        What a person sees after a database restore: when it finished, the time of the backup that the database came from,
+         and whether they dismissed the notice for this restore.
+      properties:
+        dismissed:
+          type: boolean
+        restorePoint:
+          type: string
+          format: date-time
+        restoredAt:
+          type: string
+          format: date-time
+      required:
+      - dismissed
+      - restorePoint
+      - restoredAt
     ResultCoverage:
       discriminator:
         propertyName: source
