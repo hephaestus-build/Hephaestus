@@ -255,13 +255,7 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 workspace.getId(),
                 conversation.getId(),
                 new ConversationEntryDraft(
-                        ConversationEntry.Kind.USER,
-                        ConversationEntry.Surface.SLACK,
-                        text,
-                        null,
-                        null,
-                        null,
-                        null));
+                        ConversationEntry.Kind.USER, ConversationEntry.Surface.SLACK, text, null, null, null, null));
     }
 
     private ConversationEntry hephaestus(Workspace workspace, Conversation conversation, String text) {
