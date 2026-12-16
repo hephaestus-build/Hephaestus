@@ -1184,13 +1184,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .getId();
         personData.requestErasure(requestId, administratorId, false, false);
         // The user step runs after the installation step and erases the provider login. It fails once, so the first
-        // pass stops after the rename, and the Resume still finds a workspace installed on the login.
+        // pass stops after the rename, and the Resume still finds a workspace installed on the login. The trigger
+        // matches the row, not a changed login: the step writes 'erased-' || user id, which is the login itself
+        // when the user id equals the workspace id (#6688).
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         ownerJdbc.execute("""
                 CREATE FUNCTION test_stop_user_step() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'test stops the user step'; END $$;
                 CREATE TRIGGER test_stop_user_step BEFORE UPDATE ON "user"
-                   FOR EACH ROW WHEN (NEW.id=%d AND NEW.login IS DISTINCT FROM OLD.login)
+                   FOR EACH ROW WHEN (NEW.id=%d)
                    EXECUTE FUNCTION test_stop_user_step();
                 """.formatted(userId));
         try {
