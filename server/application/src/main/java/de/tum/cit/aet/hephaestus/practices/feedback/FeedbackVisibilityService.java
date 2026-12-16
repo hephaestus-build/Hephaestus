@@ -48,13 +48,6 @@ public class FeedbackVisibilityService {
                 .findFirst();
     }
 
-    /** The newest decision of this kind on this feedback, also one that a later decision has undone since. */
-    public Optional<FeedbackDecision> last(long workspaceId, UUID feedbackId, FeedbackDecisionAction action) {
-        return decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId).stream()
-                .filter(decision -> decision.getAction() == action)
-                .findFirst();
-    }
-
     /**
      * Whether the quiet-edit lineage of {@code feedbackId} is closed to quiet edits: its oldest revision passed the
      * retention cutoff that deletes feedback (ADR 0184 rule 5), or a deleted predecessor cut it. A review then posts new
@@ -71,10 +64,28 @@ public class FeedbackVisibilityService {
      */
     public Optional<FeedbackDecision> lastBy(
             long workspaceId, UUID feedbackId, long accountId, Set<FeedbackDecisionAction> actions) {
-        return decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId).stream()
+        return lastBy(
+                decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId),
+                accountId,
+                actions);
+    }
+
+    /** {@link #lastBy(long, UUID, long, Set)} among decisions already read, newest first. */
+    static Optional<FeedbackDecision> lastBy(
+            List<FeedbackDecision> newestFirst, long accountId, Set<FeedbackDecisionAction> actions) {
+        return newestFirst.stream()
                 .filter(decision -> Objects.equals(decision.getActorAccountId(), accountId)
                         && actions.contains(decision.getAction()))
                 .findFirst();
+    }
+
+    /** Every decision on each of these pieces of feedback, newest first; one without a decision has no entry. */
+    public Map<UUID, List<FeedbackDecision>> history(long workspaceId, Collection<UUID> feedbackIds) {
+        if (feedbackIds.isEmpty()) {
+            return Map.of();
+        }
+        return decisions.findByWorkspaceIdAndFeedbackIdInOrderByDecidedAtDescIdDesc(workspaceId, feedbackIds).stream()
+                .collect(Collectors.groupingBy(FeedbackDecision::getFeedbackId));
     }
 
     /**

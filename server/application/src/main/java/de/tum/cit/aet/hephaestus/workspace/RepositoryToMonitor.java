@@ -86,6 +86,15 @@ public class RepositoryToMonitor {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant proofGenerationAt;
 
+    /**
+     * Database time of the last change of the readers' class or proof state. A pending proof that moves from one
+     * pending reason to another keeps waiting, so the time stays. A trigger writes it on every path; operators read
+     * how long a proof has waited from it, and no decision reads it.
+     */
+    @Column(nullable = false, insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant proofChangedAt;
+
     /** Who on the provider can see this resource, as far as Hephaestus has proven it. */
     @Embedded
     @Setter(AccessLevel.NONE)

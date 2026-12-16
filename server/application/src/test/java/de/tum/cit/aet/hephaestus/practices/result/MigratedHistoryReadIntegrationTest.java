@@ -252,7 +252,17 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$[0].id")
                 .isEqualTo(feedbackId.toString())
                 .jsonPath("$[0].unverifiedHistory")
-                .isEqualTo(true);
+                .isEqualTo(true)
+                .jsonPath("$[0].copy.state")
+                .isEqualTo("NONE")
+                .jsonPath("$[0].copy.deadline")
+                .isEmpty();
+        get("/practices/feedback/" + feedbackId + "/card")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.copyState")
+                .isEqualTo("NONE");
         when(source.permits(any(), any())).thenReturn(false);
         get("/practices/reviews/results/" + result.getId())
                 .expectStatus()

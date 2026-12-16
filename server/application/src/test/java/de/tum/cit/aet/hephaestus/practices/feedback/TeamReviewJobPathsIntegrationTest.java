@@ -201,13 +201,13 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
                 "UPDATE feedback SET checks = (SELECT checks FROM feedback WHERE id = ?) WHERE id = ?",
                 feedbackId,
                 resting);
-        assertThat(reads.reviewChecks(workspace.getId(), reader))
+        assertThat(reads.reviewChecks(workspace.getId(), reader, developerId))
                 .as("before the result is a team's, as a control")
                 .isNotEmpty();
 
         rows.readBy(reviewId, rows.team(workspace.getId(), developerId));
 
-        assertThat(reads.reviewChecks(workspace.getId(), reader)).isEmpty();
+        assertThat(reads.reviewChecks(workspace.getId(), reader, developerId)).isEmpty();
     }
 
     /**

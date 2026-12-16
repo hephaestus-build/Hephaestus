@@ -122,6 +122,13 @@ async function refresh(runId: string): Promise<void> {
 	}
 }
 
+/**
+ * The merge groups that `drift` measures by default. One shard's time varies so much between runs
+ * that the mean of fewer runs can cross `MAX_SHARD_EXCESS` on an even split, and each false refresh
+ * moves classes into new JVMs.
+ */
+const DRIFT_RUNS = 10;
+
 /** The exit code of `drift` when the committed file needs a refresh. */
 const DRIFTED = 3;
 const REPORTS = /^server-integration-(?<shard>\d+)-reports-\d+$/u;
@@ -246,7 +253,7 @@ async function main(): Promise<void> {
 		}
 		// drift [--runs <n>] [--write]
 		case "drift": {
-			const runs = args.includes("--runs") ? Number(args[args.indexOf("--runs") + 1]) : 5;
+			const runs = args.includes("--runs") ? Number(args[args.indexOf("--runs") + 1]) : DRIFT_RUNS;
 			if (!Number.isSafeInteger(runs) || runs < 1) {
 				throw new Error("Usage: drift [--runs <n>] [--write]");
 			}

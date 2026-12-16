@@ -151,6 +151,7 @@ for (const file of [
 	"webapp/package.json",
 	"extension/package.json",
 	"figma-plugin/package.json",
+	"evals/package.json",
 	"scripts/api-generator/package.json",
 	"docker/agents/pi/package.json",
 ]) {
@@ -215,6 +216,7 @@ expectConfig("packages", [
 	"docs",
 	"extension",
 	"figma-plugin",
+	"evals",
 	"scripts/api-generator",
 ]);
 expectConfig("nodeLinker", "isolated");

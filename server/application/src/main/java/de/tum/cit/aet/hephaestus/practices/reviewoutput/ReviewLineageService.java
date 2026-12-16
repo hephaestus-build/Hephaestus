@@ -52,7 +52,8 @@ public class ReviewLineageService {
     private final EvidenceAuthorization authorization;
     private final TeamContentReader teamContent;
 
-    public ReviewLineageDTO graph(long ws, ReviewLineageFilterParams filter) {
+    /** The lineage that {@code readerAccountId} may read. A trial that the reader did not start reads as unknown. */
+    public ReviewLineageDTO graph(long ws, ReviewLineageFilterParams filter, long readerAccountId) {
         var kind = filter.kind();
         var itemId = filter.itemId();
         var reviewId = filter.reviewId();
@@ -89,13 +90,18 @@ public class ReviewLineageService {
             nodes.put(key(kind, root), new ReviewLineageNodeDTO(key(kind, root), kind, item, null, null, null, null));
             reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(ws, itemId).stream()
                     .filter(content::shows)
+                    .filter(review -> !review.isTrialOfAnother(readerAccountId))
                     .limit(LIMIT)
                     .map(r -> r.getId())
                     .forEach(reviewIds::add);
         }
         if (kind == LineageKind.REVIEW) {
             reviewIds.add(Objects.requireNonNull(reviewId));
-            content.require(reviewQuery.require(ws, reviewId));
+            var review = reviewQuery.require(ws, reviewId);
+            // A trial writes no result, so only an item or a review id leads to one.
+            if (review.isTrialOfAnother(readerAccountId))
+                throw new EntityNotFoundException("Review", reviewId.toString());
+            content.require(review);
         }
         if (kind == LineageKind.PROBLEM) {
             var problem = problems.findByIdAndWorkspaceId(Objects.requireNonNull(problemId), ws)

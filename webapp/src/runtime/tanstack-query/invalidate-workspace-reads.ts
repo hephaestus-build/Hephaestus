@@ -36,6 +36,15 @@ export async function invalidateWorkspaceReads(
 	});
 }
 
+/** Stops every running read of `operationIds` in one workspace, so the next one is not joined to it. */
+export async function cancelWorkspaceReads(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	operationIds: ReadonlySet<string>,
+): Promise<void> {
+	await queryClient.cancelQueries({ predicate: isWorkspaceRead(workspaceSlug, operationIds) });
+}
+
 /**
  * Drops what every cached read of `operationIds` in one workspace holds, and reads the shown ones
  * again, for data the reader may no longer see.

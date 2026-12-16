@@ -25,6 +25,7 @@ export interface Choice {
 
 /** The server supplies the words. Only badges also need a machine code. */
 export type Line =
+	| { tag: "button"; text: "Show in file"; nodes: string[] }
 	| { tag: "h2" | "h3" | "h4" | "p" | "aside" | "small" | "footer"; text: string }
 	| { tag: "span"; kind: "outcome" | "severity"; code: string; text: string };
 
@@ -148,7 +149,16 @@ function reviewRefusalText(problem: Problem) {
 	return problem.detail ?? "Hephaestus did not start the review.";
 }
 
-function resultLines(review: HostReview, title: string): Line[] {
+interface SubmittedNodes {
+	versionId: string;
+	nodes: Map<string, string>;
+}
+
+function resultLines(
+	review: HostReview,
+	title: string,
+	submitted: SubmittedNodes | undefined,
+): Line[] {
 	const lines: Line[] = [
 		{ tag: "h2", text: `Review of ${title}, version ${review.sequence}` },
 		{ tag: "p", text: review.statusText },
@@ -174,11 +184,25 @@ function resultLines(review: HostReview, title: string): Line[] {
 		if (observation.citations.length > 0) {
 			lines.push({ tag: "h4", text: "Cited in the work" });
 		}
-		for (const { snapshotId, label } of observation.citations) {
+		const nodes = new Set<string>();
+		for (const { snapshotId, label, elementId, versionId } of observation.citations) {
+			if (
+				snapshotId !== undefined &&
+				versionId === review.versionId &&
+				submitted?.versionId === versionId
+			) {
+				const node = submitted.nodes.get(elementId);
+				if (node !== undefined) {
+					nodes.add(node);
+				}
+			}
 			lines.push({
 				tag: "small",
 				text: snapshotId === undefined ? "No longer available" : (label ?? "An unnamed element"),
 			});
+		}
+		if (nodes.size > 0) {
+			lines.push({ tag: "button", text: "Show in file", nodes: [...nodes] });
 		}
 		for (const { severity, severityText, summary } of observation.problems) {
 			lines.push({ tag: "span", kind: "severity", code: severity, text: severityText });
@@ -214,6 +238,8 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 	/** `NEW_WORK`, the id of an item, or empty after the chosen item is gone: the member then chooses again. */
 	let target = NEW_WORK;
 	let preview: PreviewToSend | undefined;
+	// Node ids repeat across files. Only a version submitted in this panel identifies this file.
+	let submitted: SubmittedNodes | undefined;
 	let message = "";
 	/** A submission or a review request is on its way. */
 	let busy = false;
@@ -277,7 +303,11 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 			result:
 				shown === undefined
 					? []
-					: resultLines(shown, titleOf(items.find(({ itemId }) => itemId === shown.itemId))),
+					: resultLines(
+							shown,
+							titleOf(items.find(({ itemId }) => itemId === shown.itemId)),
+							submitted,
+						),
 		};
 	}
 
@@ -292,6 +322,7 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 
 	/** A team change or a sign-out: nothing started for the old team may show again. */
 	function endScope() {
+		submitted = undefined;
 		scope.abort();
 		scope = new AbortController();
 		stopWatching();
@@ -544,6 +575,13 @@ export function createReviewFlow({ session, render, reloadTeams, now, wait, newK
 		}
 		attempt = undefined;
 		const { itemId, versionId, sequence, submittedAt } = answer.value;
+		submitted = {
+			versionId,
+			// A cell is part of its table, not a selectable Figma node.
+			nodes: new Map(
+				sending.document.elements.map((e) => [e.id, e.kind === "cell" ? e.parent : e.id]),
+			),
+		};
 		// The next submission of this panel is a new version of the same work, unless the member chooses New work.
 		if (!items.some((item) => item.itemId === itemId)) {
 			items = [

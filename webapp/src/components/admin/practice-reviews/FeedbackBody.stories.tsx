@@ -4,6 +4,7 @@ import preview from "#.storybook/preview";
 import { ModelLinkHostsContext } from "@/components/common/model-links";
 import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
 
+import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackBody } from "./FeedbackBody";
 
 const body =
@@ -11,6 +12,7 @@ const body =
 
 const meta = preview.meta({
 	component: FeedbackBody,
+	loaders: [feedbackMarkdownLoader],
 	parameters: { layout: "padded", chromatic: { viewports: [320, 768] } },
 	tags: ["autodocs"],
 	// A workspace page lists the hosts that its model-written links may reach; here, the example host.

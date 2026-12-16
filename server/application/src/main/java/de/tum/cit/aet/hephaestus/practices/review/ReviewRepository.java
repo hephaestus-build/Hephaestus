@@ -417,12 +417,15 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Set<UUID> findActiveIds(@Param("workspaceId") long workspaceId);
 
-    /** The reviews with jobs to run that a reader of {@code readableTeams} may read: the queue's line holds these. */
+    /** The reviews with jobs to run that the reader may read (ADR 0125 decision 14; ADR 0118 decision 8). */
     @Query(value = """
         SELECT q.id FROM review q
-        WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING') AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
+        WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')
+          AND NOT (q.origin = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader) AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
     Set<UUID> findReadableActiveIds(
-            @Param("workspaceId") long workspaceId, @Param("readableTeams") String readableTeams);
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("reader") long reader);
 
     String SCANS_WHERE = "q.workspace_id=:workspaceId AND q.kind=:kind"
             + " AND (CAST(:repositoryItemId AS bigint) IS NULL OR q.item_id=:repositoryItemId)"

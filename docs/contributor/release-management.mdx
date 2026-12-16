@@ -290,9 +290,10 @@ The clusters of `ci-kubernetes.yml` run no cert-manager: only the k3s smoke test
 
 `deploy/platform/k3s-agent-sandbox.yaml` holds the pin of the agent-sandbox controller.
 Upstream publishes the controller as a release manifest, `sandbox-with-extensions.yaml`, and not as a chart.
-The file is that manifest with four changes to the controller's Deployment:
+The file is that manifest with five changes to the controller's Deployment:
 
 - The image names the digest of its multi-platform index.
+- The Deployment keeps `RollingUpdate` for server-side apply. It scales down the old replica first. Both versions use the same leader lease while the old Pod stops.
 - `priorityClassName: system-cluster-critical`, as Traefik and cert-manager have, so that no role of the release preempts it.
 - Requests and a memory limit, so that it is not the first Pod that the kubelet evicts.
 - A restricted `securityContext`. The image runs as a non-root user, and upstream states no context.
@@ -307,7 +308,7 @@ To upgrade the controller:
 2. Download `sandbox-with-extensions.yaml` of the new release, and record its SHA-256.
 3. Resolve the digest of the image index of `registry.k8s.io/agent-sandbox/agent-sandbox-controller:<version>`.
 4. Replace the manifest below the header of `k3s-agent-sandbox.yaml` with the new one.
-   Make the four changes again, and write the new version and SHA-256 on the `pin: agent-sandbox` line.
+   Make the five changes again, and write the new version and SHA-256 on the `pin: agent-sandbox` line.
 5. Run `node scripts/scan-platform-images.ts --check-pins`.
    It downloads the release manifest and checks its SHA-256, and it refuses any other change to it.
    It also checks that the digest is the image index of the release tag.

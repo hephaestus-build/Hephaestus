@@ -49,7 +49,7 @@ public enum MentorCount {
     REVIEW_CALL_REFUSED_NOT_ADMITTED(Meter.REVIEW_CALL_REFUSED, "refusal", "not_admitted"),
     REVIEW_CALL_REFUSED_LIMITS_CHANGED(Meter.REVIEW_CALL_REFUSED, "refusal", "limits_changed"),
     REVIEW_CALL_REFUSED_STALE_ATTEMPT(Meter.REVIEW_CALL_REFUSED, "refusal", "stale_attempt"),
-    REVIEW_CALL_REFUSED_PROVIDER_UNAVAILABLE(Meter.REVIEW_CALL_REFUSED, "refusal", "provider_unavailable");
+    REVIEW_CALL_REFUSED_PROVIDER_REFUSED(Meter.REVIEW_CALL_REFUSED, "refusal", "provider_refused");
 
     /** The meters that the constants count on. {@link MentorCounts} maps each to its catalog name. */
     enum Meter {

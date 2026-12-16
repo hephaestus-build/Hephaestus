@@ -519,6 +519,61 @@ await test("back to selection stops polling and keeps the selected team and work
 	assert.equal(h.sleepers.length, 0);
 });
 
+await test("show in file selects a cited table once and ignores other versions and expired citations", async () => {
+	const h = setup();
+	await ready(h);
+	h.flow.setPreview({
+		...preview,
+		document: {
+			...document,
+			elements: [
+				...document.elements,
+				{
+					id: "1:3",
+					kind: "table",
+					parent: null,
+					rows: 1,
+					columns: 1,
+					headerRow: false,
+					headerColumn: false,
+				},
+				{ id: "1:3/0/0", kind: "cell", parent: "1:3", row: 0, column: 0, text: "Ride" },
+			],
+		},
+	});
+	const citation = { versionId: "v-4", snapshotId: "s-1", elementId: "1:3/0/0" };
+	const observation = {
+		observationId: "o-1",
+		practiceName: "Connections",
+		outcome: "MET",
+		outcomeText: "Met",
+		recordedAt: submitted.submittedAt,
+		problems: [],
+		citations: [citation, citation],
+	};
+	h.session.readReview.mock.mockImplementation(async () =>
+		ok({
+			...review,
+			observations: [
+				observation,
+				{
+					...observation,
+					observationId: "o-2",
+					citations: [
+						{ ...citation, versionId: "v-3" },
+						{ elementId: "1:2", versionId: "v-4" },
+					],
+				},
+			],
+		}),
+	);
+	await h.flow.submit();
+	assert.deepEqual(
+		h.flow.view().result.filter(({ tag }) => tag === "button"),
+		[{ tag: "button", text: "Show in file", nodes: ["1:3"] }],
+	);
+});
+
 await test("the result shows the server's texts and says when there is nothing to show", async () => {
 	const h = setup();
 	await ready(h);
@@ -561,9 +616,9 @@ await test("the result shows the server's texts and says when there is nothing t
 	assert.deepEqual(
 		h.flow
 			.view()
-			.result.slice(3, 13)
+			.result.slice(3, 14)
 			.map(({ tag }) => tag),
-		["h3", "span", "p", "h4", "small", "small", "small", "span", "aside", "span"],
+		["h3", "span", "p", "h4", "small", "small", "small", "button", "span", "aside", "span"],
 	);
 	assert.deepEqual(
 		h.flow.view().result.filter(({ tag }) => tag === "span"),
@@ -581,11 +636,22 @@ await test("the result shows the server's texts and says when there is nothing t
 		"Sticky note: Idée",
 		"An unnamed element",
 		"No longer available",
+		"Show in file",
 		"Important",
 		"No goal.",
 		"Minor",
 		"This panel shows the newest observations. The review page of your team in Hephaestus shows all of them.",
 	]);
+	// A new selection cannot make an unrelated id from the review navigable.
+	h.flow.setPreview(undefined);
+	assert.deepEqual(
+		h.flow.view().result.find(({ tag }) => tag === "button"),
+		{
+			tag: "button",
+			text: "Show in file",
+			nodes: ["1:2"],
+		},
+	);
 
 	h.session.readReview.mock.mockImplementation(async () =>
 		ok({

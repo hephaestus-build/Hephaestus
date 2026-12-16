@@ -4,6 +4,7 @@ import mark from "@/brand/hephaestus-mark.svg?inline";
 
 import {
 	byId,
+	type ReportShow,
 	reviewRenderer,
 	showHeaders,
 	showSamples,
@@ -74,7 +75,11 @@ function panel(state: State, dark = false) {
 	);
 }
 
-function drawReview(root: Document, state: State) {
+function drawReview(
+	root: Document,
+	state: State,
+	show: Parameters<typeof reviewRenderer>[1] = (_nodes, report) => report("shown"),
+) {
 	const badgeSamples = state === "badges" ? [...badges] : [];
 	const messages = {
 		connect: "",
@@ -85,7 +90,10 @@ function drawReview(root: Document, state: State) {
 		waiting: "Reading the review…",
 		error: "We could not read the review just now. We will try again.",
 	};
-	reviewRenderer(root)({
+	reviewRenderer(
+		root,
+		show,
+	)({
 		visible: state !== "connect",
 		teams: [{ value: "bike", label: "Team Wheelie (Studio)" }],
 		team: "bike",
@@ -112,6 +120,7 @@ function drawReview(root: Document, state: State) {
 						},
 						{ tag: "h4", text: "Cited in the work" },
 						{ tag: "small", text: "Sticky note: Find a bike" },
+						{ tag: "button", text: "Show in file", nodes: ["1:2"] },
 						{ tag: "span", kind: "severity", code: "MINOR", text: "Minor" },
 						{
 							tag: "aside",
@@ -167,6 +176,42 @@ export const Ready = meta.story({
 	},
 });
 export const Feedback = meta.story({ render: () => panel("feedback") });
+export const ShowInFile = meta.story({
+	render: () => panel("feedback"),
+	play: async ({ canvas, userEvent }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		const root = await waitFor(() => {
+			if (
+				!(frame instanceof HTMLIFrameElement) ||
+				!frame.contentDocument?.querySelector("article button")
+			) {
+				throw new Error("Waiting for the review");
+			}
+			return frame.contentDocument;
+		});
+		let reply: ReportShow | undefined;
+		drawReview(root, "feedback", (_nodes, report) => {
+			reply = report;
+		});
+		const button = root.querySelector("article button");
+		if (!button) {
+			throw new Error("Missing citation button");
+		}
+		await expect(button).toHaveAccessibleName("Show in file");
+		const status = button.nextElementSibling;
+		for (const [result, text] of [
+			["failed", "Try again."],
+			["shown", "Selected in the file."],
+			["partial", "Some cited elements are missing"],
+			["missing", "The cited elements are missing"],
+		] as const) {
+			await userEvent.click(button);
+			await expect(status).toHaveTextContent("Finding cited elements…");
+			reply?.(result);
+			await expect(status).toHaveTextContent(text);
+		}
+	},
+});
 export const DarkFeedback = meta.story({ render: () => panel("feedback", true) });
 export const BadgeTones = meta.story({
 	render: () => (

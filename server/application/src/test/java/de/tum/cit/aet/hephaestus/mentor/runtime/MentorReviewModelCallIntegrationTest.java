@@ -418,13 +418,13 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         assertThat(upstream.getRequestCount()).isOne();
         var attempt = attempt();
-        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
+        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_REFUSED");
         assertThat(number(attempt, "claims")).isOne();
         assertThat(request())
                 .containsEntry("state", "FAILED")
-                .containsEntry("end_reason", "PROVIDER_UNAVAILABLE")
+                .containsEntry("end_reason", "PROVIDER_REFUSED")
                 .containsEntry("work_outcome", "NOT_RUN");
-        assertThat(refusals()).containsExactly(Map.entry("provider_unavailable", 1.0));
+        assertThat(refusals()).containsExactly(Map.entry("provider_refused", 1.0));
     }
 
     /** The reason of a refusal comes from Hephaestus's own checks: a provider's server error passes. */

@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentUserQueryKey } from "@/api/@tanstack/react-query.gen";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
+import { currentUserQueryOptions, registerTabUnmount } from "./guard";
 import * as sessionRefresh from "./session-refresh";
 import { SESSION_COOLDOWN_MS } from "./session-refresh";
 import { useSessionKeepAlive } from "./use-session-keep-alive";
@@ -61,7 +62,15 @@ function mountSession(expiresInSec = 61) {
 			</StrictMode>
 		),
 	});
-	return { queryClient, refreshCalls: () => refreshCalls, userCalls: () => userCalls, unmount };
+	const closeApp = vi.fn(unmount);
+	registerTabUnmount(queryClient, closeApp);
+	return {
+		queryClient,
+		refreshCalls: () => refreshCalls,
+		userCalls: () => userCalls,
+		unmount,
+		closeApp,
+	};
 }
 
 function stubNavigation() {
@@ -80,7 +89,7 @@ function stubNavigation() {
 describe("useSessionKeepAlive", () => {
 	it("keeps the tab and its data when the same account renews", async () => {
 		const { reload, assign } = stubNavigation();
-		const { queryClient } = mountSession();
+		const { queryClient, closeApp } = mountSession();
 		queryClient.setQueryData(["private"], "previous answer");
 		const renewed = userPayload(3600);
 		server.use(http.get("*/user", () => HttpResponse.json(renewed)));
@@ -91,13 +100,42 @@ describe("useSessionKeepAlive", () => {
 			),
 		);
 		expect(queryClient.getQueryData(["private"])).toBe("previous answer");
+		expect(closeApp).not.toHaveBeenCalled();
 		expect(assign).not.toHaveBeenCalled();
 		expect(reload).not.toHaveBeenCalled();
 	});
 
+	it("reads the renewed account even while the previous identity request is pending", async () => {
+		const { reload, assign } = stubNavigation();
+		const { queryClient, refreshCalls, closeApp } = mountSession();
+		const previous = deferred<Response>();
+		const requested = vi.fn(async () => previous.promise);
+		const first = userPayload(61);
+		const second = { ...userPayload(3600), id: 2 };
+		queryClient.setQueryData(["private"], "previous answer");
+		server.use(http.get("*/user", requested));
+		const options = currentUserQueryOptions();
+		const read = queryClient.query({ ...options, staleTime: 0 });
+		try {
+			await act(async () => vi.waitFor(() => expect(requested).toHaveBeenCalledOnce()));
+			server.use(http.get("*/user", () => HttpResponse.json(second)));
+			await advance(1000);
+			// A renewal that reused the pending read could not detect the switch yet.
+			await act(async () => vi.waitFor(() => expect(reload).toHaveBeenCalledOnce()));
+			expect(refreshCalls()).toBe(1);
+			expect(closeApp).toHaveBeenCalledBefore(reload);
+			expect(queryClient.getQueryData(["private"])).toBeUndefined();
+			expect(assign).not.toHaveBeenCalled();
+		} finally {
+			previous.resolve(HttpResponse.json(first));
+		}
+		await read;
+		expect(queryClient.getQueryData(options.queryKey)).toBeUndefined();
+	});
+
 	it("clears the tab and asks for sign-in when the identity is refused after renewal", async () => {
 		const { reload, assign } = stubNavigation();
-		const { queryClient } = mountSession();
+		const { queryClient, closeApp } = mountSession();
 		queryClient.setQueryData(["private"], "previous answer");
 		server.use(http.get("*/user", () => new HttpResponse(null, { status: 401 })));
 		await advance(1000);
@@ -107,6 +145,7 @@ describe("useSessionKeepAlive", () => {
 			),
 		);
 		expect(queryClient.getQueryData(["private"])).toBeUndefined();
+		expect(closeApp).toHaveBeenCalledBefore(assign);
 		expect(reload).not.toHaveBeenCalled();
 	});
 

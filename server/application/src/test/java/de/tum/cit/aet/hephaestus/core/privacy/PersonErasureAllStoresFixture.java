@@ -28,7 +28,8 @@ final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
-    private static final Set<String> OWNER_READ = Set.of("account_export", "reply_coverage", "card_command");
+    private static final Set<String> OWNER_READ =
+            Set.of("account_export", "reply_coverage", "card_command", "resource_reader");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -1611,6 +1612,32 @@ final class PersonErasureAllStoresFixture {
         row("commit_file_change", "commit_id", base + 9, "filename", CANARY, "change_type", "MODIFIED");
     }
 
+    /** A monitored repository of the workspace whose last listing names the person as a reader. */
+    void seedResourceReader(long workspace, long provider, long readerNativeId, long base) {
+        row(
+                "repository_to_monitor",
+                "id",
+                base,
+                "workspace_id",
+                workspace,
+                "name_with_owner",
+                "readers/repository-" + base,
+                "native_id",
+                base,
+                "generated_paths",
+                "[]");
+        row(
+                "resource_reader",
+                "workspace_id",
+                workspace,
+                "repository_to_monitor_id",
+                base,
+                "provider_id",
+                provider,
+                "reader_native_id",
+                readerNativeId);
+    }
+
     /** A dead GitHub delivery whose sender is the person with {@code githubUserId}. */
     void seedProviderEvent(long workspace, long githubUserId, String login) {
         row(
@@ -1748,7 +1775,7 @@ final class PersonErasureAllStoresFixture {
                         owner.queryForList(ReadyExportFence.LOCK, values.get("account_id"));
                         new SchemaRowSeeder(owner).insert(table, values);
                     });
-        } else if ("card_command".equals(table)) {
+        } else if ("card_command".equals(table) || "resource_reader".equals(table)) {
             new SchemaRowSeeder(owner).insert(table, values);
         } else {
             rows.insert(table, values);
