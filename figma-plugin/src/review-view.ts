@@ -1,3 +1,4 @@
+import type { PreviewRow } from "./preview.ts";
 import type { Choice, Line, ReviewView } from "./review-flow.ts";
 
 /**
@@ -33,6 +34,23 @@ export function byId<T extends HTMLElement>(id: string, kind: new () => T, root 
 		throw new TypeError(`The panel has no ${kind.name} #${id}.`);
 	}
 	return found;
+}
+
+export function headerSummary(rows: readonly Pick<PreviewRow, "included" | "headers">[]) {
+	const tables = rows.flatMap(({ included, headers }) => (included && headers ? [headers] : []));
+	const withHeaders = tables.filter(({ row, column }) => row || column);
+	const [first] = withHeaders;
+	if (!first) {
+		return "";
+	}
+	if (tables.length === 1) {
+		if (first.row && first.column) {
+			return "The first row and column hold headers.";
+		}
+		return first.row ? "The first row holds headers." : "The first column holds headers.";
+	}
+	const verb = withHeaders.length === 1 ? "has" : "have";
+	return `${withHeaders.length} of ${tables.length} tables ${verb} headers.`;
 }
 
 export function showSamples(root: Document, notes: string[]) {

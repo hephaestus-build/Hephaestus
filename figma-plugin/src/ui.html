@@ -53,6 +53,7 @@
 		#preview { background:var(--muted);border-radius:10px;padding:14px; }
 		#preview-show { background:transparent;text-decoration:underline; }
 		details { margin-top:12px; }
+		#preview-headers, #preview-headers:not(:empty) + details { margin:0; }
 		summary { cursor:pointer; padding:6px 0; }
 		#preview-rows, #preview-notes { list-style:none; padding:0; }
 		#preview-rows { max-height:220px; overflow:auto; }
@@ -105,6 +106,7 @@
 				<p id="preview-status" role="status"></p>
 				<div id="samples" aria-hidden="true"></div>
 				<ul id="preview-notes"></ul>
+				<p id="preview-headers"></p>
 				<details>
 					<summary>Review selection</summary>
 					<p>Uncheck items to leave them out. Mark the table headers if needed.</p>
