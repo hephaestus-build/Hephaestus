@@ -293,7 +293,7 @@ Upstream publishes the controller as a release manifest, `sandbox-with-extension
 The file is that manifest with five changes to the controller's Deployment:
 
 - The image names the digest of its multi-platform index.
-- The Deployment uses `Recreate` so two controller versions cannot write different Service selectors during an upgrade.
+- The Deployment keeps `RollingUpdate` for server-side apply. It scales down the old replica first. Both versions use the same leader lease while the old Pod stops.
 - `priorityClassName: system-cluster-critical`, as Traefik and cert-manager have, so that no role of the release preempts it.
 - Requests and a memory limit, so that it is not the first Pod that the kubelet evicts.
 - A restricted `securityContext`. The image runs as a non-root user, and upstream states no context.

@@ -1099,7 +1099,15 @@ await test("the admin bundle is the generator's output, and grants the controlle
 	);
 	// Controllers that select Pods by name hash and by UID must never reconcile together.
 	for (const deployment of [pinned, controller]) {
-		assert.deepEqual(get(deployment, "spec", "strategy"), { type: "Recreate" });
+		assert.deepEqual(get(deployment, "spec", "strategy"), {
+			type: "RollingUpdate",
+			rollingUpdate: { maxSurge: 0, maxUnavailable: 1 },
+		});
+		assert.ok(
+			list(get(deployment, "spec", "template", "spec", "containers", 0, "args")).includes(
+				"--leader-elect=true",
+			),
+		);
 	}
 	assert.equal(
 		get(controller, "spec", "template", "spec", "containers", 0, "image"),

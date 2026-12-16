@@ -127,9 +127,12 @@ metadata:
 spec:
   # Leader election keeps one active controller; a second replica would only wait.
   replicas: 1
-  # Old and new controllers must not write different Service selectors.
+  # Scale down first. Both versions use the same leader lease while the old Pod terminates.
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   selector:
     matchLabels:
       {{- include "hephaestus.selectorLabels" (dict "root" . "component" "agent-sandbox-controller") | nindent 6 }}

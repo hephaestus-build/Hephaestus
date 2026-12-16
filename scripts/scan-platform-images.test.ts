@@ -174,11 +174,11 @@ void test("the platform's agent-sandbox manifest may differ from its release onl
 		deployment(
 			extra,
 			`registry.k8s.io/x:v1@sha256:${"a".repeat(64)}`,
-			"  strategy: { type: Recreate }",
+			"  strategy: { type: RollingUpdate, rollingUpdate: { maxSurge: 0, maxUnavailable: 1 } }",
 		);
 	verifyAgentSandbox(upstream, local("      priorityClassName: system-cluster-critical"));
 	assert.throws(
-		() => verifyAgentSandbox(upstream, local("").replace("Recreate", "RollingUpdate")),
+		() => verifyAgentSandbox(upstream, local("").replace("maxSurge: 0", "maxSurge: 1")),
 		assert.AssertionError,
 	);
 	assert.throws(

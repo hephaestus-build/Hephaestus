@@ -129,8 +129,11 @@ function controllerManifest(source: string, origin: "platform" | "upstream"): un
 		}
 		const spec = asRecord(resource.spec, "spec");
 		if (origin === "platform") {
-			// A controller upgrade must stop the old selector reconciler before starting the new one.
-			assert.deepEqual(spec.strategy, { type: "Recreate" });
+			// Keep the default strategy type for server-side upgrades and prevent surge replicas.
+			assert.deepEqual(spec.strategy, {
+				type: "RollingUpdate",
+				rollingUpdate: { maxSurge: 0, maxUnavailable: 1 },
+			});
 			delete spec.strategy;
 		}
 		const pod = asRecord(asRecord(spec.template, "template").spec, "pod");
