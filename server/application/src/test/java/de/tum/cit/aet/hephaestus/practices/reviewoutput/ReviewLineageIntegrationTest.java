@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -101,6 +102,48 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                         && (edge.from().equals("problem:" + sibling.getId())
                                 || (edge.from().equals("problem:" + problem.getId())
                                         && edge.to().equals("feedback:" + wholeResult))));
+    }
+
+    @Test
+    void shouldListResultsInTheOrderTheGraphReachesThemWhateverOrderTheirRowsAreStoredIn() {
+        var now = Instant.now();
+        // Stored oldest first; the feedback rests on them newest first, so the binding order reverses the row order.
+        var results = new ArrayList<Result>();
+        for (int i = 0; i < 3; i++)
+            results.add(data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now.plusSeconds(i)));
+        var bound = results.reversed();
+        var developerId = requireNonNull(scenario.account().getId());
+        var first = bound.getFirst();
+        var piece = feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(first.getWorkspaceId())
+                .reviewId(first.getReviewId())
+                .itemId(first.getItemId())
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.WITHHELD)
+                .stopReason(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED)
+                .createdAt(first.getRecordedAt())
+                .build());
+        for (int i = 0; i < bound.size(); i++)
+            basis.saveAndFlush(FeedbackBasis.builder()
+                    .id(UUID.randomUUID())
+                    .workspaceId(first.getWorkspaceId())
+                    .feedbackId(piece.getId())
+                    .resultId(bound.get(i).getId())
+                    .developerId(developerId)
+                    .ordinal(i)
+                    .build());
+
+        var graph = lineage.graph(
+                first.getWorkspaceId(),
+                new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, piece.getId()));
+
+        assertThat(graph.nodes())
+                .filteredOn(node -> node.kind() == LineageKind.RESULT)
+                .extracting(node -> node.id())
+                .containsExactlyElementsOf(
+                        bound.stream().map(r -> "result:" + r.getId()).toList());
     }
 
     private UUID feedbackFrom(Result result, @Nullable UUID problemId) {
