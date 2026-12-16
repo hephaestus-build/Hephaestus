@@ -89,7 +89,10 @@ class GetReviewHealthTool implements McpTool {
     @Override
     @RequireAtLeastWorkspaceAdmin
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        return McpTools.result(new Result(health.health(WorkspaceContextHolder.getContext(), SecurityUtils.getCurrentAccountId().orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)))));
+        return McpTools.result(new Result(health.health(
+                WorkspaceContextHolder.getContext(),
+                SecurityUtils.getCurrentAccountId()
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED)))));
     }
 
     record Result(List<Problem> problems) {}

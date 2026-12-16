@@ -120,6 +120,7 @@ public class ReviewOverviewController {
     @Operation(summary = "Show current practice review health problems", operationId = "getReviewHealth")
     @ApiResponse(responseCode = "200", description = "Practice review health problems returned")
     public ResponseEntity<ReviewHealthDTO> getPracticeReviewHealth(WorkspaceContext workspaceContext) {
-        return ResponseEntity.ok(new ReviewHealthDTO(healthService.health(workspaceContext, SecurityUtils.getCurrentAccountId().orElseThrow())));
+        return ResponseEntity.ok(new ReviewHealthDTO(healthService.health(
+                workspaceContext, SecurityUtils.getCurrentAccountId().orElseThrow())));
     }
 }

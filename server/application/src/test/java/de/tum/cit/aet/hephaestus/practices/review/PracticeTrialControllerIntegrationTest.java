@@ -454,11 +454,16 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     void shouldCountAStalledTrialButShowItsWaitOnlyToTheRequester() {
         var trial = admissions.pending(
                 scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        RuntimeJobTestData.moveJob(jdbc, trial.jobId(), () -> jdbc.update(
-                "UPDATE review_job SET status='QUEUED', processing_status='NONE', started_at=NULL WHERE id=?",
-                trial.jobId()));
-        jdbc.update("UPDATE agent_run SET available_at=? WHERE id=(SELECT run_id FROM review_job WHERE id=?)",
-                Timestamp.from(Instant.now().minus(Duration.ofHours(3))), trial.jobId());
+        RuntimeJobTestData.moveJob(
+                jdbc,
+                trial.jobId(),
+                () -> jdbc.update(
+                        "UPDATE review_job SET status='QUEUED', processing_status='NONE', started_at=NULL WHERE id=?",
+                        trial.jobId()));
+        jdbc.update(
+                "UPDATE agent_run SET available_at=? WHERE id=(SELECT run_id FROM review_job WHERE id=?)",
+                Timestamp.from(Instant.now().minus(Duration.ofHours(3))),
+                trial.jobId());
 
         long other = admin();
         asTheToolsCaller(other);
@@ -466,17 +471,24 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(hidden.get("waiting").asLong()).isOne();
         assertThat(hidden.get("oldestWaitSeconds").isNull()).isTrue();
         assertThat(stallEvidence(getJson(reviews() + "/health", "mock-jwt-member-" + other))
-                .get("oldestWaitSeconds").isNull()).isTrue();
+                        .get("oldestWaitSeconds")
+                        .isNull())
+                .isTrue();
 
         asTheToolsCaller(Objects.requireNonNull(scenario.account().getId()));
         assertThat(stallEvidence(call("get_review_health", Map.of()))
-                .get("oldestWaitSeconds").asDouble()).isGreaterThan(2 * 3600);
+                        .get("oldestWaitSeconds")
+                        .asDouble())
+                .isGreaterThan(2 * 3600);
     }
 
     private static JsonNode stallEvidence(JsonNode health) {
-        return health.get("problems").valueStream()
+        return health.get("problems")
+                .valueStream()
                 .filter(problem -> problem.get("code").asString().equals("QUEUE_STALLED"))
-                .findFirst().orElseThrow().get("evidence");
+                .findFirst()
+                .orElseThrow()
+                .get("evidence");
     }
 
     /** The context that the MCP endpoint sets for a workspace admin before a tool runs. */
