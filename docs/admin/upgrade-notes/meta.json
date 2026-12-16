@@ -8,6 +8,7 @@
 		"slack-delivery-keys",
 		"copy-deadline",
 		"work-copy-delivery-keys",
-		"operator-statement"
+		"operator-statement",
+		"slack-turn-surface"
 	]
 }
