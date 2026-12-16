@@ -42,8 +42,11 @@ record CardCommandPersonDataStore(
     }
 
     private Map<String, Object> keys(PersonDataSelection selection) {
-        return Map.of("keys", mapper.writeValueAsString(selection.rows().stream()
-                .map(PersonDataSelection.RowKey::columns).toList()));
+        return Map.of(
+                "keys",
+                mapper.writeValueAsString(selection.rows().stream()
+                        .map(PersonDataSelection.RowKey::columns)
+                        .toList()));
     }
 
     @Override
@@ -54,9 +57,11 @@ record CardCommandPersonDataStore(
 
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-        if (!selection.rows().isEmpty() && Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM public.card_command_export(CAST(:keys AS jsonb)))",
-                keys(selection), Boolean.class))) {
+        if (!selection.rows().isEmpty()
+                && Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM public.card_command_export(CAST(:keys AS jsonb)))",
+                        keys(selection),
+                        Boolean.class))) {
             throw new IllegalStateException("A card command remains after its feedback was erased.");
         }
         return selection.rows().size();

@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import java.sql.Timestamp;
@@ -64,14 +64,16 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
                     SELECT item::text FROM public.card_command_export(jsonb_build_array(
                         jsonb_build_object('operation_id', ?::uuid, 'workspace_id', ?::bigint))) item
                     """;
-            assertThat(jdbc.queryForList(export, String.class, id, workspace.getId() + 1)).isEmpty();
+            assertThat(jdbc.queryForList(export, String.class, id, workspace.getId() + 1))
+                    .isEmpty();
             assertThat(jdbc.queryForList(export, String.class, id, workspace.getId()))
                     .singleElement()
                     .satisfies(item -> assertThat(mapper.readTree(item).propertyNames())
                             .containsExactlyInAnyOrder("operation_id", "workspace_id"));
             owners.ofWorkspaceJob(workspace.getId() + 1);
             assertThat(jdbc.queryForList(query, UUID.class, id)).isEmpty();
-            assertThat(jdbc.update("DELETE FROM card_command WHERE operation_id=?", id)).isZero();
+            assertThat(jdbc.update("DELETE FROM card_command WHERE operation_id=?", id))
+                    .isZero();
         });
         tx.executeWithoutResult(status -> {
             owners.ofWorkspaceJob(workspace.getId());
@@ -1118,13 +1120,14 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     /** A command that the person confirmed on the card and that has not settled. */
     private UUID openCommand(Feedback page, Feedback onWork) {
         UUID operationId = UUID.randomUUID();
-        PostgreSQLTestContainer.ownerJdbc().update(
-                "INSERT INTO card_command(operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,confirmed_at)"
-                        + " VALUES (?,?,?,?,'WITHDRAW','PENDING',now())",
-                operationId,
-                workspace.getId(),
-                page.getId(),
-                onWork.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO card_command(operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,confirmed_at)"
+                                + " VALUES (?,?,?,?,'WITHDRAW','PENDING',now())",
+                        operationId,
+                        workspace.getId(),
+                        page.getId(),
+                        onWork.getId());
         return operationId;
     }
 
