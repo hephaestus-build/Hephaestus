@@ -192,6 +192,7 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
             tools.add(tool.name());
             text.append(tool.description()).append('\n');
             text.append(tool.inputSchema()).append('\n');
+            text.append(tool.outputSchema()).append('\n');
         }
         flow.callTool(accessToken, workspace.getWorkspaceSlug(), """
                         {"jsonrpc": "2.0", "id": 1, "method": "initialize",

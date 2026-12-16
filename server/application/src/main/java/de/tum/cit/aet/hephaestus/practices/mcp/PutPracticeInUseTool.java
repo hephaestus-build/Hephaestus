@@ -54,8 +54,8 @@ class PutPracticeInUseTool implements McpTool {
                                 + " use cannot become a draft again. To stop it, set_practice_feedback_mode OFF stops"
                                 + " its feedback, and update_practice to reviewed by nobody stops its reviews and"
                                 + " their AI use; it stays in use. Only a draft practice is accepted:"
-                                + " list_practice_drafts lists them. Once it has review history, remove_practice"
-                                + " refuses it. A practice for a team board reviews a team's boards only when that"
+                                + " list_practice_drafts lists them. Its trial counts as review history, so"
+                                + " remove_practice refuses it: stop it as above instead. A practice for a team board reviews a team's boards only when that"
                                 + " team's review setup offers it."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,
