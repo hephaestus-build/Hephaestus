@@ -9,7 +9,7 @@
 /android/       @Subfly @hephaestus-build/maintainer
 /evals/         @troyriverabusiness @hephaestus-build/maintainer
 # What CI trusts when it builds the iOS app.
-/ios/ci/        @hephaestus-build/maintainer
+/ios/ci         @hephaestus-build/maintainer
 
 # Auth and identity: ADR 0017.
 server/application/src/main/java/de/tum/cit/aet/hephaestus/core/auth/   @FelixTJDietrich @hephaestus-build/maintainer

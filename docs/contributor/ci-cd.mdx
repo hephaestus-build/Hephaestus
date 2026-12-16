@@ -544,8 +544,13 @@ The workflow approves an owner's pull request when all these conditions are true
 - The pull request targets the default branch, from a branch of this repository.
 - The author owns each changed file. For a renamed file, the author owns the old path and the new path.
 - The primary author of each commit is the pull request's author or a maintainer.
-- No changed file is in a `.github` or `.claude` folder or is a `CODEOWNERS` file.
-  No changed file is the root `package.json`, `pnpm-lock.yaml` or `pnpm-workspace.yaml`.
+- No changed file is in a `.github` or `.claude` folder.
+- No changed file has one of these names, in any folder:
+  `CODEOWNERS`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.cjs`, `binding.gyp` or `vite.config.ts`.
+  The JavaScript and TypeScript variants of the two script files count too.
+  An install or `vp run` executes some of these from a workspace package.
+
+The name check ignores case.
 
 The approval does not replace `CI Status Gate`.
 The ruleset does not require a code owner's review.

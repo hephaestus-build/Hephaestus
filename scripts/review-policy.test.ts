@@ -60,7 +60,7 @@ const CODEOWNERS = [
 	"* @org/maintainer",
 	"/evals/ @Owner @org/maintainer",
 	"/ios/ @Other @org/maintainer",
-	"/ios/ci/ @org/maintainer",
+	"/ios/ci @org/maintainer",
 ].join("\n");
 
 const makeCore = () => {
@@ -531,7 +531,15 @@ void describe("review policy", () => {
 				".github/workflows/cicd.yml",
 				"evals/.claude/settings.json",
 				"evals/.github/a.yml",
+				"evals/.Claude/settings.json",
 				"evals/CODEOWNERS",
+				"evals/package.json",
+				"evals/nested/Package.json",
+				"evals/vite.config.ts",
+				"evals/binding.gyp",
+				"evals/.npmrc",
+				"evals/.pnpmfile.cjs",
+				"evals/pnpm-workspace.yaml",
 				"evals-other/a.ts",
 			]) {
 				const { submitted, log } = await run({
@@ -599,6 +607,7 @@ void describe("review policy", () => {
 			assert.deepEqual(ownersOf(real, "android/app/build.gradle.kts"), ["subfly"]);
 			assert.deepEqual(ownersOf(real, "evals/README.md"), ["troyriverabusiness"]);
 			assert.deepEqual(ownersOf(real, "ios/ci/plugins.json"), []);
+			assert.deepEqual(ownersOf(real, "ios/ci"), []);
 			assert.deepEqual(ownersOf(real, "server/application/A.java"), []);
 		});
 	});

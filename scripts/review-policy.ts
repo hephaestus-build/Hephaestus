@@ -107,10 +107,11 @@ export const isForeignAuthor = (
 	);
 };
 
-// What runs in CI, decides review or pins the workspace's dependencies keeps a maintainer's review,
-// whoever owns the folder around it.
+// What decides review or CI, or what an install or `vp run` executes from a workspace package, keeps a
+// maintainer's review, whoever owns the folder around it. Case is ignored: macOS reads `.Claude` as
+// `.claude`.
 const MAINTAINER_ONLY =
-	/(?:^|\/)(?:\.github|\.claude)(?:\/|$)|(?:^|\/)CODEOWNERS$|^(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$/u;
+	/(?:^|\/)(?:(?:\.github|\.claude)(?:\/|$)|(?:CODEOWNERS|package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.[cm]?js|binding\.gyp|vite\.config\.[cm]?[jt]s)$)/iu;
 
 const parseCodeowners = (codeowners: string) =>
 	codeowners
