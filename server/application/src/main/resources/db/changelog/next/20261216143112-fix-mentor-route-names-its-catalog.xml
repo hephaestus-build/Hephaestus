@@ -12,7 +12,7 @@ ALTER TABLE public.mentor_attempt
         </rollback>
     </changeSet>
     <changeSet id="1797418730000-2" author="hephaestus">
-        <comment>Missing values: every attempt that froze a route gets its catalog. The personal purse pays only for an instance model. A workspace route names a workspace model when the workspace has a model with these ids on this connection; otherwise it names an instance model. If both catalogs hold a match, the rows cannot tell them apart, and the workspace's wins. Only an attempt that froze its route before this change can get a wrong catalog; its route then matches the workspace's model with these ids, which the ids alone also matched before.</comment>
+        <comment>Missing values: every attempt that froze a route gets its catalog. The personal purse pays only for an instance model. A workspace route names a workspace model when the workspace has a model with these ids on this connection; otherwise it names an instance model. If both catalogs hold a match, the rows cannot tell them apart, and the workspace's wins. Only an attempt that froze its route before this change can get a wrong catalog; its route then matches the other catalog's model with these ids, which the ids alone also matched before.</comment>
         <sql splitStatements="false"><![CDATA[
 UPDATE public.mentor_attempt SET route_model_catalog = 'INSTANCE'
  WHERE route_payer = 'PERSONAL_PURSE' AND route_model_catalog IS NULL;
