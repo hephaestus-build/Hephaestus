@@ -7,9 +7,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 /** Enqueues effects on the outside world. The executor carries them out after the caller's transaction commits. */
 @Service
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AgentActions {
     private final ActionStore store;
     private final ActionUncertainty uncertainty;
+    private final ActionRestoreWrites restoreWrites;
 
     /**
      * Enqueues the effect in the caller's transaction, if there is one, so it exists exactly when the caller's change
@@ -107,6 +110,23 @@ public class AgentActions {
     @Transactional
     public boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {
         return uncertainty.resolveUncertainty(workspaceId, id, resolution);
+    }
+
+    public record RestoreCopy(
+            String idempotencyKey,
+            ActionState state,
+            boolean started,
+            @Nullable JsonNode payload) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<RestoreCopy> lockCopyForRestore(long workspaceId, UUID id, long accountId) {
+        return restoreWrites.lockCopyForRestore(workspaceId, id, accountId);
+    }
+
+    /** Called under the original copy's action lock while a replacement is queued. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean replaceUnstartedCopy(long workspaceId, UUID id) {
+        return restoreWrites.replaceUnstartedCopy(workspaceId, id);
     }
 
     /** Cancels the lane's actions that have not started, in the caller's transaction. Their adapter is not told. */

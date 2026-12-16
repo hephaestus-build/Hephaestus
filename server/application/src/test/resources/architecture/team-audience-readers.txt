@@ -67,6 +67,7 @@ FeedbackRepository#lineageStartedBy ALL_ROWS NEVER_SERVED repair and send admiss
 FeedbackRepository#lockAllByIdInAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock pieces before they change them
 FeedbackRepository#lockByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer that locks a piece before it changes it
 FeedbackRepository#lockCorrectionFamily ALL_ROWS NEVER_SERVED the send transaction locks a correction's family of pieces
+FeedbackRepository#lockIfFree ALL_ROWS NEVER_SERVED restore adoption locks the piece it replaces without waiting; it serves no row
 FeedbackRepository#lockNamedOrCitingResults ALL_ROWS NEVER_SERVED erasure locks the pieces that cite erased results or copied the person
 FeedbackRepository#oldestWaitingOnWorkSeconds ALL_ROWS AGGREGATE_NO_TEXT a delivery freshness metric; a number, no text and no outcome
 FeedbackRepository#restoreCandidateAccounts ALL_ROWS AGGREGATE_NO_TEXT restore derives copy lanes from account ids only

@@ -304,11 +304,11 @@ public class FeedbackSendTransactions {
     }
 
     /**
-     * Ends a started write that can no longer be read back: the copy keeps its write evidence, and it is neither
-     * posted nor absent.
+     * Ends a started write that readback cannot confirm: the copy keeps its write evidence, and it is neither posted
+     * nor absent. {@code error} says why.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void unconfirmed(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+    public void unconfirmed(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, String error) {
         store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return;
         copies.recordError(
@@ -317,7 +317,7 @@ public class FeedbackSendTransactions {
                 copyId,
                 FeedbackStopReason.DELIVERY_UNCONFIRMED.name(),
                 FeedbackCopyReadback.UNKNOWN.name(),
-                "The copy is on an issue and can no longer be read back.");
+                error);
     }
 
     /**
@@ -430,10 +430,11 @@ public class FeedbackSendTransactions {
      * correction of a mark that changed under it, also when it ended without settling. A decision or a mark that commits while the send runs sees the send running and leaves
      * the correction to it; deciding here, under the feedback lock and with the action already ended, sees every such
      * change. A send that ended without settling, such as one whose lease ran out on its last attempt, projects its
-     * copies.
+     * copies. Restore proof covers the copies it found. Leave the planned copies for restore readback.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void ended(long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason) {
+    public void ended(
+            long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason, boolean foundDuringRestore) {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) return;
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
@@ -463,6 +464,7 @@ public class FeedbackSendTransactions {
         if (asksForCorrection(row.get(), settled)) {
             sendQueue.follow(row.get(), FeedbackSendAction.RETRACT);
         } else if (state == ActionState.DONE
+                && !foundDuringRestore
                 && settled.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED)
                 && !visibility.withdrawn(workspaceId, feedbackId)) {
             sendQueue.follow(row.get(), FeedbackSendAction.POST);

@@ -160,6 +160,12 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Query("SELECT f FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Feedback> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
+    /** {@link #lockByIdAndWorkspaceId} that never waits: empty while another transaction holds the row. */
+    @Query(value = """
+        SELECT f.* FROM feedback f WHERE f.id = :id AND f.workspace_id = :workspaceId FOR NO KEY UPDATE SKIP LOCKED
+        """, nativeQuery = true)
+    Optional<Feedback> lockIfFree(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
     /** Locks the rows in one id order, so two readers locking overlapping sets cannot deadlock. */
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)
