@@ -26,8 +26,8 @@ class SlackSeamDefaultsConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(ConversationTurnContextStore.SlackGrant.class)
-    ConversationTurnContextStore.SlackGrant noSlackGrant() {
-        return (workspaceId, accountId, requestId) -> false;
+    @ConditionalOnMissingBean(ConversationTurnContextStore.PersonalContextGrant.class)
+    ConversationTurnContextStore.PersonalContextGrant noPersonalContextGrant() {
+        return (workspaceId, accountId, requestId, audience) -> false;
     }
 }

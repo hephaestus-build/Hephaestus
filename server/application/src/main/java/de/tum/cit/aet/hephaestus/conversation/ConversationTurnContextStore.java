@@ -12,16 +12,25 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConversationTurnContextStore {
     private final ConversationTurnService turns;
     private final ConversationBasis basis;
-    private final SlackGrant slackGrant;
+    private final ConversationRepository conversations;
+    private final PersonalContextGrant personalContextGrant;
 
-    /** Only the Slack integration can verify the direct message that a request came from. */
-    public interface SlackGrant {
-        boolean allowsPersonalContext(long workspaceId, long accountId, String requestId);
+    /** Checks whether the person granted this turn's audience access to personal context. */
+    public interface PersonalContextGrant {
+        boolean allowsPersonalContext(
+                long workspaceId, long accountId, String requestId, ConversationAudience audience);
     }
 
+    @Transactional
     public boolean allowsPersonalContext(ConversationTurn turn) {
-        if (turn.getSurface() != ConversationTurn.Surface.SLACK) return true;
-        return slackGrant.allowsPersonalContext(turn.getWorkspaceId(), turn.getAccountId(), turn.getRequestId());
+        if (turn.getSurface() == ConversationTurn.Surface.APP) return true;
+        long workspaceId = turn.getWorkspaceId();
+        long accountId = turn.getAccountId();
+        return conversations
+                .findMainAudience(workspaceId, accountId)
+                .map(audience -> personalContextGrant.allowsPersonalContext(
+                        workspaceId, accountId, turn.getRequestId(), audience))
+                .orElse(false);
     }
 
     public ConversationTurn require(long workspaceId, UUID turnId) {

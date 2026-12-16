@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.slack.adapter;
 
-import de.tum.cit.aet.hephaestus.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.conversation.ConversationAudience;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.core.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.core.authority.spi.PersonalContextGrants;
@@ -19,39 +19,34 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
-class SlackTurnGrantAdapter implements ConversationTurnContextStore.SlackGrant {
-    private final ConversationService conversations;
+class SlackTurnGrantAdapter implements ConversationTurnContextStore.PersonalContextGrant {
     private final ConnectionQueries connections;
     private final SlackConversationIdentityResolver identities;
     private final PersonalContextGrants grants;
 
     @Override
     @Transactional
-    public boolean allowsPersonalContext(long workspaceId, long accountId, String requestId) {
+    public boolean allowsPersonalContext(
+            long workspaceId, long accountId, String requestId, ConversationAudience audience) {
         String[] parts = requestId.split(":", -1);
         if (parts.length != 4
                 || !parts[0].equals("slack")
                 || !parts[2].startsWith("D")
                 || SlackTs.toEpochMicros(parts[3]) == null) return false;
         String team = parts[1];
-        String channel = parts[2];
+        // A relink must not move an earlier ask to another direct message.
+        if (!team.equals(audience.teamId()) || !parts[2].equals(audience.channelId())) return false;
         var connection = connections
                 .findActive(workspaceId, IntegrationKind.SLACK)
                 .filter(active ->
                         active.config() instanceof ConnectionConfig.SlackConfig slack && team.equals(slack.teamId()));
         if (connection.isEmpty()) return false;
 
-        // A thread inherits the main conversation's DM. A relink must not move an earlier ask to another DM.
-        var user = conversations
-                .findMain(workspaceId, accountId)
-                .filter(main -> team.equals(main.getSlackTeamId()) && channel.equals(main.getSlackChannelId()))
-                .map(main -> main.getSlackUserId());
-        if (user.isEmpty()
-                || identities
-                        .resolveActiveAccountId(workspaceId, team, user.get())
-                        .filter(linked -> linked == accountId)
-                        .isEmpty()) return false;
-        return grants.holdActive(accountId, workspaceId, connection.get().id(), team, user.get())
+        if (identities
+                .resolveActiveAccountId(workspaceId, team, audience.userId())
+                .filter(linked -> linked == accountId)
+                .isEmpty()) return false;
+        return grants.holdActive(accountId, workspaceId, connection.get().id(), team, audience.userId())
                 instanceof Hold.Held<?>;
     }
 }

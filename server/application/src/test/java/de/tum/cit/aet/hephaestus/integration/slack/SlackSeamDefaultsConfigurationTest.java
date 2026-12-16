@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.slack;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationAudience;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackConversationInputGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -16,23 +17,26 @@ class SlackSeamDefaultsConfigurationTest extends BaseUnitTest {
     void shouldDenyPersonalContextWhenSlackIsDisabled() {
         runner.withPropertyValues("hephaestus.integration.slack.enabled=false").run(context -> {
             assertThat(context)
-                    .hasSingleBean(ConversationTurnContextStore.SlackGrant.class)
+                    .hasSingleBean(ConversationTurnContextStore.PersonalContextGrant.class)
                     .doesNotHaveBean(SlackConversationInputGuard.class);
-            var grant = context.getBean(ConversationTurnContextStore.SlackGrant.class);
-            assertThat(grant.allowsPersonalContext(1L, 2L, "slack:T1:D1:1.0")).isFalse();
+            var grant = context.getBean(ConversationTurnContextStore.PersonalContextGrant.class);
+            var audience = new ConversationAudience("T1", "D1", "U1");
+            assertThat(grant.allowsPersonalContext(1L, 2L, "slack:T1:D1:1.0", audience))
+                    .isFalse();
         });
     }
 
     @Test
-    void shouldUseTheSlackGrantAdapterWhenPresent() {
-        ConversationTurnContextStore.SlackGrant adapter = (workspaceId, accountId, requestId) -> true;
+    void shouldUseThePersonalContextGrantAdapterWhenPresent() {
+        ConversationTurnContextStore.PersonalContextGrant adapter =
+                (workspaceId, accountId, requestId, audience) -> true;
         runner.withPropertyValues("hephaestus.integration.slack.enabled=true")
-                .withBean(ConversationTurnContextStore.SlackGrant.class, () -> adapter)
+                .withBean(ConversationTurnContextStore.PersonalContextGrant.class, () -> adapter)
                 .run(context -> {
                     assertThat(context)
-                            .hasSingleBean(ConversationTurnContextStore.SlackGrant.class)
+                            .hasSingleBean(ConversationTurnContextStore.PersonalContextGrant.class)
                             .hasSingleBean(SlackConversationInputGuard.class);
-                    assertThat(context.getBean(ConversationTurnContextStore.SlackGrant.class))
+                    assertThat(context.getBean(ConversationTurnContextStore.PersonalContextGrant.class))
                             .isSameAs(adapter);
                 });
     }
