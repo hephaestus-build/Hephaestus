@@ -124,22 +124,31 @@ public class ItemEventReviewListener {
         if (event.itemVersion() == null) return Optional.empty();
         var kind = item.orElseThrow().kind();
         var open = events.open(recorded.workspaceId(), recorded.itemId());
+        var offered = open.stream()
+                .filter(waiting -> waiting.id().equals(recorded.eventId()))
+                .findFirst()
+                .orElse(null);
+        if (offered == null) return Optional.empty();
         if (!itemOptions.occasion(kind, event.name()).joinsWindow())
-            return open.stream()
-                    .filter(waiting -> waiting.id().equals(recorded.eventId()))
-                    .findFirst()
-                    .map(immediate -> new ReadyWindow(kind, List.of(immediate)));
+            return Optional.of(new ReadyWindow(kind, List.of(offered)));
         var window = open.stream()
                 .filter(waiting -> itemOptions.occasion(kind, waiting.name()).joinsWindow())
                 .toList();
         if (window.isEmpty()) return Optional.empty();
-        var closes = events.windowCloses(kind, window);
+        var newest = window.getLast();
+        if (newest.reason() == ReviewRequestReason.CONSENT_WITHHELD) return Optional.of(new ReadyWindow(kind, window));
+        // Consent-held occasions already reached a readiness edge. They join selection but keep their wait reason
+        // if a newer occasion opens a quiet window.
+        var joining = window.stream()
+                .filter(waiting -> waiting.reason() != ReviewRequestReason.CONSENT_WITHHELD)
+                .toList();
+        var closes = events.windowCloses(kind, joining);
         if (closes.isAfter(clock.instant())) {
             apply(
                     recorded.workspaceId(),
                     recorded.itemId(),
-                    window,
-                    window.getLast().id(),
+                    joining,
+                    newest.id(),
                     new Settlement(OccasionSettlement.Outcome.QUIET, null),
                     closes);
             return Optional.empty();
@@ -260,7 +269,9 @@ public class ItemEventReviewListener {
                 // occasion's version only.
                 case SOURCE_TOO_LARGE ->
                     new Settlement(OccasionSettlement.Outcome.REFUSED_NEWEST, ReviewRequestReason.EVIDENCE_TOO_LARGE);
-                case SOURCE_NOT_READY, CONSENT_WITHHELD, CAPTURE_FAILED, CHECKOUT_UNVERIFIED -> throw capture;
+                case CONSENT_WITHHELD ->
+                    new Settlement(OccasionSettlement.Outcome.WAIT_NEWEST, ReviewRequestReason.CONSENT_WITHHELD);
+                case SOURCE_NOT_READY, CAPTURE_FAILED, CHECKOUT_UNVERIFIED -> throw capture;
             };
         var refusal = (ReviewRequestRejected) stop;
         if (refusal.eventReason() == ReviewRequestReason.REVIEW_IN_PROGRESS)
