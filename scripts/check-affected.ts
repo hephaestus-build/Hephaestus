@@ -10,7 +10,15 @@ import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { isRecord } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 
-export type Scope = "agents" | "changesets" | "docs" | "extension" | "full" | "server" | "webapp";
+export type Scope =
+	| "agents"
+	| "apps"
+	| "changesets"
+	| "docs"
+	| "extension"
+	| "full"
+	| "server"
+	| "webapp";
 /** The arguments of one repository CLI call. */
 export type Command = readonly [string, ...string[]];
 
@@ -91,9 +99,6 @@ export function isMigrationFragment(file: string): boolean {
 	return /^\.migration\/(?!README\.md$)[^/]+\.md$/u.test(file);
 }
 
-// The native apps build with their own Xcode and Gradle runners; no repository gate checks them.
-const nativeAppPath = /^(?:ios|android)\//u;
-
 export function scopesFor(paths: string[]): Scope[] {
 	if (
 		paths.some(
@@ -103,8 +108,10 @@ export function scopesFor(paths: string[]): Scope[] {
 		return ["full"];
 	}
 	const scopes = new Set<Scope>();
-	for (const file of paths.filter((changed) => !nativeAppPath.test(changed))) {
-		if (isMigrationFragment(file)) {
+	for (const file of paths) {
+		if (/^(?:ios|android)\//u.test(file)) {
+			scopes.add("apps");
+		} else if (isMigrationFragment(file)) {
 			scopes.add("changesets");
 			scopes.add("docs");
 		} else if (isReleaseNote(file)) {
@@ -145,11 +152,8 @@ export function scopesFor(paths: string[]): Scope[] {
 			} else {
 				scopes.add("server");
 			}
-		} else if (file.startsWith("docker/agents/") || file.startsWith("figma-plugin/")) {
-			// The Figma plugin is checked with the tooling: its gates are agent static gates, its tests run in test:tooling.
-			scopes.add("agents");
-		} else if (file.startsWith("deploy/chart/")) {
-			// The chart suites run in test:tooling, which affected:agents runs.
+		} else if (/^(?:docker\/agents|figma-plugin|deploy\/chart)\//u.test(file)) {
+			// affected:agents runs the tooling tests for all three trees.
 			scopes.add("agents");
 		} else if (file.startsWith("docs/")) {
 			scopes.add("docs");
@@ -208,6 +212,7 @@ export function commandsFor(scopes: Scope[]): Command[] {
 	}
 	const commands: Record<Exclude<Scope, "full">, Command> = {
 		agents: ["run", "affected:agents"],
+		apps: ["run", "affected:apps"],
 		changesets: ["run", "affected:changesets"],
 		docs: ["run", "affected:docs"],
 		extension: ["run", "affected:extension"],

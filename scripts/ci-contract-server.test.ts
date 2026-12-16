@@ -36,6 +36,39 @@ const pluginRepositories = async (file: string) => {
 	return block.replaceAll(/\s*\/\/.*$/gmu, "");
 };
 
+void test("an app-only change runs just that platform in the Quality stage", async () => {
+	const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+	const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	for (const event of ["pull_request", "merge_group"]) {
+		for (const changed of ["ios", "android", "neither"]) {
+			const outputs = {
+				ios: String(changed === "ios"),
+				android: String(changed === "android"),
+				should_skip: "false",
+			};
+			const needs = {
+				"detect-changes": { result: "success", outputs },
+				Security: { result: "skipped" },
+			} as const;
+			assert.equal(jobRuns(caller, "Quality", event, needs), changed !== "neither");
+			const input = (name: string) =>
+				expandExpressions(caller.getIn(["jobs", "Quality", "with", name]), { needs });
+			const inputs = {
+				ios_changed: input("ios_changed"),
+				android_changed: input("android_changed"),
+				should_skip: "false",
+			};
+			for (const name of ["ios", "swift-format", "android"]) {
+				assert.equal(
+					jobRuns(quality, name, event, {}, false, inputs),
+					changed === (name === "android" ? "android" : "ios"),
+					name,
+				);
+			}
+		}
+	}
+});
+
 void describe("ci-contract: server", () => {
 	void test("server CI uses native Gradle caching and verifies JUnit selection", async () => {
 		const action = await readFile(".github/actions/setup-caches/action.yml", "utf8");
@@ -1000,6 +1033,7 @@ void describe("ci-contract: server", () => {
 				":(glob)**/*.gradle.kts",
 				":(glob)**/*gradle.lockfile",
 				":(glob)server/gradle/**",
+				":(glob)android/gradle/**",
 				":(glob).github/workflows/**",
 				":(glob).github/actions/**",
 			],
@@ -1017,6 +1051,9 @@ void describe("ci-contract: server", () => {
 			["pnpm-workspace.yaml", true],
 			["docker/agents/pi/pnpm-workspace.yaml", true],
 			["server/gradle.properties", true],
+			["android/gradle.properties", true],
+			["android/gradle/libs.versions.toml", true],
+			["android/app/src/main/AndroidManifest.xml", false],
 			[".github/dependency-review-config.yml", true],
 			[".changeset/review-progress.md", false],
 			["docs/user/reviews.mdx", false],

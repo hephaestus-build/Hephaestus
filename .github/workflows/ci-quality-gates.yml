@@ -53,6 +53,16 @@ on:
         required: false
         type: string
         default: "true"
+      android_changed:
+        description: "Whether the Android app changed"
+        required: false
+        type: string
+        default: "false"
+      ios_changed:
+        description: "Whether the iOS app changed"
+        required: false
+        type: string
+        default: "false"
       light_tier:
         description: "Whether a stacked layer runs the light tier, which skips the story interaction tests but still publishes the Storybook preview"
         required: false
@@ -521,6 +531,61 @@ jobs:
       - run: |
           test -z "$(git config core.hooksPath)"
           grep -qF "# Hephaestus hook dispatcher" "$(git rev-parse --git-common-dir)/hooks/pre-push"
+
+  android:
+    name: Android
+    if: inputs.should_skip != 'true' && inputs.android_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - uses: ./.github/actions/setup-caches
+      - run: ./gradlew :app:assembleDebug :app:testDebugUnitTest
+        working-directory: android
+
+  swift-format:
+    name: Swift format
+    if: inputs.should_skip != 'true' && inputs.ios_changed == 'true'
+    runs-on: ubuntu-latest
+    container: swift:6.4.2@sha256:0384f00cf80f81064a907c249a0ad56a1648906f65075a95b1827e88de666e21
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: swift format lint --strict --recursive ios
+
+  ios:
+    name: iOS
+    if: inputs.should_skip != 'true' && inputs.ios_changed == 'true'
+    # GitHub's macOS image with support for the Xcode 27 project format.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+      - name: Trust only the pinned OpenAPI build plugin
+        run: |
+          mkdir -p "$HOME/Library/org.swift.swiftpm/security"
+          cp ios/ci/plugins.json "$HOME/Library/org.swift.swiftpm/security/plugins.json"
+      - run: >-
+          xcodebuild -project Hephaestus.xcodeproj -scheme Hephaestus
+          -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2'
+          build test
+        working-directory: ios/Hephaestus
 
   # Generates a Swift and a Kotlin client from server/openapi.yaml, compiles both and decodes the
   # fixtures. docs/contributor/ci-cd.mdx § API compatibility.
