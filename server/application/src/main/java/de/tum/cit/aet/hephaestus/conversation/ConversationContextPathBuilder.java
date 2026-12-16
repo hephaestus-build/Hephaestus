@@ -20,7 +20,9 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -360,22 +362,72 @@ public class ConversationContextPathBuilder {
      * own reasoning in Pi's session while it calls tools, and the path holds only the turns before it. A message that held
      * nothing else is left out.
      *
+     * <p>The OpenAI Responses API rejects an item id ({@code fc_…} after the {@code |} of a tool call id, {@code msg_…} in
+     * a text signature) whose paired reasoning item is missing, so those ids leave with the reasoning. A tool result keeps
+     * the call id it answers. The text signature keeps its phase, and Pi then names the message itself.
+     *
      * @return whether the message still holds content
      */
     private static boolean withoutReasoning(JsonNode message) {
-        if (!(message instanceof ObjectNode object)
-                || !"assistant".equals(object.path("role").asString(""))
-                || !(object.path("content") instanceof ArrayNode blocks)) {
+        if (!(message instanceof ObjectNode object)) {
+            return true;
+        }
+        String role = object.path("role").asString("");
+        if ("toolResult".equals(role)) {
+            if (object.path("toolCallId").isString()) {
+                object.put("toolCallId", callId(object.path("toolCallId").asString()));
+            }
+            return true;
+        }
+        if (!"assistant".equals(role) || !(object.path("content") instanceof ArrayNode blocks)) {
             return true;
         }
         ArrayNode kept = NODES.arrayNode();
         for (JsonNode block : blocks) {
-            if (!"thinking".equals(block.path("type").asString(""))) {
+            if (!(block instanceof ObjectNode part)) {
                 kept.add(block);
+                continue;
             }
+            switch (part.path("type").asString("")) {
+                case "thinking" -> {
+                    continue;
+                }
+                case "toolCall" -> {
+                    if (part.path("id").isString())
+                        part.put("id", callId(part.path("id").asString()));
+                    part.remove("thoughtSignature");
+                }
+                case "text" -> unpairText(part);
+                default -> {}
+            }
+            kept.add(part);
         }
         object.set("content", kept);
         return !kept.isEmpty();
+    }
+
+    /** A tool call id without the provider item id that Pi stores after a {@code |}. */
+    private static String callId(String id) {
+        int bar = id.indexOf('|');
+        return bar < 0 ? id : id.substring(0, bar);
+    }
+
+    private static void unpairText(ObjectNode text) {
+        JsonNode signature = text.remove("textSignature");
+        if (signature == null || !signature.isString()) return;
+        JsonNode parsed;
+        try {
+            parsed = JsonMapper.shared().readTree(signature.asString());
+        } catch (JacksonException e) {
+            return;
+        }
+        if (parsed.path("v").asInt(0) == 1 && parsed.path("phase").isString()) {
+            ObjectNode kept = NODES.objectNode();
+            kept.put("v", 1);
+            kept.put("id", "");
+            kept.put("phase", parsed.path("phase").asString());
+            text.put("textSignature", kept.toString());
+        }
     }
 
     /**

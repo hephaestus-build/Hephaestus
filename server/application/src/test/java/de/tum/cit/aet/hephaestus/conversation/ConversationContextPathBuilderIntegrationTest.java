@@ -367,6 +367,67 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
+    void shouldLeaveTheProviderItemIdsOfTheRemovedReasoningOutOfThePath() {
+        ask(main, "Look it up");
+        ConversationTurn turn = claims.claimNext().orElseThrow();
+        ObjectNode step = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Let me look.");
+        ArrayNode stepContent = (ArrayNode) step.path("message").path("content");
+        stepContent.insert(0, reasoning("The step's reasoning.").put("thinkingSignature", "{\"id\":\"rs_step\"}"));
+        ((ObjectNode) stepContent.get(1))
+                .put("textSignature", "{\"v\":1,\"id\":\"msg_step\",\"phase\":\"commentary\"}");
+        stepContent
+                .addObject()
+                .put("type", "toolCall")
+                .put("id", "call_1|fc_step")
+                .put("name", "search_conversation")
+                .put("thoughtSignature", "a-thought")
+                .putObject("arguments")
+                .put("query", "rollback");
+        ((ObjectNode) step.path("message")).put("stopReason", "toolUse");
+        ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Found it.");
+        ArrayNode answerContent = (ArrayNode) answer.path("message").path("content");
+        answerContent.insert(
+                0, reasoning("The answer's reasoning.").put("thinkingSignature", "{\"id\":\"rs_answer\"}"));
+        ((ObjectNode) answerContent.get(1)).put("textSignature", "msg_answer");
+        turns.end(
+                turn.getWorkspaceId(),
+                turn.getId(),
+                turn.getAttempt(),
+                Objects.requireNonNull(turn.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.DONE,
+                        List.of(
+                                step,
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(),
+                                        "call_1|fc_step",
+                                        "search_conversation",
+                                        "One message.",
+                                        false),
+                                answer),
+                        null,
+                        null));
+
+        List<ObjectNode> path = mainPath();
+
+        assertThat(path.toString())
+                .doesNotContain("rs_step")
+                .doesNotContain("rs_answer")
+                .doesNotContain("fc_step")
+                .doesNotContain("msg_step")
+                .doesNotContain("msg_answer")
+                .doesNotContain("a-thought");
+        JsonNode stepBlocks = path.get(1).path("message").path("content");
+        assertThat(stepBlocks.get(0).path("textSignature").asString())
+                .isEqualTo("{\"v\":1,\"id\":\"\",\"phase\":\"commentary\"}");
+        assertThat(stepBlocks.get(1).path("id").asString()).isEqualTo("call_1");
+        assertThat(path.get(2).path("message").path("toolCallId").asString()).isEqualTo("call_1");
+        assertThat(path.get(3).path("message").path("content").get(0).has("textSignature"))
+                .isFalse();
+        assertThat(texts(path.subList(1, path.size()))).containsExactly("Let me look.", "One message.", "Found it.");
+    }
+
+    @Test
     void shouldMarkTheQuestionWhenTheDeveloperStoppedATurnBeforeItRan() {
         ConversationTurnService.Submission submission = ask(main, "Never mind");
         turns.stop(workspace.getId(), submission.turn().getId());
