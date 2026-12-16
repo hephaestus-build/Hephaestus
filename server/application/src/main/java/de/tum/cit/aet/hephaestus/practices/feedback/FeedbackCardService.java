@@ -69,7 +69,6 @@ public class FeedbackCardService {
 
     private final FeedbackRepository feedback;
     private final FeedbackCopyWalk walk;
-    private final FeedbackCopyRepository copies;
     private final FeedbackBasisRepository basis;
     private final FeedbackVisibilityService visibility;
     private final FeedbackSendQueue sends;
@@ -218,11 +217,10 @@ public class FeedbackCardService {
                 .filter(row -> row.getState() == FeedbackState.REPLACED)
                 .map(Feedback::getId)
                 .toList();
-        var kept = replaced.isEmpty() ? Set.<UUID>of() : Set.copyOf(feedback.findKeptForItsAnswer(workspaceId, replaced));
-        var reviewIds = pages.values().stream()
-                .map(Feedback::getReviewId)
-                .distinct()
-                .toList();
+        var kept =
+                replaced.isEmpty() ? Set.<UUID>of() : Set.copyOf(feedback.findKeptForItsAnswer(workspaceId, replaced));
+        var reviewIds =
+                pages.values().stream().map(Feedback::getReviewId).distinct().toList();
         // A practice-page feedback names no item: its review does.
         var itemIds = feedback.findReviewItems(workspaceId, reviewIds).stream()
                 .collect(Collectors.toMap(
@@ -364,7 +362,7 @@ public class FeedbackCardService {
                 walk.ownCopies(workspaceId, ids),
                 visibility.history(workspaceId, ids),
                 visibility.withdrawnAt(workspaceId, ids).keySet(),
-                copies.incorrectCopyIdsOf(workspaceId, ids),
+                walk.incorrectCopies(workspaceId, ids),
                 sends.current(workspaceId, ids),
                 gate.requiringApproval(workspaceId, rows),
                 newestCommands);

@@ -1809,9 +1809,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private List<UUID> ownCardIds() {
-        return pageCards(workspace.getId()).stream()
-                .map(row -> row.id())
-                .toList();
+        return pageCards(workspace.getId()).stream().map(row -> row.id()).toList();
     }
 
     private void practiceFeedbackMode(String mode) {

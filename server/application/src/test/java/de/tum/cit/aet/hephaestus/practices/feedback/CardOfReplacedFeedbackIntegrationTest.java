@@ -482,9 +482,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
 
         assertThat(pageStatements(3)).isEqualTo(one);
 
-        try (var holder =
-                Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc().getDataSource())
-                        .getConnection()) {
+        try (var holder = Objects.requireNonNull(
+                        PostgreSQLTestContainer.ownerJdbc().getDataSource())
+                .getConnection()) {
             holder.setAutoCommit(false);
             try (var lock = holder.prepareStatement("SELECT 1 FROM feedback WHERE id = ? FOR UPDATE")) {
                 lock.setObject(1, held);
@@ -492,7 +492,9 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
             }
             var shown = new TransactionTemplate(transactionManager).execute(status -> {
                 jdbc.execute("SET LOCAL lock_timeout = '2s'");
-                return practicePage.getOwnPracticePageFeedback(workspace.getId()).size();
+                return practicePage
+                        .getOwnPracticePageFeedback(workspace.getId())
+                        .size();
             });
             assertThat(shown).isEqualTo(3);
             holder.rollback();

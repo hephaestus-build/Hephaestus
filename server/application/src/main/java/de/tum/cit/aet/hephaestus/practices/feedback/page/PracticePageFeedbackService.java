@@ -132,9 +132,7 @@ public class PracticePageFeedbackService {
                 readAt = now;
             }
             var copy = copies.cards().get(card.feedback().getId());
-            shown.put(
-                    card.feedback().getId(),
-                    toCard(card, references, readAt, copy == null ? null : copy.summary()));
+            shown.put(card.feedback().getId(), toCard(card, references, readAt, copy == null ? null : copy.summary()));
         }
         Stream.concat(locked.stream().filter(piece -> live.contains(piece.getId())), copies.copyOnly().stream())
                 .filter(piece -> !shown.containsKey(piece.getId()))
@@ -196,9 +194,7 @@ public class PracticePageFeedbackService {
     @Transactional(readOnly = true)
     public List<Instant> unreadCreatedAt(long workspaceId, long developerId) {
         var feedback = eligibleReady(
-                workspaceId,
-                feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId)),
-                false);
+                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId)), false);
         return page(workspaceId, feedback, clock.instant(), Set.of()).stream()
                 .filter(card -> !card.withdrawn() && card.feedback().getState() == FeedbackState.READY)
                 .map(card -> card.feedback().getCreatedAt())

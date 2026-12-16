@@ -99,7 +99,8 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
         var asked = List.of(own, anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced);
         assertThat(cards.copies(workspace.getId(), developerId, asked, false).summaries())
                 .containsOnlyKeys(own);
-        assertThat(cards.copies(otherWorkspace.getId(), developerId, asked, false).summaries())
+        assertThat(cards.copies(otherWorkspace.getId(), developerId, asked, false)
+                        .summaries())
                 .containsOnlyKeys(anotherWorkspaces);
     }
 

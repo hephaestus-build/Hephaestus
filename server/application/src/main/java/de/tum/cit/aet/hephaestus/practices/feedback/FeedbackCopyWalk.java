@@ -19,8 +19,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * The walk from practice-page feedback to the copy on the work that its card reads (CARD-COMMANDS § 11 G4 and G6), and
- * which card reads each copy. Each live copy has one card: the copy row decides which.
+ * The walk that leads each practice-page feedback to the copy on the work that its card reads (CARD-COMMANDS § 11 G4
+ * and G6), and which card reads each copy. Each live copy has one card: the copy row decides which.
  */
 @Component
 @ConditionalOnServerRole
@@ -56,9 +56,8 @@ class FeedbackCopyWalk {
                 .filter(page -> !readByCurrent.contains(rowOf.get(page.getId())))
                 .collect(Collectors.groupingBy(page -> Objects.requireNonNull(rowOf.get(page.getId()))))
                 .values()
-                .forEach(replaced -> replaced.stream()
-                        .min(NEWEST_FIRST)
-                        .ifPresent(newest -> readers.add(newest.getId())));
+                .forEach(replaced ->
+                        replaced.stream().min(NEWEST_FIRST).ifPresent(newest -> readers.add(newest.getId())));
         return readers;
     }
 
@@ -139,6 +138,11 @@ class FeedbackCopyWalk {
             else if (superseding != null) next.put(start, Objects.requireNonNull(newer.get(superseding)));
         });
         return next;
+    }
+
+    /** The copies of these on-work feedback that rest on a result marked incorrect. */
+    Set<UUID> incorrectCopies(long workspaceId, Collection<UUID> ids) {
+        return copies.incorrectCopyIdsOf(workspaceId, ids);
     }
 
     /** The copies of each of these on-work feedback, in their order. */

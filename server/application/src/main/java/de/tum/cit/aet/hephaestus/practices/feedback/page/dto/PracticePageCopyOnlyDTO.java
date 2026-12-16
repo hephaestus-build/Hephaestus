@@ -13,7 +13,9 @@ import java.util.UUID;
  */
 @Schema(name = "PracticePageCopyOnlyDTO")
 public record PracticePageCopyOnlyDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "COPY_ONLY") String kind,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = "COPY_ONLY")
+        String kind,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ItemRefDTO item,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant preparedAt,

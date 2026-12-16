@@ -494,10 +494,13 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 read -> assertThat(read)
                         .filteredOn(each -> each.id().equals(card))
                         .singleElement()
-                        .isInstanceOfSatisfying(PracticePageFeedbackDTO.class, each -> assertThat(each.cleanWork())
-                                .extracting(PracticePageCleanWorkDTO::resultId)
-                                .containsExactlyElementsOf(
-                                        clean.stream().map(Result::getId).toList())));
+                        .isInstanceOfSatisfying(
+                                PracticePageFeedbackDTO.class,
+                                each -> assertThat(each.cleanWork())
+                                        .extracting(PracticePageCleanWorkDTO::resultId)
+                                        .containsExactlyElementsOf(clean.stream()
+                                                .map(Result::getId)
+                                                .toList())));
     }
 
     private List<PracticePageCleanWorkDTO> cleanWorkOf(UUID card) {

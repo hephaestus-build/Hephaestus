@@ -16,7 +16,9 @@ import org.jspecify.annotations.Nullable;
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record PracticePageFeedbackDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"FEEDBACK", "REPLACED"})
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                allowableValues = {"FEEDBACK", "REPLACED"})
         String kind,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
