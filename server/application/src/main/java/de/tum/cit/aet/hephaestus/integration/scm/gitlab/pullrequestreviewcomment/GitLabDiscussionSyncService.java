@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcommen
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
@@ -379,11 +379,13 @@ public class GitLabDiscussionSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_DISCUSSIONS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", String.valueOf(mrIid))
-                        .variable("first", pageSize)
-                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_MR_DISCUSSIONS_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("iid", String.valueOf(mrIid))
+                                .variable("first", pageSize)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "discussions for " + safeContext, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {

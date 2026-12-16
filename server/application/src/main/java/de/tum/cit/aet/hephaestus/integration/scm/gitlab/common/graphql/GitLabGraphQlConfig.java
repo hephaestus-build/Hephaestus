@@ -275,7 +275,7 @@ public class GitLabGraphQlConfig {
     }
 
     /**
-     * Internal exception for retryable HTTP status codes (5xx, 429).
+     * Internal exception for retryable server errors (5xx).
      */
     private static class RetryableStatusException extends RuntimeException {
 

@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
@@ -599,10 +599,12 @@ public class GitLabDeletionSweepService {
             ClientGraphQlResponse response;
             try {
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                response = ScmGraphQlRead.execute(client.documentName(entity.document)
-                        .variable("fullPath", fullPath)
-                        .variable("first", pageSize)
-                        .variable("after", cursor), gitLabProperties.extendedGraphqlTimeout());
+                response = ScmGraphQlRead.execute(
+                        client.documentName(entity.document)
+                                .variable("fullPath", fullPath)
+                                .variable("first", pageSize)
+                                .variable("after", cursor),
+                        gitLabProperties.extendedGraphqlTimeout());
             } catch (RuntimeException e) {
                 // Includes the block() timeout and any transport failure. Whatever the cause, the set is
                 // short — refuse it.

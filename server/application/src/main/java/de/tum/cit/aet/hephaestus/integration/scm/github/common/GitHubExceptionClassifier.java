@@ -190,7 +190,9 @@ public class GitHubExceptionClassifier {
         var signal = ProviderReply.graphQlSignal(response, null, error -> false);
         var result = classifyReply(signal);
         if (result.category() == Category.UNKNOWN) {
-            log.warn("Unclassified GitHub GraphQL error: errors={}", response.getErrors().size());
+            log.warn(
+                    "Unclassified GitHub GraphQL error: errors={}",
+                    response.getErrors().size());
         }
         incrementCounter(result.category());
         return result;

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationAttentionService;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.integration.core.egress.ProviderGraphQlThrottle;
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClientFactory;
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
@@ -23,6 +24,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -96,24 +98,53 @@ class ProviderSyncThrottleTest {
     @ValueSource(strings = {"github", "gitlab"})
     void retriesAnOrdinaryPageAfterAShortProviderWait(String provider) {
         var requests = new AtomicInteger();
-        var builders = WebClient.builder().exchangeFunction(request -> Mono.fromSupplier(() -> {
-            if (requests.incrementAndGet() == 1) {
-                return (provider.equals("github")
-                        ? response(HttpStatus.OK, """
+        var builders = WebClient.builder()
+                .exchangeFunction(request -> Mono.fromSupplier(() -> {
+                    if (requests.incrementAndGet() == 1) {
+                        return (provider.equals("github")
+                                        ? response(HttpStatus.OK, """
                             {"errors":[{"type":"RATE_LIMITED","message":"Rate limit exceeded"}]}
                             """)
-                        : response(HttpStatus.TOO_MANY_REQUESTS, "{}"))
-                        .header(HttpHeaders.RETRY_AFTER, "1").build();
-            }
-            return response(HttpStatus.OK, ANSWER).build();
-        }));
-        var client = client(provider, Clock.systemUTC(), builders).mutate()
-                .url("https://provider.example.test/graphql").build();
+                                        : response(HttpStatus.TOO_MANY_REQUESTS, "{}"))
+                                .header(HttpHeaders.RETRY_AFTER, "1")
+                                .build();
+                    }
+                    return response(HttpStatus.OK, ANSWER).build();
+                }));
+        var client = client(provider, Clock.systemUTC(), builders)
+                .mutate()
+                .url("https://provider.example.test/graphql")
+                .build();
 
         var answer = ScmGraphQlRead.execute(client.document(QUERY), Duration.ofSeconds(5));
 
         assertThat(answer).isNotNull();
         assertThat(requests.get()).isEqualTo(2);
+    }
+
+    @Test
+    void keepsTheInstallationDeadlineAcrossTokenRefresh() {
+        var clock = MutableClock.atFixedInstant();
+        var requests = new AtomicInteger();
+        var builders = WebClient.builder().exchangeFunction(request -> {
+            requests.incrementAndGet();
+            return Mono.just(response(HttpStatus.TOO_MANY_REQUESTS, "{}")
+                    .header(HttpHeaders.RETRY_AFTER, "2400")
+                    .build());
+        });
+        var factory =
+                new SilentModeGraphQlClientFactory(new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
+        var base = client("github", clock, builders)
+                .mutate()
+                .url("https://provider.example.test/graphql")
+                .build();
+        var installation = factory.withAttribute(base, ProviderGraphQlThrottle.INSTALLATION_ATTRIBUTE, 42L);
+
+        assertThat(throttle(factory.withBearerToken(installation, "first")).until())
+                .isEqualTo(clock.instant().plus(WAIT));
+        assertThat(throttle(factory.withBearerToken(installation, "second")).until())
+                .isEqualTo(clock.instant().plus(WAIT));
+        assertThat(requests.get()).isEqualTo(1);
     }
 
     private static ProviderReply.ThrottleException throttle(HttpGraphQlClient client) {

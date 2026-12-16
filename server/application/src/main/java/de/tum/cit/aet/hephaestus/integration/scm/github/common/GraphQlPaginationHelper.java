@@ -141,18 +141,19 @@ public final class GraphQlPaginationHelper {
             // not body consumption. PrematureCloseException occurs DURING body streaming.
             ClientGraphQlResponse response;
             try {
-                response = ScmGraphQlRead.execute(Mono.defer(() -> finalRequestBuilder.execute())
-                    .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                            .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                            .jitter(JITTER_FACTOR)
-                            .filter(ScmTransportErrors::isTransportError)
-                            .doBeforeRetry(signal -> log.warn(
-                                    "Retrying GraphQL request after transport error: context={}, page={}, attempt={}, error={}",
-                                    request.contextDescription(),
-                                    currentPage,
-                                    signal.totalRetries() + 1,
-                                    signal.failure().getClass().getSimpleName())))
-                    , request.timeout());
+                response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> finalRequestBuilder.execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying GraphQL request after transport error: context={}, page={}, attempt={}, error={}",
+                                                request.contextDescription(),
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        request.timeout());
             } catch (ProviderReply.ThrottleException throttle) {
                 return new PaginationResult(pageCount - 1, TerminationReason.RATE_LIMIT_CRITICAL);
             }

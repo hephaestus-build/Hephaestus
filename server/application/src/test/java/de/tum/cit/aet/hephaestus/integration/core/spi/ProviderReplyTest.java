@@ -176,7 +176,12 @@ public class ProviderReplyTest {
                 new ReplyCase(
                         IntegrationKind.GITHUB,
                         "a GraphQL NOT_FOUND of the whole read",
-                        signal(200, Map.of(), List.of(error("NOT_FOUND", "Could not resolve to a Repository with the name acme/go-ratelimit"))),
+                        signal(
+                                200,
+                                Map.of(),
+                                List.of(error(
+                                        "NOT_FOUND",
+                                        "Could not resolve to a Repository with the name acme/go-ratelimit"))),
                         new ProviderReply.NotFound()),
                 new ReplyCase(
                         IntegrationKind.GITHUB,

@@ -2,8 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.milestone;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.MilestoneRepository;
@@ -131,10 +132,12 @@ public class GitLabMilestoneSyncService {
 
                 // The processor lets a read begun after a milestone's last write settle an equal version.
                 Instant pageRequestedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MILESTONES_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("first", pageSize)
-                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_PROJECT_MILESTONES_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("first", pageSize)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "milestones for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -190,6 +193,8 @@ public class GitLabMilestoneSyncService {
                 }
                 previousCursor = cursor;
             } while (true);
+        } catch (ProviderReply.ThrottleException throttle) {
+            rateLimitAborted = true;
         } catch (Exception e) {
             log.error("Error during milestone sync: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
             errorAborted = true;
@@ -313,12 +318,14 @@ public class GitLabMilestoneSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_MILESTONES_DOCUMENT)
-                        .variable("fullPath", groupFullPath)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .variable("includeAncestors", true)
-                        .variable("includeDescendants", true), gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_GROUP_MILESTONES_DOCUMENT)
+                                .variable("fullPath", groupFullPath)
+                                .variable("first", pageSize)
+                                .variable("after", cursor)
+                                .variable("includeAncestors", true)
+                                .variable("includeDescendants", true),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "group milestones for " + safeGroupPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -369,6 +376,8 @@ public class GitLabMilestoneSyncService {
                 }
                 previousCursor = cursor;
             } while (true);
+        } catch (ProviderReply.ThrottleException throttle) {
+            rateLimitAborted = true;
         } catch (Exception e) {
             log.error("Error during group milestone sync: scopeId={}, group={}", scopeId, safeGroupPath, e);
             errorAborted = true;

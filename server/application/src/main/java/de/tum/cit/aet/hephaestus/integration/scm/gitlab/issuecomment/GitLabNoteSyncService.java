@@ -129,11 +129,13 @@ public class GitLabNoteSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(documentName)
-                        .variable("fullPath", projectPath)
-                        .variable(iidVariableName, iidValue)
-                        .variable("first", pageSize)
-                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(documentName)
+                                .variable("fullPath", projectPath)
+                                .variable(iidVariableName, iidValue)
+                                .variable("first", pageSize)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "notes for " + safeContext, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {

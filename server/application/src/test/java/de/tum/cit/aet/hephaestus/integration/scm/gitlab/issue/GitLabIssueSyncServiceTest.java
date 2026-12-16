@@ -122,7 +122,8 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     @Test
     void shouldRetryTheSameIssuePageAfterTheProviderDeadline() {
         var deadline = Instant.now().plusMillis(100);
-        when(requestSpec.execute()).thenReturn(Mono.error(new ProviderReply.ThrottleException(deadline)))
+        when(requestSpec.execute())
+                .thenReturn(Mono.error(new ProviderReply.ThrottleException(deadline)))
                 .thenAnswer(invocation -> {
                     assertThat(Instant.now()).isAfterOrEqualTo(deadline);
                     return Mono.just(page("GetProjectIssues", false));

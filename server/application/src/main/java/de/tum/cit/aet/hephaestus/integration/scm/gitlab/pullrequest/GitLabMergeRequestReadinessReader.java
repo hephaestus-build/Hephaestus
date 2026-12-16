@@ -183,9 +183,11 @@ public class GitLabMergeRequestReadinessReader {
         }
         try {
             for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", String.valueOf(iid)), gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("iid", String.valueOf(iid)),
+                        gitLabProperties.graphqlTimeout());
                 var handled = responseHandler.handle(response, "merge request readiness for " + context, log);
                 if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
                     continue;

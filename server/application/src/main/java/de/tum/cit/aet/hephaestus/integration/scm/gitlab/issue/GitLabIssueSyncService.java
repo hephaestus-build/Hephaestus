@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue;
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
-import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -151,11 +151,13 @@ public class GitLabIssueSyncService {
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
                 Instant observedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_ISSUES_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null), gitLabProperties.extendedGraphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_PROJECT_ISSUES_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("first", pageSize)
+                                .variable("after", cursor)
+                                .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null),
+                        gitLabProperties.extendedGraphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "issues for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -351,10 +353,12 @@ public class GitLabIssueSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
                 Instant observedAt = Instant.now();
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_ISSUES_HISTORICAL_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("first", pageSize)
-                        .variable("after", currentCursor), gitLabProperties.extendedGraphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_PROJECT_ISSUES_HISTORICAL_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("first", pageSize)
+                                .variable("after", currentCursor),
+                        gitLabProperties.extendedGraphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "historical issues for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -712,11 +716,13 @@ public class GitLabIssueSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_ISSUE_LABELS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_ISSUE_LABELS_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("iid", iid)
+                                .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining labels for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -815,11 +821,13 @@ public class GitLabIssueSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_ISSUE_ASSIGNEES_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_ISSUE_ASSIGNEES_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("iid", iid)
+                                .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining assignees for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {

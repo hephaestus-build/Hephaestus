@@ -12,6 +12,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
@@ -236,30 +237,31 @@ public class GitHubIssueSyncService {
                 final int currentPage = pageCount;
 
                 Instant observedAt = Instant.now();
-                ClientGraphQlResponse response = Mono.defer(() -> {
-                            var requestBuilder = client.documentName(QUERY_DOCUMENT)
-                                    .variable("owner", ownerAndName.owner())
-                                    .variable("name", ownerAndName.name())
-                                    .variable(
-                                            "first",
-                                            adaptPageSize(
-                                                    ISSUE_SYNC_PAGE_SIZE,
-                                                    graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                    .variable("after", currentCursor)
-                                    .variable("since", sinceDateTime.toString());
-                            return requestBuilder.execute();
-                        })
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying issue sync after transport error: repoName={}, page={}, attempt={}, error={}",
-                                        safeNameWithOwner,
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> {
+                                    var requestBuilder = client.documentName(QUERY_DOCUMENT)
+                                            .variable("owner", ownerAndName.owner())
+                                            .variable("name", ownerAndName.name())
+                                            .variable(
+                                                    "first",
+                                                    adaptPageSize(
+                                                            ISSUE_SYNC_PAGE_SIZE,
+                                                            graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                            .variable("after", currentCursor)
+                                            .variable("since", sinceDateTime.toString());
+                                    return requestBuilder.execute();
+                                })
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying issue sync after transport error: repoName={}, page={}, attempt={}, error={}",
+                                                safeNameWithOwner,
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        timeout);
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
@@ -543,21 +545,22 @@ public class GitHubIssueSyncService {
             Duration timeout,
             String safeNameWithOwner) {
         try {
-            ClientGraphQlResponse response = Mono.defer(() -> client.documentName("GetRepositoryIssueCount")
-                            .variable("owner", ownerAndName.owner())
-                            .variable("name", ownerAndName.name())
-                            .variable("since", sinceDateTime.toString())
-                            .execute())
-                    .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                            .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                            .jitter(JITTER_FACTOR)
-                            .filter(ScmTransportErrors::isTransportError)
-                            .doBeforeRetry(signal -> log.warn(
-                                    "Retrying after transport error: context=issueCountProbe, repoName={}, attempt={}, error={}",
-                                    safeNameWithOwner,
-                                    signal.totalRetries() + 1,
-                                    signal.failure().getClass().getSimpleName())))
-                    .block(timeout);
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    Mono.defer(() -> client.documentName("GetRepositoryIssueCount")
+                                    .variable("owner", ownerAndName.owner())
+                                    .variable("name", ownerAndName.name())
+                                    .variable("since", sinceDateTime.toString())
+                                    .execute())
+                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                    .jitter(JITTER_FACTOR)
+                                    .filter(ScmTransportErrors::isTransportError)
+                                    .doBeforeRetry(signal -> log.warn(
+                                            "Retrying after transport error: context=issueCountProbe, repoName={}, attempt={}, error={}",
+                                            safeNameWithOwner,
+                                            signal.totalRetries() + 1,
+                                            signal.failure().getClass().getSimpleName()))),
+                    timeout);
 
             if (response == null || !response.isValid()) {
                 log.warn(

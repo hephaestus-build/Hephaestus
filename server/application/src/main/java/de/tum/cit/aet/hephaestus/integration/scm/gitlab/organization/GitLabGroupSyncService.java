@@ -6,10 +6,10 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSync
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.adaptPageSize;
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.extractEntityId;
 
-import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -172,11 +172,13 @@ public class GitLabGroupSyncService {
                         adaptPageSize(GROUP_PROJECTS_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
                 var metadata = admission.beginRepositoryReads(read);
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_PROJECTS_DOCUMENT)
-                        .variable("fullPath", groupFullPath)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .variable("includeSubgroups", true), gitLabProperties.extendedGraphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_GROUP_PROJECTS_DOCUMENT)
+                                .variable("fullPath", groupFullPath)
+                                .variable("first", pageSize)
+                                .variable("after", cursor)
+                                .variable("includeSubgroups", true),
+                        gitLabProperties.extendedGraphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "group projects for " + safeGroupPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -455,11 +457,13 @@ public class GitLabGroupSyncService {
                         adaptPageSize(GROUP_PROJECTS_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
                 var metadata = admission.beginRepositoryReads(read);
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_PROJECTS_DOCUMENT)
-                        .variable("fullPath", groupFullPath)
-                        .variable("first", pageSize)
-                        .variable("after", reconCursor)
-                        .variable("includeSubgroups", false), gitLabProperties.extendedGraphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_GROUP_PROJECTS_DOCUMENT)
+                                .variable("fullPath", groupFullPath)
+                                .variable("first", pageSize)
+                                .variable("after", reconCursor)
+                                .variable("includeSubgroups", false),
+                        gitLabProperties.extendedGraphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "reconciliation for " + safeGroupPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {

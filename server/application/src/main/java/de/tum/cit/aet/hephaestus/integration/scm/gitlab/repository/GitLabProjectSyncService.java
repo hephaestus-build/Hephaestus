@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.extractEntityId;
 
-import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReadersRead;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.RepositoryNotFoundOnGitProviderException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
@@ -299,9 +299,8 @@ public class GitLabProjectSyncService {
         graphQlClientProvider.acquirePermission();
         ClientGraphQlResponse response;
         try {
-            response = ScmGraphQlRead.execute(client.get()
-                    .documentName(document)
-                    .variable(name, value), gitLabProperties.graphqlTimeout());
+            response = ScmGraphQlRead.execute(
+                    client.get().documentName(document).variable(name, value), gitLabProperties.graphqlTimeout());
         } catch (RuntimeException e) {
             var category = exceptionClassifier.classifyWithDetails(e).category();
             if (category == GitLabExceptionClassifier.Category.NOT_FOUND
