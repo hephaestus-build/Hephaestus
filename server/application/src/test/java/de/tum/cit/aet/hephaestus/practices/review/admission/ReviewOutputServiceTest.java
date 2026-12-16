@@ -126,15 +126,6 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             mapper,
             new ReviewOutputService(verifier, results, mapper, catalogs, membership, items));
 
-    @Test
-    void shouldIncludeTheRecordAmongTheSourcesOfEveryRegisteredItem() {
-        assertThat(items.all())
-                .isNotEmpty()
-                .allSatisfy(descriptor -> assertThat(descriptor.itemSources())
-                        .as(descriptor.kind().value())
-                        .contains(descriptor.recordSource()));
-    }
-
     @BeforeEach
     void setup() {
         var assigned = RuntimeReviewTestData.assignment(5L, null);
@@ -1758,7 +1749,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     }
 
     private SourceKind recordOf(ItemKind kind) {
-        return items.descriptorFor(kind).orElseThrow().recordSource();
+        return items.descriptorFor(kind).orElseThrow().evidence().recordSource();
     }
 
     /** A capture of two sources of the item, each complete unless it names limitations. */

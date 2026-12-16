@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
@@ -78,19 +78,10 @@ public class IssueItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String recordSchemaResource() {
-        return "contracts/items/scm/issue.schema.json";
-    }
-
-    @Override
-    public SourceKind recordSource() {
-        return IssueContentSource.CORE;
-    }
-
-    @Override
-    public Set<SourceKind> itemSources() {
+    public ItemEvidence evidence() {
         // The issue includes the comments on it.
-        return Set.of(recordSource(), IssueContentSource.COMMENTS);
+        return new ItemEvidence(
+                "contracts/items/scm/issue.schema.json", IssueContentSource.CORE, Set.of(IssueContentSource.COMMENTS));
     }
 
     @Override
