@@ -194,14 +194,21 @@ async function pause(milliseconds: number): Promise<void> {
  * A press can start a navigation to a page whose code has not loaded yet, which takes seconds on a busy
  * runner. A sweep that went on would unmount that page in the middle of its load, and its router would
  * never become idle. So a page that does not settle within the route wait fails here, by name.
+ *
+ * Every step of a sweep ends here, and the few places that act before their wait check the signal
+ * themselves. So a sweep whose test timed out stops at its next wait or check. Vitest does not wait
+ * for the test's promise: it runs the next test in the same document, and each further render,
+ * press or `cleanup()` of the old sweep would act on the next test's page.
  */
 async function settle(
 	queryClient: { isFetching: () => number; isMutating: () => number },
 	router: { state: { status: string; location: { href: string } } },
+	signal: AbortSignal,
 ) {
 	const deadline = performance.now() + ROUTE_RENDER_WAIT.timeout;
 	do {
 		await pause(5);
+		signal.throwIfAborted();
 		if (performance.now() > deadline) {
 			throw new Error(
 				`The page at ${router.state.location.href} did not settle within ${ROUTE_RENDER_WAIT.timeout} ms: the router is ${router.state.status}, with ${queryClient.isFetching()} reads and ${queryClient.isMutating()} writes running.`,
@@ -212,6 +219,7 @@ async function settle(
 		router.state.status !== "idle"
 	);
 	await pause(10);
+	signal.throwIfAborted();
 }
 
 /**
@@ -296,10 +304,12 @@ async function actOnRemounted(
  */
 export async function sweepRoute(
 	{ url: path, heading, parts = 1, seed }: SweptRoute,
+	signal: AbortSignal,
 	share = 0,
 ): Promise<SweepReport> {
 	const { pageBridge } = await import("@/lib/page-tools/bridge");
 	const { agent } = await pageBridge();
+	signal.throwIfAborted();
 	// The bridge is one per page, so it still remembers the components of the routes that rendered
 	// before this one in the file. They come back as `offPage` entries without actions, after the
 	// page's own entries.
@@ -310,15 +320,17 @@ export async function sweepRoute(
 		);
 	}
 	const remembered = new Set(before.map((entry) => entry.ref));
+	signal.throwIfAborted();
 	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	signal.throwIfAborted();
 
 	// The bridge waits for the page to take each change, so React commits as in a browser, not at the
 	// end of an `act` scope. Testing Library's own waits do the same.
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
-	await settle(queryClient, router);
+	await settle(queryClient, router, signal);
 
 	let current = "the page";
 	const writes: string[] = [];
@@ -335,7 +347,7 @@ export async function sweepRoute(
 		decided.length = 0;
 		current = "query({ closed: true })";
 		const found = await agent.query({ closed: true });
-		await settle(queryClient, router);
+		await settle(queryClient, router, signal);
 		if ("error" in found) {
 			throw new Error(`${path}: query({ closed: true }) failed: ${found.error}`);
 		}
@@ -362,18 +374,18 @@ export async function sweepRoute(
 			for (const open of opened) {
 				current = `closing ${open.component} "${open.label ?? open.ref}"`;
 				await agent.act({ steps: [{ ref: open.ref, action: "setOpen", args: [false] }] });
-				await settle(queryClient, router);
+				await settle(queryClient, router, signal);
 			}
 			// A dialog that is no component of the bridge closes on Escape, as it does for a person.
 			for (const dialog of modalDialogs().filter((each) => !dialogsAtStart.has(each))) {
 				current = `closing the dialog "${dialog.getAttribute("aria-label") ?? dialog.querySelector("h2")?.textContent ?? ""}"`;
 				fireEvent.keyDown(dialog, { key: "Escape" });
-				await settle(queryClient, router);
+				await settle(queryClient, router, signal);
 			}
 			if (router.state.location.href !== href) {
 				current = `going back to ${href}`;
 				router.history.push(href);
-				await settle(queryClient, router);
+				await settle(queryClient, router, signal);
 				return [];
 			}
 			return opened.flatMap((each) =>
@@ -417,15 +429,16 @@ export async function sweepRoute(
 				for (const { label, ...step } of openings) {
 					current = `opening "${label}"`;
 					await agent.act({ steps: [step] });
-					await settle(queryClient, router);
+					await settle(queryClient, router, signal);
 				}
 				current = `${entry.component} "${entry.label ?? entry.ref}"${entry.section === undefined ? "" : ` in ${entry.section}`} ${action}(${args.map((arg) => JSON.stringify(arg)).join(", ")})`;
 				// A refused or failed step changed nothing; the sweep only counts the requests it caused.
 				let result = await agent.act({ steps: [{ ref: entry.ref, action, args }] });
 				if (result.error?.message.startsWith(`No component "${entry.ref}"`) === true) {
+					signal.throwIfAborted();
 					result = (await actOnRemounted(agent, entry, remembered, { action, args })) ?? result;
 				}
-				await settle(queryClient, router);
+				await settle(queryClient, router, signal);
 				const restored = await putBack();
 				// If the section itself appeared, the result also includes what the bridge found
 				// on the way to it. Only remember controls revealed by a section already on the page.
@@ -449,8 +462,11 @@ export async function sweepRoute(
 		};
 	} finally {
 		server.events.removeListener("request:start", record);
-		restoreFrames();
-		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+		// After a timeout the next test owns the document and these globals (see `settle`).
+		if (!signal.aborted) {
+			restoreFrames();
+			Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+		}
 	}
 }
 
@@ -510,11 +526,11 @@ export interface ControlSweep {
 }
 
 /** A page that has rendered and has no query or navigation left to wait for. */
-async function renderSettled({ url: path, heading, seed }: SweptRoute) {
+async function renderSettled({ url: path, heading, seed }: SweptRoute, signal: AbortSignal) {
 	seed?.();
 	const rendered = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
-	await settle(rendered.queryClient, rendered.router);
+	await settle(rendered.queryClient, rendered.router, signal);
 	return rendered;
 }
 
@@ -527,7 +543,10 @@ async function renderSettled({ url: path, heading, seed }: SweptRoute) {
  * buttons in it. The sweep over a change never finds these, since a press is refused before it reaches
  * the control.
  */
-export async function sweepControlsOn(route: SweptRoute): Promise<ControlSweep> {
+export async function sweepControlsOn(
+	route: SweptRoute,
+	signal: AbortSignal,
+): Promise<ControlSweep> {
 	const { url: path } = route;
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
@@ -540,14 +559,14 @@ export async function sweepControlsOn(route: SweptRoute): Promise<ControlSweep> 
 		writes += request.method === "GET" ? 0 : 1;
 	};
 	try {
-		await renderSettled(route);
+		await renderSettled(route, signal);
 		for (const control of reachableControls(CONSEQUENTIAL_CONTROLS)) {
 			consider(control);
 		}
 		const pressable = pressableButtons().length;
 		cleanup();
 		for (let index = 0; index < pressable; index += 1) {
-			const { queryClient, router } = await renderSettled(route);
+			const { queryClient, router } = await renderSettled(route, signal);
 			const button = pressableAt(index);
 			const name = named(button);
 			writes = 0;
@@ -556,7 +575,7 @@ export async function sweepControlsOn(route: SweptRoute): Promise<ControlSweep> 
 			server.events.on("request:start", record);
 			try {
 				await userEvent.click(button);
-				await settle(queryClient, router);
+				await settle(queryClient, router, signal);
 			} finally {
 				server.events.removeListener("request:start", record);
 			}
@@ -585,8 +604,11 @@ export async function sweepControlsOn(route: SweptRoute): Promise<ControlSweep> 
 			unmarked: consequential.filter(({ marked }) => !marked).map(({ name }) => name),
 		};
 	} finally {
-		cleanup();
-		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+		// After a timeout the next test owns the document and these globals (see `settle`).
+		if (!signal.aborted) {
+			cleanup();
+			Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+		}
 	}
 }
 
@@ -603,24 +625,28 @@ export interface RouteRead extends Omit<SweepReport, "writes"> {
  */
 export async function readRoute(
 	{ url: path, heading, seed }: SweptRoute,
+	signal: AbortSignal,
 	prepare?: () => Promise<void>,
 ): Promise<RouteRead> {
 	const { pageBridge } = await import("@/lib/page-tools/bridge");
 	const { agent } = await pageBridge();
+	signal.throwIfAborted();
 	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	signal.throwIfAborted();
 	await prepare?.();
+	signal.throwIfAborted();
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
 	const restoreFrames = withTimerFrames();
 	try {
-		await settle(queryClient, router);
+		await settle(queryClient, router, signal);
 		const onPage = closedPlacesOnPage();
 		const snapshot = agent.snapshot();
 		decided.length = 0;
 		const found = await agent.query({ closed: true });
-		await settle(queryClient, router);
+		await settle(queryClient, router, signal);
 		if ("error" in found) {
 			throw new Error(`${path}: query({ closed: true }) failed: ${found.error}`);
 		}
@@ -631,8 +657,11 @@ export async function readRoute(
 			places: { onPage, opened: decided.length },
 		};
 	} finally {
-		restoreFrames();
-		Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+		// After a timeout the next test owns the document and these globals (see `settle`).
+		if (!signal.aborted) {
+			restoreFrames();
+			Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", actEnvironment);
+		}
 	}
 }
 
@@ -681,17 +710,17 @@ export function sweepEach(routes: Record<string, SweptRoute>, handlers: () => Re
 			name: parts === 1 ? route.url : `${route.url} (controls ${share + 1} of ${parts})`,
 		}));
 	});
-	it.each(cases)(
+	it.for(cases)(
 		"$name saves nothing that the page tools change",
-		async ({ route, share }) => {
+		{ timeout: SWEEP_TIMEOUT },
+		async ({ route, share }, { signal }) => {
 			server.use(...handlers());
-			const report = await sweepRoute(route, share);
+			const report = await sweepRoute(route, signal, share);
 			expect(
 				report.writes,
 				"A control that saves on a change takes data-agent-confirm with one sentence that says what it does, on the control itself (ADR 0170 decision 3).",
 			).toStrictEqual([]);
 			expectWholePage(report);
 		},
-		SWEEP_TIMEOUT,
 	);
 }

@@ -24,7 +24,7 @@ function pageOf(id: string): OpenablePage {
 	return page;
 }
 
-async function sweep(page: OpenablePage) {
+async function sweep(page: OpenablePage, signal: AbortSignal) {
 	server.use(
 		...accountHandlers,
 		...instanceHandlers,
@@ -44,7 +44,7 @@ async function sweep(page: OpenablePage) {
 		http.patch("*", () => HttpResponse.json({})),
 		http.delete("*", () => HttpResponse.json({})),
 	);
-	return sweepControlsOn(page);
+	return sweepControlsOn(page, signal);
 }
 
 describe("the confirm sweep over the pages that open_page opens", () => {
@@ -52,22 +52,22 @@ describe("the confirm sweep over the pages that open_page opens", () => {
 		await loadRouteCode(...PAGES.map(({ url }) => url));
 	}, ROUTE_RENDER_WAIT.timeout);
 
-	it.each(PAGES)(
+	it.for(PAGES)(
 		"$name marks each submit and destructive control that page tools reach",
-		async (page) => {
-			const { unmarked } = await sweep(page);
+		{ timeout: SWEEP_TIMEOUT },
+		async (page, { signal }) => {
+			const { unmarked } = await sweep(page, signal);
 			expect(
 				unmarked,
 				"A control whose press writes takes data-agent-confirm with one sentence that says what it does (ADR 0170 decision 3).",
 			).toStrictEqual([]);
 		},
-		SWEEP_TIMEOUT,
 	);
 
 	it(
 		"reaches the controls it checks, so an empty result is not a pass by default",
-		async () => {
-			const settings = await sweep(pageOf("user-settings"));
+		async ({ signal }) => {
+			const settings = await sweep(pageOf("user-settings"), signal);
 			expect(settings.checked).toStrictEqual(
 				expect.arrayContaining([
 					expect.stringMatching(/: "Leave Acme"$/u),
@@ -75,7 +75,7 @@ describe("the confirm sweep over the pages that open_page opens", () => {
 					expect.stringMatching(/: "Request export"$/u),
 				]),
 			);
-			const form = await sweep(pageOf("create-practice"));
+			const form = await sweep(pageOf("create-practice"), signal);
 			expect(form.checked).toStrictEqual(
 				expect.arrayContaining([expect.stringMatching(/: "Create practice"$/u)]),
 			);
