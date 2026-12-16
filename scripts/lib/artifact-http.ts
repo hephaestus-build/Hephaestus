@@ -14,6 +14,8 @@ export interface ArtifactRequest {
 	credentials?: { header: string; origins: readonly string[] };
 	acceptedStatuses?: readonly number[];
 	redirects?: boolean;
+	/** The largest body read. A larger one fails at once, with no retry, before it is all in memory. */
+	maxBytes?: number;
 }
 
 export class ArtifactHttpError extends Error {
@@ -136,6 +138,23 @@ async function redirectedRequest(
 	return response;
 }
 
+async function boundedBody(response: Response, maxBytes: number | undefined): Promise<Uint8Array> {
+	if (maxBytes === undefined || response.body === null) {
+		return new Uint8Array(await response.arrayBuffer());
+	}
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for await (const chunk of response.body) {
+		size += chunk.byteLength;
+		if (size > maxBytes) {
+			// Leaving the loop cancels the stream.
+			throw new Error(`Artifact response exceeds ${maxBytes} bytes`);
+		}
+		chunks.push(chunk);
+	}
+	return new Uint8Array(Buffer.concat(chunks));
+}
+
 /** The deadline covers headers, redirects and the complete body. No response body enters an error. */
 export async function requestArtifact(
 	url: string,
@@ -148,7 +167,7 @@ export async function requestArtifact(
 			const response = await redirectedRequest(url, options, AbortSignal.timeout(timeoutMs));
 			if (response.ok || options.acceptedStatuses?.includes(response.status) === true) {
 				return {
-					bytes: new Uint8Array(await response.arrayBuffer()),
+					bytes: await boundedBody(response, options.maxBytes),
 					headers: response.headers,
 					status: response.status,
 				};

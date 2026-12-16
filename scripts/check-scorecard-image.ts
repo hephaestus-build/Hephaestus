@@ -15,6 +15,7 @@
  */
 import { readFile } from "node:fs/promises";
 
+import { type ArtifactPolicy, type ArtifactRequest, requestArtifact } from "./lib/artifact-http.ts";
 import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
 
 export const WORKFLOW = ".github/workflows/scorecard.yml";
@@ -142,65 +143,60 @@ const ACCEPT = [
 	"application/vnd.docker.distribution.manifest.v2+json",
 ].join(",");
 
+/** Four attempts in all, 5 s, 10 s and 15 s apart: a registry or raw-file 5xx, 429 or network failure is tried again. */
+const RETRY: ArtifactPolicy = { attempts: 4, delayMs: 5000 };
+
+async function text(url: string, request: ArtifactRequest = {}) {
+	const { bytes, headers, status } = await requestArtifact(url, request, RETRY);
+	return { body: new TextDecoder().decode(bytes), headers, status };
+}
+
 /** An anonymous pull client for an OCI registry that issues bearer tokens, such as ghcr.io. */
 export async function anonymousRegistry(repository: string): Promise<Registry> {
 	const [host = "", ...path] = repository.split("/");
 	const name = path.join("/");
-	const tokenResponse = await fetch(
+	const tokenResponse = await text(
 		`https://${host}/token?scope=${encodeURIComponent(`repository:${name}:pull`)}`,
+		{ accept: "application/json" },
 	);
-	if (!tokenResponse.ok) {
-		throw new Error(`${host} refused an anonymous pull token: HTTP ${tokenResponse.status}`);
-	}
-	const token = asString(
-		asRecord(parseJson(await tokenResponse.text()), "token response").token,
-		"token",
-	);
-	const headers = { Authorization: `Bearer ${token}` };
+	const token = asString(asRecord(parseJson(tokenResponse.body), "token response").token, "token");
+	const credentials = { header: `Bearer ${token}`, origins: [`https://${host}`] };
 	const base = `https://${host}/v2/${name}`;
 	return {
 		async manifest(reference) {
-			const response = await fetch(`${base}/manifests/${reference}`, {
-				headers: { ...headers, Accept: ACCEPT },
+			const response = await text(`${base}/manifests/${reference}`, {
+				accept: ACCEPT,
+				credentials,
+				acceptedStatuses: [404],
 			});
 			if (response.status === 404) {
 				return;
 			}
-			if (!response.ok) {
-				throw new Error(`${base}/manifests/${reference}: HTTP ${response.status}`);
-			}
 			const digest = response.headers.get("docker-content-digest") ?? "";
-			return { digest, body: parseJson(await response.text()) };
+			return { digest, body: parseJson(response.body) };
 		},
 		async blob(digest) {
-			const response = await fetch(`${base}/blobs/${digest}`, { headers });
-			if (!response.ok) {
-				throw new Error(`${base}/blobs/${digest}: HTTP ${response.status}`);
-			}
-			return parseJson(await response.text());
+			const response = await text(`${base}/blobs/${digest}`, { credentials });
+			return parseJson(response.body);
 		},
 		async hasBlob(digest) {
-			const response = await fetch(`${base}/blobs/${digest}`, { method: "HEAD", headers });
-			return response.ok;
+			const response = await text(`${base}/blobs/${digest}`, {
+				method: "HEAD",
+				credentials,
+				acceptedStatuses: [404],
+			});
+			return response.status !== 404;
 		},
 	};
 }
 
 if (import.meta.main) {
 	const pins = pinsOf(await readFile(WORKFLOW, "utf8"));
-	const actionResponse = await fetch(
+	const action = await text(
 		`https://raw.githubusercontent.com/ossf/scorecard-action/${pins.commit}/action.yaml`,
+		{ accept: "*/*" },
 	);
-	if (!actionResponse.ok) {
-		throw new Error(
-			`action.yaml of ossf/scorecard-action@${pins.commit}: HTTP ${actionResponse.status}`,
-		);
-	}
-	const problems = await verify(
-		pins,
-		await actionResponse.text(),
-		await anonymousRegistry(pins.repository),
-	);
+	const problems = await verify(pins, action.body, await anonymousRegistry(pins.repository));
 	for (const problem of problems) {
 		process.stderr.write(`::error::${problem}\n`);
 	}

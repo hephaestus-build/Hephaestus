@@ -9,6 +9,7 @@ import {
 	agentSandboxPin,
 	bundledSubjects,
 	platformPins,
+	releaseText,
 	renderedSubjects,
 	runningBundledSubjects,
 	sarifForCategory,
@@ -214,4 +215,27 @@ void test("an unavailable platform scan names its own error", () => {
 		unavailableScans([{ image: "k3s", platform: "linux/arm64", passed: false }]),
 		undefined,
 	);
+});
+
+void test("a release asset survives a transient 504 and names the status when it lasts", async (context) => {
+	let calls = 0;
+	const fetchMock = context.mock.method(globalThis, "fetch", async () => {
+		calls += 1;
+		return calls === 1 ? new Response("busy", { status: 504 }) : new Response("asset");
+	});
+	assert.equal(
+		await releaseText("https://github.com/example/release/asset", { attempts: 4, delayMs: 0 }),
+		"asset",
+	);
+	assert.equal(calls, 2);
+	calls = 0;
+	fetchMock.mock.mockImplementation(async () => {
+		calls += 1;
+		return new Response("busy", { status: 504 });
+	});
+	await assert.rejects(
+		releaseText("https://github.com/example/release/asset", { attempts: 4, delayMs: 0 }),
+		/^Error: Platform asset download failed: HTTP 504$/u,
+	);
+	assert.equal(calls, 4);
 });

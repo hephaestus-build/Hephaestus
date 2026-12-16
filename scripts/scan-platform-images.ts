@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { parse, parseAllDocuments } from "yaml";
 
+import { artifactFailure, type ArtifactPolicy, requestArtifact } from "./lib/artifact-http.ts";
 import { gvisorPin } from "./lib/gvisor-pin.ts";
 import {
 	isImageIndex,
@@ -249,12 +250,19 @@ export function runningBundledSubjects(bundled: Subject[], config: string): Subj
 	return bundled.filter((subject) => !skipped.has(subject.repository.split("/").at(-1) ?? ""));
 }
 
-async function releaseText(url: string): Promise<string> {
-	const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-	if (!response.ok) {
-		throw new Error(`Platform asset download failed: HTTP ${response.status}`);
+const RELEASE_ASSET_POLICY: ArtifactPolicy = { attempts: 4, delayMs: 5000 };
+
+/** A release asset as text. A 5xx, 429 or network failure is tried again, four attempts in all, 5 s, 10 s and 15 s apart. */
+export async function releaseText(
+	url: string,
+	policy: ArtifactPolicy = RELEASE_ASSET_POLICY,
+): Promise<string> {
+	try {
+		const { bytes } = await requestArtifact(url, { accept: "*/*" }, policy);
+		return new TextDecoder().decode(bytes);
+	} catch (error) {
+		throw new Error(`Platform asset download failed: ${artifactFailure(error)}`, { cause: error });
 	}
-	return response.text();
 }
 
 /** Every rendered Pod image and controller image argument must be immutable. */
