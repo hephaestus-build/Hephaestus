@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
@@ -126,7 +125,7 @@ class SlackConversationIdentityResolverTest extends BaseUnitTest {
         assertThat(resolver.resolveLinkHolderAccountId(null, "U1")).isEmpty();
         assertThat(resolver.resolveLinkHolderAccountId(" ", "U1")).isEmpty();
         verify(identities).resolveHolderAccountId(5L, "U1", "T1");
-        verify(identities, never()).resolveAccountId(any(), any(), any());
+        verifyNoMoreInteractions(identities);
         verifyNoInteractions(memberships, users);
     }
 
