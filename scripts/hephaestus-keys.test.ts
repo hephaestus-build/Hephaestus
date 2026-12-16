@@ -90,11 +90,13 @@ if (has("pvc")) {
 `;
 
 /**
- * The programs that the script starts. A timed-out run is killed, but a child that hangs outlives
- * it, so the programs still running name the one that hung. On Windows, `-W` adds the native
- * programs, such as jq, that Git's `ps` leaves out. Neither listing prints arguments.
+ * Programs that the script starts, such as openssl and jq, and node, which runs the fake kubectl. A
+ * timed-out run is killed, but a child that hangs outlives it, so the programs still running name
+ * the one that hung. On Windows, `-W` adds the native programs, such as jq, that Git's `ps` leaves
+ * out. Neither listing prints arguments.
  */
-const SCRIPT_PROGRAMS = /[\\/ ](?:openssl|jq|grep|tr|sh|bash|mktemp|printenv)(?:\.exe)?\s*$/u;
+const SCRIPT_PROGRAMS =
+	/[\\/ ](?:openssl|jq|grep|tr|sh|bash|node|env|mktemp|printenv)(?:\.exe)?\s*$/iu;
 
 function stillRunning(): string {
 	const listing = spawnSync(
@@ -102,8 +104,8 @@ function stillRunning(): string {
 		process.platform === "win32" ? ["-W"] : ["-eo", "pid,ppid,etime,comm"],
 		{ encoding: "utf8", timeout: 5000 },
 	);
-	if (listing.error !== undefined) {
-		return `(ps failed: ${listing.error.message})\n`;
+	if (listing.error !== undefined || listing.status !== 0) {
+		return `(ps failed: ${listing.error?.message ?? `exit ${String(listing.status)}`})\n`;
 	}
 	const lines = listing.stdout.split("\n").filter((line) => SCRIPT_PROGRAMS.test(line));
 	return lines.length > 0 ? `${lines.join("\n")}\n` : "(none)\n";
