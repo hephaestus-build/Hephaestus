@@ -54,6 +54,21 @@ class ProviderEventStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void leavesAnUnsupportedProviderQueuedWithoutBlockingOtherProviders() {
+        var version = new Arrival(null, "figma", "figma.file.version", "version", Map.of(), new byte[0]);
+        store.store(List.of(version, arrival("github.?.?.installation", "installation")));
+
+        assertThat(store.claim(LEASE))
+                .map(ProviderEventStoreIntegrationTest::delivery)
+                .contains("installation");
+        assertThat(store.claim(LEASE)).isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM provider_event WHERE delivery_key = 'version' AND attempt = 0",
+                        String.class))
+                .isEqualTo("QUEUED");
+    }
+
+    @Test
     void shouldClaimNoEventWhileAMigrationRunsAndClaimItOnceTheMigrationEnds() throws Exception {
         assertThat(store.store(List.of(arrival("github.?.?.installation", "barrier"))))
                 .isEqualTo(1);

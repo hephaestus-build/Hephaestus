@@ -398,6 +398,30 @@ export const EvidenceHidden = meta.story({
 	},
 });
 
+// A readable result whose evidence a person's erasure withheld: no claim that nothing was quoted.
+export const EvidenceWithheld = meta.story({
+	args: {
+		result: ready({
+			...reviewResultDetail,
+			outcome: "MET",
+			severity: null,
+			summary: "Erased text",
+			explanation: null,
+			evidence: null,
+			example: null,
+			problems: [],
+			evidenceHidden: false,
+			evidenceVersion: 0,
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("The evidence of this observation was withheld.")).toBeVisible();
+		await expect(panel.queryByText(/Nothing was quoted/u)).toBeNull();
+		await expect(panel.queryByText("The evidence of this observation is hidden.")).toBeNull();
+	},
+});
+
 export const MarkIncorrect = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, userEvent }) => {

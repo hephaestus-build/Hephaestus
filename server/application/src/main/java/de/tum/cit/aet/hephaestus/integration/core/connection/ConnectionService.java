@@ -564,9 +564,18 @@ public class ConnectionService {
      *                                 been requested, so retrying shortly will succeed
      */
     @Transactional(noRollbackFor = ConnectionBusyException.class)
-    public Connection disconnect(Connection connection, TransitionRequest req, ConnectionStrategy strategy) {
+    public Connection disconnect(Connection connection, TransitionRequest req, @Nullable ConnectionStrategy strategy) {
         if (req.next() != IntegrationState.UNINSTALLED) {
             throw new IllegalArgumentException("Disconnect must transition to UNINSTALLED");
+        }
+        if (strategy == null) {
+            if (connection.getKind().readerOnly()) {
+                return applyTransition(
+                        connection, req, null, /* fenceOnActiveSyncJob */ true, /* retainForTeardown */ false);
+            }
+            throw new IllegalStateException(
+                    "We could not disconnect this integration because it is turned off on this instance. "
+                            + "Ask your instance operator to turn it on, then disconnect again.");
         }
         return applyTransition(
                 connection,
