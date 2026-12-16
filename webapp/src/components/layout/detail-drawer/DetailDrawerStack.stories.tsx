@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/select";
 import { withAnimationTime } from "@/stories/animation-time";
 import { withPageBehind } from "@/stories/decorators";
-import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
+import { expectPanelOnTop, expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
 import { nextFrame } from "@/test/async";
 
@@ -290,28 +290,106 @@ export const ArrivesWithAnEnterTransition = meta.story({
 		// It is also what has to be asserted — a level mounts when its entry appears, so it mounts
 		// already open, and a panel that mounts open is simply *there*, at rest, with no transition at
 		// all, unless it mounts shut and opens a commit later (`useArrived`).
-		let started = false;
-		const observer = new MutationObserver((records) => {
-			for (const record of records) {
-				for (const node of record.addedNodes) {
-					if (!(node instanceof HTMLElement)) {
-						continue;
-					}
-					const popup = node.matches('[data-slot="drawer-content"]')
-						? node
-						: node.querySelector<HTMLElement>('[data-slot="drawer-content"]');
-					if (popup?.dataset.startingStyle !== undefined) {
-						started = true;
-					}
-				}
+		// Read where the level is first shown, not where it is added: the first drawer of a page
+		// mounts hidden and is shown once UI SDK has loaded its sheet code.
+		let started: boolean | undefined;
+		const observer = new MutationObserver(() => {
+			const popup = document.querySelector<HTMLElement>('[data-slot="drawer-content"]');
+			if (started === undefined && popup !== null && popup.closest("[hidden]") === null) {
+				started = popup.dataset.startingStyle !== undefined;
 			}
 		});
-		observer.observe(document.body, { childList: true, subtree: true });
+		observer.observe(document.body, {
+			childList: true,
+			subtree: true,
+			attributeFilter: ["hidden", "data-starting-style"],
+		});
 
 		await userEvent.click(screen.getByRole("button", { name: "Open a level" }));
 		await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
 		observer.disconnect();
 		await expect(started).toBe(true);
+	},
+});
+
+/**
+ * Every level is in front of the page from the moment it shows. The first drawer of a page waits
+ * for UI SDK's sheet code. A level shown before that is in the page, below its content and outside
+ * the top layer, where its own backdrop can dim it and take the presses meant for it.
+ */
+export const EveryLevelIsInFront = meta.story({
+	args: { stack: [] },
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<Stateful initial={args.stack}>
+			{(stack, setStack) => (
+				<>
+					<Button onClick={() => setStack([{ kind: "group", id: "review-ready-work" }])}>
+						Open a level
+					</Button>
+					<DetailDrawerStack
+						{...args}
+						stack={stack}
+						onClose={(depth) => setStack(stack.slice(0, depth))}
+					>
+						{(entry, level) => (
+							<>
+								<DetailDrawerHeader nested={level.nested}>
+									<DrawerTitle>{`${entry.kind} · ${entry.id}`}</DrawerTitle>
+								</DetailDrawerHeader>
+								<DrawerBody>
+									{level.depth === 0 && (
+										<Button
+											onClick={() =>
+												setStack([...stack, { kind: "practice", id: "describe-what-and-why" }])
+											}
+										>
+											Open a nested level
+										</Button>
+									)}
+								</DrawerBody>
+							</>
+						)}
+					</DetailDrawerStack>
+				</>
+			)}
+		</Stateful>
+	),
+	play: async () => {
+		// Checked where each level first shows, not only once it settles: the sheet code can load
+		// before a settled check runs, and the level was in the page until then. The top layer
+		// rather than a press: mid-enter, the panel can still be off its place.
+		const inPage: string[] = [];
+		const shown = new WeakSet<HTMLElement>();
+		const observer = new MutationObserver(() => {
+			for (const popup of popups()) {
+				if (!shown.has(popup) && popup.closest("[hidden]") === null) {
+					shown.add(popup);
+					if (popup.closest(":popover-open") === null) {
+						inPage.push(`level ${popup.dataset.detailDepth ?? "?"}`);
+					}
+				}
+			}
+		});
+		observer.observe(document.body, {
+			childList: true,
+			subtree: true,
+			attributeFilter: ["hidden"],
+		});
+		try {
+			await userEvent.click(screen.getByRole("button", { name: "Open a level" }));
+			await expectSettledVisible(await screen.findByText("group · review-ready-work"));
+			await expectPanelOnTop(popupAt(0));
+			await userEvent.click(screen.getByRole("button", { name: "Open a nested level" }));
+			await expectSettledVisible(await screen.findByText("practice · describe-what-and-why"));
+			await expectPanelOnTop(popupAt(1));
+			await userEvent.click(within(popupAt(1)).getByRole("button", { name: "Back" }));
+			await waitFor(async () => expect(popups()).toHaveLength(1));
+			await expectPanelOnTop(popupAt(0));
+		} finally {
+			observer.disconnect();
+		}
+		await expect(inPage, "Shown in the page, outside the top layer").toEqual([]);
 	},
 });
 
