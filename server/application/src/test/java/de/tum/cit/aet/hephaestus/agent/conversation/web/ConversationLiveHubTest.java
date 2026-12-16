@@ -105,7 +105,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
             TransactionOperations.withoutTransaction(),
             mapper,
             meters,
-            1);
+            2);
 
     /** Stubs are set before the hub's reader thread runs: Mockito stubbing is not safe while another thread calls the mock. */
     @BeforeEach
@@ -178,16 +178,15 @@ class ConversationLiveHubTest extends BaseUnitTest {
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         assertThat(emitter.awaitHeld()).isTrue(); // The first snapshot is being written; nothing else goes out.
 
-        UUID queued = UUID.randomUUID();
-        UUID overflowing = UUID.randomUUID();
-        hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
-                WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(queued, overflowing)));
+        List<UUID> entries = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        hub.entryChanged(new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, entries));
         verify(timeline, timeout(WAIT.toMillis()).times(2)).conversation(anyLong(), anyLong());
         emitter.release();
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "snapshot"));
-        assertThat(emitter.frames())
-                .noneMatch(frame -> frame.contains(queued.toString()) || frame.contains(overflowing.toString()));
+        for (UUID entry : entries) {
+            assertThat(emitter.frames()).noneMatch(frame -> frame.contains(entry.toString()));
+        }
     }
 
     @Test
@@ -265,8 +264,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     /**
      * #5795: a change of another account's conversations leaves this stream as it is. The hub's one reader thread reads
-     * the change before the entry, so a change that reached this account would send its snapshot before the entry. Only
-     * one frame is queued at a time: a second queued frame would overflow the queue of one and send a snapshot.
+     * the change before the entry, so a change that reached this account would send its snapshot before the entry.
      */
     @Test
     void shouldSendNoSnapshotWhenOnlyAnotherAccountsContextChanges() {
@@ -293,6 +291,45 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
         assertThat(emitter.frames()).anyMatch(frame -> frame.contains(committed.toString()));
+    }
+
+    @Test
+    void shouldSendTheSnapshotFirstWhenAStreamReconnectsWithATurnChangeQueued() throws InterruptedException {
+        var started = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var turn = runningTurn(UUID.randomUUID(), UUID.randomUUID());
+        when(timeline.conversation(WORKSPACE, ACCOUNT))
+                .thenAnswer(call -> {
+                    started.countDown();
+                    release.await();
+                    return new ConversationDTO(turn.conversationId(), 0, 0, List.of(), List.of(), null, null);
+                })
+                .thenReturn(new ConversationDTO(turn.conversationId(), 1, 0, List.of(turn), List.of(), null, null));
+        when(timeline.liveTurn(WORKSPACE, ACCOUNT, turn.id())).thenReturn(Optional.of(turn));
+
+        var reconnected = new RecordingEmitter();
+        hub.subscribe(WORKSPACE, ACCOUNT, emitter);
+        try {
+            assertThat(started.await(WAIT.toSeconds(), TimeUnit.SECONDS)).isTrue();
+            // The one reader must read the turn after the first snapshot and before the second.
+            hub.turnChanged(new ConversationLedgerEvents.TurnChanged(
+                    WORKSPACE,
+                    turn.conversationId(),
+                    ACCOUNT,
+                    turn.id(),
+                    turn.status(),
+                    turn.surface(),
+                    turn.attempt()));
+            hub.subscribe(WORKSPACE, ACCOUNT, reconnected);
+        } finally {
+            release.countDown();
+        }
+
+        await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "turn"));
+        await().atMost(WAIT).untilAsserted(() -> assertThat(reconnected.names()).contains("snapshot"));
+        assertThat(reconnected.names()).containsExactly("snapshot");
+        assertThat(reconnected.frames())
+                .anyMatch(frame -> frame.contains(turn.id().toString()));
     }
 
     @Test
@@ -485,13 +522,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
         assertThat(emitter.names()).containsExactly("snapshot");
     }
 
-    @Test
-    void shouldReconnectWithTheCompletedAnswerWhenTheCatchUpReadFails() {
-        UUID conversationId = UUID.fromString("00000000-0000-0000-0000-000000000001");
-        UUID turnId = UUID.fromString("00000000-0000-0000-0000-000000000002");
-        Instant previousAnswerAt = Instant.parse("2026-11-30T06:59:00Z");
-        Instant lastAnswerAt = Instant.parse("2026-11-30T07:01:00Z");
-        var runningTurn = new ConversationTurnDTO(
+    private static ConversationTurnDTO runningTurn(UUID conversationId, UUID turnId) {
+        return new ConversationTurnDTO(
                 turnId,
                 conversationId,
                 null,
@@ -508,6 +540,15 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 null,
                 Instant.parse("2026-11-30T07:00:00Z"),
                 null);
+    }
+
+    @Test
+    void shouldReconnectWithTheCompletedAnswerWhenTheCatchUpReadFails() {
+        UUID conversationId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        UUID turnId = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        Instant previousAnswerAt = Instant.parse("2026-11-30T06:59:00Z");
+        Instant lastAnswerAt = Instant.parse("2026-11-30T07:01:00Z");
+        var runningTurn = runningTurn(conversationId, turnId);
         var authoritative = new AtomicReference<>(
                 new ConversationDTO(conversationId, 1, 0, List.of(runningTurn), List.of(), previousAnswerAt, null));
         var failNextRead = new AtomicBoolean();
