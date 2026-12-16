@@ -370,9 +370,11 @@ public class GitHubIssueSyncService {
                     }
                     case RATE_LIMITED -> {
                         // Rate limited - wait for reset time if available, then retry
-                        if (retryAttempt < MAX_RETRY_ATTEMPTS && GitHubGraphQlSyncCoordinator.canWaitForThrottle(classification)) {
+                        if (retryAttempt < MAX_RETRY_ATTEMPTS
+                                && GitHubGraphQlSyncCoordinator.canWaitForThrottle(classification)) {
                             retryAttempt++;
-                            long waitMs = Objects.requireNonNull(classification.suggestedWait()).toMillis();
+                            long waitMs = Objects.requireNonNull(classification.suggestedWait())
+                                    .toMillis();
                             log.warn(
                                     "Rate limited during issue sync, waiting: repoName={}, waitMs={}, attempt={}",
                                     safeNameWithOwner,

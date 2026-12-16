@@ -254,7 +254,8 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                         (errorType.equals("NOT_FOUND")
                                                 || errorType.equals("FORBIDDEN")
                                                 || errorType.equals("UNAUTHORIZED"))
-                                        && projectMissing && !nestedError
+                                        && projectMissing
+                                        && !nestedError
                                 ? RepositoryNotFoundOnGitProviderException.class
                                 : GitLabSyncException.class);
     }

@@ -354,9 +354,11 @@ public class GitLabNoteReconciliationService {
                     .retrieve()
                     .toBodilessEntity()
                     .map(response -> false)
-                    .onErrorResume(WebClientResponseException.class, failure -> Mono.just(
-                            ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
-                                    instanceof ProviderReply.NotFound))
+                    .onErrorResume(
+                            WebClientResponseException.class,
+                            failure -> Mono.just(
+                                    ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
+                                            instanceof ProviderReply.NotFound))
                     .block(properties.graphqlTimeout());
             if (!Boolean.TRUE.equals(missing)) return false;
             if (handle != null)

@@ -149,13 +149,15 @@ public final class GitHubGraphQlErrorUtils {
         var now = Instant.now();
         return switch (ProviderReply.classify(ProviderReply.graphQlSignal(response, null, error -> false), now)) {
             case ProviderReply.Throttled throttle ->
-                new TransientError(TransientErrorType.RATE_LIMIT, "GitHub rate limit", Duration.between(now, throttle.until()));
-            case ProviderReply.Failed failed -> switch (failed.kind()) {
-                case TIMEOUT -> new TransientError(TransientErrorType.TIMEOUT, failed.reason());
-                case SERVER -> new TransientError(TransientErrorType.SERVER_ERROR, failed.reason());
-                case RESOURCE_LIMIT -> new TransientError(TransientErrorType.RESOURCE_LIMIT, failed.reason());
-                case CLIENT, UNKNOWN -> null;
-            };
+                new TransientError(
+                        TransientErrorType.RATE_LIMIT, "GitHub rate limit", Duration.between(now, throttle.until()));
+            case ProviderReply.Failed failed ->
+                switch (failed.kind()) {
+                    case TIMEOUT -> new TransientError(TransientErrorType.TIMEOUT, failed.reason());
+                    case SERVER -> new TransientError(TransientErrorType.SERVER_ERROR, failed.reason());
+                    case RESOURCE_LIMIT -> new TransientError(TransientErrorType.RESOURCE_LIMIT, failed.reason());
+                    case CLIENT, UNKNOWN -> null;
+                };
             default -> null;
         };
     }
@@ -182,12 +184,15 @@ public final class GitHubGraphQlErrorUtils {
      */
     public record TransientError(TransientErrorType type, String message, Duration waitTime) {
         public TransientError(TransientErrorType type, String message) {
-            this(type, message, switch (type) {
-                case TIMEOUT -> Duration.ofSeconds(5);
-                case RATE_LIMIT -> ProviderReply.UNNAMED_WAIT;
-                case SERVER_ERROR -> Duration.ofSeconds(10);
-                case RESOURCE_LIMIT -> Duration.ZERO;
-            });
+            this(
+                    type,
+                    message,
+                    switch (type) {
+                        case TIMEOUT -> Duration.ofSeconds(5);
+                        case RATE_LIMIT -> ProviderReply.UNNAMED_WAIT;
+                        case SERVER_ERROR -> Duration.ofSeconds(10);
+                        case RESOURCE_LIMIT -> Duration.ZERO;
+                    });
         }
 
         public Duration getRecommendedWait() {

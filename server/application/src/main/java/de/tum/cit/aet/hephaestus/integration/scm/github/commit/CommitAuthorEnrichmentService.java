@@ -592,7 +592,8 @@ public class CommitAuthorEnrichmentService {
             return new ProviderReply.Failed("no response");
         }
         graphQlClientProvider.trackRateLimit(scopeId, response);
-        var reply = ProviderReply.classify(ProviderReply.graphQlSignal(response, exchange, error -> commitAlias(error) != null), Instant.now());
+        var reply = ProviderReply.classify(
+                ProviderReply.graphQlSignal(response, exchange, error -> commitAlias(error) != null), Instant.now());
         if (reply instanceof ProviderReply.Ok || reply instanceof ProviderReply.Throttled) {
             graphQlClientProvider.recordSuccess();
             if (response.isValid()) extractActors(response, batch, actors, reply instanceof ProviderReply.Throttled);

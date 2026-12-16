@@ -52,10 +52,13 @@ public final class ProviderGraphQlThrottle implements GraphQlClientInterceptor {
             Credential credential = new Credential(request.url().toString(), identity);
             read.credential = credential;
             Instant now = clock.instant();
-            Instant until = deadlines.computeIfPresent(credential, (key, deadline) -> deadline.isAfter(now) ? deadline : null);
+            Instant until =
+                    deadlines.computeIfPresent(credential, (key, deadline) -> deadline.isAfter(now) ? deadline : null);
             if (until != null) return Mono.error(new ThrottleException(until));
-            return next.exchange(request).doOnNext(response -> read.exchange.record(
-                    response.statusCode().value(), ProviderReply.headersOf(response.headers().asHttpHeaders())));
+            return next.exchange(request)
+                    .doOnNext(response -> read.exchange.record(
+                            response.statusCode().value(),
+                            ProviderReply.headersOf(response.headers().asHttpHeaders())));
         });
     }
 
@@ -74,8 +77,8 @@ public final class ProviderGraphQlThrottle implements GraphQlClientInterceptor {
                 .<ClientGraphQlResponse>handle((response, sink) -> {
                     var credential = read.credential;
                     if (credential != null) {
-                        var failure = pause(
-                                credential, ProviderReply.graphQlSignal(response, read.exchange, error -> false));
+                        var failure =
+                                pause(credential, ProviderReply.graphQlSignal(response, read.exchange, error -> false));
                         if (failure != null) {
                             sink.error(failure);
                             return;

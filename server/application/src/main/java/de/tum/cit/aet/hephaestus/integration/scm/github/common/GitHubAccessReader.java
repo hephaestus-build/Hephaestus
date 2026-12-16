@@ -153,7 +153,8 @@ public class GitHubAccessReader {
                             ? Objects.requireNonNull(body.roleName())
                             : highest(body.permissions()));
         } catch (WebClientResponseException failure) {
-            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now()) instanceof ProviderReply.NotFound) {
+            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
+                    instanceof ProviderReply.NotFound) {
                 return Optional.empty();
             }
             throw failure;
@@ -191,7 +192,8 @@ public class GitHubAccessReader {
                     .bodyToMono(type)
                     .block(syncProperties.graphqlTimeout()));
         } catch (WebClientResponseException failure) {
-            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now()) instanceof ProviderReply.NotFound) {
+            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
+                    instanceof ProviderReply.NotFound) {
                 return Optional.empty();
             }
             throw failure;
@@ -210,7 +212,8 @@ public class GitHubAccessReader {
                     .block(syncProperties.graphqlTimeout());
             return response != null && response.getStatusCode().isSameCodeAs(HttpStatus.NO_CONTENT);
         } catch (WebClientResponseException failure) {
-            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now()) instanceof ProviderReply.NotFound) {
+            if (ProviderReply.classify(ProviderReply.signalOf(failure), Instant.now())
+                    instanceof ProviderReply.NotFound) {
                 return false;
             }
             throw failure;

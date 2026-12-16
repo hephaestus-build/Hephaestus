@@ -353,8 +353,9 @@ public class GitLabRepositorySync {
                 if (!admission.current(read)) continue;
                 var refusal = ProviderReply.refusalOf(e);
                 if (e instanceof RepositoryNotFoundOnGitProviderException
-                        || (refusal != null && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
-                                instanceof ProviderReply.NotFound)) {
+                        || (refusal != null
+                                && ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now())
+                                        instanceof ProviderReply.NotFound)) {
                     admission.runWrite(read, () -> syncTargetProvider.recordRepositoryLoss(metadataRead));
                     if (unavailable) projectSyncService.recheckPublicAccess(read, metadataRead);
                     GitLabSyncReports.warn(

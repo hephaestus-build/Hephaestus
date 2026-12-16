@@ -148,7 +148,7 @@ public class GitLabGraphQlConfig {
                         new ClassPathResource("graphql/gitlab/fragments/")),
                 List.of(".graphql", ".gql"),
                 List.of(fragmentFile));
-        return clientFactory.create(webClient, documentSource).mutate().interceptor(throttle).build();
+        return clientFactory.create(webClient, documentSource, throttle);
     }
 
     /**

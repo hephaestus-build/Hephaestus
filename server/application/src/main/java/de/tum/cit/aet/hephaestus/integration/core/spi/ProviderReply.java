@@ -244,11 +244,13 @@ public sealed interface ProviderReply {
         if (status == 401 || status == 403) return new AuthLost();
         if (status == 404) return new NotFound();
         if (status / 100 != 2) {
-            return new Failed(switch (status / 100) {
-                case 4 -> FailureKind.CLIENT;
-                case 5 -> FailureKind.SERVER;
-                default -> FailureKind.UNKNOWN;
-            }, "HTTP " + status);
+            return new Failed(
+                    switch (status / 100) {
+                        case 4 -> FailureKind.CLIENT;
+                        case 5 -> FailureKind.SERVER;
+                        default -> FailureKind.UNKNOWN;
+                    },
+                    "HTTP " + status);
         }
         for (BodyError error : signal.errors()) {
             if (error.underAlias()) continue;
@@ -267,8 +269,10 @@ public sealed interface ProviderReply {
 
     private static Failed classifyGraphQlFailure(BodyError error, int count) {
         String text = lowerMessage(error);
-        if (text.contains("couldn't respond in time") || text.contains("could not respond in time")
-                || text.contains("something went wrong while executing") || text.contains("timedout")
+        if (text.contains("couldn't respond in time")
+                || text.contains("could not respond in time")
+                || text.contains("something went wrong while executing")
+                || text.contains("timedout")
                 || text.contains("timed out")) {
             return new Failed(FailureKind.TIMEOUT, "GraphQL timeout");
         }
@@ -278,7 +282,8 @@ public sealed interface ProviderReply {
 
     /** A rate limit, a secondary limit or GitHub's abuse detection, by its type or by its text, whatever its type. */
     private static boolean isThrottle(BodyError error) {
-        if ("RATE_LIMIT".equals(error.type()) || "RATE_LIMITED".equals(error.type())
+        if ("RATE_LIMIT".equals(error.type())
+                || "RATE_LIMITED".equals(error.type())
                 || "TOO_MANY_REQUESTS".equals(error.type())) return true;
         String text = lowerMessage(error);
         return text.contains("rate limit")

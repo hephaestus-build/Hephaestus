@@ -34,9 +34,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.commit.CommitMetadataEnr
 import de.tum.cit.aet.hephaestus.integration.scm.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.ExponentialBackoff;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
+import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.RateLimitTracker;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issuecomment.GitHubIssueCommentSyncService;
@@ -464,7 +464,9 @@ public class GitHubDataSyncService {
                             repositoryId,
                             classification.message());
                     Duration waitTime = classification.suggestedWait();
-                    if (waitTime != null && GitHubGraphQlSyncCoordinator.canWaitForThrottle(classification) && !waitTime.isZero()) {
+                    if (waitTime != null
+                            && GitHubGraphQlSyncCoordinator.canWaitForThrottle(classification)
+                            && !waitTime.isZero()) {
                         log.info(
                                 "Pausing sync for rate limit: scopeId={}, waitSeconds={}",
                                 scopeId,

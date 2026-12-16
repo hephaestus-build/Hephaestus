@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClie
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import java.time.Clock;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -62,7 +62,8 @@ class GitLabGraphQlConfigRateLimitFilterTest extends BaseUnitTest {
         config = new GitLabGraphQlConfig(
                 tracker,
                 new ScmServerEndpointPolicy(
-                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())), Clock.systemUTC());
+                        new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of())),
+                Clock.systemUTC());
         filter = config.rateLimitTrackingFilter();
     }
 
@@ -135,7 +136,8 @@ class GitLabGraphQlConfigRateLimitFilterTest extends BaseUnitTest {
                 .thenAwait(Duration.ofSeconds(10))
                 .assertNext(response -> {
                     assertThat(response.statusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-                    assertThat(response.headers().header(HttpHeaders.RETRY_AFTER)).containsExactly("60");
+                    assertThat(response.headers().header(HttpHeaders.RETRY_AFTER))
+                            .containsExactly("60");
                 })
                 .verifyComplete();
         assertThat(attempts).hasValue(1);

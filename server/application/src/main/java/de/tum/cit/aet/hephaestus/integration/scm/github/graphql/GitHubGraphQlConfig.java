@@ -202,7 +202,7 @@ public class GitHubGraphQlConfig {
                         new ClassPathResource("graphql/github/fragments/")),
                 List.of(".graphql", ".gql"),
                 fragmentFiles);
-        return clientFactory.create(gitHubGraphQlWebClient, documentSource).mutate().interceptor(throttle).build();
+        return clientFactory.create(gitHubGraphQlWebClient, documentSource, throttle);
     }
 
     /** Records the final status and headers of a response for the caller that asked with an exchange. */

@@ -55,8 +55,7 @@ class GitLabExceptionClassifierTest {
                         Category.RETRYABLE,
                         "GitLab sync error: GitLabSyncException"),
                 Arguments.of(new IOException("read private-io-canary"), Category.RETRYABLE, "IO error: IOException"),
-                Arguments.of(
-                        missingField(), Category.NOT_FOUND, "GraphQL NOT_FOUND"),
+                Arguments.of(missingField(), Category.NOT_FOUND, "GraphQL NOT_FOUND"),
                 Arguments.of(
                         new RuntimeException(new DataIntegrityViolationException(
                                 "Detail: Key (email)=(private-email-canary@example.test) already exists.")),

@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
-import lombok.RequiredArgsConstructor;
 import java.time.Duration;
 import java.util.Objects;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -95,7 +95,8 @@ public class GitHubGraphQlSyncCoordinator {
             }
             case RATE_LIMITED -> {
                 if (retryAttempt < maxRetryAttempts && canWaitForThrottle(classification)) {
-                    long waitMs = Objects.requireNonNull(classification.suggestedWait()).toMillis();
+                    long waitMs = Objects.requireNonNull(classification.suggestedWait())
+                            .toMillis();
                     log.warn(
                             "Rate limited during {}, waiting: {}={}, waitMs={}", phase, scopeLabel, scopeValue, waitMs);
                     try {

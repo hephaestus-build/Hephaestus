@@ -194,8 +194,9 @@ public class GitHubExceptionClassifier {
         var result = classifyReply(signal);
         if (result.category() == Category.UNKNOWN) {
             String message = response.getErrors().getFirst().getMessage();
-            log.warn("Unclassified GitHub GraphQL error: message={}", sanitizeForLog(
-                    truncate(message != null ? message : "<absent>", 1024)));
+            log.warn(
+                    "Unclassified GitHub GraphQL error: message={}",
+                    sanitizeForLog(truncate(message != null ? message : "<absent>", 1024)));
         }
         incrementCounter(result.category());
         return result;
@@ -208,11 +209,14 @@ public class GitHubExceptionClassifier {
             case ProviderReply.Throttled throttle -> ClassificationResult.rateLimited(throttle.until(), summary);
             case ProviderReply.NotFound ignored -> ClassificationResult.of(Category.NOT_FOUND, summary);
             case ProviderReply.AuthLost ignored -> ClassificationResult.of(Category.AUTH_ERROR, summary);
-            case ProviderReply.Failed failed -> ClassificationResult.of(switch (failed.kind()) {
-                case SERVER, TIMEOUT -> Category.RETRYABLE;
-                case CLIENT, RESOURCE_LIMIT -> Category.CLIENT_ERROR;
-                case UNKNOWN -> Category.UNKNOWN;
-            }, summary);
+            case ProviderReply.Failed failed ->
+                ClassificationResult.of(
+                        switch (failed.kind()) {
+                            case SERVER, TIMEOUT -> Category.RETRYABLE;
+                            case CLIENT, RESOURCE_LIMIT -> Category.CLIENT_ERROR;
+                            case UNKNOWN -> Category.UNKNOWN;
+                        },
+                        summary);
             case ProviderReply.Ok ignored -> ClassificationResult.of(Category.UNKNOWN, summary);
         };
     }

@@ -43,28 +43,30 @@ class ProviderSyncThrottleTest {
             """;
 
     @ParameterizedTest
-    @ValueSource(strings = { "github", "gitlab" })
+    @ValueSource(strings = {"github", "gitlab"})
     void ordinarySyncDoesNotSendBeforeTheProviderDeadline(String provider) {
         var clock = MutableClock.atFixedInstant();
         var deadline = clock.instant().plus(WAIT);
         var requests = new AtomicInteger();
-        var builders = WebClient.builder().exchangeFunction(request -> Mono.fromSupplier(() -> {
-            if (requests.incrementAndGet() == 1) {
-                return provider.equals("github")
-                        ? response(HttpStatus.OK, """
+        var builders = WebClient.builder()
+                .exchangeFunction(request -> Mono.fromSupplier(() -> {
+                    if (requests.incrementAndGet() == 1) {
+                        return provider.equals("github")
+                                ? response(HttpStatus.OK, """
                                 {"data":{"viewer":null},
                                  "errors":[{"type":"NOT_FOUND","path":["viewer"],"message":"Hidden"},
                                            {"type":"FORBIDDEN","message":"Abuse detection"}]}
                                 """)
-                                .header(HttpHeaders.RETRY_AFTER, "2400")
-                                .build()
-                        : response(HttpStatus.TOO_MANY_REQUESTS, "{}")
-                                .header(HttpHeaders.RETRY_AFTER, "2400")
-                                .build();
-            }
-            return response(HttpStatus.OK, ANSWER).build();
-        }));
-        var client = client(provider, clock, builders).mutate()
+                                        .header(HttpHeaders.RETRY_AFTER, "2400")
+                                        .build()
+                                : response(HttpStatus.TOO_MANY_REQUESTS, "{}")
+                                        .header(HttpHeaders.RETRY_AFTER, "2400")
+                                        .build();
+                    }
+                    return response(HttpStatus.OK, ANSWER).build();
+                }));
+        var client = client(provider, clock, builders)
+                .mutate()
                 .url("https://provider.example.test/graphql")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer original")
                 .build();
@@ -75,12 +77,16 @@ class ProviderSyncThrottleTest {
         assertThat(throttle(client).until()).isEqualTo(deadline);
         assertThat(requests.get()).isEqualTo(1);
 
-        var replacement = client.mutate().headers(headers -> headers.setBearerAuth("replacement")).build();
-        assertThat(replacement.document(QUERY).execute().block(Duration.ofSeconds(5))).isNotNull();
+        var replacement = client.mutate()
+                .headers(headers -> headers.setBearerAuth("replacement"))
+                .build();
+        assertThat(replacement.document(QUERY).execute().block(Duration.ofSeconds(5)))
+                .isNotNull();
         assertThat(requests.get()).isEqualTo(2);
 
         clock.advance(Duration.ofSeconds(1));
-        assertThat(client.document(QUERY).execute().block(Duration.ofSeconds(5))).isNotNull();
+        assertThat(client.document(QUERY).execute().block(Duration.ofSeconds(5)))
+                .isNotNull();
         assertThat(requests.get()).isEqualTo(3);
     }
 
@@ -93,19 +99,23 @@ class ProviderSyncThrottleTest {
     }
 
     private static ClientResponse.Builder response(HttpStatus status, String body) {
-        return ClientResponse.create(status).header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE).body(body);
+        return ClientResponse.create(status)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .body(body);
     }
 
     private static HttpGraphQlClient client(String provider, MutableClock clock, WebClient.Builder builders) {
         var metrics = new SimpleMeterRegistry();
         var mapper = JsonMapper.builder().build();
-        var factory = new SilentModeGraphQlClientFactory(new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
+        var factory =
+                new SilentModeGraphQlClientFactory(new SilentModeGraphQlInterceptor(mock(OutboundEgressGuard.class)));
         if (provider.equals("github")) {
             var config = new GitHubGraphQlConfig(metrics, clock);
             var refusalFilter = new GitHubCredentialRefusalFilter(mock(IntegrationAttentionService.class));
             return config.gitHubGraphQlClient(config.gitHubGraphQlWebClient(mapper, builders, refusalFilter), factory);
         }
-        var endpoints = new ScmServerEndpointPolicy(new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of()));
+        var endpoints = new ScmServerEndpointPolicy(
+                new MockEnvironment(), WebClient.builder(), new ScmEgressProperties(List.of()));
         var config = new GitLabGraphQlConfig(new GitLabRateLimitTracker(metrics), endpoints, clock);
         return config.gitLabGraphQlClient(config.gitLabGraphQlWebClient(mapper, builders), factory);
     }

@@ -64,7 +64,9 @@ public class GitLabGraphQlResponseHandler {
             if (classification != null) {
                 log.warn(
                         "Partial GraphQL errors (data still valid): context={}, category={}, message={}",
-                        context, classification.category(), classification.message());
+                        context,
+                        classification.category(),
+                        classification.message());
             }
             return new HandleResult(HandleResult.Action.CONTINUE, null);
         }
@@ -72,7 +74,9 @@ public class GitLabGraphQlResponseHandler {
         if (classification != null) {
             log.warn(
                     "GraphQL error classified: context={}, category={}, message={}",
-                    context, classification.category(), classification.message());
+                    context,
+                    classification.category(),
+                    classification.message());
 
             var wait = classification.suggestedWait();
             if (throttled && wait != null && wait.compareTo(Duration.ofMillis(MAX_RATE_LIMIT_WAIT_MS)) <= 0) {

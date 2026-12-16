@@ -311,25 +311,29 @@ public class GitLabProjectSyncService {
             }
             throw e;
         }
-        var handled = complete
-                        && response != null
-                        && !response.getErrors().isEmpty()
+        var handled = complete && response != null && !response.getErrors().isEmpty()
                 ? new GitLabGraphQlResponseHandler.HandleResult(
                         GitLabGraphQlResponseHandler.HandleResult.Action.ABORT,
                         exceptionClassifier.classifyGraphQlResponse(response))
                 : responseHandler.handle(response, context, log);
         var classification = handled.classification();
-        if (response != null && classification != null
+        if (response != null
+                && classification != null
                 && (classification.category() == GitLabExceptionClassifier.Category.NOT_FOUND
                         || classification.category() == GitLabExceptionClassifier.Category.AUTH_ERROR)) {
             boolean single = GET_PROJECT_DOCUMENT.equals(document);
-            Object projectData = response.field(single ? "project" : "projects.nodes").getValue();
-            var refusal = ProviderReply.classify(ProviderReply.graphQlSignal(response, null, error -> {
-                var path = error.getParsedPath();
-                return !path.isEmpty() && !(single
-                        ? path.equals(List.of("project"))
-                        : path.equals(List.of("projects")) || path.equals(List.of("projects", "nodes")));
-            }), Instant.now());
+            Object projectData =
+                    response.field(single ? "project" : "projects.nodes").getValue();
+            var refusal = ProviderReply.classify(
+                    ProviderReply.graphQlSignal(response, null, error -> {
+                        var path = error.getParsedPath();
+                        return !path.isEmpty()
+                                && !(single
+                                        ? path.equals(List.of("project"))
+                                        : path.equals(List.of("projects"))
+                                                || path.equals(List.of("projects", "nodes")));
+                    }),
+                    Instant.now());
             if ((refusal instanceof ProviderReply.NotFound || refusal instanceof ProviderReply.AuthLost)
                     && (projectData == null || (projectData instanceof List<?> projects && projects.isEmpty()))) {
                 throw new RepositoryNotFoundOnGitProviderException(context);

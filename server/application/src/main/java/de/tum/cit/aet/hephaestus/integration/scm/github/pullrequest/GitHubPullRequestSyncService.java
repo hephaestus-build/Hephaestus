@@ -481,9 +481,11 @@ public class GitHubPullRequestSyncService {
                         abortReason = SyncResult.Status.ABORTED_ERROR;
                     }
                     case RATE_LIMITED -> {
-                        if (retryAttempt < MAX_RETRY_ATTEMPTS && GitHubGraphQlSyncCoordinator.canWaitForThrottle(classification)) {
+                        if (retryAttempt < MAX_RETRY_ATTEMPTS
+                                && GitHubGraphQlSyncCoordinator.canWaitForThrottle(classification)) {
                             retryAttempt++;
-                            long waitMs = Objects.requireNonNull(classification.suggestedWait()).toMillis();
+                            long waitMs = Objects.requireNonNull(classification.suggestedWait())
+                                    .toMillis();
                             log.warn(
                                     "Rate limited during PR sync, waiting: repoName={}, waitMs={}, attempt={}",
                                     safeNameWithOwner,
