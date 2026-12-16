@@ -384,15 +384,11 @@ export default definePreview({
 	loaders: [
 		mswLoader,
 		routerLoader,
-		// The app loads the Markdown renderers on first use. Loading them before each story renders its
-		// Markdown in the same pass as the rest of it, so a play function can read it at once. The
-		// modules load dynamically so they stay out of the preview runtime chunk and its size budget.
+		// Load Markdown before the first render so plays can read it at once. The dynamic import
+		// keeps the renderer out of the preview runtime chunk and its size budget.
 		async () => {
-			const [{ loadMarkdownRenderer }, { loadFeedbackMarkdown }] = await Promise.all([
-				import("@/components/common/UntrustedMarkdown"),
-				import("@/components/admin/practice-reviews/FeedbackBody"),
-			]);
-			await Promise.all([loadMarkdownRenderer(), loadFeedbackMarkdown()]);
+			const { loadMarkdownRenderer } = await import("@/components/common/UntrustedMarkdown");
+			await loadMarkdownRenderer();
 			return {};
 		},
 	],
