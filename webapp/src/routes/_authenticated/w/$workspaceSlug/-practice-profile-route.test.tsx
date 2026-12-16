@@ -3419,9 +3419,12 @@ describe("the copy on the work of a feedback card", () => {
 	});
 
 	it("puts the copy back from a copy-only card after the reader took it off the work", async () => {
-		const wire = serveCards([{ ...copyOnly(FIRST), copy: { state: "WITHDRAWN", deadline: null } }], {
-			[FIRST]: withdrawn,
-		});
+		const wire = serveCards(
+			[{ ...copyOnly(FIRST), copy: { state: "WITHDRAWN", deadline: null } }],
+			{
+				[FIRST]: withdrawn,
+			},
+		);
 		wire.command = "POST_EXACT";
 		wire.confirmation = (body) =>
 			HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });

@@ -16,7 +16,9 @@ import { Section } from "@/components/layout/Section";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
 import {
+	type CopyOnlyFeedbackCardEntry,
 	type FeedbackRatingProps,
+	isCopyOnly,
 	PracticeFeedbackCard,
 	type PracticeFeedbackCardEntry,
 	PracticeFeedbackCardSkeleton,
@@ -45,6 +47,11 @@ export interface PracticeProfilePageProps {
 	groups: GroupRef[];
 	/** The developer's practice feedback, open and resolved alike; the tabs split it by state. */
 	feedbackCards: PracticeFeedbackCardEntry[];
+	/**
+	 * The cards whose words the page cannot show, while their copy on the work is live. They are no
+	 * open feedback and resolved nothing, so only "All" lists them.
+	 */
+	copyOnlyCards?: CopyOnlyFeedbackCardEntry[];
 	/**
 	 * Wires one card's rating to wherever the ratings are kept; without it the cards cannot be
 	 * rated.
@@ -121,17 +128,23 @@ const EMPTY_TAB: Record<FeedbackTab, FeedbackEmptyProps> = {
 	all: {},
 };
 
+type PageCard = PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry;
+
+/** When a card was written, or when it closed: the time the page orders it by. */
+const shownAt = (card: PageCard): Date => (isCopyOnly(card) ? card.preparedAt : card.timestamp);
+
 /** The cards each tab lists, newest first. */
 function feedbackCardsByTab(
 	cards: PracticeFeedbackCardEntry[],
-): Record<FeedbackTab, PracticeFeedbackCardEntry[]> {
+	copyOnly: CopyOnlyFeedbackCardEntry[],
+): Record<FeedbackTab, PageCard[]> {
 	return {
 		open: newestFirst(cards.filter((card) => isOpenFeedback(card.state))),
 		// A withdrawn card resolved nothing, so only "All" lists it.
 		resolved: newestFirst(
 			cards.filter((card) => !isOpenFeedback(card.state) && card.state !== "withdrawn"),
 		),
-		all: newestFirst(cards),
+		all: [...cards, ...copyOnly].sort((a, b) => shownAt(b).getTime() - shownAt(a).getTime()),
 	};
 }
 
@@ -141,6 +154,7 @@ export function PracticeProfilePage({
 	practices,
 	groups,
 	feedbackCards,
+	copyOnlyCards = [],
 	ratingProps,
 	renderCopy,
 	renderCopyWhileClosed,
@@ -158,11 +172,12 @@ export function PracticeProfilePage({
 			onOpenGroup?.(group);
 		}
 	};
-	const cardsByTab = feedbackCardsByTab(feedbackCards);
+	const cardsByTab = feedbackCardsByTab(feedbackCards, copyOnlyCards);
 	const reviewed = latestReview !== undefined;
 	const showFirstRun =
 		firstRun !== undefined &&
 		feedbackCards.length === 0 &&
+		copyOnlyCards.length === 0 &&
 		firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview);
 
 	// The page's title and the alert: the header's "No practices set up yet" and a tab's "No feedback
@@ -238,23 +253,32 @@ export function PracticeProfilePage({
 									<FeedbackEmpty {...EMPTY_TAB[feedbackTab]} />
 								))}
 							{!isLoading &&
-								cardsByTab[feedbackTab].map((card) => (
-									<PracticeFeedbackCard
-										key={card.feedbackId}
-										card={card}
-										{...ratingProps?.(card.feedbackId)}
-										copy={renderCopy?.(card.feedbackId)}
-										copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
-										onLearnMore={
-											onOpenPractice && (() => onOpenPractice(card.practiceSlug, "guide"))
-										}
-										onOpenPractice={onOpenPractice}
-										onOpenGroup={onOpenGroup && openGroupBySlug}
-										onOpenObservation={
-											onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
-										}
-									/>
-								))}
+								cardsByTab[feedbackTab].map((card) =>
+									isCopyOnly(card) ? (
+										<PracticeFeedbackCard
+											key={card.feedbackId}
+											card={card}
+											copy={renderCopy?.(card.feedbackId)}
+											copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
+										/>
+									) : (
+										<PracticeFeedbackCard
+											key={card.feedbackId}
+											card={card}
+											{...ratingProps?.(card.feedbackId)}
+											copy={renderCopy?.(card.feedbackId)}
+											copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
+											onLearnMore={
+												onOpenPractice && (() => onOpenPractice(card.practiceSlug, "guide"))
+											}
+											onOpenPractice={onOpenPractice}
+											onOpenGroup={onOpenGroup && openGroupBySlug}
+											onOpenObservation={
+												onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
+											}
+										/>
+									),
+								)}
 						</div>
 					</TabsContent>
 				</Tabs>

@@ -246,6 +246,7 @@ function PracticeProfile() {
 		practices: practiceStandings,
 		groups,
 		feedbackCards: feedback.cards,
+		copyOnlyCards: feedback.copyOnlyCards,
 		ratingProps: feedback.ratingProps,
 		renderCopy,
 		renderCopyWhileClosed,

@@ -4,9 +4,13 @@ import { useState } from "react";
 import { getOwnPracticePageFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
 import { type LoadState, queryLoadState } from "@/components/common/panel-state";
-import { toFeedbackCard } from "@/components/practice-profile/practice-feedback-cards";
+import {
+	toCopyOnlyCard,
+	toFeedbackCard,
+} from "@/components/practice-profile/practice-feedback-cards";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import type {
+	CopyOnlyFeedbackCardEntry,
 	FeedbackBand,
 	FeedbackRatingProps,
 	PracticeFeedbackCardEntry,
@@ -26,7 +30,10 @@ export interface PracticePageFeedbackRequest {
 }
 
 export interface PracticePageFeedbackCards {
+	/** The cards that show the words of their feedback. */
 	cards: PracticeFeedbackCardEntry[];
+	/** The cards whose words the page cannot show: only their work and their copy on the work. */
+	copyOnlyCards: CopyOnlyFeedbackCardEntry[];
 	ratingProps: (feedbackId: string) => FeedbackRatingProps;
 	state: LoadState;
 }
@@ -128,11 +135,14 @@ export function usePracticePageFeedback({
 		...getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }),
 		enabled,
 	});
-	const feedback = feedbackQuery.data ?? [];
+	const pageCards = feedbackQuery.data ?? [];
+	const feedback = pageCards.filter((card) => card.kind !== "COPY_ONLY");
 	const responses = useFeedbackResponseWrite(workspaceSlug);
 	const { pendingResponses } = responses;
 	const recordedOf = (feedbackId: string): FeedbackResponse | undefined =>
 		feedback.find((item) => item.id === feedbackId)?.response ?? undefined;
+	const replaced = (feedbackId: string): boolean =>
+		feedback.some((item) => item.id === feedbackId && item.kind === "REPLACED");
 	const responseOf = (feedbackId: string) =>
 		responses.responseOf(feedbackId, recordedOf(feedbackId));
 
@@ -175,18 +185,26 @@ export function usePracticePageFeedback({
 
 	return {
 		cards: feedback.map((item) => toFeedbackCard(item, groups)),
+		copyOnlyCards: pageCards.flatMap((card) =>
+			card.kind === "COPY_ONLY" ? [toCopyOnlyCard(card)] : [],
+		),
 		ratingProps: (feedbackId) => ({
 			usefulness: responseOf(feedbackId).usefulness,
 			resolution: responseOf(feedbackId).resolution,
 			openBand: openBand?.feedbackId === feedbackId ? openBand.band : undefined,
 			pending: pendingResponses.has(feedbackId),
 			pendingControl: saving && lastWrite.feedbackId === feedbackId ? lastWrite.control : undefined,
-			onRate: (usefulness) => rate(feedbackId, usefulness),
-			onSendComment: (comment) => send(feedbackId, comment),
-			onSkipComment: () => setOpenBand(undefined),
-			onDisagree: () => disagree(feedbackId),
-			onSendDisagreement: (comment) => sendDisagreement(feedbackId, comment),
-			onResolve: (answer) => resolve(feedbackId, answer),
+			// Newer feedback replaced this card: the page keeps it for the answer it has, and takes no other.
+			...(replaced(feedbackId)
+				? {}
+				: {
+						onRate: (usefulness: FeedbackUsefulness) => rate(feedbackId, usefulness),
+						onSendComment: (comment: string) => send(feedbackId, comment),
+						onSkipComment: () => setOpenBand(undefined),
+						onDisagree: () => disagree(feedbackId),
+						onSendDisagreement: (comment: string) => sendDisagreement(feedbackId, comment),
+						onResolve: (answer: ResolvingAnswer) => resolve(feedbackId, answer),
+					}),
 		}),
 		state: enabled ? queryLoadState(feedbackQuery) : SETTLED_EMPTY,
 	};
