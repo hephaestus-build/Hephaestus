@@ -106,6 +106,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
 
     static Stream<Arguments> inactiveConnections() {
         return Arrays.stream(IntegrationKind.values())
+                .filter(kind -> kind != IntegrationKind.FIGMA)
                 .flatMap(kind -> Stream.of(
                                 IntegrationState.PENDING, IntegrationState.SUSPENDED, IntegrationState.UNINSTALLED)
                         .map(state -> Arguments.of(kind, state)));
@@ -123,6 +124,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         String subscriptionId = UUID.randomUUID().toString();
         String team = "TGATE" + workspaceId;
         ConnectionConfig config = switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB ->
                 new ConnectionConfig.GitHubAppConfig(
                         workspaceId, workspace.getAccountLogin(), "https://github.com", Set.of());
@@ -133,6 +135,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                         "https://outline.example", subscriptionId, outlineRoute.route(), Set.of());
         };
         String instanceKey = switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB -> Long.toString(workspaceId);
             case GITLAB -> "https://gitlab.example";
             case SLACK -> team;
@@ -161,6 +164,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         }
         String delivery = UUID.randomUUID().toString();
         String body = switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB -> """
                     {"action":"opened","installation":{"id":%s},"repository":{"name":"app","owner":{"login":"%s"}},"private":"%s"}
                     """.formatted(workspaceId, workspace.getAccountLogin(), delivery);
@@ -232,6 +236,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         var unsigned = new LinkedHashMap<>(headers);
         unsigned.remove(
                 switch (kind) {
+                    case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
                     case GITHUB -> "X-Hub-Signature-256";
                     case GITLAB -> "X-Gitlab-Token";
                     case SLACK -> "X-Slack-Signature";
@@ -332,6 +337,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
             throws Exception {
         var changedHeaders = new LinkedHashMap<>(headers);
         String changedBody = switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB -> {
                 changedHeaders.put("X-GitHub-Event", "workflow_job");
                 var invalidHeaders = new LinkedHashMap<>(changedHeaders);
@@ -358,6 +364,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
         };
         String provider = kind.name().toLowerCase(Locale.ROOT);
         String event = switch (kind) {
+            case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
             case GITHUB -> "workflow_job";
             case GITLAB -> "tag_push";
             case SLACK, OUTLINE -> "other";

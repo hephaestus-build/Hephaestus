@@ -10,7 +10,15 @@ import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { isRecord } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 
-export type Scope = "agents" | "changesets" | "docs" | "extension" | "full" | "server" | "webapp";
+export type Scope =
+	| "agents"
+	| "apps"
+	| "changesets"
+	| "docs"
+	| "extension"
+	| "full"
+	| "server"
+	| "webapp";
 /** The arguments of one repository CLI call. */
 export type Command = readonly [string, ...string[]];
 
@@ -81,6 +89,9 @@ const serverInputsOfTheWebapp = [
 export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
 const serverDocs = new Set([FEEDBACK_WRITING_GUIDE, "docs/admin/dsms/personal-data-map.mdx"]);
 
+// The agents scope runs the tooling checks and tests, including the chart suites.
+const treesCheckedWithTooling = ["docker/agents/", "figma-plugin/", "evals/", "deploy/chart/"];
+
 // Server resources the tooling tests judge (`practice-catalog-schema.test.ts`, `practice-guidance.test.ts`).
 // Keep in step with the `tooling` filter in `cicd.yml`.
 const serverInputsOfTheTooling = [
@@ -107,7 +118,9 @@ export function scopesFor(paths: string[]): Scope[] {
 	}
 	const scopes = new Set<Scope>();
 	for (const file of paths) {
-		if (isMigrationFragment(file)) {
+		if (/^(?:ios|android)\//u.test(file)) {
+			scopes.add("apps");
+		} else if (isMigrationFragment(file)) {
 			scopes.add("changesets");
 			scopes.add("docs");
 		} else if (isReleaseNote(file)) {
@@ -148,15 +161,11 @@ export function scopesFor(paths: string[]): Scope[] {
 			} else {
 				scopes.add("server");
 			}
-		} else if (figmaInputsOfTheWebapp.has(file)) {
+		} else if (treesCheckedWithTooling.some((tree) => file.startsWith(tree))) {
 			scopes.add("agents");
-			scopes.add("webapp");
-		} else if (/^(?:docker\/agents|figma-plugin)\//u.test(file)) {
-			// The Figma plugin is checked with the tooling: its gates are agent static gates, its tests run in test:tooling.
-			scopes.add("agents");
-		} else if (file.startsWith("deploy/chart/")) {
-			// The chart suites run in test:tooling, which affected:agents runs.
-			scopes.add("agents");
+			if (figmaInputsOfTheWebapp.has(file)) {
+				scopes.add("webapp");
+			}
 		} else if (file.startsWith("docs/")) {
 			scopes.add("docs");
 		} else {
@@ -214,6 +223,7 @@ export function commandsFor(scopes: Scope[]): Command[] {
 	}
 	const commands: Record<Exclude<Scope, "full">, Command> = {
 		agents: ["run", "affected:agents"],
+		apps: ["run", "affected:apps"],
 		changesets: ["run", "affected:changesets"],
 		docs: ["run", "affected:docs"],
 		extension: ["run", "affected:extension"],

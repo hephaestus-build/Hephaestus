@@ -180,7 +180,7 @@ Open the observation from the **Observations** or **Problems** tab.
 
 To reverse a mark, select **Remove mark** and give a reason.
 After an incorrect mark is removed, Hephaestus writes the original words back into the same comments and posts nothing again.
-A developer's disagreement is a response, not a mark.
+A developer's answers to feedback, a disagreement included, are theirs. You do not see them.
 [Practice feedback](./ai-code-review.mdx#corrections-by-workspace-admins) describes what the developer sees.
 
 ## Withdraw feedback
@@ -217,11 +217,14 @@ Workspace owners and admins who belong to the team can read the full review and 
 A workspace owner or admin offers a team project a set of practices through the API.
 This set is the team's review setup. It can include 1 to 20 active practices from the workspace.
 They must all review the same kind of team work, such as a team board.
-For example, one review can check a journey map against several practices.
+For example, one review can check a team board against several practices.
 
 Each new offer replaces the previous set.
 A review that already started keeps its original setup and practices.
 After a withdrawal, the team has no review setup until the next offer.
+When you delete a practice, Hephaestus removes it from each review setup that offers it.
+If it was the last practice of a setup, Hephaestus withdraws the setup.
+The configuration audit shows each team's set of practices before and after the change.
 
 A member of the team asks for the review of a version that the team submitted.
 No page does this yet. Members do it through the API.

@@ -53,6 +53,7 @@
 		#preview { background:var(--muted);border-radius:10px;padding:14px; }
 		#preview-show { background:transparent;text-decoration:underline; }
 		details { margin-top:12px; }
+		#preview-headers, #preview-headers:not(:empty) + details { margin:0; }
 		summary { cursor:pointer; padding:6px 0; }
 		#preview-rows, #preview-notes { list-style:none; padding:0; }
 		#preview-rows { max-height:220px; overflow:auto; }
@@ -64,6 +65,8 @@
 		#review-result p, aside { white-space:pre-line; }
 		article { border:1px solid var(--border);padding:14px;margin:12px 0;border-radius:10px; }
 		article h4 { margin:10px 0 3px;font-size:12px; }
+		article button { margin-top:6px;font-size:12px; }
+		article button + small:not(:empty) { margin-top:4px; }
 		article span { display:block;width:fit-content;background:var(--muted);font-size:12px;font-weight:600;border-radius:6px;padding:2px 7px;margin:10px 0 6px; }
 		article [data-tone="success"] { background:var(--figma-color-bg-success-tertiary, var(--muted)); }
 		article [data-tone="destructive"] { background:var(--figma-color-bg-danger-tertiary, var(--muted)); }
@@ -107,6 +110,7 @@
 				<p id="preview-status" role="status"></p>
 				<div id="samples" aria-hidden="true"></div>
 				<ul id="preview-notes"></ul>
+				<p id="preview-headers"></p>
 				<details>
 					<summary>Review selection</summary>
 					<p>Uncheck items to leave them out. Mark the table headers if needed.</p>

@@ -519,6 +519,7 @@ public class FeedbackSendTransactions {
         return !withdrawn
                 && children.stream()
                         .anyMatch(c -> c.getState() == FeedbackCopyState.RETRACTED
+                                && c.getStopReason() == null
                                 && c.getLastError() == null
                                 && !incorrect.contains(c.getId()))
                 && store.check(row, true).allowed();
@@ -530,6 +531,7 @@ public class FeedbackSendTransactions {
         if (!owns(owner)) return;
         if (FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT) {
             for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId)) {
+                if (CopyCorrectionTransactions.restoreBlocked(copy)) continue;
                 if (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED)
                     copies.recordError(
                             workspaceId,

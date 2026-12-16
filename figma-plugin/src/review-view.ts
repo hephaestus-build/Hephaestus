@@ -1,3 +1,5 @@
+import type { ShowResult } from "./messages.ts";
+import type { PreviewRow } from "./preview.ts";
 import type { Choice, Line, ReviewView } from "./review-flow.ts";
 
 // Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/components/practice-vocabulary/.
@@ -54,6 +56,36 @@ export function byId<T extends HTMLElement>(id: string, kind: new () => T, root 
 	return found;
 }
 
+type HeaderRow = Pick<PreviewRow, "included" | "headers">;
+
+export function headerSummary(rows: readonly HeaderRow[]) {
+	const tables = rows.flatMap(({ included, headers }) => (included && headers ? [headers] : []));
+	const withHeaders = tables.filter(({ row, column }) => row || column);
+	const [first] = withHeaders;
+	if (!first) {
+		return "";
+	}
+	if (tables.length === 1) {
+		if (first.row && first.column) {
+			return "The first row and column hold headers.";
+		}
+		return first.row ? "The first row holds headers." : "The first column holds headers.";
+	}
+	const verb = withHeaders.length === 1 ? "has" : "have";
+	return `${withHeaders.length} of ${tables.length} tables ${verb} headers.`;
+}
+
+export function showHeaders(root: Document, rows: readonly HeaderRow[]) {
+	const dom = root.defaultView ?? window;
+	const text = headerSummary(rows);
+	byId("preview-headers", dom.HTMLParagraphElement, root).textContent = text;
+	const toggle = root.querySelector("#preview summary");
+	if (!toggle) {
+		throw new TypeError("The selection preview has no summary.");
+	}
+	toggle.textContent = text === "" ? "Review selection" : "Review selection and headers";
+}
+
 export function showSamples(root: Document, notes: string[]) {
 	byId("samples", HTMLElement, root).replaceChildren(
 		...notes.slice(0, 3).map((text) => {
@@ -64,11 +96,24 @@ export function showSamples(root: Document, notes: string[]) {
 	);
 }
 
+export type ReportShow = (result: ShowResult) => void;
+
+const showStatus = {
+	shown: "Selected in the file.",
+	cancelled: "",
+	partial: "Some cited elements are missing or hidden on this page.",
+	missing: "The cited elements are missing or hidden on this page.",
+	failed: "Could not show the cited elements. Try again.",
+};
+
 /**
  * Draws the flow's view. A part that did not change is not touched, so a refresh of the review keeps focus, an open
  * list and the reading position where they were.
  */
-export function reviewRenderer(root: Document) {
+export function reviewRenderer(
+	root: Document,
+	show: (nodes: string[], report: ReportShow) => void,
+) {
 	// A live iframe has its own element constructors. DOMParser documents use the caller's.
 	const dom = root.defaultView ?? window;
 	const controls = {
@@ -151,7 +196,7 @@ export function reviewRenderer(root: Document) {
 				}
 				return part;
 			});
-			for (const part of parts) {
+			for (const [index, part] of parts.entries()) {
 				if (part.tagName === "H3") {
 					card = section.ownerDocument.createElement("article");
 					controls.result.append(card);
@@ -160,6 +205,23 @@ export function reviewRenderer(root: Document) {
 					card = undefined;
 				}
 				(card ?? controls.result).append(part);
+				const line = view.result[index];
+				if (line?.tag === "button") {
+					const status = root.createElement("small");
+					status.setAttribute("role", "status");
+					part.after(status);
+					part.addEventListener("click", () => {
+						if (part.ariaBusy === "true") {
+							return;
+						}
+						part.ariaBusy = "true";
+						status.textContent = "Finding cited elements…";
+						show(line.nodes, (result) => {
+							status.textContent = showStatus[result];
+							part.ariaBusy = "false";
+						});
+					});
+				}
 			}
 		}
 	};

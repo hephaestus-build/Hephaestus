@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,9 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSupersession;
-import de.tum.cit.aet.hephaestus.practices.model.Problem;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
-import de.tum.cit.aet.hephaestus.practices.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -32,6 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
@@ -60,18 +60,14 @@ class FeedbackPreparationServiceTest {
     final PracticePageSupportReader support = mock(PracticePageSupportReader.class);
     final UUID reviewId = UUID.randomUUID(), resultId = UUID.randomUUID();
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
-    final ProblemRepository problems = mock(ProblemRepository.class);
-    final FeedbackResponseSuppressionFilter suppression = mock(FeedbackResponseSuppressionFilter.class);
     final FeedbackPreparationService service = new FeedbackPreparationService(
             reviews,
             results,
-            problems,
             basis,
             catalog,
             Clock.fixed(now, ZoneOffset.UTC),
             mock(PracticeVersionRepository.class),
             mock(RepeatedSummaryCheck.class),
-            suppression,
             mock(FeedbackSupersession.class),
             support,
             composition);
@@ -86,7 +82,7 @@ class FeedbackPreparationServiceTest {
         when(descriptor.copyCapabilities()).thenReturn(Set.of(CopyCapability.SUMMARY));
         when(catalog.descriptorFor(item.kind())).thenReturn(Optional.of(descriptor));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId))).thenReturn(List.of(result(resultId, 3)));
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(result(resultId, 3))));
         when(composition.pageDecision(any(), anyList(), any(), any()))
                 .thenReturn(new FeedbackCompositionContextService.PageAdmission(PracticePageDecision.ADMIT, null));
@@ -128,7 +124,7 @@ class FeedbackPreparationServiceTest {
     @Test
     void shouldBindOnlyServerSelectedDistinctProblemWorkToARecurringCard() {
         UUID previous = UUID.randomUUID();
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(
                         Optional.empty(), List.of(result(resultId, 3), result(previous, 4))));
         var prepared =
@@ -136,6 +132,23 @@ class FeedbackPreparationServiceTest {
         assertThat(prepared.state()).isEqualTo(FeedbackState.READY);
         assertThat(prepared.itemId()).isNull();
         assertThat(prepared.basis()).extracting(FeedbackBasisInput::resultId).containsExactly(resultId, previous);
+    }
+
+    @Test
+    void shouldKeepAnsweredHistoryInTheBasisAndOmitItFromTheCardsEvidence() {
+        UUID answered = UUID.randomUUID(), visible = UUID.randomUUID();
+        var cutoff = now.minusSeconds(1);
+        when(support.select(1, 7, 5, now, null))
+                .thenReturn(new PracticePageSupportReader.Selection(
+                        Optional.empty(), List.of(result(resultId, 3), result(answered, 4), result(visible, 5))));
+        var window = new FeedbackStore.PageAnswerWindow(cutoff, Set.of(resultId, visible));
+
+        var prepared = service.prepare(draft(List.of(resultId)), Optional.empty(), false, window);
+        assertThat(prepared.draft().state()).isEqualTo(FeedbackState.READY);
+        assertThat(prepared.draft().basis())
+                .extracting(FeedbackBasisInput::resultId)
+                .containsExactly(resultId, answered, visible);
+        assertThat(prepared.omittedEvidenceOrdinals()).containsExactly(1);
     }
 
     @Test
@@ -168,13 +181,13 @@ class FeedbackPreparationServiceTest {
         var older =
                 resultBuilder(result(historical, 4)).reviewId(UUID.randomUUID()).build();
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId, historical))).thenReturn(List.of(current, older));
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, older)));
         assertThat(service.prepare(draft(List.of(resultId, historical)), Optional.empty())
                         .draft()
                         .state())
                 .isEqualTo(FeedbackState.READY);
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current)));
         assertThatThrownBy(() -> service.prepare(draft(List.of(resultId, historical)), Optional.empty()))
                 .isInstanceOf(ResponseStatusException.class);
@@ -193,7 +206,7 @@ class FeedbackPreparationServiceTest {
         var prepared =
                 service.prepare(draft(List.of(resultId)), Optional.of(stored)).draft();
         assertThat(prepared.basis()).extracting(FeedbackBasisInput::resultId).containsExactly(resultId, retained);
-        verify(support, never()).select(anyLong(), anyLong(), anyLong(), any());
+        verify(support, never()).select(anyLong(), anyLong(), anyLong(), any(), nullable(Instant.class));
     }
 
     @Test
@@ -209,8 +222,8 @@ class FeedbackPreparationServiceTest {
     }
 
     @Test
-    void shouldIgnoreASuppressedSiblingProblemThatTheCardDoesNotCommunicate() {
-        UUID suppressedId = UUID.randomUUID(), communicatedId = UUID.randomUUID();
+    void shouldKeepTheExactProblemBasisThatCompositionSupplied() {
+        UUID communicatedId = UUID.randomUUID();
         var original = draft(List.of(resultId));
         var exact = new FeedbackDraft(
                 original.id(),
@@ -227,15 +240,8 @@ class FeedbackPreparationServiceTest {
                 Map.of(),
                 null,
                 null);
-        when(problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(1, List.of(resultId)))
-                .thenReturn(List.of(
-                        Problem.builder().id(suppressedId).build(),
-                        Problem.builder().id(communicatedId).build()));
-        when(suppression.suppressedProblems(1, original.destination(), Set.of(communicatedId)))
-                .thenReturn(Map.of());
         var prepared = service.prepare(exact, Optional.empty()).draft();
         assertThat(prepared.state()).isEqualTo(FeedbackState.READY);
-        verify(suppression).suppressedProblems(1, original.destination(), Set.of(communicatedId));
-        verify(problems, never()).findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(anyLong(), anyList());
+        assertThat(prepared.basis()).containsExactly(new FeedbackBasisInput(resultId, communicatedId, 0));
     }
 }

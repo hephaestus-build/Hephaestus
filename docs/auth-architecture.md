@@ -29,6 +29,10 @@ sequenceDiagram
     Server-->>Browser: Response subject to authorization and CSRF policy
 ```
 
+Each registration has its own callback path. Before the code exchange, Spring consumes the sealed authorization request.
+The repository returns it only when the callback path exactly matches the path in the saved redirect URI.
+This check applies to sign-in and linking ([RFC 9700 § 4.4.2.2](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.4.2.2)).
+
 Identity linking uses the same OAuth exchange but binds its sealed intent to the already
 signed-in account. It cannot create an authenticated link from an anonymous request. Slack and
 Outline support linking only, not sign-in. A generic OpenID Connect provider signs in: its ID token is

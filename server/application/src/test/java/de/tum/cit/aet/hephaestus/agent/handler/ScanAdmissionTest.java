@@ -23,10 +23,12 @@ import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
@@ -229,7 +231,16 @@ class ScanAdmissionTest extends BaseUnitTest {
         var files = new EvidenceFileReads(files(), new FabricLayout(root.toString()), mock(ReviewJobRepository.class));
         var verifier = new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper)));
         var service = new ReviewJobOutput(
-                assignments, files, mapper, new ReviewOutputService(verifier, results, mapper, catalogs, membership));
+                assignments,
+                files,
+                mapper,
+                new ReviewOutputService(
+                        verifier,
+                        results,
+                        mapper,
+                        catalogs,
+                        membership,
+                        new ItemDescriptorRegistry(List.of(new FileItemDescriptor()))));
         var assigned = assignment();
         var entry = new SubmittedResultDTO(
                 assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts);

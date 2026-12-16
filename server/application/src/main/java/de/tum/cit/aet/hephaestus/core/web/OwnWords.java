@@ -41,8 +41,18 @@ public @interface OwnWords {
         // Unicode space, so only the server needs this check.
         private static final String PATTERN_SPACES = " \t\n\u000B\f\r";
 
-        // The Braille blank and the Hangul fillers.
-        private static final String BLANK_FILLERS = "\u2800\u115F\u1160\u3164\uFFA0";
+        // Unicode's Default_Ignorable_Code_Point set, as first and last code point of each range. A renderer shows
+        // nothing for these, such as the variation selectors, the Hangul fillers and the combining grapheme joiner.
+        // The JDK reads no such property, so this table comes from DerivedCoreProperties.txt of Unicode 16.0, the JDK's
+        // Unicode version. The browser reads the same set as \p{Default_Ignorable_Code_Point}.
+        private static final int[] DEFAULT_IGNORABLE = {
+            0x00AD, 0x00AD, 0x034F, 0x034F, 0x061C, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180B, 0x180F,
+            0x200B, 0x200F, 0x202A, 0x202E, 0x2060, 0x206F, 0x3164, 0x3164, 0xFE00, 0xFE0F, 0xFEFF, 0xFEFF,
+            0xFFA0, 0xFFA0, 0xFFF0, 0xFFF8, 0x1BCA0, 0x1BCA3, 0x1D173, 0x1D17A, 0xE0000, 0xE0FFF
+        };
+
+        // The Braille blank shows nothing, but Unicode counts it as a symbol and not as ignorable.
+        private static final int BRAILLE_BLANK = 0x2800;
 
         @Override
         public boolean isValid(@Nullable String words, ConstraintValidatorContext context) {
@@ -52,19 +62,22 @@ public @interface OwnWords {
                     && words.codePoints().anyMatch(Validator::visible);
         }
 
-        private static boolean variationSelector(int codePoint) {
-            return (codePoint >= 0xFE00 && codePoint <= 0xFE0F) || (codePoint >= 0xE0100 && codePoint <= 0xE01EF);
+        private static boolean defaultIgnorable(int codePoint) {
+            for (int i = 0; i < DEFAULT_IGNORABLE.length; i += 2) {
+                if (codePoint >= DEFAULT_IGNORABLE[i] && codePoint <= DEFAULT_IGNORABLE[i + 1]) return true;
+            }
+            return false;
         }
 
         private static boolean unstorable(int codePoint) {
             return codePoint == 0 || Character.getType(codePoint) == Character.SURROGATE;
         }
 
-        // A space, a control character or a format character, such as a zero-width space, shows nothing alone. So do a
-        // variation selector and the blank fillers, which Unicode counts as letters or symbols.
+        // A space, a control character, a format character, a default-ignorable code point or the Braille blank shows
+        // nothing alone.
         private static boolean visible(int codePoint) {
             if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) return false;
-            if (BLANK_FILLERS.indexOf(codePoint) >= 0 || variationSelector(codePoint)) return false;
+            if (codePoint == BRAILLE_BLANK || defaultIgnorable(codePoint)) return false;
             int type = Character.getType(codePoint);
             return type != Character.CONTROL && type != Character.FORMAT && type != Character.SURROGATE;
         }

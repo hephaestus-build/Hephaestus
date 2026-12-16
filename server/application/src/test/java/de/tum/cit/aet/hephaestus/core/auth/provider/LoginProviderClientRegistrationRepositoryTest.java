@@ -131,9 +131,24 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
         assertThat(registrations.findByRegistrationId("school")).isNull();
     }
 
+    @Test
+    void shouldReadFigmaWithoutOfferingAnOAuthFlow() {
+        var repo = mock(LoginProviderRepository.class);
+        var figma = provider("figma", LoginProvider.ProviderType.FIGMA, "https://figma.example", "current_user:read");
+        when(repo.findByRegistrationId("figma")).thenReturn(Optional.of(figma));
+        var registrations = new LoginProviderClientRegistrationRepository(
+                repo, "https://app.example/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY);
+        assertThat(figma.getType().signsIn()).isFalse();
+        assertThat(figma.getType().isLinkOnly()).isTrue();
+        assertThat(registrations.findByRegistrationId("figma")).isNull();
+    }
+
     @ParameterizedTest
     // An OIDC registration needs its issuer's discovery document, which the OIDC tests mock.
-    @EnumSource(value = LoginProvider.ProviderType.class, names = "OIDC", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = LoginProvider.ProviderType.class,
+            names = {"OIDC", "FIGMA"},
+            mode = EnumSource.Mode.EXCLUDE)
     void shouldPinCallbackToApexWhenAuthorizationRequestUsesTenantHost(LoginProvider.ProviderType type) {
         LoginProviderRepository repo = mock(LoginProviderRepository.class);
         when(repo.findByRegistrationId("provider"))

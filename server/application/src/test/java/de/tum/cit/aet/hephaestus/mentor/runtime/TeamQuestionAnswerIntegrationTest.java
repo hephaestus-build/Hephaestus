@@ -206,6 +206,20 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
         handler = new TeamQuestionHandler(attempts, read, gateway, mapper, Clock.systemUTC(), meters);
     }
 
+    /** A reply that the output limit cut makes the next call lean, and the lean call's answer is posted. */
+    @Test
+    void shouldAskLeanAfterTheOutputLimitCutTheReply() {
+        ask(QUESTION);
+        gateway.reply(() -> null);
+        gateway.reply(() -> reply(ANSWER, false, result));
+
+        assertThat(run())
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+
+        assertThat(gateway.lean).containsExactly(false, true);
+        assertThat(messageKinds()).containsExactly("MEMBER", "ANSWER");
+    }
+
     /**
      * The answer is written into the asked review's thread only, cites the result of the practice that answers on
      * request and the question, and every current member reads it. Someone outside the team reads nothing.
@@ -763,12 +777,13 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The model gateway: each call first passes the real send fence, as the proxy's call guard does, and then answers
-     * with the next queued reply.
+     * with the next queued reply. A reply of {@code null} is an answer that the output limit cut.
      */
     static final class Gateway implements ReviewModelCalls {
         private final MentorDispatchFence fence;
-        private final Deque<Supplier<String>> replies = new ConcurrentLinkedDeque<>();
+        private final Deque<Supplier<@Nullable String>> replies = new ConcurrentLinkedDeque<>();
         final List<String> inputs = new CopyOnWriteArrayList<>();
+        final List<Boolean> lean = new CopyOnWriteArrayList<>();
         final AtomicInteger sent = new AtomicInteger();
         volatile Runnable beforeSend = () -> {};
 
@@ -776,7 +791,7 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
             this.fence = fence;
         }
 
-        void reply(Supplier<String> next) {
+        void reply(Supplier<@Nullable String> next) {
             replies.add(next);
         }
 
@@ -788,8 +803,11 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
                 return new Answer.Refused(ReviewCallRefusals.GUARD_REFUSAL, true);
             }
             inputs.add(call.prompt().input());
+            lean.add(call.lean());
             var next = replies.poll();
-            return next == null ? new Answer.NoCall() : new Answer.Called(next.get(), "test-model");
+            if (next == null) return new Answer.NoCall();
+            @Nullable String reply = next.get();
+            return reply == null ? new Answer.Cut() : new Answer.Called(reply, "test-model");
         }
     }
 

@@ -23,7 +23,7 @@ public final class MentorMetrics {
 
     /**
      * A review call that the model gateway refused, by {@code refusal}: the refusal that ended its attempt ({@code
-     * limits_changed}, {@code provider_unavailable}, …), or {@code passing} when a later claim calls again.
+     * limits_changed}, {@code provider_refused}, …), or {@code passing} when a later claim calls again.
      */
     public static final String REVIEW_CALL_REFUSED = "mentor.review.call.refused";
 
@@ -42,7 +42,7 @@ public final class MentorMetrics {
 
     /**
      * A team seal post whose request the commit settled, by {@code outcome}: {@code WRITTEN}, or the code of a post that
-     * stayed silent, such as {@code NOTHING_TO_SAY}, {@code NOT_ENABLED}, {@code ANSWER_INVALID} or {@code TOO_LARGE}.
+     * stayed silent, such as {@code NOTHING_TO_SAY}, {@code NOT_ENABLED}, {@code ANSWER_INVALID}, {@code TOO_LARGE} or {@code OUTPUT_LIMIT}.
      */
     public static final String TEAM_POST = "mentor.review.team.post";
 
@@ -58,6 +58,9 @@ public final class MentorMetrics {
 
     /** A mentor answer that the work place refused, by {@code refusal}: the step that refused it. */
     public static final String CHECK_REFUSED = "mentor.review.check.refused";
+
+    /** A team post's reply that its check refused, by {@code reason}; {@code NO_CALL} when it did not call the tool. */
+    public static final String TEAM_REPLY_REFUSED = "mentor.review.team.reply.refused";
 
     private MentorMetrics() {}
 }

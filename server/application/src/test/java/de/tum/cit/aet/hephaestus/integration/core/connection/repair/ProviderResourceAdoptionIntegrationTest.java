@@ -145,7 +145,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void anAcceptedLateRemovalCannotDestroyAnAdmittedReplacement(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
@@ -181,7 +181,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void aLiveOwnerInAnotherWorkspacePreventsRemoval(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
@@ -293,7 +293,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void shouldSerializeCrossWorkspaceAdoptionBehindCapturedRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
@@ -306,7 +306,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void shouldObserveACrossWorkspaceOwnerThatCommitsBeforeRemoval(IntegrationKind kind) throws Exception {
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
@@ -320,7 +320,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void shouldRetainEveryFenceWhenTheProviderHidesItsTargetBehind404(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
@@ -335,7 +335,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void shouldResumeEachAdapterAfterACrashBeforeDispatchWithoutLosingItsFence(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
@@ -355,7 +355,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
     void shouldRetainEachAdaptersFenceAfterACrashFollowingRemoteDispatch(IntegrationKind kind) {
         Wire provider = new Wire(kind);
         Context context = context(provider.adapter);
@@ -767,6 +767,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             botMemberships.put(freshBot(), ConcurrentHashMap.newKeySet());
             botMemberships.get(freshBot()).add("fresh-channel");
             adapter = switch (kind) {
+                case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
                 case GITHUB -> github();
                 case GITLAB -> gitlab();
                 case SLACK -> slack();
@@ -796,6 +797,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         String origin() {
             return switch (kind) {
+                case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
                 case GITHUB -> "https://github.com";
                 case GITLAB -> "https://gitlab.example.test";
                 case SLACK -> "https://slack.com";
@@ -822,6 +824,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         ConnectionConfig config(boolean fresh, boolean sameBot) {
             long id = fresh ? freshId : oldId;
             return switch (kind) {
+                case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
                 case GITHUB -> new ConnectionConfig.GitHubAppConfig(id, 77L, "org", origin(), Set.of());
                 case GITLAB ->
                     new ConnectionConfig.GitLabConfig(origin(), 99L, id, Set.of(), null)

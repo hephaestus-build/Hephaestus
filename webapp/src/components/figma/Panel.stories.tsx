@@ -2,8 +2,14 @@ import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import mark from "@/brand/hephaestus-mark.svg?inline";
 
-// oxlint-disable-next-line import/no-relative-parent-imports -- The plugin has no React entry.
-import { byId, reviewRenderer, showSamples } from "../../../../figma-plugin/src/review-view";
+import {
+	byId,
+	type ReportShow,
+	reviewRenderer,
+	showHeaders,
+	showSamples,
+	// oxlint-disable-next-line import/no-relative-parent-imports -- The plugin has no React entry.
+} from "../../../../figma-plugin/src/review-view";
 // oxlint-disable-next-line import/no-relative-parent-imports -- The plugin owns the panel template and its renderer.
 import template from "../../../../figma-plugin/src/ui.html?raw";
 
@@ -50,7 +56,9 @@ function panel(state: State, dark = false) {
 	if (state === "ready") {
 		byId("preview", HTMLElement, root).hidden = false;
 		byId("preview-heading", HTMLElement, root).textContent = "Bike share · 6 columns · 3 notes";
+		byId("preview-status", HTMLElement, root).textContent = "32 items included.";
 		showSamples(root, ["Find a bike", "Ride to work", "Report a fault"]);
+		showHeaders(root, [{ included: true, headers: { row: true, column: true } }]);
 	}
 	if (state === "empty") {
 		byId("selection", HTMLElement, root).textContent = "Select the work you want feedback on.";
@@ -67,7 +75,11 @@ function panel(state: State, dark = false) {
 	);
 }
 
-function drawReview(root: Document, state: State) {
+function drawReview(
+	root: Document,
+	state: State,
+	show: Parameters<typeof reviewRenderer>[1] = (_nodes, report) => report("shown"),
+) {
 	const badgeSamples = state === "badges" ? [...badges] : [];
 	const messages = {
 		connect: "",
@@ -78,7 +90,10 @@ function drawReview(root: Document, state: State) {
 		waiting: "Reading the review…",
 		error: "We could not read the review just now. We will try again.",
 	};
-	reviewRenderer(root)({
+	reviewRenderer(
+		root,
+		show,
+	)({
 		visible: state !== "connect",
 		teams: [{ value: "bike", label: "Team Wheelie (Studio)" }],
 		team: "bike",
@@ -105,6 +120,7 @@ function drawReview(root: Document, state: State) {
 						},
 						{ tag: "h4", text: "Cited in the work" },
 						{ tag: "small", text: "Sticky note: Find a bike" },
+						{ tag: "button", text: "Show in file", nodes: ["1:2"] },
 						{ tag: "span", kind: "severity", code: "MINOR", text: "Minor" },
 						{
 							tag: "aside",
@@ -122,6 +138,7 @@ export const Connect = meta.story({ render: () => panel("connect") });
 export const Empty = meta.story({ render: () => panel("empty") });
 export const Loading = meta.story({ render: () => panel("waiting") });
 export const ErrorState = meta.story({ render: () => panel("error") });
+export const DarkReady = meta.story({ render: () => panel("ready", true) });
 export const Ready = meta.story({
 	render: () => panel("ready"),
 	play: async ({ canvas, userEvent }) => {
@@ -136,6 +153,15 @@ export const Ready = meta.story({
 			}
 			return element;
 		});
+		await expect(summary.parentElement).not.toHaveAttribute("open");
+		const headers = summary.ownerDocument.getElementById("preview-headers");
+		await expect(headers).toBeVisible();
+		await expect(headers).toHaveTextContent("The first row and column hold headers.");
+		await expect(summary).toHaveAccessibleName("Review selection and headers");
+		showHeaders(summary.ownerDocument, []);
+		await expect(headers).not.toBeVisible();
+		await expect(summary).toHaveAccessibleName("Review selection");
+		showHeaders(summary.ownerDocument, [{ included: true, headers: { row: true, column: true } }]);
 		await userEvent.click(summary);
 		await expect(summary.parentElement).toHaveAttribute("open");
 		const root = summary.ownerDocument;
@@ -150,6 +176,42 @@ export const Ready = meta.story({
 	},
 });
 export const Feedback = meta.story({ render: () => panel("feedback") });
+export const ShowInFile = meta.story({
+	render: () => panel("feedback"),
+	play: async ({ canvas, userEvent }) => {
+		const frame = canvas.getByTitle("FigJam panel");
+		const root = await waitFor(() => {
+			if (
+				!(frame instanceof HTMLIFrameElement) ||
+				!frame.contentDocument?.querySelector("article button")
+			) {
+				throw new Error("Waiting for the review");
+			}
+			return frame.contentDocument;
+		});
+		let reply: ReportShow | undefined;
+		drawReview(root, "feedback", (_nodes, report) => {
+			reply = report;
+		});
+		const button = root.querySelector("article button");
+		if (!button) {
+			throw new Error("Missing citation button");
+		}
+		await expect(button).toHaveAccessibleName("Show in file");
+		const status = button.nextElementSibling;
+		for (const [result, text] of [
+			["failed", "Try again."],
+			["shown", "Selected in the file."],
+			["partial", "Some cited elements are missing"],
+			["missing", "The cited elements are missing"],
+		] as const) {
+			await userEvent.click(button);
+			await expect(status).toHaveTextContent("Finding cited elements…");
+			reply?.(result);
+			await expect(status).toHaveTextContent(text);
+		}
+	},
+});
 export const DarkFeedback = meta.story({ render: () => panel("feedback", true) });
 export const BadgeTones = meta.story({
 	render: () => (

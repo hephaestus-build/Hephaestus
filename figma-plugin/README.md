@@ -28,6 +28,7 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 ## Request a review
 
 1. In FigJam, select the work. Open **Review selection** to leave out items or mark the first row or column as headers.
+   When a table has headers, the panel shows your choices above **Review selection and headers**. Open it to change them.
 2. Under **Team**, choose your team. The list shows your teams across workspaces.
    With one team, it is already chosen. With several, **Get feedback** stays off until you choose one.
    The plugin never picks a team from the file.
@@ -41,7 +42,10 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 5. The panel shows the review in the words that Hephaestus writes: status, audience, practice, outcome, summary, problems and the elements they cite.
    It shows the newest observations. The review page of the team in Hephaestus shows all of them.
    It reads the review every 5 seconds for 2 minutes, then every 30 seconds, for at most 30 minutes. **Check again** reads it again.
-6. **Back to selection** stops checking for updates. After a restart, choose the team and the item.
+6. Choose **Show in file** under a finding to select its cited elements and zoom to them. For a table cell, the plugin selects the table.
+   This action is available for the latest version you sent from this panel for the current team. After you close the plugin or switch teams, it cannot verify which file the citations belong to.
+   The plugin adds nothing to the board.
+7. **Back to selection** shows the new selection and stops checking for updates. After a restart, choose the team and the item.
    **Show latest feedback** opens the newest review of that item.
 
 If the work is stored but the review request fails, **Try again** repeats only the review request.

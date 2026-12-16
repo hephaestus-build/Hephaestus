@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796999294687-1" author="hephaestus">
+        <comment>A mentor request that the provider refused with a final client error ends PROVIDER_REFUSED, not PROVIDER_UNAVAILABLE: that name belongs to a review whose provider answered none of its calls. NOT VALID adds the check without a table scan, so the table is locked only for a moment. A write of the old name by the previous release fails, and its attempt runs again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_request DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN ('STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE', 'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_REFUSED', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED', 'TEAM_AI_NOT_PERMITTED')) NOT VALID;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_request DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN ('STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE', 'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED', 'TEAM_AI_NOT_PERMITTED'));
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796999294687-2" author="hephaestus">
+        <comment>Rename the stored end reason of each mentor request that the provider refused.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE public.mentor_request SET end_reason = 'PROVIDER_REFUSED' WHERE end_reason = 'PROVIDER_UNAVAILABLE';
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_request DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN ('STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE', 'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'PROVIDER_REFUSED', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED', 'TEAM_AI_NOT_PERMITTED')) NOT VALID;
+UPDATE public.mentor_request SET end_reason = 'PROVIDER_UNAVAILABLE' WHERE end_reason = 'PROVIDER_REFUSED';
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796999294687-3" author="hephaestus">
+        <comment>Validate the mentor_request check while ordinary row writes can continue.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_end_reason;
+]]></sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796999294687-4" author="hephaestus">
+        <comment>A mentor attempt that the provider refused with a final client error ends PROVIDER_REFUSED, not PROVIDER_UNAVAILABLE: that name belongs to a review whose provider answered none of its calls. NOT VALID adds the check without a table scan, so the table is locked only for a moment. A write of the old name by the previous release fails, and its attempt runs again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_end_reason,
+    ADD CONSTRAINT ck_mentor_attempt_end_reason CHECK (end_reason IN ('ANSWERED', 'CONTINUED', 'FENCED', 'VERSION_STALE', 'REQUEST_EXPIRED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'LIMIT_REACHED', 'PROVIDER_REFUSED', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED')) NOT VALID;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_end_reason,
+    ADD CONSTRAINT ck_mentor_attempt_end_reason CHECK (end_reason IN ('ANSWERED', 'CONTINUED', 'FENCED', 'VERSION_STALE', 'REQUEST_EXPIRED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED'));
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796999294687-5" author="hephaestus">
+        <comment>Rename the stored end reason of each mentor attempt that the provider refused.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE public.mentor_attempt SET end_reason = 'PROVIDER_REFUSED' WHERE end_reason = 'PROVIDER_UNAVAILABLE';
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_end_reason,
+    ADD CONSTRAINT ck_mentor_attempt_end_reason CHECK (end_reason IN ('ANSWERED', 'CONTINUED', 'FENCED', 'VERSION_STALE', 'REQUEST_EXPIRED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'PROVIDER_REFUSED', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED')) NOT VALID;
+UPDATE public.mentor_attempt SET end_reason = 'PROVIDER_UNAVAILABLE' WHERE end_reason = 'PROVIDER_REFUSED';
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796999294687-6" author="hephaestus">
+        <comment>Validate the mentor_attempt check while ordinary row writes can continue.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_end_reason;
+]]></sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

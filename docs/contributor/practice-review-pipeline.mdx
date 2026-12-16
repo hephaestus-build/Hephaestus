@@ -848,9 +848,28 @@ Candidate omissions and failure counts describe only gaps in the sources needed 
 A result that names a source as consulted for an absence needs that source captured whole.
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
 
-In team work, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
-It speaks for each source it cites, as if it named that source as consulted.
-Over a partial capture it needs a search of that source whose boundary names what the capture left out.
+In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
+It speaks for each source it cites.
+It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
+It always speaks for the record, which is part of every item.
+
+A session cannot read a source that its practice does not declare.
+So if such a practice gets a partial record, no search can bound the claim, and admission withholds it.
+The checkout keeps its separate search rule below.
+
+`ItemDescriptor.evidence().itemSources()` names the work's own sources: its record and the parts of the work that a capture can read whole.
+For example, a board includes its supporting files, and a pull request includes its description and diff.
+
+The discussion of a pull request or an issue is not one of its own sources yet (#6645).
+A review on `opened` can run before any read of the discussion, so its capture is partial even when there are no comments.
+A GitLab webhook does not give the comment count of an issue, so the same is true until a sync.
+Until then, a Not met can miss something said in a discussion that the capture did not read.
+The checks are CI output, and GitLab does not record check runs.
+
+A linked issue and the repository around the change provide context.
+A partial capture of context blocks a duty claim only if the problem cites that source or the result names it as consulted.
+
+Each partial source that the duty claim covers needs a search whose boundary names what the capture left out.
 If the capture left out only unread content, a missing or unbounded search gives `absence_unbounded`, which a correction can fix.
 If the capture left out anything else, admission withholds it as `source_unavailable`.
 A problem on another basis says that something in the work is wrong, so it speaks only for its cited lines.
@@ -898,7 +917,7 @@ The refusal quotes the segment that holds the marker.
 A segment ends at a comma and before "and", "so", "but", "then", "yet" or "while".
 Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
 
-A Met about only the cited elements, a Not met, and any result on a whole capture are not affected.
+The Met rule leaves a Met about only the cited elements, a Not met and any result on a whole capture unchanged.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
@@ -1374,7 +1393,7 @@ The runner puts each refusal into one of two groups:
 - A final refusal ends the attempt at once, and the request settles with its reason.
   An attempt that lost its lease first stores nothing. A later claim calls again only if the request is still open.
   Examples are a spent budget, the call bound, a changed AI choice and removed work.
-  A client error from the provider is final too, and ends the request with `PROVIDER_UNAVAILABLE`.
+  A client error from the provider is final too, and ends the request with `PROVIDER_REFUSED`.
   A spent budget or the call bound ends the request `FAILED` with `LIMIT_REACHED`.
   A changed AI choice ends it with `CONSENT_CHANGED`.
   Work that the guard no longer admits ends it with `AUTHORIZATION_CHANGED`, as the request's own authority check does.
@@ -1384,6 +1403,16 @@ The runner puts each refusal into one of two groups:
   The lease lapses, and a later claim calls again.
   A team's second call is different: if its first call gave an accepted reply, the team mentor posts that reply.
   After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.
+
+An answer that the provider stopped at the call's output limit is no reply, even with a tool call in it (`Answer.Cut`).
+A reasoning model can spend the whole limit on its reasoning, so the same call would be cut again.
+When an admin set the model's reasoning effort, a team's next call is lean: it asks for the effort `none`.
+With **Provider default**, or on the Messages API, no effort lowers the reasoning, so the lean call answers `Answer.Cut` without a call.
+The limit itself never grows.
+
+When the last call is cut too, the team post stays silent as `OUTPUT_LIMIT`.
+A person's review makes one call for each lease epoch, so a cut answer ends it with `OUTPUT_LIMIT` at once.
+The outcome is never `ANSWER_INVALID`: an admin can act on the model's limit or effort ([Troubleshooting](/admin/troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)).
 
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
 `ReviewCallRefusals` ends, counts and logs the refusal for all three.
@@ -1707,18 +1736,33 @@ The receipt records the physical copy kind.
 Slack and Outline do not receive SCM line notes.
 
 Each copy retains the results and problems it communicates.
-Preparation checks response suppression against that support, not every problem of each supporting result.
 
-A developer's Disagree or Not applicable answer holds back later feedback about the same problem key.
-Feedback on the work counts only an answer to feedback on the work.
-An answer on the practice page or in conversation stays private, so it holds back only private feedback.
+A developer's Disagree or Not applicable answer keeps the same problem key out of later composition for that person, practice, and work.
+Every destination uses this rule, including the copy on the work, the practice page, and conversation.
+The seal keeps the original Results and Problems. Each destination receives only the eligible problems.
 
-On the work, an answer holds back a whole piece, never only some of its copies.
-The check refuses a piece with `409` if any of its copies rests on an answered problem.
-Publication and a quiet edit refuse a piece in the same way if only some of its copies rest on an answered problem.
-If every copy rests on an answered problem, publication and a quiet edit hold back the whole piece.
-On a first publication, this occurs only when the answers arrive after the check.
-A single copy that is held back next to sent copies would tell workspace admins that the developer answered.
+When only part of a result remains, the composer receives the remaining problems and their evidence.
+It does not receive the result summary or explanation.
+The practice-page composer also skips history occurrences that carry an answered problem.
+If an answer leaves a destination or a private practice with no eligible candidates, the server records `NOTHING_NEW`.
+Staff and operator telemetry show `NOT_SENT_AGAIN`, as they do when the composer stays quiet.
+
+For older feedback with a held copy beside sent copies, staff see only the visible copies.
+The visible copies keep their original IDs and positions.
+Staff see a content digest only while they can approve or reject the feedback.
+
+A composition plan counts answers to other reviews that the developer gave before the plan's first admission.
+The database records response times and the first admission time.
+The practice-page evidence window uses the same cutoff for answers. It checks permissions at each read.
+A continuation after a lost lease uses the same cutoff. A charged retry takes a new cutoff.
+
+A response transaction can start before the cutoff and commit after the plan's first read.
+If the database wrote the response before the cutoff, a later read can see it. This window is normally milliseconds.
+If the developer answers during composition, that plan can send the point once more, within the copy deadline on the work.
+A later repair or recomposition uses a new cutoff.
+
+The work-place composer leaves out answered problems in the same way, with one cutoff for its prompt and its check.
+If the developer answered every point, the review is quiet and makes no model call.
 
 The review receipt retains every quiet decision and its prior-advice witnesses, including reviews that also raise feedback.
 A practice-page card addresses one practice and retains its title, body and next step until the canonical renderer runs.

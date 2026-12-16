@@ -1,17 +1,12 @@
-import {
-	BadgeCheckIcon,
-	CircleSlashIcon,
-	MessageSquareIcon,
-	MessageSquareWarningIcon,
-} from "lucide-react";
+import { BadgeCheckIcon, CircleSlashIcon } from "lucide-react";
 
 import type { ResultMark } from "@/api/types.gen";
 
-import type { StatusDef, StatusDefs } from "@/components/common/status-def";
+import type { StatusDef } from "@/components/common/status-def";
 
 export type ResultMarkKind = ResultMark["kind"];
 
-// Accepted marks cannot override Incorrect; developer disagreement belongs to feedback responses.
+// Accepted marks cannot override Incorrect.
 export const RESULT_MARK_DEFS: Record<ResultMarkKind, StatusDef & { note: string }> = {
 	INCORRECT: {
 		label: "Marked incorrect",
@@ -37,21 +32,3 @@ export const RESULT_MARK_ACTIONS: Record<ResultMarkKind, string> = {
 };
 
 export const REMOVE_MARK_ACTION = "Remove mark";
-
-export type Disagreement = "DISAGREED" | "NOT_DISAGREED";
-
-export const DISAGREEMENT_DEFS: StatusDefs<Disagreement> = {
-	DISAGREED: {
-		label: "Disagreed",
-		icon: MessageSquareWarningIcon,
-		badgeVariant: "warning",
-		description:
-			"The developer disagrees with feedback written from this observation and explained why. Mark the observation incorrect or withdraw the feedback if they are right.",
-	},
-	NOT_DISAGREED: {
-		label: "No disagreement",
-		icon: MessageSquareIcon,
-		badgeVariant: "outline",
-		description: "The developer disagrees with no feedback written from this observation.",
-	},
-};
