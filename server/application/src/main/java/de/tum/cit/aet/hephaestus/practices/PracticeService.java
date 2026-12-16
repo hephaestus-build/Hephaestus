@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
+import de.tum.cit.aet.hephaestus.practices.review.setup.TeamReviewSetupService;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -54,6 +56,7 @@ public class PracticeService {
     private final JsonMapper mapper;
     private final PracticeDrafts drafts;
     private final TeamRedactionLock redaction;
+    private final ObjectProvider<TeamReviewSetupService> teamSetups;
 
     public List<Practice> listPractices(WorkspaceContext ctx, @Nullable FeedbackMode feedbackMode) {
         var mode = defaults.rawDefaultFeedbackMode(ctx.id());
@@ -469,6 +472,7 @@ public class PracticeService {
         lock(ctx);
         Practice practice = getPractice(ctx, slug);
         PracticeEditing.requireEditedInHephaestus(practice);
+        teamSetups.getObject().beforePracticeDeletion(ctx.id(), practice.getId());
         audit.record(ConfigAuditEntry.deleted(
                 ConfigAuditEntityType.PRACTICE_DEFINITION,
                 practice.getId(),

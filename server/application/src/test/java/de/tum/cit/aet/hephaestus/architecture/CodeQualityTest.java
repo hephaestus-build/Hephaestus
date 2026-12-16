@@ -451,6 +451,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
+                    "PracticeService", // Only deletion needs TeamReviewSetupService, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged; ProviderTeardown is

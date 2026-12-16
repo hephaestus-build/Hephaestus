@@ -15,22 +15,23 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewGate;
 import de.tum.cit.aet.hephaestus.practices.review.setup.ReviewSetupRepository.Offered;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
  * What a workspace admin offers a team project to review its work with (ADR 0165): a set of practices for one kind of team work.
- * A setup is one version and never changes what it names. A new offer makes a new setup and removes the team's
- * last one, so a review that already started keeps the setup and the practices it ran with.
+ * A new offer replaces the team's last setup. Deleting a practice narrows the offer or withdraws it if none remain.
  *
- * <p>Each change holds the workspace, reads the team mentoring setting again, and then holds the team, as the staff
- * team routes do: a removal of the team, a purge and the setting turned off come before the change or after it. Two
- * offers to one team run one after the other.
+ * <p>Each offer or withdrawal holds the workspace, reads the team mentoring setting again, and then holds the team,
+ * as the staff team routes do. Two offers to one team run one after the other.
  */
 @Service
 @ConditionalOnServerRole
@@ -107,6 +108,32 @@ public class TeamReviewSetupService {
         var before = current(workspaceId, teamId);
         if (setups.removeStandingOfTeam(workspaceId, teamId) == 0) return;
         record(workspaceId, teamId, before, TeamReviewSetupAuditSnapshot.NONE);
+    }
+
+    /** A practice delete also changes standing offers while team mentoring is off. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void beforePracticeDeletion(long workspaceId, long practiceId) {
+        // As in offer, lock the workspace first (held by the caller), then the team or setup, then the practice
+        // (locked by the delete). The workspace lock excludes new offers until the cascade finishes.
+        record Offer(UUID setupId, UUID teamId) {}
+        var offers = new LinkedHashMap<Offer, List<Long>>();
+        for (var row : setups.holdStandingOffersOfPractice(workspaceId, practiceId)) {
+            var offer = new Offer(row.setupId(), row.teamId());
+            offers.computeIfAbsent(offer, ignored -> new ArrayList<>()).add(row.practiceId());
+        }
+        var withdrawn = new ArrayList<UUID>();
+        offers.forEach((offer, ids) -> {
+            var remaining = ids.stream().filter(id -> id != practiceId).toList();
+            if (remaining.isEmpty()) withdrawn.add(offer.setupId());
+            record(
+                    workspaceId,
+                    offer.teamId(),
+                    new TeamReviewSetupAuditSnapshot(offer.setupId(), ids),
+                    remaining.isEmpty()
+                            ? TeamReviewSetupAuditSnapshot.NONE
+                            : new TeamReviewSetupAuditSnapshot(offer.setupId(), remaining));
+        });
+        if (!withdrawn.isEmpty()) setups.removeSetups(workspaceId, withdrawn);
     }
 
     private TeamReviewSetupDTO repeated(long workspaceId, Offered earlier, UUID teamId, List<Long> practiceIds) {
