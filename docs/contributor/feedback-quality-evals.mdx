@@ -440,8 +440,12 @@ A no-change run composes main's composer against itself. It shows how often the 
 The composer noise plan registers two no-change runs together, with fixed seeds, commit, cases, model and endpoint, before the first of them starts.
 A run is clean when it completes its plan, gets a valid decision, and shows no REGRESSION.
 
-Noise plan 1 is complete, and both of its runs are clean. Thus the decision is **ready**: the verdict of a run that a person starts can be trusted within its scope.
+When the decision is **ready**, the verdict of a run that a person starts can be trusted within its scope.
 Ready never makes the decision a required check.
+
+Noise plan 1 is complete, and both of its runs are clean.
+Its base model was retired on 9 December 2026, so its scope no longer covers a run.
+Thus the decision is **not ready** until a new noise plan runs on the current model.
 
 `scripts/feedback-eval/ichnaea/readiness.json` is the readiness record. It holds these facts:
 
