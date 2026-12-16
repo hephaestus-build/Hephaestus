@@ -169,17 +169,17 @@ public class SlackUserPreferencesService {
     }
 
     /**
-     * The account's Slack link for each team: the enabled one, else the newest disabled one. A person who disconnected
-     * Slack, and maybe lost the Slack workspace too, still needs a way to withdraw the use of their channel messages.
-     * A disabled link stands in only while the account still holds its Slack user: no enabled link and no newer link
-     * of another account names that user, so no one withdraws for another person.
+     * The account's Slack link for each team: the enabled one, else the newest disabled one that the account still
+     * holds. A person who disconnected Slack, and maybe lost the Slack workspace too, still needs a way to withdraw the
+     * use of their channel messages. A disabled link stands in only while the account still holds its Slack user: no
+     * enabled link and no newer link of another account names that user, so no one withdraws for another person.
      */
     private Map<String, SlackLink> slackLinksByTeam(long accountId, long slackProviderId) {
         Map<String, SlackLink> byTeam = new LinkedHashMap<>();
         accountIdentityQuery.activeLinksForAccount(accountId).stream()
                 .filter(link -> isSlackLink(link, slackProviderId))
                 .forEach(link -> byTeam.putIfAbsent(link.teamKey(), new SlackLink(link, true)));
-        // linksForAccounts lists the oldest first: a team takes the newest disabled link that this account still holds.
+        // linksForAccounts lists the oldest first.
         accountIdentityQuery.linksForAccounts(List.of(accountId)).getOrDefault(accountId, List.of()).reversed().stream()
                 .filter(link -> isSlackLink(link, slackProviderId))
                 .filter(link -> !byTeam.containsKey(link.teamKey()))

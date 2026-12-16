@@ -72,6 +72,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -465,15 +466,22 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         long threadId = insertThreadWithParticipants("root.1", unclaimed, otherMemberId);
         SlackThreadTestSupport.BoundConversation slackConv = seedBoundConversation(threadId, unclaimed);
         var absorption = new AtomicReference<CompletableFuture<Void>>();
+        var absorptionWaitedForTheErasure = new AtomicBoolean();
         var racing = mock(SlackConversationIdentityResolver.class);
         when(racing.resolveLinkHolderAccountId(any(), anyString())).thenAnswer(invocation -> {
             Optional<Long> holder = accountIdentities.resolveHolderAccountId(
                     slackProviderId, invocation.getArgument(1), invocation.getArgument(0));
+            long erasureSession =
+                    Objects.requireNonNull(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Long.class));
             var absorbing = CompletableFuture.runAsync(
                     () -> people.absorbUnclaimed(verifiedClaim(meMemberId, unclaimed, slackIdentity)));
             absorption.set(absorbing);
-            // It commits now, or it waits for rows that this erasure already locked.
-            await().atMost(Duration.ofSeconds(10)).until(() -> absorbing.isDone() || anotherSessionWaitsForALock());
+            // It commits now, or it waits for rows that this erasure already locked. Awaitility polls on its own
+            // thread, so the query below runs outside the erasure's transaction.
+            await().atMost(Duration.ofSeconds(10)).until(() -> {
+                if (anotherSessionWaitsFor(erasureSession)) absorptionWaitedForTheErasure.set(true);
+                return absorbing.isDone() || absorptionWaitedForTheErasure.get();
+            });
             return holder;
         });
         var erasure = new SlackPersonErasureService(
@@ -487,9 +495,17 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 events,
                 racing);
 
-        transactions.executeWithoutResult(status -> erasure.onOptOutResultErasure(
-                new SlackPersonErasureService.OptOutResultErasure(workspaceId, unclaimed, slackIdentity)));
-        Objects.requireNonNull(absorption.get()).get(30, TimeUnit.SECONDS);
+        try {
+            transactions.executeWithoutResult(status -> erasure.onOptOutResultErasure(
+                    new SlackPersonErasureService.OptOutResultErasure(workspaceId, unclaimed, slackIdentity)));
+        } finally {
+            // A failed erasure must not leave the absorption running into the next test.
+            var started = absorption.get();
+            if (started != null) await().atMost(Duration.ofSeconds(30)).until(started::isDone);
+        }
+        Objects.requireNonNull(absorption.get()).get();
+
+        assertThat(absorptionWaitedForTheErasure).isTrue();
 
         assertThat(accountIdentities.resolveHolderAccountId(slackProviderId, OPTING_OUT_SLACK_USER, TEAM))
                 .contains(meMemberId);
@@ -504,11 +520,9 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    private boolean anotherSessionWaitsForALock() {
+    private boolean anotherSessionWaitsFor(long session) {
         Long waiting = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                        + " AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()",
-                Long.class);
+                "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))", Long.class, session);
         return waiting != null && waiting > 0;
     }
 
