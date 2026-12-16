@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.auth.AccountService;
 import de.tum.cit.aet.hephaestus.core.auth.consent.ConsentService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.webauthn.PasskeyAssurancePolicy;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
@@ -19,6 +20,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -143,13 +145,14 @@ public class AccountWebController {
 
     @GetMapping("/identities")
     @Operation(summary = "List linked identity providers", operationId = "listLinkedIdentities")
-    public ResponseEntity<List<IdentityViewDTO>> identities(HttpServletRequest request) {
+    public ResponseEntity<List<IdentityViewDTO>> identities(HttpServletRequest request, HttpServletResponse response) {
         long accountId = CurrentAccount.requireId();
         var identities = accountService.activeIdentities(accountId);
         var profiles = gitProviderRegistry.profiles(
                 identities.stream().map(AccountWebController::key).toList());
+        var confirmation = accountService.takeLinkConfirmation(request, response, accountId);
         List<IdentityViewDTO> views = identities.stream()
-                .map(identity -> toView(identity, profiles.get(key(identity)), request, accountId))
+                .map(identity -> toView(identity, profiles.get(key(identity)), confirmation))
                 .toList();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(views);
     }
@@ -215,8 +218,7 @@ public class AccountWebController {
     private IdentityViewDTO toView(
             Identity il,
             GitProviderRegistry.@Nullable IdentityProfile profile,
-            HttpServletRequest request,
-            long accountId) {
+            AuthIntentCookie.@Nullable Confirmation confirmation) {
         String providerType = gitProviderRegistry.providerTypeName(il.getProviderId());
         String displayName = profile != null ? profile.displayName() : accountService.oidcProviderName(il);
         return new IdentityViewDTO(
@@ -228,8 +230,6 @@ public class AccountWebController {
                 profile == null ? null : profile.avatarUrl(),
                 il.getLastLoginAt(),
                 il.getLinkedAt(),
-                "FIGMA".equals(providerType)
-                        ? accountService.takeLinkConfirmation(request, accountId, il.getProviderUserKey())
-                        : null);
+                confirmation == null ? null : confirmation.forIdentity(il.getId()));
     }
 }

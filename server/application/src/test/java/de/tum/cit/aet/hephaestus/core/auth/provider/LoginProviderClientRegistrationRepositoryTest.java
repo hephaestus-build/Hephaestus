@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.core.security.ScmEgressProperties;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
@@ -29,7 +30,13 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
 
-    private static final FigmaApp FIGMA_APP = new FigmaApp("https://figma.example", "https://api.example");
+    private static final PinnedOAuthApp.Registration FIGMA_APP = new PinnedOAuthApp.Registration(
+            "figma",
+            "https://figma.example",
+            "current_user:read file_content:read file_versions:read",
+            "https://figma.example/oauth",
+            "https://api.example/v1/oauth/token",
+            "https://api.example/v1/me");
     private static final SystemSecrets SECRETS = TestSystemSecrets.systemSecrets("0123456789abcdef0123456789abcdef");
 
     @BeforeAll
@@ -135,7 +142,7 @@ class LoginProviderClientRegistrationRepositoryTest extends BaseUnitTest {
     @Test
     void shouldOfferOnlyTheInstanceFigmaAppForLinking() {
         var repo = mock(LoginProviderRepository.class);
-        var figma = provider("figma", LoginProvider.ProviderType.FIGMA, "https://figma.example", FigmaApp.SCOPES);
+        var figma = provider("figma", LoginProvider.ProviderType.FIGMA, "https://figma.example", FIGMA_APP.scopes());
         when(repo.findByRegistrationId("figma")).thenReturn(Optional.of(figma));
         var registrations = new LoginProviderClientRegistrationRepository(
                 repo, "https://app.example/api", OUTLINE_ORIGINS, ENDPOINTS, SECRETS, DISCOVERY, FIGMA_APP);

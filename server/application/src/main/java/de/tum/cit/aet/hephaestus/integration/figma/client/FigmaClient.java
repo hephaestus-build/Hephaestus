@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.figma.client;
 
 import de.tum.cit.aet.hephaestus.core.WebClientConnectors;
-import de.tum.cit.aet.hephaestus.core.auth.spi.FigmaIdentity;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import java.net.URI;
@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @ConditionalOnServerRole
-public class FigmaClient implements FigmaIdentity {
+public class FigmaClient implements PinnedOAuthApp {
     private final Environment environment;
 
     private static final JsonMapper JSON = JsonMapper.builder()
@@ -52,20 +52,29 @@ public class FigmaClient implements FigmaIdentity {
     }
 
     @Override
-    public String apiOrigin() {
-        return base;
+    public String registrationId() {
+        return "figma";
     }
 
     @Override
-    public String requireConsentOrigin(String origin) {
-        return FigmaProperties.origin(origin, environment, "hephaestus.auth.login-providers.figma.base-url");
+    public Registration registration(@Nullable String consentOrigin) {
+        String origin = consentOrigin == null
+                ? ""
+                : FigmaProperties.origin(consentOrigin, environment, "hephaestus.auth.login-providers.figma.base-url");
+        return new Registration(
+                registrationId(),
+                origin,
+                "current_user:read file_content:read file_versions:read",
+                origin + "/oauth",
+                base + "/v1/oauth/token",
+                base + "/v1/me");
     }
 
     @Override
     public Optional<Profile> profile(String accessToken) {
-        return me(accessToken) instanceof FigmaReply.Ok<Me> ok
-                ? Optional.of(new Profile(ok.value().id(), ok.value().handle()))
-                : Optional.empty();
+        if (!(me(accessToken) instanceof FigmaReply.Ok<Me> ok)) return Optional.empty();
+        String handle = ok.value().handle();
+        return Optional.of(new Profile(ok.value().id(), handle == null || handle.isBlank() ? "Figma account" : handle));
     }
 
     public record Me(String id, @Nullable String handle) {}

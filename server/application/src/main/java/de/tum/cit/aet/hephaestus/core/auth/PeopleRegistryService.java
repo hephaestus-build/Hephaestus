@@ -129,8 +129,7 @@ public class PeopleRegistryService implements PeopleRegistry {
         return account;
     }
 
-    /** Hold ownership across a link that does not create an unclaimed account. */
-    public void lockIdentity(PersonIdentity identity) {
+    private void lockIdentity(PersonIdentity identity) {
         identityKeys.holdAndLock(List.of(identity));
     }
 

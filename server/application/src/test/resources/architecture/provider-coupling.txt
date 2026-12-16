@@ -51,29 +51,26 @@ de/tum/cit/aet/hephaestus/core/auth/config/AuthSecurityConfig.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/auth/config/AuthSecurityConfig.java OUTLINE x1
 de/tum/cit/aet/hephaestus/core/auth/domain/AccountRepository.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/auth/domain/AccountRepository.java GITLAB x1
-de/tum/cit/aet/hephaestus/core/auth/oauth/AccountProvisioningService.java FIGMA x1 | A Figma subject links directly to the member without a team or a mirrored account.
-de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java FIGMA x1 | The instance can expose a Figma link in Settings.
+de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java FIGMA x2 | Read the new login type and keep registration disabled until linking is supported.
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java GITHUB x2
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java GITLAB x2
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java OUTLINE x1
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java SLACK x1
-de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java FIGMA x2 | Only the instance app can start the Figma consent flow.
+de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java FIGMA x1 | Read a stored type without constructing an OAuth registration for it.
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java GITLAB x2
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java OUTLINE x2
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java SLACK x1
-de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java FIGMA x6 | The operator seeds one Figma app with a fixed origin and scopes.
+de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java FIGMA x1 | A reader cannot assign default scopes before it can register the provider.
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java GITHUB x2
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java GITLAB x4
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java OUTLINE x4
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java SLACK x2
-de/tum/cit/aet/hephaestus/core/auth/web/AccountWebController.java FIGMA x1 | Only a linked Figma identity has a one-time display confirmation.
 de/tum/cit/aet/hephaestus/core/database/CommitContributorAuthorRelinkChange.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/database/CommitIdentityResolutionSeedChange.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/database/GitLabCommitIdentityResolutionSeedChange.java GITLAB x1
 de/tum/cit/aet/hephaestus/core/privacy/CorePrivacyPersonDataCatalog.java SLACK x1
 de/tum/cit/aet/hephaestus/core/privacy/IdentityRestrictionService.java OUTLINE x2
-de/tum/cit/aet/hephaestus/core/privacy/PersonDataRecovery.java FIGMA x1 | Recovery checks a Figma subject as an opaque identity without a team.
 de/tum/cit/aet/hephaestus/core/privacy/PersonDataRecovery.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/privacy/PersonDataRecovery.java GITLAB x1
 de/tum/cit/aet/hephaestus/core/privacy/PersonDataRecovery.java OUTLINE x1

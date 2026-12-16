@@ -151,9 +151,9 @@ public class LoginProviderService implements SystemSecretOwner {
      * discovery document is read first, with no transaction open.
      */
     public LoginProvider create(Draft draft) {
-        if (draft.type() == LoginProvider.ProviderType.FIGMA || FigmaApp.ID.equals(blankToNull(draft.registrationId())))
+        if (draft.type().operatorPinned() || registrationCache.isPinnedSlot(blankToNull(draft.registrationId())))
             throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT, "The instance operator configures the Figma app.");
+                    HttpStatus.UNPROCESSABLE_CONTENT, "The instance operator configures this app.");
         String identifierClaim = validateIdentifierClaim(draft.type(), draft.identifierClaim());
         if (draft.type() == LoginProvider.ProviderType.OIDC) {
             OidcDiscovery.Result discovered = oidcDiscovery.refresh(resolveBaseUrl(draft.type(), draft.baseUrl()));
@@ -204,12 +204,12 @@ public class LoginProviderService implements SystemSecretOwner {
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
-        if (provider.getType() == LoginProvider.ProviderType.FIGMA
+        if (provider.getType().operatorPinned()
                 && (patch.baseUrl() != null
                         || patch.scopes() != null
                         || (Boolean.TRUE.equals(patch.enabled()) && !isApproved(provider))))
             throw new ResponseStatusException(
-                    HttpStatus.UNPROCESSABLE_CONTENT, "The Figma app has a fixed address and scopes.");
+                    HttpStatus.UNPROCESSABLE_CONTENT, "This app has a fixed address and scopes.");
         // Field NAMES only — this list goes into the audit trail, so it must stay free of values.
         List<String> changed = new ArrayList<>();
         if (patch.displayName() != null && !patch.displayName().isBlank()) {
@@ -338,8 +338,8 @@ public class LoginProviderService implements SystemSecretOwner {
             if (!seed.configured()) {
                 return;
             }
-            if ((seed.type() == LoginProvider.ProviderType.FIGMA) != FigmaApp.ID.equals(id)) {
-                log.error("auth.login-provider: only the figma slot can configure the Figma app");
+            if (seed.type().operatorPinned() != registrationCache.isPinnedSlot(id)) {
+                log.error("auth.login-provider: registration id and operator app type do not match for {}", id);
                 return;
             }
             if (!id.matches("^[a-z][a-z0-9-]{1,62}$")) {
@@ -455,8 +455,8 @@ public class LoginProviderService implements SystemSecretOwner {
 
     // GitHub login endpoints are fixed to github.com; self-hosted GitLab and Outline origins require SSRF validation.
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
-        // The Figma seed origin was validated at startup. No admin request may supply it.
-        if (type == LoginProvider.ProviderType.FIGMA) return Objects.requireNonNull(baseUrl);
+        // The operator app origin was validated at startup. No admin request may supply it.
+        if (type.operatorPinned()) return Objects.requireNonNull(baseUrl);
         if (type == LoginProvider.ProviderType.GITHUB) {
             return GITHUB_COM;
         }
@@ -494,12 +494,12 @@ public class LoginProviderService implements SystemSecretOwner {
     }
 
     private boolean isApproved(LoginProvider provider) {
-        if (provider.getType() == LoginProvider.ProviderType.FIGMA) return registrationCache.isApproved(provider);
+        if (provider.getType().operatorPinned()) return registrationCache.isApproved(provider);
         return provider.getType() != LoginProvider.ProviderType.OUTLINE
                 || outlineOriginPolicy.allows(provider.getBaseUrl());
     }
 
-    private static String resolveScopes(LoginProvider.ProviderType type, @Nullable String scopes) {
+    private String resolveScopes(LoginProvider.ProviderType type, @Nullable String scopes) {
         if (scopes != null && !scopes.isBlank()) {
             return sanitizeScopesOrThrow(type, scopes);
         }
@@ -509,7 +509,7 @@ public class LoginProviderService implements SystemSecretOwner {
             case SLACK -> SLACK_SCOPES;
             case OUTLINE -> OUTLINE_SCOPES;
             case OIDC -> OIDC_SCOPES;
-            case FIGMA -> FigmaApp.SCOPES;
+            case FIGMA -> registrationCache.pinnedScopes();
         };
     }
 

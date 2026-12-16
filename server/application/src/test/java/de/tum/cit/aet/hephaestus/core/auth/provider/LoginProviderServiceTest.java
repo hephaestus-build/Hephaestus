@@ -138,6 +138,8 @@ class LoginProviderServiceTest extends BaseUnitTest {
 
     @Test
     void seedsOnlyTheConfiguredFigmaSlotWithFixedScopes() {
+        when(registrationCache.isPinnedSlot(any())).thenAnswer(invocation -> "figma".equals(invocation.getArgument(0)));
+        when(registrationCache.pinnedScopes()).thenReturn("current_user:read file_content:read file_versions:read");
         var type = LoginProvider.ProviderType.FIGMA;
         var seed = new AuthProperties.LoginProviderSeed(type, "https://figma.example", "client", "secret", "Figma");
         var providers = service(Map.of("figma", seed, "another", seed));

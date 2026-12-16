@@ -109,6 +109,24 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 FROM identity i JOIN account a ON a.id = i.account_id WHERE a.id = ?
                 """, String.class, target))
                 .doesNotContain("private@example.test", "https://example.test/portrait", "Temporary handle");
+        var firstLink = identityRepository.findByAccount_Id(target).getFirst();
+        firstLink.setDisabledAt(Instant.EPOCH);
+        identityRepository.saveAndFlush(firstLink);
+        var reconnected = service.resolveOrProvision(
+                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(target, null));
+        assertThat(reconnected.linkedIdentityId()).isEqualTo(firstLink.getId());
+        assertThat(identityRepository.findActiveByAccountId(target))
+                .singleElement()
+                .satisfies(row -> assertThat(row.getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL));
+        var second = new DefaultOAuth2User(principal.getAuthorities(), Map.of("id", "figma-43"), "id");
+        assertThatThrownBy(() -> service.resolveOrProvision(
+                        "figma", second.getName(), second, AuthIntentCookie.Intent.link(target, null)))
+                .isInstanceOfSatisfying(
+                        OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo("provider_already_linked"));
+        assertThat(identityRepository.findByAccount_Id(target))
+                .extracting(Identity::getProviderUserKey)
+                .containsExactly("figma-42");
         long other = persistedId(
                 accountRepository.saveAndFlush(new Account("Another member")).getId());
         assertThatThrownBy(() -> service.resolveOrProvision(

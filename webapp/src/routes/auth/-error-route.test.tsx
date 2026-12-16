@@ -89,6 +89,15 @@ function captureNavigation(): string[] {
 	return assigned;
 }
 
+it.each([
+	["identity_processing_suppressed", "This account cannot be connected"],
+	["provider_already_linked", "Another account is already connected"],
+])("explains a refused link for %s", async (code, name) => {
+	renderRouteAt(`/auth/error?code=${code}`);
+	const heading = await screen.findByRole("heading", { name }, ROUTE_RENDER_WAIT);
+	expect(heading.textContent).toBe(name);
+});
+
 describe("recent sign-in before linking", () => {
 	it("signs a still signed-in developer in again with a linked provider, back to where linking was headed", async () => {
 		renderRouteAt(stepUp(ONBOARDING));

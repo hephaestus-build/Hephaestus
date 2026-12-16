@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -523,12 +524,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                         && identity.teamId() != null
                         && identity.teamId().matches("T[A-Z0-9]+");
             case "OUTLINE" -> UUID.fromString(identity.subject()).toString().equals(identity.subject());
-            // Both providers assign opaque subjects without a workspace key.
-            case "OIDC", "FIGMA" ->
-                identity.teamId() == null
+            default ->
+                ("OIDC".equals(identity.providerType()) || PersonSourceNamespace.memberOnly(identity.providerType()))
+                        && identity.teamId() == null
                         && !identity.subject().isBlank()
                         && identity.subject().length() <= 255;
-            default -> false;
         };
         if (!nativeSubject) throw new IllegalArgumentException();
         var providers = resolver.providers().stream()

@@ -11,17 +11,17 @@ import de.tum.cit.aet.hephaestus.core.auth.mcp.McpResources;
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpTokenValidators;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.CookieOAuth2AuthorizationRequestRepository;
-import de.tum.cit.aet.hephaestus.core.auth.oauth.FigmaPrincipal;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.GitHubEmailOAuth2UserService;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.HephaestusAuthFailureHandler;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.HephaestusAuthSuccessHandler;
+import de.tum.cit.aet.hephaestus.core.auth.oauth.LinkedAccountPrincipal;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.OutlineAuthInfoUserService;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.ProviderBoundToken;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderClientRegistrationRepository;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitFilter;
-import de.tum.cit.aet.hephaestus.core.auth.spi.FigmaIdentity;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;
@@ -125,7 +125,7 @@ public class AuthSecurityConfig {
     private final WebClient.Builder webClients;
     private final ScmServerEndpointPolicy scmEndpoints;
     private final SecurityHeaders securityHeaders;
-    private final FigmaIdentity figma;
+    private final PinnedOAuthApp app;
 
     public AuthSecurityConfig(
             LoginProviderRepository loginProviderRepository,
@@ -134,8 +134,8 @@ public class AuthSecurityConfig {
             WebClient.Builder webClients,
             ScmServerEndpointPolicy scmEndpoints,
             SecurityHeaders securityHeaders,
-            FigmaIdentity figma) {
-        this.figma = figma;
+            PinnedOAuthApp app) {
+        this.app = app;
         this.loginProviderRepository = loginProviderRepository;
         this.restClients = restClients;
         this.restTemplates = restTemplates;
@@ -191,10 +191,10 @@ public class AuthSecurityConfig {
         var outline = new OutlineAuthInfoUserService(webClients);
         return request -> {
             ClientRegistration registration = request.getClientRegistration();
-            if (isFigma(registration)) {
-                var profile = figma.profile(request.getAccessToken().getTokenValue())
+            if (isPinned(registration)) {
+                var profile = app.profile(request.getAccessToken().getTokenValue())
                         .orElseThrow(() -> new OAuth2AuthenticationException("invalid_user_info_response"));
-                return new FigmaPrincipal(profile.id(), profile.handle());
+                return new LinkedAccountPrincipal(profile.id(), profile.confirmation());
             }
             if (isGitHub(registration)) {
                 return github.loadUser(request);
@@ -206,11 +206,11 @@ public class AuthSecurityConfig {
         };
     }
 
-    private static boolean isFigma(ClientRegistration registration) {
+    private static boolean isPinned(ClientRegistration registration) {
         return Boolean.TRUE.equals(registration
                 .getProviderDetails()
                 .getConfigurationMetadata()
-                .get(LoginProviderClientRegistrationRepository.FIGMA_PROVIDER));
+                .get(LoginProviderClientRegistrationRepository.PINNED_PROVIDER));
     }
 
     /** Spring normally retains the tokens after the callback. Linking gives the app no ongoing access. */
@@ -226,7 +226,7 @@ public class AuthSecurityConfig {
 
             @Override
             public void saveAuthorizedClient(OAuth2AuthorizedClient client, Authentication principal) {
-                if (!isFigma(client.getClientRegistration())) clients.saveAuthorizedClient(client, principal);
+                if (!isPinned(client.getClientRegistration())) clients.saveAuthorizedClient(client, principal);
             }
 
             @Override
@@ -303,11 +303,12 @@ public class AuthSecurityConfig {
     /** The code exchange sends the client secret, so it checks the address that it connects to as well. */
     OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> guardedTokenClient() {
         var guarded = tokenClient(guardedRequestFactory());
-        // Only the operator chooses the Figma API origin, including the dev profile's local test server.
-        var figma = tokenClient(
+        // Only the operator chooses the pinned API origin, including the dev profile's local test server.
+        var pinnedClient = tokenClient(
                 new ReactorClientHttpRequestFactory(WebClientConnectors.httpClient(DefaultAddressResolverGroup.INSTANCE)
                         .followRedirect(false)));
-        return request -> (isFigma(request.getClientRegistration()) ? figma : guarded).getTokenResponse(request);
+        return request ->
+                (isPinned(request.getClientRegistration()) ? pinnedClient : guarded).getTokenResponse(request);
     }
 
     private RestClientAuthorizationCodeTokenResponseClient tokenClient(ClientHttpRequestFactory factory) {

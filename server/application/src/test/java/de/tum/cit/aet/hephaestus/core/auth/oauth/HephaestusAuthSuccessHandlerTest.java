@@ -42,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -50,6 +51,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
@@ -257,49 +259,34 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void figmaHandleIsOnlyForTheLinkingSessionAndReadOnce() throws Exception {
-        var request = linkedFigma();
-        assertThat(FigmaLinkConfirmation.take(request, 42L, "stable-id", NOW)).isEqualTo("Temporary handle");
-        assertThat(FigmaLinkConfirmation.take(request, 42L, "stable-id", NOW)).isNull();
-        assertThat(request.getSession(false)).isNull();
-    }
-
-    @Test
-    void anotherAccountCannotReadAFigmaConfirmation() throws Exception {
-        var request = linkedFigma();
-        assertThat(FigmaLinkConfirmation.take(request, 43L, "stable-id", NOW)).isNull();
-        assertThat(request.getSession(false)).isNull();
-    }
-
-    @Test
-    void expiredFigmaConfirmationLeavesNoHandle() throws Exception {
-        var request = linkedFigma();
-        assertThat(FigmaLinkConfirmation.take(request, 42L, "stable-id", NOW.plusSeconds(61)))
-                .isNull();
-        assertThat(request.getSession(false)).isNull();
-    }
-
-    @Test
-    void absentHandleShowsTheGenericFigmaLabel() {
-        var request = new MockHttpServletRequest();
-        FigmaLinkConfirmation.save(request, 42L, new FigmaPrincipal("stable-id", null), NOW);
-        assertThat(FigmaLinkConfirmation.take(request, 42L, "stable-id", NOW)).isEqualTo("Figma account");
-    }
-
-    private MockHttpServletRequest linkedFigma() throws Exception {
+    void figmaConfirmationIsBoundToTheLinkedRowWithoutASession() throws Exception {
         when(provisioningService.resolveOrProvision(any(), any(), any(), any()))
                 .thenReturn(provision(account(Account.Status.ACTIVE), true));
         when(authIntentCookie.read(any())).thenReturn(AuthIntentCookie.Intent.link(42L, "/settings"));
         when(identityLinkAuthentication.resolveAuthenticatedAccountId(any())).thenReturn(42L);
         var request = new MockHttpServletRequest();
         var response = new MockHttpServletResponse();
-        var user = new FigmaPrincipal("stable-id", "Temporary handle");
+        var user = new LinkedAccountPrincipal("stable-id", "Temporary handle");
         assertThat(user.toString()).doesNotContain("Temporary handle");
         handler.onAuthenticationSuccess(
                 request, response, new OAuth2AuthenticationToken(user, user.getAuthorities(), "figma"));
         assertThat(response.getRedirectedUrl()).isEqualTo("/settings");
         verify(jwtIssuer, never()).issue(any(), any(), any());
-        return request;
+        verify(authIntentCookie).writeConfirmation(response, 42L, 17L, "Temporary handle");
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"identity_processing_suppressed", "provider_already_linked"})
+    void refusedLinkShowsTheReasonWithoutIssuingASession(String code) throws Exception {
+        when(authIntentCookie.read(any())).thenReturn(AuthIntentCookie.Intent.link(42L, "/settings"));
+        when(identityLinkAuthentication.resolveAuthenticatedAccountId(any())).thenReturn(42L);
+        when(provisioningService.resolveOrProvision(any(), any(), any(), any()))
+                .thenThrow(new OAuth2AuthenticationException(code));
+        var response = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(githubRequest(), response, oauthToken("subject"));
+        assertThat(response.getRedirectedUrl()).isEqualTo("/auth/error?code=" + code);
+        verify(jwtIssuer, never()).issue(any(), any(), any());
     }
 
     @Test
@@ -425,7 +412,7 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
     }
 
     private static AccountProvisioningService.ProvisionResult provision(Account account, boolean identityLinked) {
-        return new AccountProvisioningService.ProvisionResult(account, identityLinked);
+        return new AccountProvisioningService.ProvisionResult(account, identityLinked ? 17L : null);
     }
 
     private static MockHttpServletRequest githubRequest() {

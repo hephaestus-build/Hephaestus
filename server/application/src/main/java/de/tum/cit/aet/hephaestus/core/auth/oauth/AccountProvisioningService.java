@@ -83,7 +83,11 @@ public class AccountProvisioningService {
      * A LINK-mode flow that merely re-affirms an already-linked identity persists no new link, so
      * it reports {@code false}.
      */
-    public record ProvisionResult(Account account, boolean identityLinked) {}
+    public record ProvisionResult(Account account, @Nullable Long linkedIdentityId) {
+        public boolean identityLinked() {
+            return linkedIdentityId != null;
+        }
+    }
 
     @Transactional
     public ProvisionResult resolveOrProvision(
@@ -104,21 +108,22 @@ public class AccountProvisioningService {
         if (provider.getType().isLinkOnly() && mode != AuthIntentCookie.Intent.Mode.LINK) {
             throw new LinkOnlyProviderLoginException(registrationId);
         }
-        boolean figma = provider.getType() == LoginProvider.ProviderType.FIGMA;
-        // Only Slack and Outline require the team to disambiguate a link-only subject.
-        String teamId = oidc || figma ? null : teamIdOf(principal);
-        if (!figma && provider.getType().isLinkOnly() && (teamId == null || teamId.isBlank())) {
+        String teamId = oidc || provider.getType().linksDirectly() ? null : teamIdOf(principal);
+        if (provider.getType().requiresTeam() && (teamId == null || teamId.isBlank())) {
             throw new IllegalStateException(provider.getType() + " identity is missing team_id");
         }
 
         var verifiedIdentity = new PersonIdentity(providerId, subject, teamId);
-        if (figma) {
-            people.lockIdentity(verifiedIdentity);
-        } else if (!writeFence.holdForWrite(List.of(verifiedIdentity))) {
+        if (!writeFence.holdForWrite(List.of(verifiedIdentity))) {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
         }
+        if (provider.getType().linksDirectly()) {
+            if (intent == null || intent.linkingAccountId() == null)
+                throw new LinkOnlyProviderLoginException(registrationId);
+            return linkDirectly(provider, verifiedIdentity, intent.linkingAccountId());
+        }
 
-        ProvisionResult result = provision(registrationId, principal, intent, mode, verifiedIdentity, oidc, figma);
+        ProvisionResult result = provision(registrationId, principal, intent, mode, verifiedIdentity, oidc);
         if (oidc && principal instanceof OidcUser oidcUser && result.account().getStatus() == Account.Status.ACTIVE) {
             String claim = provider.getIdentifierClaim();
             Object value =
@@ -140,19 +145,48 @@ public class AccountProvisioningService {
         return value instanceof Long || value instanceof Integer ? value.toString() : null;
     }
 
+    /** No mirrored person to claim. Serialize ownership first, then competing links on the same account. */
+    private ProvisionResult linkDirectly(LoginProvider provider, PersonIdentity key, long accountId) {
+        identityRepository.lockOwnership(
+                new Long[] {key.providerId()}, new String[] {key.subject()}, new String[] {key.teamKey()});
+        requireActiveAccountForWrite(accountId);
+        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
+                .findFirst()
+                .orElse(null);
+        if (existing != null && Objects.requireNonNull(existing.getAccount().getId()) != accountId) {
+            throw new AccountLinkConflictException(
+                    provider.getRegistrationId(),
+                    key.subject(),
+                    Objects.requireNonNull(existing.getAccount().getId()));
+        }
+        var account = accountRepository.findById(accountId).orElseThrow();
+        if (existing != null && existing.getDisabledAt() == null) return new ProvisionResult(account, null);
+        if (identityRepository.findActiveByAccountId(accountId).stream()
+                .anyMatch(row ->
+                        provider.getType().name().equals(gitProviderRegistry.providerTypeName(row.getProviderId())))) {
+            throw new OAuth2AuthenticationException("provider_already_linked");
+        }
+        var linked = existing == null ? newIdentity(account, key.providerId(), key.subject(), null) : existing;
+        linked.setDisabledAt(null);
+        linked.setLinkedVia(Identity.LinkedVia.MANUAL);
+        linked.setLastLoginAt(clock.instant());
+        identityRepository.save(linked);
+        publishIdentityLinked(accountId);
+        return new ProvisionResult(account, linked.getId());
+    }
+
     private ProvisionResult provision(
             String registrationId,
             OAuth2User principal,
             AuthIntentCookie.@Nullable Intent intent,
             AuthIntentCookie.Intent.Mode mode,
             PersonIdentity verifiedIdentity,
-            boolean oidc,
-            boolean figma) {
+            boolean oidc) {
         long providerId = verifiedIdentity.providerId();
         String subject = verifiedIdentity.subject();
         String teamId = verifiedIdentity.teamId();
         // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
-        String bootstrapLogin = oidc || figma ? null : loginOf(principal);
+        String bootstrapLogin = oidc ? null : loginOf(principal);
         Identity link = identityRepository
                 .findActiveByProviderSubject(providerId, subject, teamId)
                 .orElseGet(() ->
@@ -194,8 +228,8 @@ public class AccountProvisioningService {
             boolean linkedAuthority = absorbed || (mode == AuthIntentCookie.Intent.Mode.LINK && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
             return new ProvisionResult(
-                    figma ? account : promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin),
-                    linkedAuthority);
+                    promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin),
+                    linkedAuthority ? link.getId() : null);
         }
 
         if (mode == AuthIntentCookie.Intent.Mode.LINK) {
@@ -208,30 +242,22 @@ public class AccountProvisioningService {
             if (intent == null || intent.linkingAccountId() == null) {
                 throw new IllegalStateException("auth.link: link mode requires an authenticated account binding");
             }
-            // Figma has no provider mirror or unclaimed people. Attach directly under the identity write fence.
-            long sourceId = figma
-                    ? intent.linkingAccountId()
-                    : people.ensureHuman(verifiedIdentity, displayName(principal, subject));
+            long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject));
             requireActiveAccountForWrite(intent.linkingAccountId());
-            if (!figma) {
-                if (sourceId != intent.linkingAccountId()) {
-                    people.absorbUnclaimed(
-                            new VerifiedAccountClaim(intent.linkingAccountId(), sourceId, verifiedIdentity));
-                }
-                people.claim(verifiedIdentity);
+            if (sourceId != intent.linkingAccountId()) {
+                people.absorbUnclaimed(new VerifiedAccountClaim(intent.linkingAccountId(), sourceId, verifiedIdentity));
             }
+            people.claim(verifiedIdentity);
             Account account =
                     accountRepository.findById(intent.linkingAccountId()).orElseThrow();
-            var linked = figma
-                    ? newIdentity(account, providerId, subject, null)
-                    : identityRepository
-                            .findActiveByProviderSubject(providerId, subject, teamId)
-                            .orElseThrow();
+            var linked = identityRepository
+                    .findActiveByProviderSubject(providerId, subject, teamId)
+                    .orElseThrow();
             linked.setLinkedVia(Identity.LinkedVia.MANUAL);
             linked.setLastLoginAt(clock.instant());
             identityRepository.save(linked);
             publishIdentityLinked(intent.linkingAccountId());
-            return new ProvisionResult(account, true);
+            return new ProvisionResult(account, linked.getId());
         }
 
         Account account = new Account(displayName(principal, subject));
@@ -259,7 +285,7 @@ public class AccountProvisioningService {
                     result.getId(),
                     registrationId);
         }
-        return new ProvisionResult(result, false);
+        return new ProvisionResult(result, null);
     }
 
     /**

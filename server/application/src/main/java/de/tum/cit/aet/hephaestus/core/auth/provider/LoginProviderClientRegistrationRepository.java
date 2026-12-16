@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.auth.provider;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityProviderCatalog;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.core.security.SystemSecrets;
@@ -39,8 +40,8 @@ public class LoginProviderClientRegistrationRepository
     private final OidcDiscovery discovery;
 
     private final String callbackBase;
-    private final FigmaApp figma;
-    public static final String FIGMA_PROVIDER = "hephaestus.figma-provider";
+    private final PinnedOAuthApp.Registration app;
+    public static final String PINNED_PROVIDER = "hephaestus.pinned-provider";
 
     /** Marks a registration whose ID token Hephaestus validates against the issuer's discovered key set. */
     public static final String OIDC_PROVIDER = "hephaestus.oidc-provider";
@@ -67,8 +68,8 @@ public class LoginProviderClientRegistrationRepository
             ScmServerEndpointPolicy scmEndpoints,
             SystemSecrets secrets,
             OidcDiscovery discovery,
-            FigmaApp figma) {
-        this.figma = figma;
+            PinnedOAuthApp.Registration app) {
+        this.app = app;
         this.loginProviderRepository = loginProviderRepository;
         this.discovery = discovery;
         this.secrets = secrets;
@@ -120,8 +121,17 @@ public class LoginProviderClientRegistrationRepository
         return loginProviderRepository.existsByEnabledTrueAndTypeIn(LoginProvider.ProviderType.signingIn());
     }
 
+    boolean isPinnedSlot(@Nullable String id) {
+        return app.id().equals(id);
+    }
+
+    String pinnedScopes() {
+        return app.scopes();
+    }
+
     boolean isApproved(LoginProvider provider) {
-        if (provider.getType() == LoginProvider.ProviderType.FIGMA) return figma.accepts(provider);
+        if (provider.getType().operatorPinned())
+            return app.accepts(provider.getRegistrationId(), provider.getBaseUrl(), provider.getScopes());
         if (provider.getType() == LoginProvider.ProviderType.GITLAB) return allowedGitLab(provider.getBaseUrl());
         return (provider.getType() != LoginProvider.ProviderType.OUTLINE
                 || outlineOriginPolicy.allows(provider.getBaseUrl()));
@@ -154,10 +164,10 @@ public class LoginProviderClientRegistrationRepository
 
         switch (provider.getType()) {
             case FIGMA -> {
-                metadata.put(FIGMA_PROVIDER, true);
-                builder.authorizationUri(base + "/oauth")
-                        .tokenUri(figma.apiOrigin() + "/v1/oauth/token")
-                        .userInfoUri(figma.apiOrigin() + "/v1/me");
+                metadata.put(PINNED_PROVIDER, true);
+                builder.authorizationUri(app.authorizationUri())
+                        .tokenUri(app.tokenUri())
+                        .userInfoUri(app.userInfoUri());
             }
             case GITHUB ->
                 // github.com only (GHE is out of scope). The user API lives on the api. host, not the OAuth host.
