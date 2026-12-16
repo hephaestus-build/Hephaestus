@@ -115,7 +115,7 @@ The log events never carry the words of a message, a goal or a document.
 Rules for these kinds:
 
 - `CONNECTION_ERASED`: include each disconnect that a provider caused, such as a Slack app uninstall.
-- `CONVERSATION_DELETED`: recovery erases a fact without `entryIds` by time, up to `through`.
+- `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
   A fact that you build from the log events has no `entryIds`.
   A replay by time can leave two kinds of message in place:
 
