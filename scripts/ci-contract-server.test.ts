@@ -36,14 +36,22 @@ const pluginRepositories = async (file: string) => {
 	return block.replaceAll(/\s*\/\/.*$/gmu, "");
 };
 
-void test("an app-only change runs just that platform in the Quality stage", async () => {
+void test("Android checks shared build inputs and only iOS paths start the simulator", async () => {
 	const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 	for (const event of ["pull_request", "merge_group"]) {
-		for (const changed of ["ios", "android", "neither"]) {
+		for (const [changed, runAndroid, runIos] of [
+			["ios", false, true],
+			["android", true, false],
+			["quality-config", true, false],
+			["unfiltered", true, false],
+			["neither", false, false],
+		] as const) {
 			const outputs = {
 				ios: String(changed === "ios"),
 				android: String(changed === "android"),
+				"quality-config": String(changed === "quality-config"),
+				unfiltered: String(changed === "unfiltered"),
 				should_skip: "false",
 			};
 			const needs = {
@@ -61,8 +69,8 @@ void test("an app-only change runs just that platform in the Quality stage", asy
 			for (const name of ["ios", "swift-format", "android"]) {
 				assert.equal(
 					jobRuns(quality, name, event, {}, false, inputs),
-					changed === (name === "android" ? "android" : "ios"),
-					name,
+					name === "android" ? runAndroid : runIos,
+					`${event} ${changed} → ${name}`,
 				);
 			}
 		}

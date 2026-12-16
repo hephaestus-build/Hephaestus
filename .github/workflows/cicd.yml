@@ -1244,7 +1244,8 @@ jobs:
       tooling_changed: ${{ (needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
-      android_changed: ${{ needs.detect-changes.outputs.android }}
+      android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      # Neither Swift job uses the shared toolchain. Reserve macOS for changes to the iOS app.
       ios_changed: ${{ needs.detect-changes.outputs.ios }}
       light_tier: ${{ needs.detect-changes.outputs.light-tier }}
       story_plays: ${{ needs.detect-changes.outputs.story-plays }}
