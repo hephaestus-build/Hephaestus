@@ -97,7 +97,8 @@ public class ResultPresentation {
                 permitted ? child.getKey() : null,
                 permitted ? child.getExplanation() : null,
                 permitted
-                        ? json.convertValue(child.getCitations(), new TypeReference<List<EvidenceCitationDTO>>() {})
+                        ? named(json.convertValue(
+                                child.getCitations(), new TypeReference<List<EvidenceCitationDTO>>() {}))
                         : List.of(),
                 permitted && child.getBasis() != null ? json.convertValue(child.getBasis(), ClaimBasis.class) : null,
                 permitted ? child.getNextStep() : null);
@@ -193,9 +194,20 @@ public class ResultPresentation {
     }
 
     public @Nullable ResultEvidenceDTO evidence(Result r, boolean permitted) {
-        return permitted && r.getEvidence() != null
-                ? json.convertValue(r.getEvidence(), ResultEvidenceDTO.class)
-                : null;
+        if (!permitted || r.getEvidence() == null) return null;
+        var evidence = json.convertValue(r.getEvidence(), ResultEvidenceDTO.class);
+        return new ResultEvidenceDTO(
+                named(evidence.citations()), evidence.search(), evidence.inapplicability(), evidence.openQuestions());
+    }
+
+    /**
+     * The citations that name their source kind, which every served citation does. A citation of migrated history can
+     * lack one, as can the empty citation that a person's erasure keeps to withhold its result.
+     */
+    private static List<EvidenceCitationDTO> named(List<EvidenceCitationDTO> citations) {
+        return citations.stream()
+                .filter(citation -> citation.sourceKind() != null)
+                .toList();
     }
 
     public @Nullable ResultExampleDTO example(Result r, boolean permitted) {

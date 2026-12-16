@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRep
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
+import de.tum.cit.aet.hephaestus.practices.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
@@ -81,6 +83,12 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountDeletionAdmission admission;
+
+    @Autowired
+    private ResultRepository results;
+
+    @Autowired
+    private ResultPresentation presentation;
 
     @Autowired
     private PersonDataService personData;
@@ -400,6 +408,11 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT evidence::text FROM result WHERE id=?", String.class, migrated.getId()));
         assertThat(evidence).doesNotContain(MIGRATED_SUMMARY);
         assertThat(Result.sourceKinds(mapper.readTree(evidence), null)).isNull();
+        var erased = results.findByIdAndWorkspaceId(migrated.getId(), migrated.getWorkspaceId())
+                .orElseThrow();
+        assertThat(Objects.requireNonNull(presentation.evidence(erased, true)).citations())
+                .as("a client reads no citation without its source kind")
+                .isEmpty();
     }
 
     @Test
