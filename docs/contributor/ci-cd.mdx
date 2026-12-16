@@ -540,6 +540,8 @@ An empty allow-list approves nobody, folder owners included.
 `.github/CODEOWNERS` is the one record of who owns a folder.
 A person on a line of that file, who is not in `REVIEW_POLICY_MAINTAINERS`, owns the paths that the line decides.
 As on GitHub, the last line that matches a path decides it.
+
+A line that names no person takes ownership away. It matches a path in upper or lower case, as the file system of macOS does.
 The policy reads only `*` and literal paths from the root. Another pattern stops every owner approval.
 
 The workflow approves an owner's pull request when all these conditions are true:
@@ -552,6 +554,8 @@ The workflow approves an owner's pull request when all these conditions are true
   `CODEOWNERS`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.cjs`, `binding.gyp` or `vite.config.ts`.
   `.pnpmfile.js` and `.pnpmfile.mjs` count too, as do the other JavaScript and TypeScript names of a Vite config.
   An install or `vp run` executes some of these from a workspace package.
+- No changed file is named `gradlew` or `gradlew.bat`, or is in a `gradle/wrapper` folder.
+  CI runs these files, and downloads and runs what the wrapper names. A version catalog stays the owner's.
 
 The name check ignores case.
 
@@ -559,6 +563,8 @@ No maintainer approves an owner's change, so CI runs the code of an owned folder
 Such a job writes no cache.
 A run on `main` publishes caches that later runs restore, and the release is built from its commit.
 `scripts/ci-contract.test.ts` holds each job that runs `ios/`, `android/` or `evals/` to this rule.
+The test reads a job and the commands of its tasks, not their imports.
+A script that imports code of an owned folder must keep this rule itself.
 
 The approval does not replace `CI Status Gate`.
 The ruleset does not require a code owner's review.
