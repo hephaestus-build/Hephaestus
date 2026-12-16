@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -62,4 +64,40 @@ public interface RepositoryReadersProvider {
     RepositoryReads beginRepositoryReads(Long scopeId, long providerId);
 
     void recordRepositoryLoss(ReadersRead read);
+
+    /** What one listing of a repository's readers on the provider answered. */
+    sealed interface ReaderListing {
+        /** Every reader, by the provider's native user id; the listing reached its end and checked its count. */
+        record Listed(Set<Long> readerNativeIds) implements ReaderListing {
+            public Listed {
+                readerNativeIds = Set.copyOf(readerNativeIds);
+            }
+        }
+
+        /** The listing stopped before its end, with {@link ProofReason#RATE_LIMITED} or {@link ProofReason#LISTING_INCOMPLETE}. */
+        record Stopped(ProofReason reason) implements ReaderListing {
+            public Stopped {
+                if (reason != ProofReason.RATE_LIMITED && reason != ProofReason.LISTING_INCOMPLETE) {
+                    throw new IllegalArgumentException("A stopped listing waits for a rate limit or a full answer: " + reason);
+                }
+            }
+        }
+
+        /** The provider cannot list every reader, such as for a GitHub internal repository or a GitLab project. */
+        record NotListable() implements ReaderListing {}
+    }
+
+    /**
+     * Whether this monitor's readers need a listing now: no listing proves them, or the listing's proof is older than
+     * {@code renewAfter}.
+     */
+    boolean readersListingDue(Long scopeId, Long syncTargetId, Instant now, Duration renewAfter);
+
+    /**
+     * Records what a listing that began as {@code read} answered. A complete listing replaces the monitor's readers and
+     * proves them only if no other answer applied since the read began and the read's credential is still the
+     * workspace's current one. A stopped or impossible listing always applies to a monitor that still names the
+     * repository.
+     */
+    void recordRepositoryReaders(ReadersRead read, ReaderListing listing);
 }
