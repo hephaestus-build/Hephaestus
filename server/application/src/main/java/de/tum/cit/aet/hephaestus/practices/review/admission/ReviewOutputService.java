@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.evidence.SourceAuthority;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
@@ -77,7 +77,7 @@ public class ReviewOutputService {
     private final ReviewAssignmentStore assignmentStore;
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;
-    private final PracticeItemOptions items;
+    private final ItemDescriptorRegistry items;
 
     public ReviewOutputService(
             CandidateEvidenceVerifier verifier,
@@ -85,7 +85,7 @@ public class ReviewOutputService {
             ObjectMapper mapper,
             ClasspathSourceCatalogRegistry catalogs,
             ReviewAssignmentStore assignmentStore,
-            PracticeItemOptions items) {
+            ItemDescriptorRegistry items) {
         this.verifier = verifier;
         this.results = results;
         this.mapper = mapper;
@@ -387,7 +387,8 @@ public class ReviewOutputService {
 
     /**
      * A duty problem says the item lacks something. It speaks for each source it cites and each of the item's own
-     * sources that the practice reads and the capture lists. As for an explicit search, a partial capture supports
+     * sources ({@code ItemDescriptor.itemSources()}) that the capture lists, if the practice reads it. Every practice
+     * reads the record. As for an explicit search, a partial capture supports
      * absence only when a search of that source bounds the claim to its text and names all {@link UnreadContent}
      * left out ({@link UnreadBoundary}). A could-not-determine result makes no claim about the work.
      *
@@ -424,9 +425,14 @@ public class ReviewOutputService {
         var sources = new LinkedHashSet<>(consulted);
         if (!cited.isEmpty()) {
             sources.addAll(cited);
-            var own = items.require(itemKind).itemSources();
-            for (var read : reads.sources()) {
-                if (own.contains(read.source()) && listed.contains(read.source())) sources.add(read.source());
+            var descriptor = items.descriptorFor(itemKind)
+                    .orElseThrow(() -> new IllegalStateException("No descriptor for item kind " + itemKind.value()));
+            // Every practice's inputs carry the record, whatever the practice declares.
+            var read = new LinkedHashSet<SourceKind>();
+            read.add(descriptor.recordSource());
+            reads.sources().forEach(source -> read.add(source.source()));
+            for (var kind : read) {
+                if (descriptor.itemSources().contains(kind) && listed.contains(kind)) sources.add(kind);
             }
         }
         // The checkout has its own rule below: a search of it can still run to the end.

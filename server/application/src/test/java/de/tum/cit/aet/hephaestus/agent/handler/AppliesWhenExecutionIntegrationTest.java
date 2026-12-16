@@ -80,7 +80,6 @@ import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
@@ -512,7 +511,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                                     mapper,
                                     catalogs,
                                     members,
-                                    new PracticeItemOptions(descriptors)))
+                                    descriptors))
                     .seal(job, List.of());
         }
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
@@ -593,12 +592,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                         reads,
                         mapper,
                         new ReviewOutputService(
-                                mock(CandidateEvidenceVerifier.class),
-                                store,
-                                mapper,
-                                catalogs,
-                                members,
-                                new PracticeItemOptions(descriptors)));
+                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
                 var receipt = output.seal(job, List.of());
                 assertThat(receipt.withheldItems()).isEmpty();
                 assertThat(receipt.resultIds()).hasSize(1);
@@ -681,12 +675,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                     reads,
                     mapper,
                     new ReviewOutputService(
-                            mock(CandidateEvidenceVerifier.class),
-                            store,
-                            mapper,
-                            catalogs,
-                            members,
-                            new PracticeItemOptions(descriptors)));
+                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
             var receipt = output.seal(job, List.of());
             ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
         }

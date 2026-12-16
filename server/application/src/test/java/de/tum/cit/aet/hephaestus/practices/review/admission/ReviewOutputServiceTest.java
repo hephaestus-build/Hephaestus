@@ -52,7 +52,6 @@ import de.tum.cit.aet.hephaestus.practices.AppliesWhen;
 import de.tum.cit.aet.hephaestus.practices.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
@@ -112,7 +111,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final ReviewEvidence attemptEvidence = new ReviewJobOutput.AttemptEvidence(job, files);
     private List<ResultCandidate> staged = List.of();
-    private final PracticeItemOptions items = new PracticeItemOptions(new ItemDescriptorRegistry(List.of(
+    private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(
             new ThreadItemDescriptor(),
             new DocumentItemDescriptor(),
             new FileItemDescriptor(),
@@ -120,7 +119,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
             new PullRequestItemDescriptor(),
             new PullRequestReviewItemDescriptor(),
             new RepositoryItemDescriptor(),
-            new TeamBoardDescriptor())));
+            new TeamBoardDescriptor()));
     private final ReviewJobOutput service = new ReviewJobOutput(
             assignments,
             files,
@@ -1680,7 +1679,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         var kind = new ItemKind(item);
         var discussion = new SourceKind(source);
         var definition = DefinitionTestFixtures.definition(kind, "Test plan", "Give a test plan", null);
-        if (discussion.equals(items.require(kind).recordSource())) itemPractice(kind, definition);
+        if (discussion.equals(recordOf(kind))) itemPractice(kind, definition);
         else itemPracticeWith(kind, definition, discussion);
         captureOf(manifestOf(discussion, SourceCompleteness.PARTIAL, gap.isEmpty() ? List.of() : List.of(gap)));
 
@@ -1689,34 +1688,95 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, source);
     }
 
+    /**
+     * The pull request's own sources are its record and its diff. Its discussion is partial whenever no read of it has
+     * finished yet, and GitLab never observes check runs, so neither may withhold a duty that does not cite them.
+     */
     @ParameterizedTest
     @CsvSource({
-        "scm.pull-request.comments, true",
-        "scm.review-threads, true",
-        "scm.linked-work-items, false",
-        "scm.repository.tree, false"
+        "scm.pull-request.diff, '', true",
+        "scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.review-threads, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull-request.checks, CHECK_RUNS_NOT_OBSERVED, false",
+        "scm.linked-work-items, '', false",
+        "scm.repository.tree, '', false"
     })
-    void shouldCheckOnlyThePullRequestsOwnUncitedSources(String source, boolean withheld) {
+    void shouldCheckOnlyThePullRequestsOwnUncitedSources(String source, String gap, boolean withheld) {
         var kind = new ItemKind("scm.pull_request");
         var extra = new SourceKind(source);
         itemPracticeWith(kind, DefinitionTestFixtures.definition(), extra);
-        var record = items.require(kind).recordSource();
-        var core = manifestOf(record, SourceCompleteness.COMPLETE, List.of());
-        var partial = manifestOf(extra, SourceCompleteness.PARTIAL, List.of());
-        captureOf(new JobFolderIndex(
-                core.contractVersion(),
-                core.catalogDigest(),
-                kind.value(),
-                core.capturedAt(),
-                List.of(core.sources().getFirst(), partial.sources().getFirst()),
-                List.of(),
-                List.of(),
-                List.of()));
+        var record = recordOf(kind);
+        captureOfSources(kind, record, List.of(), extra, gap.isEmpty() ? List.of() : List.of(gap));
 
         prepare(job, missingPlan(record, false)).record(job);
 
         if (withheld) assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, source);
         else assertThat(staged).extracting(ResultCandidate::outcome).containsExactly(ResultOutcome.NOT_MET);
+    }
+
+    @Test
+    void shouldWithholdADutyOnAnIssueWhoseUncitedCommentsWereNotReadWhole() {
+        var kind = new ItemKind("scm.issue");
+        var comments = new SourceKind("scm.issue.comments");
+        itemPracticeWith(
+                kind, DefinitionTestFixtures.definition(kind, "Test plan", "Give a test plan", null), comments);
+        var record = recordOf(kind);
+        captureOfSources(kind, record, List.of(), comments, List.of("COMMENTS_NOT_READ_WHOLE"));
+
+        prepare(job, missingPlan(record, false)).record(job);
+
+        assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "scm.issue.comments");
+    }
+
+    /** Every practice's inputs carry the record, so a duty speaks for it even when the practice reads only the diff. */
+    @Test
+    void shouldWithholdADutyOverAPartialRecordThatThePracticeDoesNotDeclare() {
+        var kind = new ItemKind("scm.pull_request");
+        var diff = new SourceKind("scm.pull-request.diff");
+        var definition = DefinitionTestFixtures.definition();
+        itemPractice(
+                kind,
+                new PracticeDefinition(
+                        definition.name(),
+                        definition.reviewOn(),
+                        definition.appliesWhen(),
+                        definition.about(),
+                        new PracticeReads(
+                                definition.reads().contract(),
+                                List.of(new PracticeReadSource(diff, ReadNeed.REQUIRED))),
+                        definition.reviewedBy(),
+                        definition.criteria(),
+                        definition.script(),
+                        definition.scan(),
+                        definition.lineNotes(),
+                        definition.guidance()));
+        captureOfSources(kind, recordOf(kind), List.of("RETAINED_BODY_UNKNOWN"), diff, List.of());
+
+        prepare(job, missingPlan(diff, false)).record(job);
+
+        assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, "scm.pull-request.core");
+    }
+
+    private SourceKind recordOf(ItemKind kind) {
+        return items.descriptorFor(kind).orElseThrow().recordSource();
+    }
+
+    /** A capture of two sources of the item, each complete unless it names limitations. */
+    private void captureOfSources(
+            ItemKind kind, SourceKind first, List<String> firstGaps, SourceKind second, List<String> secondGaps) {
+        var one = manifestOf(
+                first, firstGaps.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL, firstGaps);
+        var two = manifestOf(
+                second, secondGaps.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL, secondGaps);
+        captureOf(new JobFolderIndex(
+                one.contractVersion(),
+                one.catalogDigest(),
+                kind.value(),
+                one.capturedAt(),
+                List.of(one.sources().getFirst(), two.sources().getFirst()),
+                List.of(),
+                List.of(),
+                List.of()));
     }
 
     /** A duty cites the board and its supporting file: only the one whose capture is partial needs a search. */

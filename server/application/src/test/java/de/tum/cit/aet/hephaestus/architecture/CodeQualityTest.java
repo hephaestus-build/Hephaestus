@@ -24,6 +24,7 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -50,6 +51,9 @@ import org.springframework.web.bind.annotation.RestController;
  *
  */
 class CodeQualityTest extends HephaestusArchitectureTest {
+    private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS =
+            Map.of("de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor", 11);
+
     @Nested
     class GodClassTests {
 
@@ -360,12 +364,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> m.getModifiers().contains(JavaModifier.ABSTRACT))
                                     .count();
 
-                            if (methodCount > MAX_INTERFACE_METHODS) {
+                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
+                            int limit = contracted == null ? MAX_INTERFACE_METHODS : contracted;
+                            if (methodCount > limit || (contracted != null && methodCount != contracted)) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "%s has %d abstract methods (max %d) - ISP violation",
-                                                javaClass.getSimpleName(), methodCount, MAX_INTERFACE_METHODS)));
+                                                javaClass.getSimpleName(), methodCount, limit)));
                             }
                         }
                     };
@@ -389,6 +395,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
          * bodies — a default no-op is still part of the contract every caller can invoke, so it
          * counts toward ISP width exactly like an abstract method. Static and private (helper)
          * methods are excluded — they are not part of the implementable contract.
+         *
+         * Applies to every interface under ..spi..; the two frozen domain contracts have exact budgets.
          */
         @Test
         void spiInterfacesAreFocused() {
@@ -401,12 +409,14 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> !m.getModifiers().contains(JavaModifier.PRIVATE))
                                     .count();
 
-                            if (methodCount > MAX_SPI_METHODS) {
+                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
+                            int limit = contracted == null ? MAX_SPI_METHODS : contracted;
+                            if (methodCount > limit || (contracted != null && methodCount != contracted)) {
                                 events.add(SimpleConditionEvent.violated(
                                         javaClass,
                                         String.format(
                                                 "SPI %s has %d abstract+default methods (max %d) - split interface",
-                                                javaClass.getSimpleName(), methodCount, MAX_SPI_METHODS)));
+                                                javaClass.getSimpleName(), methodCount, limit)));
                             }
                         }
                     };

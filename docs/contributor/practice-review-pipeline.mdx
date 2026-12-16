@@ -850,13 +850,17 @@ A partial or unknown capture stays usable for what its cited lines show, and oth
 
 In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
 It speaks for each source it cites.
-It also speaks for each of the work's own sources that the practice reads and the capture lists.
+It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
+Every practice reads the record, because the inputs of every practice carry it.
 The checkout keeps its separate search rule below.
 
-`ItemDescriptor.itemSources()` names the work's own sources, including its record and the parts that belong to it.
-For example, a board includes its supporting files, and a pull request includes its discussion and checks.
+`ItemDescriptor.itemSources()` names the work's own sources: its record and the parts of the work that a capture can read whole.
+For example, a board includes its supporting files, an issue includes its comments, and a pull request includes its description and diff.
+The discussion of a pull request is not one of its own sources yet.
+A review on `opened` can run before any read of the discussion, so its capture is partial even when there are no comments (#6645).
+The checks are CI output, and GitLab does not record check runs.
 A linked issue and the repository around the change provide context.
-Their partial capture alone does not block a duty claim about the pull request.
+A partial capture of a source that is not one of the work's own sources blocks a duty claim only if the problem cites that source.
 
 Each partial source that the duty claim covers needs a search whose boundary names what the capture left out.
 If the capture left out only unread content, a missing or unbounded search gives `absence_unbounded`, which a correction can fix.

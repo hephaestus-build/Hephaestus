@@ -8,9 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -72,12 +70,9 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
 
     @Override
     public Set<SourceKind> itemSources() {
-        // The review lives in its decision and discussion. The change and its checks are context.
-        return Set.of(
-                recordSource(),
-                PullRequestContentSource.COMMENTS,
-                ReviewThreadContentSource.KIND,
-                GeneralReviewCommentContentSource.KIND);
+        // The review lives in its decision and discussion, which a capture cannot yet read whole (see the pull request
+        // descriptor). The change and its checks are context.
+        return Set.of(recordSource());
     }
 
     @Override

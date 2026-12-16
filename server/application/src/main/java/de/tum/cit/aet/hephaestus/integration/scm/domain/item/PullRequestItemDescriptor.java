@@ -10,9 +10,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewStateDimension;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewStateValue;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -118,14 +116,10 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
 
     @Override
     public Set<SourceKind> itemSources() {
-        // The discussion includes inline comments and decision bodies. Linked work and the tree are context.
-        return Set.of(
-                recordSource(),
-                PullRequestContentSource.DIFF,
-                PullRequestContentSource.COMMENTS,
-                ReviewThreadContentSource.KIND,
-                GeneralReviewCommentContentSource.KIND,
-                PullRequestContentSource.CHECKS);
+        // Not the discussion yet: a review on opened can run before any read of it, so its capture is partial even with
+        // no comments (#6645). Not the checks: they are CI output, and GitLab never observes check runs.
+        // Linked work and the tree are context.
+        return Set.of(recordSource(), PullRequestContentSource.DIFF);
     }
 
     @Override

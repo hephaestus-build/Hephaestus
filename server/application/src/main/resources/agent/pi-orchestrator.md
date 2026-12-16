@@ -51,7 +51,7 @@ text was read: a claim about that text may still say that something is absent or
 the unread kinds as its limit, in `evidence.search.boundary` and in the summary or the problem's explanation,
 for example "among the text on the board; images were not read". In an item review, a NOT_MET on a duty basis
 claims absence in each source the problem cites and each captured part of the work that the practice reads,
-including uncited parts such as supporting files or comments. Search each partial source in that scope and
+including uncited parts such as supporting files or an issue's comments. Search each partial source in that scope and
 name the unread kinds the same way. The checkout keeps its separate search rule. Any other
 limitation still refuses such a claim. The runner measures what your reads reached: a
 read cut short or failed leaves MET unavailable until you read the rest. COULD_NOT_DETERMINE requires
