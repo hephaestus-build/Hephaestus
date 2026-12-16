@@ -97,6 +97,7 @@
   "problem.workspace-owner-required": "Give another person the owner role before you continue.",
   "work.reason.absence-hits-unexplained": "The result does not explain the search matches.",
   "work.reason.absence-not-searched": "The search did not cover what the result says is missing.",
+  "work.reason.absence-unbounded": "The result does not name the content that the review did not read.",
   "work.reason.absent": "The check confirmed that the change is absent. No further action is due.",
   "work.reason.active": "The recipient is active in the app.",
   "work.reason.already-answered": "The question already has an answer.",

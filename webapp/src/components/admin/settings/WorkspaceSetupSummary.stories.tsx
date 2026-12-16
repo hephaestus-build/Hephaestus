@@ -10,7 +10,7 @@ const ready: WorkspaceSetupFacts = {
 	repositories: { status: "synced", repositories: 12 },
 	practiceReviews: { status: "on", automatic: true, onRequest: true },
 	practices: { status: "known", chosen: 9 },
-	reviewModel: { status: "known", unserved: [], memberTiers: 3 },
+	reviewModel: { status: "known", serves: true },
 	feedbackMode: {
 		status: "known",
 		onRequest: 0,
@@ -28,11 +28,7 @@ const fresh: WorkspaceSetupFacts = {
 	repositories: { status: "not-connected" },
 	practiceReviews: { status: "off" },
 	practices: { status: "known", chosen: 0 },
-	reviewModel: {
-		status: "known",
-		unserved: ["IN_HOUSE", "CLOUD", "UNDECLARED"],
-		memberTiers: 3,
-	},
+	reviewModel: { status: "known", serves: false },
 	feedbackMode: {
 		status: "known",
 		onRequest: 0,
@@ -168,22 +164,21 @@ export const OnRequestOnly = meta.story({
 	},
 });
 
-/** A review model serves In-house members, but none serves Cloud members or those who have not chosen. */
-export const NoModelForAChoice = meta.story({
+/** Reviews are on, but no review model is ready, so none can start. */
+export const NoReviewModel = meta.story({
 	args: {
 		state: {
 			status: "ready",
-			facts: {
-				...ready,
-				reviewModel: { status: "known", unserved: ["CLOUD", "UNDECLARED"], memberTiers: 3 },
-			},
+			facts: { ...ready, reviewModel: { status: "known", serves: false } },
 		},
 	},
 	play: async ({ canvas }) => {
 		await expect(rowOf(canvas.getByRole("link", { name: "Review model" }))).toHaveTextContent(
-			"Incomplete",
+			"To do",
 		);
-		await expect(canvas.getByText(/^No review model for Cloud members/u)).toBeVisible();
+		await expect(
+			canvas.getByText("No review model is ready, so no review can start."),
+		).toBeVisible();
 	},
 });
 

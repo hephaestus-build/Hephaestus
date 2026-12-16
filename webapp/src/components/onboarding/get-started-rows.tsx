@@ -114,13 +114,17 @@ function nextStep(
 		: undefined;
 }
 
-const AI_CHOICE_TITLE = "Choose how AI handles your work";
+const AI_CHOICE_TITLE = "Choose which AI may answer your questions";
 
+/**
+ * The AI choice covers the reader's own questions, so the step shows only where Hephaestus can answer
+ * under some choice. It holds up no review.
+ */
 function aiChoiceRow(
 	{ onboarding }: GetStartedFacts,
 	setupLink: ReactElement,
 ): GetStartedSetupRow[] {
-	if (!onboarding.aiChoiceRequired) {
+	if (!onboarding.aiOptions.some((option) => option.conversationReady)) {
 		return [];
 	}
 	const { aiChoice } = onboarding;
@@ -130,7 +134,7 @@ function aiChoiceRow(
 					id: "ai-choice",
 					title: AI_CHOICE_TITLE,
 					status: "to-do",
-					summary: "Hephaestus reviews your work and answers you only with the AI that you allow.",
+					summary: "Hephaestus answers your questions only with the AI that you allow.",
 					action: <InlineLink render={setupLink}>Choose your AI</InlineLink>,
 					continueTo: setupLink,
 				}

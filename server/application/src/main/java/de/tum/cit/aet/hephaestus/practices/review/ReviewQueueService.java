@@ -63,17 +63,19 @@ public class ReviewQueueService {
                         workspaceId,
                         snapshot.head().stream().map(job -> job.reviewId()).collect(Collectors.toSet())));
         var head = snapshot.head().stream()
-                .map(job -> new ReviewQueueItemDTO(
-                        job.jobId(),
-                        job.reviewId(),
-                        job.status(),
-                        job.heldForBudget(),
-                        // A job whose review row is gone names no work.
-                        states.getOrDefault(job.reviewId(), ReviewContentState.HIDDEN) == ReviewContentState.SHOWN
-                                ? Objects.requireNonNull(items.get(job.itemId()))
-                                : ReviewContentStates.withheld(Objects.requireNonNull(items.get(job.itemId())), false),
-                        job.since(),
-                        progress.get(job.reviewId())))
+                .map(job -> {
+                    // A job whose review row is gone names no work.
+                    var state = states.getOrDefault(job.reviewId(), ReviewContentState.HIDDEN);
+                    var item = Objects.requireNonNull(items.get(job.itemId()));
+                    return new ReviewQueueItemDTO(
+                            job.jobId(),
+                            job.reviewId(),
+                            job.status(),
+                            job.heldForBudget(),
+                            state == ReviewContentState.SHOWN ? item : ReviewContentStates.withheld(item, false),
+                            job.since(),
+                            state == ReviewContentState.UNAVAILABLE ? null : progress.get(job.reviewId()));
+                })
                 .toList();
         return new ReviewQueueDTO(
                 snapshot.asOf(),

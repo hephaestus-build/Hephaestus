@@ -42,7 +42,7 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
         String getKind();
     }
 
-    /** A setup that an offer made, with the one team and the one practice it names. */
+    /** A setup that an offer made, with the team it names. */
     interface Offered {
         UUID getId();
 
@@ -50,9 +50,6 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
 
         @Nullable
         UUID getTeamId();
-
-        @Nullable
-        Long getPracticeId();
     }
 
     @Query("""
@@ -98,10 +95,9 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
     /** The setup that an offer call with this key made, standing or removed. */
     @Query(value = """
         SELECT s.id AS "id", s.removed_at IS NOT NULL AS "removed",
-               t.team_id AS "teamId", p.practice_id AS "practiceId"
+               t.team_id AS "teamId"
           FROM review_setup s
           LEFT JOIN review_setup_team t ON t.setup_id = s.id AND t.workspace_id = s.workspace_id
-          LEFT JOIN review_setup_practice p ON p.setup_id = s.id AND p.workspace_id = s.workspace_id
          WHERE s.workspace_id = :workspaceId AND s.request_key = :requestKey
         """, nativeQuery = true)
     Optional<Offered> findByRequestKey(@Param("workspaceId") long workspaceId, @Param("requestKey") UUID requestKey);
@@ -148,14 +144,36 @@ interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
     /** The team's standing setups. An offer leaves at most one; each names this one team. */
     @Query(value = """
         SELECT s.id AS "id", false AS "removed",
-               t.team_id AS "teamId", p.practice_id AS "practiceId"
+               t.team_id AS "teamId"
           FROM review_setup_team t
           JOIN review_setup s ON s.id = t.setup_id AND s.workspace_id = t.workspace_id
-          LEFT JOIN review_setup_practice p ON p.setup_id = s.id AND p.workspace_id = s.workspace_id
          WHERE t.workspace_id = :workspaceId AND t.team_id = :teamId AND s.removed_at IS NULL
          ORDER BY s.created_at, s.id
         """, nativeQuery = true)
     List<Offered> findStandingOfTeam(@Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId);
+
+    record OfferedPractice(UUID setupId, UUID teamId, long practiceId) {}
+
+    /** Lock the affected setups and read each complete offer before the practice delete cascades. */
+    @Query(value = """
+        SELECT s.id, t.team_id, p.practice_id
+          FROM review_setup_practice deleted
+          JOIN review_setup s ON s.id = deleted.setup_id AND s.workspace_id = deleted.workspace_id
+          JOIN review_setup_team t ON t.setup_id = s.id AND t.workspace_id = s.workspace_id
+          JOIN review_setup_practice p ON p.setup_id = s.id AND p.workspace_id = s.workspace_id
+         WHERE deleted.workspace_id = :workspaceId AND deleted.practice_id = :practiceId AND s.removed_at IS NULL
+         ORDER BY s.id, t.team_id, p.practice_id
+           FOR NO KEY UPDATE OF s
+        """, nativeQuery = true)
+    List<OfferedPractice> holdStandingOffersOfPractice(
+            @Param("workspaceId") long workspaceId, @Param("practiceId") long practiceId);
+
+    @Modifying
+    @Query(value = """
+        UPDATE review_setup SET removed_at = clock_timestamp()
+         WHERE workspace_id = :workspaceId AND id IN (:setupIds) AND removed_at IS NULL
+        """, nativeQuery = true)
+    void removeSetups(@Param("workspaceId") long workspaceId, @Param("setupIds") Collection<UUID> setupIds);
 
     /**
      * Inserts a team setup unless the workspace has one with the request key. It waits for an unfinished insert of the

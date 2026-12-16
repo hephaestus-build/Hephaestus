@@ -25,7 +25,10 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
-/** Every account whose work enters an invocation must permit its frozen model route. */
+/**
+ * No account whose work enters an invocation may be erased or have chosen No AI, and the frozen route must be one that
+ * {@link MemberAiRoutingAdapter#allowsInReview} permits for each of them.
+ */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -73,8 +76,8 @@ public class ReviewMemberAiPolicy {
         for (var assignment : pinned)
             if (!people.contains(assignment.developerId())) people.add(assignment.developerId());
         if (people.stream()
-                .anyMatch(person -> person != null
-                        && !preferences.forDeveloper(workspaceId, person).permitsAi())) return Optional.empty();
+                .anyMatch(person ->
+                        person != null && !preferences.forDeveloper(person).permitsAi())) return Optional.empty();
         return routing.bindingForPeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, people);
     }
 
@@ -149,7 +152,7 @@ public class ReviewMemberAiPolicy {
     }
 
     private boolean permitsPeopleAndSources(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return !suppressed(job.getWorkspaceId(), assigned) && permitsAi(job.getWorkspaceId(), people(assigned));
+        return !suppressed(job.getWorkspaceId(), assigned) && permitsAi(people(assigned));
     }
 
     /** Whether a model call of the job may use {@code model}; it reads the job's call fields, never its capture. */
@@ -158,8 +161,8 @@ public class ReviewMemberAiPolicy {
         var loaded = assignments.load(job.workspaceId(), job.reviewId(), job.input());
         var people = people(loaded);
         return !suppressed(job.workspaceId(), loaded)
-                && permitsAi(job.workspaceId(), people)
-                && people.stream().allMatch(person -> routing.allows(job.workspaceId(), person, model));
+                && permitsAi(people)
+                && people.stream().allMatch(person -> routing.allowsInReview(job.workspaceId(), person, model));
     }
 
     private boolean suppressed(long workspaceId, List<ReviewAssignmentSnapshot> loaded) {
@@ -191,10 +194,10 @@ public class ReviewMemberAiPolicy {
         return cause;
     }
 
-    private boolean permitsAi(long workspaceId, List<@Nullable Long> people) {
+    private boolean permitsAi(List<@Nullable Long> people) {
         return people.stream()
-                .allMatch(person -> person == null
-                        || preferences.forDeveloper(workspaceId, person).permitsAi());
+                .allMatch(person ->
+                        person == null || preferences.forDeveloper(person).permitsAi());
     }
 
     public boolean allowsResult(ReviewJob job) {
@@ -204,11 +207,10 @@ public class ReviewMemberAiPolicy {
 
     public boolean allowsPerson(ReviewJob job, @Nullable Long accountId) {
         if (accountId != null && suppression.isAccountSuppressed(accountId)) return false;
-        if (accountId != null
-                && !preferences.forDeveloper(job.getWorkspaceId(), accountId).permitsAi()) return false;
+        if (accountId != null && !preferences.forDeveloper(accountId).permitsAi()) return false;
         try {
             var snapshot = ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper);
-            return routing.allows(
+            return routing.allowsInReview(
                     job.getWorkspaceId(),
                     accountId,
                     new LlmModelResolver.ConnectionRef(

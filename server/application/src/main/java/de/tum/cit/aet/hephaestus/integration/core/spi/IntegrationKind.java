@@ -19,12 +19,19 @@ public enum IntegrationKind {
     /** Slack workspace. */
     SLACK(IntegrationFamily.MESSAGING),
     /** Outline knowledge base (getoutline.com cloud or a self-hosted host). */
-    OUTLINE(IntegrationFamily.DOCUMENTATION);
+    OUTLINE(IntegrationFamily.DOCUMENTATION),
+    /** Figma files linked to a team project. */
+    FIGMA(IntegrationFamily.SUBMISSION);
 
     private final IntegrationFamily family;
 
     IntegrationKind(IntegrationFamily family) {
         this.family = family;
+    }
+
+    /** This build can read stored rows of these kinds but cannot install them or own a local mirror. */
+    public boolean readerOnly() {
+        return this == FIGMA;
     }
 
     public IntegrationFamily family() {

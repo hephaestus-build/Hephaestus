@@ -149,11 +149,10 @@ public class AuthSecurityConfig {
     }
 
     /**
-     * Resolver that adds PKCE (RFC 7636 / RFC 9700) to every login authorization request. Spring
-     * only auto-enables PKCE for <em>public</em> clients; our login registrations are confidential
-     * ({@code CLIENT_SECRET_BASIC}), so we opt in explicitly. RFC 9700 (Jan 2025) requires PKCE for
-     * all OAuth clients — for GitHub (plain OAuth2, no {@code id_token}/nonce) it is the primary
-     * defence against authorization-code injection alongside {@code state}. The {@code code_verifier}
+     * RFC 9700 § 2.1.1 requires PKCE for public clients and recommends it for confidential clients.
+     * Our login registrations are confidential ({@code CLIENT_SECRET_BASIC}), so we enable PKCE
+     * explicitly for every login. GitHub uses plain OAuth2 without an ID token or nonce and relies
+     * on PKCE to prevent authorization code injection. The {@code code_verifier}
      * is stored on the {@code OAuth2AuthorizationRequest} and round-trips inside the sealed
      * auth-request cookie ({@link CookieOAuth2AuthorizationRequestRepository}).
      *

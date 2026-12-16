@@ -74,6 +74,8 @@ import { showConversationUnavailable } from "./-conversation-unavailable";
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
 /** Get started loads only for a member whose list can show; a member who hid or finished it never downloads it. */
 const GetStartedOfferContainer = lazy(async () => import("./-GetStartedOfferContainer"));
+/** The restore notice loads after the page, only for someone who signed in. */
+const RestoreNoticeContainer = lazy(async () => import("./-RestoreNoticeContainer"));
 /**
  * The feedback composer loads when someone points at or focuses its button, or presses the shortcut;
  * only the button loads with every page. One import serves the early load and the open, so the first
@@ -159,6 +161,7 @@ function AppLayout({
 }) {
 	const getStarted = useGetStartedOffer(pathname);
 	const publicUsagePublished = usePublicUsagePublished();
+	const { isAuthenticated } = useAuth();
 
 	return (
 		<>
@@ -183,6 +186,7 @@ function AppLayout({
 						>
 							<HeaderContainer />
 							<main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
+								{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
 								{getStarted.mount?.variant === "entry" && (
 									// On a narrow window the offer is a line in the page's flow, never over it.
 									<div className="px-4 pt-3">
@@ -231,6 +235,26 @@ function ConversationPanelUnavailable() {
 
 function GetStartedOfferUnavailable() {
 	return null;
+}
+
+/** The instance console and a workspace's console: the notice of a restore is for everyone else. */
+function isAdminConsoleRoute(pathname: string): boolean {
+	return /^\/admin(?:\/|$)/u.test(pathname) || /^\/w\/[^/]+\/admin(?:\/|$)/u.test(pathname);
+}
+
+function RestoreNoticeUnavailable() {
+	return null;
+}
+
+/** Optional note: a chunk that does not load leaves its place empty and says nothing. */
+function RestoreNotice({ showBanner }: { showBanner: boolean }) {
+	return (
+		<CatchBoundary getResetKey={() => "restore-notice"} errorComponent={RestoreNoticeUnavailable}>
+			<Suspense fallback={null}>
+				<RestoreNoticeContainer showBanner={showBanner} />
+			</Suspense>
+		</CatchBoundary>
+	);
 }
 
 /** Optional guidance: a chunk that does not load leaves its place empty and says nothing. */

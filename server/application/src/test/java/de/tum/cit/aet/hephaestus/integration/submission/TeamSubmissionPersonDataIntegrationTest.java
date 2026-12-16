@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
@@ -73,6 +74,9 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ObjectMapper mapper;
 
+    @Autowired
+    private IdentityRestrictionService restrictions;
+
     private long student;
     private long classmate;
     private Board course;
@@ -133,6 +137,35 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
                 .singleElement()
                 .satisfies(record -> assertThat(record.path("id").asString()).isEqualTo(theirs.toString()));
         assertThat(version(mine)).containsEntry("state", "AVAILABLE");
+    }
+
+    /**
+     * A restriction withholds the team's work and its reviews from every reader, the person too. Their own versions and
+     * notes stay in their export.
+     */
+    @Test
+    void shouldListThePersonsVersionsAndNotesWhileARestrictionWithholdsTheTeamsWork() {
+        UUID mine = submit(course, student);
+        long provider = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', 'https://export.example.test')"
+                        + " RETURNING id",
+                Long.class));
+        jdbc.update(
+                "INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
+                        + " VALUES (?, ?, 'student', 'MANUAL')",
+                student,
+                provider);
+
+        databaseTestUtils.erase(provider, "student", "");
+
+        assertThat(restrictions.isSourceSuppressed(course.workspace(), "team.board", course.item()))
+                .isTrue();
+        assertThat(export("team_item_version", student))
+                .singleElement()
+                .satisfies(record -> assertThat(record.path("id").asString()).isEqualTo(mine.toString()));
+        assertThat(export("team_context", student))
+                .singleElement()
+                .satisfies(record -> assertThat(record.path("text").asString()).isEqualTo("My note"));
     }
 
     @Test

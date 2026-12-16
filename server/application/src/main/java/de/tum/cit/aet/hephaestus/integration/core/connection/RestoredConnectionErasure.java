@@ -9,6 +9,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /**
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
  * it.
  */
 @Component
+@Slf4j
 class RestoredConnectionErasure implements RestoredDisconnects {
     private final ConnectionRepository connections;
     private final ConnectionService connectionService;
@@ -38,6 +40,13 @@ class RestoredConnectionErasure implements RestoredDisconnects {
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
         if (connection == null || connection.getState() == IntegrationState.UNINSTALLED) return false;
         ConnectionStrategy strategy = strategies.get(connection.getKind());
+        if (strategy == null && connection.getKind().readerOnly()) {
+            log.warn(
+                    "Skipped restored disconnect: reason=readerOnly, kind={}, connectionId={}",
+                    connection.getKind(),
+                    connectionId);
+            return false;
+        }
         // Without its strategy nothing can erase the connection's data, so recovery stops rather than skip it.
         if (strategy == null) throw new IllegalStateException("No strategy can erase this connection's data");
         var disconnected = connectionService.disconnectForErasure(

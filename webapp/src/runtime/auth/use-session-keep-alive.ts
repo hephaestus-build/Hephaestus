@@ -2,9 +2,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { getCurrentUserQueryKey } from "@/api/@tanstack/react-query.gen";
-
-import { currentUserQueryOptions } from "./guard";
+import { bindTabAccount, currentUserQueryOptions } from "./guard";
 import { redirectToLogin, sessionRefused } from "./session-expiry";
 import { refreshAccessToken } from "./session-refresh";
 
@@ -17,13 +15,17 @@ export function useSessionKeepAlive() {
 	const queryClient = useQueryClient();
 	const { data: user } = useQuery(currentUserQueryOptions());
 	const expiresAtSec = user?.accessTokenExpiresAt ?? undefined;
-	const isAuthenticated = Boolean(user);
+	const accountId = user?.id;
 
 	const activeThisCycleRef = useRef(true);
 	const previousExpiryRef = useRef<number | undefined>(undefined);
 
 	useEffect(() => {
-		if (!isAuthenticated || expiresAtSec === undefined) {
+		if (accountId === undefined) {
+			return;
+		}
+		bindTabAccount(queryClient, accountId);
+		if (expiresAtSec === undefined) {
 			return;
 		}
 		// Preserve activity through StrictMode effect replays.
@@ -53,24 +55,29 @@ export function useSessionKeepAlive() {
 			if (disposed || result === "unavailable") {
 				return;
 			}
-			if (result === "expired") {
-				const refused = await sessionRefused(queryClient);
-				// oxlint-disable-next-line typescript/no-unnecessary-condition -- TypeScript keeps `disposed` narrowed across the `await` (microsoft/TypeScript#9998); cleanup can set it during the identity read.
-				if (refused && !disposed) {
-					redirectToLogin();
-				}
-				return;
+			if (result === "refreshed") {
+				// Rotation can succeed without extending exp at the absolute session ceiling.
+				activeThisCycleRef.current = false;
+				renewAtMs = Date.now() + MAX_RENEWAL_DELAY_MS;
+				schedule();
 			}
-			// Rotation can succeed without extending exp at the absolute session ceiling.
-			activeThisCycleRef.current = false;
-			renewAtMs = Date.now() + MAX_RENEWAL_DELAY_MS;
-			schedule();
-			await queryClient.invalidateQueries({ queryKey: getCurrentUserQueryKey() });
+			// A pending read can belong to the cookie that preceded this renewal.
+			const identityKey = currentUserQueryOptions().queryKey;
+			await queryClient.cancelQueries({ queryKey: identityKey, exact: true });
+			const refused = await sessionRefused(queryClient);
 			// oxlint-disable-next-line typescript/no-unnecessary-condition -- TypeScript keeps `disposed` narrowed across the `await` (microsoft/TypeScript#9998); cleanup can set it while revalidation is pending.
 			if (disposed) {
 				return;
 			}
-			const identity = queryClient.getQueryState(currentUserQueryOptions().queryKey);
+			if (refused) {
+				queryClient.clear();
+				redirectToLogin();
+				return;
+			}
+			if (result === "expired") {
+				return;
+			}
+			const identity = queryClient.getQueryState(identityKey);
 			if (identity?.status === "success" && identity.data?.accessTokenExpiresAt !== undefined) {
 				renewAtMs = Math.min(renewAtMs, identity.data.accessTokenExpiresAt * 1000);
 				schedule();
@@ -116,7 +123,7 @@ export function useSessionKeepAlive() {
 			document.removeEventListener("visibilitychange", onWake);
 			window.removeEventListener("focus", onWake);
 		};
-	}, [isAuthenticated, expiresAtSec, queryClient]);
+	}, [accountId, expiresAtSec, queryClient]);
 }
 
 export function SessionKeepAlive() {

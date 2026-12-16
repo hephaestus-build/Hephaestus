@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.exception.JournalPendingException;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -59,6 +60,10 @@ import tools.jackson.databind.ObjectMapper;
 @WorkspaceAgnostic("Verified instance-admin rights requests span all of a person's workspaces")
 public class PersonDataService {
     private static final Logger log = LoggerFactory.getLogger(PersonDataService.class);
+
+    /** A copy outside Hephaestus stops the erasure until an administrator settles it and resumes. */
+    static final String WAITING_FOR_ADMINISTRATOR = "EXTERNAL_COPIES_REQUIRE_REMOVAL";
+
     private final PersonDataScopeResolver scopes;
     private final PersonDataRegistry registry;
     private final PersonDataRequestRepository requests;
@@ -116,7 +121,7 @@ public class PersonDataService {
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         requests.saveAndFlush(request);
-        return new Snapshot(request, ListedCopies.listed(registry, replies, selected, null, null));
+        return new Snapshot(request, ListedCopies.shown(registry, replies, selected, null, null));
     }
 
     @Transactional(readOnly = true)
@@ -126,7 +131,7 @@ public class PersonDataService {
                 r,
                 r.getSelectionsJson() == null
                         ? List.of()
-                        : ListedCopies.listed(registry, replies, selections(r), r.getId(), scope(r)));
+                        : ListedCopies.shown(registry, replies, selections(r), r.getId(), scope(r)));
     }
 
     /**
@@ -156,7 +161,7 @@ public class PersonDataService {
      * all removed, or at least one not confirmed gone. The journal records which, so that recovery replays what really
      * happened. A resolution is one of the two, never both.
      */
-    @Transactional(noRollbackFor = ExternalCopiesFoundOnResume.class)
+    @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasure(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
         startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, replies::resolve);
@@ -168,7 +173,7 @@ public class PersonDataService {
      * only in this recovery, so the replay resolves only replies. A removed copy resolves only by a replayed fact that
      * names it.
      */
-    @Transactional(noRollbackFor = ExternalCopiesFoundOnResume.class)
+    @Transactional(noRollbackFor = {ExternalCopiesFoundOnResume.class, PersonDataCopyUnresolved.class})
     public void requestErasureInRecovery(
             UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
         startErasure(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed, replies::resolveReplies);
@@ -214,15 +219,24 @@ public class PersonDataService {
         if (!scope(r).equals(person))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The request scope changed. Create a new preview.");
         if (r.getState() == PersonDataRequest.State.FAILED) {
-            var found = rebuildStopped(r);
-            if (!found.isEmpty()) {
+            try {
+                var found = rebuildStopped(r);
+                if (!found.isEmpty()) {
+                    requests.saveAndFlush(r);
+                    throw new ExternalCopiesFoundOnResume(found);
+                }
+                // The resolution covers exactly the replies and removed copies that Hephaestus could not remove and
+                // that the page showed. Both read the record before the resume reads any removal's outcome: a copy
+                // whose removal ends only now was not shown, so the next pass lists it, also in a recovery that
+                // replays a resolution.
+                requireExternalRemoval(selections(r), id, scope(r), resolved);
+            } catch (PersonDataCopyUnresolved unresolved) {
+                // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
+                r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
                 requests.saveAndFlush(r);
-                throw new ExternalCopiesFoundOnResume(found);
+                ListedCopies.stopped(meters, id, unresolved);
+                throw unresolved;
             }
-            // The resolution covers exactly the replies and removed copies that Hephaestus could not remove and that
-            // the page showed. Both read the record before the resume reads any removal's outcome: a copy whose removal
-            // ends only now was not shown, so the next pass lists it, also in a recovery that replays a resolution.
-            requireExternalRemoval(selections(r), id, scope(r), resolved);
             if (resolved) resolve.accept(id);
             // A removal that ended at the wait bound may have removed its copy since: the resume reads its outcome now.
             for (var store : registry.stores())
@@ -248,7 +262,13 @@ public class PersonDataService {
         }
         var selected = selections(r);
         requireUnchanged(r, selected);
-        requireExternalRemoval(selected, null, null, resolved);
+        @Nullable PersonDataCopyUnresolved unresolved = null;
+        try {
+            requireExternalRemoval(selected, null, null, resolved);
+        } catch (PersonDataCopyUnresolved refusal) {
+            // The erasure is admitted with its hold, and waits until an administrator settles the copy and resumes.
+            unresolved = refusal;
+        }
         if (person.accountId() != null) {
             Boolean busy = jdbc.queryForObject(
                     "SELECT EXISTS(SELECT 1 FROM person_data_request WHERE id<>? AND state"
@@ -271,6 +291,10 @@ public class PersonDataService {
                     person.accountId(), Instant.now(), IssuedJwt.RevokedReason.ACCOUNT_DELETED);
         }
         r.startErasure(administratorId);
+        if (unresolved != null) {
+            r.fail(WAITING_FOR_ADMINISTRATOR);
+            ListedCopies.stopped(meters, id, unresolved);
+        }
     }
 
     private record FrozenErasure(Map<String, PersonDataSelection> selections, PersonScope scope) {}
@@ -323,9 +347,18 @@ public class PersonDataService {
         requests.saveAndFlush(request);
         hold.suppress(person, request.getId(), false, false);
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
-        if (!PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, null, null))
-                .isEmpty()) {
-            request.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        boolean waits;
+        try {
+            waits = !PersonDataReplyDeletions.forAdministrator(
+                            ListedCopies.listed(registry, replies, selected, null, null))
+                    .isEmpty();
+        } catch (PersonDataCopyUnresolved unresolved) {
+            // The member sees only that the deletion waits for an administrator. The request page names the copy.
+            ListedCopies.stopped(meters, request.getId(), unresolved);
+            waits = true;
+        }
+        if (waits) {
+            request.fail(WAITING_FOR_ADMINISTRATOR);
             requests.saveAndFlush(request);
         }
         return request;
@@ -476,7 +509,7 @@ public class PersonDataService {
                                     return false;
                                 }
                                 if (gate == PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR) {
-                                    r.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+                                    r.fail(WAITING_FOR_ADMINISTRATOR);
                                     requests.saveAndFlush(r);
                                     activeStore.set(null);
                                     return false;
@@ -511,7 +544,7 @@ public class PersonDataService {
                                     return false;
                                 }
                                 if (gate == PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR) {
-                                    r.fail("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+                                    r.fail(WAITING_FOR_ADMINISTRATOR);
                                     requests.saveAndFlush(r);
                                     activeStore.set(null);
                                     return false;
@@ -598,7 +631,10 @@ public class PersonDataService {
                         r.fail(
                                 isSelectionIncomplete(exception)
                                         ? PersonDataSelectionIncomplete.FAILURE_CODE
-                                        : "STORE_ERASURE_FAILED");
+                                        : exception instanceof PersonDataCopyUnresolved
+                                                // Recovery does not resume it: an administrator settles the copy.
+                                                ? WAITING_FOR_ADMINISTRATOR
+                                                : "STORE_ERASURE_FAILED");
                     requests.saveAndFlush(r);
                     return r.getState();
                 });
@@ -609,6 +645,9 @@ public class PersonDataService {
                     meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).increment();
                 var event = failed ? log.atError() : log.atWarn();
                 if (store != null) event = event.addKeyValue("person_data.store", store);
+                // A refusal names what the administrator must settle, such as a feedback copy and its delivery check.
+                if (exception instanceof ResponseStatusException refused && refused.getReason() != null)
+                    event = event.addKeyValue("person_data.refusal", refused.getReason());
                 event.addKeyValue(
                                 "event.name",
                                 retry

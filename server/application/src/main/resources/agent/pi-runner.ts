@@ -373,12 +373,14 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	met_on_incomplete_capture:
 		"The capture left part of the work out or is partial, so no MET can speak for all of it or say that something is absent from it. Either keep the MET, remove the words that speak for the whole (every, each, all, only, no, none), also from any statement of what the review did not examine, and claim only what the cited elements show; or submit COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never as a fact about the work.",
 	citation_element_unresolved:
-		"Cite within one element: each citation stays inside the element that the claim rests on, and a claim that rests on two elements cites each in its own citation.",
+		"Cite within one element: the refusal names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
 	quote_unverified: "Quote the cited lines exactly as they read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
 	absence_not_searched:
 		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
 	absence_hits_unexplained: "Say in the result what the matches of the search are.",
+	absence_unbounded:
+		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board (images were not read)". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
 
 function correctionText(refusals: ResultCheck["refusals"]): string {
@@ -865,9 +867,14 @@ async function runReview(): Promise<void> {
 		availableSourceKinds,
 		completeSourceKinds,
 		partialSourceKinds,
+		unreadOnlySourceKinds,
 		sourceFileSources,
 		citationCapabilities,
 	} = folderCitationIndex(folderIndex);
+	/** A search can bound its claim to the text of a source whose capture left out only unread content. */
+	const unboundedSourceKinds = new Set(
+		[...partialSourceKinds].filter((kind) => !unreadOnlySourceKinds.has(kind)),
+	);
 	const capturedTexts = citableTextIndex(folderIndex);
 	const availableSourceKindValues = [...availableSourceKinds].toSorted();
 	const practiceIndex = readPracticeIndex();
@@ -1313,7 +1320,7 @@ async function runReview(): Promise<void> {
 			submission,
 			practiceExhaustiveSources.get(slug) ?? new Set(),
 			availableSourceKinds,
-			partialSourceKinds,
+			unboundedSourceKinds,
 		);
 		validateInapplicabilityScope(submission, availableSourceKinds, partialSourceKinds);
 		const assignment = assignedInputs.get(slug);

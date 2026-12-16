@@ -57,8 +57,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
                     identity.getProviderId(), identity.getProviderUserKey(), identity.getTeamKey());
             assertThat(resolved).contains(accountId);
             long developerId = resolved.orElseThrow();
-            assertThat(aiPreferences.forDeveloper(1L, developerId).permitsAi()).isFalse();
-            assertThat(aiPreferences.forDeveloper(2L, developerId).permitsAi()).isFalse();
+            assertThat(aiPreferences.forDeveloper(developerId).permitsAi()).isFalse();
             assertThat(preferences.practiceFeedbackDeliveryEnabled(developerId)).isFalse();
         }
         var saved = directory.find(accountId).orElseThrow();
@@ -66,7 +65,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         assertThat(saved.aiChoiceAt()).isNotNull();
         directory.setAiChoice(accountId, AiChoice.IN_HOUSE_ONLY);
         directory.setFeedbackDeliveryEnabled(accountId, true);
-        assertThat(aiPreferences.forDeveloper(1L, accountId).choice()).isEqualTo(AiChoice.IN_HOUSE_ONLY);
+        assertThat(aiPreferences.forDeveloper(accountId).choice()).isEqualTo(AiChoice.IN_HOUSE_ONLY);
         assertThat(preferences.practiceFeedbackDeliveryEnabled(accountId)).isTrue();
         directory.setAiChoice(accountId, null);
         assertThat(directory.find(accountId).orElseThrow().aiChoice()).isNull();

@@ -82,6 +82,7 @@ Sync now asks for no recent sign-in. It applies only the default branch of the r
 The completed OAuth login stamps the standard `auth_time` claim once.
 Every rotation copies it unchanged.
 Thus, silent keep-alive cannot make a session appear newly signed in.
+If another tab switches accounts, the [session check](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md#browser-session-coordination) clears the caches and reloads before the app shows the new account.
 `SecurityConfig` converts it to Spring Security's `FactorGrantedAuthority` for the authorization-code factor.
 [`AllRequiredFactorsAuthorizationManager`](https://docs.spring.io/spring-security/reference/servlet/authentication/mfa.html) compares it with the window.
 

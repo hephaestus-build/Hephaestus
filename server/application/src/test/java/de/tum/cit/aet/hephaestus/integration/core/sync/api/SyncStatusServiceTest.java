@@ -647,9 +647,10 @@ class SyncStatusServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void catalog_marksAKindWithoutItsConnectionStrategyAsNotConnectable() {
+    void catalog_hidesReaderOnlyKindsButShowsDisabledIntegrations() {
         when(connectionAdminService.manifests()).thenReturn(manifests);
-        when(manifests.registeredKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK));
+        when(manifests.registeredKinds())
+                .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.SLACK, IntegrationKind.FIGMA));
         when(manifests.manifestFor(any())).thenReturn(Optional.empty());
         when(connectionAdminService.listForWorkspace(WORKSPACE_ID)).thenReturn(List.of());
 

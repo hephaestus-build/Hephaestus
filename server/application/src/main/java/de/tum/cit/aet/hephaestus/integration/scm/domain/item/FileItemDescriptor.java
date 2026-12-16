@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 
-import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventDefinition;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
@@ -51,13 +51,9 @@ public class FileItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String recordSchemaResource() {
-        return "contracts/items/scm/file.schema.json";
-    }
-
-    @Override
-    public SourceKind recordSource() {
-        return RepositoryTreeContentSource.KIND;
+    public ItemEvidence evidence() {
+        // The pinned tree supplies the file at its assigned path.
+        return ItemEvidence.record("contracts/items/scm/file.schema.json", RepositoryTreeContentSource.KIND);
     }
 
     @Override

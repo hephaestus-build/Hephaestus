@@ -268,6 +268,7 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 state,
                 reason,
                 null,
-                null);
+                null,
+                false);
     }
 }

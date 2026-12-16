@@ -12,10 +12,7 @@ import { openRequiredLinks } from "@/lib/onboarding-links";
  */
 
 /** The member onboarding facts that the setup steps read. */
-export type GetStartedOnboarding = Pick<
-	WorkspaceOnboarding,
-	"aiChoiceRequired" | "aiChoice" | "links"
->;
+export type GetStartedOnboarding = Pick<WorkspaceOnboarding, "links">;
 
 /**
  * How the reader's latest review stands. The overview's latest review is the one behind the
@@ -57,14 +54,6 @@ function latestOutcome(status: string | null): LatestReviewOutcome {
 	}
 }
 
-/** Whether the AI choice step shows and is still open. */
-function choiceStep(onboarding: GetStartedOnboarding): "open" | "done" | undefined {
-	if (!onboarding.aiChoiceRequired) {
-		return undefined;
-	}
-	return onboarding.aiChoice === undefined ? "open" : "done";
-}
-
 /**
  * The first-review step's status, or no step. The step shows only while the reader can move it: a
  * review is under way, their own work starts one, they can ask for one, or a step above removes the
@@ -89,9 +78,6 @@ export function reviewStepStatus(
 		case null:
 		case "ON_REQUEST_ONLY": {
 			return "to-do";
-		}
-		case "CHOICE_REQUIRED": {
-			return choiceStep(onboarding) === "open" ? "cannot-start" : "to-do";
 		}
 		case "NOT_ELIGIBLE": {
 			return openRequiredLinks(onboarding.links).length > 0 ? "cannot-start" : undefined;

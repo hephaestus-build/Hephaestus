@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
@@ -41,6 +42,9 @@ import org.springframework.transaction.annotation.Transactional;
 class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountMembershipQuery query;
+
+    @Autowired
+    private AccountMembershipWorkspaces membershipWorkspaces;
 
     @Autowired
     private AccountPreferencesQueryAdapter preferences;
@@ -240,6 +244,17 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         assertThat(query.membershipsForAccount(Objects.requireNonNull(account.getId())))
                 .isEmpty();
         assertThat(memberships.findById(member.getId())).isPresent();
+    }
+
+    @Test
+    void shouldNameTheWorkspaceOfALeftMembershipAmongTheMembershipWorkspaces() {
+        var account = accounts.saveAndFlush(new Account("Former member"));
+        var member = membership(account, "identity-left");
+        member.setLeftAt(Instant.now());
+        memberships.saveAndFlush(member);
+
+        assertThat(membershipWorkspaces.membershipWorkspaceIds(Objects.requireNonNull(account.getId())))
+                .containsExactly(member.getId().getWorkspaceId());
     }
 
     @Test

@@ -92,18 +92,20 @@ public class TeamQuestionHandler implements TeamQuestionWork {
     }
 
     /**
-     * Calls the model at most {@link TeamSealHandler#CALLS} times, until a reply passes its check. A final refusal of
-     * the gateway ends the attempt with its refusal; a passing one leaves the lease to lapse, and a later claim calls
-     * again.
+     * Calls the model at most {@link TeamSealHandler#CALLS} times, until a reply passes its check. A reply that the output
+     * limit cut makes the next call lean, as for a team post. A final refusal of the gateway ends the attempt with its
+     * refusal; a passing one leaves the lease to lapse, and a later claim calls again.
      */
     private CommitResult answer(TeamAttemptLease lease, FrozenRoute route, TeamQuestionRead.Packet packet) {
         var prompt = new TeamReviewPrompt(SYSTEM, packet.ready().payload(), TOOL, TOOL_DESCRIPTION, TOOL_PARAMETERS);
         Instant deadline = lease.leasedUntil();
         TeamQuestionReply.@Nullable Accepted accepted = null;
+        boolean cut = false;
         for (int asked = 0; asked < TeamSealHandler.CALLS && accepted == null; asked++) {
             var call = new ReviewModelCalls.Call(
-                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt);
+                    lease.attemptId(), lease.leaseEpoch(), deadline, lease.team(), route, packet.review(), prompt, cut);
             var answer = calls.ask(call);
+            cut = answer instanceof ReviewModelCalls.Answer.Cut;
             if (answer instanceof ReviewModelCalls.Answer.Refused refused) {
                 var ended = refusals.end(
                         call,

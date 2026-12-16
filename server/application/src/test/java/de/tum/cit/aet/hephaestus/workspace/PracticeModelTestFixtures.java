@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspace;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -297,6 +298,26 @@ public class PracticeModelTestFixtures {
         manager.merge(work.review());
         manager.flush();
         return result;
+    }
+
+    /**
+     * A person whose words the result's capture copied, as admission records them from the receipt of the result's job.
+     */
+    public void copied(Result result, PersonCopyIdentity person) {
+        jdbc.update(
+                """
+                INSERT INTO review_item_copied_identity
+                    (workspace_id,review_id,practice_id,item_id,provider_type,provider_origin,subject,team_id)
+                VALUES (?,?,?,?,?,?,?,?)
+                """,
+                result.getWorkspaceId(),
+                result.getReviewId(),
+                result.getPracticeId(),
+                result.getItemId(),
+                person.providerType(),
+                person.providerOrigin(),
+                person.subject(),
+                person.teamId());
     }
 
     @Transactional

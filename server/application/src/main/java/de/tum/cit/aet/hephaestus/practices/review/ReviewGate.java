@@ -132,7 +132,7 @@ public class ReviewGate {
      * The definition of a practice that Hephaestus reviews, whose events and About role its item kind offers, and whose
      * reads the current source catalog can capture for that kind.
      */
-    Optional<PracticeDefinition> selectable(Practice practice, ItemDescriptor descriptor) {
+    public Optional<PracticeDefinition> selectable(Practice practice, ItemDescriptor descriptor) {
         return selectable(
                 json.convertValue(practice.getCurrentVersion().getDefinition(), PracticeDefinition.class), descriptor);
     }

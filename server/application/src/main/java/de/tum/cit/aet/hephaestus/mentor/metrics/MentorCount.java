@@ -18,6 +18,7 @@ public enum MentorCount {
     TEAM_POST_NOTHING_TO_SAY(Meter.TEAM_POST, "outcome", "NOTHING_TO_SAY"),
     TEAM_POST_NOT_ENABLED(Meter.TEAM_POST, "outcome", "NOT_ENABLED"),
     TEAM_POST_TOO_LARGE(Meter.TEAM_POST, "outcome", "TOO_LARGE"),
+    TEAM_POST_OUTPUT_LIMIT(Meter.TEAM_POST, "outcome", "OUTPUT_LIMIT"),
     // What became of a member's question in a team review's discussion, once its commit ended it.
     TEAM_QUESTION_ANSWERED(Meter.TEAM_QUESTION, "outcome", "ANSWERED"),
     TEAM_QUESTION_CANNOT_SAY(Meter.TEAM_QUESTION, "outcome", "CANNOT_SAY"),

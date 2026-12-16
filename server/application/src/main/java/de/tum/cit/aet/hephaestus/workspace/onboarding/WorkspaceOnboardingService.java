@@ -74,7 +74,6 @@ class WorkspaceOnboardingService {
                 context.displayName(),
                 policy.isEnabled(),
                 needsSetup,
-                policy.isAiChoiceRequired() || choice != null,
                 choice,
                 availability.options(context.id()).stream()
                         .map(option -> new WorkspaceOnboardingDTO.WorkspaceAiOptionDTO(
@@ -190,7 +189,6 @@ class WorkspaceOnboardingService {
                         + " account-linking provider configured for this workspace.");
         var before = new SettingsSnapshot(toDTO(policy));
         policy.setEnabled(request.enabled());
-        policy.setAiChoiceRequired(policy.isAiChoiceRequired() || request.enabled());
         policy.setRequiredConnectionIds(List.copyOf(request.requiredConnectionIds()));
         settings.saveAndFlush(policy);
         var result = toDTO(policy);
@@ -220,10 +218,7 @@ class WorkspaceOnboardingService {
 
     private static WorkspaceOnboardingSettingsDTO toDTO(WorkspaceOnboardingSettings policy) {
         return new WorkspaceOnboardingSettingsDTO(
-                policy.isEnabled(),
-                policy.isAiChoiceRequired(),
-                policy.getRevision(),
-                policy.getRequiredConnectionIds());
+                policy.isEnabled(), policy.getRevision(), policy.getRequiredConnectionIds());
     }
 
     private static ResponseStatusException conflict(String message) {

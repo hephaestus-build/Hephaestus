@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 import {
-	getMemberOnboardingSettingsQueryKey,
+	workspaceGetLlmSettingsQueryKey,
 	workspaceListAvailableLlmModelsQueryKey,
 	getMemberOnboardingQueryKey,
 	listModelAssignmentsQueryKey,
@@ -20,7 +20,7 @@ import type {
 	WorkspaceLlmModel,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
-import { SERVED_ALONE } from "@/components/admin/workspace-llm/fixtures";
+import { servedAlone } from "@/components/admin/workspace-llm/fixtures";
 import type { Wire } from "@/lib/dates";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership } from "@/mocks/fixtures/workspaces";
@@ -98,30 +98,17 @@ function binding(
 		enabled: true,
 		ready: true,
 		timeoutSeconds: 600,
-		servedTiers: [...SERVED_ALONE[dataHandlingTier]],
+		servedTiers: servedAlone(purpose, dataHandlingTier),
 	};
 }
 
-function mockModelsRoute(bindings: () => ModelAssignment[], aiChoiceRequired = false) {
+function mockModelsRoute(bindings: () => ModelAssignment[]) {
 	server.use(
 		http.get("*/workspaces/:workspaceSlug/members/me", () =>
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
-		http.get("*/workspaces/:workspaceSlug/onboarding/settings", () =>
-			HttpResponse.json({
-				aiChoiceRequired,
-				enabled: true,
-				requiredConnectionIds: [],
-				revision: 1,
-			}),
-		),
-		// The admin's own state says the choice is required for *them*; the page must not read it.
 		http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
-			HttpResponse.json({
-				...workspaceOnboarding(),
-				aiChoiceRequired: true,
-				aiChoice: "CLOUD",
-			}),
+			HttpResponse.json({ ...workspaceOnboarding(), aiChoice: "CLOUD" }),
 		),
 		http.get("*/workspaces/:workspaceSlug/model-assignments", () => HttpResponse.json(bindings())),
 		http.get("*/workspaces/:workspaceSlug/llm/available-models", () => HttpResponse.json(MODELS)),
@@ -149,8 +136,8 @@ function deferredBindingsRefetch(bindings: () => ModelAssignment[]) {
 	};
 }
 
-async function renderModelsRoute(bindings: () => ModelAssignment[], aiChoiceRequired = false) {
-	mockModelsRoute(bindings, aiChoiceRequired);
+async function renderModelsRoute(bindings: () => ModelAssignment[]) {
+	mockModelsRoute(bindings);
 	const queryClient = renderRouteAt("/w/acme/admin/models");
 	await screen.findByRole("heading", { name: "AI models" }, ROUTE_RENDER_WAIT);
 	await screen.findByRole("button", { name: /Practice reviews/u }, ROUTE_RENDER_WAIT);
@@ -158,7 +145,7 @@ async function renderModelsRoute(bindings: () => ModelAssignment[], aiChoiceRequ
 }
 
 type PurposeTitle = "Practice reviews" | "Ask Hephaestus";
-const UNCHOSEN = "Members who have not chosen";
+const UNDECLARED = "Not declared";
 
 const rowName = (title: string) => new RegExp(`^${title}`, "u");
 
@@ -170,14 +157,14 @@ function purposeRegion(purpose: string): HTMLElement {
 	return screen.getByRole("region", { name: purpose });
 }
 
-function row(purpose: PurposeTitle, title: string = UNCHOSEN): HTMLElement {
+function row(purpose: PurposeTitle, title: string = UNDECLARED): HTMLElement {
 	return within(purposeRegion(purpose)).getByRole("group", { name: title });
 }
 
 const rowSummary = (purpose: PurposeTitle) =>
 	screen.getByRole("button", { name: rowName(purpose) }).textContent;
 
-const saveButton = (purpose: PurposeTitle, title: string = UNCHOSEN) =>
+const saveButton = (purpose: PurposeTitle, title: string = UNDECLARED) =>
 	within(row(purpose, title)).getByRole<HTMLButtonElement>("button", {
 		name: /^(?:Save assignment|Saving…)/u,
 	});
@@ -313,47 +300,33 @@ describe("workspace AI models route", () => {
 	it("shows every tier of a purpose as the server routes it once a save lands", async () => {
 		const user = userEvent.setup();
 		let bindings: ModelAssignment[] = [
-			{ ...binding("PRACTICE_REVIEW", 20, "IN_HOUSE"), servedTiers: ["IN_HOUSE"] },
-			binding("PRACTICE_REVIEW", 21, "CLOUD"),
+			{ ...binding("CONVERSATION", 20, "IN_HOUSE"), servedTiers: ["IN_HOUSE"] },
+			binding("CONVERSATION", 21, "CLOUD"),
 		];
 		await renderModelsRoute(() => bindings);
-		expect(rowSummary("Practice reviews")).toContain("Cloud: GPT Other");
+		expect(rowSummary("Ask Hephaestus")).toContain("Cloud: GPT Other");
 		const refetch = deferredBindingsRefetch(() => bindings);
 		server.use(
 			refetch.handler,
-			http.put("*/workspaces/acme/model-assignments/PRACTICE_REVIEW", () => {
+			http.put("*/workspaces/acme/model-assignments/CONVERSATION", () => {
 				const cloud = {
-					...binding("PRACTICE_REVIEW", 21, "CLOUD"),
+					...binding("CONVERSATION", 21, "CLOUD"),
 					enabled: false,
 					servedTiers: [],
 				};
-				bindings = [binding("PRACTICE_REVIEW", 20, "IN_HOUSE"), cloud];
+				bindings = [binding("CONVERSATION", 20, "IN_HOUSE"), cloud];
 				return HttpResponse.json(cloud);
 			}),
 		);
 
-		const cloud = row("Practice reviews", "Cloud");
+		const cloud = row("Ask Hephaestus", "Cloud");
 		await user.click(within(cloud).getByRole("switch", { name: /^Use this model/u }));
-		await user.click(saveButton("Practice reviews", "Cloud"));
+		await user.click(saveButton("Ask Hephaestus", "Cloud"));
 		await waitFor(() => expect(refetch.asked()).toBe(true));
-		expect(rowSummary("Practice reviews")).toContain("Cloud: GPT Other");
+		expect(rowSummary("Ask Hephaestus")).toContain("Cloud: GPT Other");
 
 		refetch.release();
-		await waitFor(() =>
-			expect(rowSummary("Practice reviews")).toContain("Cloud: GPT TestIn-house"),
-		);
-	});
-
-	it("reads whether the choice is required from the workspace, not from the admin's own state", async () => {
-		await renderModelsRoute(() => [binding("PRACTICE_REVIEW", 20)]);
-		expect(rowSummary("Practice reviews")).toContain("Not chosen: GPT Test");
-		expect(within(row("Practice reviews")).queryByText(/no one uses it now/u)).toBeNull();
-	});
-
-	it("drops the unchosen column once the workspace requires the choice", async () => {
-		await renderModelsRoute(() => [binding("PRACTICE_REVIEW", 20)], true);
-		expect(rowSummary("Practice reviews")).not.toContain("Not chosen");
-		within(row("Practice reviews")).getByText(/no one uses it now/u);
+		await waitFor(() => expect(rowSummary("Ask Hephaestus")).toContain("Cloud: GPT TestIn-house"));
 	});
 
 	it("keeps one row pending while its sibling of the same purpose stays editable", async () => {
@@ -545,7 +518,7 @@ describe("workspace AI models route", () => {
 				{ once: true },
 			),
 			http.get(
-				"*/workspaces/acme/onboarding/settings",
+				"*/workspaces/acme/llm/settings",
 				() => HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
 				{ once: true },
 			),
@@ -554,7 +527,7 @@ describe("workspace AI models route", () => {
 			await Promise.all([
 				queryClient.invalidateQueries({ queryKey: MODEL_ASSIGNMENTS_QUERY_KEY, exact: true }),
 				queryClient.invalidateQueries({
-					queryKey: getMemberOnboardingSettingsQueryKey({ path: { workspaceSlug: "acme" } }),
+					queryKey: workspaceGetLlmSettingsQueryKey({ path: { workspaceSlug: "acme" } }),
 					exact: true,
 				}),
 			]);
@@ -587,10 +560,10 @@ describe("workspace AI models route", () => {
 		const assignments = holdReadRetry("*/workspaces/acme/model-assignments", () =>
 			HttpResponse.json({ status: 403 }, { status: 403 }),
 		);
-		const onboarding = holdReadRetry("*/workspaces/acme/onboarding/settings", () =>
+		const settings = holdReadRetry("*/workspaces/acme/llm/settings", () =>
 			HttpResponse.json({ status: 503 }, { status: 503 }),
 		);
-		const key = getMemberOnboardingSettingsQueryKey({ path: { workspaceSlug: "acme" } });
+		const key = workspaceGetLlmSettingsQueryKey({ path: { workspaceSlug: "acme" } });
 		await act(async () => {
 			await Promise.all([
 				client.refetchQueries({ queryKey: MODEL_ASSIGNMENTS_QUERY_KEY, exact: true }),
@@ -602,7 +575,7 @@ describe("workspace AI models route", () => {
 			retry.focus();
 			await userEvent.keyboard("{Enter}");
 			await waitFor(() => expect(assignments.readCount()).toBe(2));
-			await waitFor(() => expect(onboarding.readCount()).toBe(2));
+			await waitFor(() => expect(settings.readCount()).toBe(2));
 			assignments.finish();
 			await screen.findByText("You do not have access to AI models");
 			expect(retry.isConnected).toBe(true);
@@ -611,7 +584,7 @@ describe("workspace AI models route", () => {
 			expect(screen.getByRole("button", { name: "Retrying…" })).toBe(retry);
 		} finally {
 			assignments.finish();
-			onboarding.finish();
+			settings.finish();
 		}
 		await waitFor(() => expect(retry.isConnected).toBe(false));
 	});
@@ -703,16 +676,6 @@ it.each([
 		inHouseReady: false,
 		cloudReady: true,
 		unavailableHeading: "Ask Hephaestus is not set up for your AI choice yet",
-	},
-	{
-		tier: "UNDECLARED",
-		memberChoice: {},
-		title: UNCHOSEN,
-		id: 22,
-		modelName: "Undeclared test",
-		inHouseReady: false,
-		cloudReady: false,
-		unavailableHeading: "Ask Hephaestus is not set up in this workspace yet",
 	},
 ] as const)(
 	"updates navigation and the conversation after adding and clearing a $tier Hephaestus assignment in the same workspace",
@@ -1083,7 +1046,7 @@ function mockOwnModelAssigned() {
 	};
 	let modelEnabled = true;
 	const ownBinding = (): ModelAssignment => ({
-		...binding("PRACTICE_REVIEW", 0, "CLOUD"),
+		...binding("CONVERSATION", 0, "CLOUD"),
 		instanceModelId: undefined,
 		workspaceModelId: own.id,
 		ready: modelEnabled,
@@ -1095,7 +1058,7 @@ function mockOwnModelAssigned() {
 		http.get("*/workspaces/:workspaceSlug/model-assignments", () =>
 			HttpResponse.json([
 				{
-					...binding("PRACTICE_REVIEW", 20, "IN_HOUSE"),
+					...binding("CONVERSATION", 20, "IN_HOUSE"),
 					servedTiers: modelEnabled ? ["IN_HOUSE"] : ["IN_HOUSE", "CLOUD"],
 				},
 				ownBinding(),
@@ -1113,7 +1076,7 @@ function mockOwnModelAssigned() {
 								connectionDisplayName: own.connectionDisplayName,
 								pricingMode: own.pricingMode,
 								dataHandlingTier: "CLOUD",
-								purposes: ["PRACTICE_REVIEW"],
+								purposes: ["CONVERSATION"],
 							},
 						]
 					: []),
@@ -1135,11 +1098,11 @@ it("shows whom each assignment serves again after a write to the workspace's own
 	mockOwnModelAssigned();
 	renderRouteAt("/w/acme/admin/models");
 	await screen.findByRole("region", { name: "Own OpenAI" }, ROUTE_RENDER_WAIT);
-	await waitFor(() => expect(rowSummary("Practice reviews")).toContain("Cloud: Own chat"));
+	await waitFor(() => expect(rowSummary("Ask Hephaestus")).toContain("Cloud: Own chat"));
 
 	await turnOffModel("Own chat");
 
-	await waitFor(() => expect(rowSummary("Practice reviews")).toContain("Cloud: GPT TestIn-house"));
+	await waitFor(() => expect(rowSummary("Ask Hephaestus")).toContain("Cloud: GPT TestIn-house"));
 });
 
 it("reads this month's usage again after a write to the workspace's own models", async () => {

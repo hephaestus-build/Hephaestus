@@ -3,5 +3,5 @@
     {"id":"42","created_at":"2026-01-02T03:04:05Z","label":null,"description":null,"user":{"id":"7","handle":"Omitted","img_url":""}},
     {"id":"41","created_at":"2026-01-01T03:04:05Z","label":"Review","description":null,"user":{"id":"8","handle":"Omitted","img_url":""}}
   ],
-  "pagination": {"prev_page":"https://api.figma.com/v1/files/sample/versions?before=41&page_size=2"}
+  "pagination": {"prev_page":"https://api.figma.com/v1/files/sample/versions?before=41%2B%2F%3D&page_size=2","next_page":null}
 }

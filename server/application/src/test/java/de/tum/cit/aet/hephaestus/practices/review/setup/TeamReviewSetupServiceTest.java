@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.review.setup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
@@ -14,8 +15,10 @@ import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries.ReviewFeatures;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceQueries.ReviewWorkspace;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -45,23 +48,46 @@ class TeamReviewSetupServiceTest extends BaseUnitTest {
     @InjectMocks
     private TeamReviewSetupService service;
 
-    @Test
-    void shouldRefuseToOfferAnActivePracticeForAStorageOnlyTeamKind(
-            @Mock ReviewWorkspace workspace, @Mock ReviewSetupRepository.HeldPractice practice) {
-        long workspaceId = 1L;
-        long practiceId = 2L;
-        UUID teamId = UUID.randomUUID();
-        UUID key = UUID.randomUUID();
-        when(workspaceLocks.holdActive(workspaceId)).thenReturn(true);
-        when(workspaces.findById(workspaceId)).thenReturn(Optional.of(workspace));
+    private static final long WORKSPACE = 1L;
+    private final UUID teamId = UUID.randomUUID();
+    private final UUID key = UUID.randomUUID();
+
+    @BeforeEach
+    void holdTeam(@Mock ReviewWorkspace workspace) {
+        when(workspaceLocks.holdActive(WORKSPACE)).thenReturn(true);
+        when(workspaces.findById(WORKSPACE)).thenReturn(Optional.of(workspace));
         when(workspace.features()).thenReturn(new ReviewFeatures(true, true, true, true));
-        when(teams.holdForChange(workspaceId, teamId)).thenReturn(true);
-        when(setups.findByRequestKey(workspaceId, key)).thenReturn(Optional.empty());
-        when(setups.holdActivePractice(workspaceId, practiceId)).thenReturn(Optional.of(practice));
+        when(teams.holdForChange(WORKSPACE, teamId)).thenReturn(true);
+        when(setups.findByRequestKey(WORKSPACE, key)).thenReturn(Optional.empty());
+    }
+
+    @Test
+    void shouldHoldPracticesInIdOrderAndRefuseDifferentKindsOfTeamWork(
+            @Mock ReviewSetupRepository.HeldPractice board, @Mock ReviewSetupRepository.HeldPractice model) {
+        when(setups.holdActivePractice(WORKSPACE, 2L)).thenReturn(Optional.of(board));
+        when(setups.holdActivePractice(WORKSPACE, 3L)).thenReturn(Optional.of(model));
+        when(board.getKind()).thenReturn("team.board");
+        when(model.getKind()).thenReturn("team.model");
+
+        assertThatThrownBy(() -> service.offer(WORKSPACE, teamId, List.of(3L, 2L), key))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refusal -> assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));
+
+        var locks = inOrder(setups);
+        locks.verify(setups).holdActivePractice(WORKSPACE, 2L);
+        locks.verify(setups).holdActivePractice(WORKSPACE, 3L);
+        verifyNoMoreInteractions(setups, descriptors, audit);
+    }
+
+    @Test
+    void shouldRefuseToOfferAnActivePracticeForAStorageOnlyTeamKind(@Mock ReviewSetupRepository.HeldPractice practice) {
+        long practiceId = 2L;
+        when(setups.holdActivePractice(WORKSPACE, practiceId)).thenReturn(Optional.of(practice));
         when(practice.getKind()).thenReturn("team.model");
         when(descriptors.descriptorFor(new ItemKind("team.model"))).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.offer(workspaceId, teamId, practiceId, key))
+        assertThatThrownBy(() -> service.offer(WORKSPACE, teamId, List.of(practiceId), key))
                 .isInstanceOfSatisfying(
                         ResponseStatusException.class,
                         refusal -> assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT));

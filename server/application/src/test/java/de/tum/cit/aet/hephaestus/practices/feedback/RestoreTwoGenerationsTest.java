@@ -27,6 +27,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
     @Autowired
+    private WorkCopyGenerations workCopies;
+
+    @Autowired
     private WorkCopyGenerationRepository generations;
 
     @Autowired
@@ -50,8 +53,10 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         assertThat(row).isIn(67, 68);
         assertThat(observedFloors).containsEntry(lane(target), 2);
         assertThat(floors).containsEntry(lane(target), 3);
-        var adoptedSummary = new WorkCopyGenerations.FoundPart("summary", second.nativeRef(), null, second.key());
-        var adoptedNote = new WorkCopyGenerations.FoundPart("line-1", note.nativeRef(), note.threadRef(), note.key());
+        var adoptedSummary =
+                new WorkCopyGenerations.FoundPart("summary", second.nativeRef(), null, second.key(), 2, null);
+        var adoptedNote =
+                new WorkCopyGenerations.FoundPart("line-1", note.nativeRef(), note.threadRef(), note.key(), 2, null);
         assertThat(adoptions)
                 .containsExactly(anchored ? List.of(adoptedNote, adoptedSummary) : List.of(adoptedSummary));
         assertThat(action(id)).containsEntry("state", "CANCELLED").containsEntry("restore_outcome", "LOCATED");
@@ -92,7 +97,7 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
                 .hasSize(started ? 0 : 1);
         assertThat(adoptions)
                 .containsExactly(List.of(new WorkCopyGenerations.FoundPart(
-                        "summary", existing.nativeRef(), existing.threadRef(), existing.key())));
+                        "summary", existing.nativeRef(), existing.threadRef(), existing.key(), 2, null)));
         assertThat(provider.summaryCreates).isZero();
     }
 
@@ -109,8 +114,8 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         assertThat(row).isIn("69a", "75");
         assertThat(reads).containsExactly(new DeliveryMarkers.WorkItem(target));
         assertThat(adoptions)
-                .containsExactly(List.of(
-                        new WorkCopyGenerations.FoundPart("summary", lost.nativeRef(), lost.threadRef(), lost.key())));
+                .containsExactly(List.of(new WorkCopyGenerations.FoundPart(
+                        "summary", lost.nativeRef(), lost.threadRef(), lost.key(), 2, null)));
         assertThat(action(approved)).containsEntry("state", "CANCELLED");
         assertRead(target);
     }
@@ -201,8 +206,8 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
     void theFirstCopyAfterRestoreUsesAGenerationAboveBothProviderMarkers() {
         long workspaceId = workspace.getId();
         var source = new WorkCopyDelivery(workspaceId, "github:123#31", developerId);
-        generations.raiseFloor(workspaceId, developerId, source.lane(), 2);
-        generations.raiseFloor(workspaceId, developerId, source.lane(), 1);
+        workCopies.raiseFloor(workspaceId, developerId, source.lane(), 2);
+        workCopies.raiseFloor(workspaceId, developerId, source.lane(), 1);
 
         prepare(false);
 
@@ -221,11 +226,9 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
     void refusesAnExhaustedFloorAndNeverWrapsTheNextGeneration() {
         long workspaceId = workspace.getId();
         var source = new WorkCopyDelivery(workspaceId, "github:123#31", developerId);
-        assertThatThrownBy(() -> generations.raiseFloor(workspaceId, developerId, source.lane(), Integer.MAX_VALUE))
-                .isInstanceOf(InvalidDataAccessApiUsageException.class)
-                .hasCauseInstanceOf(IllegalArgumentException.class)
-                .hasMessage("A provider generation must leave room for the next copy.");
-        generations.raiseFloor(workspaceId, developerId, source.lane(), Integer.MAX_VALUE - 1);
+        assertThatThrownBy(() -> workCopies.raiseFloor(workspaceId, developerId, source.lane(), Integer.MAX_VALUE))
+                .isInstanceOf(IllegalArgumentException.class);
+        workCopies.raiseFloor(workspaceId, developerId, source.lane(), Integer.MAX_VALUE - 1);
         var tx = new TransactionTemplate(transactionManager);
         Integer last = tx.execute(status -> generations.next(workspaceId, developerId, source.lane()));
         assertThat(last).isEqualTo(Integer.MAX_VALUE);
@@ -252,7 +255,7 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
         var read = new DeliveryMarkers.Complete(List.of(draft));
 
         for (var marker : read.markers()) {
-            generations.raiseFloor(
+            workCopies.raiseFloor(
                     workspaceId,
                     developerId,
                     Objects.requireNonNull(marker.lane()),
@@ -274,7 +277,7 @@ class RestoreTwoGenerationsTest extends AbstractFeedbackRestoreIntegrationTest {
     void accountPurgeRemovesAFloorWithNoFeedbackOrAction() {
         long workspaceId = workspace.getId();
         var source = new WorkCopyDelivery(workspaceId, "github:123#31", developerId);
-        generations.raiseFloor(workspaceId, developerId, source.lane(), 2);
+        workCopies.raiseFloor(workspaceId, developerId, source.lane(), 2);
 
         data.eraseAccount(developerId);
 

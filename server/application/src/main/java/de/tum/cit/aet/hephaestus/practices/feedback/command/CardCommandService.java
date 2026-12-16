@@ -9,17 +9,21 @@ import static de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandRe
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCardService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.CardCommandDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardDTO.CardProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
+import de.tum.cit.aet.hephaestus.practices.spi.OnWorkCopyDeadline;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
@@ -44,9 +48,13 @@ public class CardCommandService {
     /** The note of the person's withdrawal decision; a withdrawal needs a reason or a note. */
     static final String WITHDRAW_NOTE = "Withdrawn from the practice page.";
 
+    /** The note of the person's restore decision; a restore needs a note. */
+    static final String RESTORE_NOTE = "Posted again from the practice page.";
+
     private final FeedbackCardService cards;
     private final FeedbackRepository feedback;
     private final FeedbackDecisionService decisions;
+    private final FeedbackStoreService store;
     private final CardCommandRepository commands;
     private final PersonDataWriteFence privacy;
     private final Clock clock;
@@ -91,12 +99,21 @@ public class CardCommandService {
         if (!read.card().allowedCommands().contains(request.command()))
             throw new CardCommandRejectedException(NOT_ALLOWED_NOW);
         var copy = Objects.requireNonNull(read.row(), "A card that allows a command reads a copy.");
-        // WITHDRAW is the only command that a card allows before the person's POST_EXACT.
-        decisions.decide(
-                workspaceId,
-                copy.getId(),
-                read.developerId(),
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, WITHDRAW_NOTE, null));
+        // The column keeps microseconds, so the first answer equals every later read.
+        Instant confirmedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        // The card allows each command from one state only, so the state says what the command does (§ 4.3).
+        switch (read.card()) {
+            case FeedbackCardDTO.Posted _ -> decide(copy, read.developerId(), FeedbackDecisionAction.WITHDRAW);
+            // The person's own withdrawal takes main's restore path, with no deadline (G15).
+            case FeedbackCardDTO.Withdrawn _ -> decide(copy, read.developerId(), FeedbackDecisionAction.RESTORE);
+            case FeedbackCardDTO.DeadlinePassed _ -> {
+                // A refused post records only its check, and the rollback of the rejection undoes it.
+                if (!store.postExact(copy, confirmedAt.plus(OnWorkCopyDeadline.AFTER_SEAL)))
+                    throw new CardCommandRejectedException(NOT_ALLOWED_NOW);
+            }
+            default ->
+                throw new IllegalStateException("No command from " + read.card().copyState());
+        }
         var command = CardCommand.builder()
                 .operationId(request.operationId())
                 .workspaceId(workspaceId)
@@ -104,8 +121,7 @@ public class CardCommandService {
                 .copyFeedbackId(copy.getId())
                 .command(request.command())
                 .state(CardCommandState.PENDING)
-                // The column keeps microseconds, so the first answer equals every later read.
-                .confirmedAt(clock.instant().truncatedTo(ChronoUnit.MICROS))
+                .confirmedAt(confirmedAt)
                 .build();
         // Nothing stored: the ID came first from a request on another copy, and the rollback undoes the decision.
         if (commands.insertPending(
@@ -119,14 +135,28 @@ public class CardCommandService {
         return CardCommandDTO.of(command);
     }
 
-    /** A command confirmed on the copy that this card reads, with the card's uniform not-found answer. */
+    /**
+     * A command confirmed on this card, or on the copy that this card reads, with the card's uniform not-found answer.
+     * The card that confirmed it still reads it after an edit replaces its copy.
+     */
     @Transactional(readOnly = true)
     public CardCommandDTO command(long workspaceId, UUID feedbackId, UUID operationId) {
         var row = cards.read(workspaceId, feedbackId).row();
-        if (row == null) throw unknown(feedbackId);
-        return commands.findByOperationIdAndWorkspaceIdAndCopyFeedbackId(operationId, workspaceId, row.getId())
+        return commands.findById(operationId)
+                .filter(command -> command.getWorkspaceId() == workspaceId
+                        && (command.getFeedbackId().equals(feedbackId)
+                                || (row != null && command.getCopyFeedbackId().equals(row.getId()))))
                 .map(CardCommandDTO::of)
                 .orElseThrow(() -> unknown(feedbackId));
+    }
+
+    private void decide(Feedback copy, long developerId, FeedbackDecisionAction action) {
+        decisions.decide(
+                copy.getWorkspaceId(),
+                copy.getId(),
+                developerId,
+                new FeedbackDecisionInput(
+                        action, null, action == FeedbackDecisionAction.WITHDRAW ? WITHDRAW_NOTE : RESTORE_NOTE, null));
     }
 
     private static List<CardProblemDTO> problems(FeedbackCardDTO card) {

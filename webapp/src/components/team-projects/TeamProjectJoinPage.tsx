@@ -56,7 +56,7 @@ export interface TeamProjectJoinPageProps {
 const DISCLOSURES: Record<TeamProjectDisclosure, string> = {
 	JOINING_MAKES_YOU_A_WORKSPACE_MEMBER: "Joining makes you a member of the workspace as well.",
 	TEAM_HISTORY_IS_SHARED: "You can read the team’s whole history, also from before you joined.",
-	COURSE_AI_RULE:
+	TEAM_AI_RULE:
 		"The team AI rule sets the AI that reviews the team’s work. Joining asks you no question about AI.",
 	PERSONAL_CONVERSATIONS_STAY_PRIVATE:
 		"Your own conversations with Hephaestus stay private. Joining shares none of them.",

@@ -280,6 +280,7 @@ export { deletePracticeDraftMutation } from "./react-query/deletePracticeDraft.g
 export { deletePracticeGroupMutation } from "./react-query/deletePracticeGroup.gen.js";
 export { deleteReviewScheduleMutation } from "./react-query/deleteReviewSchedule.gen.js";
 export { dismissMemberOnboardingMutation } from "./react-query/dismissMemberOnboarding.gen.js";
+export { dismissRestoreNoticeMutation } from "./react-query/dismissRestoreNotice.gen.js";
 export {
 	downloadDataExportOptions,
 	downloadDataExportQueryKey,
@@ -592,6 +593,10 @@ export {
 	getRepositoriesToMonitorOptions,
 	getRepositoriesToMonitorQueryKey,
 } from "./react-query/getRepositoriesToMonitor.gen.js";
+export {
+	getRestoreNoticeOptions,
+	getRestoreNoticeQueryKey,
+} from "./react-query/getRestoreNotice.gen.js";
 export { getReviewOptions, getReviewQueryKey } from "./react-query/getReview.gen.js";
 export {
 	getReviewFeedbackOptions,
@@ -844,6 +849,10 @@ export {
 	listPracticeGroupsOptions,
 	listPracticeGroupsQueryKey,
 } from "./react-query/listPracticeGroups.gen.js";
+export {
+	listPracticeProposalsOptions,
+	listPracticeProposalsQueryKey,
+} from "./react-query/listPracticeProposals.gen.js";
 export {
 	listPracticeReleasesOptions,
 	listPracticeReleasesQueryKey,
