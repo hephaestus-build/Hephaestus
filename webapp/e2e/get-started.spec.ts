@@ -150,7 +150,9 @@ test("at 320 px Get started is a line in the page, and the example keeps to its 
 	const sectionHeading = section.getByRole("heading", { level: 2, name: "Get started" });
 	await expect(sectionHeading).toBeFocused();
 	await expect(sectionHeading).toBeInViewport();
-	await expect(section.getByText("You chose In-house.", { exact: true })).toBeVisible();
+	await expect(
+		page.getByText("You chose In-house. Change it whenever you like.", { exact: true }),
+	).toBeVisible();
 	await shot(page, "320-get-started-page");
 
 	const example = section.getByRole("link", { name: "Follow an example of feedback" });
