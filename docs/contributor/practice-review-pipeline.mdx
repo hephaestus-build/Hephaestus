@@ -1432,7 +1432,7 @@ An attempt freezes its route before its first call: the payer, the model, the co
 The instance catalog and each workspace's own catalog number their rows apart, so the same IDs can name a model in each.
 Every later match of the route compares the catalog too: the dispatch fence, the lease check, and the check that the route is still current.
 A person's own model is always an instance model.
-The route freezes a person's model limits, and reads a workspace model's limits again for each call.
+The route freezes a person's model limits. For a route that the workspace pays for, each call reads the model's limits again.
 
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
 `ReviewCallRefusals` ends, counts and logs the refusal for all three.

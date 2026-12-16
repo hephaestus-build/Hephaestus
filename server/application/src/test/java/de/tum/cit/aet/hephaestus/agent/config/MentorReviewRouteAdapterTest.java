@@ -57,6 +57,26 @@ class MentorReviewRouteAdapterTest {
                         FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L)));
     }
 
+    /**
+     * A workspace may bind the instance's model, and the workspace still pays: the route freezes the instance's catalog,
+     * and only that catalog's model with these ids still routes.
+     */
+    @Test
+    void shouldFreezeTheInstanceCatalogForAnInstanceModelThatTheWorkspacePaysFor() {
+        var person = new ReviewScope.Personal(ACCOUNT);
+        var instance = binding(UsageFundingSource.INSTANCE, 11L, 12L);
+        when(routing.binding(WORKSPACE, ModelPurpose.PRACTICE_REVIEW, ACCOUNT)).thenReturn(Optional.of(instance));
+
+        assertThat(routes.admitReview(person, REVIEW))
+                .isEqualTo(
+                        new RouteAdmission.Admitted(FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, 11L, 12L)));
+        assertThat(routes.routes(person, REVIEW, FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, 11L, 12L)))
+                .isTrue();
+        assertThat(routes.routes(person, REVIEW, FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L)))
+                .as("the workspace's model with the same ids")
+                .isFalse();
+    }
+
     /** A team's review on the course-approved model is admitted on that model. */
     @Test
     void shouldAdmitATeamsReviewOnlyOnTheCourseApprovedModel() {
@@ -189,10 +209,14 @@ class MentorReviewRouteAdapterTest {
     }
 
     private WorkspaceModelAssignment binding(long model, long connection) {
+        return binding(UsageFundingSource.WORKSPACE, model, connection);
+    }
+
+    private WorkspaceModelAssignment binding(UsageFundingSource scope, long model, long connection) {
         var binding = mock(WorkspaceModelAssignment.class);
         when(models.connectionRef(binding))
-                .thenReturn(
-                        new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, connection, model, WORKSPACE));
+                .thenReturn(new LlmModelResolver.ConnectionRef(
+                        scope, connection, model, scope == UsageFundingSource.WORKSPACE ? WORKSPACE : null));
         when(models.resolveIfAvailable(binding))
                 .thenReturn(new ResolvedLlmModel(
                         "https://models.invalid",
