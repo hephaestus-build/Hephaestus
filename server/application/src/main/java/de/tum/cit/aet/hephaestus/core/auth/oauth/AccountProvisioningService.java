@@ -244,16 +244,10 @@ public class AccountProvisioningService {
                 created.getPrimaryEmailVerifiedAt() != null);
         Account result = promoteIfBootstrapAdmin(created, registrationId, subject, bootstrapLogin);
         if (result.getAppRole() != Account.AppRole.APP_ADMIN && adminBootstrapPolicy.isConfigured()) {
-            // Cold-start aid: a new account on an allowlist-configured instance that did NOT
-            // match.
-            // Logs the provider subject, not the username, so a mis-listed first admin can self-diagnose in one line
-            // instead of silently landing as a plain USER with no Admin nav.
             log.info(
-                    "auth.bootstrap: new accountId={} did NOT match bootstrap-admins"
-                            + " (provider={} subject={}). Add 'provider:subject' to grant APP_ADMIN.",
+                    "auth.bootstrap: new accountId={} did not match bootstrap-admins (provider={})",
                     result.getId(),
-                    registrationId,
-                    subject);
+                    registrationId);
         }
         return new ProvisionResult(result, false);
     }
