@@ -3,9 +3,18 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.AccountDeletionAdmission;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
+import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
@@ -69,6 +78,18 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ObjectMapper mapper;
+
+    @Autowired
+    private AccountDeletionAdmission admission;
+
+    @Autowired
+    private PersonDataService personData;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityProviderRepository identityProviders;
 
     private Scenario scenario;
     private Scenario otherDeveloper;
@@ -221,6 +242,97 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 .hasMessageContaining("in review " + migrated.getReviewId())
                 .hasMessageContaining("(workspace " + migrated.getWorkspaceId() + ")")
                 .hasMessageContaining("/practices/reviews/feedback/" + feedback + "/recheck");
+    }
+
+    /**
+     * A member deletes their account while another developer's migrated copy, in a workspace that the member left, has
+     * an unresolved provider write. The erasure is admitted with its hold and waits for an administrator, whose request
+     * page names the copy. Resume names it again until its delivery check settles it, and then finishes the erasure.
+     */
+    @Test
+    void shouldAdmitAnAccountDeletionThatWaitsForAnUnresolvedMigratedCopy() {
+        var left = data.scenario();
+        long member = Objects.requireNonNull(scenario.account().getId());
+        jdbc.update(
+                "INSERT INTO membership(workspace_id,account_id,joined_at,left_at)"
+                        + " VALUES (?,?,CURRENT_TIMESTAMP-interval '1 day',CURRENT_TIMESTAMP)",
+                left.workspace().getId(),
+                member);
+        var migrated = migrated(left);
+        UUID feedback = migratedFeedback(migrated);
+        UUID copy = startedCopy(feedback, migrated.getWorkspaceId());
+        long provider = Objects.requireNonNull(identityProviders
+                .saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.migrated-admission.example"))
+                .getId());
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,team_key,linked_at,linked_via)"
+                        + " VALUES (?,?,'4711','',now(),'MANUAL')",
+                member,
+                provider);
+
+        assertThat(admission.needsAdministrator(member))
+                .as("the member learns only that an administrator finishes the deletion")
+                .isTrue();
+
+        UUID request = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
+                UUID.class,
+                Long.toString(member)));
+        var stopped = personData.get(request);
+        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
+        assertThat(stopped.copies())
+                .as("the request page names the copy and its delivery check")
+                .contains(new PersonDataService.ListedCopy(
+                        migrated.getWorkspaceId(),
+                        FeedbackCopyCleanupCustody.unresolvedLocator(
+                                feedback.toString(), copy.toString(), FeedbackCopyKind.LINE_NOTE),
+                        PersonDataService.CopyHandler.ADMINISTRATOR));
+        assertThat(count("SELECT count(*) FROM identity_restriction WHERE active_request_id=?", request))
+                .as("the hold is in place")
+                .isOne();
+        assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, member))
+                .isNotEqualTo("DELETED");
+        assertThat(summary(migrated)).as("nothing is erased yet").isEqualTo(MIGRATED_SUMMARY);
+
+        long administrator = administrator();
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Feedback copy " + copy)
+                .hasMessageContaining("select Check delivery");
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+
+        // The delivery check proved the copy absent.
+        jdbc.update("UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id=?", copy);
+        personData.requestErasure(request, administrator, false, false);
+        personData.run(request);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(summary(migrated)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
+    }
+
+    /**
+     * A person without an account, known by the source ids of their work, was active in each workspace that holds an
+     * item of those sources.
+     */
+    @Test
+    void shouldClearAMigratedResultInAWorkspaceThatHoldsAnItemOfTheErasedPersonsSources() {
+        var elsewhere = data.scenario();
+        var migrated = migrated(data.onOtherWork(elsewhere));
+        var unrelated = migrated(data.scenario());
+
+        erase(new PersonScope(
+                null,
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(Objects.requireNonNull(elsewhere.item().getSourceId()))));
+
+        assertThat(summary(migrated)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
+        assertThat(summary(unrelated)).isEqualTo(MIGRATED_SUMMARY);
     }
 
     @Test
@@ -427,6 +539,12 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 otherDeveloper.account(),
                 otherDeveloper.practice(),
                 data.onOtherWork(otherDeveloper).item());
+    }
+
+    private long administrator() {
+        var administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        return Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
     }
 
     private long developerId() {

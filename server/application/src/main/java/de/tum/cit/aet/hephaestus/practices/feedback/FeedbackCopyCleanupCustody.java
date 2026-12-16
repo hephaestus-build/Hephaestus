@@ -1,16 +1,17 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 @Service
 @RequiredArgsConstructor
@@ -49,24 +50,41 @@ public class FeedbackCopyCleanupCustody {
                             workspaceId,
                             String.valueOf(row.get().getReviewId()),
                             id.toString(),
-                            String.valueOf(copy.getId()));
+                            String.valueOf(copy.getId()),
+                            copy.getKind());
             }
         }
     }
 
     /**
      * The refusal for a copy whose provider write started and that no receipt settled. Every caller that waits for such
-     * a copy gives this text: it names the copy and the delivery check that settles it.
+     * a copy gives this text: it names the copy and what settles it, the delivery check for a copy on the work and the
+     * turn's receipt for an answer. A person erasure lists the copy by {@link #unresolvedLocator}.
      */
-    public static ResponseStatusException unresolvedCopy(
-            long workspaceId, @Nullable String reviewId, String feedbackId, String copyId) {
-        return new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Feedback copy " + copyId + " of feedback " + feedbackId
-                        + (reviewId == null ? "" : " in review " + reviewId)
-                        + " (workspace " + workspaceId + ") has an unresolved provider write."
-                        + " Open that feedback and select Check delivery, or send POST"
-                        + " /api/workspaces/{workspaceSlug}/practices/reviews/feedback/" + feedbackId + "/recheck."
-                        + " Try again when the check has confirmed the copy or proved it absent.");
+    public static PersonDataCopyUnresolved unresolvedCopy(
+            long workspaceId,
+            @Nullable String reviewId,
+            String feedbackId,
+            String copyId,
+            @Nullable FeedbackCopyKind kind) {
+        String copy = "Feedback copy " + copyId + " of feedback " + feedbackId
+                + (reviewId == null ? "" : " in review " + reviewId) + " (workspace " + workspaceId + ")";
+        return new PersonDataCopyUnresolved(
+                kind == FeedbackCopyKind.CHAT_TURN
+                        ? copy + " is in an answer of Hephaestus that has no receipt yet."
+                                + " Try again when the answer's turn has ended and its receipt settled the copy."
+                        : copy + " has an unresolved provider write."
+                                + " Open that feedback and select Check delivery, or send POST"
+                                + " /api/workspaces/{workspaceSlug}/practices/reviews/feedback/" + feedbackId
+                                + "/recheck. Try again when the check has confirmed the copy or proved it absent.",
+                List.of(new ExternalDelivery(workspaceId, unresolvedLocator(feedbackId, copyId, kind))));
+    }
+
+    /** How the person data request page lists a copy whose provider write is unresolved. */
+    public static String unresolvedLocator(String feedbackId, String copyId, @Nullable FeedbackCopyKind kind) {
+        return "Feedback copy " + copyId + " of feedback " + feedbackId
+                + (kind == FeedbackCopyKind.CHAT_TURN
+                        ? ": an answer without a receipt. Wait until its turn has ended."
+                        : ": unresolved provider write. Open that feedback and select Check delivery.");
     }
 }

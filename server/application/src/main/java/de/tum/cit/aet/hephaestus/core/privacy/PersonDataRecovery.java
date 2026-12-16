@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -420,7 +421,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                 // listed it before that confirmation. Only a fact written before #5824, which had no rebuild, did not.
                 if (request.getState() == PersonDataRequest.State.FAILED
                         && RestoredPersonErasures.WAITING_FOR_ADMINISTRATOR.equals(request.getFailureCode()))
-                    service.requestErasureInRecovery(
+                    resumeInRecovery(
                             id,
                             Objects.requireNonNull(administrator),
                             subject.externalCopiesRemoved(),
@@ -475,7 +476,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         Set<PersonIdentity> held = new HashSet<>();
         for (UUID id : interrupted) {
             // A replayed resolution covers a copy that recovery's rebuild found, as in reapplyPeople.
-            service.requestErasureInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+            resumeInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
             var finished = finish(id, true, resolution, settled);
             if (finished.waiting()) held.addAll(scope(id).identities());
             outcome = outcome.plus(finished);
@@ -484,8 +485,22 @@ final class PersonDataRecovery implements SmartLifecycle {
                 identities.stream().filter(identity -> !held.contains(identity)).toList();
         if (rest.isEmpty()) return outcome;
         UUID id = service.preview(administratorId, null, rest).request().getId();
-        service.requestErasureInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+        resumeInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
         return outcome.plus(finish(id, true, resolution, settled));
+    }
+
+    /**
+     * Starts or resumes a replayed erasure with the administrator's replayed resolution. A copy whose provider write is
+     * unresolved leaves the erasure admitted and waiting for an administrator with its hold: only a running server can
+     * check the copy's delivery, so it does not stop startup.
+     */
+    private void resumeInRecovery(
+            UUID id, long administratorId, boolean externalCopiesRemoved, boolean externalCopiesUnconfirmed) {
+        try {
+            service.requestErasureInRecovery(id, administratorId, externalCopiesRemoved, externalCopiesUnconfirmed);
+        } catch (PersonDataCopyUnresolved unresolved) {
+            // The request records the wait, and finish counts it as waiting for an administrator.
+        }
     }
 
     private PersonScope scope(UUID request) {
