@@ -56,6 +56,7 @@ Cross-check each fact with the restricted incident record.
 
 The event gives the kind as `privacy.journal.kind`, the entry ID as `privacy.journal.entry.id` and the recording time as `privacy.journal.recorded.at`.
 Its `privacy.journal.target.ids` field lists validated internal targets when the fact has them.
+Its `privacy.journal.id.marks` field gives the highest ID of each ID sequence when the journal recorded the fact.
 Use the incident record for provider identities and research subject links.
 
 Keep any research subject links in protected recovery records for the backup retention period.
@@ -67,6 +68,11 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 2. For each fact, give its `kind` and its `refs`, as the table below lists them.
    Give `entryId` from the object or from the event's `privacy.journal.entry.id`.
    Give `recordedAt` from the fact's object in the journal bucket, or from the event's `privacy.journal.recorded.at`.
+   Give `idMarks` from the event's `privacy.journal.id.marks`. The object in the journal bucket does not have it.
+   A fact without `idMarks` is valid: the recovery then uses only the IDs that the facts name.
+   Events that you do not list as facts also carry marks.
+   Put the highest mark of each sequence over all events after the restore point into the `idMarks` of one listed fact.
+   Recovery keeps the highest mark of each sequence.
    Do not copy the object's `version` field into the fact.
    Recovery skips a fact whose entry ID the restored journal already holds.
    It also skips a fact recorded before the restored journal's prune boundary: the backup holds its effect.
@@ -254,7 +260,11 @@ The manifest has this structure:
       "entryId": "4b8e2f61-0c3d-4a7e-9b15-6d2f8a1c3e47",
       "kind": "CONNECTION_ERASED",
       "recordedAt": "2026-11-01T02:10:00Z",
-      "refs": {"workspaceId": 3, "connectionId": 17}
+      "refs": {"workspaceId": 3, "connectionId": 17},
+      "idMarks": {
+        "account": 64, "connection": 18, "consent_decision": 40, "item": 920, "repository": 310,
+        "repository_to_monitor": 12, "slack_message": 5120, "workspace": 5
+      }
     },
     {
       "entryId": "0d6c8f2a-5b41-4e93-a7c0-2f9b1d4e6a58",
@@ -426,9 +436,19 @@ The patch mounts the manifest from a Secret and adds the `erasure-recovery` prof
 It sets `AGENT_ENABLED=false`, so the server starts no sandbox.
 It keeps the readiness probe, removes the startup and liveness probes, and sets the rollout progress deadline to one day.
 
-Before it replays a fact, the recovery moves the account ID sequence past every account that the manifest names.
-After a restore, a new account never takes an ID that the privacy journal names.
-The runtime role needs `UPDATE` on the sequence `account_id_seq`, which `database-roles.sql` grants.
+Before it replays a fact, the recovery moves each ID sequence past every ID that the journal recorded.
+These are the IDs that the facts name and the `idMarks` of each fact.
+A new row thus never takes an ID that the journal recorded.
+The sequences are those of `account`, `workspace`, `connection`, `repository`, `repository_to_monitor`, `item`, `slack_message` and `consent_decision`.
+
+The recovery also keeps the next 1,000 IDs of each sequence free.
+Rows that were written after the last fact or after the backup can have these IDs.
+Each insert attempt uses an ID, also one that writes no row, such as a repeated sync of a known item.
+A busy instance can use more than 1,000 IDs after the last fact with only a few new rows.
+A new row can then take the ID of a row from that time, which no fact names.
+
+A restart of the recovery moves each sequence again and skips more IDs.
+The runtime role needs `UPDATE` on each of these sequences, which `database-roles.sql` grants.
 
 The Secret holds private identities, so give namespace access only to the recovery operators.
 A Secret holds less than 1 MiB.
@@ -693,10 +713,10 @@ It does not quote the manifest or the identities.
 1. Keep the other Deployments stopped and external egress denied.
 2. Correct the cause that the reason names:
    - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format. See [Write the manifest](#write-the-manifest).
-   - For `MANIFEST_INVALID`, check the facts. A fact kind that this release does not know also gives this reason.
+   - For `MANIFEST_INVALID`, check the facts. A fact kind or an `idMarks` sequence that this release does not know also gives this reason.
      Restore with the release that wrote the journal.
    - For `JOURNAL_STEP_MISSING`, remove each fact whose kind the table in [Write the manifest](#write-the-manifest) does not list. Keep it in the incident record.
-   - For `ACCOUNT_IDS`, give the runtime role `UPDATE` on the sequence `public.account_id_seq`, as `database-roles.sql` does. The recovery replayed no fact.
+   - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names, as `database-roles.sql` does. The recovery replayed no fact.
    - For `BACKGROUND_WORK`, remove the setting that turns background work on beside the profile, such as `HEPHAESTUS_BACKGROUND_WORK_ENABLED`.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
    - For `ERASURE_INCOMPLETE` on a disconnect, turn on the integration of that connection for the recovery run. Without it, nothing can erase its data.

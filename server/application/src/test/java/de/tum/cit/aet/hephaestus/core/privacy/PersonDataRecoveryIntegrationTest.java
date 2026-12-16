@@ -317,6 +317,31 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
     }
 
+    /**
+     * A runtime role that cannot move an ID sequence stops the recovery before its first fact. The monitor sequence
+     * stands for every sequence that a fact can name: the application role keeps its use of the sequence meanwhile.
+     */
+    @Test
+    void shouldReplayNothingWhenTheRuntimeRoleCannotMoveAnIdSequence(CapturedOutput output) throws Exception {
+        long blocked = account("Blocked after the recovery point, before a sequence that cannot move");
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"ACCOUNT_SUSPENDED","refs":{"accountId":%d}}]}
+                """.formatted(blocked));
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("REVOKE UPDATE ON SEQUENCE public.repository_to_monitor_id_seq FROM "
+                + PostgreSQLTestContainer.APP_USER);
+        try {
+            assertBlocked(manifest);
+        } finally {
+            owner.execute("GRANT UPDATE ON SEQUENCE public.repository_to_monitor_id_seq TO "
+                    + PostgreSQLTestContainer.APP_USER);
+        }
+
+        assertThat(output).contains("ID_SEQUENCES").doesNotContain("ERASURE_INCOMPLETE");
+        assertThat(accounts.findById(blocked).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+    }
+
     /** #4968 B1: a self-deletion after the recovery point is erased before the first read, with no administrator. */
     @Test
     void shouldEraseAnAccountAgainWithoutAnAdministrator() throws Exception {

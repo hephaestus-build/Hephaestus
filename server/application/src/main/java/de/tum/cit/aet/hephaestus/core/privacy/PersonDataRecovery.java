@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,7 +61,7 @@ final class PersonDataRecovery implements SmartLifecycle {
         MANIFEST_INVALID,
         IDENTITY_INVALID,
         JOURNAL_STEP_MISSING,
-        ACCOUNT_IDS,
+        ID_SEQUENCES,
         ERASURE_INCOMPLETE
     }
 
@@ -178,7 +179,11 @@ final class PersonDataRecovery implements SmartLifecycle {
                 throw new IllegalStateException();
             }
             List<Replay> declared = new ArrayList<>();
-            for (var fact : facts) declared.add(replay(fact, manifest.restorePoint(), strict, now));
+            Map<JournalIdSequence, Long> idMarks = new EnumMap<>(JournalIdSequence.class);
+            for (var fact : facts) {
+                declared.add(replay(fact, manifest.restorePoint(), strict, now));
+                JournalIdSequence.merge(idMarks, fact.idMarks());
+            }
             List<Replay> replays = journal.unapplied(declared);
             reason = FailureReason.JOURNAL_STEP_MISSING;
             if (replays.stream().anyMatch(replay -> !RecoveryOrder.STEPS.contains(replay.kind())))
@@ -192,8 +197,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             Long administrator = manifest.administratorAccountId();
             if (subjects.stream().anyMatch(Subject::needsAdministrator)
                     && (administrator == null || administrator <= 0)) throw new IllegalStateException();
-            reason = FailureReason.ACCOUNT_IDS;
-            journal.reserveAccountIds(declared);
+            reason = FailureReason.ID_SEQUENCES;
+            journal.reserveIds(declared, idMarks);
             reason = FailureReason.ERASURE_INCOMPLETE;
             steps.reapply(replays, manifest.restorePoint());
             int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());
