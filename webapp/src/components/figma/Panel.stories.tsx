@@ -9,7 +9,21 @@ import template from "../../../../figma-plugin/src/ui.html?raw";
 
 const meta = preview.meta({ parameters: { layout: "centered" } });
 
-type State = "connect" | "ready" | "empty" | "waiting" | "error" | "feedback";
+type State = "connect" | "ready" | "empty" | "waiting" | "error" | "feedback" | "badges";
+
+const badges = [
+	{ tag: "h3", text: "Outcome" },
+	{ tag: "span", kind: "outcome", code: "MET", text: "Met" },
+	{ tag: "span", kind: "outcome", code: "NOT_MET", text: "Not met" },
+	{ tag: "span", kind: "outcome", code: "DOES_NOT_APPLY", text: "Does not apply" },
+	{ tag: "span", kind: "outcome", code: "COULD_NOT_DETERMINE", text: "Could not determine" },
+	{ tag: "h3", text: "Severity" },
+	{ tag: "span", kind: "severity", code: "CRITICAL", text: "Critical" },
+	{ tag: "span", kind: "severity", code: "MAJOR", text: "Major" },
+	{ tag: "span", kind: "severity", code: "MINOR", text: "Minor" },
+	{ tag: "span", kind: "severity", code: "TRIVIAL", text: "Trivial" },
+	{ tag: "span", kind: "severity", code: "FUTURE", text: "For discussion" },
+] as const;
 
 /** Render the plugin document without starting its Figma bridge or its sign-in flow. */
 function panel(state: State, dark = false) {
@@ -18,9 +32,13 @@ function panel(state: State, dark = false) {
 		"text/html",
 	);
 	root.querySelector("script")?.remove();
+	const colors = root.documentElement.style;
+	colors.setProperty("--figma-color-bg-success-tertiary", dark ? "#0a4c26" : "#cff7d3");
+	colors.setProperty("--figma-color-bg-danger-tertiary", dark ? "#60332a" : "#ffe2e0");
+	colors.setProperty("--figma-color-bg-warning-tertiary", dark ? "#5c4100" : "#fff1c2");
 	if (dark) {
 		root.documentElement.className = "figma-dark";
-		root.documentElement.style.cssText =
+		colors.cssText +=
 			"--figma-color-bg:#2c2c2c;--figma-color-text:#fff;--figma-color-text-secondary:#ccc;--figma-color-border:#515151;--figma-color-bg-secondary:#383838;--figma-color-bg-brand-tertiary:#213e55";
 	}
 	const action = byId("session-action", HTMLButtonElement, root);
@@ -40,21 +58,23 @@ function panel(state: State, dark = false) {
 	drawReview(root, state);
 	return (
 		<iframe
-			title="FigJam panel"
+			title={dark ? "FigJam panel in dark mode" : "FigJam panel"}
 			sandbox="allow-same-origin"
 			width="400"
-			height="520"
+			height={state === "badges" ? 640 : 520}
 			srcDoc={root.documentElement.outerHTML}
 		/>
 	);
 }
 
 function drawReview(root: Document, state: State) {
+	const badgeSamples = state === "badges" ? [...badges] : [];
 	const messages = {
 		connect: "",
 		empty: "",
 		ready: "",
 		feedback: "",
+		badges: "",
 		waiting: "Reading the review…",
 		error: "We could not read the review just now. We will try again.",
 	};
@@ -70,7 +90,7 @@ function drawReview(root: Document, state: State) {
 		message: messages[state],
 		retry: false,
 		latest: false,
-		checkAgain: ["feedback", "waiting", "error"].includes(state),
+		checkAgain: ["feedback", "waiting", "error", "badges"].includes(state),
 		announcement: "",
 		result:
 			state === "feedback"
@@ -78,23 +98,23 @@ function drawReview(root: Document, state: State) {
 						{ tag: "h2", text: "Bike share, version 2" },
 						{ tag: "p", text: "Only Team Wheelie can read this." },
 						{ tag: "h3", text: "Stakeholders" },
-						{ tag: "span", text: "Not met" },
+						{ tag: "span", kind: "outcome", code: "NOT_MET", text: "Not met" },
 						{
 							tag: "p",
 							text: "Riders want a nearby bike. The repair crew needs a safe place to collect it.",
 						},
 						{ tag: "h4", text: "Cited in the work" },
 						{ tag: "small", text: "Sticky note: Find a bike" },
-						{ tag: "span", text: "Minor" },
+						{ tag: "span", kind: "severity", code: "MINOR", text: "Minor" },
 						{
 							tag: "aside",
 							text: "Show how a parked bike affects someone walking past with a stroller.",
 						},
 						{ tag: "h3", text: "Change over time" },
-						{ tag: "span", text: "Met" },
+						{ tag: "span", kind: "outcome", code: "MET", text: "Met" },
 						{ tag: "p", text: "You follow the rider from pickup to return." },
 					]
-				: [],
+				: badgeSamples,
 	});
 }
 
@@ -131,3 +151,11 @@ export const Ready = meta.story({
 });
 export const Feedback = meta.story({ render: () => panel("feedback") });
 export const DarkFeedback = meta.story({ render: () => panel("feedback", true) });
+export const BadgeTones = meta.story({
+	render: () => (
+		<div className="flex flex-wrap justify-center gap-4">
+			{panel("badges")}
+			{panel("badges", true)}
+		</div>
+	),
+});

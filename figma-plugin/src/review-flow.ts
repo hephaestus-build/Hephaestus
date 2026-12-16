@@ -23,11 +23,10 @@ export interface Choice {
 	label: string;
 }
 
-/** One line of the open review: a heading, or a paragraph of the server's own words. */
-export interface Line {
-	tag: "h2" | "h3" | "h4" | "span" | "p" | "aside" | "small" | "footer";
-	text: string;
-}
+/** The server supplies the words. Only badges also need a machine code. */
+export type Line =
+	| { tag: "h2" | "h3" | "h4" | "p" | "aside" | "small" | "footer"; text: string }
+	| { tag: "span"; kind: "outcome" | "severity"; code: string; text: string };
 
 export interface ReviewView {
 	/** The section shows only while the account is connected. */
@@ -167,7 +166,7 @@ function resultLines(review: HostReview, title: string): Line[] {
 	for (const observation of review.observations) {
 		lines.push(
 			{ tag: "h3", text: observation.practiceName },
-			{ tag: "span", text: observation.outcomeText },
+			{ tag: "span", kind: "outcome", code: observation.outcome, text: observation.outcomeText },
 		);
 		if (observation.summary !== undefined) {
 			lines.push({ tag: "p", text: observation.summary });
@@ -181,8 +180,8 @@ function resultLines(review: HostReview, title: string): Line[] {
 				text: snapshotId === undefined ? "No longer available" : (label ?? "An unnamed element"),
 			});
 		}
-		for (const { severityText, summary } of observation.problems) {
-			lines.push({ tag: "span", text: severityText });
+		for (const { severity, severityText, summary } of observation.problems) {
+			lines.push({ tag: "span", kind: "severity", code: severity, text: severityText });
 			if (summary !== undefined) {
 				lines.push({ tag: "aside", text: summary });
 			}

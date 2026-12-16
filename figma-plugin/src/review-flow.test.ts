@@ -565,6 +565,14 @@ await test("the result shows the server's texts and says when there is nothing t
 			.map(({ tag }) => tag),
 		["h3", "span", "p", "h4", "small", "small", "small", "span", "aside", "span"],
 	);
+	assert.deepEqual(
+		h.flow.view().result.filter(({ tag }) => tag === "span"),
+		[
+			{ tag: "span", kind: "outcome", code: "NOT_MET", text: "Not met" },
+			{ tag: "span", kind: "severity", code: "MAJOR", text: "Important" },
+			{ tag: "span", kind: "severity", code: "MINOR", text: "Minor" },
+		],
+	);
 	assert.deepEqual(lines.slice(3), [
 		"Check your work",
 		"Not met",
@@ -589,6 +597,24 @@ await test("the result shows the server's texts and says when there is nothing t
 	await h.flow.checkAgain();
 	lines = h.flow.view().result.map(({ text }) => text);
 	assert.deepEqual(lines.slice(3), ["The work ended and its evidence is gone."]);
+});
+
+await test("badge tones use the host codes and keep the server's words for unknown codes", () => {
+	const badges = textElements(
+		[
+			{ tag: "span", kind: "outcome", code: "MET", text: "Erfüllt" },
+			{ tag: "span", kind: "outcome", code: "FUTURE", text: "Met" },
+			{ tag: "span", kind: "severity", code: "MINOR", text: "Hinweis" },
+			{ tag: "span", kind: "severity", code: "MET", text: "Other" },
+		],
+		(_tag, tone) => ({ tone, textContent: "" }),
+	);
+	assert.deepEqual(badges, [
+		{ tone: "success", textContent: "Erfüllt" },
+		{ tone: "secondary", textContent: "Met" },
+		{ tone: "warning", textContent: "Hinweis" },
+		{ tone: "secondary", textContent: "Other" },
+	]);
 });
 
 await test("server text that holds HTML reaches the panel only as text", async () => {
