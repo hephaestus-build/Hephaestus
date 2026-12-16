@@ -29,7 +29,7 @@ const QUERY_CUT = 100;
  * the places in front of its control, frame by frame. The review settings page has the most such
  * controls, and a CI runner on a shared host runs it a few times slower than a developer machine, so
  * the timeout only catches a sweep that hangs. The sweep over the pages that open_page opens takes it
- * too: it renders a page again for each control.
+ * too: it renders a page again for each pressable button.
  */
 export const SWEEP_TIMEOUT = 300_000;
 
