@@ -77,8 +77,11 @@ export interface RunSeconds {
 
 /** The least share of the measured classes that the committed file names. Gradle hashes the rest. */
 export const MIN_COVERAGE = 0.95;
-/** How much the slowest numbered shard may exceed the median shard. */
-export const MAX_SHARD_EXCESS = 0.2;
+/**
+ * How much the slowest numbered shard may exceed the median shard. Every shard has the same task
+ * limit and runner speed varies, so the slowest shard sets the headroom of the whole suite.
+ */
+export const MAX_SHARD_EXCESS = 0.1;
 
 /** Durations rebuilt from several runs: each class keeps its mean over the runs that ran it. */
 export function rebuild(runs: readonly RunSeconds[], shards: number, now: Date): Durations {
