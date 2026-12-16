@@ -136,6 +136,7 @@ de.tum.cit.aet.hephaestus.conversation.ConversationRepository.findMemberWorkspac
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.holdsExclusively(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.lockScope(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.shareHistory(java.lang.String)
+de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryLockScope(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryShare(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper
 de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.commitWithoutFlushWait()

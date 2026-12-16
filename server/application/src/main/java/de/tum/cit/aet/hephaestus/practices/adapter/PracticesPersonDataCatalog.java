@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -515,8 +516,18 @@ public class PracticesPersonDataCatalog
                                                             row.columns().get("workspace_id"))))
                                             .add(UUID.fromString(Objects.requireNonNull(
                                                     row.columns().get("id"))));
+                                // This read only names the workspaces to fence. The feedback is read after the
+                                // results are locked, so feedback that commits during the fence wait is seen.
+                                Set<Long> fenced = new TreeSet<>(deleted.keySet());
+                                fenced.addAll(jdbc.queryForList(
+                                        "SELECT DISTINCT f.workspace_id FROM feedback f WHERE f.id IN("
+                                                + FEEDBACK_IDS_OF_COPIES + ")",
+                                        bindings(frozenScope),
+                                        Long.class));
+                                context.exclude(fenced);
+                                deleted.forEach(lateFeedback::lockResults);
                                 Map<Long, Set<UUID>> copying = new TreeMap<>();
-                                deleted.keySet().forEach(workspace -> ids(copying, workspace));
+                                fenced.forEach(workspace -> ids(copying, workspace));
                                 jdbc.query(
                                         "SELECT f.workspace_id,f.id FROM feedback f WHERE f.id IN("
                                                 + FEEDBACK_IDS_OF_COPIES + ")",
@@ -525,8 +536,10 @@ public class PracticesPersonDataCatalog
                                             ids(copying, row.getLong(1))
                                                     .add(Objects.requireNonNull(row.getObject(2, UUID.class)));
                                         });
+                                // Feedback in a workspace that only this read names committed during the wait. Its
+                                // fence comes after the result locks: a holder of it waits at the fences above
+                                // before it locks these rows.
                                 context.exclude(copying.keySet());
-                                deleted.forEach(lateFeedback::lockResults);
                                 long late = 0;
                                 for (var group : copying.entrySet())
                                     late += lateFeedback.delete(

@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -51,6 +52,19 @@ public class ConversationContextFence {
         if (workspaceIds.isEmpty()) return;
         workspaceIds.stream().distinct().sorted().forEach(workspaceId -> conversations.lockScope(key(workspaceId)));
         timeTheHold(workspaceIds);
+    }
+
+    /**
+     * {@link #exclude} for one workspace, without waiting. A caller that a person waits for takes it, so that another
+     * eraser's hold never rolls back what the person asked for.
+     *
+     * @return {@code false} while another transaction holds the fence: the caller defers what needs it
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean tryExclude(long workspaceId) {
+        if (!conversations.tryLockScope(key(workspaceId))) return false;
+        timeTheHold(List.of(workspaceId));
+        return true;
     }
 
     /** Whether this transaction holds the workspace's fence exclusively: a shared hold does not count. */

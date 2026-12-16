@@ -15,6 +15,8 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +34,7 @@ public class SlackPersonErasureService {
     private final ConnectionService connections;
     private final GitProviderRegistry providers;
     private final ConversationContextFence contextFence;
+    private final ApplicationEventPublisher events;
 
     public SlackPersonErasureService(
             SlackMessageRepository messageRepository,
@@ -40,7 +43,8 @@ public class SlackPersonErasureService {
             AgentActions actions,
             ConnectionService connections,
             GitProviderRegistry providers,
-            ConversationContextFence contextFence) {
+            ConversationContextFence contextFence,
+            ApplicationEventPublisher events) {
         this.messageRepository = messageRepository;
         this.threadRepository = threadRepository;
         this.conversationFeedbackErasure = conversationFeedbackErasure;
@@ -48,7 +52,11 @@ public class SlackPersonErasureService {
         this.connections = connections;
         this.providers = providers;
         this.contextFence = contextFence;
+        this.events = events;
     }
+
+    /** The conversation results about a person, which an opt-out erases once the context fence is free. */
+    public record OptOutResultErasure(long workspaceId, long accountId) {}
 
     @Transactional
     public void eraseAccount(long workspaceId, long accountId, @Nullable String slackUserId) {
@@ -78,25 +86,51 @@ public class SlackPersonErasureService {
 
     private void erasePersonInternal(long workspaceId, @Nullable Long accountId, @Nullable String slackUserId) {
         if (slackUserId != null && !slackUserId.isBlank()) eraseRecipient(workspaceId, slackUserId);
-        // The outbox actions come before the fence, and the fence before the messages and the derived results.
-        contextFence.exclude(List.of(workspaceId));
         int messagesBySlackId = slackUserId == null || slackUserId.isBlank()
                 ? 0
                 : messageRepository.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
         int messagesByAccountId =
                 accountId == null ? 0 : messageRepository.deleteByWorkspaceIdAndAuthorAccountId(workspaceId, accountId);
         int threadsPruned = accountId == null ? 0 : threadRepository.pruneParticipant(workspaceId, accountId);
-        int derived = accountId == null
-                ? 0
-                : conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, accountId);
+        // The person waits for this transaction, so another eraser's hold of the context fence must not roll it back:
+        // the results go now if the fence is free, and after the commit otherwise.
+        int derived = 0;
+        boolean later = false;
+        if (accountId != null) {
+            if (contextFence.tryExclude(workspaceId)) {
+                derived = conversationFeedbackErasure.eraseConversationFeedbackAboutUser(workspaceId, accountId);
+            } else {
+                later = true;
+                events.publishEvent(new OptOutResultErasure(workspaceId, accountId));
+            }
+        }
         int messages = messagesBySlackId + messagesByAccountId;
         log.info(
-                "Slack person erasure: workspace={} account={} slackUser={} → messages={} threadsPruned={} derivedRows={}",
+                "Slack person erasure: workspace={} account={} slackUser={} → messages={} threadsPruned={} derivedRows={}"
+                        + " derivedLater={}",
                 workspaceId,
                 accountId,
                 slackUserId,
                 messages,
                 threadsPruned,
+                derived,
+                later);
+    }
+
+    /**
+     * Erases the conversation results of an opt-out that found the context fence held. It waits for the fence, and a
+     * lock timeout fails the publication, which the registry retries ({@code NotificationRedeliveryJob}). The erasure
+     * selects the results again, so a retry erases what is there and an empty one does nothing.
+     */
+    @ApplicationModuleListener
+    public void onOptOutResultErasure(OptOutResultErasure event) {
+        contextFence.exclude(List.of(event.workspaceId()));
+        int derived =
+                conversationFeedbackErasure.eraseConversationFeedbackAboutUser(event.workspaceId(), event.accountId());
+        log.info(
+                "Slack person erasure of derived results: workspace={} account={} → derivedRows={}",
+                event.workspaceId(),
+                event.accountId(),
                 derived);
     }
 }

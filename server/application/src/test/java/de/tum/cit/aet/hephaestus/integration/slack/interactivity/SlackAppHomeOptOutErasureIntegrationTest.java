@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.slack.interactivity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -53,17 +54,25 @@ import de.tum.cit.aet.hephaestus.workspace.Membership;
 import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.events.FailedEventPublications;
+import org.springframework.modulith.events.ResubmissionOptions;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -147,6 +156,12 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private ApplicationEventPublisher events;
+
+    @Autowired
+    private FailedEventPublications failedPublications;
+
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     private SlackInteractivityHandler handler;
@@ -202,7 +217,8 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                                 mock(AgentActions.class),
                                 mock(ConnectionService.class),
                                 mock(GitProviderRegistry.class),
-                                contextFence),
+                                contextFence,
+                                events),
                         personWriteFence,
                         identityResolver),
                 journal,
@@ -249,6 +265,85 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(practiceResultRepository.findById(prObs)).isPresent();
 
         assertThat(conversationRepository.findById(myDmId)).isPresent();
+    }
+
+    /**
+     * Another eraser holds the workspace's context fence. The opt-out does not wait for it: the consent, the raw
+     * messages and the thread commit at once, with a stored publication for the person's conversation results. Its
+     * listener waits for the fence until the lock timeout, and the publication stays as failed. Once the holder
+     * commits, the redelivery erases the results.
+     */
+    @Test
+    void shouldStoreTheOptOutAndEraseTheResultsLaterWhileAnotherEraserHoldsTheFence() throws Exception {
+        insertMessage("me.1", meMemberId, OPTING_OUT_SLACK_USER);
+        long threadId = insertThreadWithParticipants("root.1", meMemberId, otherMemberId);
+        SlackThreadTestSupport.BoundConversation meConv = seedBoundConversation(threadId, meMemberId);
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var holder = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            contextFence.exclude(List.of(workspaceId));
+            held.countDown();
+            try {
+                assertThat(release.await(50, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(interrupted);
+            }
+        }));
+        try {
+            assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
+
+            // Tests deliver after the commit on this thread: the listener waits for the fence and times out.
+            handleBlockActions(optOut(OPTING_OUT_SLACK_USER));
+
+            assertThat(holder).isNotDone();
+            assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
+                            workspaceId, OPTING_OUT_SLACK_USER))
+                    .isTrue();
+            assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "me.1"))
+                    .isFalse();
+            assertThat(participantIds(threadId)).containsExactly(otherMemberId);
+            assertThat(practiceResultRepository.findById(meConv.resultId())).isPresent();
+            assertThat(resultErasurePublications()).isEqualTo(1);
+        } finally {
+            release.countDown();
+        }
+        holder.get(10, TimeUnit.SECONDS);
+
+        // The redelivery's backoff counts from the last attempt: move the attempt back instead of waiting for it.
+        Timestamp before = Timestamp.from(Instant.parse("2001-01-01T00:00:00Z"));
+        jdbcTemplate.update(
+                """
+                UPDATE event_publication SET publication_date = ?, last_resubmission_date = ?
+                WHERE event_type = ? AND CAST(serialized_event AS jsonb)->>'workspaceId' = ?
+                """,
+                before,
+                before,
+                SlackPersonErasureService.OptOutResultErasure.class.getName(),
+                Long.toString(workspaceId));
+        failedPublications.resubmit(ResubmissionOptions.defaults()
+                .withFilter(publication ->
+                        publication.getEvent() instanceof SlackPersonErasureService.OptOutResultErasure erasure
+                                && erasure.workspaceId() == workspaceId));
+
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+            assertThat(practiceResultRepository.findById(meConv.resultId())).isEmpty();
+            assertThat(feedbackRepository.findById(meConv.feedbackId())).isEmpty();
+            assertThat(resultErasurePublications()).isZero();
+        });
+    }
+
+    /** The stored publications of this workspace's deferred result erasure; a completed one is deleted. */
+    private long resultErasurePublications() {
+        Long count = jdbcTemplate.queryForObject(
+                """
+                SELECT count(*) FROM event_publication
+                WHERE event_type = ? AND CAST(serialized_event AS jsonb)->>'workspaceId' = ?
+                """,
+                Long.class,
+                SlackPersonErasureService.OptOutResultErasure.class.getName(),
+                Long.toString(workspaceId));
+        return Objects.requireNonNull(count);
     }
 
     @Test

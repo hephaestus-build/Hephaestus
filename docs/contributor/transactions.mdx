@@ -202,6 +202,17 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   An eraser of several workspaces takes the fence of all of them before its first practices row.
   Each exclusive hold stays well under two minutes, the time for which a turn's model call retries a busy fence.
   The target is 30 seconds. `conversation_context_fence_hold_seconds` measures each hold, and a longer hold is logged.
+  Another eraser waits for the fence at most the pool's `lock_timeout`, 10 seconds.
+  The wait then ends with `55P03`, and its transaction rolls back whole.
+  Each such eraser tries again: a provider inbox event and a person-data erasure step in a later pass, an ended-version sweep in its next run, and an after-commit listener through the registry.
+  A disconnect or a purge that an administrator starts answers `409`, and the administrator starts it again.
+  A Slack opt-out does not wait, because the person waits for it.
+  It deletes the person's outbox actions, messages and thread participation, then tries the fence without a wait (`ConversationContextFence.tryExclude`).
+  If another transaction holds the fence, the opt-out commits without the conversation results.
+  A listener of its stored publication then erases them under the fence (`SlackPersonErasureService.onOptOutResultErasure`), and the registry retries it after a lock timeout.
+  The restored-participant cleanup of an erasure recovery deletes the outbox actions before it waits for the fence, which step 5 puts after it.
+  A turn that shares the fence and then waits for one of those actions meets it in the opposite order, and PostgreSQL aborts one of them with `40P01`.
+  Recovery runs before the server takes requests, so no turn runs beside it.
 
   An exclusive holder of the context fence may take the rows of steps 5, 7 and 8 in its own order, because no turn writes beside it.
   So it may also call `lockTreesOf` more than once: a second holder in the workspace waits at the fence.
