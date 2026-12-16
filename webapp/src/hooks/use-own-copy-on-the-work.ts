@@ -1,4 +1,6 @@
 import {
+	type QueryClient,
+	queryOptions,
 	skipToken,
 	useIsMutating,
 	useMutation,
@@ -6,6 +8,7 @@ import {
 	useQuery,
 	useQueryClient,
 } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 import {
 	getCardCommandOptions,
@@ -79,6 +82,103 @@ function cardReadOptions(workspaceSlug: string, feedbackId: string) {
 	} as const;
 }
 
+/** The confirmation of one card. Every view of the card, and every mount of it, shares it. */
+function commandMutationKey(workspaceSlug: string, feedbackId: string) {
+	return ["card-command", workspaceSlug, feedbackId] as const;
+}
+
+/** The confirmation that this reader sent last from this card, and the command that it became. */
+function useLastSend(workspaceSlug: string, feedbackId: string) {
+	const last = useMutationState({
+		filters: { mutationKey: commandMutationKey(workspaceSlug, feedbackId) },
+		select: (mutation) => mutation.state,
+	}).at(-1);
+	return { last, sentId: last?.status === "success" ? operationIdOf(last.data) : undefined };
+}
+
+/**
+ * Marks every card out of date and reads the shown ones again. A read that is running may be from
+ * before the change, and a first read would be joined, so each is dropped first.
+ */
+function rereadCards(queryClient: QueryClient, workspaceSlug: string) {
+	void cancelWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
+	void invalidateWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
+}
+
+/** Whatever a command endpoint answers with the uniform 404, the card is read from nothing. */
+function forgetCard(queryClient: QueryClient, workspaceSlug: string, feedbackId: string) {
+	void queryClient.resetQueries({
+		queryKey: cardReadOptions(workspaceSlug, feedbackId).queryKey,
+		exact: true,
+	});
+}
+
+/**
+ * The one way to read a command until it settles, with its section open or closed. Every reader shares
+ * it, so a final answer reads the cards again whichever of them asked. No command, no read.
+ */
+function commandReadOptions(
+	queryClient: QueryClient,
+	workspaceSlug: string,
+	feedbackId: string,
+	operationId: string | undefined,
+) {
+	const options = getCardCommandOptions({
+		path: { workspaceSlug, feedbackId, operationId: operationId ?? "" },
+	});
+	const readCommand = options.queryFn;
+	return queryOptions({
+		queryKey: options.queryKey,
+		queryFn:
+			operationId === undefined || typeof readCommand !== "function"
+				? skipToken
+				: async (context) => {
+						try {
+							const command = await readCommand(context);
+							if (!isOpen(command)) {
+								// Not awaited: a card read that fails does not lose the answer.
+								rereadCards(queryClient, workspaceSlug);
+							}
+							return { command };
+						} catch (error) {
+							if (problemStatusOf(error) !== 404) {
+								throw error;
+							}
+							forgetCard(queryClient, workspaceSlug, feedbackId);
+							return { command: undefined };
+						}
+					},
+		// Read again until the answer is final, also after a read that failed.
+		refetchInterval: (query) => (isFinalRead(query.state.data) ? false : POLL_MS),
+		staleTime: (query) => (isFinalRead(query.state.data) ? Infinity : 0),
+	});
+}
+
+/**
+ * Follows a command while the card's section is closed, so that the closed line is read again once the
+ * command settles. It reads no card and sends nothing. The command is the one that this reader sent, or
+ * an open one that the last card read listed.
+ */
+export function useFollowClosedCopy(workspaceSlug: string, feedbackId: string): void {
+	const queryClient = useQueryClient();
+	const { sentId } = useLastSend(workspaceSlug, feedbackId);
+	const listed = queryClient.getQueryData(
+		cardReadOptions(workspaceSlug, feedbackId).queryKey,
+	)?.pendingCommand;
+	const operationId = isOpen(listed) ? listed.operationId : sentId;
+	const command = useQuery(commandReadOptions(queryClient, workspaceSlug, feedbackId, operationId));
+	const settled = isFinalRead(command.data);
+
+	useEffect(() => {
+		if (settled) {
+			void queryClient.invalidateQueries({
+				queryKey: getOwnPracticePageFeedbackOptions({ path: { workspaceSlug } }).queryKey,
+				exact: true,
+			});
+		}
+	}, [settled, queryClient, workspaceSlug]);
+}
+
 /** What the section needs of one piece of feedback; none when the card is not the reader's. */
 export type OwnCopyOnTheWork = Pick<
 	CopyOnTheWorkProps,
@@ -98,42 +198,22 @@ export function useOwnCopyOnTheWork(
 ): OwnCopyOnTheWork | undefined {
 	const queryClient = useQueryClient();
 	const cardOptions = cardReadOptions(workspaceSlug, feedbackId);
-	// Whatever a command endpoint answers with the uniform 404, the card is read from nothing.
-	const forgetCard = () => {
-		void queryClient.resetQueries({ queryKey: cardOptions.queryKey, exact: true });
-	};
-
-	// Marks every card out of date and reads the shown ones again. A read that is running may be from
-	// before the change, and a first read would be joined, so each is dropped first.
-	const rereadCards = () => {
-		void cancelWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
-		void invalidateWorkspaceReads(queryClient, workspaceSlug, CARD_READS);
-	};
-
-	// Every view of this card, and every mount of it, shares one confirmation in flight.
-	const mutationKey = ["card-command", workspaceSlug, feedbackId] as const;
+	const mutationKey = commandMutationKey(workspaceSlug, feedbackId);
 	const sending = useIsMutating({ mutationKey }) > 0;
 	const send = useMutation({
 		...sendCardCommandMutation(),
 		mutationKey,
 		onError: (error) => {
 			if (problemStatusOf(error) === 404) {
-				forgetCard();
+				forgetCard(queryClient, workspaceSlug, feedbackId);
 			}
 		},
 		onSettled: () => {
 			// Not awaited: the confirmation is over. The card is read again, which is the fresh preview.
-			rereadCards();
+			rereadCards(queryClient, workspaceSlug);
 		},
 	});
-	const last = useMutationState({
-		filters: { mutationKey },
-		select: (mutation) => mutation.state,
-	}).at(-1);
-	const sentId = last?.status === "success" ? operationIdOf(last.data) : undefined;
-	const outcomeOptions = getCardCommandOptions({
-		path: { workspaceSlug, feedbackId, operationId: sentId ?? "" },
-	});
+	const { last, sentId } = useLastSend(workspaceSlug, feedbackId);
 
 	// A closed card says the page read's summary. Read the page again when a card read shows that the
 	// copy has moved on, so the two never disagree.
@@ -180,32 +260,9 @@ export function useOwnCopyOnTheWork(
 
 	// The command that this reader sent last, read until it settles, once a read of the card that came
 	// after it lists nothing open.
-	const readCommand = outcomeOptions.queryFn;
 	const outcomeRead = useQuery({
-		queryKey: outcomeOptions.queryKey,
-		queryFn:
-			sentId === undefined || typeof readCommand !== "function"
-				? skipToken
-				: async (context) => {
-						try {
-							const command = await readCommand(context);
-							if (!isOpen(command)) {
-								// Not awaited: a card read that fails does not lose the answer.
-								rereadCards();
-							}
-							return { command };
-						} catch (error) {
-							if (problemStatusOf(error) !== 404) {
-								throw error;
-							}
-							forgetCard();
-							return { command: undefined };
-						}
-					},
+		...commandReadOptions(queryClient, workspaceSlug, feedbackId, sentId),
 		enabled: !sending && card.isSuccess && !checking && !isOpen(open),
-		// Read again until the answer is final, also after a read that failed.
-		refetchInterval: (query) => (isFinalRead(query.state.data) ? false : POLL_MS),
-		staleTime: (query) => (isFinalRead(query.state.data) ? Infinity : 0),
 	});
 
 	const gone =

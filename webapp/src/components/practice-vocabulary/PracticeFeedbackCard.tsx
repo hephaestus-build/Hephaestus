@@ -214,7 +214,15 @@ export interface FeedbackRatingProps {
  * The copy on the work, closed by default. Closed, it says the line of the page's summary. Open, only
  * the copy's own read speaks, which may be newer. A card whose work got no copy has nothing to open.
  */
-function CopyDisclosure({ summary, children }: { summary?: CopySummary; children?: ReactNode }) {
+function CopyDisclosure({
+	summary,
+	children,
+	whileClosed,
+}: {
+	summary?: CopySummary;
+	children?: ReactNode;
+	whileClosed?: ReactNode;
+}) {
 	const [open, setOpen] = useState(false);
 	const now = new Date(useNow());
 	const lineId = useId();
@@ -249,6 +257,7 @@ function CopyDisclosure({ summary, children }: { summary?: CopySummary; children
 					{copySummaryText(summary, (date) => formatDayTime(date, now))}
 				</p>
 			)}
+			{!open && whileClosed}
 		</div>
 	);
 }
@@ -271,6 +280,11 @@ export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
 	 * A card without it or without a `copySummary` has no control, as does a withdrawn card.
 	 */
 	copy?: ReactNode;
+	/**
+	 * Mounted while the copy's control is closed, and draws nothing: the route keeps following there a
+	 * command that runs on this copy, so that the closed line does not stay behind.
+	 */
+	copyWhileClosed?: ReactNode;
 	className?: string;
 }
 
@@ -407,6 +421,7 @@ export function PracticeFeedbackCard({
 	onOpenGroup,
 	onOpenObservation,
 	copy,
+	copyWhileClosed,
 	className,
 }: PracticeFeedbackCardProps) {
 	const headingId = useId();
@@ -658,7 +673,9 @@ export function PracticeFeedbackCard({
 				</div>
 			</div>
 
-			<CopyDisclosure summary={copySummary}>{copy}</CopyDisclosure>
+			<CopyDisclosure summary={copySummary} whileClosed={copyWhileClosed}>
+				{copy}
+			</CopyDisclosure>
 
 			{/* When it was written, and how the reader rates it. */}
 			<div

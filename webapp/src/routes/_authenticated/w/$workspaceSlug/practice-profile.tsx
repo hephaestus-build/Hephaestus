@@ -63,7 +63,7 @@ import {
 	ReviewResultDetails,
 } from "@/components/profile/ReviewResultRow";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useOwnCopyOnTheWork } from "@/hooks/use-own-copy-on-the-work";
+import { useFollowClosedCopy, useOwnCopyOnTheWork } from "@/hooks/use-own-copy-on-the-work";
 import { REVIEW_PAGE_SIZE, usePracticeGroupDetail } from "@/hooks/use-practice-group-detail";
 import { usePracticePageFeedback } from "@/hooks/use-practice-page-feedback";
 import { usePracticeProfileOverview } from "@/hooks/use-practice-profile-overview";
@@ -231,6 +231,9 @@ function PracticeProfile() {
 	const renderCopy = (feedbackId: string) => (
 		<OwnCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
 	);
+	const renderCopyWhileClosed = (feedbackId: string) => (
+		<ClosedCopy workspaceSlug={workspaceSlug} feedbackId={feedbackId} />
+	);
 
 	const pageProps = {
 		back:
@@ -245,6 +248,7 @@ function PracticeProfile() {
 		feedbackCards: feedback.cards,
 		ratingProps: feedback.ratingProps,
 		renderCopy,
+		renderCopyWhileClosed,
 		onOpenGroup: openGroup,
 		onOpenPractice: openPractice,
 		onOpenObservation: openObservation,
@@ -289,6 +293,7 @@ function PracticeProfile() {
 				groupOverview={(groupSlug) => composeGroupOverview(overview, groupSlug)}
 				ratingProps={feedback.ratingProps}
 				renderCopy={renderCopy}
+				renderCopyWhileClosed={renderCopyWhileClosed}
 				onOpenObservation={openObservation}
 				onOpenPractice={(practiceSlug) => stackControls.open(practiceLevel(practiceSlug))}
 				practiceTab={search.practiceTab}
@@ -381,6 +386,12 @@ function PracticeProfile() {
 			/>
 		</>
 	);
+}
+
+/** A closed card's copy, which draws nothing and only follows a command until the line can change. */
+function ClosedCopy({ workspaceSlug, feedbackId }: { workspaceSlug: string; feedbackId: string }) {
+	useFollowClosedCopy(workspaceSlug, feedbackId);
+	return null;
 }
 
 /** One open card's copy on the work, which its own read and commands feed. */

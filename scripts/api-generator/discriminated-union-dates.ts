@@ -46,29 +46,37 @@ function dateAssignment(path: string[], value: Expression, depth = 0): ReturnTyp
 	return $.if(value).do(dateAssignment(rest, field, depth + 1));
 }
 
+/** The literals that a property can hold: a const, or the consts of an enum. */
+function literalsOf(property: IR.SchemaObject): string[] {
+	const values =
+		property.const === undefined
+			? (property.items ?? []).map((item) => item.const)
+			: [property.const];
+	return values.length > 0 && values.every((value) => typeof value === "string") ? values : [];
+}
+
 function literalProperties(
 	schema: IR.SchemaObject,
 	resolve: ResolveSchema,
 	seen = new Set<string>(),
-): Map<string, string> {
+): Map<string, string[]> {
 	if (schema.$ref !== undefined) {
 		if (seen.has(schema.$ref)) {
 			return new Map();
 		}
 		return literalProperties(resolve(schema.$ref), resolve, new Set([...seen, schema.$ref]));
 	}
-	const literals = new Map<string, string>();
+	const literals = new Map<string, string[]>();
 	for (const [name, property] of Object.entries(schema.properties ?? {})) {
-		const value =
-			property.const ?? (property.items?.length === 1 ? property.items[0]?.const : undefined);
-		if (typeof value === "string") {
-			literals.set(name, value);
+		const values = literalsOf(property);
+		if (values.length > 0) {
+			literals.set(name, values);
 		}
 	}
 	if (schema.logicalOperator === "and") {
 		for (const part of schema.items ?? []) {
-			for (const [name, value] of literalProperties(part, resolve, seen)) {
-				literals.set(name, value);
+			for (const [name, values] of literalProperties(part, resolve, seen)) {
+				literals.set(name, values);
 			}
 		}
 	}
@@ -95,11 +103,13 @@ export const discriminatedUnionDates: ExpressionTransformer = ({
 		literals: literalProperties(part, resolve),
 	}));
 	// The parser can split the union from its discriminator metadata. The concrete records
-	// still declare their distinct literal field, which selects the same exact alternative.
+	// still declare their literal field, which selects the same exact alternative. One record
+	// can serve several literals, but no literal can select two records.
 	const discriminator = [...(alternatives[0]?.literals.keys() ?? [])].find((name) => {
-		const values = alternatives.map((alternative) => alternative.literals.get(name));
+		const values = alternatives.flatMap((alternative) => alternative.literals.get(name) ?? []);
 		return (
-			values.every((value) => value !== undefined) && new Set(values).size === alternatives.length
+			alternatives.every((alternative) => alternative.literals.has(name)) &&
+			new Set(values).size === values.length
 		);
 	});
 	if (discriminator === undefined) {
@@ -113,15 +123,15 @@ export const discriminatedUnionDates: ExpressionTransformer = ({
 		if (paths.size === 0) {
 			return [];
 		}
-		const literal = literals.get(discriminator);
-		if (literal === undefined) {
+		const selected = literals.get(discriminator);
+		if (selected === undefined) {
 			throw new Error("A union alternative lost its discriminator literal");
 		}
-		return [
+		return selected.map((literal) =>
 			$.if($.binary($("value").attr(discriminator), "===", $.literal(literal))).do(
 				...[...paths.values()].map((path) => dateAssignment(path, $("value"))),
 			),
-		];
+		);
 	});
 	if (branches.length === 0) {
 		return;

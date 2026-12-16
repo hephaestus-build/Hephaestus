@@ -2711,6 +2711,15 @@ describe("the copy on the work of a feedback card", () => {
 		withdrawnAt: "2026-12-01T11:00:00Z",
 		withdrawnBy: "PERSON",
 	};
+	const stagedCopy = {
+		copyState: "STAGED",
+		revision: REVISION,
+		allowedCommands: [],
+		item: WORK,
+		deadlineAt: "2026-09-10T14:00:00Z",
+		words: WORDS,
+		problems: [],
+	};
 	const OPERATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 	const FIRST = "00000000-0000-4000-8000-000000000401";
@@ -2721,6 +2730,8 @@ describe("the copy on the work of a feedback card", () => {
 		cards: Map<string, unknown>;
 		/** A summary that the page states instead of its card's, by feedback id. */
 		summaries: Map<string, PracticePageFeedback["copy"]>;
+		/** How often the page was read. */
+		pageReads: number;
 		/** The bodies of every confirmation. */
 		posts: { feedbackId: string; body: Record<string, unknown> }[];
 		/** The ids of every card read. */
@@ -2747,6 +2758,7 @@ describe("the copy on the work of a feedback card", () => {
 		const wire: CardWire = {
 			cards: new Map(Object.entries(initial)),
 			summaries: new Map(),
+			pageReads: 0,
 			posts: [],
 			cardReads: [],
 			commandReads: [],
@@ -2757,14 +2769,15 @@ describe("the copy on the work of a feedback card", () => {
 		};
 		server.use(
 			// As the server does, the page states of each card what its card read returns.
-			http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
-				HttpResponse.json(
+			http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () => {
+				wire.pageReads += 1;
+				return HttpResponse.json(
 					feedbackCards.map((item) => ({
 						...item,
 						copy: wire.summaries.get(item.id) ?? summaryOf(wire.cards.get(item.id)),
 					})),
-				),
-			),
+				);
+			}),
 			http.get(
 				"*/workspaces/:workspaceSlug/practices/feedback/:feedbackId/card",
 				async ({ params }) => {
@@ -3025,18 +3038,7 @@ describe("the copy on the work of a feedback card", () => {
 				card(FIRST, "Pull requests bundle a fix with a refactor"),
 				card(SECOND, "Tests miss the empty case"),
 			],
-			{
-				[FIRST]: {
-					copyState: "STAGED",
-					revision: REVISION,
-					allowedCommands: [],
-					item: WORK,
-					deadlineAt: "2026-09-10T14:00:00Z",
-					words: WORDS,
-					problems: [],
-				},
-				[SECOND]: posted,
-			},
+			{ [FIRST]: stagedCopy, [SECOND]: posted },
 		);
 		const { queryClient } = renderRouteAtWithRouter(PAGE);
 
@@ -3048,6 +3050,54 @@ describe("the copy on the work of a feedback card", () => {
 		within(staged.article).getByText(/If posting has not started by .+, the copy is not posted\./u);
 		within(onTheWork.article).getByText("The copy is on the work.");
 		expect(wire.cardReads).toStrictEqual([]);
+	});
+
+	it("opens a staged copy that has a deadline and reads the page no second time", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: stagedCopy });
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		await copyCard();
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		const { pageReads } = wire;
+
+		const section = await copySection();
+
+		await section.findByText(WORDS.summary, undefined, SETTLE_WAIT);
+		section.getByText(/If posting has not started by .+, the copy is not posted\./u);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0), SETTLE_WAIT);
+		expect(wire.cardReads).toStrictEqual([FIRST]);
+		expect(wire.pageReads).toBe(pageReads);
+	});
+
+	it("updates the closed line when a command settles after the reader closed the copy", async () => {
+		const wire = serveCards([card(FIRST, feedback.headline)], { [FIRST]: posted });
+		wire.confirmation = (body) => {
+			wire.cards.set(FIRST, {
+				...posted,
+				allowedCommands: [],
+				pendingCommand: commandOf(body, { state: "PENDING" }),
+			});
+			return HttpResponse.json(commandOf(body, { state: "PENDING" }), { status: 202 });
+		};
+		wire.commandAnswers = [{ state: "PENDING" }, { state: "DONE", settledAt }];
+		// The copy is off the work when the command says that it is done.
+		wire.afterCommandRead = {
+			2: () => {
+				wire.cards.set(FIRST, withdrawn);
+			},
+		};
+		renderRouteAtWithRouter(PAGE);
+		await confirm(await copySection(), "Withdraw");
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull(), SETTLE_WAIT);
+		const { article, toggle } = await copyCard();
+
+		await userEvent.click(toggle);
+		const cardReads = wire.cardReads.length;
+
+		await within(article).findByText("You took the copy off the work.", undefined, {
+			timeout: 15_000,
+		});
+		expect(toggle.getAttribute("aria-expanded")).toBe("false");
+		expect(wire.cardReads).toHaveLength(cardReads);
 	});
 
 	it.each([

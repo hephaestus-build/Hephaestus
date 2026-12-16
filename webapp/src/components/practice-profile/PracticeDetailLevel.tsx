@@ -157,6 +157,7 @@ export interface PracticeDetailLevelProps {
 	 * only the feedback's owner reads it; without it the cards show none.
 	 */
 	renderCopy?: (feedbackId: string) => ReactNode;
+	renderCopyWhileClosed?: (feedbackId: string) => ReactNode;
 	/** Opens the observation behind a piece of work on a card, on its practice's Observations tab. */
 	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	/** How many rows the feed draws while its first page loads. */
@@ -223,6 +224,7 @@ export function PracticeDetailLevel({
 	feedbackCards = NO_CARDS,
 	ratingProps,
 	renderCopy,
+	renderCopyWhileClosed,
 	onOpenObservation,
 	skeletonRows,
 	responses,
@@ -351,6 +353,7 @@ export function PracticeDetailLevel({
 						onShowAllTime={showAllTimeOf(feedback, observationFilter, onObservationFilterChange)}
 						ratingProps={ratingProps}
 						renderCopy={renderCopy}
+						renderCopyWhileClosed={renderCopyWhileClosed}
 						onOpenObservation={onOpenObservation}
 						onOpenGroup={onOpenGroup}
 						markedFeedbackId={markedFeedbackId}
@@ -544,6 +547,7 @@ function PracticeFeedbackSection({
 	feedback,
 	ratingProps,
 	renderCopy,
+	renderCopyWhileClosed,
 	onOpenObservation,
 	onOpenGroup,
 	markedFeedbackId,
@@ -555,6 +559,7 @@ function PracticeFeedbackSection({
 	onShowAllTime?: () => void;
 	ratingProps?: (feedbackId: string) => FeedbackRatingProps;
 	renderCopy?: (feedbackId: string) => ReactNode;
+	renderCopyWhileClosed?: (feedbackId: string) => ReactNode;
 	onOpenObservation?: (practiceSlug: string, work: WorkObservation) => void;
 	onOpenGroup?: () => void;
 	markedFeedbackId?: string;
@@ -588,6 +593,7 @@ function PracticeFeedbackSection({
 				card={card}
 				{...ratingProps?.(card.feedbackId)}
 				copy={renderCopy?.(card.feedbackId)}
+				copyWhileClosed={renderCopyWhileClosed?.(card.feedbackId)}
 				onOpenGroup={onOpenGroup && (() => onOpenGroup())}
 				onOpenObservation={
 					onOpenObservation && ((work) => onOpenObservation(card.practiceSlug, work))
