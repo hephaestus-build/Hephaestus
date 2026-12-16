@@ -131,6 +131,8 @@ const EMPTY_TAB: Record<FeedbackTab, FeedbackEmptyProps> = {
 type PageCard = PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry;
 
 /** When a card was written, or when it closed: the time the page orders it by. */
+const NO_COPY_ONLY_CARDS: CopyOnlyFeedbackCardEntry[] = [];
+
 const shownAt = (card: PageCard): Date => (isCopyOnly(card) ? card.preparedAt : card.timestamp);
 
 /** The cards each tab lists, newest first. */
@@ -154,7 +156,7 @@ export function PracticeProfilePage({
 	practices,
 	groups,
 	feedbackCards,
-	copyOnlyCards = [],
+	copyOnlyCards = NO_COPY_ONLY_CARDS,
 	ratingProps,
 	renderCopy,
 	renderCopyWhileClosed,

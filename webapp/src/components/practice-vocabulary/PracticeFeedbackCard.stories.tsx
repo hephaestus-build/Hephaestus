@@ -11,17 +11,28 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
-import type { CopySummary } from "./copy-on-the-work";
+import type { CopyCommands } from "./copy-commands";
+import type { CopyOnTheWork as CopyOnTheWorkData, CopySummary } from "./copy-on-the-work";
 import { CopyOnTheWork, NoCopyOnTheWork } from "./CopyOnTheWork";
 import { text, work } from "./feedback-text";
 import {
 	type CopyOnlyFeedbackCardEntry,
+	isCopyOnly,
 	PracticeFeedbackCard,
 	PracticeFeedbackCardSkeleton,
 	type PracticeFeedbackCardEntry,
+	type PracticeFeedbackCardProps,
 } from "./PracticeFeedbackCard";
 
 const card = NEW_FEEDBACK_CARD;
+
+/** The headline of a card with its words; a copy-only card has none. */
+function headlineOf(entry: PracticeFeedbackCardProps["card"]): string {
+	if (isCopyOnly(entry)) {
+		throw new Error("A copy-only card has no headline");
+	}
+	return entry.headline;
+}
 /** An open card whose page read knows the copy on the work in this state. */
 const withCopy = (copySummary: CopySummary): PracticeFeedbackCardEntry => ({
 	...card,
@@ -87,7 +98,7 @@ const meta = preview.meta({
  */
 export const New = meta.story({
 	play: async ({ args, canvas }) => {
-		const article = canvas.getByRole("article", { name: args.card.headline });
+		const article = canvas.getByRole("article", { name: headlineOf(args.card) });
 		await expect(canvas.getByText("New")).toBeVisible();
 		// Hephaestus wrote the words, and the card says so in a sentence.
 		await expect(within(article).getByText(WRITTEN_BY_HEPHAESTUS)).toBeVisible();
@@ -98,7 +109,7 @@ export const New = meta.story({
 		// The head names the kind and number of the work the pattern recurs in, beside the state; a
 		// hover, focus or tap names each piece, linked.
 		const seenIn = canvas.getByRole("button", {
-			name: `Recurring in three pull requests: ${args.card.headline}`,
+			name: `Recurring in three pull requests: ${headlineOf(args.card)}`,
 		});
 		await expect(seenIn).toBeVisible();
 		await expect(seenIn.nextElementSibling).toHaveTextContent("New");
@@ -227,7 +238,7 @@ export const New = meta.story({
 		await expect(edge.getBoundingClientRect().height).toBe(band.clientHeight);
 		// The order: what it is about, the next step, then the progress with the answers in it.
 		const inOrder = [
-			within(article).getByRole("heading", { name: args.card.headline }),
+			within(article).getByRole("heading", { name: headlineOf(args.card) }),
 			within(article).getByRole("heading", { name: "Next step" }),
 			within(article).getByRole("heading", { name: "Work reviewed for this practice" }),
 			timeline,
@@ -764,9 +775,9 @@ function takesItsOwnPress(element: HTMLElement): boolean {
 export const CardLink = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	play: async ({ args, canvas }) => {
-		const article = canvas.getByRole("article", { name: args.card.headline });
+		const article = canvas.getByRole("article", { name: headlineOf(args.card) });
 		// A press on the text lands on the card's link, which opens the practice.
-		const heading = within(article).getByRole("heading", { name: args.card.headline });
+		const heading = within(article).getByRole("heading", { name: headlineOf(args.card) });
 		const box = heading.getBoundingClientRect();
 		const hit = document.elementFromPoint(box.left + 8, box.top + box.height / 2);
 		if (!(hit instanceof HTMLElement)) {
@@ -831,7 +842,7 @@ export const Hover = meta.story({
 export const KeyboardFocus = meta.story({
 	args: { card: { ...card, state: "open" } },
 	play: async ({ args, canvas }) => {
-		const article = canvas.getByRole("article", { name: args.card.headline });
+		const article = canvas.getByRole("article", { name: headlineOf(args.card) });
 		const link = canvas.getByRole("button", { name: "Learn more about this practice" });
 		// Tab from the last control before it in the reading order: the explanation's work links.
 		const before = within(article).getAllByRole("link", { name: /^#20/u })[0];
@@ -1231,7 +1242,7 @@ export const Dark = meta.story({
 	args: { card: { ...card, state: "open", cleanWork: twoClean } },
 	globals: { theme: "dark" },
 	play: async ({ args, canvas }) => {
-		await expect(canvas.getByRole("article", { name: args.card.headline })).toBeVisible();
+		await expect(canvas.getByRole("article", { name: headlineOf(args.card) })).toBeVisible();
 	},
 });
 
@@ -1424,6 +1435,9 @@ const copyOnly = (copySummary: CopySummary): CopyOnlyFeedbackCardEntry => ({
 	copySummary,
 });
 
+/** What the card read says about the copy, before the commands it offers. */
+type CardReadCopy = CopyOnTheWorkData & Pick<CopyCommands, "revision">;
+
 /** The card read of a copy on #42 that the person took off the work. */
 const withdrawnCopy = {
 	revision: "rev-2",
@@ -1432,7 +1446,7 @@ const withdrawnCopy = {
 	words: { summary: "The tests cover the new refund path.", notes: [] },
 	withdrawnAt: inStoryYear("09-11T09:00"),
 	withdrawnBy: "PERSON",
-} as const;
+} satisfies CardReadCopy;
 
 /** The card read of a copy on #42 that is on the work. */
 const postedCopy = {
@@ -1449,7 +1463,7 @@ const postedCopy = {
 		},
 	],
 	problems: [],
-} as const;
+} satisfies CardReadCopy;
 
 /** A copy-only card shows the work and the copy, and none of the words or answers of the feedback. */
 const showsOnlyTheCopy = async ({ canvas }: { canvas: StoryContext["canvas"] }) => {

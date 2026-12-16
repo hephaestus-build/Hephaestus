@@ -3459,11 +3459,12 @@ describe("the copy on the work of a feedback card", () => {
 		renderRouteAtWithRouter(`${PAGE}?feedback=all`);
 		const { article } = await copyCard();
 
-		within(article).getByText(feedback.body);
+		within(article).getByText("Reviewers had to follow two intentions in one diff.");
 		expect(within(article).queryByRole("button", { name: "Helpful" })).toBeNull();
 		expect(within(article).queryByRole("button", { name: "I fixed this" })).toBeNull();
 		expect(within(article).queryByRole("button", { name: "Disagree" })).toBeNull();
-		await (await copySection()).findByRole("button", { name: "Withdraw" }, SETTLE_WAIT);
+		const section = await copySection();
+		await section.findByRole("button", { name: "Withdraw" }, SETTLE_WAIT);
 	});
 
 	it("sends one confirmation for a double click on Confirm", async () => {
