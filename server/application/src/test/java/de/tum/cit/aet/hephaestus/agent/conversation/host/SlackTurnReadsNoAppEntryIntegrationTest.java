@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
@@ -89,9 +90,9 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         User owner = persistUser("slack-canary-owner-" + System.nanoTime());
         Workspace workspace =
                 createWorkspace("slack-canary-" + System.nanoTime(), "Canary", "canary-org", AccountType.ORG, owner);
-        User developer = persistUser("slack-canary-" + System.nanoTime());
-        ensureMembership(workspace, developer, Membership.WorkspaceRole.MEMBER);
-        long account = accountId(developer);
+        long account = Objects.requireNonNull(
+                accountRepository.saveAndFlush(new Account("Slack developer")).getId());
+        workspaceMembershipService.createMembership(workspace, account, Membership.WorkspaceRole.MEMBER);
         String team = "TCANARY" + TEAMS.incrementAndGet();
         connectSlack(workspace, account, team);
         if (granted) {
@@ -109,7 +110,8 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Answer about " + CANARY),
                 ConversationLedgerFixtures.compaction(
                         ConversationLedgerFixtures.piId(), "Summary of " + CANARY, question));
-        Conversation thread = conversations.openThread(workspace.getId(), asked.question().getId());
+        Conversation thread =
+                conversations.openThread(workspace.getId(), asked.question().getId());
         ask(workspace, thread, "Thread on " + CANARY);
         ConversationTurn inThread = start(workspace, thread);
         end(
@@ -122,7 +124,11 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 main.getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK, "What should I do next?", "slack:" + team + ":D1:9.0", "9.0", null));
+                        ConversationTurn.Surface.SLACK,
+                        "What should I do next?",
+                        "slack:" + team + ":D1:9.0",
+                        "9.0",
+                        null));
         ConversationTurn slack = start(workspace, main);
         assertThat(slack.getSurface()).isEqualTo(ConversationTurn.Surface.SLACK);
         TurnAttempt attempt = new TurnAttempt(
@@ -137,10 +143,12 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         ConversationTurnContexts.Context context = contexts.context(attempt).context();
         List<ConversationTurnContexts.SearchHit> hits = contexts.search(
                 attempt,
-                new ConversationEntryService.SearchQuery(CANARY, ConversationEntryService.SearchScope.ALL, null, null, 50));
+                new ConversationEntryService.SearchQuery(
+                        CANARY, ConversationEntryService.SearchScope.ALL, null, null, 50));
 
-        assertThat(context.entries()).as("the path").allSatisfy(entry -> assertThat(entry.toString())
-                .doesNotContain(CANARY));
+        assertThat(context.entries())
+                .as("the path")
+                .allSatisfy(entry -> assertThat(entry.toString()).doesNotContain(CANARY));
         assertThat(context.prompt()).as("the prompt").doesNotContain(CANARY);
         assertThat(context.situation())
                 .as("the situation")
@@ -163,7 +171,10 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
 
     private ConversationTurn start(Workspace workspace, Conversation conversation) {
         return ConversationTurnStarts.start(
-                        beans, ConversationTurnStarts.admitting(beans, metrics), workspace.getId(), conversation.getId())
+                        beans,
+                        ConversationTurnStarts.admitting(beans, metrics),
+                        workspace.getId(),
+                        conversation.getId())
                 .orElseThrow()
                 .turn();
     }

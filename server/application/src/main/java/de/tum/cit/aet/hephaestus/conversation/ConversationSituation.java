@@ -108,10 +108,9 @@ public class ConversationSituation {
             Conversation conversation,
             ConversationEntry question,
             Set<ConversationEntry.Surface> readable) {
-        Optional<ConversationEntry> own =
-                entries
-                        .findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInAndRedactedAtIsNullOrderBySeqDesc(
-                                workspaceId, conversation.getId(), question.getSeq(), MESSAGES, readable);
+        Optional<ConversationEntry> own = entries
+                .findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInAndRedactedAtIsNullOrderBySeqDesc(
+                        workspaceId, conversation.getId(), question.getSeq(), MESSAGES, readable);
         UUID parent = conversation.getParentEntryId();
         if (own.isPresent() || parent == null) {
             return own;

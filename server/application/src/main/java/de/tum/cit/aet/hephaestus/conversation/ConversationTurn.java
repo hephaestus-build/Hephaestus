@@ -167,13 +167,11 @@ public class ConversationTurn implements Persistable<UUID> {
         }
 
         /**
-         * The surfaces whose entries a turn asked here reads. A Slack turn reads only what Slack shows, so nothing that
-         * was said in the app reaches Slack (ADR 0123 decision 4). The app shows every entry.
+         * The surfaces whose entries a turn asked here reads. The app shows every entry. Any other surface reads only its
+         * own entries, so nothing that was said in the app reaches Slack (ADR 0123 decision 4).
          */
         Set<ConversationEntry.Surface> readable() {
-            return this == SLACK
-                    ? Set.of(ConversationEntry.Surface.SLACK)
-                    : Set.of(ConversationEntry.Surface.values());
+            return this == APP ? Set.of(ConversationEntry.Surface.values()) : Set.of(entrySurface());
         }
     }
 

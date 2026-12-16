@@ -210,8 +210,8 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 main.getId(),
                 summary(
                         "Slack talk",
-                        ConversationLedgerFixtures.piIdOf(
-                                entries.require(workspace.getId(), inSlack.question().getId())),
+                        ConversationLedgerFixtures.piIdOf(entries.require(
+                                workspace.getId(), inSlack.question().getId())),
                         slackTurn.getId(),
                         ConversationEntry.Surface.SLACK));
 
@@ -234,7 +234,8 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 main.getId(),
                 summary(
                         "Slack talk",
-                        ConversationLedgerFixtures.piIdOf(entries.require(workspace.getId(), kept.question().getId())),
+                        ConversationLedgerFixtures.piIdOf(entries.require(
+                                workspace.getId(), kept.question().getId())),
                         keptTurn.getId(),
                         ConversationEntry.Surface.SLACK));
         ConversationTurn appTurn = run(ask(main, "Later app question"), ConversationTurn.Status.DONE, "Later answer");
@@ -243,7 +244,8 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 main.getId(),
                 summary(
                         "App talk",
-                        ConversationLedgerFixtures.piIdOf(entries.require(workspace.getId(), old.question().getId())),
+                        ConversationLedgerFixtures.piIdOf(entries.require(
+                                workspace.getId(), old.question().getId())),
                         appTurn.getId(),
                         ConversationEntry.Surface.APP));
         askInSlack("Next Slack question");

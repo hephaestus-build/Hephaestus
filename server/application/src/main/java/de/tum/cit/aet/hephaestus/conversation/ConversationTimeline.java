@@ -83,19 +83,18 @@ public class ConversationTimeline {
                         scopeEpoch,
                         progress.snapshot(turn)))
                 .toList();
-        List<ConversationThreadSummaryDTO> threads =
-                entries
-                        .findThreadSummariesOfMain(
-                                workspaceId,
-                                main.getId(),
-                                ConversationTurn.Surface.APP.readable().stream()
-                                        .map(Enum::name)
-                                        .toList(),
-                                true,
-                                MAX_THREADS)
-                        .stream()
-                        .map(ConversationThreadSummaryDTO::from)
-                        .toList();
+        List<ConversationThreadSummaryDTO> threads = entries
+                .findThreadSummariesOfMain(
+                        workspaceId,
+                        main.getId(),
+                        ConversationTurn.Surface.APP.readable().stream()
+                                .map(Enum::name)
+                                .toList(),
+                        true,
+                        MAX_THREADS)
+                .stream()
+                .map(ConversationThreadSummaryDTO::from)
+                .toList();
         return new ConversationDTO(
                 main.getId(),
                 entries.findLatestShownSeq(workspaceId, main.getId()),

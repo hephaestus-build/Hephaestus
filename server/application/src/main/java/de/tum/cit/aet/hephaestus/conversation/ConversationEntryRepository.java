@@ -582,8 +582,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                           ELSE ts_rank(to_tsvector('simple', e.search_text),
                                        websearch_to_tsquery('simple', CAST(:query AS text))) END DESC,
                      e.created_at DESC, e.id
-            LIMIT :limit
-            """,
+            LIMIT
+            """ + ConversationEntryService.MAX_SEARCH_HITS,
             nativeQuery = true)
     List<SearchHit> searchByWorkspaceId(
             @Param("workspaceId") Long workspaceId,
@@ -591,8 +591,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             @Param("surfaces") Collection<String> surfaces,
             @Param("query") @Nullable String query,
             @Param("before") @Nullable Instant before,
-            @Param("after") @Nullable Instant after,
-            @Param("limit") int limit);
+            @Param("after") @Nullable Instant after);
 
     /** Also the erased ones: what derives from an erased entry can still hold its words. */
     @Query("""
