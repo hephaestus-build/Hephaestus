@@ -366,7 +366,7 @@ Hephaestus never sends an open question as feedback.
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
 | **Decision** | An admin action on feedback: approve, reject, withdraw or restore. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
-| **Disagreement** | A response that says the feedback is wrong and gives a reason. | dispute, disputed |
+| **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
 | **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
 
 ### Destinations
@@ -392,7 +392,7 @@ Unknown visibility never permits an automatic repeat write.
 A decision to withdraw feedback does not change its observations.
 Restore reverses the withdrawal if the feedback remains eligible.
 A disagreement does not change an observation or a standing by itself.
-An admin can inspect it and mark an observation incorrect.
+No staff surface shows it, its note or its existence (ADR 0164, amendment of 2026-12-05).
 Removing a usefulness answer does not remove the developer's disagreement.
 
 ## People and product surfaces

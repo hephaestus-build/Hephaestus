@@ -200,6 +200,44 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @Test
+    void shouldEraseTheReasoningOfARunningTurnWhenTheDeveloperEditsAMessageOfItsPathMeanwhile() {
+        ConversationTurnService.Submission asked = slackQuestion("Deploy on Friday", "2.3");
+        ConversationTurn running = claim(asked);
+        ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine");
+        ((ArrayNode) answer.path("message").path("content"))
+                .insert(
+                        0,
+                        JsonNodeFactory.instance
+                                .objectNode()
+                                .put("type", "thinking")
+                                .put("thinking", "Friday works."));
+
+        entries.editSlackMessage(workspace.getId(), main.getId(), "2.3", "Deploy on Monday");
+        ConversationEntry stored = ended(running, answer);
+
+        assertThat(payload(stored).toString()).doesNotContain("Friday").doesNotContain("\"thinking\"");
+        assertThat(stored.isRedacted()).isFalse();
+        assertThat(stored.getText()).isEqualTo("Fine");
+    }
+
+    @Test
+    void shouldKeepTheReasoningOfATurnWhenNoMessageOfItsPathWasEdited() {
+        ConversationTurnService.Submission asked = slackQuestion("Deploy on Friday", "2.4");
+        ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine");
+        ((ArrayNode) answer.path("message").path("content"))
+                .insert(
+                        0,
+                        JsonNodeFactory.instance
+                                .objectNode()
+                                .put("type", "thinking")
+                                .put("thinking", "Friday works."));
+
+        ConversationEntry stored = ended(claim(asked), answer);
+
+        assertThat(payload(stored).toString()).contains("Friday works.");
+    }
+
+    @Test
     void shouldEraseSearchResultsThatQuoteAMessageWhenTheMessageIsErased() {
         ConversationEntry secret =
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Rebase secret"));

@@ -414,6 +414,15 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             @Param("waitSeconds") long waitSeconds,
             @Param("hold") @Nullable String hold);
 
+    @Modifying
+    @Query(value = """
+            UPDATE agent_run SET started_at = clock_timestamp()
+            WHERE id = :runId AND workspace_id = :workspaceId AND lease_epoch = :epoch
+              AND kind IN ('REVIEW_COMPOSE', 'REVIEW') AND state = 'LEASED' AND leased_until > clock_timestamp()
+            """, nativeQuery = true)
+    int restartCompositionPlan(
+            @Param("runId") UUID runId, @Param("workspaceId") long workspaceId, @Param("epoch") int epoch);
+
     /**
      * A holder's end. It keeps the caller's persistence context: a holder ends its run with its domain row, and the
      * row's later writes in the same transaction must not land on a detached entity.

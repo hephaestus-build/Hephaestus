@@ -37,7 +37,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest extends BaseUnitTest {
         return OAuth2AuthorizationRequest.authorizationCode()
                 .authorizationUri("https://idp.example.test/authorize")
                 .clientId("client-123")
-                .redirectUri("https://app.example.test/login/oauth2/code/github")
+                .redirectUri("https://app.example.test/api/login/oauth2/code/github")
                 .scopes(Set.of("read:user"))
                 .state("state-xyz")
                 .attributes(attrs -> {
@@ -75,7 +75,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest extends BaseUnitTest {
         assertThat(loaded).isNotNull();
         assertThat(loaded.getClientId()).isEqualTo("client-123");
         assertThat(loaded.getState()).isEqualTo("state-xyz");
-        assertThat(loaded.getRedirectUri()).isEqualTo("https://app.example.test/login/oauth2/code/github");
+        assertThat(loaded.getRedirectUri()).isEqualTo("https://app.example.test/api/login/oauth2/code/github");
     }
 
     @Test
@@ -150,7 +150,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest extends BaseUnitTest {
     @Test
     void removeClearsCookieAndReturnsLoadedRequest() {
         Cookie cookie = saveAndExtractCookie(repo);
-        MockHttpServletRequest load = new MockHttpServletRequest();
+        MockHttpServletRequest load = new MockHttpServletRequest("GET", "/api/login/oauth2/code/github");
         load.setCookies(cookie);
         MockHttpServletResponse res = new MockHttpServletResponse();
 
@@ -164,6 +164,18 @@ class CookieOAuth2AuthorizationRequestRepositoryTest extends BaseUnitTest {
         assertThat(cleared.getSecure()).isTrue();
         assertThat(cleared.getPath()).isEqualTo("/");
         assertThat(cleared.getAttribute("SameSite")).isEqualTo("Lax");
+    }
+
+    @Test
+    void shouldConsumeTheCookieButRefuseAnotherRegistration() {
+        MockHttpServletRequest callback = new MockHttpServletRequest("GET", "/api/login/oauth2/code/gitlab");
+        callback.setCookies(saveAndExtractCookie(repo));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThat(repo.removeAuthorizationRequest(callback, response)).isNull();
+        Cookie cleared = response.getCookie(CookieOAuth2AuthorizationRequestRepository.COOKIE_NAME);
+        assertThat(cleared).isNotNull();
+        assertThat(cleared.getMaxAge()).isZero();
     }
 
     @Test

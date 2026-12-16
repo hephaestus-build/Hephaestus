@@ -909,7 +909,7 @@ void test("code that a folder owner merges runs only for a pull request and a me
 	assert.ok(guarded.includes(".github/workflows/ci-quality-gates.yml#evals"), guarded.join(", "));
 });
 
-void test("a change to the task graph or the hooks selects every quality leg", async () => {
+void test("the quality configuration filter covers the task graph, hooks and build JDK", async () => {
 	const orchestrator = await readFile(".github/workflows/cicd.yml", "utf8");
 	const filter = pathFilter(orchestrator, "quality-config");
 	for (const entry of [

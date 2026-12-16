@@ -5,6 +5,7 @@ import { defineConfig } from "vite-plus";
 import { asStringArray } from "./scripts/lib/json.ts";
 import {
 	agentStaticGates,
+	appStaticGates,
 	PUSH_CHECK_ENV,
 	changesetGates,
 	docsStaticGates,
@@ -535,6 +536,7 @@ export default defineConfig({
 				"gate:docs-addresses",
 			]),
 			"affected:changesets": group(changesetGates),
+			"affected:apps": group(appStaticGates),
 			"affected:docs": group([
 				...docsGates,
 				"gate:instructions",

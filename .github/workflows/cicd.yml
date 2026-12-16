@@ -70,6 +70,8 @@ jobs:
       extension-e2e: ${{ steps.filter.outputs.extension-e2e }}
       api-clients: ${{ steps.filter.outputs.api-clients }}
       client-generators: ${{ steps.filter.outputs.client-generators }}
+      android: ${{ steps.filter.outputs.android }}
+      ios: ${{ steps.filter.outputs.ios }}
       agent-images: ${{ steps.filter.outputs.agent-images }}
       postgres-image: ${{ steps.filter.outputs.postgres-image }}
       postgres-drill: ${{ steps.filter.outputs.postgres-drill }}
@@ -642,8 +644,10 @@ jobs:
               - '.github/workflows/ci-browser-tests.yml'
               - '.github/actions/setup-toolchain/**'
               - '.github/actions/setup-browsers/**'
-            # The generated clients and their generator configuration: a hand edit or a generator bump
-            # must meet the same drift check a server change does.
+            android:
+              - 'android/**'
+            ios:
+              - 'ios/**'
             # gate:client-generators judges the spec with these templates and this script.
             client-generators:
               - 'server/openapi.yaml'
@@ -654,6 +658,8 @@ jobs:
               - 'scripts/lib/api-operation-classification.ts'
               - '.github/ci-tools/openapi-generator-cli.json'
               - '.github/workflows/ci-quality-gates.yml'
+            # The generated clients and their generator configuration: a hand edit or a generator bump
+            # must meet the same drift check a server change does.
             api-clients:
               - 'webapp/src/api/**'
               - 'extension/src/api/**'
@@ -1221,6 +1227,8 @@ jobs:
       (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') &&
       needs.detect-changes.outputs.should_skip != 'true' && (
         needs.detect-changes.outputs.any-code == 'true' ||
+        needs.detect-changes.outputs.android == 'true' ||
+        needs.detect-changes.outputs.ios == 'true' ||
         needs.detect-changes.outputs.quality-config == 'true' ||
         needs.detect-changes.outputs.unfiltered == 'true'
       )
@@ -1242,6 +1250,9 @@ jobs:
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      # Neither Swift job uses the shared toolchain. Reserve macOS for changes to the iOS app.
+      ios_changed: ${{ needs.detect-changes.outputs.ios }}
       light_tier: ${{ needs.detect-changes.outputs.light-tier }}
       story_plays: ${{ needs.detect-changes.outputs.story-plays }}
       pmd_canary: ${{ (needs.detect-changes.outputs.pmd-canary == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}

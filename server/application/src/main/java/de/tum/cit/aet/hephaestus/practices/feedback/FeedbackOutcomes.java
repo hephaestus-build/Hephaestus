@@ -80,10 +80,7 @@ public class FeedbackOutcomes {
                 if (state != FeedbackState.WITHHELD) settled(destination, state, null);
             }
             for (FeedbackStopReason reason : FeedbackStopReason.values()) {
-                // No row stores it, so it has no count.
-                if (reason != FeedbackStopReason.NOT_SENT_AGAIN) {
-                    settled(destination, FeedbackState.WITHHELD, reason);
-                }
+                settled(destination, FeedbackState.WITHHELD, reason);
             }
         }
         for (ReviewOrigin trigger : ReviewOrigin.values()) {
@@ -169,7 +166,7 @@ public class FeedbackOutcomes {
                 .addKeyValue("review.id", row.getReviewId())
                 .addKeyValue("feedback.destination", label(row.getDestination().name()))
                 .addKeyValue("feedback.state", label(state.name()))
-                .addKeyValue("feedback.reason", reason == null ? "none" : label(reason.name()))
+                .addKeyValue("feedback.reason", reasonLabel(reason))
                 .log("Feedback settled");
     }
 
@@ -181,7 +178,17 @@ public class FeedbackOutcomes {
                 "state",
                 label(state.name()),
                 "reason",
-                reason == null ? "none" : label(reason.name()));
+                reasonLabel(reason));
+    }
+
+    /**
+     * The reason as staff read it: a developer's answer reads as one with the other reasons that hold feedback back
+     * (ADR 0164, amendment of 2026-12-05). A separate count or log line for it would tell an operator, next to the
+     * feedback id, that the developer answered. The row keeps the exact reason.
+     */
+    private static String reasonLabel(@Nullable FeedbackStopReason reason) {
+        var shown = StaffStopReasons.shown(reason);
+        return shown == null ? "none" : label(shown.name());
     }
 
     private Timer firstDelivery(ReviewOrigin trigger, boolean approved) {

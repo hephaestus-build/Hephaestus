@@ -22,7 +22,6 @@ public record ReviewProblemFilterParams(
         @Nullable Currentness currentness,
         @Nullable Boolean markedIncorrect,
         @Nullable Boolean accepted,
-        @Nullable Boolean disagreed,
         @Nullable Instant from,
         @Nullable Instant to,
         @Nullable UUID resultId,
@@ -41,7 +40,6 @@ public record ReviewProblemFilterParams(
                         currentness,
                         markedIncorrect,
                         accepted,
-                        disagreed,
                         from,
                         to)
                 .toFilter();
