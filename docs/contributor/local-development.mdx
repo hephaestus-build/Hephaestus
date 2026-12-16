@@ -597,19 +597,26 @@ For Slack app setup, use [Connect Slack](../admin/connect-slack) and the manifes
 - Enable Tailwind IntelliSense in your IDE. Typeahead prevents typos and invalid compositions.
 - Avoid premature abstractions with `@apply`. Duplication is fine when it keeps components readable.
 
-### Component workflow (Storybook + Chromatic)
+### Component workflow (Storybook)
 
 Storybook is the source of truth for presentational components.
 
 ```bash
 vp run --filter webapp storybook:dev           # Local playground on http://localhost:6006
-vp run --filter webapp build-storybook     # Static bundle for Chromatic
-vp run --filter webapp chromatic:ci        # Visual regression in CI
+vp run --filter webapp build-storybook         # Static Storybook build
 ```
 
 - Every new UI component ships with at least one story covering empty, loading, and error states.
-- CI runs Chromatic for same-repository pull requests that change the webapp – review visual diffs before merging.
 - Reference [ui.shadcn.com](https://ui.shadcn.com/) for composition patterns. A new widget builds on the primitives under `src/components/ui/**`.
+
+### Review a UI change
+
+1. Open the **Storybook preview** comment on the pull request.
+2. Select **Open visual review**.
+3. Check each changed story in the variants shown on the review page.
+4. Open the story in Storybook and check how it works.
+
+See [Visual review](./ci-cd.mdx#visual-review) for coverage and status details.
 
 ### Conversation components
 
