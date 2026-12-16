@@ -51,9 +51,20 @@ export function useBulkReviewerChange(workspaceSlug: string) {
 			return;
 		}
 		setBulk({ done: 0, total: changing.length });
-		const { sourceContract } = await queryClient.query(
-			getPracticeDefinitionOptionsOptions({ path: { workspaceSlug } }),
-		);
+		let sourceContract: string;
+		try {
+			({ sourceContract } = await queryClient.query(
+				getPracticeDefinitionOptionsOptions({ path: { workspaceSlug } }),
+			));
+		} catch (error) {
+			// Each new version needs the current source contract, so without it nothing is saved.
+			setBulk(null);
+			toast.error(`We could not change ${practices(changing.length)}. Nothing was saved.`, {
+				description: problemDetailOf(error),
+				action: { label: "Retry", onAction: async () => setManyReviewers(selected, reviewer) },
+			});
+			return;
+		}
 		const failed: { name: string; reason: string; stale: boolean }[] = [];
 		for (const [index, practice] of changing.entries()) {
 			const { definition } = practice.currentVersion;
