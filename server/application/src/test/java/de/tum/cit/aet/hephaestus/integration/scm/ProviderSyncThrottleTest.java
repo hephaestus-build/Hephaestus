@@ -12,11 +12,13 @@ import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClient
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.sync.MutableClock;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.github.credentials.GitHubCredentialRefusalFilter;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabRateLimitTracker;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.graphql.GitLabGraphQlConfig;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -90,6 +92,30 @@ class ProviderSyncThrottleTest {
         assertThat(requests.get()).isEqualTo(3);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"github", "gitlab"})
+    void retriesAnOrdinaryPageAfterAShortProviderWait(String provider) {
+        var requests = new AtomicInteger();
+        var builders = WebClient.builder().exchangeFunction(request -> Mono.fromSupplier(() -> {
+            if (requests.incrementAndGet() == 1) {
+                return (provider.equals("github")
+                        ? response(HttpStatus.OK, """
+                            {"errors":[{"type":"RATE_LIMITED","message":"Rate limit exceeded"}]}
+                            """)
+                        : response(HttpStatus.TOO_MANY_REQUESTS, "{}"))
+                        .header(HttpHeaders.RETRY_AFTER, "1").build();
+            }
+            return response(HttpStatus.OK, ANSWER).build();
+        }));
+        var client = client(provider, Clock.systemUTC(), builders).mutate()
+                .url("https://provider.example.test/graphql").build();
+
+        var answer = ScmGraphQlRead.execute(client.document(QUERY), Duration.ofSeconds(5));
+
+        assertThat(answer).isNotNull();
+        assertThat(requests.get()).isEqualTo(2);
+    }
+
     private static ProviderReply.ThrottleException throttle(HttpGraphQlClient client) {
         var failure = catchThrowable(() -> client.document(QUERY).execute().block(Duration.ofSeconds(5)));
         assertThat(failure).isNotNull();
@@ -104,7 +130,7 @@ class ProviderSyncThrottleTest {
                 .body(body);
     }
 
-    private static HttpGraphQlClient client(String provider, MutableClock clock, WebClient.Builder builders) {
+    private static HttpGraphQlClient client(String provider, Clock clock, WebClient.Builder builders) {
         var metrics = new SimpleMeterRegistry();
         var mapper = JsonMapper.builder().build();
         var factory =

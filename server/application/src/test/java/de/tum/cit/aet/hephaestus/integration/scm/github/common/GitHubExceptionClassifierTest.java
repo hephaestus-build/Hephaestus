@@ -561,7 +561,7 @@ class GitHubExceptionClassifierTest {
                 assertNotNull(result);
                 assertThat(result.message()).doesNotContain("Provider detail");
             });
-            assertThat(logged).anyMatch(line -> line.contains("message=Provider detail_") && line.length() < 1200);
+            assertThat(logged).anyMatch(line -> line.contains("errors=1") && !line.contains("Provider detail"));
             assertThat(logged).noneMatch(line -> line.contains("TAIL_CANARY") || line.contains("\n"));
         }
 

@@ -15,6 +15,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -106,6 +107,29 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
     void releaseEvents() {
         logger.detachAppender(appender);
         appender.stop();
+    }
+
+    @Test
+    void shouldStopForALongDeadlineWithoutChargingTheCircuitBreaker() {
+        var deadline = java.time.Instant.now().plusSeconds(600);
+        when(requestSpec.execute()).thenReturn(Mono.error(new ProviderReply.ThrottleException(deadline)));
+
+        assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.abortedRateLimit(0));
+        verify(graphQlClientProvider, never()).recordFailure(any());
+    }
+
+    @Test
+    void shouldRetryTheSameIssuePageAfterTheProviderDeadline() {
+        var deadline = java.time.Instant.now().plusMillis(100);
+        when(requestSpec.execute()).thenReturn(Mono.error(new ProviderReply.ThrottleException(deadline)))
+                .thenAnswer(invocation -> {
+                    assertThat(java.time.Instant.now()).isAfterOrEqualTo(deadline);
+                    return Mono.just(page("GetProjectIssues", false));
+                });
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
+
+        assertThat(service.syncIssues(SCOPE_ID, repository(), null)).isEqualTo(SyncResult.completed(1));
+        verify(graphQlClientProvider, never()).recordFailure(any());
     }
 
     @Test

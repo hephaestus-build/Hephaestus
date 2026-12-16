@@ -280,11 +280,12 @@ public sealed interface ProviderReply {
         return new Failed("Unclassified GraphQL error: type=" + type + ", errors=" + count);
     }
 
-    /** A rate limit, a secondary limit or GitHub's abuse detection, by its type or by its text, whatever its type. */
+    /** A rate limit, a secondary limit or GitHub's abuse detection, by its type or by its text. */
     private static boolean isThrottle(BodyError error) {
         if ("RATE_LIMIT".equals(error.type())
                 || "RATE_LIMITED".equals(error.type())
                 || "TOO_MANY_REQUESTS".equals(error.type())) return true;
+        if ("NOT_FOUND".equals(error.type())) return false;
         String text = lowerMessage(error);
         return text.contains("rate limit")
                 || text.contains("ratelimit")

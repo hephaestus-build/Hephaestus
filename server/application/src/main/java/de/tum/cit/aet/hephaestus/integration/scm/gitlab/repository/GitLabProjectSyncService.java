@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.repository;
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.extractEntityId;
 
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
@@ -298,11 +299,9 @@ public class GitLabProjectSyncService {
         graphQlClientProvider.acquirePermission();
         ClientGraphQlResponse response;
         try {
-            response = client.get()
+            response = ScmGraphQlRead.execute(client.get()
                     .documentName(document)
-                    .variable(name, value)
-                    .execute()
-                    .block(gitLabProperties.graphqlTimeout());
+                    .variable(name, value), gitLabProperties.graphqlTimeout());
         } catch (RuntimeException e) {
             var category = exceptionClassifier.classifyWithDetails(e).category();
             if (category == GitLabExceptionClassifier.Category.NOT_FOUND

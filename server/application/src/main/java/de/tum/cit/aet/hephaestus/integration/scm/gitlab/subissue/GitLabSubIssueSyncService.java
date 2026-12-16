@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.subissue;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
@@ -130,12 +131,10 @@ public class GitLabSubIssueSyncService {
 
                 graphQlClientProvider.acquirePermission();
 
-                ClientGraphQlResponse response = client.documentName(DOCUMENT_NAME)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(DOCUMENT_NAME)
                         .variable("fullPath", projectPath)
                         .variable("first", PAGE_SIZE)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(Duration.ofSeconds(30));
+                        .variable("after", cursor), Duration.ofSeconds(30));
 
                 var handleResult = responseHandler.handle(response, "sub-issues for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {

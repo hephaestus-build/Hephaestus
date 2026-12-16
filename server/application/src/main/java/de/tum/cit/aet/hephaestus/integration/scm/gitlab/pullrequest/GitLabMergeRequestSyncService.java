@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
@@ -57,13 +58,11 @@ public class GitLabMergeRequestSyncService {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Provider coverage check interrupted", e);
         }
-        var response = graphQlClientProvider
+        var response = ScmGraphQlRead.execute(graphQlClientProvider
                 .forScope(workspaceId)
                 .documentName("GetProjectMergeRequestNumbers")
                 .variable("fullPath", fullPath)
-                .variable("first", 1)
-                .execute()
-                .block(gitLabProperties.graphqlTimeout());
+                .variable("first", 1), gitLabProperties.graphqlTimeout());
         if (response == null || !response.isValid())
             throw new IllegalStateException("Provider coverage check returned no valid response");
         var count = response.field("project.mergeRequests.count").toEntity(Integer.class);
@@ -172,13 +171,11 @@ public class GitLabMergeRequestSyncService {
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
                 Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = client.documentName(GET_PROJECT_MRS_DOCUMENT)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MRS_DOCUMENT)
                         .variable("fullPath", projectPath)
                         .variable("first", pageSize)
                         .variable("after", cursor)
-                        .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null)
-                        .execute()
-                        .block(gitLabProperties.extendedGraphqlTimeout());
+                        .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null), gitLabProperties.extendedGraphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "merge requests for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -426,12 +423,10 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
                 Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = client.documentName(GET_PROJECT_MRS_HISTORICAL_DOCUMENT)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_PROJECT_MRS_HISTORICAL_DOCUMENT)
                         .variable("fullPath", projectPath)
                         .variable("first", pageSize)
-                        .variable("after", currentCursor)
-                        .execute()
-                        .block(gitLabProperties.extendedGraphqlTimeout());
+                        .variable("after", currentCursor), gitLabProperties.extendedGraphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "historical MRs for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -1033,13 +1028,11 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_MR_LABELS_DOCUMENT)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_LABELS_DOCUMENT)
                         .variable("fullPath", projectPath)
                         .variable("iid", iid)
                         .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining MR labels for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -1118,13 +1111,11 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_MR_ASSIGNEES_DOCUMENT)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_ASSIGNEES_DOCUMENT)
                         .variable("fullPath", projectPath)
                         .variable("iid", iid)
                         .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining MR assignees for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -1207,13 +1198,11 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_MR_REVIEWERS_DOCUMENT)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_REVIEWERS_DOCUMENT)
                         .variable("fullPath", projectPath)
                         .variable("iid", iid)
                         .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining MR reviewers for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -1321,13 +1310,11 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_MR_APPROVALS_DOCUMENT)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_MR_APPROVALS_DOCUMENT)
                         .variable("fullPath", projectPath)
                         .variable("iid", iid)
                         .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining MR approvers for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {

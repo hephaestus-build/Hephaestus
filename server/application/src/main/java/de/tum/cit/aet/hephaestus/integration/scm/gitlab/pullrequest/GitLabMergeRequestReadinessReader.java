@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -182,11 +183,9 @@ public class GitLabMergeRequestReadinessReader {
         }
         try {
             for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
-                ClientGraphQlResponse response = client.documentName(DOCUMENT)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(DOCUMENT)
                         .variable("fullPath", projectPath)
-                        .variable("iid", String.valueOf(iid))
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                        .variable("iid", String.valueOf(iid)), gitLabProperties.graphqlTimeout());
                 var handled = responseHandler.handle(response, "merge request readiness for " + context, log);
                 if (handled.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
                     continue;

@@ -1,8 +1,5 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
-import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.core.LoggingUtils.truncate;
-
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.integration.scm.github.metrics.GitHubMetrics;
@@ -193,10 +190,7 @@ public class GitHubExceptionClassifier {
         var signal = ProviderReply.graphQlSignal(response, null, error -> false);
         var result = classifyReply(signal);
         if (result.category() == Category.UNKNOWN) {
-            String message = response.getErrors().getFirst().getMessage();
-            log.warn(
-                    "Unclassified GitHub GraphQL error: message={}",
-                    sanitizeForLog(truncate(message != null ? message : "<absent>", 1024)));
+            log.warn("Unclassified GitHub GraphQL error: errors={}", response.getErrors().size());
         }
         incrementCounter(result.category());
         return result;
@@ -296,8 +290,7 @@ public class GitHubExceptionClassifier {
     /**
      * The summary is logged by every sync service, so it names a failure by its HTTP status, GraphQL error type or
      * exception class only. Provider, client and driver texts quote request URIs, private repository and user
-     * names and rejected row values. Classification summaries exclude those texts. A server diagnostic can log
-     * one sanitized, truncated GraphQL message prefix.
+     * names and rejected row values. Classification summaries and diagnostics exclude those texts.
      */
     private static String type(Throwable e) {
         return e.getClass().getSimpleName();

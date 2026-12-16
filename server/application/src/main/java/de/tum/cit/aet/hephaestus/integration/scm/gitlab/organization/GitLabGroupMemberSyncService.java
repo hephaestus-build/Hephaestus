@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSync
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.adaptPageSize;
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
@@ -192,13 +193,11 @@ public class GitLabGroupMemberSyncService {
                 int pageSize = adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
                         .variable("fullPath", groupFullPath)
                         .variable("relations", GitLabGroupMemberResponse.EFFECTIVE_RELATIONS)
                         .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                        .variable("after", cursor), gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "group members for " + safeGroupPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {

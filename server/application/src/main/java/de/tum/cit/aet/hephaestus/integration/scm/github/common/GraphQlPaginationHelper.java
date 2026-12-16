@@ -6,6 +6,8 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_BACKOFF;
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.TRANSPORT_MAX_RETRIES;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPageInfo;
 import java.time.Duration;
@@ -137,7 +139,9 @@ public final class GraphQlPaginationHelper {
             // Use Mono.defer() to wrap the entire execute() call so retries cover body streaming.
             // This is CRITICAL: WebClient ExchangeFilterFunction retries only cover the HTTP exchange,
             // not body consumption. PrematureCloseException occurs DURING body streaming.
-            ClientGraphQlResponse response = Mono.defer(() -> finalRequestBuilder.execute())
+            ClientGraphQlResponse response;
+            try {
+                response = ScmGraphQlRead.execute(Mono.defer(() -> finalRequestBuilder.execute())
                     .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
                             .maxBackoff(TRANSPORT_MAX_BACKOFF)
                             .jitter(JITTER_FACTOR)
@@ -148,7 +152,10 @@ public final class GraphQlPaginationHelper {
                                     currentPage,
                                     signal.totalRetries() + 1,
                                     signal.failure().getClass().getSimpleName())))
-                    .block(request.timeout());
+                    , request.timeout());
+            } catch (ProviderReply.ThrottleException throttle) {
+                return new PaginationResult(pageCount - 1, TerminationReason.RATE_LIMIT_CRITICAL);
+            }
 
             if (response == null) {
                 log.warn("Received null GraphQL response: context={}", request.contextDescription());
