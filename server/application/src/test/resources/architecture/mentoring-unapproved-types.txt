@@ -13,6 +13,13 @@ Method <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.pause(
 Static Initializer <de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1
 de.tum.cit.aet.hephaestus.mentor.adapter.LocalMentorAuthorization -> org.slf4j.Logger x1
 
+# Owner: mentor.review.team.TeamSealHandler
+Method <de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler.refusedAll(de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Call, java.util.List)> calls method <org.slf4j.Logger.atWarn()> x1 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+Method <de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler.refusedAll(de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Call, java.util.List)> calls method <org.slf4j.spi.LoggingEventBuilder.addKeyValue(java.lang.String, java.lang.Object)> x6 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+Method <de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler.refusedAll(de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls$Call, java.util.List)> calls method <org.slf4j.spi.LoggingEventBuilder.log(java.lang.String)> x1 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+Static Initializer <de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler.<clinit>()> calls method <org.slf4j.LoggerFactory.getLogger(java.lang.Class)> x1 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+de.tum.cit.aet.hephaestus.mentor.review.team.TeamSealHandler -> org.slf4j.Logger x1 | the silent team post warning names only the reasons and ids, never reply text; mentor has no typed log until #6310
+
 # Owner: mentor.runtime.MentorEffectProofs
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs.check(de.tum.cit.aet.hephaestus.mentor.spi.EffectRef, de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation)> calls method <org.slf4j.Logger.atError()> x1 | the missing answer error record carries only its event name and the effect ID; mentor has no typed log until #6310
 Method <de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs.check(de.tum.cit.aet.hephaestus.mentor.spi.EffectRef, de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation)> calls method <org.slf4j.spi.LoggingEventBuilder.addKeyValue(java.lang.String, java.lang.Object)> x2 | the missing answer error record carries only its event name and the effect ID; mentor has no typed log until #6310
