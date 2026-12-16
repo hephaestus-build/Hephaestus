@@ -344,7 +344,8 @@ The budget is fixed in each release, and no setting changes it.
 
 **Cause:** The model stopped its answer at its output limit, so the mentor had no complete reply to check.
 A reasoning model can spend the whole limit on its reasoning.
-When the model has a reasoning effort, the mentor first asks the model again with the effort `none`.
+When an admin set the model's reasoning effort, the mentor first asks the model again with the effort `none`.
+It does not ask again when the effort is **Provider default** or the model uses the Messages API.
 The mentor posts nothing and makes no claim about the work.
 The review records the outcome `OUTPUT_LIMIT`.
 

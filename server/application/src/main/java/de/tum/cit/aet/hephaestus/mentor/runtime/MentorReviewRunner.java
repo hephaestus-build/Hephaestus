@@ -289,9 +289,8 @@ class MentorReviewRunner {
         var call = call(lease, route, review, prompt, false);
         var answer = calls.ask(call);
         if (answer instanceof ReviewModelCalls.Answer.Cut) {
-            // A reasoning model that spent the output limit on its reasoning would spend it again on the same prompt,
-            // so
-            // the second call is lean. The limit itself never grows.
+            // A reasoning model that spent the output limit on its reasoning would spend it again on the same
+            // prompt, so the second call is lean. The limit itself never grows.
             call = call(lease, route, review, prompt, true);
             answer = calls.ask(call);
         }

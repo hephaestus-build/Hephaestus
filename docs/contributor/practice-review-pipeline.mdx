@@ -1363,8 +1363,8 @@ Without those guards, a seal that chose `MENTOR` or `WORK_PLACE` would still sta
 
 ### The mentor's review call
 
-The mentor's review runner makes one model call for each claim of a review attempt.
-When the output limit cut the first answer, it makes a lean second call.
+The mentor's review runner asks the model once for each claim of a review attempt.
+When the output limit cut that answer, the runner can ask once more with a lean call, as described below.
 The call goes through the model gateway inside the server. Its ledger row bills the attempt (`MENTOR_ATTEMPT`) and names the sealed review.
 The workspace's budget and the person's AI choice apply to it, as they apply to the review's own calls.
 
