@@ -48,11 +48,12 @@ public record ConversationContextRequest(
         void repository(long repositoryId, String file);
 
         /**
-         * Whether the turn reads the entries of every surface. A turn that reads one surface gets no words that a
-         * conversation answer showed: that answer can be on another surface (ADR 0123 decision 4).
+         * Whether the turn reads entries from every surface. By default, a turn reads only its own surface.
+         * It gets no feedback words from conversation answers because an answer can be on another surface
+         * (ADR 0123 decision 4).
          */
         default boolean everySurface() {
-            return true;
+            return false;
         }
     }
 
