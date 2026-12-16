@@ -340,9 +340,12 @@ import type {
 	DeclinePracticeReleaseData,
 	DeclinePracticeReleaseErrors,
 	DeclinePracticeReleaseResponses,
+	DeleteConversationData,
 	DeleteConversationEntryData,
 	DeleteConversationEntryErrors,
 	DeleteConversationEntryResponses,
+	DeleteConversationErrors,
+	DeleteConversationResponses,
 	DeleteCurrentUserData,
 	DeleteCurrentUserErrors,
 	DeleteCurrentUserResponses,
@@ -7139,6 +7142,30 @@ export const updateConnectionStatus = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * Delete the developer's whole conversation in this workspace
+ *
+ * Erases every message of the conversation and its threads, every summary that read them, and every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. Messages in Slack stay in Slack. A team discussion is not part of the conversation. Deleting an empty conversation changes nothing.
+ */
+export const deleteConversation = <ThrowOnError extends boolean = false>(
+	options: Options<DeleteConversationData, ThrowOnError>,
+): RequestResult<DeleteConversationResponses, DeleteConversationErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		DeleteConversationResponses,
+		DeleteConversationErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/conversation",
+		...options,
 	});
 
 /**
