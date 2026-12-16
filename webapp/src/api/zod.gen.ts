@@ -3245,6 +3245,10 @@ export const zPracticeState = z.enum(["ACTIVE", "DRAFT"]);
  * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
  */
 export const zChangePracticeStateRequest = z.object({
+	expectedVersionId: z
+		.string()
+		.regex(/[1-9][0-9]*/)
+		.optional(),
 	state: zPracticeState,
 });
 
@@ -5639,6 +5643,23 @@ export const zCreatePracticeRequest = z.object({
 		.regex(
 			/^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
+});
+
+/**
+ * A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.
+ */
+export const zPracticeProposal = z.object({
+	definition: zPracticeDefinition,
+	expectedVersionId: z.string(),
+	ownTrialId: z.uuid().optional(),
+	slug: z.string(),
+	state: zPracticeState,
+	tried: z.boolean(),
+	versionId: z.string(),
+	versionNumber: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zPracticeReleaseProposal = z.object({

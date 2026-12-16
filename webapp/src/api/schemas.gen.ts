@@ -1792,6 +1792,10 @@ export const ChangePracticeStateRequestSchema = {
 	description:
 		"The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.",
 	properties: {
+		expectedVersionId: {
+			type: "string",
+			pattern: "[1-9][0-9]*",
+		},
 		state: {
 			$ref: "#/components/schemas/PracticeState",
 		},
@@ -10996,6 +11000,49 @@ export const PracticeProfileOverviewSchema = {
 		"reviewReadiness",
 		"reviewedItems",
 		"window",
+	],
+} as const;
+
+export const PracticeProposalSchema = {
+	type: "object",
+	description:
+		"A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.",
+	properties: {
+		definition: {
+			$ref: "#/components/schemas/PracticeDefinition",
+		},
+		expectedVersionId: {
+			type: "string",
+		},
+		ownTrialId: {
+			type: "string",
+			format: "uuid",
+		},
+		slug: {
+			type: "string",
+		},
+		state: {
+			$ref: "#/components/schemas/PracticeState",
+		},
+		tried: {
+			type: "boolean",
+		},
+		versionId: {
+			type: "string",
+		},
+		versionNumber: {
+			type: "integer",
+			format: "int32",
+		},
+	},
+	required: [
+		"definition",
+		"expectedVersionId",
+		"slug",
+		"state",
+		"tried",
+		"versionId",
+		"versionNumber",
 	],
 } as const;
 

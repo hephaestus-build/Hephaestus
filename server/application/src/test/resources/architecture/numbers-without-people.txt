@@ -233,6 +233,7 @@ PracticeFileProblemDTO.line
 PracticeGroupDTO.position
 PracticeGroupStandingDTO.feedbackSpanDays
 PracticePageFeedbackDTO.cleanNeeded
+PracticeProposalDTO.versionNumber
 PracticeReviewScopeSummaryDTO.estimateWindowDays
 PracticeReviewScopeSummaryDTO.monitoredRepositories
 PracticeReviewScopeSummaryDTO.recentReviewVolume

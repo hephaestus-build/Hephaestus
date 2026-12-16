@@ -305,6 +305,7 @@ export { listOwnSupportShares } from "./sdk/listOwnSupportShares.gen.js";
 export { listPersonDataDeliveries } from "./sdk/listPersonDataDeliveries.gen.js";
 export { listPracticeDrafts } from "./sdk/listPracticeDrafts.gen.js";
 export { listPracticeGroups } from "./sdk/listPracticeGroups.gen.js";
+export { listPracticeProposals } from "./sdk/listPracticeProposals.gen.js";
 export { listPracticeReleases } from "./sdk/listPracticeReleases.gen.js";
 export { listPractices } from "./sdk/listPractices.gen.js";
 export { listPracticeVersions } from "./sdk/listPracticeVersions.gen.js";

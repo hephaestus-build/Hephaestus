@@ -1,0 +1,10 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
+			"gzipBytes": 3755,
+			"acceptedBy": "branch feat/practice-publication",
+			"reason": "Only admins who open Review drafts load the comparison, trial outcome and controls to put the reviewed version in use."
+		}
+	]
+}
