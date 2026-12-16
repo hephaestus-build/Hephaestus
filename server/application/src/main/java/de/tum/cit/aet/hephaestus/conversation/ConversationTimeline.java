@@ -171,6 +171,16 @@ public class ConversationTimeline {
         }
     }
 
+    /** The account's thread on {@code parentEntryId} that already holds the turn of {@code requestId}. */
+    @Transactional(readOnly = true)
+    public Optional<UUID> threadHolding(long workspaceId, long accountId, UUID parentEntryId, String requestId) {
+        return turns.findByWorkspaceIdAndRequestId(workspaceId, requestId)
+                .filter(turn -> turn.getAccountId() == accountId)
+                .map(turn -> conversation(workspaceId, turn.getConversationId()))
+                .filter(thread -> parentEntryId.equals(thread.getParentEntryId()))
+                .map(Conversation::getId);
+    }
+
     /** Checks ownership before a writer locks and loads the turn. */
     @Transactional(readOnly = true)
     public void requireOwnedTurn(long workspaceId, long accountId, UUID turnId) {

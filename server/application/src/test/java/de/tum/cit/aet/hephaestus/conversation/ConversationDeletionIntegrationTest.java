@@ -301,7 +301,8 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
         List<UUID> listed = new ArrayList<>(
                 tree.entries().stream().map(ConversationEntry::getId).toList());
         listed.add(claimedSince.getId());
-        Instant through = Instant.now().plus(1, ChronoUnit.MINUTES).truncatedTo(ChronoUnit.MICROS);
+        // As in a restore: the delete lies in the past, and the replay erases now.
+        Instant through = Instant.now().minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
 
         assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through, listed))
                 .isTrue();
@@ -313,8 +314,28 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(stored(unlisted).isRedacted()).isFalse();
         assertThat(stored(theirs).isRedacted()).isFalse();
         assertThat(conversationRepository.findById(main.getId()).orElseThrow().getClearedThrough())
-                .isEqualTo(through);
+                .isAfter(through);
+        assertThat(entryRepository.findShownBefore(workspace.getId(), main.getId(), Long.MAX_VALUE, 50))
+                .as("what the replay erased is hidden, not left as placeholders")
+                .extracting(ConversationEntry::getId)
+                .containsExactly(unlisted.getId());
         assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through, listed))
+                .as("a second replay changes nothing")
+                .isFalse();
+    }
+
+    @Test
+    void shouldHideThePlaceholdersWhenARestoreLacksADeletionThatErasedNothingElse() {
+        ConversationTurnService.Submission asked = ask(workspace, main, "Never mind this");
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
+        Instant through = Instant.now().minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+
+        assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through, List.of()))
+                .isTrue();
+
+        assertThat(entryRepository.hasShownInTree(workspace.getId(), main.getId()))
+                .isFalse();
+        assertThat(restored.deleteAgain(workspace.getId(), developerAccountId, through, List.of()))
                 .as("a second replay changes nothing")
                 .isFalse();
     }
@@ -358,11 +379,19 @@ class ConversationDeletionIntegrationTest extends AbstractWorkspaceIntegrationTe
         Tree tree = history(workspace, main, false);
         // A replica whose clock leads stamped this one.
         stampedAt(tree.question(), Instant.now().plus(1, ChronoUnit.HOURS));
+        jdbcTemplate.update(
+                "UPDATE conversation SET created_at = ? WHERE parent_conversation_id = ?",
+                Timestamp.from(Instant.now().plus(1, ChronoUnit.HOURS)),
+                main.getId());
 
         deletions.delete(workspace.getId(), developerAccountId);
 
         assertThat(entryRepository.hasShownInTree(workspace.getId(), main.getId()))
                 .isFalse();
+        assertThat(entryRepository.findThreadSummariesOfMain(workspace.getId(), main.getId(), 50))
+                .isEmpty();
+        // The leading clock does not reach the marker, so the journal never holds a time still to come.
+        assertThat(journalThrough(workspace, developerAccountId)).isBeforeOrEqualTo(turnRepository.databaseClock());
         // And one whose clock trails stamped this one, after the delete.
         ConversationEntry later =
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Written later"));

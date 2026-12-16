@@ -900,6 +900,37 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    void shouldReturnTheFirstSubmissionWhenAThreadQuestionIsRepeatedAfterTheDeletion() {
+        Conversation main = main();
+        ConversationEntry answer =
+                entryService.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Hi"));
+        UUID requestId = UUID.randomUUID();
+        ask(requestId, "Asked in a thread", answer.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        write("DELETE", "", null).expectStatus().isNoContent().expectBody(Void.class);
+
+        ask(requestId, "Asked in a thread", answer.getId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.question.requestId")
+                .isEqualTo(requestId.toString())
+                .jsonPath("$.question.deleted")
+                .isEqualTo(true)
+                .jsonPath("$.question.text")
+                .isEqualTo("")
+                .jsonPath("$.turn.parentEntryId")
+                .isEqualTo(answer.getId().toString());
+        // A new question has no thread to go to: the parent is gone with the conversation.
+        ask(UUID.randomUUID(), "A new reply", answer.getId())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    @Test
     void shouldEraseTheMessageAndStopItsTurnWhenTheDeveloperDeletesTheirQuestion() {
         Conversation main = main();
         ConversationEntry answer =
@@ -988,6 +1019,10 @@ class ConversationControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .valueEquals("X-Conversation-Scope-Epoch", "1")
                 .expectBody(Void.class);
         ConversationTurnService.Submission later = submit(main, "Asked after the delete");
+        write("DELETE", "/entries/" + later.question().getId(), null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
         write("DELETE", "/entries/" + later.question().getId(), null)
                 .expectStatus()
                 .isNoContent()

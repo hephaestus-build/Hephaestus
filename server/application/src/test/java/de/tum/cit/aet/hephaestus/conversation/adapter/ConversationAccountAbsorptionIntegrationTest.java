@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.ConversationPartialUpdates;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository;
@@ -153,6 +154,9 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private RestoredConversationDeletions restored;
 
+    @Autowired
+    private ConversationTimeline timeline;
+
     @Test
     void shouldShowWhatAnAbsorbedAccountBringsIntoADeletedConversationAndKeepItThroughAReplay() {
         Workspace shared = workspace("absorb-after-delete");
@@ -161,20 +165,10 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
         Conversation kept = conversations.findOrCreateMain(shared.getId(), claimed);
         UUID deleted = hephaestus(shared, kept, "Deleted before the claim").getId();
         Conversation absorbed = conversations.findOrCreateMain(shared.getId(), unclaimed);
-        UUID older = hephaestus(shared, absorbed, "Older than the delete").getId();
-        // The developer's own message: the app never shows an erased message of Hephaestus.
-        UUID erasedParent = entries.append(
-                        shared.getId(),
-                        absorbed.getId(),
-                        new ConversationEntryDraft(
-                                ConversationEntry.Kind.USER,
-                                ConversationEntry.Surface.SLACK,
-                                "Erased, with a reply below",
-                                null,
-                                null,
-                                null,
-                                null))
-                .getId();
+        // The developer's own messages: only those can be deleted, and the app shows no erased message of Hephaestus.
+        UUID older = question(shared, absorbed, "Older than the delete").getId();
+        UUID erasedParent =
+                question(shared, absorbed, "Erased, with a reply below").getId();
         Conversation thread = conversations.openThread(shared.getId(), erasedParent);
         UUID reply = hephaestus(shared, thread, "A reply that keeps its words").getId();
         redaction.redact(List.of(erasedParent));
@@ -218,6 +212,16 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 .extracting(Row::id)
                 .containsExactly(deleted, erasedParent);
         assertThat(rows(thread.getId())).filteredOn(Row::redacted).isEmpty();
+
+        // Older than the delete, and erased after it: it stays as a placeholder, and can be asked for again.
+        entries.deleteMessage(shared.getId(), older);
+        entityManager.flush();
+        entityManager.clear();
+
+        timeline.requireOwnedEntry(shared.getId(), claimed, older);
+        assertThat(entryRepository.findShownBefore(shared.getId(), kept.getId(), Long.MAX_VALUE, 50))
+                .extracting(ConversationEntry::getId)
+                .containsExactlyInAnyOrder(older, erasedParent);
     }
 
     @Test
@@ -244,6 +248,20 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                         "SELECT account_id, slack_channel_id FROM conversation WHERE id = ?", conversation.getId()))
                 .containsEntry("account_id", unclaimed)
                 .containsEntry("slack_channel_id", "D1");
+    }
+
+    private ConversationEntry question(Workspace workspace, Conversation conversation, String text) {
+        return entries.append(
+                workspace.getId(),
+                conversation.getId(),
+                new ConversationEntryDraft(
+                        ConversationEntry.Kind.USER,
+                        ConversationEntry.Surface.SLACK,
+                        text,
+                        null,
+                        null,
+                        null,
+                        null));
     }
 
     private ConversationEntry hephaestus(Workspace workspace, Conversation conversation, String text) {

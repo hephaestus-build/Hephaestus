@@ -60,7 +60,8 @@ public class ConversationDeletions {
                     Map.of("workspaceId", workspaceId, "accountId", accountId));
             return;
         }
-        Instant through = entries.markerFor(workspaceId, mainId);
+        // Read after the erasure, on the clock that stamped it: everything erased by now is hidden.
+        Instant through = turns.databaseClock();
         conversations.clearThrough(mainId, workspaceId, through);
         if (!redacted) historyRemoval.readAgain(workspaceId, accountId);
         // The ids name exactly what this delete erased. A time cannot: an account absorbed since a backup, whose older
@@ -74,6 +75,7 @@ public class ConversationDeletions {
                 .addKeyValue("workspace.id", workspaceId)
                 .addKeyValue("account.id", accountId)
                 .addKeyValue("conversation.id", mainId)
+                .addKeyValue("conversation.deleted_through", through)
                 .log("A developer's conversation was deleted"));
     }
 
@@ -81,7 +83,8 @@ public class ConversationDeletions {
      * Deletes again, after a restore, what the developer's delete erased: the entries {@code entryIds}, under whichever
      * account the restore holds them, and no other entry. A fact written from the log events has no ids; it erases every
      * entry of the developer's conversation created at or before {@code through}. Both set the marker again. A restore
-     * that lacks them has nothing to delete.
+     * that lacks them has nothing to delete. This recovery stamps the erasures now, so the marker moves to now when the
+     * restore lacked this delete or something was erased again.
      *
      * @return whether it changed anything
      */
@@ -103,8 +106,11 @@ public class ConversationDeletions {
             redacted = redaction.deleteHistory(
                     workspaceId, accountId, entries.findUnredactedIdsInTreeThrough(workspaceId, mainId.get(), through));
         }
-        boolean marked = mainId.isPresent() && conversations.clearThrough(mainId.get(), workspaceId, through) > 0;
-        return redacted || marked;
+        boolean lacked = mainId.isPresent() && conversations.clearThrough(mainId.get(), workspaceId, through) > 0;
+        if (mainId.isPresent() && (lacked || redacted)) {
+            conversations.clearThrough(mainId.get(), workspaceId, turns.databaseClock());
+        }
+        return redacted || lacked;
     }
 
     /**

@@ -99,7 +99,7 @@ public class Conversation implements Persistable<UUID> {
 
     /**
      * When the developer deleted the whole conversation, set on the main conversation only. The app shows no entry of
-     * the tree that was created at or before it. The entries themselves are redacted.
+     * the tree that was erased at or before it ({@code ConversationEntryRepository#CLEARED}).
      */
     @Nullable
     @Column(name = "cleared_through")
