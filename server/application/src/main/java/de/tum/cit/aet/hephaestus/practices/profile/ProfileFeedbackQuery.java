@@ -44,7 +44,7 @@ public class ProfileFeedbackQuery {
             Map<UUID, Instant> practiceChangedAt) {}
 
     public Facts find(long ws, long account, Instant now, OverviewWindow window) {
-        var readable = feedbackRepository.findReadablePracticePage(ws, List.of(account)).stream()
+        var readable = feedbackRepository.findReadablePracticePage(ws, List.of(account), false).stream()
                 .filter(f -> !f.getCreatedAt().isBefore(now.minus(OverviewWindow.LOOKBACK)))
                 .toList();
         var withdrawn = readable.isEmpty()

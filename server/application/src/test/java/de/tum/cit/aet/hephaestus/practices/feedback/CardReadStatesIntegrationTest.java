@@ -101,10 +101,12 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldSummarizeManyCardsWithTheStatementsOfOne() {
         var ids = new ArrayList<UUID>(List.of(replacedThenStaged()));
-        var one = statements.measure(() -> cards.summaries(workspace.getId(), developerId, ids));
+        var one = statements.measure(
+                () -> cards.copies(workspace.getId(), developerId, ids).summaries());
         for (int more = 0; more < 3; more++) ids.add(replacedThenStaged());
 
-        var many = statements.measure(() -> cards.summaries(workspace.getId(), developerId, ids));
+        var many = statements.measure(
+                () -> cards.copies(workspace.getId(), developerId, ids).summaries());
 
         assertThat(many.value())
                 .containsOnlyKeys(ids)
@@ -1285,7 +1287,8 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     /** The practice page's summary states what the card does: its state and a staged copy's deadline. */
     private void assertSummary(Feedback page, JsonNode card) {
-        var summary = Objects.requireNonNull(cards.summaries(workspace.getId(), developerId, List.of(page.getId()))
+        var summary = Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(page.getId()))
+                .summaries()
                 .get(page.getId()));
         assertThat(summary.state().name()).isEqualTo(card.path("copyState").asString());
         var deadline = card.path("deadlineAt");

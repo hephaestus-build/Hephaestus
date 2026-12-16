@@ -105,7 +105,8 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         withEvidence(first);
         var replacement = replaceAnswered(first, otherWork());
 
-        var copies = cards.summaries(workspace.getId(), developerId, List.of(first, replacement));
+        var copies = cards.copies(workspace.getId(), developerId, List.of(first, replacement))
+                .summaries();
         assertThat(copies).containsKey(first);
         assertThat(Objects.requireNonNull(copies.get(first)).state()).isEqualTo(FeedbackCardCopyState.POSTED);
         // The replacement reads the copy of its own work only, so each copy has one card.
@@ -140,7 +141,8 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         replaceAnswered(first, replacement);
         long writes = writes();
 
-        var copies = cards.summaries(workspace.getId(), developerId, List.of(first, replacement));
+        var copies = cards.copies(workspace.getId(), developerId, List.of(first, replacement))
+                .summaries();
 
         assertThat(copies).doesNotContainKey(first);
         assertThat(Objects.requireNonNull(copies.get(replacement)).state()).isEqualTo(FeedbackCardCopyState.POSTED);
@@ -158,8 +160,10 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         replaceAnswered(othersFirst, page(other, review(otherItem()), Instant.now()));
         long writes = writes();
 
-        assertThat(cards.summaries(workspace.getId(), other, List.of(first))).isEmpty();
-        assertThat(cards.summaries(workspace.getId(), developerId, List.of(othersFirst)))
+        assertThat(cards.copies(workspace.getId(), other, List.of(first)).summaries())
+                .isEmpty();
+        assertThat(cards.copies(workspace.getId(), developerId, List.of(othersFirst))
+                        .summaries())
                 .isEmpty();
         var unknown = notFound(card(path(UUID.randomUUID())));
         assertThat(notFound(card(path(othersFirst)))).isEqualTo(unknown);
@@ -181,7 +185,8 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         String elsewhere = "/workspaces/" + otherWorkspace.getWorkspaceSlug() + "/practices/feedback/";
         long writes = writes();
 
-        assertThat(cards.summaries(otherWorkspace.getId(), developerId, List.of(first)))
+        assertThat(cards.copies(otherWorkspace.getId(), developerId, List.of(first))
+                        .summaries())
                 .isEmpty();
         var unknown = notFound(card(elsewhere + UUID.randomUUID()));
         assertThat(notFound(card(elsewhere + first))).isEqualTo(unknown);
@@ -202,7 +207,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         restoreAfterTheWorkMerged(first);
 
         assertThat(onThePage(first).isMissingNode()).isTrue();
-        assertThat(cards.summaries(workspace.getId(), developerId, List.of(first)))
+        assertThat(cards.copies(workspace.getId(), developerId, List.of(first)).summaries())
                 .isEmpty();
         assertThat(notFound(card(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
     }
@@ -215,7 +220,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         replaceUnanswered(first, otherWork());
 
         assertThat(onThePage(first).isMissingNode()).isTrue();
-        assertThat(cards.summaries(workspace.getId(), developerId, List.of(first)))
+        assertThat(cards.copies(workspace.getId(), developerId, List.of(first)).summaries())
                 .isEmpty();
         assertThat(notFound(card(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
     }
@@ -229,7 +234,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         replaceUnanswered(first, otherWork());
 
         assertThat(onThePage(first).isMissingNode()).isTrue();
-        assertThat(cards.summaries(workspace.getId(), developerId, List.of(first)))
+        assertThat(cards.copies(workspace.getId(), developerId, List.of(first)).summaries())
                 .isEmpty();
         assertThat(notFound(withdraw(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
     }
@@ -243,7 +248,8 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         long writes = writes();
 
         assertThat(onThePage(first).isMissingNode()).isTrue();
-        var copies = cards.summaries(workspace.getId(), developerId, List.of(first, replacement));
+        var copies = cards.copies(workspace.getId(), developerId, List.of(first, replacement))
+                .summaries();
         assertThat(copies).doesNotContainKey(first);
         assertThat(Objects.requireNonNull(copies.get(replacement)).state()).isEqualTo(FeedbackCardCopyState.POSTED);
         assertThat(notFound(withdraw(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
@@ -262,7 +268,10 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
                 .resolution(FeedbackResolution.ADDRESSED)
                 // Before the replacement came, so the page keeps the card for this answer. A replacement of today
                 // keeps the answered card inside the time that the page shows a closed card.
-                .createdAt(feedback.findById(replacement).orElseThrow().getCreatedAt().minusSeconds(60))
+                .createdAt(feedback.findById(replacement)
+                        .orElseThrow()
+                        .getCreatedAt()
+                        .minusSeconds(60))
                 .build());
         assertThat(supersession.replaceOpen(workspace.getId(), first, replacement))
                 .isTrue();

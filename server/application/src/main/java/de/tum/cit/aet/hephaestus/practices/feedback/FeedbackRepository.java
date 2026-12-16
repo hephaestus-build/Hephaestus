@@ -307,15 +307,26 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
             @Param("ready") FeedbackState ready,
             @Param("delivered") FeedbackState delivered);
 
-    @Query(value = """
+    /**
+     * The practice-page feedback of these people that their page reads: the current feedback, and each replaced one
+     * that the page keeps for its answer. With {@code withCopiesOnOtherWork}, also each replaced one whose replacement
+     * came from a review of other work: its card may still offer the person a command on the copy on the first work,
+     * which {@code FeedbackCardService.copies} decides.
+     */
+    @Query(
+            value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id IN (:developerIds)
           AND f.destination = 'PRACTICE_PAGE'
           AND (f.state IN ('READY','DELIVERED') OR (\s""" + KEPT_FOR_ITS_ANSWER + """
+          ) OR (CAST(:withCopiesOnOtherWork AS boolean) AND\s""" + REPLACED_FROM_OTHER_WORK + """
           )) AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC
-        """, nativeQuery = true)
+        """,
+            nativeQuery = true)
     List<Feedback> findReadablePracticePage(
-            @Param("workspaceId") long workspaceId, @Param("developerIds") Collection<Long> developerIds);
+            @Param("workspaceId") long workspaceId,
+            @Param("developerIds") Collection<Long> developerIds,
+            @Param("withCopiesOnOtherWork") boolean withCopiesOnOtherWork);
 
     /** A replaced feedback {@code f} that the practice page keeps for the answer given before its replacement came. */
     String KEPT_FOR_ITS_ANSWER = """
@@ -331,21 +342,35 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         """;
 
     /**
-     * Which of these practice-page feedback the page keeps for its answer although feedback of a review of other work
-     * replaced it. No card of the replacement reads the copy on the first work.
+     * A replaced feedback {@code f} whose replacement came from a review of other work, or of no work. No card of the
+     * replacement reads the copy on the work of {@code f}.
      */
-    @Query(value = """
-        SELECT f.id FROM feedback f
-        JOIN review own ON own.workspace_id = f.workspace_id AND own.id = f.review_id
+    String REPLACED_FROM_OTHER_WORK = """
+        f.state = 'REPLACED' AND EXISTS (
+          SELECT 1 FROM feedback successor
+          JOIN review other ON other.workspace_id = successor.workspace_id AND other.id = successor.review_id
+          JOIN review own ON own.workspace_id = f.workspace_id AND own.id = f.review_id
+          WHERE successor.workspace_id = f.workspace_id AND successor.replaces_id = f.id
+            AND other.item_id IS DISTINCT FROM own.item_id)
+        """;
+
+    /** Which of these feedback a review of other work replaced, and which the page keeps for its answer. */
+    @Query(
+            value = """
+        SELECT f.id AS "id", (\s""" + KEPT_FOR_ITS_ANSWER + """
+        ) AS "kept" FROM feedback f
         WHERE f.workspace_id = :workspaceId AND f.id IN (:ids) AND f.destination = 'PRACTICE_PAGE'
-          AND EXISTS (
-            SELECT 1 FROM feedback successor
-            JOIN review other ON other.workspace_id = successor.workspace_id AND other.id = successor.review_id
-            WHERE successor.workspace_id = f.workspace_id AND successor.replaces_id = f.id
-              AND other.item_id IS DISTINCT FROM own.item_id)
-          AND\s""" + KEPT_FOR_ITS_ANSWER + """
-          AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
-    List<UUID> findKeptAfterOtherWork(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+          AND\s""" + REPLACED_FROM_OTHER_WORK + """
+          AND\s""" + TeamAudience.FEEDBACK,
+            nativeQuery = true)
+    List<ReplacedOnOtherWork> findReplacedOnOtherWork(
+            @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
+    interface ReplacedOnOtherWork {
+        UUID getId();
+
+        boolean getKept();
+    }
 
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId

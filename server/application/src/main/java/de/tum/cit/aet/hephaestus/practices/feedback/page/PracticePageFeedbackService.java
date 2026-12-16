@@ -86,8 +86,14 @@ public class PracticePageFeedbackService {
         if (!privacy.holdForAccountWrite(developerId)) {
             return List.of();
         }
-        var readable = lockedAsTheyStand(
-                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId)));
+        var locked = lockedAsTheyStand(
+                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId), true));
+        var copies = cards.copies(
+                workspaceId, developerId, locked.stream().map(Feedback::getId).toList());
+        // A replaced card that the page reads only for its copy leaves once the copy offers the person no command.
+        var readable = locked.stream()
+                .filter(piece -> !copies.hidden().contains(piece.getId()))
+                .toList();
         Instant now = clock.instant();
         // The gate and the page check the same evidence, so they share one read of its sources.
         var page = resultVisibility.asOneRead(
@@ -98,10 +104,6 @@ public class PracticePageFeedbackService {
                         card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId)))
                 .collect(Collectors.toSet());
         var references = items.items(workspaceId, itemIds);
-        var copies = cards.summaries(
-                workspaceId,
-                developerId,
-                page.stream().map(card -> card.feedback().getId()).toList());
         return page.stream()
                 .map(card -> {
                     Instant readAt = card.feedback().getDeliveredAt();
@@ -111,7 +113,10 @@ public class PracticePageFeedbackService {
                         readAt = now;
                     }
                     return toCard(
-                            card, references, readAt, copies.get(card.feedback().getId()));
+                            card,
+                            references,
+                            readAt,
+                            copies.summaries().get(card.feedback().getId()));
                 })
                 .toList();
     }
@@ -144,7 +149,7 @@ public class PracticePageFeedbackService {
             return Map.of();
         }
         var feedback = eligibleReady(
-                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, developerIds), false);
+                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, developerIds, false), false);
         var byDeveloper = feedback.stream().collect(Collectors.groupingBy(Feedback::getDeveloperId));
         Map<Long, Integer> counts = new LinkedHashMap<>();
         for (long developerId : developerIds) {
@@ -163,7 +168,9 @@ public class PracticePageFeedbackService {
     @Transactional(readOnly = true)
     public List<Instant> unreadCreatedAt(long workspaceId, long developerId) {
         var feedback = eligibleReady(
-                workspaceId, feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId)), false);
+                workspaceId,
+                feedbackRepository.findReadablePracticePage(workspaceId, List.of(developerId), false),
+                false);
         return page(workspaceId, feedback, clock.instant()).stream()
                 .filter(card -> !card.withdrawn() && card.feedback().getState() == FeedbackState.READY)
                 .map(card -> card.feedback().getCreatedAt())

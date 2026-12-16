@@ -232,7 +232,7 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldShowTheAddresseeNoFeedbackOfATeamReviewOnTheirPagesOrTheWork() {
-        assertThat(feedback.findReadablePracticePage(ws, List.of(developer)))
+        assertThat(feedback.findReadablePracticePage(ws, List.of(developer), true))
                 .extracting(Feedback::getId)
                 .contains(shownPage)
                 .doesNotContain(teamPage);
