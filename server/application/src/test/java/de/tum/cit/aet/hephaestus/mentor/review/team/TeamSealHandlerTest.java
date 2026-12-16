@@ -209,7 +209,7 @@ class TeamSealHandlerTest {
         "WORK_SPENT, LIMITS_CHANGED, limits_changed",
         "REVIEW_UNAVAILABLE, AUTHORIZATION_CHANGED, review_unavailable",
         "BUDGET, LIMITS_CHANGED, limits_changed",
-        "STATUS_401, PROVIDER_UNAVAILABLE, provider_unavailable"
+        "STATUS_401, PROVIDER_REFUSED, provider_refused"
     })
     void shouldEndAndCountAFinalRefusalWithoutEverRecordingAConsentChange(String reason, Refusal refusal, String tag) {
         prepared();

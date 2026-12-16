@@ -205,7 +205,7 @@ public class MentorAttempt {
         /** The workspace's budget or the call bound refused the model call. */
         LIMIT_REACHED,
         /** The provider refused the model call with a final client error, such as a revoked key. */
-        PROVIDER_UNAVAILABLE,
+        PROVIDER_REFUSED,
         /** Another Slack post already answers the request's source, so the attempt posts nothing. */
         ALREADY_ANSWERED,
         /** The sealed review failed or was cancelled, so there is nothing final to decide. */
