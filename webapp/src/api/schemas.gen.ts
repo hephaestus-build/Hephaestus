@@ -6739,6 +6739,13 @@ export const IdentityViewSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		linkConfirmation: {
+			type: "string",
+		},
+		linkedAt: {
+			type: "string",
+			format: "date-time",
+		},
 		providerType: {
 			type: "string",
 		},

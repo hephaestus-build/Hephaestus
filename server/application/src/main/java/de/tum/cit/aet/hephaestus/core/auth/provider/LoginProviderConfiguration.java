@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.auth.provider;
 
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.core.auth.spi.FigmaIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
@@ -18,6 +19,11 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @Configuration
 public class LoginProviderConfiguration {
+    private final FigmaIdentity figma;
+
+    public LoginProviderConfiguration(FigmaIdentity figma) {
+        this.figma = figma;
+    }
 
     @Bean
     public LoginProviderClientRegistrationRepository loginProviderClientRegistrationRepository(
@@ -27,13 +33,16 @@ public class LoginProviderConfiguration {
             ScmServerEndpointPolicy scmEndpoints,
             SystemSecrets secrets,
             OidcDiscovery oidcDiscovery) {
+        var seed = authProperties.loginProviders().get(FigmaApp.ID);
+        String origin = seed == null ? "" : figma.requireConsentOrigin(seed.baseUrl());
         return new LoginProviderClientRegistrationRepository(
                 loginProviderRepository,
                 authProperties.apiBaseUrl(),
                 outlineOriginPolicy,
                 scmEndpoints,
                 secrets,
-                oidcDiscovery);
+                oidcDiscovery,
+                new FigmaApp(origin, figma.apiOrigin()));
     }
 
     @Bean

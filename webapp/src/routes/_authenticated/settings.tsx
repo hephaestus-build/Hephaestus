@@ -36,7 +36,6 @@ import {
 	getUserSettingsOptions,
 	getUserSettingsQueryKey,
 	listIdentityProvidersOptions,
-	listLinkedIdentitiesOptions,
 	listLinkedIdentitiesQueryKey,
 	listSessionsOptions,
 	listSessionsQueryKey,
@@ -53,6 +52,7 @@ import {
 	grantSlackPersonalContextMutation,
 	revokeSlackPersonalContextMutation,
 } from "@/api/@tanstack/react-query.gen";
+import { listLinkedIdentities } from "@/api/sdk.gen";
 import type {
 	SessionView,
 	SlackUserPreferences,
@@ -229,7 +229,17 @@ function RouteComponent() {
 	};
 
 	const linkedIdentitiesQuery = useQuery({
-		...listLinkedIdentitiesOptions({}),
+		queryKey: listLinkedIdentitiesQueryKey({}),
+		queryFn: async ({ signal }) => {
+			const { data } = await listLinkedIdentities({ signal, throwOnError: true });
+			// Consume the confirmation before TanStack Query caches the identities.
+			return data.map(({ linkConfirmation, ...identity }) => {
+				if (hasText(linkConfirmation)) {
+					toast.success(`Connected ${linkConfirmation}`);
+				}
+				return identity;
+			});
+		},
 	});
 
 	const identityProvidersQuery = useQuery({

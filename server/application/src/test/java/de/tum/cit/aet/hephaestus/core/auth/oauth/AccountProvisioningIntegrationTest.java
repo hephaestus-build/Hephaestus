@@ -75,6 +75,49 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
+    void shouldLinkOnlyTheStableFigmaSubjectToTheAuthenticatedAccount() {
+        seedProvider("figma", LoginProvider.ProviderType.FIGMA);
+        long target = persistedId(
+                accountRepository.saveAndFlush(new Account("Existing member")).getId());
+        var principal = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")),
+                Map.of(
+                        "id",
+                        "figma-42",
+                        "name",
+                        "Temporary handle",
+                        "email",
+                        "private@example.test",
+                        "img_url",
+                        "https://example.test/portrait",
+                        "team_id",
+                        "ignored"),
+                "id");
+        assertThatThrownBy(() -> service.resolveOrProvision("figma", principal.getName(), principal, null))
+                .isInstanceOf(LinkOnlyProviderLoginException.class);
+        var result = service.resolveOrProvision(
+                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(target, null));
+        assertThat(result.identityLinked()).isTrue();
+        assertThat(identityRepository.findByAccount_Id(target)).singleElement().satisfies(row -> {
+            assertThat(row.getProviderUserKey()).isEqualTo("figma-42");
+            assertThat(row.getTeamKey()).isEmpty();
+            assertThat(row.getIdentifier()).isNull();
+            assertThat(row.getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL);
+        });
+        assertThat(jdbc.queryForObject("""
+                SELECT row_to_json(i)::text || row_to_json(a)::text
+                FROM identity i JOIN account a ON a.id = i.account_id WHERE a.id = ?
+                """, String.class, target))
+                .doesNotContain("private@example.test", "https://example.test/portrait", "Temporary handle");
+        long other = persistedId(
+                accountRepository.saveAndFlush(new Account("Another member")).getId());
+        assertThatThrownBy(() -> service.resolveOrProvision(
+                        "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(other, null)))
+                .isInstanceOf(AccountLinkConflictException.class);
+        assertThat(identityRepository.findByAccount_Id(other)).isEmpty();
+    }
+
+    @Test
     void shouldMoveASlackConversationWhenItsUnclaimedIdentityCompletesLinkSignIn() {
         String registration = "slack-claim-" + UUID.randomUUID();
         seedProvider(registration, LoginProvider.ProviderType.SLACK);

@@ -34,13 +34,10 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -140,30 +137,29 @@ class LoginProviderServiceTest extends BaseUnitTest {
     }
 
     @Test
-    @ExtendWith(OutputCaptureExtension.class)
-    void shouldNotWriteFigmaProvidersFromASeedOrAdminRequest(CapturedOutput output) {
+    void seedsOnlyTheConfiguredFigmaSlotWithFixedScopes() {
         var type = LoginProvider.ProviderType.FIGMA;
         var seed = new AuthProperties.LoginProviderSeed(type, "https://figma.example", "client", "secret", "Figma");
-        var providers = service(Map.of("figma", seed));
+        var providers = service(Map.of("figma", seed, "another", seed));
         providers.seedFromEnvOnStartup();
-        assertThat(output).contains("FIGMA is not available in this version").doesNotContain("base URL");
+        var captor = ArgumentCaptor.forClass(LoginProvider.class);
+        verify(repository).save(captor.capture());
+        var row = captor.getValue();
+        assertThat(row.getRegistrationId()).isEqualTo("figma");
+        assertThat(row.getScopes()).isEqualTo("current_user:read file_content:read file_versions:read");
+        assertThat(row.isSeededFromEnv()).isTrue();
+        assertThat(row.isEnabled()).isTrue();
         assertThatThrownBy(() -> providers.create(new LoginProviderService.Draft(
-                        "figma", type, "Figma", seed.baseUrl(), "client", "secret", "read", null)))
+                        "another", type, "Figma", seed.baseUrl(), "client", "secret", "read", null)))
                 .isInstanceOf(ResponseStatusException.class);
-        verify(repository, never()).save(any());
-    }
-
-    @Test
-    void refusesToEnableAStoredFigmaProvider() {
-        var provider = new LoginProvider();
-        provider.setType(LoginProvider.ProviderType.FIGMA);
-        provider.setEnabled(false);
-        when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(provider));
-        assertThatThrownBy(() -> adminService()
-                        .update("figma", new LoginProviderService.Patch(null, null, null, null, null, true, null)))
-                .isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("unavailable");
-        assertThat(provider.isEnabled()).isFalse();
+        when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(row));
+        assertThatThrownBy(() -> providers.update(
+                        "figma",
+                        new LoginProviderService.Patch(null, "https://other.example", null, null, null, null, null)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> providers.update(
+                        "figma", new LoginProviderService.Patch(null, null, null, null, "write", null, null)))
+                .isInstanceOf(ResponseStatusException.class);
         verify(repository, never()).saveAndFlush(any());
     }
 

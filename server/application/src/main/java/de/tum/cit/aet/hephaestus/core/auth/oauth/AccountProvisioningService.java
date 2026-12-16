@@ -96,7 +96,7 @@ public class AccountProvisioningService {
         long providerId =
                 gitProviderRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
         AuthIntentCookie.Intent.Mode mode = (intent != null) ? intent.mode() : AuthIntentCookie.Intent.Mode.LOGIN;
-        // Link-only providers (Slack, Outline) may only ATTACH an identity to an authenticated
+        // Link-only providers may only ATTACH an identity to an authenticated
         // account —
         // never act as a primary login. AuthBeginController rejects these at flow begin; this is
         // the
@@ -104,21 +104,21 @@ public class AccountProvisioningService {
         if (provider.getType().isLinkOnly() && mode != AuthIntentCookie.Intent.Mode.LINK) {
             throw new LinkOnlyProviderLoginException(registrationId);
         }
-        // An OIDC subject is unique within its issuer, so a tenant claim such as Entra's tid never splits it.
-        String teamId = oidc ? null : teamIdOf(principal);
-        // Both link-only providers are multi-tenant: a Slack U… / Outline user UUID is only unique
-        // within
-        // its team, so a null teamId would alias identities across tenants — fail closed.
-        if (provider.getType().isLinkOnly() && (teamId == null || teamId.isBlank())) {
+        boolean figma = provider.getType() == LoginProvider.ProviderType.FIGMA;
+        // Only Slack and Outline require the team to disambiguate a link-only subject.
+        String teamId = oidc || figma ? null : teamIdOf(principal);
+        if (!figma && provider.getType().isLinkOnly() && (teamId == null || teamId.isBlank())) {
             throw new IllegalStateException(provider.getType() + " identity is missing team_id");
         }
 
         var verifiedIdentity = new PersonIdentity(providerId, subject, teamId);
-        if (!writeFence.holdForWrite(List.of(verifiedIdentity))) {
+        if (figma) {
+            people.lockIdentity(verifiedIdentity);
+        } else if (!writeFence.holdForWrite(List.of(verifiedIdentity))) {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
         }
 
-        ProvisionResult result = provision(registrationId, principal, intent, mode, verifiedIdentity, oidc);
+        ProvisionResult result = provision(registrationId, principal, intent, mode, verifiedIdentity, oidc, figma);
         if (oidc && principal instanceof OidcUser oidcUser && result.account().getStatus() == Account.Status.ACTIVE) {
             String claim = provider.getIdentifierClaim();
             Object value =
@@ -146,12 +146,13 @@ public class AccountProvisioningService {
             AuthIntentCookie.@Nullable Intent intent,
             AuthIntentCookie.Intent.Mode mode,
             PersonIdentity verifiedIdentity,
-            boolean oidc) {
+            boolean oidc,
+            boolean figma) {
         long providerId = verifiedIdentity.providerId();
         String subject = verifiedIdentity.subject();
         String teamId = verifiedIdentity.teamId();
         // A username can change and is not unique (OpenID Connect Core § 5.7), so it grants no bootstrap admin.
-        String bootstrapLogin = oidc ? null : loginOf(principal);
+        String bootstrapLogin = oidc || figma ? null : loginOf(principal);
         Identity link = identityRepository
                 .findActiveByProviderSubject(providerId, subject, teamId)
                 .orElseGet(() ->
@@ -193,7 +194,8 @@ public class AccountProvisioningService {
             boolean linkedAuthority = absorbed || (mode == AuthIntentCookie.Intent.Mode.LINK && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
             return new ProvisionResult(
-                    promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin), linkedAuthority);
+                    figma ? account : promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin),
+                    linkedAuthority);
         }
 
         if (mode == AuthIntentCookie.Intent.Mode.LINK) {
@@ -206,17 +208,25 @@ public class AccountProvisioningService {
             if (intent == null || intent.linkingAccountId() == null) {
                 throw new IllegalStateException("auth.link: link mode requires an authenticated account binding");
             }
-            long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject));
+            // Figma has no provider mirror or unclaimed people. Attach directly under the identity write fence.
+            long sourceId = figma
+                    ? intent.linkingAccountId()
+                    : people.ensureHuman(verifiedIdentity, displayName(principal, subject));
             requireActiveAccountForWrite(intent.linkingAccountId());
-            if (sourceId != intent.linkingAccountId()) {
-                people.absorbUnclaimed(new VerifiedAccountClaim(intent.linkingAccountId(), sourceId, verifiedIdentity));
+            if (!figma) {
+                if (sourceId != intent.linkingAccountId()) {
+                    people.absorbUnclaimed(
+                            new VerifiedAccountClaim(intent.linkingAccountId(), sourceId, verifiedIdentity));
+                }
+                people.claim(verifiedIdentity);
             }
-            people.claim(verifiedIdentity);
             Account account =
                     accountRepository.findById(intent.linkingAccountId()).orElseThrow();
-            var linked = identityRepository
-                    .findActiveByProviderSubject(providerId, subject, teamId)
-                    .orElseThrow();
+            var linked = figma
+                    ? newIdentity(account, providerId, subject, null)
+                    : identityRepository
+                            .findActiveByProviderSubject(providerId, subject, teamId)
+                            .orElseThrow();
             linked.setLinkedVia(Identity.LinkedVia.MANUAL);
             linked.setLastLoginAt(clock.instant());
             identityRepository.save(linked);

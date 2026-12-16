@@ -244,6 +244,9 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
                 .account(account.getId())
                 .record();
 
+        if (provisioned.identityLinked() && principal instanceof FigmaPrincipal figma) {
+            FigmaLinkConfirmation.save(request, Objects.requireNonNull(account.getId()), figma, clock.instant());
+        }
         String redirectTo = (intent != null) ? ReturnToValidator.safeOrFallback(intent.returnTo()) : "/";
         redirectToApp(request, response, redirectTo);
     }

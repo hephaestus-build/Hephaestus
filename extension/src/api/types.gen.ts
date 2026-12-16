@@ -3487,6 +3487,8 @@ export type IdentityView = {
 	displayName?: string;
 	id: number;
 	lastLoginAt?: string;
+	linkConfirmation?: string;
+	linkedAt?: string;
 	providerType: string;
 	subject: string;
 	username?: string;

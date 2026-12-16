@@ -39,6 +39,8 @@ public class LoginProviderClientRegistrationRepository
     private final OidcDiscovery discovery;
 
     private final String callbackBase;
+    private final FigmaApp figma;
+    public static final String FIGMA_PROVIDER = "hephaestus.figma-provider";
 
     /** Marks a registration whose ID token Hephaestus validates against the issuer's discovered key set. */
     public static final String OIDC_PROVIDER = "hephaestus.oidc-provider";
@@ -64,7 +66,9 @@ public class LoginProviderClientRegistrationRepository
             OutlineOriginPolicy outlineOriginPolicy,
             ScmServerEndpointPolicy scmEndpoints,
             SystemSecrets secrets,
-            OidcDiscovery discovery) {
+            OidcDiscovery discovery,
+            FigmaApp figma) {
+        this.figma = figma;
         this.loginProviderRepository = loginProviderRepository;
         this.discovery = discovery;
         this.secrets = secrets;
@@ -116,8 +120,8 @@ public class LoginProviderClientRegistrationRepository
         return loginProviderRepository.existsByEnabledTrueAndTypeIn(LoginProvider.ProviderType.signingIn());
     }
 
-    private boolean isApproved(LoginProvider provider) {
-        if (!provider.getType().available()) return false;
+    boolean isApproved(LoginProvider provider) {
+        if (provider.getType() == LoginProvider.ProviderType.FIGMA) return figma.accepts(provider);
         if (provider.getType() == LoginProvider.ProviderType.GITLAB) return allowedGitLab(provider.getBaseUrl());
         return (provider.getType() != LoginProvider.ProviderType.OUTLINE
                 || outlineOriginPolicy.allows(provider.getBaseUrl()));
@@ -150,7 +154,10 @@ public class LoginProviderClientRegistrationRepository
 
         switch (provider.getType()) {
             case FIGMA -> {
-                return Optional.empty();
+                metadata.put(FIGMA_PROVIDER, true);
+                builder.authorizationUri(base + "/oauth")
+                        .tokenUri(figma.apiOrigin() + "/v1/oauth/token")
+                        .userInfoUri(figma.apiOrigin() + "/v1/me");
             }
             case GITHUB ->
                 // github.com only (GHE is out of scope). The user API lives on the api. host, not the OAuth host.

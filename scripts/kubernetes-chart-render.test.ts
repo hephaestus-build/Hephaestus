@@ -160,6 +160,23 @@ await test("admin assurance follows the operator's value and defaults to on", ()
 	);
 });
 
+await test("Figma linking needs a client ID and reads the secret only from the release Secret", () => {
+	const defaults = serverOf(layersFor("small"));
+	assert.equal(env(defaults, "FIGMA_OAUTH_CLIENT_ID"), undefined);
+	assert.equal(env(defaults, "FIGMA_OAUTH_CLIENT_SECRET"), undefined);
+	const server = serverOf([
+		...layersFor("small"),
+		{ config: { figma: { oauthClientId: "figma-app" } } },
+	]);
+	assert.equal(envValue(server, "FIGMA_OAUTH_CLIENT_ID"), "figma-app");
+	assert.deepEqual(env(server, "FIGMA_OAUTH_CLIENT_SECRET"), {
+		name: "FIGMA_OAUTH_CLIENT_SECRET",
+		valueFrom: {
+			secretKeyRef: { name: secretName, key: "FIGMA_OAUTH_CLIENT_SECRET", optional: true },
+		},
+	});
+});
+
 await test("an OpenID Connect login provider reaches the server as a first-start seed, with its secret from the Secret", () => {
 	const oidc = {
 		issuer: "https://staging.example.org/test-idp",

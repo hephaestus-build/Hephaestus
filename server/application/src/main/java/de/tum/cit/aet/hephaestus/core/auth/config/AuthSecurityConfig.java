@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.core.auth.mcp.McpResources;
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpTokenValidators;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.CookieOAuth2AuthorizationRequestRepository;
+import de.tum.cit.aet.hephaestus.core.auth.oauth.FigmaPrincipal;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.GitHubEmailOAuth2UserService;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.HephaestusAuthFailureHandler;
 import de.tum.cit.aet.hephaestus.core.auth.oauth.HephaestusAuthSuccessHandler;
@@ -20,17 +21,20 @@ import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderClientRegistrationRepository;
 import de.tum.cit.aet.hephaestus.core.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitFilter;
+import de.tum.cit.aet.hephaestus.core.auth.spi.FigmaIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.core.security.SecurityHeaders;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.netty.resolver.DefaultAddressResolverGroup;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.Objects;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -49,6 +53,10 @@ import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
 import org.springframework.security.oauth2.client.endpoint.RestClientAuthorizationCodeTokenResponseClient;
@@ -65,6 +73,7 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -116,6 +125,7 @@ public class AuthSecurityConfig {
     private final WebClient.Builder webClients;
     private final ScmServerEndpointPolicy scmEndpoints;
     private final SecurityHeaders securityHeaders;
+    private final FigmaIdentity figma;
 
     public AuthSecurityConfig(
             LoginProviderRepository loginProviderRepository,
@@ -123,7 +133,9 @@ public class AuthSecurityConfig {
             RestTemplateBuilder restTemplates,
             WebClient.Builder webClients,
             ScmServerEndpointPolicy scmEndpoints,
-            SecurityHeaders securityHeaders) {
+            SecurityHeaders securityHeaders,
+            FigmaIdentity figma) {
+        this.figma = figma;
         this.loginProviderRepository = loginProviderRepository;
         this.restClients = restClients;
         this.restTemplates = restTemplates;
@@ -179,6 +191,11 @@ public class AuthSecurityConfig {
         var outline = new OutlineAuthInfoUserService(webClients);
         return request -> {
             ClientRegistration registration = request.getClientRegistration();
+            if (isFigma(registration)) {
+                var profile = figma.profile(request.getAccessToken().getTokenValue())
+                        .orElseThrow(() -> new OAuth2AuthenticationException("invalid_user_info_response"));
+                return new FigmaPrincipal(profile.id(), profile.handle());
+            }
             if (isGitHub(registration)) {
                 return github.loadUser(request);
             }
@@ -186,6 +203,36 @@ public class AuthSecurityConfig {
                 return outline.loadUser(request);
             }
             return fallback.loadUser(request);
+        };
+    }
+
+    private static boolean isFigma(ClientRegistration registration) {
+        return Boolean.TRUE.equals(registration
+                .getProviderDetails()
+                .getConfigurationMetadata()
+                .get(LoginProviderClientRegistrationRepository.FIGMA_PROVIDER));
+    }
+
+    /** Spring normally retains the tokens after the callback. Linking gives the app no ongoing access. */
+    static OAuth2AuthorizedClientService loginClients(ClientRegistrationRepository registrations) {
+        var clients = new InMemoryOAuth2AuthorizedClientService(registrations);
+        return new OAuth2AuthorizedClientService() {
+            @Override
+            @SuppressWarnings("TypeParameterUnusedInFormals") // Spring declares this return type on
+            // OAuth2AuthorizedClientService.
+            public <T extends OAuth2AuthorizedClient> @Nullable T loadAuthorizedClient(String id, String name) {
+                return clients.loadAuthorizedClient(id, name);
+            }
+
+            @Override
+            public void saveAuthorizedClient(OAuth2AuthorizedClient client, Authentication principal) {
+                if (!isFigma(client.getClientRegistration())) clients.saveAuthorizedClient(client, principal);
+            }
+
+            @Override
+            public void removeAuthorizedClient(String id, String name) {
+                clients.removeAuthorizedClient(id, name);
+            }
         };
     }
 
@@ -255,10 +302,19 @@ public class AuthSecurityConfig {
 
     /** The code exchange sends the client secret, so it checks the address that it connects to as well. */
     OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> guardedTokenClient() {
+        var guarded = tokenClient(guardedRequestFactory());
+        // Only the operator chooses the Figma API origin, including the dev profile's local test server.
+        var figma = tokenClient(
+                new ReactorClientHttpRequestFactory(WebClientConnectors.httpClient(DefaultAddressResolverGroup.INSTANCE)
+                        .followRedirect(false)));
+        return request -> (isFigma(request.getClientRegistration()) ? figma : guarded).getTokenResponse(request);
+    }
+
+    private RestClientAuthorizationCodeTokenResponseClient tokenClient(ClientHttpRequestFactory factory) {
         var client = new RestClientAuthorizationCodeTokenResponseClient();
         client.setRestClient(restClients
                 .clone()
-                .requestFactory(guardedRequestFactory())
+                .requestFactory(factory)
                 .configureMessageConverters(converters -> converters
                         .addCustomConverter(new FormHttpMessageConverter())
                         .addCustomConverter(new OAuth2AccessTokenResponseHttpMessageConverter()))
@@ -302,6 +358,7 @@ public class AuthSecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(req -> req.anyRequest().permitAll()) // oauth2Login handles the actual auth
                 .oauth2Login(oauth -> {
+                    oauth.authorizedClientService(loginClients(clientRegistrationRepository));
                     oauth.tokenEndpoint(token -> token.accessTokenResponseClient(guardedTokenClient()));
                     // Explicit loginPage: the SPA owns the login UI, and without this Spring Security's
                     // OAuth2LoginConfigurer ENUMERATES the ClientRegistrationRepository at config time to build

@@ -200,6 +200,18 @@ class FigmaClientTest {
                 .isEqualTo(new FigmaReply.Retryable<>());
     }
 
+    @Test
+    void missingHandleStillIdentifiesTheAccountWithoutEmailOrImage() {
+        var user = reply(
+                        200,
+                        "{\"id\":\"stable-id\",\"email\":\"private@example.test\",\"img_url\":\"https://example.test/portrait\"}")
+                .profile(TOKEN)
+                .orElseThrow();
+        assertThat(user.id()).isEqualTo("stable-id");
+        assertThat(user.handle()).isNull();
+        assertThat(user.toString()).doesNotContain("private@example.test", "portrait");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "{", "{}", "{\"id\":7,\"handle\":\"Example\"}", "{\"id\":\"7\",\"handle\":[]}"})
     void shouldRefuseMalformedOrCoercibleReplies(String body) {

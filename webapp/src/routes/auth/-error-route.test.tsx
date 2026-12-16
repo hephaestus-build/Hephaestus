@@ -48,6 +48,12 @@ beforeEach(() => {
 					baseUrl: "https://gitlab.com",
 				},
 				{
+					registrationId: "figma",
+					displayName: "Figma",
+					providerType: "FIGMA",
+					baseUrl: "https://www.figma.com",
+				},
+				{
 					registrationId: "slack",
 					displayName: "Slack",
 					providerType: "SLACK",
@@ -93,6 +99,7 @@ describe("recent sign-in before linking", () => {
 		const lrz = await screen.findByRole("button", { name: "Continue with LRZ GitLab" });
 		expect(screen.queryByRole("button", { name: "Continue with GitLab.com" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Continue with GitHub" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Continue with Figma" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Continue with Slack" })).toBeNull();
 		const assigned = captureNavigation();
 		await userEvent.click(lrz);

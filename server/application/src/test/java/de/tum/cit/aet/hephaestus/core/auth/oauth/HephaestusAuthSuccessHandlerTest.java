@@ -257,6 +257,52 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
     }
 
     @Test
+    void figmaHandleIsOnlyForTheLinkingSessionAndReadOnce() throws Exception {
+        var request = linkedFigma();
+        assertThat(FigmaLinkConfirmation.take(request, 42L, "stable-id", NOW)).isEqualTo("Temporary handle");
+        assertThat(FigmaLinkConfirmation.take(request, 42L, "stable-id", NOW)).isNull();
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void anotherAccountCannotReadAFigmaConfirmation() throws Exception {
+        var request = linkedFigma();
+        assertThat(FigmaLinkConfirmation.take(request, 43L, "stable-id", NOW)).isNull();
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void expiredFigmaConfirmationLeavesNoHandle() throws Exception {
+        var request = linkedFigma();
+        assertThat(FigmaLinkConfirmation.take(request, 42L, "stable-id", NOW.plusSeconds(61)))
+                .isNull();
+        assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void absentHandleShowsTheGenericFigmaLabel() {
+        var request = new MockHttpServletRequest();
+        FigmaLinkConfirmation.save(request, 42L, new FigmaPrincipal("stable-id", null), NOW);
+        assertThat(FigmaLinkConfirmation.take(request, 42L, "stable-id", NOW)).isEqualTo("Figma account");
+    }
+
+    private MockHttpServletRequest linkedFigma() throws Exception {
+        when(provisioningService.resolveOrProvision(any(), any(), any(), any()))
+                .thenReturn(provision(account(Account.Status.ACTIVE), true));
+        when(authIntentCookie.read(any())).thenReturn(AuthIntentCookie.Intent.link(42L, "/settings"));
+        when(identityLinkAuthentication.resolveAuthenticatedAccountId(any())).thenReturn(42L);
+        var request = new MockHttpServletRequest();
+        var response = new MockHttpServletResponse();
+        var user = new FigmaPrincipal("stable-id", "Temporary handle");
+        assertThat(user.toString()).doesNotContain("Temporary handle");
+        handler.onAuthenticationSuccess(
+                request, response, new OAuth2AuthenticationToken(user, user.getAuthorities(), "figma"));
+        assertThat(response.getRedirectedUrl()).isEqualTo("/settings");
+        verify(jwtIssuer, never()).issue(any(), any(), any());
+        return request;
+    }
+
+    @Test
     void linkModeAttachesTheIdentityWithoutMintingAFreshSession() throws Exception {
         Account account = account(Account.Status.ACTIVE);
         when(provisioningService.resolveOrProvision(any(), any(), any(), any())).thenReturn(provision(account, true));

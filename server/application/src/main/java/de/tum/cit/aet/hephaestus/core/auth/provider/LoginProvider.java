@@ -51,11 +51,6 @@ public class LoginProvider {
         OIDC,
         FIGMA;
 
-        /** Read stored rows before allowing this version to create a registration. */
-        public boolean available() {
-            return this != FIGMA;
-        }
-
         /** Link-only providers cannot start an unauthenticated sign-in. */
         public boolean isLinkOnly() {
             return !signsIn();

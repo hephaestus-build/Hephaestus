@@ -476,6 +476,9 @@ config:
     appId: 0
     appClientId: ""
     appInstallationUrl: ""
+  # Set the matching FIGMA_OAUTH_CLIENT_SECRET key in the release Secret.
+  figma:
+    oauthClientId: ""
   gitlab:
     enabled: false
     oauthClientId: ""
