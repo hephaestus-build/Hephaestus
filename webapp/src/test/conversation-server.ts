@@ -47,6 +47,8 @@ export class ConversationFake {
 	committedAnswer: string | undefined;
 	readonly votes: { entryId: string; vote: ConversationVoteRequest["vote"] | null }[] = [];
 	readonly deletes: string[] = [];
+	/** How many times the developer deleted the whole conversation. */
+	conversationDeletes = 0;
 	/** The read marker the server keeps for the developer, on every device. */
 	lastReadAt: string | undefined;
 	scopeEpoch = 0;
@@ -216,6 +218,21 @@ export class ConversationFake {
 					return this.vote(params.entryId, vote);
 				},
 			),
+			http.delete(base, () => {
+				this.conversationDeletes += 1;
+				this.entries.length = 0;
+				this.scopeEpoch += 1;
+				for (const turn of this.turns) {
+					if (turn.status === "RUNNING" || turn.status === "QUEUED") {
+						turn.status = "STOPPED";
+						delete turn.partial;
+					}
+				}
+				return new HttpResponse(null, {
+					status: 204,
+					headers: scopeEpochHeader(this.scopeEpoch),
+				});
+			}),
 			http.delete<{ entryId: string }>(`${base}/entries/:entryId/vote`, ({ params }) =>
 				this.vote(params.entryId, null),
 			),

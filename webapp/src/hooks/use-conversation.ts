@@ -16,7 +16,7 @@ import {
 	submitConversationTurnMutation,
 	updateConversationTurnStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { deleteConversationEntry } from "@/api/sdk.gen";
+import { deleteConversation, deleteConversationEntry } from "@/api/sdk.gen";
 import type { ConversationEntry, ConversationTurnRequest } from "@/api/types.gen";
 import type {
 	EarlierMessages,
@@ -330,6 +330,39 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 		onVote: vote,
 		onDelete: (entry) => remove.mutate(entry),
 	};
+}
+
+/**
+ * Deletes the developer's whole conversation. The scope epoch that the answer names drops what the
+ * pages held, and the conversation is read again, so it shows empty.
+ */
+export function useDeleteConversation(workspaceSlug: string): {
+	status: "idle" | "pending" | "error";
+	onDelete: () => void;
+} {
+	const queryClient = useQueryClient();
+	const remove = useMutation({
+		mutationFn: async () => {
+			const { response } = await deleteConversation({
+				path: { workspaceSlug },
+				throwOnError: true,
+			});
+			return scopeEpochOf(response);
+		},
+		onSuccess: (epoch) => {
+			observeScopeEpoch(queryClient, workspaceSlug, epoch);
+			rereadInOrder(queryClient, workspaceSlug, async () =>
+				rereadConversation(queryClient, workspaceSlug),
+			);
+		},
+	});
+	let status: "idle" | "pending" | "error" = "idle";
+	if (remove.isPending) {
+		status = "pending";
+	} else if (remove.isError) {
+		status = "error";
+	}
+	return { status, onDelete: () => remove.mutate() };
 }
 
 const readKey = (workspaceSlug: string) => ["markConversationRead", workspaceSlug] as const;

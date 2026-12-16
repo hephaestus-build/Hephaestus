@@ -5,10 +5,12 @@ import { useCallback, useId, useState } from "react";
 import { conversationSearchSchema } from "@/lib/conversation-search";
 
 import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
+import { ConversationMenu } from "@/components/conversation/ConversationMenu";
 import type { ThreadFocus } from "@/components/conversation/ConversationTimeline";
 import { pixelsPerRem, ThreadPanel } from "@/components/conversation/ThreadPanel";
 import { PageBack } from "@/components/layout/PageBack";
 import { WorkspaceConversationNotice } from "@/components/onboarding/WorkspaceConversationNotice";
+import { useDeleteConversation } from "@/hooks/use-conversation";
 import { useConversationLive } from "@/hooks/use-conversation-live";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { pageHead } from "@/lib/page-title";
@@ -69,6 +71,7 @@ function ConversationPage() {
 		return () => observer.disconnect();
 	}, []);
 	const livePaused = useConversationLive(workspaceSlug);
+	const deletion = useDeleteConversation(workspaceSlug);
 	const canAsk = notice === undefined;
 	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
 	const home = { path: workspacePath, name: "workspace home" };
@@ -81,11 +84,16 @@ function ConversationPage() {
 	return (
 		<div ref={host} className="flex min-h-0 flex-1">
 			<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-				<PageBack
-					parent={preferProfile ? profile : home}
-					alternateParent={preferProfile ? home : profile}
-					className="ms-3 mt-2"
-				/>
+				<div className="flex items-start justify-between gap-2 pe-3">
+					<PageBack
+						parent={preferProfile ? profile : home}
+						alternateParent={preferProfile ? home : profile}
+						className="ms-3 mt-2"
+					/>
+					<div className="mt-1 max-w-sm min-w-0">
+						<ConversationMenu status={deletion.status} onDelete={deletion.onDelete} />
+					</div>
+				</div>
 				{notice ? (
 					<WorkspaceConversationNotice
 						workspaceSlug={workspaceSlug}

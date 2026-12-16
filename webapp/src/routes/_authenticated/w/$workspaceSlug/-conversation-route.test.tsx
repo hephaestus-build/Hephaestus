@@ -772,6 +772,47 @@ it("deletes the developer's own message once they confirm", async () => {
 	expect(screen.queryByText("Something I should not have pasted")).toBeNull();
 });
 
+it("deletes the whole conversation once the developer confirms, and shows it empty", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "USER", text: "Something I should not have pasted" });
+	fake.add({ kind: "ANSWER", text: "An answer that used it" });
+	serve(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText("An answer that used it", {}, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	expect(fake.conversationDeletes).toBe(0);
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await waitFor(() => expect(screen.queryByText("An answer that used it")).toBeNull());
+	expect(screen.queryByText("Something I should not have pasted")).toBeNull();
+	expect(fake.conversationDeletes).toBe(1);
+	expect(screen.queryByText("The conversation was not deleted. Try again.")).toBeNull();
+});
+
+it("keeps the conversation and says it was not deleted when the server refuses", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "ANSWER", text: "An answer that stays" });
+	serve(fake);
+	server.use(
+		http.delete("*/workspaces/acme/conversation", () =>
+			HttpResponse.json({ status: 503 }, { status: 503 }),
+		),
+	);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText("An answer that stays", {}, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await screen.findByText("The conversation was not deleted. Try again.");
+	screen.getByText("An answer that stays");
+});
+
 it("clears a revoked partial on DELETE while an older read is still in flight", async () => {
 	const fake = new ConversationFake();
 	const turn = fake.addTurn({
