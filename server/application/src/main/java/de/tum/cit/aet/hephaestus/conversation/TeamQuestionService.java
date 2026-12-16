@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.conversation.spi.TeamQuestionAnswers.Opening;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewContentAvailability;
@@ -19,8 +21,11 @@ import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -57,6 +62,7 @@ class TeamQuestionService {
     private final WorkspaceLocks workspaceLocks;
     private final PersonDataWriteFence writes;
     private final AccountDirectory accounts;
+    private final PrivacyJournal journal;
 
     /**
      * Stores the question once for each request key, and answers a repeat with the stored one. A key that names another
@@ -80,6 +86,10 @@ class TeamQuestionService {
         UUID messageId = messageId(thread.id(), request.requestKey());
         var stored = store.findMemberMessage(workspaceId, messageId);
         if (stored.isEmpty()) {
+            // A restore of an older backup can lack a question that its author took back later; the journal keeps it.
+            if (journal.confirmIfRecorded(
+                    null, PrivacyJournalKind.ENTRY_DELETED, Map.of("workspaceId", workspaceId, "entryId", messageId)))
+                throw notFound(reviewId);
             var question = new TeamQuestionAnswers.Question(
                     workspaceId, thread.teamId(), reviewId, thread.id(), messageId, asker);
             var opening = answers.open(question);
@@ -105,10 +115,12 @@ class TeamQuestionService {
                         messageId);
             }
         }
-        return stored.filter(message -> Long.valueOf(asker).equals(message.authorAccountId())
-                        && request.text().equals(message.body()))
-                .map(message -> entry(message, asker))
+        var message = stored.filter(found -> Long.valueOf(asker).equals(found.authorAccountId())
+                        && request.text().equals(found.body()))
                 .orElseThrow(() -> notFound(reviewId));
+        var answerState =
+                answers.states(workspaceId, thread.teamId(), List.of(messageId)).get(messageId);
+        return entry(message, asker, answerState);
     }
 
     /** The same key in the same discussion names the same message, so a repeat finds it and its request. */
@@ -116,7 +128,10 @@ class TeamQuestionService {
         return UUID.nameUUIDFromBytes((threadId + ":" + requestKey).getBytes(StandardCharsets.UTF_8));
     }
 
-    private TeamEntryDTO entry(TeamPlaceRepository.MemberMessage message, long asker) {
+    private TeamEntryDTO entry(
+            TeamPlaceRepository.MemberMessage message,
+            long asker,
+            TeamQuestionAnswers.@Nullable AnswerState answerState) {
         var name = accounts.find(asker)
                 .map(AccountDirectory.AccountView::displayName)
                 .orElse(null);
@@ -125,7 +140,7 @@ class TeamQuestionService {
                 message.seq(),
                 TeamMessageKind.MEMBER,
                 message.createdAt(),
-                new TeamMemberPartDTO(new TeamAuthorDTO(asker, name, true, false), message.body(), false),
+                new TeamMemberPartDTO(new TeamAuthorDTO(asker, name, true, false), message.body(), false, answerState),
                 null);
     }
 

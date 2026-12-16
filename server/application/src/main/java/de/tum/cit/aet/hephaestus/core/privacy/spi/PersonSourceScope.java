@@ -4,6 +4,6 @@ public enum PersonSourceScope {
     CONVERSATIONS,
     DOCUMENTS,
     SCM_SOURCES,
-    /** The items of project teams, by {@code team_item.id}. Their sources are never frozen: the work stays with the team. */
+    /** The items of project teams, by {@code team_item.id}. A person's scope selects none of these items. */
     TEAM_ITEMS
 }

@@ -195,7 +195,7 @@ export const ReplacingKey = meta.story({
 		connectionState: "ACTIVE",
 		connectionLabel: "Acme Wiki",
 		tokenStatus: healthyToken,
-		isReplacingToken: true,
+		replaceTokenPending: true,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Replacing key…" })).toHaveAttribute(
@@ -271,7 +271,7 @@ function DisconnectThatEnds({ onDisconnect }: { onDisconnect: () => void }) {
 			connectionState={connected ? "ACTIVE" : undefined}
 			connectionLabel={connected ? "Acme Wiki" : undefined}
 			tokenStatus={connected ? healthyToken : undefined}
-			isDisconnecting={state === "disconnecting"}
+			disconnectPending={state === "disconnecting"}
 			onConnect={fn()}
 			onReplaceToken={fn(async () => true)}
 			onDisconnect={() => {
@@ -345,4 +345,8 @@ export const ConnectedButPending = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText(/outline finishing setup · acme wiki/iu);
 	},
+});
+
+export const CheckingKey = meta.story({
+	args: { connected: true, connectionState: "ACTIVE", tokenState: { status: "loading" } },
 });

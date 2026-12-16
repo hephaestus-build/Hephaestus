@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.agent.config.MemberAiRoutingAdapter;
 import de.tum.cit.aet.hephaestus.agent.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.JobPreparationException;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppressionCause;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
@@ -25,18 +25,24 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
-/** Every account whose work enters an invocation must permit its frozen model route. */
+/**
+ * No account whose work enters an invocation may be erased or have chosen No AI, and the frozen route must be one that
+ * {@link MemberAiRoutingAdapter#allowsInReview} permits for each of them.
+ */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 // The claim reads this policy inside its own transaction and fails a job whose frozen inputs are unavailable. Marking
 // that transaction rollback-only for the exception would undo the failure, so the job would be claimed again forever.
-@Transactional(readOnly = true, noRollbackFor = JobPreparationException.class)
+// A scan closes in the transaction that read its next file's binding: an unattributed source must not undo it either.
+@Transactional(
+        readOnly = true,
+        noRollbackFor = {JobPreparationException.class, ReviewMemberAiPolicy.SourceAttributionUnknown.class})
 public class ReviewMemberAiPolicy {
     private final MemberAiRoutingAdapter routing;
     private final ObjectMapper objectMapper;
     private final MemberAiPreferences preferences;
-    private final PersonProcessingSuppression suppression;
+    private final SourceSuppressionCause suppression;
     private final ReviewJobAssignments assignments;
     private final TeamAiReviewCheck teamAi;
 
@@ -53,26 +59,25 @@ public class ReviewMemberAiPolicy {
         return routing.bindingForPeople(job.getWorkspaceId(), ModelPurpose.PRACTICE_REVIEW, people(assigned));
     }
 
-    /** As {@link #binding(ReviewJob)}, for the assignments that a scan selects next. */
+    /**
+     * As {@link #binding(ReviewJob)}, for the assignments that a scan selects next. It throws
+     * {@link SourceAttributionUnknown} when no owner attributes the kind of a selected source, so that the scan records
+     * that cause and not an unavailable model.
+     */
     public Optional<WorkspaceModelAssignment> binding(
             long workspaceId, UUID reviewId, List<ReviewAssignmentId> selected) {
         if (!permitsTeamWork(workspaceId, reviewId)) return Optional.empty();
         var pinned = assignments.load(
                 workspaceId, reviewId, new ReviewJobInput(selected.getFirst().itemId(), selected));
-        if (pinned.stream()
-                .anyMatch(assignment ->
-                        (assignment.developerId() != null && suppression.isAccountSuppressed(assignment.developerId()))
-                                || (assignment.item().sourceId() != null
-                                        && suppression.isSourceSuppressed(
-                                                workspaceId,
-                                                assignment.item().kind().value(),
-                                                assignment.item().sourceId())))) return Optional.empty();
+        var cause = suppressionCause(workspaceId, pinned);
+        if (cause == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN) throw new SourceAttributionUnknown();
+        if (cause != null) return Optional.empty();
         List<@Nullable Long> people = new ArrayList<>();
         for (var assignment : pinned)
             if (!people.contains(assignment.developerId())) people.add(assignment.developerId());
         if (people.stream()
-                .anyMatch(person -> person != null
-                        && !preferences.forDeveloper(workspaceId, person).permitsAi())) return Optional.empty();
+                .anyMatch(person ->
+                        person != null && !preferences.forDeveloper(person).permitsAi())) return Optional.empty();
         return routing.bindingForPeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, people);
     }
 
@@ -114,13 +119,28 @@ public class ReviewMemberAiPolicy {
         }
     }
 
+    /** No owner attributes the kind of a source that a scan selected: nothing was erased, and no model may read it. */
+    public static final class SourceAttributionUnknown extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        public SourceAttributionUnknown() {
+            super("No owner attributes the kind of a selected source");
+        }
+    }
+
     public boolean isJobSuppressed(ReviewJob job) {
         // A job under erasure is suppressed before its assignments are read: erasure can remove its review first.
         return suppression.isReviewJobSuppressed(job.getId());
     }
 
-    public boolean hasSuppressedAssignment(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return suppressed(job.getWorkspaceId(), assigned);
+    /**
+     * Why the claim cancels the job before it reads any work: an assigned developer or a source names a restricted
+     * person, or no owner attributes a source's kind, so nobody can prove that it names none. Null while neither holds.
+     */
+    public @Nullable ReviewJobCancellationReason suppressedAssignment(
+            ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
+        return suppressionCause(job.getWorkspaceId(), assigned);
     }
 
     public boolean permitsReview(ReviewJob job) {
@@ -132,7 +152,7 @@ public class ReviewMemberAiPolicy {
     }
 
     private boolean permitsPeopleAndSources(ReviewJob job, List<ReviewAssignmentSnapshot> assigned) {
-        return !hasSuppressedAssignment(job, assigned) && permitsAi(job.getWorkspaceId(), people(assigned));
+        return !suppressed(job.getWorkspaceId(), assigned) && permitsAi(people(assigned));
     }
 
     /** Whether a model call of the job may use {@code model}; it reads the job's call fields, never its capture. */
@@ -141,25 +161,43 @@ public class ReviewMemberAiPolicy {
         var loaded = assignments.load(job.workspaceId(), job.reviewId(), job.input());
         var people = people(loaded);
         return !suppressed(job.workspaceId(), loaded)
-                && permitsAi(job.workspaceId(), people)
-                && people.stream().allMatch(person -> routing.allows(job.workspaceId(), person, model));
+                && permitsAi(people)
+                && people.stream().allMatch(person -> routing.allowsInReview(job.workspaceId(), person, model));
     }
 
     private boolean suppressed(long workspaceId, List<ReviewAssignmentSnapshot> loaded) {
-        return loaded.stream()
-                .anyMatch(assignment ->
-                        (assignment.developerId() != null && suppression.isAccountSuppressed(assignment.developerId()))
-                                || (assignment.item().sourceId() != null
-                                        && suppression.isSourceSuppressed(
-                                                workspaceId,
-                                                assignment.item().kind().value(),
-                                                assignment.item().sourceId())));
+        return suppressionCause(workspaceId, loaded) != null;
     }
 
-    private boolean permitsAi(long workspaceId, List<@Nullable Long> people) {
+    /**
+     * Why a person's restriction or an unattributed source suppresses the assignments, or null. A restriction wins over
+     * an unattributed source in any assignment: the job then records the erasure, which is the stronger cause.
+     */
+    private @Nullable ReviewJobCancellationReason suppressionCause(
+            long workspaceId, List<ReviewAssignmentSnapshot> loaded) {
+        ReviewJobCancellationReason cause = null;
+        for (var assignment : loaded) {
+            var developer = assignment.developerId();
+            if (developer != null && suppression.isAccountSuppressed(developer))
+                return ReviewJobCancellationReason.PERSON_DATA_ERASED;
+            var source = assignment.item().sourceId();
+            if (source == null) continue;
+            switch (suppression.sourceSuppression(
+                    workspaceId, assignment.item().kind().value(), source)) {
+                case NONE -> {}
+                case PERSON_RESTRICTED -> {
+                    return ReviewJobCancellationReason.PERSON_DATA_ERASED;
+                }
+                case ATTRIBUTION_UNKNOWN -> cause = ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN;
+            }
+        }
+        return cause;
+    }
+
+    private boolean permitsAi(List<@Nullable Long> people) {
         return people.stream()
-                .allMatch(person -> person == null
-                        || preferences.forDeveloper(workspaceId, person).permitsAi());
+                .allMatch(person ->
+                        person == null || preferences.forDeveloper(person).permitsAi());
     }
 
     public boolean allowsResult(ReviewJob job) {
@@ -169,11 +207,10 @@ public class ReviewMemberAiPolicy {
 
     public boolean allowsPerson(ReviewJob job, @Nullable Long accountId) {
         if (accountId != null && suppression.isAccountSuppressed(accountId)) return false;
-        if (accountId != null
-                && !preferences.forDeveloper(job.getWorkspaceId(), accountId).permitsAi()) return false;
+        if (accountId != null && !preferences.forDeveloper(accountId).permitsAi()) return false;
         try {
             var snapshot = ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper);
-            return routing.allows(
+            return routing.allowsInReview(
                     job.getWorkspaceId(),
                     accountId,
                     new LlmModelResolver.ConnectionRef(

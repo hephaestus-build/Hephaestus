@@ -113,7 +113,7 @@ export function PublicActivityPage({
 							title="Repository"
 							options={repositoryKeys.map((key) => ({ value: key, label: key }))}
 							selected={repo}
-							onChange={onRepoChange}
+							onChange={(repos) => onRepoChange(repos)}
 						/>
 					)}
 				</FilterToolbar>

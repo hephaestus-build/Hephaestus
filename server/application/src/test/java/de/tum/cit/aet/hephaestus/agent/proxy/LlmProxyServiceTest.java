@@ -1849,11 +1849,11 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .when(routingService)
                     .sendMentorRequest(any(), any());
             var prompt = new WorkPlaceCompositions.Prompt(
-                    "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null);
+                    "System.", "Input.", "tool", "A tool.", "{}", "digest", "[]", null, null, Instant.EPOCH);
 
             var answer = new MentorReviewCallAdapter(streamingController, routes, OBJECT_MAPPER)
                     .ask(new ReviewModelCalls.Call(
-                            UUID.randomUUID(), 1L, laterThanAnyTest(), owner, route, review, prompt));
+                            UUID.randomUUID(), 1L, laterThanAnyTest(), owner, route, review, prompt, false));
 
             assertThat(upstream.getRequestCount()).isOne();
             assertThat(answer).isEqualTo(new ReviewModelCalls.Answer.Refused("STATUS_502", false));

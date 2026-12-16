@@ -823,8 +823,8 @@ The required checks are job names, so a display name does not change them.
 | `pull-request.yml`                    | PR opened, edited, synchronized, reopened, ready for review                   | Records the pull request number and event action as an artifact, with read access only. Checks out and runs only the upload action, from the default branch                                                                                                               |
 | `pull-request-policy.yml`             | `pull-request.yml` completed successfully                                     | From the default branch: validates the title against the exported policy in `commitlint.config.ts`, applies the commit identity and attribution policies, and posts the `Validate PR` check. Approves a listed maintainer's pull request. Assigns the author when the pull request opens |
 | `ci-quality-gates.yml`                | Called by cicd.yml                                                            | Selects quality legs, clean-install verification and story tests                                                                                                                                                                 |
-| `cache-toolchain.yml`                 | Main push changing install inputs or setup                                    | Seeds trusted Linux and Windows install caches without repeating quality gates                                                                                                                                                   |
-| `cache-gradle.yml`                    | Main push changing Gradle inputs, or dispatch                                 | The only Gradle cache producer: builds what the server jobs restore                                                                                                                                                              |
+| `cache-toolchain.yml`                 | Main push changing install inputs or setup                                    | Seeds trusted Linux x64, Linux arm64 and Windows install caches without repeating quality gates                                                                                                                                  |
+| `cache-gradle.yml`                    | Main push changing Gradle inputs, daily, or dispatch                          | The only Gradle cache producer: builds what the server jobs restore                                                                                                                                                              |
 | `ci-browser-tests.yml`              | Called by cicd.yml | Webapp and extension browser suites from the packaged server |
 | `ci-build.yml`                        | Called by cicd.yml                                                            | Runs the OpenAPI, schema, database and PostgreSQL drill gates against the server artifact packaged by cicd.yml                                                                                                                        |
 | `ci-tests.yml`                        | Called by cicd.yml                                                            | The server unit, architecture and integration suites, on the package job's compiled classes                                                                                                                                     |
@@ -841,7 +841,7 @@ The required checks are job names, so a display name does not change them.
 | `practice-guidance-links.yml`         | PR touching practice guidance, weekly, manual                                 | Checks the web links in bundled practice guides                                                                                                                                                                                  |
 | `scorecard.yml`                       | Push to main, branch-protection change, weekly                                | Publishes the OpenSSF Scorecard                                                                                                                                                                                                  |
 | `semgrep.yml`                         | Pull request, push to main                                                    | Tests and scans the repository's own TLS rule pack                                                                                                                                                                               |
-| `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg and the sandbox footprint benchmark on the newest main build that passed CI, with its chart and agent image. Reports a failure on one tracking issue                                              |
+| `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. Reports each failed job on its tracking issue |
 | `chart-upgrade.yml` | Nightly through `kubernetes-nightly.yml`, `cicd.yml` for a change to the chart or the drill, manual | Installs the latest published release with its own chart and images, then upgrades it to a candidate with the candidate chart |
 | `feedback-eval-panel.yml` | Manual, and adding `eval:run` to a PR from this repository | Composes the whole [model panel](./feedback-quality-evals.mdx#when-the-panel-runs) of the feedback eval gate against the head at that moment. A later push starts nothing. Never runs on a path change or a schedule, never a required check, and never cancels another panel run. Inactive without the [CI model connection](#ci-model-connection) |
 | `feedback-eval-decision.yml` | Manual, and adding `eval:decide` to a PR from this repository | Composes all 72 cases of the composition set with main's composer and the PR's, one replicate after another, and lets Ichnaea [decide](./feedback-quality-evals.mdx#decision-on-the-composition-set) the change. A later push starts nothing. Never runs on a path change or a schedule, and never a required check. Inactive without the [CI model connection](#ci-model-connection) |
@@ -934,9 +934,14 @@ attestation verification, including rejection before alias publication. Signing 
 A run restores caches from its own branch and from `main`, never from a sibling branch. Task-cache
 entries are content-addressed, so a pull request saves them for its own reruns.
 
+Only a `main` run saves the pnpm store, the pnpm executable, the pinned CI tools and the Gradle caches.
+Each merge group runs on a new `gh-readonly-queue/*` branch, so no later run can read an entry that it saves.
+Such entries filled the repository's 10 GB cache, and GitHub then evicted the `main` entries that every run restores.
+
 `cache-gradle.yml` is the only Gradle cache producer. Every other job is a read-only consumer.
 The producer runs after a main push changes a Gradle input. The inputs are the build scripts, the
 lockfiles, the version catalog, the wrapper, the generated-client sources and the JDK pin.
+It also runs once a day, so that an entry that GitHub evicted is back within a day.
 
 The producer resolves every dependency configuration of the server build. It also runs the Gradle work of the
 server jobs: packaging, the test classes, Spotless, PMD and a test inventory that does not execute tests.
@@ -976,7 +981,7 @@ Registry
 metadata itself is not cached by this action. A dependency update is cold under its new key. Only
 later runs with the same inputs can reuse the default branch's verdict.
 
-`cache-toolchain.yml` performs a frozen install on Linux and Windows after a main-branch push changes
+`cache-toolchain.yml` performs a frozen install on Linux x64, Linux arm64 and Windows after a main-branch push changes
 these inputs or the setup workflow/action. Ordinary main CI skips quality legs, so this dedicated
 producer keeps both platforms warm without duplicating their gates. It is separate from release
 validation: a failed or expired cache is a normal cold install, not a reason to block a release.
@@ -1743,6 +1748,15 @@ A test that relies on a row of an earlier test would then fail in some unrelated
 When a shard drifts towards its timeout, refresh the seconds from a recent merge group with
 `node scripts/integration-test-durations.ts refresh <run-id>`.
 The command keeps the mean of each class's committed and measured seconds and drops classes that no longer ran.
+
+A weekly maintainer job runs `node scripts/integration-test-durations.ts drift`.
+The command measures the last five green merge groups that kept the reports of every numbered shard.
+It exits with code 3 when the file names less than 95% of the measured classes.
+It also exits with code 3 when the slowest numbered shard takes more than 20% over the median shard.
+For shard balance, it counts only the runs that started after the file last changed.
+
+With `--write`, the command also rebuilds the file from the mean seconds of each class over the measured runs.
+The job then opens a pull request with the file.
 When selected, the Architecture check verifies the partition on the pull request.
 A merge group with selected server suites runs every shard with the new partition.
 
@@ -1963,7 +1977,8 @@ or mixed attempts. Keep raw API evidence under `tmp/`, not in committed performa
 `Security / Rescan images` runs daily and on dispatch.
 It rescans the images from `main`, the supported release, dependency locks, and the one-host platform pins.
 Platform image scans cover both release architectures and resolve each subject to a digest.
-Dependency and platform findings go to access-controlled code-scanning alerts, without public report artifacts.
+Dependency, platform and deployed-image findings go to access-controlled code-scanning alerts, without public report artifacts.
+The issues that the rescan opens give counts and due dates, not the findings of a deployed image.
 
 Dependency and platform scans run only on the default branch.
 Select that branch for a manual rescan.

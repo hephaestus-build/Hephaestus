@@ -250,16 +250,21 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
             resolved |= discussion.path("resolved").asBoolean();
         }
         FeedbackAnchor anchor = null;
+        var status = CopyReadback.Status.FOUND;
         boolean outdated = false;
         var position = note.path("position");
         if (!position.isNull()) {
             if (!position.isObject() || issue) throw new UnreadableCopyException("The note has an unexpected position");
             String head = text(position.path("diffRefs"), "headSha");
-            if (head == null) throw new UnreadableCopyException("The position has no head");
+            if (head == null || !GitLabDiffPositions.validSha(head))
+                throw new UnreadableCopyException("The position has no valid head");
             outdated = !head.equals(ScmVersion.reviewedHead(target.version()));
-            anchor = anchor(position(positioned, note), copy.anchor());
+            var cited = copy.anchor();
+            boolean moved = outdated && cited != null && cited.ranged();
+            anchor = anchor(position(positioned, note), cited, moved);
+            if (moved) status = CopyReadback.Status.MOVED_BY_PROVIDER;
         }
-        return new CopyReadback(copy.copyId(), CopyReadback.Status.FOUND, body, rendered, anchor, resolved, outdated);
+        return new CopyReadback(copy.copyId(), status, body, rendered, anchor, resolved, outdated);
     }
 
     /**
@@ -343,7 +348,7 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
     }
 
     /** An unchanged line has a number on each side, and the copy's own anchor says which of them it cites. */
-    private static FeedbackAnchor anchor(JsonNode position, @Nullable FeedbackAnchor cited) {
+    private static FeedbackAnchor anchor(JsonNode position, @Nullable FeedbackAnchor cited, boolean moved) {
         Integer next = line(position, "new_line");
         Integer previous = line(position, "old_line");
         boolean old = next == null || (previous != null && cited != null && cited.side() == CitationSide.OLD);
@@ -352,10 +357,20 @@ public class GitLabFeedbackCopyReader implements FeedbackCopyReader {
         if (path == null) throw new UnreadableCopyException("The provider omitted the note's path");
         var range = position.path("line_range");
         Integer end = old ? previous : next;
+        String field = old ? "old_line" : "new_line";
+        // After a push GitLab updates the visible line but keeps both ends of the posted range.
+        if (moved && cited != null) {
+            if (end == null
+                    || !path.equals(cited.path())
+                    || side != cited.side()
+                    || !Objects.equals(line(range.path("start"), field), cited.startLine())
+                    || !Objects.equals(line(range.path("end"), field), cited.endLine()))
+                throw new UnreadableCopyException("The moved note does not retain the posted range");
+            return cited;
+        }
         if (end == null) return new FeedbackAnchor(path, null, null, null);
         Integer start = null;
         if (!range.isNull() && !range.isMissingNode()) {
-            String field = side == CitationSide.NEW ? "new_line" : "old_line";
             start = line(range.path("start"), field);
             Integer last = line(range.path("end"), field);
             if (start == null || last == null || !end.equals(last))

@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, mocked } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { Stateful } from "@/stories/stateful";
@@ -30,8 +30,8 @@ const meta = preview.meta({
 				<SelectFilter
 					{...args}
 					value={value}
-					onChange={(next) => {
-						args.onChange(next);
+					onChange={(next, details) => {
+						args.onChange(next, details);
 						setValue(next);
 					}}
 				/>
@@ -49,7 +49,7 @@ export const Default = meta.story({
 		await userEvent.click(select);
 		await userEvent.click(await screen.findByRole("option", { name: "Last 30 days" }));
 
-		await expect(args.onChange).toHaveBeenCalledWith("30d");
+		await expect(mocked(args.onChange).mock.lastCall?.[0]).toBe("30d");
 		await expect(select).toHaveTextContent("Last 30 days");
 	},
 });
@@ -64,7 +64,7 @@ export const WithSelection = meta.story({
 		await userEvent.click(select);
 		await userEvent.click(await screen.findByRole("option", { name: "All time" }));
 
-		await expect(args.onChange).toHaveBeenCalledWith(undefined);
+		await expect(mocked(args.onChange).mock.lastCall?.[0]).toBe(undefined);
 		await expect(select).toHaveTextContent("All time");
 	},
 });

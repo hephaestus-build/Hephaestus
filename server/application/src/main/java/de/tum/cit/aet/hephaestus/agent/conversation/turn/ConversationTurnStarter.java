@@ -169,7 +169,12 @@ public class ConversationTurnStarter {
                         turn.getAttempt(),
                         reason);
         if (turn.getSurface() != ConversationTurn.Surface.SYSTEM)
-            meters.counter(AgentMetrics.CONVERSATION_TURN_COMPLETED, "outcome", "failed")
+            meters.counter(
+                            AgentMetrics.CONVERSATION_TURN_COMPLETED,
+                            "outcome",
+                            "failed",
+                            "detail",
+                            ConversationTurnCompletion.NO_DETAIL)
                     .increment();
         return Optional.empty();
     }

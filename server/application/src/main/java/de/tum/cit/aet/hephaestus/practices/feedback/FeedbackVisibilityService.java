@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -62,6 +63,32 @@ public class FeedbackVisibilityService {
     public boolean closedToEdits(long workspaceId, UUID feedbackId) {
         return Boolean.TRUE.equals(feedback.lineageStartedBy(
                 workspaceId, feedbackId, clock.instant().minus(retention.feedbackRetention())));
+    }
+
+    /**
+     * The newest decision of one of these kinds that this account made on this feedback, also one that a later decision
+     * has undone since.
+     */
+    public Optional<FeedbackDecision> lastBy(
+            long workspaceId, UUID feedbackId, long accountId, Set<FeedbackDecisionAction> actions) {
+        return decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId).stream()
+                .filter(decision -> Objects.equals(decision.getActorAccountId(), accountId)
+                        && actions.contains(decision.getAction()))
+                .findFirst();
+    }
+
+    /**
+     * Whether every withdrawal since the newest restore, by anyone, is this account's own. A restore by this account
+     * then undoes no one else's withdrawal (CARD-COMMANDS § 11 G25).
+     */
+    public boolean onlyOwnWithdrawals(long workspaceId, UUID feedbackId, long accountId) {
+        for (var decision :
+                decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspaceId, feedbackId)) {
+            if (decision.getAction() == FeedbackDecisionAction.RESTORE) return true;
+            if (decision.getAction() == FeedbackDecisionAction.WITHDRAW
+                    && !Objects.equals(decision.getActorAccountId(), accountId)) return false;
+        }
+        return true;
     }
 
     public Map<UUID, Instant> withdrawnAt(long workspaceId, Collection<UUID> feedbackIds) {

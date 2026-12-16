@@ -79,7 +79,8 @@ export function WorkspaceMembersPage({
 				description={
 					<>
 						Browse workspace members, filter by team, change their roles, and remove them. Review
-						scope shows whose work Hephaestus reviews.{" "}
+						scope shows who is in scope for reviews. Each person’s own settings still decide whether
+						Hephaestus reviews their work.{" "}
 						<Link
 							to="/w/$workspaceSlug/admin/practices/review"
 							params={{ workspaceSlug }}

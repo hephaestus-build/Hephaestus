@@ -33,7 +33,7 @@ export const ChoiceRequired = meta.story({
 	args: { notice: { reason: "choice-required" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1 })).toHaveTextContent(
-			"Choose which AI may handle your work",
+			"Choose which AI may answer your questions",
 		);
 		await expect(canvas.getByRole("link", { name: "Make your AI choice" })).toHaveAttribute(
 			"href",

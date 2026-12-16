@@ -1,4 +1,4 @@
-import type { ReasonCount, ReviewFeedbackCounts } from "@/api/types.gen";
+import type { ReasonCount, ReviewOverviewFeedbackCounts } from "@/api/types.gen";
 import { type StatusDef, statusValues } from "@/components/common/status-def";
 import { DELIVERY_STATE_DEFS } from "@/components/practice-vocabulary/delivery-state-defs";
 import { FEEDBACK_LOCATION_DEFS } from "@/components/practice-vocabulary/feedback-location-defs";
@@ -20,13 +20,14 @@ export const DELIVERED_STATES = ["DELIVERED"] as const;
 /** The delivered feedback by where it appeared, and the partly delivered feedback of the range. */
 export interface DeliveredCounts {
 	byLocation: readonly ReasonCount[];
-	partlyDelivered: number;
+	partlyDelivered: number | null;
 }
 
 export interface BreakdownRow {
 	key: string;
 	def: StatusDef;
-	count: number;
+	/** `null` where the server withholds the count. */
+	count: number | null;
 	target?: ReviewListTarget;
 }
 
@@ -69,17 +70,18 @@ export function deliveredByLocation(counts: DeliveredCounts, scope: OutcomeScope
 					"Part of this feedback appeared on the work. Another part failed or is not confirmed yet.",
 			},
 			count: counts.partlyDelivered,
-			target: {
-				list: "feedback",
-				search: { ...scopeSearch(scope), partlyDelivered: true },
-			},
+			...(counts.partlyDelivered === null
+				? {}
+				: {
+						target: { list: "feedback", search: { ...scopeSearch(scope), partlyDelivered: true } },
+					}),
 		},
 	];
 }
 
 export function withheldByReason(
 	reasons: readonly ReasonCount[],
-	feedback: Pick<ReviewFeedbackCounts, "rejected">,
+	feedback: Pick<ReviewOverviewFeedbackCounts, "rejected">,
 	scope: OutcomeScope,
 ): BreakdownRow[] {
 	const range = scopeSearch(scope);
@@ -113,5 +115,5 @@ export function withheldByReason(
 				.reduce((sum, entry) => sum + entry.count, 0),
 		},
 	];
-	return rows.filter((row) => row.count > 0);
+	return rows.filter((row) => row.count === null || row.count > 0);
 }

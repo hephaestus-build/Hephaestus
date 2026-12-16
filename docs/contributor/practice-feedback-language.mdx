@@ -197,12 +197,10 @@ Accepted decision records and released records keep their words. This table maps
 | course workspace | **workspace** |
 | graded work | **Fixed wording** |
 
-**Project end** and **default project end** ship with the rename of the team work end.
-Until then, its released API, configuration and column say course end.
-
 ### Review terms
 
-The [review glossary](./practice-review-glossary.mdx) defines these review terms.
+The [review glossary](./practice-review-glossary.mdx#review-terms) defines **health problem** for review operation and workspace configuration.
+It also defines the terms in this table.
 This table records only their retired names.
 
 | Term | Owning definition | Avoid for this concept |
@@ -368,7 +366,7 @@ Hephaestus never sends an open question as feedback.
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
 | **Decision** | An admin action on feedback: approve, reject, withdraw or restore. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
-| **Disagreement** | A response that says the feedback is wrong and gives a reason. | dispute, disputed |
+| **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
 | **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
 
 ### Destinations
@@ -394,7 +392,7 @@ Unknown visibility never permits an automatic repeat write.
 A decision to withdraw feedback does not change its observations.
 Restore reverses the withdrawal if the feedback remains eligible.
 A disagreement does not change an observation or a standing by itself.
-An admin can inspect it and mark an observation incorrect.
+No staff surface shows it, its note or its existence (ADR 0164, amendment of 2026-12-05).
 Removing a usefulness answer does not remove the developer's disagreement.
 
 ## People and product surfaces
@@ -407,7 +405,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Identity** | A provider login linked to an account. |  |
 | **Review setup** | Proposed (ADR 0165, ADR 0167): a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
 | **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Its current members can read that work's reviews. A provider team is a different thing. |  |
-| **Team project join link** | A link that a workspace admin makes for one team project. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |
+| **Team project join link** | A link that a workspace admin makes for one team project. It stops working 30 days after it was made. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |
 | **Team placement** | Planned: a workspace admin's entry that places one person in one team project before the person joins. It names a login provider and the identifier that this provider gives the person, such as a university ID. When the person signs in with that provider, Hephaestus adds them to the team once. Assign means to choose a model, so this is not an assignment. | team assignment, roster entry |
 | **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project can see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
 | **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |
@@ -549,33 +547,37 @@ The [review glossary](./practice-review-glossary.mdx#mentoring-terms-planned) ow
 ### Member onboarding and AI choices
 
 An account's AI choice applies in every workspace.
+It covers personal scope: the person's own questions to Hephaestus, and reviews in a personal workspace.
+A practice review in a team workspace uses the workspace's model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
 A connected identity does not grant membership or permission for AI processing.
 [AI models and spending](/user/ai-models#data-handling-and-ai-choices) describes model tiers and their enforcement.
 
 | Choice | Meaning |
 | --- | --- |
-| In-house | Allow new AI requests only to models declared In-house. |
-| Cloud | Also allow new AI requests to models declared Cloud. |
-| No AI | Refuse new AI requests and feedback delivery about the developer. |
+| In-house | In personal scope, allow new AI requests only to models declared In-house. |
+| Cloud | In personal scope, also allow new AI requests to models declared Cloud. |
+| No AI | Refuse new AI requests and feedback delivery about the developer, in every workspace. |
 
 No AI does not stop source sync, storage or authorized reads.
 It does not retract a request already sent to a model.
-A required choice that is missing is a policy refusal, not missing evidence.
-In a review, an AI choice covers the person's own work and the feedback about them ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
+The server records a refusal due to No AI as a policy decision.
+The server checks erasure and the applicable AI choice for the people whose work it reviews.
+In a review, No AI covers the person's own work and the feedback about them ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
+
 An unanswered choice is not explicit consent.
-Where a choice is optional, the existing unchosen-model policy still applies.
+An account without a choice gets no processing in personal scope.
 
 | Term | Meaning | Avoid for this concept |
 | --- | --- | --- |
 | **Member onboarding** | The first-visit setup for a person who already belongs to a workspace. |  |
 | **Get started** | The list of a member's setup steps, such as the AI choice and the first practice review. It also lists ways to learn, such as the example of feedback. On a wide window, a button in the sidebar opens it. On a narrow window, a line at the top of the page leads to it. A step is done only when the server's facts say so. It goes when every step is done. | onboarding checklist, setup wizard, getting started guide |
 | **Cannot start yet** | A Get started step that waits for a step above it. | blocked, locked |
-| **AI choice** | The account-wide ceiling on where new AI requests may process the person's own work and the feedback about them. |  |
+| **AI choice** | The account-wide ceiling on where new AI requests in personal scope may process the person's data. No AI also stops team reviews about them. |  |
 | **Operated by** | The admin declaration of who operates a model: Your organization or A provider. |  |
 | **In-house** | A model declared as operated by the member's organization. |  |
 | **Cloud** | A model declared as operated by a provider. |  |
 | **Not declared** | A model with no declaration of who operates it. |  |
-| **Not set up here yet** | The selected AI ceiling has no ready model in this workspace. |  |
+| **Not set up here yet** | No ready model in this workspace can serve the request. |  |
 | **Unavailable right now** | The needed account integration does not work. |  |
 
 Member onboarding is not a request for access or research consent.
@@ -585,9 +587,9 @@ A model declaration does not verify location, retention or use for model trainin
 A model brand is a display choice, not evidence of its operator.
 
 A missing brand has no logo.
-Not declared models cannot serve either explicit AI ceiling.
-They can serve only someone who has not chosen, where a choice is optional.
-The admin row is Members who have not chosen.
+No AI ceiling allows a Not declared model.
+It serves only a team workspace's practice reviews, when no In-house or Cloud model is ready.
+The admin row is Not declared.
 A workspace can change its models without changing the member's choice.
 Keep a choice visible when its model or integration is unavailable.
 

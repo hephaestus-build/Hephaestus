@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.SealedReviewReads;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -56,18 +57,24 @@ public class SealedReviewReadsService implements SealedReviewReads {
         var itemRows = items.findAll(
                 workspaceId, linked.stream().map(Result::getItemId).distinct().toList());
         Map<UUID, SubmittedVersions.Ref> refs = new HashMap<>();
+        Map<String, Set<Long>> sources = new HashMap<>();
         for (var result : linked) {
             var item = itemRows.get(result.getItemId());
-            var ref = item == null || !item.kind().isTeamWork()
-                    ? null
-                    : SubmittedVersions.Ref.of(item.sourceId(), result.getItemVersion());
+            if (item == null || !item.kind().isTeamWork()) return List.of();
+            var ref = SubmittedVersions.Ref.of(item.sourceId(), result.getItemVersion());
             // All results of one review read one version, so a result that names no version voids the whole review.
             if (ref == null) return List.of();
             refs.put(result.getId(), ref);
+            sources.computeIfAbsent(item.kind().value(), kind -> new HashSet<>())
+                    .add(ref.teamItemId());
         }
         var states = versions.states(workspaceId, refs.values());
         if (refs.values().stream().anyMatch(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE))
             return List.of();
+        if (sources.entrySet().stream()
+                .anyMatch(source -> !suppression
+                        .suppressedSources(workspaceId, source.getKey(), source.getValue())
+                        .isEmpty())) return List.of();
         var snapshots = proof.snapshots(workspaceId, linked);
         Map<UUID, Map<UUID, String>> identities = new HashMap<>();
         for (var problem : problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(

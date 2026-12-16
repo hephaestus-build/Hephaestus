@@ -7,8 +7,7 @@
 		"webapp/**/*.scss",
 		"webapp/**/*.sass",
 		"webapp/tailwind.config.*",
-		"webapp/vite.*",
-		"webapp/components.json"
+		"webapp/vite.*"
 	],
 	"ignoreLastBuildOnBranch": "renovate/**",
 	"junitReport": true,

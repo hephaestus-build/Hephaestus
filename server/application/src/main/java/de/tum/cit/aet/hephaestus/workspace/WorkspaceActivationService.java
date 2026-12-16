@@ -150,7 +150,7 @@ public class WorkspaceActivationService {
                     }
                     yield false;
                 }
-                case SLACK, OUTLINE -> false;
+                case SLACK, OUTLINE, FIGMA -> false;
             };
         } catch (CredentialUnreadableException e) {
             log.error(

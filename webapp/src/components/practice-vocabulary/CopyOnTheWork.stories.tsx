@@ -560,6 +560,10 @@ const OUTCOMES = {
 		{ kind: "refused", reason: "work-moved-on" },
 		"The work was merged, closed or updated first, so nothing was posted.",
 	],
+	RefusedRestored: [
+		{ kind: "refused", reason: "restored" },
+		"The withdrawal was undone, so the copy stays on the work.",
+	],
 	RefusedOtherReason: [{ kind: "refused", reason: "something-new" }, "This did not work."],
 } satisfies Record<string, [CopyCommandOutcome, string]>;
 
@@ -592,4 +596,5 @@ export const RefusedEditRefused = meta.story(outcomeInput(OUTCOMES.RefusedEditRe
 export const RefusedDeadline = meta.story(outcomeInput(OUTCOMES.RefusedDeadline));
 export const RefusedPublishRefused = meta.story(outcomeInput(OUTCOMES.RefusedPublishRefused));
 export const RefusedWorkMovedOn = meta.story(outcomeInput(OUTCOMES.RefusedWorkMovedOn));
+export const RefusedRestored = meta.story(outcomeInput(OUTCOMES.RefusedRestored));
 export const RefusedOtherReason = meta.story(outcomeInput(OUTCOMES.RefusedOtherReason));

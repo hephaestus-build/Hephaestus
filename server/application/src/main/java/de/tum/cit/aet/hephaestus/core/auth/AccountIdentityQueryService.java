@@ -108,6 +108,16 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
 
     @Override
     @Transactional(readOnly = true)
+    public Map<Long, List<IdentityView>> linksForAccounts(Collection<Long> accountIds) {
+        if (accountIds.isEmpty()) return Map.of();
+        return identityRepository.findByAccountIds(accountIds).stream()
+                .collect(Collectors.groupingBy(
+                        identity -> Objects.requireNonNull(identity.getAccount().getId()),
+                        Collectors.mapping(this::toView, Collectors.toList())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Long> resolveAccountId(Long providerId, String subject, @Nullable String teamId) {
         if (providerId == null || subject == null || subject.isBlank()) {
             return Optional.empty();

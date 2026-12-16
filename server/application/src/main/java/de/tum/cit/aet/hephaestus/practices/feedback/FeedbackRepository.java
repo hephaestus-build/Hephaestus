@@ -64,14 +64,16 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     List<UUID> expiredIds(
             @Param("workspaceId") long workspaceId, @Param("cutoff") Instant cutoff, @Param("limit") int limit);
 
-    /** Locks, in id order, the feedback whose basis cites one of these results now. */
+    /** Locks, in id order, the named feedback and the feedback whose basis cites one of these results now. */
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId
-        AND EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id
-            AND b.result_id = ANY(CAST(:resultIds AS uuid[])))
+        AND (f.id = ANY(CAST(:ids AS uuid[]))
+            OR EXISTS(SELECT 1 FROM feedback_basis b WHERE b.workspace_id = f.workspace_id AND b.feedback_id = f.id
+                AND b.result_id = ANY(CAST(:resultIds AS uuid[]))))
         ORDER BY f.id FOR UPDATE
         """, nativeQuery = true)
-    List<UUID> lockCitingResults(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
+    List<UUID> lockNamedOrCitingResults(
+            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("resultIds") UUID[] resultIds);
 
     /** Its basis, copies, sends, decisions and responses go with it; a newer feedback that replaced it keeps no link. */
     @Modifying
@@ -157,6 +159,12 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT f FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Feedback> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    /** {@link #lockByIdAndWorkspaceId} that never waits: empty while another transaction holds the row. */
+    @Query(value = """
+        SELECT f.* FROM feedback f WHERE f.id = :id AND f.workspace_id = :workspaceId FOR NO KEY UPDATE SKIP LOCKED
+        """, nativeQuery = true)
+    Optional<Feedback> lockIfFree(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     /** Locks the rows in one id order, so two readers locking overlapping sets cannot deadlock. */
     @Query(value = """
@@ -266,7 +274,17 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     @Query(value = """
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id IN (:developerIds)
-          AND f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY','DELIVERED')
+          AND f.destination = 'PRACTICE_PAGE'
+          AND (f.state IN ('READY','DELIVERED') OR (
+            f.state = 'REPLACED' AND EXISTS (
+              SELECT 1 FROM feedback successor
+              JOIN LATERAL (
+                SELECT r.resolution, r.created_at FROM feedback_response r
+                WHERE r.workspace_id = f.workspace_id AND r.feedback_id = f.id
+                  AND r.created_at < successor.created_at
+                ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+              ) answer ON answer.resolution IN ('ADDRESSED','NOT_APPLICABLE')
+              WHERE successor.workspace_id = f.workspace_id AND successor.replaces_id = f.id)))
           AND\s""" + TeamAudience.FEEDBACK + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)

@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
 import { ListChecks } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { lazy, Suspense, type ReactNode, useState } from "react";
 import { downloadPracticeFiles } from "@/api/sdk.gen";
 import { currentDefinition } from "@/components/admin/practices/practice-definition-fields";
 import { saveBlobFile } from "@/lib/download";
@@ -98,7 +98,9 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { DrawerBody } from "@/components/ui/drawer";
+import { Skeleton } from "@/components/ui/skeleton";
 import { practiceCatalogStructureScope } from "@/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/hooks/practice-guidance-cache";
 import { useEditInHephaestus } from "@/hooks/use-edit-in-hephaestus";
@@ -114,6 +116,8 @@ import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { LazyPracticeRepositorySetting } from "./-lazy-practice-repository-setting";
+
+const PracticeProposals = lazy(async () => import("./-PracticeProposals"));
 
 type LevelEntry = DetailStackEntry<(typeof DETAIL_LEVEL_KINDS)[number]>;
 
@@ -902,6 +906,14 @@ function PracticeCatalogRoute() {
 					</>
 				}
 			/>
+			<Collapsible key={workspaceSlug}>
+				<CollapsibleTrigger render={<Button variant="outline" />}>Review drafts</CollapsibleTrigger>
+				<CollapsibleContent className="mt-3">
+					<Suspense fallback={<Skeleton className="h-16 w-full" />}>
+						<PracticeProposals workspaceSlug={workspaceSlug} />
+					</Suspense>
+				</CollapsibleContent>
+			</Collapsible>
 			<LazyPracticeRepositorySetting workspaceSlug={workspaceSlug} />
 			{catalogTree}
 

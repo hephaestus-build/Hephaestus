@@ -106,15 +106,13 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
     }
 
     private static void add(WorkMarkerReader.NativePart part, List<Marker> markers) {
-        if (!part.own()) {
-            if (part.body().contains("<!-- hephaestus:v1")) throw new ReadFailure("unverified-marker");
-            return;
-        }
+        if (!part.own()) return;
         var parsed = DeliveryKeys.trailingWorkMarkers(part.body());
         if (parsed.isEmpty()) return;
         if (parsed.size() > 1) throw new ReadFailure("unverified-marker");
         var marker = parsed.getFirst();
         boolean anchored = marker.part().startsWith("line-") || marker.part().startsWith("file-");
+        var noteForm = part.onLine() ? NoteForm.LINE : NoteForm.FILE;
         markers.add(new Marker(
                 marker.key(),
                 part.nativeRef(),
@@ -124,6 +122,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
                 marker.part(),
                 null,
                 List.of(),
-                part.draft()));
+                part.draft(),
+                anchored && !part.draft() ? noteForm : null));
     }
 }

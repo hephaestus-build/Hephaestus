@@ -14,12 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Feedback lasts no longer than the results it cites. A person's erasure freezes its feedback selection when it is
  * admitted, so feedback composed later from a frozen result is not in it (#5350). The step that deletes the results
- * calls this first, in the same transaction. It also names the results that stay but whose job copied the person,
- * because their feedback can hold the person's words.
+ * calls this first, in the same transaction. It also names the feedback that copied the person while its results stay.
  *
- * <p>It locks the results in the id order of every advice redaction. A feedback write that waits on one finds it gone,
- * and a write that committed first is found here by its basis. Then it locks that feedback and its copies, in the order
- * of {@link FeedbackCopyCleanupCustody}.
+ * <p>The step first locks the results in the id order of every advice redaction. A feedback write that waits on one
+ * finds it gone, and a write that committed first is found by its basis. Then the feedback and its copies are locked, in
+ * the order of {@link FeedbackCopyCleanupCustody}.
  */
 @Component
 @ConditionalOnServerRole
@@ -29,18 +28,21 @@ public class FeedbackResultErasure {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
 
+    /** Locks every result that the step reads, before it looks for their feedback. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockResults(long workspaceId, Collection<UUID> resultIds) {
+        results.lockInIdOrder(workspaceId, distinct(resultIds));
+    }
+
     /**
-     * Deletes the feedback that cites these results, with its basis, copies, sends, decisions and responses, and returns
-     * how many. Feedback with a copy that may be outside Hephaestus refuses the step instead: the frozen selection does
-     * not name that copy, so the erasure cannot ask for its removal. Resume rebuilds the selection, which then lists it
-     * ({@link PersonDataSelectionIncomplete}).
+     * Deletes the feedback that cites these results, and the named feedback, with its basis, copies, sends, decisions
+     * and responses, and returns how many. Feedback with a copy that may be outside Hephaestus refuses the step instead:
+     * the frozen selection does not name that copy, so the erasure cannot ask for its removal. Resume rebuilds the
+     * selection, which then lists it ({@link PersonDataSelectionIncomplete}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int beforeResultsDeleted(long workspaceId, Collection<UUID> resultIds) {
-        if (resultIds.isEmpty()) return 0;
-        var ids = resultIds.stream().distinct().toArray(UUID[]::new);
-        results.lockInIdOrder(workspaceId, ids);
-        var citing = feedback.lockCitingResults(workspaceId, ids);
+    public int delete(long workspaceId, Collection<UUID> resultIds, Collection<UUID> feedbackIds) {
+        var citing = feedback.lockNamedOrCitingResults(workspaceId, distinct(feedbackIds), distinct(resultIds));
         if (citing.isEmpty()) return 0;
         for (UUID id : citing)
             for (var copy : copies.lockByFeedbackId(workspaceId, id))
@@ -48,6 +50,10 @@ public class FeedbackResultErasure {
                     throw new PersonDataSelectionIncomplete("Feedback composed after the erasure was admitted has a"
                             + " copy outside Hephaestus that the erasure's selection does not name.");
         return feedback.deleteByWorkspaceIdAndIds(workspaceId, citing.toArray(UUID[]::new));
+    }
+
+    private static UUID[] distinct(Collection<UUID> ids) {
+        return ids.stream().distinct().toArray(UUID[]::new);
     }
 
     /** A copy that posted, or whose write started, unless readback proved it absent. */

@@ -73,65 +73,66 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountActualProductRowsWithinTheHalfOpenRangeAndWorkspace() {
-        var before = data.result(scenario, ResultOutcome.MET, FROM.minusSeconds(1));
-        data.end(before, FROM);
-        var first = data.result(scenario, ResultOutcome.MET, FROM);
-        data.end(first, FROM.plusSeconds(3600));
-        var second = data.result(scenario, ResultOutcome.NOT_MET, FROM.plusSeconds(3600));
-        data.end(second, TO);
-        data.mark(second, ResultMarkKind.INCORRECT, scenarioAccountId);
-        data.result(scenario, ResultOutcome.COULD_NOT_DETERMINE, TO);
+        data.result(data.onOtherWork(scenario), ResultOutcome.MET, FROM.minusSeconds(1));
+        for (int i = 0; i < 5; i++) {
+            data.result(data.onOtherWork(scenario), ResultOutcome.MET, FROM.plusSeconds(i));
+            var marked = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
+            data.mark(marked, ResultMarkKind.INCORRECT, scenarioAccountId);
+        }
+        data.result(data.onOtherWork(scenario), ResultOutcome.COULD_NOT_DETERMINE, TO);
         data.result(data.scenario(), ResultOutcome.DOES_NOT_APPLY, FROM);
         get("/overview" + RANGE)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.reviews.complete")
-                .isEqualTo(2)
+                .isEqualTo(10)
                 .jsonPath("$.results.met")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.results.notMet")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.results.doesNotApply")
                 .isEqualTo(0)
                 .jsonPath("$.results.couldNotDetermine")
                 .isEqualTo(0)
                 .jsonPath("$.resultsMarkedIncorrect")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.practices.length()")
                 .isEqualTo(1)
                 .jsonPath("$.buckets[0].reviews")
-                .isEqualTo(2);
+                .isEqualTo(10);
     }
 
     @Test
     void shouldCountAllEightFeedbackStatesOnceAndBindPracticeCounts() {
-        var result = data.result(scenario, ResultOutcome.NOT_MET, FROM.plusSeconds(3600));
-        for (var state : FeedbackState.values()) feedback(result, state);
+        for (int i = 0; i < 5; i++) {
+            var result = data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, FROM.plusSeconds(3600 + i));
+            for (var state : FeedbackState.values()) feedback(result, state);
+        }
         get("/overview" + RANGE)
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.feedback.awaitingApproval")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.feedback.ready")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.feedback.delivered")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.feedback.unconfirmed")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.feedback.withheld")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.feedback.rejected")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.feedback.replaced")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.feedback.failed")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.practices[0].feedback.ready")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.buckets[0].feedback")
-                .isEqualTo(8);
+                .isEqualTo(40);
     }
 
     private void feedback(Result result, FeedbackState state) {
@@ -158,25 +159,6 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .param("developer", result.getDeveloperId())
                 .param("result", result.getId())
                 .update();
-    }
-
-    @Test
-    void shouldUseTheRequestedTimeZoneForBucketMidnights() {
-        data.result(scenario, ResultOutcome.MET, FROM.plusSeconds(3600));
-        get("/overview" + RANGE + "&zone=Europe/Berlin")
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.buckets[0].start")
-                .isEqualTo("2026-03-09T23:00:00Z");
-    }
-
-    @Test
-    void shouldRejectAnUnknownBucketZone() {
-        get("/overview" + RANGE + "&zone=Not/AZone")
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
     }
 
     @Test
@@ -242,17 +224,20 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(new ReviewTimingSnapshot(
                         Map.of(
                                 "ASKED",
-                                new ReviewTimingStage(2, 10.0, 20.0),
+                                new ReviewTimingStage(6, 6, 0, 10.0, 20.0),
                                 "TOTAL",
-                                new ReviewTimingStage(1, 100.0, 100.0),
+                                new ReviewTimingStage(5, 5, 0, 100.0, 100.0),
                                 "FINISHED",
-                                new ReviewTimingStage(2, 200.0, 300.0)),
-                        new ReviewTimingSums(10, 20, 30, 20, 0, 20.0),
-                        new ReviewTimingSums(20, 20, 60, 80, 20, null),
+                                new ReviewTimingStage(7, 7, 0, 200.0, 300.0)),
+                        new ReviewTimingSums(10, 20, 30, 20, 0, 20.0, 5),
+                        new ReviewTimingSums(20, 20, 60, 80, 20, null, 5),
+                        5,
                         3,
-                        2,
-                        1,
-                        4));
+                        12,
+                        6,
+                        0,
+                        8,
+                        5));
         get("/timing" + RANGE)
                 .expectStatus()
                 .isOk()
@@ -260,9 +245,9 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.asked.medianSeconds")
                 .isEqualTo(10.0)
                 .jsonPath("$.total.count")
-                .isEqualTo(1)
+                .isEqualTo(5)
                 .jsonPath("$.finished.count")
-                .isEqualTo(2)
+                .isEqualTo(7)
                 .jsonPath("$.totalShares.posted")
                 .isEqualTo(0.2)
                 .jsonPath("$.finishedShares.runUnsplit")
@@ -270,24 +255,71 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.waitingLong")
                 .isEqualTo(3)
                 .jsonPath("$.finishedAfterMerge")
-                .isEqualTo(2)
+                .isEqualTo(12)
                 .jsonPath("$.finishedAfterMergeStartedByMerge")
-                .isEqualTo(1)
+                .isEqualTo(6)
                 .jsonPath("$.feedbackWithheldAsMerged")
-                .isEqualTo(4);
+                .isEqualTo(8);
+    }
+
+    /** A stage, a part of the shares and a merge count each count reviews, not measurements. */
+    @Test
+    void shouldWithholdEachTimingFigureThatFewerThanFiveReviewsGive() {
+        when(runtime.timing(eq(scenario.workspace().getId()), eq(FROM), eq(TO), any()))
+                .thenReturn(new ReviewTimingSnapshot(
+                        Map.of(
+                                "QUEUE",
+                                new ReviewTimingStage(9, 4, 0, 10.0, 20.0),
+                                "TOTAL",
+                                new ReviewTimingStage(6, 6, 0, 100.0, 100.0),
+                                "FINISHED",
+                                new ReviewTimingStage(6, 6, 0, 200.0, 300.0)),
+                        new ReviewTimingSums(10, 20, 30, 20, 0, 20.0, 4),
+                        new ReviewTimingSums(20, 20, 60, 80, 20, null, 5),
+                        0,
+                        1,
+                        7,
+                        6,
+                        0,
+                        12,
+                        4));
+        get("/timing" + RANGE)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.queue.count")
+                .isEmpty()
+                .jsonPath("$.queue.medianSeconds")
+                .isEmpty()
+                .jsonPath("$.queue.p90Seconds")
+                .isEmpty()
+                .jsonPath("$.totalShares")
+                .isEmpty()
+                .jsonPath("$.finishedShares.model")
+                .isEqualTo(0.4)
+                .jsonPath("$.waitingLong")
+                .isEqualTo(1)
+                .jsonPath("$.finishedAfterMerge")
+                .isEmpty()
+                // One review finished after the merge that the merge did not start.
+                .jsonPath("$.finishedAfterMergeStartedByMerge")
+                .isEmpty()
+                .jsonPath("$.feedbackWithheldAsMerged")
+                .isEmpty();
     }
 
     @Test
-    void shouldUseTheFirstRetainedReviewForAllTimeTimingAfterRuntimeExpiry() {
-        var oldest = data.result(scenario, ResultOutcome.MET, FROM.minusSeconds(500L * 86400));
-        when(runtime.timing(eq(scenario.workspace().getId()), eq(oldest.getRecordedAt()), eq(TO), any()))
-                .thenReturn(new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 0, 0));
+    void shouldStartAnAllTimeTimingAtTheFirstRetainedReviewsUtcDay() {
+        var firstDay = FROM.minusSeconds(500L * 86400);
+        data.result(scenario, ResultOutcome.MET, firstDay.plusSeconds(3600));
+        when(runtime.timing(eq(scenario.workspace().getId()), eq(firstDay), eq(TO), any()))
+                .thenReturn(new ReviewTimingSnapshot(Map.of(), null, null, 0, 0, 0, 0, 0, 0, 0));
         get("/timing" + RANGE + "&allTime=true")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.from")
-                .isEqualTo(oldest.getRecordedAt().toString())
+                .isEqualTo(firstDay.toString())
                 .jsonPath("$.asked.count")
                 .isEqualTo(0)
                 .jsonPath("$.finished.count")

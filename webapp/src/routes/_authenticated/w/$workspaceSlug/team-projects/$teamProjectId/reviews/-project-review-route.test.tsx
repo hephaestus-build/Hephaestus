@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import {
 	getTeamDiscussionInfiniteQueryKey,
@@ -23,6 +24,7 @@ import type {
 	TeamProjectView,
 	Workspace,
 } from "@/api/types.gen";
+import { loadAskTeamQuestionForm } from "@/components/team-place/LazyAskTeamQuestionForm";
 import { loadRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTeamDecisionForm";
 import { formatDateTime, type Wire } from "@/lib/dates";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -36,6 +38,8 @@ import {
 	testQueryClient,
 } from "@/test/router-harness";
 
+import { WAITING_QUESTION_REFRESH_MS } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
+
 const TEAM = "7a000000-0000-4000-8000-000000000001";
 const OTHER_TEAM = "7a000000-0000-4000-8000-000000000002";
 const FIRST = "9e000000-0000-4000-8000-000000000001";
@@ -47,7 +51,7 @@ const COVERAGE_PAGE = `${PAGE}/${SECOND}/coverage`;
 beforeAll(async () => {
 	await loadRouteCode(PAGE, `${PAGE}/${SECOND}`, COVERAGE_PAGE);
 	// The form's code loads when the first form opens, so a test that opens one reads it in the same pass.
-	await loadRecordTeamDecisionForm();
+	await Promise.all([loadRecordTeamDecisionForm(), loadAskTeamQuestionForm()]);
 }, ROUTE_RENDER_WAIT.timeout);
 
 const NO_COUNTS = {
@@ -190,7 +194,6 @@ const NEW_PROBLEM = {
 	acceptedAt: null,
 	capturedAt: "2026-12-02T09:59:00Z",
 	currentness: "CURRENT",
-	disagreedAt: null,
 	endLine: null,
 	evidenceHidden: false,
 	group: null,
@@ -2512,5 +2515,533 @@ describe("one Record at a time on the project review page", () => {
 			note: "We will draw it.",
 			supersedes: RECORDED_2.id,
 		});
+	});
+});
+
+const VERSION = "*/workspaces/:workspaceSlug/team-projects/:teamProjectId/versions/:versionId";
+const withdrawn = () => new HttpResponse(null, { status: 204 });
+
+/** Serves the withdrawal with `answer`. Once it answered 204, the review reads as the server then sends it. */
+function mockWithdrawal(answer: () => Response | Promise<Response>) {
+	const sent: string[] = [];
+	server.use(
+		http.delete(VERSION, async ({ request }) => {
+			sent.push(new URL(request.url).pathname);
+			const response = await answer();
+			if (response.status === 204) {
+				const ended = summary(SECOND, 2, "2026-12-02T10:00:00Z", {
+					contentState: "UNAVAILABLE",
+					item: { ...second.item, title: undefined },
+				});
+				server.use(
+					http.get(REVIEW, () => HttpResponse.json(detail(ended))),
+					http.get(REVIEWS, () => HttpResponse.json({ content: [ended, first] })),
+					http.get(`${REVIEW}/results`, notFound),
+					http.get(DISCUSSION, notFound),
+				);
+			}
+			return response;
+		}),
+	);
+	return sent;
+}
+
+async function withdrawShownVersion(user: ReturnType<typeof userEvent.setup>) {
+	await user.click(
+		await screen.findByRole("button", { name: "Withdraw this version" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = await screen.findByRole("alertdialog", { name: "Withdraw version 2?" });
+	await user.click(within(dialog).getByRole("button", { name: "Withdraw version" }));
+}
+
+describe("withdrawing the reviewed version", () => {
+	// The server sends the same 204 for a version that a teammate had already withdrawn.
+	it("says that the evidence is gone once the server answers 204, and never an empty review", async () => {
+		const user = userEvent.setup();
+		const answer = deferred<Response>();
+		const sent = mockWithdrawal(async () => answer.promise);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+		await screen.findByText("The map names one persona of two.", {}, ROUTE_RENDER_WAIT);
+
+		await withdrawShownVersion(user);
+		const pending = await screen.findByRole("button", { name: "Withdrawing…" });
+		expect(pending.getAttribute("aria-disabled")).toBe("true");
+		screen.getByText("The map names one persona of two.");
+
+		const texts: string[] = [];
+		const watch = new MutationObserver(() => {
+			texts.push(document.body.textContent);
+		});
+		watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+		answer.resolve(withdrawn());
+
+		await screen.findByText(/Evidence no longer available\. The observations/u);
+		const heading = screen.getByRole("heading", { level: 1, name: "Version 2" });
+		await waitFor(() => expect(document.activeElement).toBe(heading));
+		const list = await screen.findByRole("list", { name: "Reviews" });
+		expect(within(list).queryByText(/Journey map, version 2/u)).toBeNull();
+		watch.disconnect();
+		expect(screen.queryByRole("button", { name: "Withdraw this version" })).toBeNull();
+		expect(document.body.textContent).not.toContain("The map names one persona of two.");
+		expect(
+			texts.filter((text) => /recorded no observations|We could not find this page/u.test(text)),
+		).toStrictEqual([]);
+		expect(sent).toStrictEqual([`/api/workspaces/acme/team-projects/${TEAM}/versions/v-2`]);
+	});
+
+	it("sends nothing when the member cancels", async () => {
+		const user = userEvent.setup();
+		const sent = mockWithdrawal(withdrawn);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await user.click(
+			await screen.findByRole("button", { name: "Withdraw this version" }, ROUTE_RENDER_WAIT),
+		);
+		await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		expect(sent).toStrictEqual([]);
+	});
+
+	it.each([
+		{
+			cause: "a 409",
+			answer: busy,
+			text: "Another change is in progress, so the version was not withdrawn. Try again.",
+		},
+		{ cause: "a 403", answer: forbidden, text: "You cannot withdraw this version." },
+		{
+			cause: "a 500",
+			answer: serverError,
+			text: "We could not confirm the withdrawal. Try again.",
+		},
+	])("keeps the review and says why on $cause", async ({ answer, text }) => {
+		const user = userEvent.setup();
+		const sent = mockWithdrawal(answer);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await withdrawShownVersion(user);
+
+		await screen.findByText(text, {}, ROUTE_RENDER_WAIT);
+		screen.getByText("The map names one persona of two.");
+		screen.getByRole("button", { name: "Withdraw this version" });
+		expect(sent).toHaveLength(1);
+	});
+
+	it("shows the one not-found view on a 404", async () => {
+		const user = userEvent.setup();
+		mockWithdrawal(notFound);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await withdrawShownVersion(user);
+
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(document.body.textContent).not.toMatch(/Journey map|caregiver/u);
+	});
+
+	it("applies the answer only to the review it was sent from", async () => {
+		const user = userEvent.setup();
+		const answer = deferred<Response>();
+		mockWithdrawal(async () => answer.promise);
+		renderRouteAtWithRouter(`${PAGE}/${SECOND}`);
+
+		await withdrawShownVersion(user);
+		await user.click(screen.getByRole("link", { name: "Journey map, version 1" }));
+		await screen.findByRole("heading", { level: 1, name: "Journey map, version 1" });
+		answer.resolve(busy());
+
+		await screen.findByRole("button", { name: "Withdraw this version" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByText(/was not withdrawn/u)).toBeNull();
+	});
+});
+
+const QUESTIONS = `${DISCUSSION}/questions`;
+const ADA = { accountId: 1, displayName: "Ada Lovelace", former: false, you: true };
+
+const problem = (status: number, fields: Record<string, string> = {}) =>
+	HttpResponse.json(
+		{ type: "about:blank", title: "Problem", status, ...fields },
+		{ status, headers: { "Content-Type": "application/problem+json" } },
+	);
+
+const askBody = z.object({ requestKey: z.string(), text: z.string() });
+type AskBody = z.infer<typeof askBody>;
+
+/** Answers each Ask with `answer` and keeps every body that it got. */
+function mockAsk(answer: (body: AskBody) => Response | Promise<Response>) {
+	const sent: AskBody[] = [];
+	server.use(
+		http.post(QUESTIONS, async ({ request }) => {
+			const body = askBody.parse(await request.json());
+			sent.push(body);
+			return answer(body);
+		}),
+	);
+	return sent;
+}
+
+/** The server's answer to an Ask: the stored question, waiting for its answer. */
+const stored = ({ text }: AskBody) =>
+	HttpResponse.json(
+		{
+			...memberEntry(9, text, ADA),
+			member: { author: ADA, deleted: false, text, answerState: "WAITING" },
+		} satisfies Wire<TeamEntry>,
+		{ status: 202 },
+	);
+
+async function ask(user: ReturnType<typeof userEvent.setup>, region: HTMLElement, text: string) {
+	const field = await within(region).findByRole(
+		"textbox",
+		{ name: "Your question" },
+		ROUTE_RENDER_WAIT,
+	);
+	await user.clear(field);
+	await user.click(field);
+	await user.paste(text);
+	await user.click(within(region).getByRole("button", { name: "Ask" }));
+	return field;
+}
+
+describe("asking Hephaestus in the discussion", () => {
+	it("says who reads the question before it is sent, and shows it at once after", async () => {
+		const user = userEvent.setup();
+		let readAgain: Deferred<void> | undefined;
+		const sent = mockAsk((body) => {
+			// The server's view after the Ask, held so that the question shows before the read again answers.
+			readAgain = holdDiscussion([
+				{
+					...memberEntry(9, body.text, ADA),
+					member: { author: ADA, deleted: false, text: body.text, answerState: "WAITING" },
+				},
+			]);
+			return stored(body);
+		});
+		const region = await openDiscussion();
+
+		await within(region).findByText(/also members who join later/u, {}, ROUTE_RENDER_WAIT);
+		within(region).getByText(/even if you turned off AI in your settings/u);
+		const field = await ask(user, region, "  Which part should we test first?  ");
+
+		await within(region).findByText("Which part should we test first?", {}, ROUTE_RENDER_WAIT);
+		expect(sent.map(({ text }) => text)).toStrictEqual(["Which part should we test first?"]);
+		expect(sent[0]?.requestKey).toMatch(/^[0-9a-f-]{36}$/u);
+		await waitFor(() => expect(field).toHaveProperty("value", ""));
+		within(region).getByText(/Hephaestus has not answered yet/u);
+		readAgain?.resolve();
+	});
+
+	it("reads the discussion again after a lost answer, so a question that was posted shows", async () => {
+		const user = userEvent.setup();
+		mockAsk((body) => {
+			// The server stored the question, but its answer did not arrive.
+			serve([
+				{
+					...memberEntry(9, body.text, ADA),
+					member: { author: ADA, deleted: false, text: body.text, answerState: "WAITING" },
+				},
+			]);
+			return problem(500);
+		});
+		const region = await openDiscussion();
+
+		await ask(user, region, "Why did the lane fail?");
+
+		await within(region).findByText(/Hephaestus has not answered yet/u, {}, ROUTE_RENDER_WAIT);
+		within(region).getByText("We could not confirm that your question was posted. Try again.");
+	});
+
+	it("says why on 400 and keeps the text", async () => {
+		const user = userEvent.setup();
+		mockAsk(() => problem(400));
+		const region = await openDiscussion();
+
+		const field = await ask(user, region, "\u200B");
+
+		await within(region).findByText(
+			"Your question was not posted. Write it with letters or other characters that a reader can see.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(field).toHaveProperty("value", "\u200B");
+	});
+
+	it("sends the same request key after a lost answer, and a new one for changed text", async () => {
+		const user = userEvent.setup();
+		const sent = mockAsk(() => problem(500));
+		const region = await openDiscussion();
+
+		const field = await ask(user, region, "Why did the lane fail?");
+		await within(region).findByText(
+			"We could not confirm that your question was posted. Try again.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(field).toHaveProperty("value", "Why did the lane fail?");
+		await user.click(within(region).getByRole("button", { name: "Ask" }));
+		await waitFor(() => expect(sent).toHaveLength(2));
+		await ask(user, region, "Why did the second lane fail?");
+		await waitFor(() => expect(sent).toHaveLength(3));
+
+		const [firstKey, secondKey, thirdKey] = sent.map(({ requestKey }) => requestKey);
+		expect(secondKey).toBe(firstKey);
+		expect(thirdKey).not.toBe(firstKey);
+	});
+
+	it("shows the server's own sentence on 429 and keeps the text", async () => {
+		const user = userEvent.setup();
+		mockAsk(() => problem(429, { detail: "Wait for the answers to your earlier questions." }));
+		const region = await openDiscussion();
+
+		const field = await ask(user, region, "And the second lane?");
+
+		await within(region).findByText(
+			"Wait for the answers to your earlier questions.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(field).toHaveProperty("value", "And the second lane?");
+	});
+
+	it("keeps the page and the text when the server refuses with 404", async () => {
+		const user = userEvent.setup();
+		mockAsk(notFound);
+		const region = await openDiscussion();
+
+		const field = await ask(user, region, "Is the caregiver lane done?");
+
+		await within(region).findByText(/Your question was not posted/u, {}, ROUTE_RENDER_WAIT);
+		expect(field).toHaveProperty("value", "Is the caregiver lane done?");
+		screen.getByRole("heading", { level: 1, name: "Journey map, version 2" });
+	});
+
+	it("counts characters as the server does, so an emoji is one", async () => {
+		const user = userEvent.setup();
+		const sent = mockAsk(stored);
+		const region = await openDiscussion();
+
+		await ask(user, region, `${"a".repeat(3999)}😀`);
+		await waitFor(() => expect(sent).toHaveLength(1));
+		await ask(user, region, `${"a".repeat(4000)}😀`);
+
+		await within(region).findByText(
+			"4,001 of 4,000 characters. Shorten your question.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		expect(sent).toHaveLength(1);
+	});
+
+	it("offers no question in a review without a discussion", async () => {
+		server.use(http.get(DISCUSSION, () => HttpResponse.json({ entries: { content: [] } })));
+
+		const region = await openDiscussion();
+
+		await within(region).findByText("No messages in this review yet.", {}, ROUTE_RENDER_WAIT);
+		expect(within(region).queryByRole("textbox", { name: "Your question" })).toBeNull();
+	});
+
+	it("reads the discussion again while a question waits, and stops once it has its answer", async ({
+		onTestFinished,
+	}) => {
+		vi.useFakeTimers({ shouldAdvanceTime: true });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		const waiting = {
+			...memberEntry(2, "What about the lane?", ADA),
+			member: { author: ADA, deleted: false, text: "What about the lane?", answerState: "WAITING" },
+		} satisfies Wire<TeamEntry>;
+		serve([waiting]);
+		const region = await openDiscussion();
+		await within(region).findByText(/Hephaestus has not answered yet/u, {}, ROUTE_RENDER_WAIT);
+		serve([
+			{ ...waiting, member: { ...waiting.member, answerState: undefined } },
+			mentorEntry(3, "ANSWER", { body: "Test the lane with a caregiver." }),
+		]);
+
+		await vi.advanceTimersByTimeAsync(WAITING_QUESTION_REFRESH_MS);
+
+		await within(region).findByText("Test the lane with a caregiver.", {}, ROUTE_RENDER_WAIT);
+		expect(within(region).queryByText(/Hephaestus has not answered yet/u)).toBeNull();
+		const answered = reads.length;
+		await vi.advanceTimersByTimeAsync(3 * WAITING_QUESTION_REFRESH_MS);
+		expect(reads).toHaveLength(answered);
+	});
+
+	it("says that no answer comes for a question that Hephaestus did not answer", async () => {
+		serve([
+			{
+				...memberEntry(2, "What about the lane?", TURING),
+				member: {
+					author: TURING,
+					deleted: false,
+					text: "What about the lane?",
+					answerState: "NOT_ANSWERED",
+				},
+			},
+		]);
+
+		const region = await openDiscussion();
+
+		await within(region).findByText(
+			"Hephaestus did not answer this question.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+	});
+});
+
+function mockTakeBack(answer: () => Response) {
+	const sent: string[] = [];
+	server.use(
+		http.delete(`${QUESTIONS}/:messageId`, ({ params }) => {
+			sent.push(String(params.messageId));
+			return answer();
+		}),
+	);
+	return sent;
+}
+
+/**
+ * Serves the discussion only when the test releases it, so a test sees what the page shows before its read again
+ * answers.
+ */
+function holdDiscussion(entries: Wire<TeamEntry>[]) {
+	const release = deferred();
+	server.use(
+		http.get(DISCUSSION, async ({ params }) => {
+			reads.push(`discussion ${String(params.reviewId)}`);
+			await release.promise;
+			return HttpResponse.json(discussion(entries));
+		}),
+	);
+	return release;
+}
+
+async function takeBack(user: ReturnType<typeof userEvent.setup>, region: HTMLElement) {
+	await user.click(
+		await within(region).findByRole("button", { name: "Take back" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = await screen.findByRole("alertdialog", { name: "Take back your question?" });
+	await user.click(within(dialog).getByRole("button", { name: "Take back question" }));
+}
+
+describe("taking back a question", () => {
+	const own = memberEntry(2, "Did we test the lane?", ADA);
+	const theirs = memberEntry(3, "Which lane first?", TURING);
+
+	it("offers it only on the reader's own question", async () => {
+		serve([own, theirs]);
+
+		const region = await openDiscussion();
+
+		await within(region).findByText("Which lane first?", {}, ROUTE_RENDER_WAIT);
+		expect(within(region).getAllByRole("button", { name: "Take back" })).toHaveLength(1);
+	});
+
+	it("removes the question at once after the member confirms, and reads the discussion again", async () => {
+		const user = userEvent.setup();
+		serve([own]);
+		const sent = mockTakeBack(() => new HttpResponse(null, { status: 204 }));
+		const region = await openDiscussion();
+		await within(region).findByText("Did we test the lane?", {}, ROUTE_RENDER_WAIT);
+		const before = reads.length;
+		// The server's view after the take-back, held so that the removal shows before the read again answers.
+		const readAgain = holdDiscussion([{ ...own, member: { deleted: true } }]);
+
+		await takeBack(user, region);
+
+		await within(region).findByText("This message was removed", {}, ROUTE_RENDER_WAIT);
+		expect(within(region).queryByText("Did we test the lane?")).toBeNull();
+		expect(sent).toStrictEqual([own.id]);
+		await waitFor(() => expect(reads.length).toBeGreaterThan(before));
+		readAgain.resolve();
+	});
+
+	it("sends nothing when the member cancels", async () => {
+		const user = userEvent.setup();
+		serve([own]);
+		const sent = mockTakeBack(() => new HttpResponse(null, { status: 204 }));
+		const region = await openDiscussion();
+
+		await user.click(
+			await within(region).findByRole("button", { name: "Take back" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("alertdialog", { name: "Take back your question?" });
+		await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		within(region).getByText("Did we test the lane?");
+		expect(sent).toStrictEqual([]);
+	});
+
+	it("shows the question as removed on 503 journal-pending, with no error", async () => {
+		const user = userEvent.setup();
+		serve([own]);
+		mockTakeBack(() =>
+			problem(503, {
+				type: "https://docs.hephaestus.build/contributor/api-error-handling#journal-pending",
+			}),
+		);
+		const region = await openDiscussion();
+		await within(region).findByText("Did we test the lane?", {}, ROUTE_RENDER_WAIT);
+		const readAgain = holdDiscussion([{ ...own, member: { deleted: true } }]);
+
+		await takeBack(user, region);
+
+		await within(region).findByText("This message was removed", {}, ROUTE_RENDER_WAIT);
+		expect(within(region).queryByText("Did we test the lane?")).toBeNull();
+		expect(within(region).queryByText(/could not confirm/u)).toBeNull();
+		readAgain.resolve();
+	});
+
+	it("makes no claim on a 503 that is not journal-pending", async () => {
+		const user = userEvent.setup();
+		serve([own]);
+		mockTakeBack(() => problem(503));
+		const region = await openDiscussion();
+		await within(region).findByText("Did we test the lane?", {}, ROUTE_RENDER_WAIT);
+		const readAgain = holdDiscussion([own]);
+
+		await takeBack(user, region);
+
+		await within(region).findByText(
+			"We could not confirm that your question was taken back. Try again.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		within(region).getByText("Did we test the lane?");
+		readAgain.resolve();
+	});
+
+	it("reads the discussion again on 404 and shows no error", async () => {
+		const user = userEvent.setup();
+		serve([own]);
+		mockTakeBack(notFound);
+		const region = await openDiscussion();
+		await within(region).findByText("Did we test the lane?", {}, ROUTE_RENDER_WAIT);
+		serve([{ ...own, member: { deleted: true } }]);
+
+		await takeBack(user, region);
+
+		await within(region).findByText("This message was removed", {}, ROUTE_RENDER_WAIT);
+		expect(within(region).queryByText(/could not confirm/u)).toBeNull();
+	});
+
+	it("makes no claim about the question when no answer arrives", async () => {
+		const user = userEvent.setup();
+		serve([own]);
+		mockTakeBack(() => problem(500));
+		const region = await openDiscussion();
+
+		await takeBack(user, region);
+
+		await within(region).findByText(
+			"We could not confirm that your question was taken back. Try again.",
+			{},
+			ROUTE_RENDER_WAIT,
+		);
+		within(region).getByText("Did we test the lane?");
 	});
 });

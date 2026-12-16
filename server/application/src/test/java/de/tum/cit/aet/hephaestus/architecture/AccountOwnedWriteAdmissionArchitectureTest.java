@@ -111,8 +111,6 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
                         "mentor_check_in",
-                        "mentor_check_in_occurrence",
-                        "mentor_answer_vote",
                         "mentor_message",
                         "mentor_place",
                         "mentor_contact_settings",
@@ -193,7 +191,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     /**
      * Mentor DML lives in nine repositories, and only each one's own writers call it, with the owner bound: a provider
-     * event through {@link MentorIntake}, a sealed review's event through {@link MentorReviewSealedIntake}, its request
+     * event and a member's team question through {@link MentorIntake}, a sealed review's event through {@link MentorReviewSealedIntake}, its request
      * through {@link MentorReviewIntakePass}, the attempt leases, their prepare, commit and control through
      * {@link MentorAttempts}, each after the account's write fence; what an attempt read through the basis recorder,
      * inside a read that holds them; a project team's leases and control through {@link MentorTeamAttempts}, after

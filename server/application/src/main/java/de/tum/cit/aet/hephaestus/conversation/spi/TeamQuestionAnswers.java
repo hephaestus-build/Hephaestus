@@ -1,6 +1,9 @@
 package de.tum.cit.aet.hephaestus.conversation.spi;
 
 import com.google.errorprone.annotations.CheckReturnValue;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -26,6 +29,28 @@ public interface TeamQuestionAnswers {
      */
     @CheckReturnValue
     Opening open(Question question);
+
+    /**
+     * What the team can still expect for each of these questions, read in the caller's transaction. A question that has
+     * its answer, or that has no request, has no entry.
+     */
+    Map<UUID, AnswerState> states(long workspaceId, UUID teamId, Collection<UUID> messageIds);
+
+    /**
+     * Ends the request that answers the question, in the caller's transaction, before the question's words go. It does
+     * nothing when that request is gone or has ended. The lock rule of {@link #open} holds here too, and afterwards the
+     * caller takes the asker's membership, the team, the team redaction lock and the message.
+     */
+    void withdraw(long workspaceId, UUID teamId, UUID messageId, long askerId);
+
+    /** What becomes of a question without an answer. */
+    @Schema(name = "TeamQuestionAnswerState")
+    enum AnswerState {
+        /** An answer can still come. */
+        WAITING,
+        /** No answer comes. */
+        NOT_ANSWERED,
+    }
 
     enum Opening {
         OPENED,

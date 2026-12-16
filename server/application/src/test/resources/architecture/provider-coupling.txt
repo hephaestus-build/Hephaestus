@@ -51,14 +51,17 @@ de/tum/cit/aet/hephaestus/core/auth/config/AuthSecurityConfig.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/auth/config/AuthSecurityConfig.java OUTLINE x1
 de/tum/cit/aet/hephaestus/core/auth/domain/AccountRepository.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/auth/domain/AccountRepository.java GITLAB x1
+de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java FIGMA x2 | Read the new login type and keep registration disabled until linking is supported.
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java GITHUB x2
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java GITLAB x2
-de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java OUTLINE x2
-de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java SLACK x2
+de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java OUTLINE x1
+de/tum/cit/aet/hephaestus/core/auth/provider/LoginProvider.java SLACK x1
+de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java FIGMA x1 | Read a stored type without constructing an OAuth registration for it.
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java GITLAB x2
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java OUTLINE x2
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderClientRegistrationRepository.java SLACK x1
+de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java FIGMA x1 | A reader cannot assign default scopes before it can register the provider.
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java GITHUB x2
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java GITLAB x4
 de/tum/cit/aet/hephaestus/core/auth/provider/LoginProviderService.java OUTLINE x4
@@ -78,6 +81,7 @@ de/tum/cit/aet/hephaestus/core/privacy/spi/PersonCopyIdentity.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/privacy/spi/PersonCopyIdentity.java GITLAB x1
 de/tum/cit/aet/hephaestus/core/privacy/spi/PersonCopyIdentity.java OUTLINE x2
 de/tum/cit/aet/hephaestus/core/privacy/spi/PersonCopyIdentity.java SLACK x3
+de/tum/cit/aet/hephaestus/core/privacy/spi/PersonSourceNamespace.java FIGMA x1 | No workspace source namespace exists for a member grant (ADR 0185).
 de/tum/cit/aet/hephaestus/core/privacy/spi/PersonSourceNamespace.java GITHUB x2
 de/tum/cit/aet/hephaestus/core/privacy/spi/PersonSourceNamespace.java GITLAB x2
 de/tum/cit/aet/hephaestus/core/privacy/spi/PersonSourceNamespace.java OUTLINE x2
@@ -92,10 +96,12 @@ de/tum/cit/aet/hephaestus/evidence/SourceFingerprint.java scm.repository x1
 de/tum/cit/aet/hephaestus/evidence/SourceKind.java scm.pull x1
 de/tum/cit/aet/hephaestus/integration/core/connection/ActiveScmConnections.java GITHUB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/ActiveScmConnections.java GITLAB x1
+de/tum/cit/aet/hephaestus/integration/core/connection/Connection.java FIGMA x1 | Check that the stored config matches the provider discriminator.
 de/tum/cit/aet/hephaestus/integration/core/connection/Connection.java GITHUB x3
 de/tum/cit/aet/hephaestus/integration/core/connection/Connection.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/Connection.java OUTLINE x1
 de/tum/cit/aet/hephaestus/integration/core/connection/Connection.java SLACK x2
+de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionConfig.java FIGMA x1 | Jackson requires the exact persisted type discriminator.
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionConfig.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionConfig.java OUTLINE x1
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionConfig.java SLACK x1
@@ -103,6 +109,7 @@ de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionMaintenanceQueri
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionMetadataQuery.java GITHUB x3
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionMetadataQuery.java GITLAB x2
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionMetadataQuery.java SLACK x2
+de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionPurgeContributor.java FIGMA x1 | Name the provider in the existing exhaustive purge failure message.
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionPurgeContributor.java GITHUB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionPurgeContributor.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/ConnectionPurgeContributor.java OUTLINE x1
@@ -119,11 +126,13 @@ de/tum/cit/aet/hephaestus/integration/core/connection/CredentialReader.java SLAC
 de/tum/cit/aet/hephaestus/integration/core/connection/ExactPersonIdentityResolver.java OUTLINE x3
 de/tum/cit/aet/hephaestus/integration/core/connection/ExactPersonIdentityResolver.java SLACK x1
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProvider.java OUTLINE x1
+de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java FIGMA x2 | Map the persisted identity type to its submission kind.
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java GITHUB x2
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java GITLAB x2
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java OUTLINE x2
 de/tum/cit/aet/hephaestus/integration/core/connection/IdentityProviderType.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
+de/tum/cit/aet/hephaestus/integration/core/connection/api/ConnectionAdminService.java FIGMA x1 | Reject workspace credential installation for a member grant.
 de/tum/cit/aet/hephaestus/integration/core/connection/api/ConnectionAdminService.java GITHUB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/api/ConnectionAdminService.java GITLAB x4
 de/tum/cit/aet/hephaestus/integration/core/connection/api/ConnectionAdminService.java OUTLINE x1
@@ -138,6 +147,7 @@ de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRep
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRepairs.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRepairs.java OUTLINE x1
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRepairs.java SLACK x3
+de/tum/cit/aet/hephaestus/integration/core/consumer/ConsumerSubjectMath.java FIGMA x2 | This build has no installation events or subject parser for queued versions.
 de/tum/cit/aet/hephaestus/integration/core/consumer/ConsumerSubjectMath.java GITHUB x4
 de/tum/cit/aet/hephaestus/integration/core/consumer/ConsumerSubjectMath.java GITLAB x3
 de/tum/cit/aet/hephaestus/integration/core/consumer/ConsumerSubjectMath.java OUTLINE x3
@@ -149,10 +159,12 @@ de/tum/cit/aet/hephaestus/integration/core/itemevent/ItemEventLedgerProperties.j
 de/tum/cit/aet/hephaestus/integration/core/oauth/OAuthCallbackController.java SLACK x2
 de/tum/cit/aet/hephaestus/integration/core/oauth/OAuthCallbackService.java GITHUB x2
 de/tum/cit/aet/hephaestus/integration/core/oauth/OAuthCallbackService.java SLACK x1
+de/tum/cit/aet/hephaestus/integration/core/oauth/state/OAuthStateNonceStore.java FIGMA x1 | Member consent cannot create a workspace OAuth installation.
 de/tum/cit/aet/hephaestus/integration/core/oauth/state/OAuthStateNonceStore.java GITHUB x1
 de/tum/cit/aet/hephaestus/integration/core/oauth/state/OAuthStateNonceStore.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/oauth/state/OAuthStateNonceStore.java OUTLINE x1
 de/tum/cit/aet/hephaestus/integration/core/oauth/state/OAuthStateNonceStore.java SLACK x1
+de/tum/cit/aet/hephaestus/integration/core/spi/IntegrationKind.java FIGMA x2 | Declare the submission provider and restrict it to reading stored rows until an adapter is available.
 de/tum/cit/aet/hephaestus/integration/core/spi/IntegrationKind.java GITHUB x1
 de/tum/cit/aet/hephaestus/integration/core/spi/IntegrationKind.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/spi/IntegrationKind.java OUTLINE x1
@@ -161,13 +173,13 @@ de/tum/cit/aet/hephaestus/integration/core/sync/api/SyncStatusService.java GITHU
 de/tum/cit/aet/hephaestus/integration/core/sync/api/SyncStatusService.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/webhook/IntegrationKindRouting.java GITHUB x1
 de/tum/cit/aet/hephaestus/integration/core/webhook/IntegrationKindRouting.java SLACK x1
+de/tum/cit/aet/hephaestus/integration/core/webhook/ProviderEventReceiver.java FIGMA x1 | Reject webhook admission for a provider with no webhook route.
 de/tum/cit/aet/hephaestus/integration/core/webhook/ProviderEventReceiver.java GITHUB x6
 de/tum/cit/aet/hephaestus/integration/core/webhook/ProviderEventReceiver.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/webhook/ProviderEventReceiver.java OUTLINE x1
 de/tum/cit/aet/hephaestus/integration/core/webhook/ProviderEventReceiver.java SLACK x1
 de/tum/cit/aet/hephaestus/integration/core/webhook/WebhookIngestPipeline.java GITHUB x1
 de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK x5
-de/tum/cit/aet/hephaestus/mentor/runtime/MentorAnswerVotes.java SLACK x1
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorAttempts.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectKeys.java SLACK x4
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectRepository.java SLACK x2
@@ -178,6 +190,7 @@ de/tum/cit/aet/hephaestus/mentor/runtime/MentorSource.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/runtime/MessageKindRules.java SLACK x1
 de/tum/cit/aet/hephaestus/mentor/runtime/ReplyCoverageRepository.java SLACK x1
 de/tum/cit/aet/hephaestus/mentor/spi/Transport.java SLACK x1
+de/tum/cit/aet/hephaestus/notification/WorkspaceAlertEmailListener.java FIGMA x1 | Name the provider in the existing exhaustive alert labels.
 de/tum/cit/aet/hephaestus/notification/WorkspaceAlertEmailListener.java GITHUB x1
 de/tum/cit/aet/hephaestus/notification/WorkspaceAlertEmailListener.java GITLAB x1
 de/tum/cit/aet/hephaestus/notification/WorkspaceAlertEmailListener.java OUTLINE x1
@@ -215,6 +228,7 @@ de/tum/cit/aet/hephaestus/practices/usage/UsageReleaseRepository.java scm.pull_r
 de/tum/cit/aet/hephaestus/productfeedback/GitHubLogins.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspace/SyncTargetFactory.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspace/SyncTargetFactory.java GITLAB x1
+de/tum/cit/aet/hephaestus/workspace/WorkspaceActivationService.java FIGMA x1 | Workspace activation checks SCM credentials only.
 de/tum/cit/aet/hephaestus/workspace/WorkspaceActivationService.java GITHUB x3
 de/tum/cit/aet/hephaestus/workspace/WorkspaceActivationService.java GITLAB x2
 de/tum/cit/aet/hephaestus/workspace/WorkspaceActivationService.java OUTLINE x1
@@ -229,6 +243,7 @@ de/tum/cit/aet/hephaestus/workspace/WorkspaceService.java GITHUB x2
 de/tum/cit/aet/hephaestus/workspace/WorkspaceService.java GITLAB x7
 de/tum/cit/aet/hephaestus/workspace/WorkspaceSettingsService.java GITHUB x1
 de/tum/cit/aet/hephaestus/workspace/WorkspaceSettingsService.java GITLAB x1
+de/tum/cit/aet/hephaestus/workspace/adapter/WorkspaceEventSubscriptions.java FIGMA x2 | A member grant supplies no workspace event subscription.
 de/tum/cit/aet/hephaestus/workspace/adapter/WorkspaceEventSubscriptions.java GITHUB x3
 de/tum/cit/aet/hephaestus/workspace/adapter/WorkspaceEventSubscriptions.java GITLAB x2
 de/tum/cit/aet/hephaestus/workspace/adapter/WorkspaceEventSubscriptions.java OUTLINE x2

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.feedback.WorkCopyGenerationRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
@@ -52,6 +53,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -90,7 +92,8 @@ class FeedbackDecisionServiceTest {
                     Optional.empty(),
                     deliveryTargets,
                     basis,
-                    generations),
+                    generations,
+                    new StaticListableBeanFactory().getBeanProvider(CardCommandSettlement.class)),
             publication);
     Feedback row;
 

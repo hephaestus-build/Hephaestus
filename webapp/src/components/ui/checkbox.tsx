@@ -18,11 +18,19 @@ function Checkbox({
 	className?: string;
 	checked?: boolean;
 	defaultChecked?: boolean;
-	onCheckedChange?: (checked: boolean) => void;
+	/** `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. */
+	onCheckedChange?: (
+		checked: boolean,
+		details: Parameters<
+			NonNullable<ComponentProps<typeof CheckboxPrimitive>["onCheckedChange"]>
+		>[1],
+	) => void;
 }) {
 	return (
 		<CheckboxPrimitive
-			onCheckedChange={onCheckedChange && ((checked) => onCheckedChange(checked === true))}
+			onCheckedChange={
+				onCheckedChange && ((checked, details) => onCheckedChange(checked === true, details))
+			}
 			// `data-disabled:`, not `disabled:`: a group or a disabled `<fieldset>` disables the box too,
 			// and only `data-disabled` follows all three.
 			// In a choice card the card takes the focus ring, so a valid box drops its own. Not upstream's

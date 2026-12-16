@@ -1,4 +1,4 @@
-import { parseUiMessage, type MainMessage } from "./messages.ts";
+import { DEFAULT_SIZE, panelSize, parseUiMessage, type MainMessage } from "./messages.ts";
 import { setReviewRelaunch } from "./node-capabilities.ts";
 import { pairingLink } from "./pairing.ts";
 import { createPreviewer } from "./previewer.ts";
@@ -31,15 +31,35 @@ const preview = createPreviewer();
 /** The node types an instructor can give the relaunch button (PLUGIN-DESIGN § 1). */
 const TAGGABLE: ReadonlySet<string> = new Set(["SECTION", "FRAME", "TABLE"]);
 
-// Opening the panel, also from a relaunch button, reads only counts. It captures and sends nothing. With nothing
-// selected, the panel opens where Figma puts it, as the proven probe did.
 const position = panelPosition();
 figma.showUI(__html__, {
-	width: 320,
-	height: 380,
+	...DEFAULT_SIZE,
+	themeColors: true,
 	title: "Hephaestus",
 	...(position === undefined ? {} : { position }),
 });
+const sizeKey = "hephaestus-panel-size";
+let resized = false;
+let saved = Promise.resolve();
+async function restoreSize() {
+	try {
+		const size = panelSize(await figma.clientStorage.getAsync(sizeKey));
+		if (size && !resized) {
+			figma.ui.resize(size.width, size.height);
+		}
+	} catch {
+		figma.notify("Could not restore the panel size.");
+	}
+}
+async function saveSize(previous: Promise<void>, size: typeof DEFAULT_SIZE) {
+	await previous;
+	try {
+		await figma.clientStorage.setAsync(sizeKey, size);
+	} catch {
+		figma.notify("Could not save the panel size.");
+	}
+}
+void restoreSize();
 figma.on("selectionchange", sendSelection);
 sendSelection();
 
@@ -74,6 +94,15 @@ figma.ui.on("message", (value: unknown) => {
 	}
 	const message = parseUiMessage(value);
 	if (message === undefined) {
+		return;
+	}
+	if (message.type === "resize") {
+		resized = true;
+		const { width, height } = message;
+		figma.ui.resize(width, height);
+		if (message.save) {
+			saved = saveSize(saved, { width, height });
+		}
 		return;
 	}
 	if (message.type === "preview") {

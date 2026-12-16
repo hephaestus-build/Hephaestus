@@ -450,6 +450,50 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
+    void shouldAnswerAsForAnUnknownReviewWhileTheSubmitterOfItsWorkIsRestricted() {
+        insert(onThread(member(1)));
+        read(author, review).expectStatus().isOk().expectBody(Void.class);
+
+        deleting(classmate);
+
+        assertThat(notFound(author, review)).isEqualTo(notFound(author, UUID.randomUUID()));
+    }
+
+    @Test
+    void shouldReadAsStaleWhatCitesTheWorkOfARestrictedSubmitter() {
+        long other = account(place, Account.Status.ACTIVE);
+        addToTeam(place, team, other);
+        var seen = teamProblem(place, team, other);
+        UUID result = insert(onThread(composed("ANSWER", 1)));
+        rest(
+                with(source(result, 0, "RESULT", seen.result()), "cited", true),
+                source(result, 1, "VERSION", seen.version()));
+        UUID problem = insert(onThread(composed("ANSWER", 2)));
+        rest(source(problem, 0, "PROBLEM", seen.problem()), source(problem, 1, "VERSION", seen.version()));
+        UUID version = insert(onThread(composed("ANSWER", 3)));
+        rest(source(version, 0, "VERSION", seen.version()));
+        UUID earlier = insert(onThread(composed("ANSWER", 4)));
+        rest(source(earlier, 0, "REVIEW", seen.review()), source(earlier, 1, "VERSION", seen.version()));
+        UUID decided = teams.decision(place.workspace(), team, seen.version(), seen.practice(), author);
+        UUID decision = insert(onThread(composed("ANSWER", 5)));
+        rest(source(decision, 0, "DECISION", decided));
+        var clean = teamProblem(place, team, classmate, "key:problem-2");
+        UUID unaffected = insert(onThread(composed("ANSWER", 6)));
+        rest(
+                with(source(unaffected, 0, "RESULT", clean.result()), "cited", true),
+                source(unaffected, 1, "VERSION", clean.version()));
+        var before = read(author, review).expectStatus().isOk().expectBody();
+        for (int index = 0; index < 6; index++)
+            before.jsonPath("$.entries.content[" + index + "].mentor.status").isEqualTo("COMPOSED");
+
+        deleting(other);
+
+        var body = read(author, review).expectStatus().isOk().expectBody();
+        for (int index = 0; index < 5; index++) assertStale(body, index);
+        body.jsonPath("$.entries.content[5].mentor.status").isEqualTo("COMPOSED");
+    }
+
+    @Test
     void shouldAnswerAReviewWithoutADiscussionWithNoThreadAndNoMessage() {
         UUID other = availableTeamReview(classmate).review();
 
@@ -457,15 +501,6 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
 
         body.jsonPath("$.threadId").doesNotExist();
         body.jsonPath("$.entries.content.length()").isEqualTo(0);
-    }
-
-    @Test
-    void shouldStoreNoQuestionWhileNothingAnswersOne() {
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", place.id());
-
-        assertThat(refusedQuestion(review)).isEqualTo(refusedQuestion(UUID.randomUUID()));
-        assertThat(count("thread_id", discussion)).isZero();
-        assertThat(lastSeq()).isZero();
     }
 
     @Test
@@ -564,22 +599,6 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     private static String cursor(WebTestClient.BodyContentSpec body) {
         return new String(Objects.requireNonNull(body.returnResult().getResponseBody()), StandardCharsets.UTF_8)
                 .replaceAll(".*\"nextCursor\":\"([^\"]+)\".*", "$1");
-    }
-
-    private String refusedQuestion(UUID reviewId) {
-        return shapeOf(Objects.requireNonNull(web.post()
-                .uri(
-                        "/workspaces/{slug}/reviews/{id}/discussion/questions",
-                        place.workspace().getWorkspaceSlug(),
-                        reviewId)
-                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + author))
-                .bodyValue(Map.of("requestKey", UUID.randomUUID(), "text", "Is the label clear?"))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody()
-                .returnResult()
-                .getResponseBody()));
     }
 
     private String notFound(long reader, UUID reviewId) {

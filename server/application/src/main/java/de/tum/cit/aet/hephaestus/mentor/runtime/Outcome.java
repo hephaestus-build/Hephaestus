@@ -11,6 +11,12 @@ public sealed interface Outcome {
     /** A question was answered from {@code basis}. */
     record Answered(@Nullable BasisRef basis) implements Outcome {}
 
+    /**
+     * A member's question in a team review's discussion was answered with {@code post}, which rests on everything that
+     * the call read. The commit writes it into the asked review's thread.
+     */
+    record TeamAnswered(TeamPost post) implements Outcome {}
+
     /** The fixed pointer to the app was posted; it has no basis. */
     record Continued() implements Outcome {}
 

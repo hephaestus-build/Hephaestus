@@ -38,7 +38,12 @@ export function RangeControls<TRange extends string>({
 			<span role="status" className="text-sm text-muted-foreground empty:-me-3">
 				{showUpdating ? "Updating…" : ""}
 			</span>
-			<FilterToggle label="Time range" options={options} value={range} onChange={onRangeChange} />
+			<FilterToggle
+				label="Time range"
+				options={options}
+				value={range}
+				onChange={(next) => onRangeChange(next)}
+			/>
 			{children}
 		</div>
 	);

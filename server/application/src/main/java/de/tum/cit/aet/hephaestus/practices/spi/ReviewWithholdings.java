@@ -121,7 +121,7 @@ public final class ReviewWithholdings {
             .toList());
 
     /**
-     * The reason as staff read it. What a person set for themselves is private (ADR 0125 decision 4), so a consent that is
+     * The reason as staff read it. What a person set for themselves is private (ADR 0125 decision 1), so a consent that is
      * not in place reads as a role that no eligible person holds.
      */
     public static @Nullable String shownToStaff(@Nullable String stored) {

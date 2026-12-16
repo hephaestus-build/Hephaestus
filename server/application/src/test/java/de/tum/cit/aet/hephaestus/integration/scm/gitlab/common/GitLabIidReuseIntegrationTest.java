@@ -1,0 +1,513 @@
+package de.tum.cit.aet.hephaestus.integration.scm.gitlab.common;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.GitLabIssueProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issue.dto.GitLabIssueEventDTO;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabHeadPipeline;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.GitLabMergeRequestProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Workspace;
+import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * GitLab lets an admin create an issue at the number of a deleted one. The mirror still holds the deleted item's row,
+ * tombstoned by the deletion sweep or still live until it runs, with the feedback, events and references of the deleted
+ * item. A new item at that number is refused and stays unstored, so nothing about the deleted item comes to describe
+ * other work (#6210). Storing the new item on its own row is still open there.
+ */
+@Tag("integration")
+class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
+
+    private static final Instant CREATED = Instant.parse("2026-03-01T10:00:00Z");
+    private static final int IID = 5;
+    private static final long ITEM_A = 1001L;
+    private static final long ITEM_B = 2002L;
+    private static final String TITLE_A = "The deleted item";
+
+    @Autowired
+    private GitLabIssueProcessor issues;
+
+    @Autowired
+    private GitLabMergeRequestProcessor mergeRequests;
+
+    @Autowired
+    private IssueRepository issueRepository;
+
+    @Autowired
+    private RepositoryRepository repositories;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private SharedEventRecorder events;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    private IdentityProvider provider;
+    private Repository repository;
+    private Workspace workspace;
+
+    @BeforeEach
+    void setUp() {
+        databaseTestUtils.cleanDatabase();
+        provider = providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.com")
+                .orElseGet(() -> providers.save(
+                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
+        repository = new Repository();
+        repository.setNativeId(990001L);
+        repository.setName("widgets");
+        repository.setNameWithOwner("acme/widgets");
+        repository.setHtmlUrl("https://gitlab.example.com/acme/widgets");
+        repository.setVisibility(Repository.Visibility.PRIVATE);
+        repository.setPushedAt(CREATED);
+        repository.setCreatedAt(CREATED);
+        repository.setUpdatedAt(CREATED);
+        repository.setProvider(provider);
+        repository = repositories.save(repository);
+        workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("gitlab-iid-reuse"));
+    }
+
+    @Nested
+    class Issues {
+
+        @ParameterizedTest
+        @CsvSource({"false, 86400", "true, 86400", "false, 0", "true, 0", "false, -60", "true, -60"})
+        void shouldLeaveTheStoredIssueAloneWhenASyncReadsAnotherIssueAtItsNumber(
+                boolean tombstoned, long secondsNewer) {
+            Row before = storeIssueA(tombstoned);
+
+            var result = issues.processFromSync(
+                    issueSync(ITEM_B, "The new issue", CREATED.plusSeconds(secondsNewer)), syncContext());
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            assertUnchanged("ISSUE", before);
+            assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, repository.getId()))
+                    .isEmpty();
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "open, false, 86400",
+            "open, true, 86400",
+            "update, false, 86400",
+            "update, true, 86400",
+            "close, false, 86400",
+            "close, true, 86400",
+            "reopen, false, 86400",
+            "reopen, true, 86400",
+            "update, false, 0",
+            "update, false, -60"
+        })
+        void shouldLeaveTheStoredIssueAloneWhenAHookNamesAnotherIssueAtItsNumber(
+                String action, boolean tombstoned, long secondsNewer) throws IOException {
+            Row before = storeIssueA(tombstoned);
+            GitLabIssueEventDTO hook = issueHook(action, ITEM_B, CREATED.plusSeconds(secondsNewer));
+            ProcessingContext context = webhookContext(action);
+
+            var result = switch (action) {
+                case "update" -> issues.processUpdated(hook, context);
+                case "close" -> issues.processClosed(hook, context);
+                case "reopen" -> issues.processReopened(hook, context);
+                default -> issues.process(hook, context);
+            };
+
+            assertThat(result).isNull();
+            assertUnchanged("ISSUE", before);
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM issue_label WHERE issue_id = ?", Long.class, before.id()))
+                    .as("the hook's labels stay off the stored issue")
+                    .isZero();
+            assertThat(events.inRepository(ScmDomainEvent.IssueEvent.class, repository.getId()))
+                    .isEmpty();
+        }
+
+        @Test
+        void shouldNotTombstoneTheStoredIssueWhenAConfidentialHookNamesAnotherIssue() throws IOException {
+            Row before = storeIssueA(false);
+
+            boolean purged = issues.purgeConfidential(confidentialHook(ITEM_B), webhookContext("update"));
+
+            assertThat(purged).isFalse();
+            assertUnchanged("ISSUE", before);
+        }
+
+        @Test
+        void shouldTombstoneTheStoredIssueWhenAConfidentialHookNamesIt() throws IOException {
+            Row before = storeIssueA(false);
+
+            boolean purged = issues.purgeConfidential(confidentialHook(ITEM_A), webhookContext("update"));
+
+            assertThat(purged).isTrue();
+            assertThat(row("ISSUE").deletedAt()).isNotNull();
+            assertThat(row("ISSUE").id()).isEqualTo(before.id());
+        }
+
+        @Test
+        void shouldReviveTheTombstonedIssueWhenTheSameIssueIsReadAgain() {
+            Row before = storeIssueA(true);
+
+            var result = issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED.plusSeconds(60)), syncContext());
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
+            Row after = row("ISSUE");
+            assertThat(after.id()).isEqualTo(before.id());
+            assertThat(after.nativeId()).isEqualTo(ITEM_A);
+            assertThat(after.deletedAt()).isNull();
+        }
+
+        @Test
+        void shouldKeepAnotherIssueOutOfARowThatHasNoVersion() {
+            transactionTemplate.executeWithoutResult(status -> upsertIssueRow(ITEM_A, TITLE_A, null, true));
+
+            Integer written = transactionTemplate.execute(
+                    status -> upsertIssueRow(ITEM_B, "The new issue", CREATED.plusSeconds(60), true));
+
+            assertThat(written).isZero();
+            assertThat(row("ISSUE").nativeId()).isEqualTo(ITEM_A);
+            assertThat(row("ISSUE").title()).isEqualTo(TITLE_A);
+        }
+
+        @Test
+        void shouldLetAGitHubWriteTakeTheRowAsBefore() {
+            transactionTemplate.executeWithoutResult(status -> upsertIssueRow(ITEM_A, TITLE_A, CREATED, false));
+
+            Integer written = transactionTemplate.execute(
+                    status -> upsertIssueRow(ITEM_B, "The new issue", CREATED.plusSeconds(60), false));
+
+            assertThat(written).isOne();
+            assertThat(row("ISSUE").title()).isEqualTo("The new issue");
+        }
+
+        private Row storeIssueA(boolean tombstoned) {
+            assertThat(issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED), syncContext()))
+                    .isInstanceOf(GitLabItemWrite.Stored.class);
+            if (tombstoned) {
+                issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(
+                        repository.getId(), List.of(IID), Instant.now());
+            }
+            events.clear();
+            return row("ISSUE");
+        }
+
+        private int upsertIssueRow(long nativeId, String title, @Nullable Instant updatedAt, boolean sameItemOnly) {
+            return issueRepository.upsertCore(
+                    nativeId,
+                    Objects.requireNonNull(provider.getId()),
+                    IID,
+                    title,
+                    null,
+                    "OPEN",
+                    null,
+                    null,
+                    null,
+                    null,
+                    0,
+                    Instant.now(),
+                    CREATED,
+                    updatedAt,
+                    null,
+                    repository.getId(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    sameItemOnly);
+        }
+    }
+
+    @Nested
+    class MergeRequests {
+
+        @ParameterizedTest
+        @CsvSource({"false, 86400", "true, 86400", "false, 0", "true, 0", "false, -60", "true, -60"})
+        void shouldLeaveTheStoredMergeRequestAloneWhenASyncReadsAnotherAtItsNumber(
+                boolean tombstoned, long secondsNewer) {
+            Row before = storeMergeRequestA(tombstoned);
+
+            var result = mergeRequests.processFromSync(
+                    mergeRequestSync(ITEM_B, "The new merge request", CREATED.plusSeconds(secondsNewer)),
+                    syncContext());
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            assertUnchanged("PULL_REQUEST", before);
+            assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, repository.getId()))
+                    .isEmpty();
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "open, false, 86400",
+            "open, true, 86400",
+            "update, false, 86400",
+            "update, true, 86400",
+            "close, false, 86400",
+            "reopen, false, 86400",
+            "merge, false, 86400",
+            "merge, true, 86400",
+            "approved, false, 86400",
+            "unapproved, false, 86400",
+            "update, false, 0",
+            "update, false, -60"
+        })
+        void shouldLeaveTheStoredMergeRequestAloneWhenAHookNamesAnotherAtItsNumber(
+                String action, boolean tombstoned, long secondsNewer) throws IOException {
+            Row before = storeMergeRequestA(tombstoned);
+            GitLabMergeRequestEventDTO hook = mergeRequestHook(action, ITEM_B, CREATED.plusSeconds(secondsNewer));
+            ProcessingContext context = webhookContext(action);
+
+            var result = switch (action) {
+                case "close" -> mergeRequests.processClosed(hook, context);
+                case "reopen" -> mergeRequests.processReopened(hook, context);
+                case "merge" -> mergeRequests.processMerged(hook, context);
+                case "approved" -> mergeRequests.processApproved(hook, context);
+                case "unapproved" -> mergeRequests.processUnapproved(hook, context);
+                default -> mergeRequests.process(hook, context);
+            };
+
+            assertThat(result).isNull();
+            assertUnchanged("PULL_REQUEST", before);
+            assertThat(jdbc.queryForObject("SELECT head_ref_oid FROM issue WHERE id = ?", String.class, before.id()))
+                    .as("the hook's head stays off the stored merge request")
+                    .isEqualTo("a".repeat(40));
+            assertThat(mergeRequests.storedVersion(repository, IID, ITEM_B))
+                    .as("nothing read after the hook may be written to the stored merge request")
+                    .isEmpty();
+            assertThat(events.inRepository(ScmDomainEvent.PullRequestEvent.class, repository.getId()))
+                    .isEmpty();
+        }
+
+        @Test
+        void shouldReviveTheTombstonedMergeRequestWhenTheSameOneIsReadAgain() {
+            Row before = storeMergeRequestA(true);
+
+            var result = mergeRequests.processFromSync(
+                    mergeRequestSync(ITEM_A, TITLE_A, CREATED.plusSeconds(60)), syncContext());
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.Stored.class);
+            Row after = row("PULL_REQUEST");
+            assertThat(after.id()).isEqualTo(before.id());
+            assertThat(after.nativeId()).isEqualTo(ITEM_A);
+            assertThat(after.deletedAt()).isNull();
+        }
+
+        private Row storeMergeRequestA(boolean tombstoned) {
+            assertThat(mergeRequests.processFromSync(mergeRequestSync(ITEM_A, TITLE_A, CREATED), syncContext()))
+                    .isInstanceOf(GitLabItemWrite.Stored.class);
+            if (tombstoned) {
+                issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(
+                        repository.getId(), List.of(IID), Instant.now());
+            }
+            events.clear();
+            return row("PULL_REQUEST");
+        }
+    }
+
+    @Test
+    void shouldStoreAnIssueAndAMergeRequestAtTheSameNumber() {
+        // GitLab numbers issues and merge requests apart: issue #5 and merge request !5 are two items.
+        assertThat(issues.processFromSync(issueSync(ITEM_A, TITLE_A, CREATED), syncContext()))
+                .isInstanceOf(GitLabItemWrite.Stored.class);
+        assertThat(mergeRequests.processFromSync(mergeRequestSync(ITEM_B, "The merge request", CREATED), syncContext()))
+                .isInstanceOf(GitLabItemWrite.Stored.class);
+
+        assertThat(row("ISSUE").nativeId()).isEqualTo(ITEM_A);
+        assertThat(row("PULL_REQUEST").nativeId()).isEqualTo(ITEM_B);
+    }
+
+    private void assertUnchanged(String type, Row before) {
+        Row after = row(type);
+        assertThat(after).as("the stored item keeps its row as it was").isEqualTo(before);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM issue WHERE repository_id = ? AND native_id = ?",
+                        Long.class,
+                        repository.getId(),
+                        ITEM_B))
+                .as("the new item stays unstored")
+                .isZero();
+    }
+
+    /** The one row of {@code type} at {@link #IID}. */
+    private Row row(String type) {
+        List<Map<String, @Nullable Object>> rows = jdbc.queryForList(
+                "SELECT id, native_id, title, deleted_at FROM issue"
+                        + " WHERE repository_id = ? AND issue_type = ? AND number = ?",
+                repository.getId(),
+                type,
+                IID);
+        assertThat(rows).as("one %s row at number %s", type, IID).hasSize(1);
+        Map<String, @Nullable Object> row = rows.get(0);
+        return new Row(
+                ((Number) Objects.requireNonNull(row.get("id"))).longValue(),
+                ((Number) Objects.requireNonNull(row.get("native_id"))).longValue(),
+                (String) row.get("title"),
+                row.get("deleted_at"));
+    }
+
+    private record Row(
+            long id,
+            long nativeId,
+            @Nullable String title,
+            @Nullable Object deletedAt) {}
+
+    private ProcessingContext syncContext() {
+        return ProcessingContext.forSync(workspace.getId(), repository);
+    }
+
+    private ProcessingContext webhookContext(String action) {
+        return ProcessingContext.forWebhook(workspace.getId(), repository, action);
+    }
+
+    private GitLabIssueProcessor.SyncIssueData issueSync(long nativeId, String title, Instant updatedAt) {
+        return new GitLabIssueProcessor.SyncIssueData(
+                "gid://gitlab/Issue/" + nativeId,
+                Integer.toString(IID),
+                title,
+                null,
+                "opened",
+                false,
+                "https://gitlab.example.com/acme/widgets/-/issues/" + IID,
+                CREATED.toString(),
+                updatedAt.toString(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                0,
+                null,
+                null,
+                null,
+                null,
+                null);
+    }
+
+    private GitLabMergeRequestProcessor.SyncMergeRequestData mergeRequestSync(
+            long nativeId, String title, Instant updatedAt) {
+        return new GitLabMergeRequestProcessor.SyncMergeRequestData(
+                "gid://gitlab/MergeRequest/" + nativeId,
+                Integer.toString(IID),
+                title,
+                null,
+                "opened",
+                false,
+                null, // mergeable
+                null, // detailedMergeStatus
+                null, // approved
+                "https://gitlab.example.com/acme/widgets/-/merge_requests/" + IID,
+                CREATED.toString(),
+                updatedAt.toString(),
+                null, // closedAt
+                null, // mergedAt
+                null, // commitCount
+                null, // additions
+                null, // deletions
+                null, // fileCount
+                "feature",
+                "main",
+                (nativeId == ITEM_A ? "a" : "b").repeat(40), // diffHeadSha
+                null, // baseSha
+                null, // mergeCommitSha
+                null, // discussionLocked
+                0, // commentsCount
+                null, // authorGlobalId
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null, // mergeUserGlobalId
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null, // syncLabels
+                null, // syncAssignees
+                null, // syncReviewers
+                null, // syncApprovers
+                null, // syncParticipants
+                null, // milestoneIid
+                GitLabHeadPipeline.NOT_CAPTURED,
+                null, // closingIssueNumbers
+                null); // approvalRows
+    }
+
+    /** The recorded hook of {@code action}, rewritten to name item {@code nativeId} at {@link #IID}. */
+    private GitLabIssueEventDTO issueHook(String action, long nativeId, Instant updatedAt) throws IOException {
+        return objectMapper.treeToValue(hook("issue." + action, nativeId, updatedAt), GitLabIssueEventDTO.class);
+    }
+
+    private GitLabIssueEventDTO confidentialHook(long nativeId) throws IOException {
+        return objectMapper.treeToValue(
+                hook("issue.confidential.update", nativeId, CREATED.plusSeconds(60)), GitLabIssueEventDTO.class);
+    }
+
+    private GitLabMergeRequestEventDTO mergeRequestHook(String action, long nativeId, Instant updatedAt)
+            throws IOException {
+        ObjectNode payload = hook("merge_request." + action, nativeId, updatedAt);
+        ObjectNode attributes = (ObjectNode) payload.get("object_attributes");
+        if (attributes.get("last_commit") instanceof ObjectNode lastCommit) {
+            lastCommit.put("id", "b".repeat(40));
+        }
+        return objectMapper.treeToValue(payload, GitLabMergeRequestEventDTO.class);
+    }
+
+    private ObjectNode hook(String fixture, long nativeId, Instant updatedAt) throws IOException {
+        ObjectNode payload = (ObjectNode) objectMapper.readTree(
+                new ClassPathResource("gitlab/" + fixture + ".json").getContentAsString(StandardCharsets.UTF_8));
+        ObjectNode attributes = (ObjectNode) payload.get("object_attributes");
+        attributes.put("id", nativeId);
+        attributes.put("iid", IID);
+        attributes.put("updated_at", updatedAt.toString());
+        return payload;
+    }
+}

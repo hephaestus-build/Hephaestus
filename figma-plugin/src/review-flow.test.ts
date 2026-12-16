@@ -505,6 +505,20 @@ await test("Check again keeps the review until the next answer", async () => {
 	assert.match(h.flow.view().message, /no longer available here/u);
 });
 
+await test("back to selection stops polling and keeps the selected team and work", async () => {
+	const h = setup();
+	await ready(h);
+	await h.flow.submit();
+	const { team: chosen, target } = h.flow.view();
+	h.flow.back();
+	assert.deepEqual(h.flow.view().result, []);
+	assert.equal(h.flow.view().checkAgain, false);
+	assert.equal(h.flow.view().team, chosen);
+	assert.equal(h.flow.view().target, target);
+	assert.equal(h.flow.view().canSubmit, true);
+	assert.equal(h.sleepers.length, 0);
+});
+
 await test("the result shows the server's texts and says when there is nothing to show", async () => {
 	const h = setup();
 	await ready(h);
@@ -525,16 +539,18 @@ await test("the result shows the server's texts and says when there is nothing t
 				{
 					observationId: "o-1",
 					practiceName: "Check your work",
-					outcomeText: "Needs work",
+					outcome: "NOT_MET",
+					outcomeText: "Not met",
 					recordedAt: "2026-12-10T12:00:00Z",
 					summary: "Name the goal.",
 					problems: [
-						{ problemId: "p-1", severityText: "Important", summary: "No goal." },
-						{ problemId: "p-2", severityText: "Minor" },
+						{ problemId: "p-1", severity: "MAJOR", severityText: "Important", summary: "No goal." },
+						{ problemId: "p-2", severity: "MINOR", severityText: "Minor" },
 					],
 					citations: [
-						{ elementId: "1:2", versionId: "v-4", label: "Sticky note: Idée" },
-						{ elementId: "1:3", versionId: "v-4" },
+						{ elementId: "1:2", versionId: "v-4", snapshotId: "s-1", label: "Sticky note: Idée" },
+						{ elementId: "1:3", versionId: "v-4", snapshotId: "s-1" },
+						{ elementId: "1:4", versionId: "v-4", label: "Old text must stay hidden" },
 					],
 				},
 			],
@@ -542,13 +558,32 @@ await test("the result shows the server's texts and says when there is nothing t
 	);
 	await h.flow.checkAgain();
 	lines = h.flow.view().result.map(({ text }) => text);
+	assert.deepEqual(
+		h.flow
+			.view()
+			.result.slice(3, 13)
+			.map(({ tag }) => tag),
+		["h3", "span", "p", "h4", "small", "small", "small", "span", "aside", "span"],
+	);
+	assert.deepEqual(
+		h.flow.view().result.filter(({ tag }) => tag === "span"),
+		[
+			{ tag: "span", kind: "outcome", code: "NOT_MET", text: "Not met" },
+			{ tag: "span", kind: "severity", code: "MAJOR", text: "Important" },
+			{ tag: "span", kind: "severity", code: "MINOR", text: "Minor" },
+		],
+	);
 	assert.deepEqual(lines.slice(3), [
 		"Check your work",
-		"Needs work",
+		"Not met",
 		"Name the goal.",
-		"Important: No goal.",
+		"Cited in the work",
+		"Sticky note: Idée",
+		"An unnamed element",
+		"No longer available",
+		"Important",
+		"No goal.",
 		"Minor",
-		"Cited elements: Sticky note: Idée",
 		"This panel shows the newest observations. The review page of your team in Hephaestus shows all of them.",
 	]);
 
@@ -562,6 +597,24 @@ await test("the result shows the server's texts and says when there is nothing t
 	await h.flow.checkAgain();
 	lines = h.flow.view().result.map(({ text }) => text);
 	assert.deepEqual(lines.slice(3), ["The work ended and its evidence is gone."]);
+});
+
+await test("badge tones use the host codes and keep the server's words for unknown codes", () => {
+	const badges = textElements(
+		[
+			{ tag: "span", kind: "outcome", code: "MET", text: "Erfüllt" },
+			{ tag: "span", kind: "outcome", code: "FUTURE", text: "Met" },
+			{ tag: "span", kind: "severity", code: "MINOR", text: "Hinweis" },
+			{ tag: "span", kind: "severity", code: "MET", text: "Other" },
+		],
+		(_tag, tone) => ({ tone, textContent: "" }),
+	);
+	assert.deepEqual(badges, [
+		{ tone: "success", textContent: "Erfüllt" },
+		{ tone: "secondary", textContent: "Met" },
+		{ tone: "warning", textContent: "Hinweis" },
+		{ tone: "secondary", textContent: "Other" },
+	]);
 });
 
 await test("server text that holds HTML reaches the panel only as text", async () => {

@@ -412,21 +412,11 @@ jobs:
               node scripts/resolve-image-scan-subject.ts
             image=$(sed -n 's/^image=//p' "$subject")
             digest=$(sed -n 's/^digest=//p' "$subject")
-            stem=$(sed -n 's/^report-stem=//p' "$subject")
             repository="$REGISTRY/hephaestus-build/$name"
-            if ! { trivy image --skip-db-update --scanners vuln --format json \
-                     --output "reports/$stem.json" "$repository@$digest" &&
-                   node scripts/scan-jvm-runtime.ts "$image" "$SCAN_PLATFORM" "$repository@$digest" \
-                     "reports/$stem.json" --pinned &&
-                   node scripts/check-release-vulnerabilities.ts "$image" "$SCAN_PLATFORM" "$digest" \
-                     "$repository" "reports/$stem.json" security/vulnerability-policy.json \
-                     "reports/$stem.policy.json"; }; then
+            # Trivy reads the layers from the registry; lib/image-scan.ts reads them again after a dropped
+            # connection. The server image's web app, inside its jar, is scanned with it (ADR 0100).
+            if ! node scripts/scan-built-image.ts "$image" "$SCAN_PLATFORM" "$digest" "$repository" reports; then
               refused+=("$name")
-            fi
-            # The server image carries the web app inside its jar, where the image scan cannot see it (ADR 0100).
-            if [ "$name" = server ] &&
-              ! node scripts/scan-web-app.ts "$image" "$SCAN_PLATFORM" "$digest" "$repository" "reports/$stem"; then
-              refused+=("$name web app")
             fi
           done
           if (( ${#refused[@]} > 0 )); then

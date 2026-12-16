@@ -34,7 +34,7 @@ const meta = preview.meta({
 	component: Tree,
 	parameters: { layout: "padded" },
 	args: { "aria-label": "Files", items: files, defaultExpanded: ["src", "src/review"] },
-	decorators: [(Story) => <div className="w-80">{Story()}</div>],
+	decorators: [(Story) => <div className="max-w-80">{Story()}</div>],
 });
 
 /** The WAI-ARIA tree pattern, checked on the tree with every branch closed. */
@@ -191,3 +191,14 @@ export const Error = meta.story({
 });
 
 export const DarkMode = meta.story({ globals: { theme: "dark" } });
+
+/** The padded story frame and the expanded tree both fit a 320 px screen. */
+export const Reflow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const tree = canvas.getByRole("tree", { name: "Files" });
+		const page = document.documentElement;
+		await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
+		await expect(tree.scrollWidth).toBeLessThanOrEqual(tree.clientWidth);
+	},
+});

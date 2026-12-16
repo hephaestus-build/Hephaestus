@@ -12,7 +12,27 @@ public interface WorkMarkerReader {
 
     record Target(String repositoryPath, long repositoryId, int number, boolean mergeRequest) {}
 
-    record NativePart(String nativeRef, @Nullable String threadRef, String body, boolean own, boolean draft) {}
+    record NativePart(
+            String nativeRef, @Nullable String threadRef, String body, boolean own, boolean draft, boolean onLine) {
+        private static final String WORK_MARKER_PREFIX = "<!-- hephaestus:v1";
+
+        public NativePart {
+            if (!own && body.contains(WORK_MARKER_PREFIX)) throw new ReadFailure("foreign-marker:" + nativeRef);
+        }
+
+        public static NativePart fromProvider(
+                String nativeRef,
+                @Nullable String threadRef,
+                String body,
+                @Nullable Boolean own,
+                boolean draft,
+                boolean onLine) {
+            if (own == null)
+                throw new ReadFailure(
+                        body.contains(WORK_MARKER_PREFIX) ? "author-unknown:" + nativeRef : "unknown-author");
+            return new NativePart(nativeRef, threadRef, body, own, draft, onLine);
+        }
+    }
 
     /** Visits every native part or throws if the read cannot be completed. */
     void read(ActiveScm credential, Target target, Consumer<NativePart> consume);

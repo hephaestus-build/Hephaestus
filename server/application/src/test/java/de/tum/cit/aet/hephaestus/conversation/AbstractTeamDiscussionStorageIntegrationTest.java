@@ -165,7 +165,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
     Chosen teamProblem(Place in, UUID teamId, long member, String identity) {
         long teamItem = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
-                        + " VALUES (?, ?, 'team.repository', now()) RETURNING id",
+                        + " VALUES (?, ?, 'team.board', now()) RETURNING id",
                 Long.class,
                 in.id(),
                 teamId));
@@ -179,7 +179,7 @@ abstract class AbstractTeamDiscussionStorageIntegrationTest extends BaseIntegrat
                 teamItem,
                 member);
         long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.repository', ?) RETURNING id",
+                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
                 Long.class,
                 in.id(),
                 teamItem));

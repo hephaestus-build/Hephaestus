@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,4 +23,7 @@ public interface TeamItems {
      * and an item of another workspace.
      */
     Optional<UUID> newestAvailableVersion(long workspaceId, long teamItemId);
+
+    /** The stored kinds of the items, with the same scope and removal checks as {@link #teamOf}. */
+    Map<Long, String> kindsOf(long workspaceId, Collection<Long> teamItemIds);
 }

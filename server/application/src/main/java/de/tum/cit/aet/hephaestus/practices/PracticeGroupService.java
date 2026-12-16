@@ -20,6 +20,7 @@ import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -165,6 +166,15 @@ public class PracticeGroupService {
     public void restoreCatalogBinding(WorkspaceContext ctx, Practice practice, @Nullable String groupSlug) {
         lock(ctx);
         if (changeBinding(ctx, practice, groupSlug)) practices.save(practice);
+    }
+
+    /**
+     * Moves the practice as part of the caller's change. The caller holds the workspace lock and owns the audit
+     * entry, so this runs only in the caller's transaction.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void bindWithinCallerTransaction(WorkspaceContext ctx, Practice practice, @Nullable String groupSlug) {
+        changeBinding(ctx, practice, groupSlug);
     }
 
     private boolean changeBinding(WorkspaceContext ctx, Practice practice, @Nullable String groupSlug) {

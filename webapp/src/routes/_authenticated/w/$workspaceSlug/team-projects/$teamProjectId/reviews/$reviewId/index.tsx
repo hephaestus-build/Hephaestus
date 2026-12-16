@@ -7,6 +7,7 @@ import {
 	getTeamReviewOptions,
 	listTeamReviewResultsInfiniteOptions,
 } from "@/api/@tanstack/react-query.gen";
+import type { ReviewDetail } from "@/api/types.gen";
 import { PageError } from "@/components/common/PageError";
 import { panelState } from "@/components/common/panel-state";
 import { LazyRecordTeamDecisionForm } from "@/components/team-place/LazyRecordTeamDecisionForm";
@@ -16,8 +17,10 @@ import {
 	ProjectReviewPage,
 	type ProjectObservationsState,
 	type ProjectReviewState,
+	REVIEW_HEADING_ID,
 } from "@/components/team-place/ProjectReviewPage";
 import { TeamDecisionList } from "@/components/team-place/TeamDecisionList";
+import { WithdrawTeamVersion } from "@/components/team-place/WithdrawTeamVersion";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { loadedPages, nextCursorOf } from "@/runtime/tanstack-query/list-pages";
@@ -32,6 +35,11 @@ import {
 	versionNumbersOf,
 } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-decision-reads";
 import {
+	AskTeamQuestion,
+	OwnQuestionAction,
+	useTakeBackTeamQuestion,
+} from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-questions";
+import {
 	isNotFound,
 	isUuid,
 	projectComparison,
@@ -43,6 +51,7 @@ import {
 	useTeamMentorGate,
 	useTeamReviewHistory,
 } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-team-review-reads";
+import { useWithdrawVersion } from "@/routes/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/-withdraw-version";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/team-projects/$teamProjectId/reviews/$reviewId/",
@@ -75,13 +84,15 @@ function ProjectReviewRoute() {
 	useEveryPage({ hasNextPage: shown && hasNextPage, isFetching, isError, fetchNextPage });
 	const comparison = useQuery({ ...compareTeamReviewOptions({ path }), enabled: shown });
 	// The server answers 404 once the reviewed version has ended, so an unavailable review reads no discussion.
-	const { discussion, fetching: discussionFetching } = useTeamDiscussion(
-		workspaceSlug,
-		reviewId,
-		shown,
-	);
+	const {
+		discussion,
+		fetching: discussionFetching,
+		open: discussionOpen,
+	} = useTeamDiscussion(workspaceSlug, reviewId, shown);
 
 	const record = useRecordDecision(workspaceSlug, teamProjectId, reviewId);
+	const withdrawal = useWithdrawVersion(workspaceSlug, teamProjectId, reviewId);
+	const takeBack = useTakeBackTeamQuestion(workspaceSlug, reviewId);
 	const unnamed = detail.data !== undefined && (!ofThisTeam || thread === undefined);
 	// The version ended: the discussion read answers 404 for it too, and the page then shows not found. A refetch keeps
 	// the cached messages, so the read's own state decides: until it settles, both panels stay loading, and
@@ -118,7 +129,7 @@ function ProjectReviewRoute() {
 		reads,
 	} = useTeamDecisionReads(workspaceSlug, teamProjectId, problemIds, observationsReady);
 	const refused =
-		record.refused ||
+		[record, withdrawal].some((request) => request.refused) ||
 		(history.status === "error" && isNotFound(history.error)) ||
 		[detail, results, team].some((query) => query.isError && isNotFound(query.error)) ||
 		// A disabled query keeps its last error, so a review that has become unavailable ignores an old 404.
@@ -242,6 +253,18 @@ function ProjectReviewRoute() {
 							);
 						}
 			}
+			withdraw={
+				<WithdrawReviewedVersion key={reviewId} review={detail.data} withdrawal={withdrawal} />
+			}
+			askQuestion={
+				<AskTeamQuestion
+					key={reviewId}
+					workspaceSlug={workspaceSlug}
+					reviewId={reviewId}
+					open={discussionOpen}
+				/>
+			}
+			memberMessageAction={(message) => <OwnQuestionAction message={message} takeBack={takeBack} />}
 			reviews={teamReviewListState(history)}
 			reviewLink={(review) => (
 				<Link
@@ -249,6 +272,29 @@ function ProjectReviewRoute() {
 					params={{ workspaceSlug, teamProjectId, reviewId: review.reviewId }}
 				/>
 			)}
+		/>
+	);
+}
+
+function WithdrawReviewedVersion({
+	review,
+	withdrawal,
+}: {
+	review: ReviewDetail | undefined;
+	withdrawal: ReturnType<typeof useWithdrawVersion>;
+}) {
+	const version = review?.reviewedVersion;
+	// The page names only reviews of a submitted version, so it always has one here.
+	if (version?.kind !== "SUBMITTED_VERSION") {
+		return null;
+	}
+	return (
+		<WithdrawTeamVersion
+			versionNumber={version.number}
+			pending={withdrawal.pending}
+			error={withdrawal.error}
+			onWithdraw={() => withdrawal.send(version.versionId)}
+			headingId={REVIEW_HEADING_ID}
 		/>
 	);
 }

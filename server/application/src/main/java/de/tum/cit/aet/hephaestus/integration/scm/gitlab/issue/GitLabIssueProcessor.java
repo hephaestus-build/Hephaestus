@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventIdentity;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.BaseGitLabProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemIdentity;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
@@ -59,6 +61,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     private final MilestoneRepository milestoneRepository;
     private final IssueTypeRepository issueTypeRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final GitLabItemIdentity identity;
 
     public GitLabIssueProcessor(
             GitLabUserService gitLabUserService,
@@ -68,12 +71,14 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             UserRepository userRepository,
             LabelRepository labelRepository,
             GitLabProperties gitLabProperties,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            GitLabItemIdentity identity) {
         super(gitLabUserService, userRepository, labelRepository, gitLabProperties);
         this.issueRepository = issueRepository;
         this.milestoneRepository = milestoneRepository;
         this.issueTypeRepository = issueTypeRepository;
         this.eventPublisher = eventPublisher;
+        this.identity = identity;
     }
 
     @Transactional
@@ -83,8 +88,14 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         return processed == null ? null : processed.issue();
     }
 
-    private record Processed(Issue issue, boolean superseded) {}
+    /**
+     * What a hook did to its issue.
+     *
+     * @param previous the issue as stored before this hook, read under its lock; null when none was stored
+     */
+    private record Processed(Issue issue, boolean superseded, ScmEventPayload.@Nullable IssueData previous) {}
 
+    /** Null when the hook is skipped, or refused because its number holds another issue. */
     @Nullable
     private Processed processInternal(GitLabIssueEventDTO event, ProcessingContext context) {
         var attrs = event.objectAttributes();
@@ -103,6 +114,16 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         Issue stored = issueRepository
                 .findByRepositoryIdAndNumber(repositoryId, attrs.iid())
                 .orElse(null);
+        // Identity before version: a hook about another issue is never compared with this one.
+        if (stored != null
+                && identity.refuses(
+                        GitLabItemIdentity.Path.ISSUE_WEBHOOK,
+                        repositoryId,
+                        attrs.iid(),
+                        stored.getNativeId(),
+                        attrs.id())) {
+            return null;
+        }
         if (stored != null
                 && ProviderStateVersion.cannotReplace(parseGitLabTimestamp(attrs.updatedAt()), stored.getUpdatedAt())) {
             log.debug(
@@ -110,8 +131,9 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                     attrs.iid(),
                     stored.getUpdatedAt(),
                     attrs.updatedAt());
-            return new Processed(stored, true);
+            return new Processed(stored, true, null);
         }
+        ScmEventPayload.@Nullable IssueData previous = stored == null ? null : ScmEventPayload.IssueData.from(stored);
 
         User author = resolveWebhookAuthor(event, Objects.requireNonNull(context.providerId()));
         Long providerId = Objects.requireNonNull(
@@ -138,7 +160,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 author,
                 milestoneId,
                 Objects.requireNonNull(context.repository()),
-                context);
+                context,
+                stored == null);
 
         if (issue == null) return null;
 
@@ -150,7 +173,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             issue = issueRepository.save(issue);
         }
 
-        return new Processed(issue, false);
+        return new Processed(issue, false, previous);
     }
 
     /**
@@ -169,23 +192,34 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     @Transactional
     public boolean purgeConfidential(GitLabIssueEventDTO event, ProcessingContext context) {
         var attrs = event.objectAttributes();
-        if (attrs == null || attrs.iid() == null) {
+        if (attrs == null || attrs.iid() == null || attrs.id() == null) {
             return false;
         }
         int number = attrs.iid();
+        long nativeId = attrs.id();
         long repositoryId = Objects.requireNonNull(context.repository()).getId();
+        long providerId = Objects.requireNonNull(context.providerId());
         // Issue-typed tombstone: a confidential-issue IID must never touch a live merge request
         // that happens to share the IID — GitLab issues and MRs are separate per-project
-        // namespaces.
+        // namespaces. The native ID keeps it off another issue that GitLab created at the same IID.
         int tombstoned =
-                issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(repositoryId, List.of(number), Instant.now());
+                issueRepository.tombstoneIssueOfNativeId(repositoryId, number, providerId, nativeId, Instant.now());
         if (tombstoned > 0) {
             log.info(
                     "Tombstoned public snapshot of now-confidential issue: repositoryId={}, iid={}",
                     repositoryId,
                     number);
+            return true;
         }
-        return tombstoned > 0;
+        issueRepository
+                .findByRepositoryIdAndNumber(repositoryId, number)
+                .ifPresent(stored -> identity.refuses(
+                        GitLabItemIdentity.Path.CONFIDENTIAL_HOOK,
+                        repositoryId,
+                        number,
+                        stored.getNativeId(),
+                        nativeId));
+        return false;
     }
 
     /**
@@ -202,20 +236,12 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     public Issue processUpdated(GitLabIssueEventDTO event, ProcessingContext context) {
         List<GitLabWebhookLabel> addedLabels = event.addedLabels();
         Set<String> changedFields = new HashSet<>(event.changedFields());
-        var attributes = event.objectAttributes();
-        Repository repository = context.repository();
-        Integer iid = attributes == null ? null : attributes.iid();
-        ScmEventPayload.@Nullable IssueData previous = repository == null || iid == null
-                ? null
-                : issueRepository
-                        .findByRepositoryIdAndNumber(repository.getId(), iid)
-                        .map(ScmEventPayload.IssueData::from)
-                        .orElse(null);
         Processed processed = processInternal(event, context);
         if (processed == null) return null;
         Issue issue = processed.issue();
         if (processed.superseded()) return issue;
         // GitLab's diff names no date; the stored row says whether this delivery refined one.
+        ScmEventPayload.IssueData previous = processed.previous();
         if (previous != null) {
             changedFields.addAll(changedDates(previous, ScmEventPayload.IssueData.from(issue)));
         }
@@ -288,16 +314,15 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
      * transaction boundary to avoid detached-entity issues.
      */
     @Transactional
-    @Nullable
-    public Issue processFromSync(SyncIssueData data, ProcessingContext context) {
+    public GitLabItemWrite<Issue> processFromSync(SyncIssueData data, ProcessingContext context) {
         Repository repository = Objects.requireNonNull(context.repository());
         if (data.globalId() == null || data.iid() == null || data.title() == null || data.state() == null) {
             log.warn("Skipped issue processing: reason=missingRequiredData");
-            return null;
+            return new GitLabItemWrite.Skipped<>();
         }
         if (data.confidential()) {
             log.debug("Skipped confidential issue from sync: iid={}", data.iid());
-            return null;
+            return new GitLabItemWrite.Skipped<>();
         }
 
         long nativeId;
@@ -305,7 +330,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             nativeId = GitLabSyncConstants.extractNumericId(data.globalId());
         } catch (IllegalArgumentException e) {
             log.warn("Skipped issue processing: reason=invalidGlobalId, gid={}", data.globalId());
-            return null;
+            return new GitLabItemWrite.Skipped<>();
         }
 
         int issueNumber;
@@ -313,7 +338,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             issueNumber = Integer.parseInt(data.iid());
         } catch (NumberFormatException e) {
             log.warn("Skipped issue processing: reason=invalidIid, iid={}", data.iid());
-            return null;
+            return new GitLabItemWrite.Skipped<>();
         }
 
         Long providerId = Objects.requireNonNull(repository.getProvider().getId());
@@ -321,6 +346,16 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         // Serialize the version check with webhook writes of this issue.
         issueRepository.lockByRepositoryIdAndNumber(repository.getId(), issueNumber);
         Optional<Issue> existingOpt = issueRepository.findByRepositoryIdAndNumber(repository.getId(), issueNumber);
+        // Identity before version: a read of another issue is never compared with this one.
+        if (existingOpt.isPresent()
+                && identity.refuses(
+                        GitLabItemIdentity.Path.ISSUE_SYNC,
+                        repository.getId(),
+                        issueNumber,
+                        existingOpt.get().getNativeId(),
+                        nativeId)) {
+            return new GitLabItemWrite.HeldByAnother<>();
+        }
         if (existingOpt.isPresent()
                 && ProviderStateVersion.refuses(
                         parseGitLabTimestamp(data.updatedAt()),
@@ -328,7 +363,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                         true,
                         context.observedAt(),
                         existingOpt.get().getLastSyncAt())) {
-            return existingOpt.get();
+            return new GitLabItemWrite.Stored<>(existingOpt.get());
         }
         boolean isNew = existingOpt.isEmpty();
         ScmEventPayload.@Nullable IssueData previous =
@@ -384,18 +419,29 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 null, // parentIssueId
                 null, // subIssuesTotal
                 null, // subIssuesCompleted
-                null // subIssuesPercentCompleted
-                );
+                null, // subIssuesPercentCompleted
+                /* sameItemOnly= */ true);
 
         Issue issue = issueRepository
                 .findByRepositoryIdAndNumber(repository.getId(), issueNumber)
                 .orElse(null);
 
         if (issue == null) {
-            return null;
+            return new GitLabItemWrite.Skipped<>();
         }
 
-        if (written == 0) return issue;
+        if (written == 0) {
+            // Another issue can have taken the empty number since the lock found none; the guarded write refused it.
+            if (identity.refuses(
+                    GitLabItemIdentity.Path.ISSUE_SYNC,
+                    repository.getId(),
+                    issueNumber,
+                    issue.getNativeId(),
+                    nativeId)) {
+                return new GitLabItemWrite.HeldByAnother<>();
+            }
+            return new GitLabItemWrite.Stored<>(issue);
+        }
         issue.setProvider(repository.getProvider());
 
         // Resolve and persist labels/assignees within this transaction
@@ -430,7 +476,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                     EventContext.from(context)));
         }
 
-        return issue;
+        return new GitLabItemWrite.Stored<>(issue);
     }
 
     private static Set<String> changedReviewFields(
@@ -568,7 +614,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             @Nullable User author,
             @Nullable Long milestoneId,
             Repository repository,
-            ProcessingContext context) {
+            ProcessingContext context,
+            boolean isNew) {
         if (rawId == null || iid == null) {
             log.warn("Skipped issue processing: reason=missingIdOrIid");
             return null;
@@ -577,9 +624,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         long nativeId = rawId;
         int issueNumber = iid;
         Long providerId = Objects.requireNonNull(repository.getProvider().getId());
-
-        Optional<Issue> existingOpt = issueRepository.findByRepositoryIdAndNumber(repository.getId(), issueNumber);
-        boolean isNew = existingOpt.isEmpty();
 
         Instant now = Instant.now();
         int written = issueRepository.upsertCore(
@@ -604,14 +648,24 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
                 null,
                 null,
                 null,
-                null);
+                null,
+                /* sameItemOnly= */ true);
 
         Issue issue = issueRepository
                 .findByRepositoryIdAndNumber(repository.getId(), issueNumber)
                 .orElse(null);
 
         if (issue != null) {
-            if (written == 0) return null;
+            // Another issue can have taken the empty number since the lock found none; the guarded write refused it.
+            if (written == 0) {
+                identity.refuses(
+                        GitLabItemIdentity.Path.ISSUE_WEBHOOK,
+                        repository.getId(),
+                        issueNumber,
+                        issue.getNativeId(),
+                        nativeId);
+                return null;
+            }
             issue.setProvider(repository.getProvider());
 
             if (isNew) {

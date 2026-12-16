@@ -9,8 +9,8 @@ public enum AiRefusalReason {
     PERSON_ERASED,
     /** The member chose No AI. */
     NO_AI,
-    /** The workspace asks for an AI choice, and the member has not made one. */
+    /** The member has made no AI choice, so nothing of their own scope runs until they choose. */
     CHOICE_REQUIRED,
-    /** No ready model fits the member's AI choice, or the absence of one. */
+    /** No ready model serves the member. */
     UNAVAILABLE
 }

@@ -48,11 +48,17 @@ public class LoginProvider {
         /** Link-only OAuth2 provider; Outline identity comes from POST /api/auth.info, without OIDC discovery. */
         OUTLINE,
         /** A generic OpenID Connect issuer; {@code base_url} holds the issuer. It signs in. */
-        OIDC;
+        OIDC,
+        FIGMA;
+
+        /** Read stored rows before allowing this version to create a registration. */
+        public boolean available() {
+            return this != FIGMA;
+        }
 
         /** Link-only providers cannot start an unauthenticated sign-in. */
         public boolean isLinkOnly() {
-            return this == SLACK || this == OUTLINE;
+            return !signsIn();
         }
 
         /** Whether a person can sign in through the type, so that a provider of it keeps an instance open. */

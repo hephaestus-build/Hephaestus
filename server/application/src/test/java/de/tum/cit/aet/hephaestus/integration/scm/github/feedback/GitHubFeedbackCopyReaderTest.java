@@ -37,6 +37,23 @@ class GitHubFeedbackCopyReaderTest {
     }
 
     @Test
+    void shouldConfirmOnlyAnActiveThreadWhoseOriginalRangeMatchesAndWhoseEndsShiftedTogether() {
+        var cited = new FeedbackAnchor("src/actual.ts", 12, 14, CitationSide.OLD);
+        var copy = new CopyReadRequest(COPY, "PRRC_1", "PRRT_1", MARKER, cited);
+        var node = thread().put("startLine", 14).put("line", 16);
+
+        var moved = read(node, copy);
+        assertThat(moved.status()).isEqualTo(CopyReadback.Status.MOVED_BY_PROVIDER);
+        assertThat(moved.anchor()).isEqualTo(cited);
+        assertThat(moved.allowsEdit()).isTrue();
+        assertThat(read(node.put("isOutdated", true), copy).allowsEdit()).isFalse();
+        node.put("isOutdated", false).put("originalStartLine", 11);
+        assertThat(read(node, copy).status()).isEqualTo(CopyReadback.Status.UNAVAILABLE);
+        node.put("originalStartLine", 12).put("startLine", 13);
+        assertThat(read(node, copy).status()).isEqualTo(CopyReadback.Status.UNAVAILABLE);
+    }
+
+    @Test
     void shouldKeepHumanEditsAndRepliesOutOfRepairContent() {
         var node = thread();
         ((ObjectNode) node.path("comments").path("nodes").path(0))
@@ -116,10 +133,14 @@ class GitHubFeedbackCopyReaderTest {
     }
 
     private CopyReadback read(ObjectNode node, boolean thread) {
+        return read(node, request(thread));
+    }
+
+    private CopyReadback read(ObjectNode node, CopyReadRequest request) {
         var data = MAPPER.createObjectNode();
         data.putObject("viewer").put("login", "heph");
         data.putArray("nodes").add(node);
-        return reader(data).read(target(), List.of(request(thread))).getFirst();
+        return reader(data).read(target(), List.of(request)).getFirst();
     }
 
     private static FeedbackTarget target() {

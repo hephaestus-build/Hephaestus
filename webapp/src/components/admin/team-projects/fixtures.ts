@@ -13,12 +13,10 @@ export const WAYFINDING: TeamProjectRow = {
 	id: "c1000000-0000-4000-8000-000000000001",
 	name: "Wayfinding",
 	members: [ADA, ALAN],
-	reviewCount: 2,
 };
 
 export const EMPTY_TEAM: TeamProjectRow = {
 	id: "c1000000-0000-4000-8000-000000000002",
 	name: "Canteen",
 	members: [],
-	reviewCount: 0,
 };

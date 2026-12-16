@@ -74,6 +74,35 @@ void test("the JRE pin keeps the build number that the release directory names",
 	assert.throws(() => derivePin(buildpackDependencies(toml), "jre", "27"), /no jre of line 27/u);
 });
 
+const vendor = (arch: string, file: string, checksum: string) => `
+[[metadata.dependencies]]
+    arch = "${arch}"
+    checksum = "${checksum}"
+    id = "jre-bellsoft-liberica"
+    purl = "pkg:generic/liberica/openjdk@25.0.5?arch=${arch}"
+    uri = "https://github.com/bell-sw/Liberica/releases/download/25.0.5.1+5/bellsoft-jre25.0.5.1+5-linux-${file}.tar.gz"
+    version = "25.0.5+1.5"
+`;
+
+// The jvm-vendors layout: ids carry the vendor, the digest is `checksum`, and arm64 comes first.
+void test("a checksum with or without the sha256 prefix is the digest, and the assets keep a fixed order", () => {
+	const dependencies = buildpackDependencies(
+		[
+			vendor("arm64", "aarch64", "b".repeat(64)),
+			vendor("amd64", "amd64", `sha256:${"a".repeat(64)}`),
+			vendor("ppc64le", "ppc64le", "c".repeat(64)),
+		].join(""),
+	);
+	const pin = derivePin(dependencies, "jre-bellsoft-liberica", "25");
+	assert.equal(pin.version, "25.0.5.1_5");
+	assert.deepEqual(Object.keys(pin.assets), ["linux-x64", "linux-arm64"]);
+	assert.equal(pin.assets["linux-x64"]?.sha256, "a".repeat(64));
+	assert.throws(
+		() => buildpackDependencies(vendor("amd64", "amd64", "not a digest")),
+		/lacks its id, version, uri or sha256/u,
+	);
+});
+
 void test("a library without an architecture is pinned for all", () => {
 	const library = `[[metadata.dependencies]]
     id = "spring-cloud-bindings"

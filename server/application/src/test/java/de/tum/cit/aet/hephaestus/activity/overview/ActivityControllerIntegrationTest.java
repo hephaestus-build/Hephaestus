@@ -1111,11 +1111,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldNotDismissRequiredAiOnboardingWhenAnsweringThePublicStep() {
+        void shouldNotDismissAiOnboardingWhenAnsweringThePublicStep() {
             jdbc.update(
                     "INSERT INTO"
-                            + " workspace_onboarding_settings(workspace_id,enabled,ai_choice_required,revision,required_connection_ids)"
-                            + " VALUES (?,true,true,0,'[]'::jsonb)",
+                            + " workspace_onboarding_settings(workspace_id,enabled,revision,required_connection_ids)"
+                            + " VALUES (?,true,0,'[]'::jsonb)",
                     workspace.getId());
             webTestClient
                     .put()
@@ -1135,8 +1135,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .isOk()
                     .expectBody()
                     .jsonPath("$.needsSetup")
-                    .isEqualTo(true)
-                    .jsonPath("$.aiChoiceRequired")
                     .isEqualTo(true);
         }
 

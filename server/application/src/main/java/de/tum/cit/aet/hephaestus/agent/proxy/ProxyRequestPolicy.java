@@ -80,7 +80,7 @@ class ProxyRequestPolicy {
     /**
      * A mentor attempt's call, while its lease holds at the call's epoch. Team work that no team AI rule permits is
      * refused as a review's is, whatever else holds. A person's review call is sent on the workspace that the review
-     * belongs to, on a model that the person's own AI choice permits there, as their review job's is. A work place's
+     * belongs to, on a model that the person's own AI choice permits there. A work place's
      * call is sent on the review's workspace, on a model with a declared data-handling tier and no member's choice. A
      * team's call is sent on the review's workspace, on the model that its review routes to. The attempt's dispatch
      * fence decides again around the send.

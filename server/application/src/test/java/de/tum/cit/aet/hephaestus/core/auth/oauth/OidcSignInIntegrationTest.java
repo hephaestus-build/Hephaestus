@@ -246,16 +246,21 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldGrantBootstrapAdminBySubjectButNotByAnAllowListedUsername() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldGrantBootstrapAdminBySubjectButNotByAnAllowListedUsername(CapturedOutput output) {
         // The allow list names the registration id.
         String registration = provider("school", "school");
 
-        String username = signIn(registration, null, claims -> claims.claim("preferred_username", "ada"))
+        String otherSubject = signIn(registration, null, claims -> claims.claim("preferred_username", "ada"))
                 .subject();
+        IdentityRow other = onlyIdentity(registration, otherSubject);
+        assertThat(output.getAll())
+                .contains("auth.bootstrap: new accountId=" + other.accountId())
+                .doesNotContain(otherSubject);
         signIn(registration, null, UnaryOperator.identity(), "admin-subject");
 
         assertThat(roleOf(onlyIdentity(registration, "admin-subject"))).isEqualTo(Account.AppRole.APP_ADMIN);
-        assertThat(roleOf(onlyIdentity(registration, username))).isNotEqualTo(Account.AppRole.APP_ADMIN);
+        assertThat(roleOf(other)).isNotEqualTo(Account.AppRole.APP_ADMIN);
     }
 
     @Test

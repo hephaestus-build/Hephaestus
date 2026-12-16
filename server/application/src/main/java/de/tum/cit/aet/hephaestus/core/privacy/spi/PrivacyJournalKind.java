@@ -42,8 +42,9 @@ public enum PrivacyJournalKind {
     TEAM_MEMBER_REMOVED("workspaceId", "teamId", "accountId"),
     /**
      * An end of team work set or cleared. {@code endScope} names what it covers: {@code WORKSPACE} is the workspace's
-     * default and ceiling. A set carries {@code endsOnDay} and {@code keepUntilDay} as epoch days; a clear carries
-     * neither. Within a workspace, the last fact by recording time decides the end.
+     * default and ceiling, and {@code TEAM_PROJECT} is one team project's end inside it, which also carries
+     * {@code teamId}. A set carries {@code endsOnDay} and {@code keepUntilDay} as epoch days; a clear carries neither.
+     * For each workspace and each team project, the last fact by recording time decides the end.
      */
     TEAM_WORK_END_CHANGED("workspaceId", "endScope", "cleared");
 

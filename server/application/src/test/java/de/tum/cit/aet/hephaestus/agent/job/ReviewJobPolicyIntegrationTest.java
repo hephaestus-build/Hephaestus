@@ -85,6 +85,8 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.core.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.SourceSuppressionCause;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -142,6 +144,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -1100,12 +1104,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         var routing = mock(MemberAiRoutingAdapter.class);
         when(routing.bindingForPeople(anyLong(), any(), any())).thenReturn(Optional.of(binding));
         var preferences = mock(MemberAiPreferences.class);
-        when(preferences.forDeveloper(job.getWorkspaceId(), 1L))
-                .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.IN_HOUSE_ONLY));
-        var suppression = mock(PersonProcessingSuppression.class);
+        when(preferences.forDeveloper(1L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
+        var suppression = mock(SourceSuppressionCause.class);
         var sourceReads = new AtomicInteger();
-        when(suppression.isSourceSuppressed(anyLong(), any(), anyLong()))
-                .thenAnswer(ignored -> sourceReads.incrementAndGet() == 97 && suppressAtBinding);
+        when(suppression.sourceSuppression(anyLong(), any(), anyLong()))
+                .thenAnswer(ignored -> sourceReads.incrementAndGet() == 97 && suppressAtBinding
+                        ? SourceSuppression.PERSON_RESTRICTED
+                        : SourceSuppression.NONE);
         var realPolicy = new ReviewMemberAiPolicy(
                 routing, mapper, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
         var budgets = mock(LlmBudgetService.class);
@@ -2699,6 +2704,56 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isAfter(Instant.now().plus(runs().leaseTtl()).minusSeconds(60));
     }
 
+    /** Nothing was erased: a source of a kind that no owner attributes cancels the claim with its own reason. */
+    @Test
+    void shouldCancelAClaimAsAttributionUnknownWhenNoOwnerAttributesASourceKind() {
+        var cancelled = claimWithSourceSuppression(SourceSuppression.ATTRIBUTION_UNKNOWN);
+
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN);
+    }
+
+    @Test
+    void shouldCancelAClaimAsAnErasureWhenASourceNamesARestrictedPerson() {
+        var cancelled = claimWithSourceSuppression(SourceSuppression.PERSON_RESTRICTED);
+
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
+    }
+
+    /** Claims a job whose one source the suppression answers with {@code cause}; returns the job's row, which stays. */
+    private ReviewJob claimWithSourceSuppression(SourceSuppression cause) {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        var assignments = mock(ReviewJobAssignments.class);
+        when(assignments.load(any())).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        var suppression = mock(SourceSuppressionCause.class);
+        when(suppression.sourceSuppression(anyLong(), any(), anyLong())).thenReturn(cause);
+        var realPolicy = new ReviewMemberAiPolicy(
+                mock(MemberAiRoutingAdapter.class),
+                mapper,
+                mock(MemberAiPreferences.class),
+                suppression,
+                assignments,
+                (workspaceId, reviewId) -> true);
+        var claims = new ReviewJobClaimService(
+                jobs,
+                realPolicy,
+                methods,
+                assignments,
+                mapper,
+                context.getBean(ReviewStart.class),
+                mock(LlmBudgetService.class),
+                admission,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                SandboxReviewClaims.poolAdmission(context, idleCalls()),
+                agentRuns,
+                reviewRuns);
+
+        assertThat(claimLeased(job, claims)).isEmpty();
+
+        return jobs.findById(job.getId()).orElseThrow();
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldEndAClaimWhenItsFrozenAssignmentIsMissingOrTheJobIsUnderErasure(boolean erased) {
@@ -2744,8 +2799,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
     void shouldServeAMemberWhoAcceptsTheCloudFromAnInHouseBindingWhenItIsTheOnlyOne() {
         var inHouse = binding(DataHandlingTier.IN_HOUSE);
         var preferences = mock(MemberAiPreferences.class);
-        when(preferences.forDeveloper(workspace.getId(), 20L))
-                .thenReturn(new MemberAiPreferences.Decision(true, AiChoice.CLOUD));
+        when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(AiChoice.CLOUD));
         var routing = new MemberAiRoutingAdapter(
                 bindings,
                 preferences,
@@ -2757,6 +2811,70 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .get()
                 .extracting(WorkspaceModelAssignment::getId)
                 .isEqualTo(inHouse.getId());
+    }
+
+    /**
+     * A team review runs on the workspace's cloud model whether its author chose it, chose in-house only, or never
+     * chose. Only No AI stops it.
+     */
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(AiChoice.class)
+    void shouldClaimATeamReviewOnTheWorkspaceModelUnlessItsAuthorChoseNoAi(@Nullable AiChoice choice) {
+        var author = new Account("Author");
+        if (choice != null) {
+            author.setAiChoice(choice);
+            author.setAiChoiceAt(Instant.now());
+        }
+        long authorId = Objects.requireNonNull(accounts.saveAndFlush(author).getId());
+        var cloud = binding(DataHandlingTier.CLOUD);
+        var job = queued(cloud);
+        var assigned = List.of(RuntimeReviewTestData.assignment(authorId, null));
+        var assignments = mock(ReviewJobAssignments.class);
+        when(assignments.load(any())).thenReturn(assigned);
+        when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
+        var preferences = context.getBean(MemberAiPreferences.class);
+        var suppression = context.getBean(SourceSuppressionCause.class);
+        var routing = new MemberAiRoutingAdapter(
+                bindings, preferences, resolver, WorkspacePortFixtures.queries(workspaces), suppression);
+        var realPolicy = new ReviewMemberAiPolicy(
+                routing, mapper, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
+        var budgets = mock(LlmBudgetService.class);
+        when(budgets.decide(anyLong())).thenReturn(LlmBudgetDecision.ALLOWED);
+        var claims = new ReviewJobClaimService(
+                jobs,
+                realPolicy,
+                methods,
+                assignments,
+                mapper,
+                context.getBean(ReviewStart.class),
+                budgets,
+                admission,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                SandboxReviewClaims.poolAdmission(context, idleCalls()),
+                agentRuns,
+                reviewRuns);
+
+        boolean claimed = claimLeased(job, claims).isPresent();
+
+        var stored = jobs.findById(job.getId()).orElseThrow();
+        if (choice == AiChoice.NO_AI) {
+            assertThat(claimed).isFalse();
+            assertThat(stored.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+            assertThat(stored.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.MEMBER_AI_DECLINED);
+            return;
+        }
+        assertThat(claimed).isTrue();
+        assertThat(stored.getStatus()).isEqualTo(ReviewJobStatus.RUNNING);
+        assertThat(stored.getCancellationReason()).isNull();
+        var model = ConfigSnapshot.fromJson(stored.getConfigSnapshot(), mapper).model();
+        assertThat(model.modelId())
+                .isEqualTo(Objects.requireNonNull(cloud.getInstanceModel()).getId());
+        // The model proxy and the result admission ask the same question again, and get the same answer.
+        var frozen = new LlmModelResolver.ConnectionRef(
+                model.connectionScope(), model.connectionId(), model.modelId(), model.workspaceId());
+        assertThat(realPolicy.allows(RuntimeJobTestData.call(stored), frozen)).isTrue();
+        assertThat(realPolicy.allowsPerson(stored, authorId)).isTrue();
     }
 
     private WorkspaceModelAssignment binding(DataHandlingTier tier) {

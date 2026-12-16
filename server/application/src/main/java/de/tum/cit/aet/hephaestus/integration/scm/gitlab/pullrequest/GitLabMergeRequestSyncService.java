@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncException;
@@ -555,6 +556,9 @@ public class GitLabMergeRequestSyncService {
     /**
      * Processes the merge request {@code node} read at {@code nodePath} of {@code response}; the path names it for the
      * field errors that belong to it alone ({@link GitLabMergeRequestFields}).
+     *
+     * @return the stored merge request, or {@code null} when it was skipped or refused because its number holds
+     *     another merge request
      */
     @Nullable
     private PullRequest processMrNode(
@@ -649,13 +653,15 @@ public class GitLabMergeRequestSyncService {
                 headPipeline,
                 closingIssueNumbers,
                 approvalRows);
-        PullRequest pr = admission
+        GitLabItemWrite<PullRequest> write = admission
                 .write(
                         read,
                         () -> mergeRequestProcessor.processFromSync(
                                 syncData,
                                 ProcessingContext.forSync(scopeId, repository).withObservedAt(fetchedAt)))
                 .orElse(null);
+        // A refused merge request is not synced and has no discussions to read: its number holds another one.
+        PullRequest pr = write instanceof GitLabItemWrite.Stored<PullRequest> stored ? stored.item() : null;
 
         // A zero user-note count does not cover system-note history or establish a first whole discussion read.
         // Uses discussion-based sync to preserve thread structure, resolution state, and diff positions.

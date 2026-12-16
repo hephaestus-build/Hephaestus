@@ -3,17 +3,21 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackDisplayEvidence;
 import java.lang.reflect.AnnotatedElement;
 import java.lang.reflect.Method;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -56,6 +60,77 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .sorted()
                 .toList();
         assertThat(violations).isEmpty();
+    }
+
+    @Test
+    void onlyTheDeveloperCardUsesFilteredCardEvidence() {
+        var callers = classes.stream()
+                .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                .filter(call -> call.getTargetOwner().getSimpleName().equals("PracticePageFeedbackBasis")
+                        && call.getTarget().getName().equals("cardEvidence"))
+                .map(JavaMethodCall::getOriginOwner)
+                .map(JavaClass::getSimpleName)
+                .distinct()
+                .toList();
+        assertThat(callers).containsExactlyInAnyOrder("PracticePageFeedbackService", "ProfileFeedbackQuery");
+
+        var projectionReaders = classes.stream()
+                .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackDisplayEvidence")
+                        && call.getTarget().getName().equals("excludes"))
+                .map(JavaMethodCall::getOriginOwner)
+                .map(JavaClass::getSimpleName)
+                .distinct()
+                .toList();
+        assertThat(projectionReaders).containsExactlyInAnyOrder("PracticePageFeedbackBasis", "Page");
+
+        var projectionQueries = classes.stream()
+                .flatMap(type -> type.getMethods().stream())
+                .filter(method -> method.isAnnotatedWith(Query.class)
+                        && method.getAnnotationOfType(Query.class)
+                                .value()
+                                .contains(FeedbackDisplayEvidence.COMMUNICATED))
+                .map(method -> method.getOwner().getSimpleName() + "#" + method.getName())
+                .distinct()
+                .toList();
+        assertThat(projectionQueries)
+                .containsExactlyInAnyOrder(
+                        "FeedbackBasisRepository#findAnsweredProblems", "ResultCommunicationRepository#ownFeedback");
+    }
+
+    @Test
+    void developerPageAndProfileReadersCannotReadRawCardBasis() {
+        var developers = classes.stream()
+                .filter(type -> type.getPackageName().contains(".practices.profile")
+                        || type.getPackageName().contains(".practices.acrossworkspace")
+                        || (type.getPackageName().contains(".practices.feedback.page")
+                                && !type.getSimpleName().equals("PracticePageFeedbackBasis")))
+                .toList();
+        var rawBasis = developers.stream()
+                .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackBasisRepository")
+                        || (call.getTargetOwner().getSimpleName().equals("PracticePageFeedbackBasis")
+                                && Set.of("visibleEvidence", "visiblePracticeIds", "resolvedByWorkAt")
+                                        .contains(call.getTarget().getName())))
+                .map(JavaMethodCall::getDescription)
+                .toList();
+        assertThat(rawBasis).isEmpty();
+        var nativeBasis = developers.stream()
+                .flatMap(type -> type.getMethods().stream())
+                .filter(method -> method.isAnnotatedWith(Query.class)
+                        && method.getAnnotationOfType(Query.class).value().contains("feedback_basis"))
+                .map(method -> method.getFullName())
+                .toList();
+        assertThat(nativeBasis).isEmpty();
+        var pageReaders = classes.stream()
+                .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                .filter(call -> call.getTargetOwner().getSimpleName().equals("FeedbackRepository")
+                        && call.getTarget().getName().equals("findReadablePracticePage"))
+                .map(JavaMethodCall::getOriginOwner)
+                .map(JavaClass::getSimpleName)
+                .distinct()
+                .toList();
+        assertThat(pageReaders).containsExactlyInAnyOrder("PracticePageFeedbackService", "ProfileFeedbackQuery");
     }
 
     private static Stream<JavaClass> profileControllers() {

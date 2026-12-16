@@ -135,6 +135,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -311,9 +312,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             // The frozen selection names workspaces, not entries.
             ConversationEntryRepository.COPIES_PERSON_DATA_STORE);
 
+    private @Nullable PersonErasureAllStoresFixture allStoresFixture;
+
     @BeforeEach
     void clearRows() {
         databaseTestUtils.cleanDatabase();
+    }
+
+    @AfterEach
+    void removeTheInstanceRowsThatTheFixtureCreated() {
+        if (allStoresFixture != null) allStoresFixture.removeInsertedSingletons();
     }
 
     @ParameterizedTest
@@ -358,11 +366,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var kept = modelFixtures.work(workspace, "kept", "scm.pull_request", 72L);
         String withdrawnWords = "Feedback withdrawn before erasure.";
         String keptWords = "Unrelated feedback for the same recipient.";
+        var affectedResult = modelFixtures.result(affected, developer, "Affected result");
+        modelFixtures.copied(affectedResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
         var withdrawn = modelFixtures.feedback(
-                modelFixtures.result(affected, developer, "Affected result"),
-                FeedbackDestination.PRACTICE_PAGE,
-                FeedbackState.DELIVERED,
-                withdrawnWords);
+                affectedResult, FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, withdrawnWords);
         modelFixtures.feedback(
                 modelFixtures.result(kept, developer, "Unrelated result"),
                 FeedbackDestination.PRACTICE_PAGE,
@@ -1933,6 +1940,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     .build());
         }
         var allStores = new PersonErasureAllStoresFixture(jdbc);
+        allStoresFixture = allStores;
         var firstDerived = targetDerived.getFirst();
         long firstWorkspace = firstDerived.workspaceId();
         recordMixedContext(otherDerived.getFirst());
@@ -2259,6 +2267,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         assertThat(row.path("user_agent").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY));
         assertThat(export.path("stores").toString()).doesNotContain(ADMIN_BROWSER);
         assertThreadResolutionOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
+        assertCardCommandOfAnotherDevelopersFeedbackShowsOnlyItsKeys(export, frozen, administratorId);
         // The copies are in another person's conversation: the export names them without their words.
         assertThat(export.path("stores").path("conversation_entry_feedback_copy"))
                 .hasSize(2)
@@ -2391,10 +2400,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         Map<String, Long> expectedReceipts = new TreeMap<>(counts);
         // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and
         // the copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
-        // of its review item already removed it. The result step's cascade already removed the advice sources, and the
+        // of its review item or feedback already removed it. The result step's cascade already removed the advice
+        // sources, and the
         // mentor request step's cascade the reply coverage. The team keeps the captured work of a submitted version.
         for (String store : List.of(
                 "review_item_copied_identity",
+                "feedback_copied_identity",
                 "practice_advice_source",
                 "identity_restriction",
                 "privacy_journal",
@@ -2641,6 +2652,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             var copiedResult = practiceResultRepository
                     .findById(derived.practiceResultIds().getFirst())
                     .orElseThrow();
+            modelFixtures.copied(copiedResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
             resultMarks.saveAndFlush(ResultMark.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(copiedResult.getWorkspaceId())
@@ -3257,6 +3269,41 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 toolResult,
                 job.getId(),
                 workspace.getId());
+    }
+
+    /** The person's own command exports whole; a command on another developer's feedback names only its keys. */
+    private void assertCardCommandOfAnotherDevelopersFeedbackShowsOnlyItsKeys(
+            JsonNode export, PersonScope frozen, long otherAccount) {
+        var commands = export.path("stores").path("card_command");
+        assertThat(commands)
+                .isNotEmpty()
+                .allSatisfy(row -> assertThat(row.has("command")).isTrue());
+        var first = commands.get(0);
+        var key = new PersonDataSelection.RowKey(Map.of(
+                "operation_id",
+                first.path("operation_id").asString(),
+                "workspace_id",
+                first.path("workspace_id").asString()));
+        var store = registry.stores().stream()
+                .filter(candidate -> candidate.store().equals("card_command"))
+                .findFirst()
+                .orElseThrow();
+        var rolledBack = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        rolledBack.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            ownerScope.ofJob(Objects.requireNonNull(frozen.accountId()));
+            assertThat(jdbc.update(
+                            "UPDATE feedback SET person_account_id=? WHERE id=? AND workspace_id=?",
+                            otherAccount,
+                            UUID.fromString(first.path("feedback_id").asString()),
+                            first.path("workspace_id").asLong()))
+                    .isOne();
+            assertThat(store.export(new PersonDataSelection(List.of(key)), frozen))
+                    .singleElement()
+                    .satisfies(row ->
+                            assertThat(row.propertyNames()).containsExactlyInAnyOrder("operation_id", "workspace_id"));
+        });
     }
 
     /**

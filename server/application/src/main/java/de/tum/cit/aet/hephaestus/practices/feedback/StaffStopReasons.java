@@ -1,12 +1,13 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import java.util.EnumSet;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The stop reasons as staff read them (ADR 0125 decision 4). What a person answered or set for themselves is private, so
+ * The stop reasons as staff read them (ADR 0125 decision 1). What a person answered or set for themselves is private, so
  * those reasons read as one with reasons that no person caused. A narrower group would still say that the person
  * answered or changed a setting.
  */
@@ -34,6 +35,16 @@ final class StaffStopReasons {
     /** Whether staff read that feedback was not sent, and not why. */
     static boolean folded(@Nullable FeedbackStopReason stored) {
         return stored != null && NOT_SENT_AGAIN.contains(stored);
+    }
+
+    /**
+     * Staff cannot infer a private answer from a missing note beside posted ones. Apply the same rule to every
+     * reason shown as NOT_SENT_AGAIN. A quiet conversation retains its chat turn, as a quiet composition does.
+     */
+    static boolean hidesCopy(
+            FeedbackDestination destination, @Nullable FeedbackStopReason feedback, @Nullable FeedbackStopReason copy) {
+        if (folded(feedback)) return destination == FeedbackDestination.ON_WORK;
+        return folded(copy);
     }
 
     static @Nullable FeedbackStopReason shown(@Nullable FeedbackStopReason stored) {

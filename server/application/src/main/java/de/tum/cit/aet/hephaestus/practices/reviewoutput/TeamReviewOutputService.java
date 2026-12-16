@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.reviewoutput;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.core.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
@@ -17,11 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
-import java.nio.charset.StandardCharsets;
-import java.time.DateTimeException;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,8 +51,8 @@ public class TeamReviewOutputService {
     private final ReviewContentStates contentStates;
 
     /**
-     * One page of the review's observations, newest first. Once the reviewed version ended, the observations are gone
-     * for every reader: 410, with no cause.
+     * One page of the review's observations, newest first. Once the reviewed version ended, or while a restriction
+     * withholds its source, the observations are gone for every reader: 410, with no cause.
      */
     @Transactional(readOnly = true)
     public CursorPageDTO<ReviewResultDTO> results(
@@ -91,10 +88,10 @@ public class TeamReviewOutputService {
         if (!contentStates.unavailable(workspaceId, List.of(review)).isEmpty())
             return Optional.of(
                     new MemberPage(team, review.getItemVersion(), review.getStatus(), false, List.of(), null));
-        var after = ResultCursor.decode(cursor);
+        var after = TimeUuidCursor.decode(cursor);
         var rows = after == null
                 ? output.findFirst(workspaceId, reviewId, size + 1)
-                : output.findAfter(workspaceId, reviewId, after.recordedAt(), after.resultId(), size + 1);
+                : output.findAfter(workspaceId, reviewId, after.at(), after.id(), size + 1);
         var page = rows.subList(0, Math.min(size, rows.size()));
         var ids = page.stream().map(PairResult::getResultId).toList();
         var loaded = results.findByWorkspaceIdAndIdIn(workspaceId, ids).stream()
@@ -111,7 +108,12 @@ public class TeamReviewOutputService {
                 review.getStatus(),
                 true,
                 presentation.memberResults(workspaceId, ordered),
-                rows.size() > size ? ResultCursor.of(page.getLast()).encode() : null));
+                rows.size() > size
+                        ? new TimeUuidCursor(
+                                        page.getLast().getRecordedAt(),
+                                        page.getLast().getResultId())
+                                .encode()
+                        : null));
     }
 
     /**
@@ -161,6 +163,9 @@ public class TeamReviewOutputService {
             shown.add(new ReviewProblemChangeDTO(
                     state, problem, state == ProblemBaselineState.ABSENT ? null : change.getPriorProblemId()));
         }
+        // Read again after the rows, as the page does: a version that ended or work withheld during this read shows
+        // no problem change.
+        if (!contentStates.unavailable(workspaceId, List.of(review, baseline)).isEmpty()) return notComparable;
         return new ReviewComparisonDTO(
                 reviewId,
                 baselineId,
@@ -178,39 +183,5 @@ public class TeamReviewOutputService {
         return output.findFirst(workspaceId, reviewId, Integer.MAX_VALUE).stream()
                 .map(PairResult::getResultId)
                 .collect(Collectors.toUnmodifiableSet());
-    }
-
-    /** A position in a review's observations; clients hand it back and never read it. */
-    record ResultCursor(Instant recordedAt, UUID resultId) {
-        private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59Z");
-
-        static ResultCursor of(PairResult row) {
-            return new ResultCursor(row.getRecordedAt(), row.getResultId());
-        }
-
-        String encode() {
-            return Base64.getUrlEncoder()
-                    .withoutPadding()
-                    .encodeToString((recordedAt + "|" + resultId).getBytes(StandardCharsets.UTF_8));
-        }
-
-        static @Nullable ResultCursor decode(@Nullable String cursor) {
-            if (cursor == null) return null;
-            try {
-                var parts = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|", 2);
-                if (parts.length != 2) throw invalid(null);
-                var recordedAt = Instant.parse(parts[0]);
-                // A time that PostgreSQL cannot hold is no position in the observations.
-                if (recordedAt.isBefore(Instant.EPOCH) || recordedAt.isAfter(LATEST)) throw invalid(null);
-                return new ResultCursor(recordedAt, UUID.fromString(parts[1]));
-            } catch (IllegalArgumentException | DateTimeException e) {
-                throw invalid(e);
-            }
-        }
-
-        private static ResponseStatusException invalid(@Nullable Throwable cause) {
-            return new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "The cursor is not valid. Reload the list and try again.", cause);
-        }
     }
 }

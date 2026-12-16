@@ -88,7 +88,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .jsonPath("$.contentDigest")
                 .isEmpty()
                 .jsonPath("$.answer")
-                .isEmpty()
+                .doesNotExist()
                 .jsonPath("$.basis")
                 .isArray();
     }
@@ -107,7 +107,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo("This page is past the end of the list. Ask for a lower page.");
     }
 
-    /** ADR 0125 decision 4: a staff feedback read says nothing of the developer's answer, whatever that answer is. */
+    /** ADR 0125 decision 1: a staff feedback read says nothing of the developer's answer, whatever that answer is. */
     @Test
     @WithAdminUser
     void shouldSayNothingOfADevelopersAnswerOnFeedbackThatNamesThem() {
@@ -120,9 +120,9 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     .jsonPath("$.person")
                     .exists()
                     .jsonPath("$.answer")
-                    .isEmpty()
+                    .doesNotExist()
                     .jsonPath("$.disagreedAt")
-                    .isEmpty();
+                    .doesNotExist();
         }
         // The removed filter changes nothing, so it selects nobody.
         for (String query : List.of("?disagreed=true", "?disagreed=false", "")) {
@@ -135,10 +135,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                     .expectBody()
                     .jsonPath("$.totalElements")
                     .isEqualTo(3)
-                    .jsonPath("$.content[*].disagreedAt")
-                    .value(times -> assertThat(times)
-                            .asInstanceOf(InstanceOfAssertFactories.LIST)
-                            .containsOnlyNulls());
+                    .jsonPath("$.content[0].disagreedAt")
+                    .doesNotExist();
         }
     }
 
@@ -185,7 +183,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     }
 
     /**
-     * ADR 0125 decision 4: what a person set for themselves is private. The same feedback, with only its stored reason
+     * ADR 0125 decision 1: what a person set for themselves is private. The same feedback, with only its stored reason
      * changed, gives staff the same bytes on every route, and a filter by the stored reason finds nothing.
      */
     @Test
@@ -245,22 +243,105 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .getResponseBody());
     }
 
-    /** Staff see that a copy was not sent, never an answer as the reason why. */
+    /** A note withheld for a private reason must leave no trace beside posted notes. */
     @Test
     @WithAdminUser
-    void shouldShowAndCountACopyThatWasNotSentWhileTheRestWas() {
-        var live = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        summary(live, FeedbackCopyState.WITHHELD, FeedbackStopReason.REACTED_DISAGREE);
+    void shouldShowNoNoteThatAnAnswerHeldBackWhileItsFeedbackWentOn() {
+        for (var reason : List.of(FeedbackStopReason.REACTED_DISAGREE, FeedbackStopReason.REACTED_NOT_APPLICABLE)) {
+            var live = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+            summary(live, FeedbackCopyState.WITHHELD, reason);
+            detail(live)
+                    .jsonPath("$.copies.length()")
+                    .isEqualTo(0)
+                    .jsonPath("$.copyCounts.withheld")
+                    .isEqualTo(0);
+        }
 
-        detail(live)
-                .jsonPath("$.copies.length()")
-                .isEqualTo(1)
-                .jsonPath("$.copies[0].state")
-                .isEqualTo("WITHHELD")
+        var capped = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        summary(capped, FeedbackCopyState.WITHHELD, FeedbackStopReason.VOLUME_CAPPED);
+        detail(capped)
                 .jsonPath("$.copies[0].stopReason")
-                .isEqualTo("NOT_SENT_AGAIN")
+                .isEqualTo("VOLUME_CAPPED")
                 .jsonPath("$.copyCounts.withheld")
                 .isEqualTo(1);
+
+        // Feedback that an answer held back as a whole reads as the composer's own withholding: its reason, and no
+        // text and no copy, which the composer's has none of either.
+        for (var reason : List.of(FeedbackStopReason.REACTED_DISAGREE, FeedbackStopReason.REACTED_NOT_APPLICABLE)) {
+            var whole = withheld(reason);
+            summary(whole, FeedbackCopyState.WITHHELD, reason);
+            sameAsTheComposersWithholding(whole);
+        }
+        sameAsTheComposersWithholding(composerWithheld());
+    }
+
+    private void sameAsTheComposersWithholding(Feedback parent) {
+        detail(parent)
+                .jsonPath("$.stopReason")
+                .isEqualTo("NOT_SENT_AGAIN")
+                .jsonPath("$.body")
+                .isEmpty()
+                .jsonPath("$.bodyPreview")
+                .isEmpty()
+                .jsonPath("$.textHidden")
+                .isEqualTo(false)
+                .jsonPath("$.copies.length()")
+                .isEqualTo(0)
+                .jsonPath("$.copyCounts.withheld")
+                .isEqualTo(0)
+                .jsonPath("$.contentDigest")
+                .isEmpty();
+    }
+
+    /** A practice-page piece has no copy on either path, and staff read neither its text nor its digest. */
+    @Test
+    @WithAdminUser
+    void shouldReadPracticePageFeedbackThatAnAnswerHeldBackAsTheComposersWithholding() {
+        for (var reason : List.of(
+                FeedbackStopReason.REACTED_DISAGREE,
+                FeedbackStopReason.REACTED_NOT_APPLICABLE,
+                FeedbackStopReason.COMPOSER_WITHHELD)) {
+            var parent = feedback.saveAndFlush(Feedback.builder()
+                    .id(UUID.randomUUID())
+                    .workspaceId(workspace.getId())
+                    .reviewId(reviewId)
+                    .itemId(itemId)
+                    .developerId(developerId)
+                    .destination(FeedbackDestination.PRACTICE_PAGE)
+                    .state(FeedbackState.WITHHELD)
+                    .stopReason(reason)
+                    .checks(Map.of(FeedbackCheckStage.AUTOMATIC, refusal(reason)))
+                    .body(reason == FeedbackStopReason.COMPOSER_WITHHELD ? null : "Private page text.")
+                    .createdAt(Instant.parse("2026-10-14T12:00:00Z"))
+                    .build());
+            detail(parent)
+                    .jsonPath("$.stopReason")
+                    .isEqualTo("NOT_SENT_AGAIN")
+                    .jsonPath("$.body")
+                    .isEmpty()
+                    .jsonPath("$.textHidden")
+                    .isEqualTo(true)
+                    .jsonPath("$.copies.length()")
+                    .isEqualTo(0)
+                    .jsonPath("$.contentDigest")
+                    .isEmpty();
+        }
+    }
+
+    /** As `CompositionPackages` stores a quiet review on the work: no summary, no note, so no text and no copy. */
+    private Feedback composerWithheld() {
+        return feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(workspace.getId())
+                .reviewId(reviewId)
+                .itemId(itemId)
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.WITHHELD)
+                .stopReason(FeedbackStopReason.COMPOSER_WITHHELD)
+                .checks(Map.of(FeedbackCheckStage.AUTOMATIC, refusal(FeedbackStopReason.COMPOSER_WITHHELD)))
+                .createdAt(Instant.parse("2026-10-14T12:00:00Z"))
+                .build());
     }
 
     private Feedback withheld(FeedbackStopReason reason) {

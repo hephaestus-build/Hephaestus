@@ -219,7 +219,8 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                /* sameItemOnly= */ true);
     }
 
     private void upsertMergeRequest(int number) {
@@ -257,6 +258,7 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
                 null,
                 null,
                 null,
-                null);
+                null,
+                /* sameItemOnly= */ true);
     }
 }

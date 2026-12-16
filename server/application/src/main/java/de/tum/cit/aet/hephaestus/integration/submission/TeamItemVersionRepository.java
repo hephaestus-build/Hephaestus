@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.integration.submission.dto.TeamVersionDTO;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +36,17 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
                     + " WHERE workspace_id = :workspaceId AND id = :itemId AND removed_at IS NULL",
             nativeQuery = true)
     Optional<String> findStandingItemKind(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+
+    /** The kinds of the workspace's standing items among the given ids. */
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository$ItemKindRow(i.id, i.kind)
+        FROM TeamItem i
+        WHERE i.workspaceId = :workspaceId AND i.id IN :itemIds AND i.removedAt IS NULL
+        """)
+    List<ItemKindRow> findStandingItemKinds(
+            @Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
+
+    record ItemKindRow(Long itemId, String kind) {}
 
     /**
      * The version if it is available now, by the database clock, and belongs to the workspace's standing item of this
@@ -217,6 +230,28 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
     }
 
     /**
+     * The accounts that submitted a version, in any state, of each of the workspace's items of {@code kind} among
+     * {@code itemIds}. A version whose submitter was erased names no one.
+     */
+    @Query(
+            value = "SELECT DISTINCT v.item_id AS \"itemId\", v.submitted_by AS \"accountId\""
+                    + " FROM team_item_version v"
+                    + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+                    + " WHERE v.workspace_id = :workspaceId AND i.kind = :kind AND v.item_id IN (:itemIds)"
+                    + " AND v.submitted_by IS NOT NULL",
+            nativeQuery = true)
+    List<Submitter> findSubmitters(
+            @Param("workspaceId") long workspaceId,
+            @Param("kind") String kind,
+            @Param("itemIds") Collection<Long> itemIds);
+
+    interface Submitter {
+        long getItemId();
+
+        long getAccountId();
+    }
+
+    /**
      * The title of each version of the workspace among {@code versionIds} that is available now, by the database clock,
      * on a team item that is not removed, and that has a title. One statement, so an end that commits beside it is
      * either read or not. A public constant, so the database tier runs this statement itself.
@@ -238,6 +273,27 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
 
         String getTitle();
     }
+
+    /**
+     * The team's versions after a position, newest submission first, in any state. A version is available as
+     * {@link #findAvailableSequence} reads it. Its title is read only then, because a version can expire before the job
+     * that ends it deletes the title.
+     */
+    @NativeQuery("SELECT v.id, v.item_id, v.sequence_number,"
+            + " CASE WHEN a.available THEN NULLIF(v.title, '') END AS title, v.submitted_at, a.available"
+            + " FROM team_item_version v"
+            + " JOIN team_item i ON i.id = v.item_id AND i.workspace_id = v.workspace_id"
+            + " CROSS JOIN LATERAL (SELECT v.state = 'AVAILABLE' AND v.expires_at > clock_timestamp()"
+            + " AND i.removed_at IS NULL AS available) a"
+            + " WHERE v.workspace_id = :workspaceId AND i.team_id = :teamId"
+            + " AND (v.submitted_at, v.id) < (:submittedAt, :versionId)"
+            + " ORDER BY v.submitted_at DESC, v.id DESC LIMIT :limit")
+    List<TeamVersionDTO> findOfTeamBefore(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("submittedAt") Instant submittedAt,
+            @Param("versionId") UUID versionId,
+            @Param("limit") int limit);
 
     /** The number of each version of the workspace among {@code versionIds} in its item, in any state. */
     @Query(

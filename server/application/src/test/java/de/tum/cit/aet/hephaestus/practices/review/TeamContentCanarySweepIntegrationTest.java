@@ -200,6 +200,10 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/practices/feedback/on-work",
                     "The team's board has no provider address. The route returns no bodies, and it drops"
                             + " team feedback (TeamAudience.FEEDBACK in DeliveredWorkFeedbackRepository)."),
+            Map.entry(
+                    W + "/practices/feedback/{feedbackId}/card/commands/{operationId}",
+                    "The seed has no command id to fill. CardCommandDTO holds a command's kind, state and dates, no"
+                            + " review content, and only for the reader's own feedback (CardCommandService.command)."),
             Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
             Map.entry(
                     W + "/practices/review-context",
@@ -266,6 +270,7 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
             Map.entry("/user/public-activity", "PublicActivityChoiceDTO: one flag."),
+            Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
             Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),

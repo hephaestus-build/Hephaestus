@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +77,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             "{\"type\":\"object\"}",
             "digest",
             "[]",
-            null);
+            null,
+            List.of(),
+            Instant.parse("2026-12-06T10:00:00Z"));
 
     /** A tool call of {@code check_package}, with the usage that the ledger row records. */
     private static final String ANSWER = """
@@ -218,7 +221,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                                 2_048,
                                 null,
                                 true))));
-        when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(workPlaces.vouches(any())).thenReturn(true);
@@ -249,7 +252,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
-                mock(TeamReviewWork.class));
+                mock(TeamReviewWork.class),
+                mock(TeamQuestionWork.class));
 
         review = seeds.sealed("MENTOR");
         seeds.event(review, "now()");
@@ -274,7 +278,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(request())
                 .containsEntry("state", "ANSWERED")
                 .containsEntry("end_reason", "REVIEWED")
-                .containsEntry("work_outcome", "NOTHING_TO_SAY");
+                .containsEntry("work_outcome", "NOTHING_TO_SAY")
+                .containsEntry("work_refusal", null);
         var calls = calls(id(attempt));
         assertThat(calls).hasSize(1);
         var call = calls.getFirst();
@@ -283,6 +288,26 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(number(call, "input_tokens")).isEqualTo(120L);
         assertThat(number(call, "output_tokens")).isEqualTo(30L);
         assertThat(refusals()).isEmpty();
+    }
+
+    /**
+     * An answer that the work place refuses settles the request as {@code CHECK_REFUSED}, and the request stores the
+     * step that refused it beside that outcome: a stop must keep its own reason.
+     */
+    @Test
+    void shouldStoreTheStepThatRefusedTheAnswer() throws Exception {
+        upstream.enqueue(answer());
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED, List.of("PUBLIC_HISTORY_CHANGED")));
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("work_outcome", "CHECK_REFUSED")
+                .containsEntry("work_refusal", "PUBLIC_HISTORY_CHANGED");
     }
 
     /**

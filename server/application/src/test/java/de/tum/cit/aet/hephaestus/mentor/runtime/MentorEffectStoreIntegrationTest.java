@@ -563,14 +563,15 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
 
     /** A person's question on the workspace's Slack binding, and its request. */
     private UUID slackRequest(long workspace, long account) {
-        UUID source = source(account, workspace, "SLACK", 7L, "PERSONAL", null);
-        return request(account, source, "SLACK", "PERSONAL", null, null);
+        UUID source = source(account, workspace, "SLACK", 7L, "PERSONAL", null, null);
+        return request(account, source, "SLACK", "PERSONAL", null, null, null);
     }
 
     /** A member's question in the team's thread, and its request. */
     private UUID teamRequest(long workspace, UUID team, long asker) {
-        UUID source = source(asker, workspace, "APP", null, "TEAM", team);
-        return request(asker, source, "APP", "TEAM", team, workspace);
+        UUID review = MentorReviewFixture.reviewRow(owner, workspace);
+        UUID source = source(asker, workspace, "APP", null, "TEAM", team, review);
+        return request(asker, source, "APP", "TEAM", team, workspace, review);
     }
 
     private UUID source(
@@ -579,14 +580,24 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
             String transport,
             @Nullable Long binding,
             String ownerKind,
-            @Nullable UUID team) {
+            @Nullable UUID team,
+            @Nullable UUID review) {
         UUID source = UUID.randomUUID();
         owner.update(
                 """
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id)
-                VALUES (?, ?, ?, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?)
-                """, source, account, binding, workspace, UUID.randomUUID().toString(), transport, ownerKind, team);
+                    producer, revision, state, transport, owner_kind, team_id, review_id)
+                VALUES (?, ?, ?, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?, ?)
+                """,
+                source,
+                account,
+                binding,
+                workspace,
+                UUID.randomUUID().toString(),
+                transport,
+                ownerKind,
+                team,
+                review);
         return source;
     }
 
@@ -596,16 +607,17 @@ class MentorEffectStoreIntegrationTest extends BaseIntegrationTest {
             String transport,
             String ownerKind,
             @Nullable UUID team,
-            @Nullable Long workspace) {
+            @Nullable Long workspace,
+            @Nullable UUID review) {
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
                     scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, team_id, workspace_id)
+                    owner_kind, team_id, workspace_id, review_id)
                 VALUES (?, ?, ?, 1, 'OPEN', ?, 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'provider-event:1', 0, ?, ?, ?)
-                """, request, account, source, transport, ownerKind, team, workspace);
+                    '1700000000.000100', 'provider-event:1', 0, ?, ?, ?, ?)
+                """, request, account, source, transport, ownerKind, team, workspace, review);
         return request;
     }
 

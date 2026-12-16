@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
@@ -52,12 +53,18 @@ public class FeedbackPublicHistory {
     private final FeedbackCopyRepository copies;
     private final ProblemIdentityQuery problemIdentities;
     private final MirroredThreadStateQuery mirroredThreads;
+    private final FeedbackCopiedIdentities copied;
 
     public record AuthorizedSupport(UUID resultId, String practiceSlug, HistoryCustody custody) {}
 
     /** The identity of each of {@code problemIds} that has one, read in one query for a page of the history. */
     public Map<UUID, String> identities(long workspaceId, Collection<UUID> problemIds) {
         return problemIds.isEmpty() ? Map.of() : problemIdentities.identities(workspaceId, problemIds);
+    }
+
+    /** The people that each of these pieces' own copy record names, read in one query for a page of the history. */
+    public Map<UUID, List<PersonCopyIdentity>> recordedPeople(long workspaceId, Collection<UUID> feedbackIds) {
+        return copied.recorded(workspaceId, feedbackIds);
     }
 
     /**

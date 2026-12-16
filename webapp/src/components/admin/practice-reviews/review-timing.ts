@@ -67,12 +67,20 @@ export const REVIEW_STAGES: readonly ReviewStageDef[] = [
 ];
 
 /** A stage's timing once it measured at least one review. */
-export type MeasuredTiming = ReviewTimingStage & { medianSeconds: number; p90Seconds: number };
+export type MeasuredTiming = ReviewTimingStage & {
+	count: number;
+	medianSeconds: number;
+	p90Seconds: number;
+};
 
-/** The timing when it measured at least one review; otherwise there is nothing to say. */
-export function measured(stage: ReviewTimingStage): MeasuredTiming | undefined {
-	return stage.count > 0 && stage.medianSeconds !== null && stage.p90Seconds !== null
-		? { ...stage, medianSeconds: stage.medianSeconds, p90Seconds: stage.p90Seconds }
+/** The timing when it measured at least one review and is shown; otherwise it has no figure. */
+export function measured({
+	count,
+	medianSeconds,
+	p90Seconds,
+}: ReviewTimingStage): MeasuredTiming | undefined {
+	return count !== null && count > 0 && medianSeconds !== null && p90Seconds !== null
+		? { count, medianSeconds, p90Seconds }
 		: undefined;
 }
 

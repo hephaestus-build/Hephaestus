@@ -915,6 +915,7 @@ for (const [reason, ask] of [
 		/Run a search over the whole checkout for what the result says is absent/u,
 	],
 	["absence_hits_unexplained", /Say in the result what the matches of the search are/u],
+	["absence_unbounded", /name that content as the limit in evidence\.search\.boundary/u],
 ] as const) {
 	void test(`an absence refused as ${reason} gets its own correction`, async () => {
 		const ended = await runTeam(DESIGN_SNAPSHOT, BOUNDED, true, {

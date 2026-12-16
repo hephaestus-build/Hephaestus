@@ -1,10 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.core.time.TimeBucketParams;
-import de.tum.cit.aet.hephaestus.core.time.TimeBuckets;
 import de.tum.cit.aet.hephaestus.core.time.TimeRange;
 import de.tum.cit.aet.hephaestus.core.time.TimeRangeFilterParams;
+import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewHealthDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewOverviewDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewQueueDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewTimingDTO;
@@ -40,13 +39,17 @@ import org.springframework.web.bind.annotation.RequestParam;
 @RequireAtLeastWorkspaceAdmin
 public class ReviewOverviewController {
 
-    static final String ALL_TIME_DESCRIPTION = "True counts all of the workspace's practice reviews: from the first"
-            + " one's request, whatever from says, so the range may span more than 400 days. The response's from says"
-            + " where it started.";
+    static final String ALL_TIME_DESCRIPTION = "True counts all of the workspace's practice reviews: from the UTC"
+            + " day of the first one's request, whatever from says, so the range may span more than 400 days. The"
+            + " response's from says where it started.";
+
+    private static final String WHOLE_DAYS = " The range is widened to whole UTC days: from rounds down and to rounds"
+            + " up to a UTC midnight, and the response's from and to give the range counted.";
 
     private final ReviewOverviewService overviewService;
     private final ReviewTimingService timingService;
     private final ReviewQueueService queueService;
+    private final ReviewHealthService healthService;
     private final Clock clock;
 
     @GetMapping("/overview")
@@ -54,26 +57,24 @@ public class ReviewOverviewController {
             summary = "Count practice reviews, results and feedback in a time range",
             description = "In total, over time and by practice. Reviews count by when they were created, a team"
                     + " review that the reader cannot read by the UTC day of it, results by when they were recorded"
-                    + " and feedback by when it was created, as the review,"
-                    + " result and feedback lists filter them. The range is split into days, weeks or months,"
-                    + " by its length, in the given time zone.",
+                    + " and feedback by when it was created. The range is split into UTC days, weeks or months, by"
+                    + " its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it."
+                    + " Queued and running counts are exact." + WHOLE_DAYS,
             operationId = "getReviewOverview")
     @ApiResponse(responseCode = "200", description = "Practice reviews counted")
     @ApiResponse(
             responseCode = "400",
-            description = "Invalid range or time zone",
+            description = "Invalid range",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                             schema = @Schema(implementation = ProblemDetail.class)))
     public ResponseEntity<ReviewOverviewDTO> getPracticeReviewOverview(
             WorkspaceContext workspaceContext,
-            @ParameterObject TimeBucketParams range,
+            @ParameterObject TimeRangeFilterParams range,
             @Parameter(description = ALL_TIME_DESCRIPTION) @RequestParam(defaultValue = "false") boolean allTime) {
-        TimeBuckets buckets = allTime
-                ? range.toBuckets(overviewService.allTime(workspaceContext.id(), range.to()))
-                : range.toBuckets(clock);
-        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), buckets));
+        TimeRange counted = allTime ? overviewService.allTime(workspaceContext.id(), range.to()) : range.toRange(clock);
+        return ResponseEntity.ok(overviewService.overview(workspaceContext.id(), counted));
     }
 
     @GetMapping("/timing")
@@ -81,8 +82,8 @@ public class ReviewOverviewController {
             summary = "Measure how long each stage of the practice reviews in a time range took",
             description = "The median and 90th percentile of each stage, over the reviews created in the range,"
                     + " and the reviews that need a look. A team review that the reader cannot read is left out, as"
-                    + " its stage times are exact. Queue waits and budget holds are"
-                    + " counted as they stand now, whenever the review was requested.",
+                    + " its stage times are exact. A stage measured on 1 to 4 reviews is null. Queue waits and"
+                    + " budget holds are counted as they stand now, whenever the review was requested." + WHOLE_DAYS,
             operationId = "getReviewTiming")
     @ApiResponse(responseCode = "200", description = "Practice reviews measured")
     @ApiResponse(
@@ -111,5 +112,12 @@ public class ReviewOverviewController {
     @ApiResponse(responseCode = "200", description = "Practice review queue returned")
     public ResponseEntity<ReviewQueueDTO> getPracticeReviewQueue(WorkspaceContext workspaceContext) {
         return ResponseEntity.ok(queueService.queue(workspaceContext.id()));
+    }
+
+    @GetMapping("/health")
+    @Operation(summary = "Show current practice review health problems", operationId = "getReviewHealth")
+    @ApiResponse(responseCode = "200", description = "Practice review health problems returned")
+    public ResponseEntity<ReviewHealthDTO> getPracticeReviewHealth(WorkspaceContext workspaceContext) {
+        return ResponseEntity.ok(new ReviewHealthDTO(healthService.health(workspaceContext)));
     }
 }

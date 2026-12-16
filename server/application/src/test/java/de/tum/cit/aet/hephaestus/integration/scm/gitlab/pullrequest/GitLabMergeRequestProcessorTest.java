@@ -13,6 +13,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
@@ -36,6 +37,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmEventIdentity;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemIdentity;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhookLabel;
@@ -44,6 +47,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.dto.GitLabWebhook
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -130,7 +134,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 userRepository,
                 labelRepository,
                 properties,
-                eventPublisher);
+                eventPublisher,
+                new GitLabItemIdentity(new SimpleMeterRegistry()));
 
         gitLabProvider = new IdentityProvider();
         gitLabProvider.setId(PROVIDER_ID);
@@ -178,7 +183,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        any()))
+                        any(),
+                        anyBoolean()))
                 .thenReturn(1);
 
         // upsertUser is void - no stubbing needed
@@ -237,7 +243,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                         any(),
                         any(),
                         any(),
-                        any());
+                        any(),
+                        anyBoolean());
     }
 
     @Nested
@@ -664,7 +671,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             eq(author.getId()),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -854,10 +862,238 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
 
             // No PullRequestCreated/PullRequestUpdated events for stale webhooks
             verify(eventPublisher, never()).publishEvent(any());
+        }
+    }
+
+    /** GitLab can create an item at the number of a deleted one, whose row the mirror still holds (#6210). */
+    @Nested
+    class NumberHeldByAnotherMergeRequest {
+
+        private PullRequest anotherMergeRequest(String updatedAt) {
+            PullRequest other = createPullRequestEntity();
+            other.setNativeId(RAW_MR_ID + 1);
+            other.setTitle("The deleted merge request");
+            other.setHeadRefOid("c".repeat(40));
+            other.setUpdatedAt(Instant.parse(updatedAt));
+            return other;
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "open, opened",
+            "update, opened",
+            "close, closed",
+            "reopen, opened",
+            "merge, merged",
+            "approved, opened",
+            "unapproved, opened"
+        })
+        void shouldRefuseAnEqualDatedHookWhenItsNumberHoldsAnotherMergeRequest(String action, String state) {
+            PullRequest other = anotherMergeRequest("2024-01-15T10:00:00Z");
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.of(other));
+            GitLabMergeRequestEventDTO event = createEvent(action, state, false);
+
+            PullRequest result = switch (action) {
+                case "close" -> processor.processClosed(event, createContext());
+                case "reopen" -> processor.processReopened(event, createContext());
+                case "merge" -> processor.processMerged(event, createContext());
+                case "approved" -> processor.processApproved(event, createContext());
+                case "unapproved" -> processor.processUnapproved(event, createContext());
+                default -> processor.process(event, createContext());
+            };
+
+            assertThat(result).isNull();
+            assertThat(other.getTitle()).isEqualTo("The deleted merge request");
+            assertThat(other.getState()).isEqualTo(Issue.State.OPEN);
+            assertThat(other.getHeadRefOid()).isEqualTo("c".repeat(40));
+            verifyNoCoreWrite();
+            verify(pullRequestRepository, never()).save(any(PullRequest.class));
+            verifyNoInteractions(eventPublisher, gitLabUserService);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"2024-01-15T09:00:00Z", "2024-01-15T10:00:00Z", "2024-01-15T11:00:00Z"})
+        void shouldRefuseASyncReadOfAnyVersionWhenItsNumberHoldsAnotherMergeRequest(String storedVersion) {
+            PullRequest other = anotherMergeRequest(storedVersion);
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.of(other));
+
+            var result = processor.processFromSync(createSyncData(), ProcessingContext.forSync(1L, testRepo));
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            assertThat(other.getTitle()).isEqualTo("The deleted merge request");
+            verifyNoCoreWrite();
+            verify(pullRequestRepository, never()).save(any(PullRequest.class));
+            verifyNoInteractions(eventPublisher, gitLabUserService);
+        }
+
+        @Test
+        void shouldRefuseAHookWhenAnotherMergeRequestTookTheEmptyNumberFirst() {
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.empty());
+            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.of(anotherMergeRequest("2024-01-15T10:00:00Z")));
+            whenTheGuardedWriteIsRefused();
+
+            PullRequest result = processor.process(createEvent("open", "opened", false), createContext());
+
+            assertThat(result).isNull();
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void shouldRefuseASyncReadWhenAnotherMergeRequestTookTheEmptyNumberFirst() {
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.empty());
+            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.of(anotherMergeRequest("2024-01-15T10:00:00Z")));
+            whenTheGuardedWriteIsRefused();
+
+            var result = processor.processFromSync(createSyncData(), ProcessingContext.forSync(1L, testRepo));
+
+            assertThat(result).isInstanceOf(GitLabItemWrite.HeldByAnother.class);
+            verifyNoInteractions(eventPublisher);
+        }
+
+        @Test
+        void shouldGiveAHookAboutAnotherMergeRequestNoStoredVersion() {
+            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.of(anotherMergeRequest("2024-01-15T10:00:00Z")));
+
+            assertThat(processor.storedVersion(testRepo, MR_IID, RAW_MR_ID)).isEmpty();
+            assertThat(processor.storedVersion(testRepo, MR_IID, RAW_MR_ID + 1)).isPresent();
+        }
+
+        @Test
+        void shouldWriteOnlyTheRowOfItsOwnMergeRequest() {
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.empty());
+            when(pullRequestRepository.findByRepositoryIdAndNumber(REPO_ID, MR_IID))
+                    .thenReturn(Optional.of(createPullRequestEntity()));
+
+            processor.processFromSync(createSyncData(), ProcessingContext.forSync(1L, testRepo));
+            processor.process(createEvent("open", "opened", false), createContext());
+
+            verify(pullRequestRepository, times(2))
+                    .upsertCore(
+                            anyLong(),
+                            anyLong(),
+                            anyInt(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyLong(),
+                            any(),
+                            any(),
+                            anyBoolean(),
+                            anyBoolean(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            eq(true));
+        }
+
+        private void whenTheGuardedWriteIsRefused() {
+            when(pullRequestRepository.upsertCore(
+                            anyLong(),
+                            anyLong(),
+                            anyInt(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyLong(),
+                            any(),
+                            any(),
+                            anyBoolean(),
+                            anyBoolean(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            eq(true)))
+                    .thenReturn(0);
+        }
+
+        private void verifyNoCoreWrite() {
+            verify(pullRequestRepository, never())
+                    .upsertCore(
+                            anyLong(),
+                            anyLong(),
+                            anyInt(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyLong(),
+                            any(),
+                            any(),
+                            anyBoolean(),
+                            anyBoolean(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            any(),
+                            anyBoolean());
         }
     }
 
@@ -877,7 +1113,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     .thenReturn(author);
 
             var syncData = createSyncData();
-            PullRequest result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            PullRequest result = processor
+                    .processFromSync(syncData, ProcessingContext.forSync(1L, testRepo))
+                    .item();
 
             assertThat(result).isNotNull();
             assertThat(result.getProvider()).isEqualTo(gitLabProvider);
@@ -916,7 +1154,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -1253,7 +1492,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -1356,7 +1596,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
 
         @Test
@@ -1426,9 +1667,9 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                     null // closingIssueNumbers
                     ,
                     null);
-            PullRequest result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
+            var result = processor.processFromSync(syncData, ProcessingContext.forSync(1L, testRepo));
 
-            assertThat(result).isNull();
+            assertThat(result).isInstanceOf(GitLabItemWrite.Skipped.class);
         }
 
         @Test
@@ -1692,7 +1933,8 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                             any(),
                             any(),
                             any(),
-                            any());
+                            any(),
+                            anyBoolean());
         }
     }
 

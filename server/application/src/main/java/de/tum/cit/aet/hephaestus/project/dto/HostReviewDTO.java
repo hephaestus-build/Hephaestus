@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.project.dto;
 
 import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.core.web.OpenWireCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SubmittedSnapshots.ElementRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamReviewObservations;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -14,8 +15,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A team review as an editor host shows it. The server writes every text, so a host shows each as it is and interprets
- * no status, outcome or severity name.
+ * A team review as an editor host shows it. A host can use the outcome and severity codes to style the
+ * server's text. It shows the text even when it does not recognize a code.
  */
 public record HostReviewDTO(
         @NonNull UUID reviewId,
@@ -60,6 +61,31 @@ public record HostReviewDTO(
                         .toList());
     }
 
+    @OpenWireCode
+    public enum Outcome {
+        MET,
+        NOT_MET,
+        DOES_NOT_APPLY,
+        COULD_NOT_DETERMINE
+    }
+
+    @OpenWireCode
+    public enum Severity {
+        CRITICAL,
+        MAJOR,
+        MINOR,
+        TRIVIAL
+    }
+
+    private static <E extends Enum<E>> E code(Class<E> type, String name) {
+        try {
+            return Enum.valueOf(type, name);
+        } catch (IllegalArgumentException unknown) {
+            throw new IllegalArgumentException(
+                    "Unknown host review " + type.getSimpleName().toLowerCase(Locale.ROOT) + " " + name, unknown);
+        }
+    }
+
     /** The catalog text for one name of the status, outcome or severity sets of {@link TeamReviewObservations}. */
     public static String text(String group, String name) {
         return MentoringCopy.text(
@@ -73,6 +99,7 @@ public record HostReviewDTO(
     public record HostReviewObservationDTO(
             @NonNull UUID observationId,
             @NonNull String practiceName,
+            @NonNull Outcome outcome,
             @NonNull String outcomeText,
             @Nullable String summary,
             @NonNull Instant recordedAt,
@@ -84,12 +111,16 @@ public record HostReviewDTO(
             return new HostReviewObservationDTO(
                     observation.observationId(),
                     observation.practiceName(),
+                    code(Outcome.class, observation.outcome()),
                     text("outcome", observation.outcome()),
                     observation.summary(),
                     observation.recordedAt(),
                     observation.problems().stream()
                             .map(problem -> new HostReviewProblemDTO(
-                                    problem.problemId(), text("severity", problem.severity()), problem.summary()))
+                                    problem.problemId(),
+                                    code(Severity.class, problem.severity()),
+                                    text("severity", problem.severity()),
+                                    problem.summary()))
                             .toList(),
                     observation.anchors().stream()
                             .map(anchor -> {
@@ -108,6 +139,7 @@ public record HostReviewDTO(
 
     public record HostReviewProblemDTO(
             @NonNull UUID problemId,
+            @NonNull Severity severity,
             @NonNull String severityText,
             @Nullable String summary) {}
 

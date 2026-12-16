@@ -48,6 +48,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.ObjectMapper;
 
 /** One leased attempt of a team review, from prepare to its commit (RV3 § 2; V24, V25). */
@@ -151,7 +152,8 @@ class TeamSealHandlerTest {
             outcomes.add(Objects.requireNonNull(counter.getId().getTag("outcome")));
         }
         assertThat(outcomes)
-                .containsExactlyInAnyOrder("WRITTEN", "ANSWER_INVALID", "NOTHING_TO_SAY", "NOT_ENABLED", "TOO_LARGE");
+                .containsExactlyInAnyOrder(
+                        "WRITTEN", "ANSWER_INVALID", "NOTHING_TO_SAY", "NOT_ENABLED", "TOO_LARGE", "OUTPUT_LIMIT");
         var reasons = new TreeSet<String>();
         for (var counter : meters.find(MentorMetrics.REVISIT_REFUSED).counters()) {
             assertThat(counter.count()).isZero();
@@ -273,7 +275,51 @@ class TeamSealHandlerTest {
         handler.run(lease);
 
         verify(calls, times(2)).ask(any());
+        verify(calls, never()).ask(argThat(ReviewModelCalls.Call::lean));
         verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+    }
+
+    /**
+     * A reasoning model can spend the whole output limit on its reasoning. The same call would be cut again, so the call
+     * after a cut reply asks for the least reasoning, and its reply is posted.
+     */
+    @Test
+    void shouldCallLeanAfterAReplyThatTheOutputLimitCut() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Cut(), valid());
+
+        handler.run(lease);
+
+        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(2)).ask(asked.capture());
+        assertThat(asked.getAllValues()).extracting(ReviewModelCalls.Call::lean).containsExactly(false, true);
+        verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
+    }
+
+    /**
+     * A lean call that the limit cuts again leaves no reply to post. The post stays silent with its own outcome, never
+     * as an invalid reply, so an admin sees that the model's limit or effort needs a change.
+     */
+    @Test
+    void shouldStaySilentAsOutputLimitWhenTheLeanCallIsCutToo() {
+        prepared();
+        packet();
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Cut());
+
+        handler.run(lease);
+
+        verify(calls, times(TeamSealHandler.CALLS)).ask(any());
+        verify(attempts)
+                .commit(
+                        lease,
+                        new Outcome.Reviewed(new ReviewDecision(
+                                null, ReviewOutcome.OUTPUT_LIMIT, null, ReviewOutcome.OUTPUT_LIMIT)));
+        assertThat(meters.get(MentorMetrics.TEAM_POST)
+                        .tag("outcome", "OUTPUT_LIMIT")
+                        .counter()
+                        .count())
+                .isOne();
     }
 
     /** V25: after the second reply fails, the post stays silent and the decision records why. */

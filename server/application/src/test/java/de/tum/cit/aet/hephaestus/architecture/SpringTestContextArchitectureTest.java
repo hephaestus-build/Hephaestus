@@ -55,6 +55,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("core.privacy.LeftoverOutlineErasureIntegrationTest", "outline-enabled"),
             assignment("conversation.OutlineSourceErasureIntegrationTest", "outline-enabled"),
             assignment("conversation.TeamQuestionIntegrationTest", "team-question-answers"),
+            assignment("mentor.runtime.TeamQuestionAnswerIntegrationTest", "team-question-answer-turn"),
             assignment("core.privacy.PrivacyJournalOutageIntegrationTest", "privacy-journal-bucket"),
             assignment("core.privacy.PrivacyJournalReplyIntegrationTest", "privacy-journal-bucket"),
             assignment(
@@ -84,6 +85,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.mcp.McpWriteToolsIntegrationTest", "dev-login"),
             assignment("core.auth.webauthn.PasskeyLifecycleIntegrationTest", "required-passkeys"),
             assignment("core.auth.webauthn.TestInstanceAssuranceIntegrationTest", "test-instance-assurance"),
+            assignment("integration.core.consumer.ProviderEventContentionIntegrationTest", "outline-enabled"),
             assignment("integration.core.oauth.SlackOAuthCallbackConflictIntegrationTest", "slack-signed"),
             assignment("integration.core.sync.api.SyncControllerIntegrationTest", "sync-controller-focused"),
             assignment("practices.repository.PracticeRepositorySyncIntegrationTest", "practice-repository-checkout"),
@@ -156,6 +158,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("practices.review.feedbackmode.FeedbackModeReviewIntegrationTest", "review-feedbackmodereview"),
             assignment("practices.scan.ScanReportIntegrationTest", "review-scanreport"),
             assignment("practices.review.TeamContentCanarySweepIntegrationTest", "review-content-canary-sweep"),
+            assignment("practices.review.ReviewContentStateIntegrationTest", "review-detail-version-race"),
             assignment("observability.ScrapeContractIntegrationTest", "scrape-contract"),
             assignment("performance.SignedInApiReadCostIntegrationTest", "signed-in-read-cost"),
             assignment("productfeedback.ProductFeedbackEmailIntegrationTest", "email-capture"),
@@ -198,8 +201,16 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "real recovery profile, manifest binding and lifecycle ordering before scheduler and consumer startup"),
             Map.entry(
                     "team-question-answers",
-                    "real question route, tenancy, locks and erasure with a recording mentor port, which no module"
-                            + " implements yet"),
+                    "real question route, tenancy, locks and erasure with a recording mentor port in place of the"
+                            + " mentor's own"),
+            Map.entry(
+                    "team-question-answer-turn",
+                    "real claim, read, send fence and commit of a team question's answer, with one fixed review route"
+                            + " and a discussion port that hides a chosen result from the members"),
+            Map.entry(
+                    "review-detail-version-race",
+                    "real review detail route with person-data suppression spied to end the submitted version between"
+                            + " the detail's availability read and its attribution check"),
             Map.entry(
                     "personal-goal-export-race",
                     "real account HTTP and export worker with a pause after assembling the export or reading the goal"),
@@ -435,6 +446,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "practices.mcp.McpInsightToolsIntegrationTest",
             "practices.mcp.McpPracticeToolsIntegrationTest",
             "practices.mcp.McpWriteToolsIntegrationTest",
+            "integration.core.consumer.ProviderEventContentionIntegrationTest",
             "integration.core.oauth.SlackOAuthCallbackConflictIntegrationTest",
             "integration.outline.OutlineFrameworkRegistrationIntegrationTest",
             "integration.outline.collection.OutlineCollectionAdminControllerIntegrationTest",

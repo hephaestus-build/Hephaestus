@@ -116,6 +116,7 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Function;
+import org.assertj.core.api.SoftAssertions;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -359,7 +360,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewProperties(true),
                 meters,
                 mock(MentorTeamAttempts.class),
-                mock(TeamReviewWork.class));
+                mock(TeamReviewWork.class),
+                mock(TeamQuestionWork.class));
     }
 
     @AfterEach
@@ -493,6 +495,74 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(posts(review)).as("a later send").hasSize(1);
             assertThat(feedback(review)).hasSize(1);
             assertThat(asked).hasSize(2);
+        }
+    }
+
+    /**
+     * Case 3b: an attempt stages a NOT_MET result and is lost before its seal. The next attempt finds every practice
+     * ended, so it seals what the lost attempt staged without a new capture, as {@code ReviewAttemptPreparation}
+     * completes it without execution. The staged finding still reaches its author: the seal writes the work place,
+     * its prompt reads and is vouched for under the lost attempt's capture, and the Mentor's answer is checked and
+     * delivered on the work.
+     */
+    @Test
+    void shouldComposeAWorkPlaceReviewThatAReSealAdmittedWithoutANewCapture() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            stage(review, request(review, notMetCandidate(SUMMARY)));
+            var job = jobs.findById(review.identity().jobId()).orElseThrow();
+            int resealing = RuntimeJobTestData.retry(jdbc, job);
+            assertThat(resealing).as("the attempt after the lost one").isOne();
+            var identity = new ResultAdmissionService.AdmissionIdentity(
+                    job.getId(), review.workspaceId(), resealing, job.getRunId());
+            openTheGate(review);
+            boolean tookStaged;
+            try {
+                tookStaged = admission.sealUnmeasured(
+                        identity, SealResultsRequestDTO.ofServer(review.reviewId(), job.getId(), resealing));
+            } finally {
+                producers.setAllowMentorBeforeAdviceErasure(false);
+                producers.setMentorWorkspaceIds(Set.of());
+            }
+            close(review);
+            var sealed = jobs.findById(job.getId()).orElseThrow();
+            assertThat(tookStaged)
+                    .as("the seal admits the lost attempt's staged result")
+                    .isTrue();
+            assertThat(resultOutcomes(review)).containsExactly("NOT_MET");
+            assertThat(sealed.getAdmissionAttempt()).isEqualTo(resealing);
+            var ref = new SealedReviewRef(
+                    review.workspaceId(),
+                    review.reviewId(),
+                    job.getId(),
+                    Objects.requireNonNull(sealed.getAdmissionDigest()));
+
+            var soft = new SoftAssertions();
+            soft.assertThat(producer(review)).as("producer").containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
+            soft.assertThat(owner.queryForObject(
+                            "SELECT count(*) FROM review_composition_basis WHERE job_id = ?",
+                            Integer.class,
+                            job.getId()))
+                    .as("the seal keeps the composition inputs")
+                    .isOne();
+            soft.assertThat(handoffs(review))
+                    .as("the seal writes the work place's handoff")
+                    .isOne();
+            soft.assertThat(workPlaces.prompt(ref))
+                    .as("the work place's prompt")
+                    .isPresent();
+            soft.assertThat(workPlaces.vouches(ref))
+                    .as("the captured inputs still vouch for a prompt")
+                    .isTrue();
+            soft.assertThat(intake.admit(review.developerId(), 20)).as("intake").isOne();
+            model = this::raise;
+            runner.run(review.developerId());
+            soft.assertThat(requests(review)).as("the Mentor's request").containsExactly("ANSWERED REVIEWED SUBMITTED");
+            drain();
+            soft.assertThat(feedback(review))
+                    .as("the author's feedback")
+                    .extracting(Feedback::body)
+                    .containsExactly(SUMMARY);
+            soft.assertAll();
         }
     }
 
@@ -889,8 +959,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Three reviews of one author, each of another pull request. A second person's words are in the first pull request
-     * only. When that person is erased, the first review's result goes, and the author keeps the two others: neither
-     * copied the person's words. The mentor's feedback on them goes, because its text came after the read of the first.
+     * only. When that person is erased, the first review's result and feedback go, and the author keeps those of the two
+     * others: neither copied the person's words. The mentor's feedback names the people that its own call read.
      */
     @ParameterizedTest
     @CsvSource({
@@ -926,7 +996,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                     if (reader == Reader.MENTOR_WORK_CALL)
                         assertThat(reviews.stream().map(this::feedbackLeft).toList())
                                 .as("feedback left of the three reviews")
-                                .containsExactly(0, 0, 0);
+                                .containsExactly(0, 1, 1);
                 }
             }
         }
@@ -934,8 +1004,9 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     /**
      * The read after the seal puts the person on the job's receipt, and the receipt expires long before the feedback.
-     * The next review of the same work takes the person over from the receipt, so a later erasure still finds both
-     * reviews' feedback. It also deletes the next review's result, whose record now names the person.
+     * The next review of the same work takes the person over from the receipt, so a later erasure still finds its
+     * feedback and its result: their records now name the person. The second review's feedback stays: its own record
+     * names the people that its call read, as when the receipts are kept.
      */
     @Test
     void shouldDeleteTheFeedbackOfRepeatedReviewsAfterTheirReceiptsExpired() {
@@ -960,7 +1031,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
                     assertThat(reviews.stream().map(this::feedbackLeft).toList())
                             .as("feedback left of the three reviews")
-                            .containsExactly(0, 0, 0);
+                            .containsExactly(0, 1, 0);
                     assertThat(reviews.stream().map(this::resultsLeft).toList())
                             .as("results left of the three reviews")
                             .containsExactly(0, 1, 0);

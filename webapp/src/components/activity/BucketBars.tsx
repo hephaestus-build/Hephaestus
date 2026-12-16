@@ -7,13 +7,14 @@ import { formatUtcShortDay } from "@/lib/dates";
 import { capitalise } from "@/lib/text";
 
 import {
+	BUCKET_SIZE_DEFS,
 	type BucketSize,
 	bucketLabel,
 	type DateSpan,
 	startLabel,
 	trackRows,
-	utcWeekLabel,
-	utcWeekStartLabel,
+	utcBucketLabel,
+	utcStartLabel,
 } from "./activity-buckets";
 import {
 	BAR_RADIUS,
@@ -26,11 +27,16 @@ import {
 } from "./activity-chart";
 
 export interface BucketBarsProps {
-	/** One count per bucket, oldest first, each keyed by its start in milliseconds. */
-	rows: readonly { start: number; count: number }[];
+	/**
+	 * One count per bucket, oldest first, each keyed by its start in milliseconds; `null` for a
+	 * count the server withholds.
+	 */
+	rows: readonly { start: number; count: number | null }[];
 	bucket: BucketSize;
-	/** Activity weeks are grouped in UTC; other callers keep their existing local bucket basis. */
-	utcWeeks?: boolean;
+	/** The buckets start at UTC midnight, and are named by their UTC days. */
+	utc?: boolean;
+	/** What a withheld bucket reads as, in its tooltip and under the chart. */
+	withheldLabel?: string;
 	/** The span the counts were read for, which the tooltip clips a partial bucket to. */
 	span: DateSpan | undefined;
 	/** What a bar counts, in the tooltip: "Merged", "Reviews". */
@@ -45,11 +51,18 @@ export interface BucketBarsProps {
  * its last day, "Today" for a range that ends now. Only the peak carries its value; the tile's number and its sentence carry the rest, so
  * the chart is hidden from assistive technology.
  */
-export function BucketBars({ rows, bucket, span, name, fill, utcWeeks = false }: BucketBarsProps) {
+export function BucketBars({
+	rows,
+	bucket,
+	span,
+	name,
+	fill,
+	utc = false,
+	withheldLabel,
+}: BucketBarsProps) {
 	const nowMs = useNow();
 	const tracked = trackRows(rows);
 	const first = rows.at(0);
-	const utc = utcWeeks && bucket === "WEEK";
 	const today = utc ? new Date(nowMs).setUTCHours(0, 0, 0, 0) : startOfDay(nowMs).getTime();
 	// A span that ends before today, a custom range, names its last day instead of "Today".
 	let lastDay = "Today";
@@ -74,8 +87,11 @@ export function BucketBars({ rows, bucket, span, name, fill, utcWeeks = false }:
 						content={
 							<BarTooltip
 								name={name}
+								withheldLabel={withheldLabel}
 								bucketLabel={(start) =>
-									capitalise(utc ? utcWeekLabel(start, span) : bucketLabel(start, bucket, span))
+									capitalise(
+										utc ? utcBucketLabel(start, bucket, span) : bucketLabel(start, bucket, span),
+									)
 								}
 							/>
 						}
@@ -104,12 +120,15 @@ export function BucketBars({ rows, bucket, span, name, fill, utcWeeks = false }:
 				<div className="flex justify-between text-xs text-muted-foreground">
 					<span>
 						{utc
-							? utcWeekStartLabel(new Date(first.start), nowMs)
+							? utcStartLabel(new Date(first.start), bucket, nowMs)
 							: startLabel(new Date(first.start), bucket, nowMs)}
 					</span>
-					{utc && <span>UTC weeks</span>}
+					{utc && <span>UTC {BUCKET_SIZE_DEFS[bucket].noun}s</span>}
 					<span>{lastDay}</span>
 				</div>
+			)}
+			{withheldLabel !== undefined && rows.some((row) => row.count === null) && (
+				<p className="text-xs text-muted-foreground">Gaps: {withheldLabel}</p>
 			)}
 		</div>
 	);

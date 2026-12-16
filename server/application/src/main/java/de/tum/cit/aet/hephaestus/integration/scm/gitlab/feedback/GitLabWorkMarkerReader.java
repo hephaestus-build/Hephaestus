@@ -54,7 +54,7 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
                     target: %s(iid: $iid) {
                         notes(last: 100, before: $before) {
                             pageInfo { hasPreviousPage startCursor }
-                            nodes { id body discussion { id } author { id } }
+                            nodes { id body discussion { id } author { id } position { oldLine newLine } }
                         }
                     }
                 }
@@ -69,24 +69,39 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
                     var project = graphField(response, "project");
                     if (!("gid://gitlab/Project/" + projectId).equals(project.get("id")))
                         throw new ReadFailure("no-binding");
-                    String viewer = string(graphField(response, "currentUser"), "id");
+                    String viewer = userId(response.field("currentUser").getValue());
                     var notes = field(field(project, "target"), "notes");
                     if (!(notes.get("nodes") instanceof List<?> nodes)) throw new ReadFailure("incomplete-page");
                     for (var value : nodes) {
                         if (!(value instanceof Map<?, ?> node)) throw new ReadFailure("incomplete-page");
-                        boolean own = viewer.equals(string(field(node, "author"), "id"));
+                        String author = userId(node.get("author"));
+                        Boolean own = (viewer == null || author == null) ? null : viewer.equals(author);
                         String threadRef = node.get("discussion") instanceof Map<?, ?> discussion
                                         && discussion.get("id") instanceof String id
                                 ? id
                                 : null;
-                        consume.accept(new NativePart(string(node, "id"), threadRef, body(node), own, false));
+                        consume.accept(NativePart.fromProvider(
+                                string(node, "id"), threadRef, body(node), own, false, onLine(node)));
                     }
+                    if (viewer == null) throw new ReadFailure("incomplete-page");
                     return notes;
                 },
                 "hasPreviousPage",
                 "startCursor",
                 note -> {});
         if (target.mergeRequest()) readDrafts(credential, projectId, number, consume);
+    }
+
+    private static boolean onLine(Map<?, ?> note) {
+        if (note.containsKey("position") && note.get("position") == null) return false;
+        var position = field(note, "position");
+        if (!position.containsKey("oldLine") || !position.containsKey("newLine"))
+            throw new ReadFailure("incomplete-page");
+        return position.get("oldLine") instanceof Number || position.get("newLine") instanceof Number;
+    }
+
+    private static @Nullable String userId(@Nullable Object user) {
+        return user instanceof Map<?, ?> fields && fields.get("id") instanceof String id && !id.isBlank() ? id : null;
     }
 
     private void readDrafts(ActiveScm credential, long projectId, int number, Consumer<NativePart> consume) {
@@ -119,7 +134,7 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
                 throw new ReadFailure("incomplete-page");
             String id = "gitlab-draft:" + projectId + ":" + number + ":"
                     + draft.path("id").asLong();
-            consume.accept(new NativePart(id, null, draft.path("note").asString(), true, true));
+            consume.accept(new NativePart(id, null, draft.path("note").asString(), true, true, false));
         }
     }
 }

@@ -4,6 +4,7 @@ import { cn } from "cn";
 import { InlineLink } from "@/components/common/InlineLink";
 import { statusToneClass } from "@/components/common/status-def";
 import { Skeleton } from "@/components/ui/skeleton";
+import { exactCount, type ShownSum, sumText } from "@/lib/small-counts";
 
 import { OVERVIEW_TYPE } from "./overview-type-scale";
 import type { OutcomeSlot } from "./review-outcomes";
@@ -23,10 +24,10 @@ interface OutcomeLegendProps {
 /**
  * Each count with its registry's icon and word. Given a workspace, each count is a link to the list
  * filtered to exactly the rows it counts; without one, it is text. Zeroes are left out — a legend of
- * noughts hides the numbers that matter.
+ * noughts hides the numbers that matter. A withheld count is named, since it is not a nought.
  */
 function OutcomeLegend({ slots, workspaceSlug, quiet, className, ...props }: OutcomeLegendProps) {
-	const shown = slots.filter((slot) => slot.count > 0);
+	const shown = slots.filter(isCounted);
 	if (shown.length === 0) {
 		return null;
 	}
@@ -41,9 +42,16 @@ function OutcomeLegend({ slots, workspaceSlug, quiet, className, ...props }: Out
 		>
 			{shown.map((slot) => {
 				const Icon = slot.def.icon;
-				const text = (
+				const sum = { count: slot.count, missing: slot.missing ?? 0 };
+				// A count with no shown part has no number to lead with, so its name does.
+				const unnumbered = sum.missing > 0 && sum.count === 0;
+				const text = unnumbered ? (
 					<>
-						<span className={OVERVIEW_TYPE.value}>{slot.count}</span> {slot.label}
+						{slot.label}: {sumText(sum)}
+					</>
+				) : (
+					<>
+						<span className={OVERVIEW_TYPE.value}>{sumText(sum)}</span> {slot.label}
 					</>
 				);
 				return (
@@ -55,7 +63,7 @@ function OutcomeLegend({ slots, workspaceSlug, quiet, className, ...props }: Out
 								quiet === true ? "text-muted-foreground" : statusToneClass(slot.def.badgeVariant),
 							)}
 						/>
-						{workspaceSlug !== undefined && slot.target !== undefined ? (
+						{workspaceSlug !== undefined && slot.target !== undefined && !unnumbered ? (
 							<InlineLink
 								tone="count"
 								render={<ReviewListLink workspaceSlug={workspaceSlug} destination={slot.target} />}
@@ -72,9 +80,17 @@ function OutcomeLegend({ slots, workspaceSlug, quiet, className, ...props }: Out
 	);
 }
 
+/** A count worth a place in the legend: more than none, or withheld. */
+function isCounted(slot: OutcomeSlot): boolean {
+	return slot.count > 0 || (slot.missing ?? 0) > 0;
+}
+
 export interface OutcomeMixProps {
-	/** Everything the figure counts, which may be more than the legend splits it into. */
-	total: number;
+	/**
+	 * Everything the figure counts, which may be more than the legend splits it into; `null` where
+	 * the server withholds the whole split, which then has no slot to draw either.
+	 */
+	total: ShownSum | null;
 	slots: readonly OutcomeSlot[];
 	/**
 	 * Counts that overlap the parts — a met result marked incorrect is still a met
@@ -103,6 +119,23 @@ export interface OutcomeMixProps {
 	workspaceSlug?: string;
 }
 
+/** The main figure and what it counts, as far as the server shows it. */
+function Total({ total, noun }: Pick<OutcomeMixProps, "total" | "noun">) {
+	if (total === null || (total.count === 0 && total.missing > 0)) {
+		return <p className={OVERVIEW_TYPE.heroNoun}>{sumText(total)}</p>;
+	}
+	const exact = exactCount(total);
+	return (
+		<p className="flex items-baseline gap-1.5">
+			{exact === undefined && <span className={OVERVIEW_TYPE.heroNoun}>At least</span>}
+			<span className={cn(OVERVIEW_TYPE.hero, exact === 0 && "text-muted-foreground")}>
+				{total.count}
+			</span>
+			<span className={OVERVIEW_TYPE.heroNoun}>{noun(total.count)}</span>
+		</p>
+	);
+}
+
 /** A total, how it changed, then what it splits into. */
 export function OutcomeMix({
 	total,
@@ -116,16 +149,11 @@ export function OutcomeMix({
 	link,
 	workspaceSlug,
 }: OutcomeMixProps) {
-	const shownFlags = flags?.slots.filter((slot) => slot.count > 0) ?? [];
+	const shownFlags = flags?.slots.filter(isCounted) ?? [];
 	return (
 		<div className="flex flex-col gap-3">
 			<div className="space-y-1">
-				<p className="flex items-baseline gap-1.5">
-					<span className={cn(OVERVIEW_TYPE.hero, total === 0 && "text-muted-foreground")}>
-						{total}
-					</span>
-					<span className={OVERVIEW_TYPE.heroNoun}>{noun(total)}</span>
-				</p>
+				<Total total={total} noun={noun} />
 				{delta === null && <Skeleton className="h-4 w-40" />}
 				{typeof delta === "string" && <p className={OVERVIEW_TYPE.aside}>{delta}</p>}
 			</div>

@@ -445,8 +445,8 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     null, // parentIssueId
                     null, // subIssuesTotal
                     null, // subIssuesCompleted
-                    null // subIssuesPercentCompleted
-                    );
+                    null, // subIssuesPercentCompleted
+                    /* sameItemOnly= */ false);
 
             // Verify entity exists as an Issue but NOT as a PullRequest
             assertThat(issueRepository.findByRepositoryIdAndNumber(testRepository.getId(), number))
@@ -599,7 +599,8 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
                     null,
                     null,
                     null,
-                    null);
+                    null,
+                    /* sameItemOnly= */ false);
             Long issueRowId = Objects.requireNonNull(issueRepository
                     .findByRepositoryIdAndNumber(testRepository.getId(), 31)
                     .orElseThrow()

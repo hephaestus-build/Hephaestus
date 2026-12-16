@@ -10,9 +10,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
- * A developer's rating of feedback, and every note except a disagreement's explanation, stay the developer's alone
- * (ADR 0047). A wire type that carries the rating, or the developer's full response, is therefore one that only the
- * developer reads. A workspace admin reads {@code FeedbackAnswerDTO}, which has neither.
+ * A developer's answer to feedback, its rating, note and disagreement included, stays the developer's alone (ADR 0047,
+ * ADR 0164 amendment of 2026-12-05). A wire type that carries the rating, or the developer's full response, is therefore
+ * one that only the developer reads. {@code StaffRoutesReturnNoPrivateContentTest} holds the staff side.
  */
 class FeedbackAnswerPrivacyArchTest extends HephaestusArchitectureTest {
 
@@ -32,7 +32,7 @@ class FeedbackAnswerPrivacyArchTest extends HephaestusArchitectureTest {
     @Test
     void onlyTheDevelopersOwnReadsHoldTheirFullResponse() {
         assertThat(dtosWithAFieldOf(FeedbackResponseDTO.class))
-                .as("DTOs that hold a developer's full response; an admin's read uses FeedbackAnswerDTO")
+                .as("DTOs that hold a developer's full response, which no admin may read")
                 .isSubsetOf(HOLD_THE_FULL_RESPONSE);
     }
 

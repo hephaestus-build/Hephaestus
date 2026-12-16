@@ -167,6 +167,41 @@ export const ProviderCopies = meta.story({
 	},
 });
 
+const unresolvedCopy =
+	"Feedback copy 0b1c2d3e-0000-4000-8000-000000000002 of feedback 0b1c2d3e-0000-4000-8000-000000000003: unresolved provider write. Open that feedback and select Check delivery.";
+
+/** The erasure waits for a copy whose provider write is unresolved: its step is the delivery check, not a removal. */
+export const UnresolvedProviderWrite = meta.story({
+	args: {
+		state: {
+			...ready,
+			request: {
+				...request,
+				state: "FAILED",
+				failureCode: "EXTERNAL_COPIES_REQUIRE_REMOVAL",
+				externalDeliveries: [
+					{
+						workspaceId: 7,
+						locator: "https://gitlab.example.com/acme/api/-/merge_requests/12#note_345",
+						handler: "ADMINISTRATOR",
+					},
+					{ workspaceId: 7, locator: unresolvedCopy, handler: "ADMINISTRATOR" },
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(unresolvedCopy)).toBeVisible();
+		await expect(
+			canvas.getByText(
+				/If a line says that a provider write is unresolved, remove nothing for it yet\./u,
+			),
+		).toBeVisible();
+		await expect(canvas.getByText("Check delivery", { selector: "strong" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Resume erasure…" })).toBeEnabled();
+	},
+});
+
 const reply = "slack:T12345/D123/1700000000.000100?question=0b1c2d3e-0000-4000-8000-000000000001";
 
 /** Hephaestus deletes its own reply; only the provider comment is the administrator's. */
