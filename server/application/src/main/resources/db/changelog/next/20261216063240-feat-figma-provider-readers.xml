@@ -6,7 +6,7 @@
         </preConditions>
         <comment>Allow FIGMA in connection.kind before any writer uses it. The previous server writes a subset of these values. The lock timeout bounds the wait. Replace the check without a scan and skip it on replay.</comment>
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE connection DROP CONSTRAINT IF EXISTS ck_connection_kind, ADD CONSTRAINT ck_connection_kind CHECK (kind IN ('FIGMA', 'GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID</sql>
-        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE connection DROP CONSTRAINT IF EXISTS ck_connection_kind, ADD CONSTRAINT ck_connection_kind CHECK (kind IN ('GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID; ALTER TABLE connection VALIDATE CONSTRAINT ck_connection_kind</sql></rollback>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE connection DROP CONSTRAINT IF EXISTS ck_connection_kind, ADD CONSTRAINT ck_connection_kind CHECK (kind IN ('GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID</sql></rollback>
     </changeSet>
     <changeSet id="1797394917998-2" author="hephaestus">
         <comment>Validate connection without blocking writes. All existing values passed the narrower check. Repeating validation is safe.</comment>
@@ -19,7 +19,7 @@
         </preConditions>
         <comment>Allow FIGMA in feedback_thread_resolution.provider before any writer uses it. The previous server writes a subset of these values. The lock timeout bounds the wait. Replace the check without a scan and skip it on replay.</comment>
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE feedback_thread_resolution DROP CONSTRAINT IF EXISTS ck_feedback_thread_resolution_provider, ADD CONSTRAINT ck_feedback_thread_resolution_provider CHECK (provider IN ('FIGMA', 'GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID</sql>
-        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE feedback_thread_resolution DROP CONSTRAINT IF EXISTS ck_feedback_thread_resolution_provider, ADD CONSTRAINT ck_feedback_thread_resolution_provider CHECK (provider IN ('GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID; ALTER TABLE feedback_thread_resolution VALIDATE CONSTRAINT ck_feedback_thread_resolution_provider</sql></rollback>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE feedback_thread_resolution DROP CONSTRAINT IF EXISTS ck_feedback_thread_resolution_provider, ADD CONSTRAINT ck_feedback_thread_resolution_provider CHECK (provider IN ('GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID</sql></rollback>
     </changeSet>
     <changeSet id="1797394917998-4" author="hephaestus">
         <comment>Validate feedback_thread_resolution without blocking writes. All existing values passed the narrower check. Repeating validation is safe.</comment>
@@ -32,7 +32,7 @@
         </preConditions>
         <comment>Allow FIGMA in identity_provider.type before any writer uses it. The previous server writes a subset of these values. The lock timeout bounds the wait. Replace the check without a scan and skip it on replay.</comment>
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE identity_provider DROP CONSTRAINT IF EXISTS ck_identity_provider_type, ADD CONSTRAINT ck_identity_provider_type CHECK (type IN ('FIGMA', 'GITHUB', 'GITLAB', 'OIDC', 'OUTLINE', 'SLACK')) NOT VALID</sql>
-        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE identity_provider DROP CONSTRAINT IF EXISTS ck_identity_provider_type, ADD CONSTRAINT ck_identity_provider_type CHECK (type IN ('GITHUB', 'GITLAB', 'OIDC', 'OUTLINE', 'SLACK')) NOT VALID; ALTER TABLE identity_provider VALIDATE CONSTRAINT ck_identity_provider_type</sql></rollback>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE identity_provider DROP CONSTRAINT IF EXISTS ck_identity_provider_type, ADD CONSTRAINT ck_identity_provider_type CHECK (type IN ('GITHUB', 'GITLAB', 'OIDC', 'OUTLINE', 'SLACK')) NOT VALID</sql></rollback>
     </changeSet>
     <changeSet id="1797394917998-6" author="hephaestus">
         <comment>Validate identity_provider without blocking writes. All existing values passed the narrower check. Repeating validation is safe.</comment>
@@ -45,7 +45,7 @@
         </preConditions>
         <comment>Allow FIGMA in login_provider.type before any writer uses it. The previous server writes a subset of these values. The lock timeout bounds the wait. Replace the check without a scan and skip it on replay.</comment>
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE login_provider DROP CONSTRAINT IF EXISTS ck_login_provider_type, ADD CONSTRAINT ck_login_provider_type CHECK (type IN ('FIGMA', 'GITHUB', 'GITLAB', 'OIDC', 'OUTLINE', 'SLACK')) NOT VALID</sql>
-        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE login_provider DROP CONSTRAINT IF EXISTS ck_login_provider_type, ADD CONSTRAINT ck_login_provider_type CHECK (type IN ('GITHUB', 'GITLAB', 'OIDC', 'OUTLINE', 'SLACK')) NOT VALID; ALTER TABLE login_provider VALIDATE CONSTRAINT ck_login_provider_type</sql></rollback>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE login_provider DROP CONSTRAINT IF EXISTS ck_login_provider_type, ADD CONSTRAINT ck_login_provider_type CHECK (type IN ('GITHUB', 'GITLAB', 'OIDC', 'OUTLINE', 'SLACK')) NOT VALID</sql></rollback>
     </changeSet>
     <changeSet id="1797394917998-8" author="hephaestus">
         <comment>Validate login_provider without blocking writes. All existing values passed the narrower check. Repeating validation is safe.</comment>
@@ -58,7 +58,7 @@
         </preConditions>
         <comment>Allow FIGMA in provider_resource_repair.kind before any writer uses it. The previous server writes a subset of these values. The lock timeout bounds the wait. Replace the check without a scan and skip it on replay.</comment>
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_resource_repair DROP CONSTRAINT IF EXISTS ck_provider_resource_repair_kind, ADD CONSTRAINT ck_provider_resource_repair_kind CHECK (kind IN ('FIGMA', 'GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID</sql>
-        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_resource_repair DROP CONSTRAINT IF EXISTS ck_provider_resource_repair_kind, ADD CONSTRAINT ck_provider_resource_repair_kind CHECK (kind IN ('GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID; ALTER TABLE provider_resource_repair VALIDATE CONSTRAINT ck_provider_resource_repair_kind</sql></rollback>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_resource_repair DROP CONSTRAINT IF EXISTS ck_provider_resource_repair_kind, ADD CONSTRAINT ck_provider_resource_repair_kind CHECK (kind IN ('GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID</sql></rollback>
     </changeSet>
     <changeSet id="1797394917998-10" author="hephaestus">
         <comment>Validate provider_resource_repair without blocking writes. All existing values passed the narrower check. Repeating validation is safe.</comment>
@@ -71,11 +71,24 @@
         </preConditions>
         <comment>Allow FIGMA in sync_job.kind before any writer uses it. The previous server writes a subset of these values. The lock timeout bounds the wait. Replace the check without a scan and skip it on replay.</comment>
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE sync_job DROP CONSTRAINT IF EXISTS ck_sync_job_kind, ADD CONSTRAINT ck_sync_job_kind CHECK (kind IN ('FIGMA', 'GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID</sql>
-        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE sync_job DROP CONSTRAINT IF EXISTS ck_sync_job_kind, ADD CONSTRAINT ck_sync_job_kind CHECK (kind IN ('GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID; ALTER TABLE sync_job VALIDATE CONSTRAINT ck_sync_job_kind</sql></rollback>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE sync_job DROP CONSTRAINT IF EXISTS ck_sync_job_kind, ADD CONSTRAINT ck_sync_job_kind CHECK (kind IN ('GITHUB', 'GITLAB', 'OUTLINE', 'SLACK')) NOT VALID</sql></rollback>
     </changeSet>
     <changeSet id="1797394917998-12" author="hephaestus">
         <comment>Validate sync_job without blocking writes. All existing values passed the narrower check. Repeating validation is safe.</comment>
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE sync_job VALIDATE CONSTRAINT ck_sync_job_kind</sql>
+        <rollback><sql>SELECT 1</sql></rollback>
+    </changeSet>
+    <changeSet id="1797394917998-13" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.provider_event'::regclass AND conname = 'ck_provider_event_provider' AND pg_get_constraintdef(oid) LIKE '%figma%'</sqlCheck>
+        </preConditions>
+        <comment>Allow figma in provider_event.provider before any writer uses it. The previous server writes a subset of these values. The lock timeout bounds the wait. Replace the check without a scan and skip it on replay.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_event DROP CONSTRAINT IF EXISTS ck_provider_event_provider, ADD CONSTRAINT ck_provider_event_provider CHECK (provider IN ('figma', 'github', 'gitlab', 'outline', 'slack')) NOT VALID</sql>
+        <rollback><sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_event DROP CONSTRAINT IF EXISTS ck_provider_event_provider, ADD CONSTRAINT ck_provider_event_provider CHECK (provider IN ('github', 'gitlab', 'outline', 'slack')) NOT VALID</sql></rollback>
+    </changeSet>
+    <changeSet id="1797394917998-14" author="hephaestus">
+        <comment>Validate provider_event without blocking writes. All existing values passed the narrower check. Repeating validation is safe.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE provider_event VALIDATE CONSTRAINT ck_provider_event_provider</sql>
         <rollback><sql>SELECT 1</sql></rollback>
     </changeSet>
 </databaseChangeLog>

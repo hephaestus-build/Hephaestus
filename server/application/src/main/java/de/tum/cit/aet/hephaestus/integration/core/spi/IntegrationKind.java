@@ -29,6 +29,11 @@ public enum IntegrationKind {
         this.family = family;
     }
 
+    /** This build can read stored rows of these kinds but cannot install them or own a local mirror. */
+    public boolean readerOnly() {
+        return this == FIGMA;
+    }
+
     public IntegrationFamily family() {
         return family;
     }

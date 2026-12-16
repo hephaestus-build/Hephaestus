@@ -147,7 +147,7 @@ de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRep
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRepairs.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRepairs.java OUTLINE x1
 de/tum/cit/aet/hephaestus/integration/core/connection/repair/ProviderResourceRepairs.java SLACK x3
-de/tum/cit/aet/hephaestus/integration/core/consumer/ConsumerSubjectMath.java FIGMA x2 | There is no installation event or provider inbox stream for this kind.
+de/tum/cit/aet/hephaestus/integration/core/consumer/ConsumerSubjectMath.java FIGMA x2 | This build has no installation events or subject parser for queued versions.
 de/tum/cit/aet/hephaestus/integration/core/consumer/ConsumerSubjectMath.java GITHUB x4
 de/tum/cit/aet/hephaestus/integration/core/consumer/ConsumerSubjectMath.java GITLAB x3
 de/tum/cit/aet/hephaestus/integration/core/consumer/ConsumerSubjectMath.java OUTLINE x3
@@ -164,7 +164,7 @@ de/tum/cit/aet/hephaestus/integration/core/oauth/state/OAuthStateNonceStore.java
 de/tum/cit/aet/hephaestus/integration/core/oauth/state/OAuthStateNonceStore.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/oauth/state/OAuthStateNonceStore.java OUTLINE x1
 de/tum/cit/aet/hephaestus/integration/core/oauth/state/OAuthStateNonceStore.java SLACK x1
-de/tum/cit/aet/hephaestus/integration/core/spi/IntegrationKind.java FIGMA x1 | Declare the submission provider required by ADR 0185.
+de/tum/cit/aet/hephaestus/integration/core/spi/IntegrationKind.java FIGMA x2 | Declare the submission provider and restrict it to reading stored rows until an adapter is available.
 de/tum/cit/aet/hephaestus/integration/core/spi/IntegrationKind.java GITHUB x1
 de/tum/cit/aet/hephaestus/integration/core/spi/IntegrationKind.java GITLAB x1
 de/tum/cit/aet/hephaestus/integration/core/spi/IntegrationKind.java OUTLINE x1
