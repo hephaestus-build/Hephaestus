@@ -63,14 +63,17 @@ public class SlackConversationDmMessageHandler extends AbstractSlackEnvelopeHand
             }
             case "message_deleted" -> {
                 JsonNode previous = event.path("previous_message");
-                if (previous.has("bot_id")) {
+                String deletedTs =
+                        event.path("deleted_ts").asString(previous.path("ts").asString(""));
+                if (previous.has("bot_id")
+                        || (previous.has("ts")
+                                && !deletedTs.equals(previous.path("ts").asString("")))
+                        || (previous.has("channel")
+                                && !channelId.equals(previous.path("channel").asString("")))) {
                     return;
                 }
                 conversationService.handleDelete(
-                        teamId,
-                        channelId,
-                        previous.path("user").asString(""),
-                        event.path("deleted_ts").asString(previous.path("ts").asString("")));
+                        teamId, channelId, previous.path("user").asString(""), deletedTs);
             }
             default -> {
                 // bot_message, file_share, channel notices: nothing Hephaestus answers or keeps.

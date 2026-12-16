@@ -232,13 +232,16 @@ public class SlackConversationService {
 
     /** The developer edited a DM: the ledger keeps the new text and marks it edited. */
     public void handleEdit(String teamId, String channelId, String slackUserId, String messageTs, String text) {
-        ownMessage(teamId, channelId, slackUserId, messageTs).ifPresent(found -> {
+        if (slackUserId.isBlank() || text.isBlank()) return;
+        originalMessage(teamId, channelId, messageTs).ifPresent(found -> {
             ConversationEntry entry = found.entry();
             if (!entry.isRedacted()
-                    && !text.isBlank()
                     && identityResolver
                             .resolveActiveAccountId(found.workspaceId(), teamId, slackUserId)
                             .filter(entry.getAccountId()::equals)
+                            .isPresent()
+                    && conversations
+                            .findMainBySlack(found.workspaceId(), entry.getAccountId(), teamId, slackUserId, channelId)
                             .isPresent()) {
                 workspaceResolver.whileConnected(found.workspaceId(), teamId, () -> {
                     if (DeliveryInbox.claim("slack.conversation.edit")) {
@@ -252,8 +255,11 @@ public class SlackConversationService {
 
     /** The developer deleted a DM: the ledger erases it and stops Hephaestus's work on it. */
     public void handleDelete(String teamId, String channelId, String slackUserId, String deletedTs) {
-        // A Slack deletion still redacts the original message after the sender links a different account.
-        ownMessage(teamId, channelId, slackUserId, deletedTs)
+        // The signed deletion identifies the original message even when Slack omits the author or the DM was rebound.
+        originalMessage(teamId, channelId, deletedTs)
+                .filter(found -> slackUserId.isBlank()
+                        || !conversations.hasConflictingSlackSender(
+                                found.workspaceId(), teamId, channelId, slackUserId))
                 .ifPresent(found -> workspaceResolver.whileConnected(found.workspaceId(), teamId, () -> {
                     if (DeliveryInbox.claim("slack.conversation.delete")) {
                         entries.deleteMessage(found.workspaceId(), found.entry().getId());
@@ -293,18 +299,15 @@ public class SlackConversationService {
 
     private record OwnMessage(long workspaceId, ConversationEntry entry) {}
 
-    /** A message of the DM's own conversation, found by its Slack {@code ts}. */
-    private Optional<OwnMessage> ownMessage(String teamId, String channelId, String slackUserId, String ts) {
+    /** The submission key stays fixed even if the account later uses another DM. */
+    private Optional<OwnMessage> originalMessage(String teamId, String channelId, String ts) {
         Optional<Long> workspaceOpt = workspaceResolver.resolveWorkspaceId(teamId);
-        if (workspaceOpt.isEmpty() || slackUserId.isBlank() || ts.isBlank()) {
+        if (workspaceOpt.isEmpty() || channelId.isBlank() || ts.isBlank()) {
             return Optional.empty();
         }
         long workspaceId = workspaceOpt.get();
         return entries.findSlackMessage(workspaceId, requestId(teamId, channelId, ts))
                 .filter(entry -> ts.equals(entry.getSlackTs()))
-                .filter(entry -> conversations
-                        .findMainBySlack(workspaceId, entry.getAccountId(), teamId, slackUserId, channelId)
-                        .isPresent())
                 .map(entry -> new OwnMessage(workspaceId, entry));
     }
 

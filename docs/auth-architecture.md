@@ -49,8 +49,10 @@ After a disconnect, a person can link that identity to another account with fres
 The new link replaces the disabled row in one transaction. A person data request then finds one owner
 for this key. Account records stay with each account. Provider records still use the provider identity.
 The audit events stay with the original account and lose the reference to the old row.
-Slack replies, edits and votes use the current account. A Slack deletion still redacts the original
-message in its own conversation, including after a change of account.
+Slack replies, edits and votes use the current account. A signed Slack deletion identifies the original
+question or thread reply by workspace, team, DM channel and message timestamp. It redacts that message
+even if the account now uses another DM or Slack omits the author. If Slack names an author, the
+author must agree with any remaining account binding for that DM.
 
 ## Key properties
 

@@ -131,6 +131,13 @@ public class ConversationService {
                         && channelId.equals(main.getSlackChannelId()));
     }
 
+    /** A DM can outlive an account link. Any remaining binding for that DM must agree with the reported sender. */
+    @Transactional(readOnly = true)
+    public boolean hasConflictingSlackSender(long workspaceId, String teamId, String channelId, String userId) {
+        return conversations.existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackUserIdNot(
+                workspaceId, teamId, channelId, userId);
+    }
+
     /** The thread on {@code parentEntryId}, if one was opened. */
     @Transactional(readOnly = true)
     public Optional<Conversation> findThread(long workspaceId, UUID parentEntryId) {

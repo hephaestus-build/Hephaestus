@@ -890,6 +890,10 @@ class SlackConversationServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 {"team_id":"T1","event":{"type":"message","subtype":"message_deleted","channel_type":"im",
                 "channel":"D9","deleted_ts":"100.1","previous_message":{"ts":"100.2"}}}
                 """));
+        handler.onMessage(ProviderEvents.event("slack.T1.D9.message_im", """
+                {"team_id":"T1","event":{"type":"message","subtype":"message_deleted","channel_type":"im",
+                "channel":"D9","deleted_ts":"100.1","previous_message":{"channel":"D8","ts":"100.1"}}}
+                """));
         assertThat(question("100.1").isRedacted()).isFalse();
         handler.onMessage(ProviderEvents.event("slack.T1.D9.message_im", """
                 {"team_id":"T1","event":{"type":"message","subtype":"message_deleted","channel_type":"im",

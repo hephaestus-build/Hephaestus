@@ -29,6 +29,9 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             """)
     Optional<Conversation> findMain(@Param("workspaceId") Long workspaceId, @Param("accountId") Long accountId);
 
+    boolean existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackUserIdNot(
+            long workspaceId, String teamId, String channelId, String userId);
+
     Optional<Conversation> findByWorkspaceIdAndParentEntryId(Long workspaceId, UUID parentEntryId);
 
     /** Moves the read marker of a main conversation to {@code at}, and never back. */
