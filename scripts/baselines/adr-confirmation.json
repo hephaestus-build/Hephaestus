@@ -48,12 +48,6 @@
 		"removeWhen": "Name an existing executable check in Confirmation."
 	},
 	{
-		"id": "docs/decisions/0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md: Confirmation names no existing executable check",
-		"owner": "ADR-QUALITY",
-		"reason": "The accepted decision has no resolvable confirmation for this reference.",
-		"removeWhen": "Name an existing executable check in Confirmation."
-	},
-	{
 		"id": "docs/decisions/0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md: Confirmation names no existing executable check",
 		"owner": "ADR-QUALITY",
 		"reason": "The accepted decision has no resolvable confirmation for this reference.",
