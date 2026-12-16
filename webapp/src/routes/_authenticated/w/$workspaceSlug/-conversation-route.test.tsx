@@ -792,6 +792,57 @@ it("deletes the whole conversation once the developer confirms, and shows it emp
 	expect(screen.queryByText("The conversation was not deleted. Try again.")).toBeNull();
 });
 
+it("closes the open thread and leaves none of its words when the conversation is deleted", async () => {
+	giveRoom(ROOMY);
+	const fake = new ConversationFake();
+	const parent = fake.add({ kind: "ANSWER", text: "A parent answer to delete" });
+	fake.add({ kind: "USER", text: "A reply to delete", parentEntryId: parent.id });
+	serve(fake);
+
+	const { router } = renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
+	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
+	await within(panel).findByText("A reply to delete");
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await waitFor(() => expect(screen.queryByRole("complementary", { name: "Thread" })).toBeNull());
+	await waitFor(() => expect(screen.queryByText("A parent answer to delete")).toBeNull());
+	expect(screen.queryByText("A reply to delete")).toBeNull();
+	expect(router.state.location.search).not.toHaveProperty("thread");
+});
+
+it("leaves no words in an open thread when the conversation is deleted somewhere else", async () => {
+	giveRoom(ROOMY);
+	const fake = new ConversationFake();
+	const parent = fake.add({ kind: "ANSWER", text: "A parent answer deleted elsewhere" });
+	fake.add({ kind: "USER", text: "A reply deleted elsewhere", parentEntryId: parent.id });
+	serve(fake);
+
+	const { queryClient } = renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
+	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
+	await within(panel).findByText("A reply deleted elsewhere");
+	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
+	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+	// Another device deletes the conversation: the server no longer has the thread.
+	fake.entries.length = 0;
+	fake.scopeEpoch = 1;
+	const turn = fake.addTurn({ status: "DONE", scopeEpoch: 1 });
+	act(() => {
+		stream.emit("turn", turn);
+	});
+
+	await within(panel).findByText("We could not find this thread");
+	expect(screen.queryByText("A reply deleted elsewhere")).toBeNull();
+	expect(screen.queryByText("A parent answer deleted elsewhere")).toBeNull();
+});
+
 it("keeps the conversation and says it was not deleted when the server refuses", async () => {
 	const fake = new ConversationFake();
 	fake.add({ kind: "ANSWER", text: "An answer that stays" });

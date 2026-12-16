@@ -32,6 +32,7 @@ import {
 	applyVote,
 	cancelScope,
 	entriesOf,
+	forgetConversation,
 	hasUnreadAnswer,
 	inOrder,
 	conversationOptions,
@@ -170,10 +171,13 @@ export function useConversationThread(
 			void conversation.refetch();
 		}
 	};
+	// The server has no such thread any more, as after the developer deleted the conversation: the
+	// pages read before must not stay on screen.
+	if (pages.isError && problemStatusOf(pages.error) === 404) {
+		return { status: "missing" };
+	}
 	if (pages.isError && parent === undefined) {
-		return problemStatusOf(pages.error) === 404
-			? { status: "missing" }
-			: { status: "error", onRetry: retry };
+		return { status: "error", onRetry: retry };
 	}
 	if (conversation.isError && conversation.data === undefined) {
 		return { status: "error", onRetry: retry };
@@ -333,10 +337,13 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 }
 
 /**
- * Deletes the developer's whole conversation. The scope epoch that the answer names drops what the
- * pages held, and the conversation is read again, so it shows empty.
+ * Deletes the developer's whole conversation. Everything the pages held leaves the cache and is read
+ * again, so no deleted words stay on screen. `onDeleted` runs while the caller is still mounted.
  */
-export function useDeleteConversation(workspaceSlug: string): {
+export function useDeleteConversation(
+	workspaceSlug: string,
+	onDeleted: () => void,
+): {
 	status: "idle" | "pending" | "error";
 	onDelete: () => void;
 } {
@@ -352,7 +359,7 @@ export function useDeleteConversation(workspaceSlug: string): {
 		onSuccess: (epoch) => {
 			observeScopeEpoch(queryClient, workspaceSlug, epoch);
 			rereadInOrder(queryClient, workspaceSlug, async () =>
-				rereadConversation(queryClient, workspaceSlug),
+				forgetConversation(queryClient, workspaceSlug),
 			);
 		},
 	});
@@ -362,7 +369,7 @@ export function useDeleteConversation(workspaceSlug: string): {
 	} else if (remove.isError) {
 		status = "error";
 	}
-	return { status, onDelete: () => remove.mutate() };
+	return { status, onDelete: () => remove.mutate(undefined, { onSuccess: onDeleted }) };
 }
 
 const readKey = (workspaceSlug: string) => ["markConversationRead", workspaceSlug] as const;

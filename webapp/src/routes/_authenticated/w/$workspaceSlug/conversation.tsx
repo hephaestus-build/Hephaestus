@@ -71,7 +71,11 @@ function ConversationPage() {
 		return () => observer.disconnect();
 	}, []);
 	const livePaused = useConversationLive(workspaceSlug);
-	const deletion = useDeleteConversation(workspaceSlug);
+	const closeThread = () => {
+		setThreadFocus(undefined);
+		void setSearch((previous) => ({ ...previous, thread: undefined, entry: undefined }));
+	};
+	const deletion = useDeleteConversation(workspaceSlug, closeThread);
 	const canAsk = notice === undefined;
 	const workspacePath = `/w/${encodeURIComponent(workspaceSlug)}`;
 	const home = { path: workspacePath, name: "workspace home" };
@@ -129,10 +133,7 @@ function ConversationPage() {
 					id={panelId}
 					focusHeading={threadFocus === "heading"}
 					availableRem={availableRem}
-					onClose={() => {
-						setThreadFocus(undefined);
-						void setSearch((previous) => ({ ...previous, thread: undefined, entry: undefined }));
-					}}
+					onClose={closeThread}
 				>
 					<ThreadConversation
 						workspaceSlug={workspaceSlug}
