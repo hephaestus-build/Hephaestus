@@ -20827,7 +20827,7 @@ export const TeamReviewRequestedSchema = {
 export const TeamReviewSetupSchema = {
 	type: "object",
 	description:
-		"The review setup that a team project is offered: one version, which never changes what it names.",
+		"The review setup that a team project is offered and the practices it contains at the time of the offer.",
 	properties: {
 		id: {
 			type: "string",

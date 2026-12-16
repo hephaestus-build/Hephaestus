@@ -6883,7 +6883,7 @@ export const zTeamReviewRequested = z.object({
 });
 
 /**
- * The review setup that a team project is offered: one version, which never changes what it names.
+ * The review setup that a team project is offered and the practices it contains at the time of the offer.
  */
 export const zTeamReviewSetup = z.object({
 	id: z.uuid(),

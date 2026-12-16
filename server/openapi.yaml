@@ -38709,8 +38709,8 @@ components:
       - reviewId
     TeamReviewSetup:
       type: object
-      description: "The review setup that a team project is offered: one version,\
-        \ which never changes what it names."
+      description: The review setup that a team project is offered and the practices
+        it contains at the time of the offer.
       properties:
         id:
           type: string
