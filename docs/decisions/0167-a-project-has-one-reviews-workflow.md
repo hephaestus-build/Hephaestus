@@ -135,7 +135,7 @@ These checks exist:
 
 - `ReviewsContractTest`: the contract of decision 4, as a JSON fixture.
 - `ReviewAudienceRequiredMigrationTest` and `ReviewAudienceStorageIntegrationTest`: the audience and the kind of version of decision 2, for reviews from before the audience columns and after.
-- `ContentAudienceGuardIntegrationTest`, `TeamAudienceIntegrationTest` and `TeamAudienceReadersArchTest`: the readers of decision 3.
+- `ContentAudienceGuardIntegrationTest`, `TeamAudienceIntegrationTest` and `TeamAudienceReadersArchTest`: decision 3 for the content of a `TEAM` review, which only current team members read.
 - `TeamReviewRequestIntegrationTest` and `SetupReviewRequestsIntegrationTest`: the request of decision 1.
 - `TeamReviewFeedbackReadersIntegrationTest`: the counts by location and by reason of the [update of 2026-12-15](#update--2026-12-15-counts-by-location-and-by-reason).
 
