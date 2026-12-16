@@ -8,12 +8,17 @@ import de.tum.cit.aet.hephaestus.evidence.SourceAuthority;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEvidence;
+import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateRefusedException;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.practices.spi.DutyBasis;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
@@ -72,18 +77,21 @@ public class ReviewOutputService {
     private final ReviewAssignmentStore assignmentStore;
     private final ClasspathSourceCatalogRegistry catalogs;
     private final ObjectMapper mapper;
+    private final ItemDescriptorRegistry items;
 
     public ReviewOutputService(
             CandidateEvidenceVerifier verifier,
             ResultStore results,
             ObjectMapper mapper,
             ClasspathSourceCatalogRegistry catalogs,
-            ReviewAssignmentStore assignmentStore) {
+            ReviewAssignmentStore assignmentStore,
+            ItemDescriptorRegistry items) {
         this.verifier = verifier;
         this.results = results;
         this.mapper = mapper;
         this.catalogs = catalogs;
         this.assignmentStore = assignmentStore;
+        this.items = items;
     }
 
     /** The caller records the decision only after it has rechecked ownership of the attempt. */
@@ -270,9 +278,19 @@ public class ReviewOutputService {
         try {
             verified = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
             // After the verifier, so every cited source is one the catalog knows.
-            requireDeclaredSources(assignment, verified);
+            var reads = assignment.practice().definition().reads(level);
+            requireDeclaredSources(reads, verified);
             // A file's search covers its assigned file, whose complete read the check above requires.
-            if (level == PracticeLevel.ITEM) requireSearchedAbsence(candidate, captured, searchedAsCaptured);
+            if (level == PracticeLevel.ITEM)
+                requireSearchedAbsence(
+                        candidate,
+                        captured,
+                        searchedAsCaptured,
+                        items.descriptorFor(assignment.item().kind())
+                                .orElseThrow(() -> new IllegalStateException("No descriptor for item kind "
+                                        + assignment.item().kind().value()))
+                                .evidence(),
+                        reads);
         } catch (CandidateEvidenceVerifier.Unverified refusal) {
             refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
         }
@@ -371,54 +389,88 @@ public class ReviewOutputService {
     }
 
     /**
-     * Refuses a result that says a checkout lacks something: it names the checkout as searched, or its words say the
-     * repository beyond its citations lacks something ({@link AbsenceClaims}), and its receipts hold no search of the
-     * whole checkout that ran to the end, captured complete at the searched commit, or none that names what it says is
-     * absent. A complete read of one file is a complete source of that file, not of the checkout (ADR 0064 § Absence).
-     * Every other source is staged as captured in the job folder, so one whose capture names a gap cannot be named as
-     * consulted either. The exception is a search over a source that left out only {@link UnreadContent}: it is
-     * admitted when the result names each unread kind ({@link UnreadBoundary}). A checkout that the capture did not
-     * hold whole is a capture limit, so no search could support the claim. A could-not-determine result says nothing about the work. A command in the sandbox can change the
-     * sandbox's checkout, so a search counts only when the digest of the bytes it searched equals the digest of the
-     * captured checkout ({@code searchedAsCaptured}, ADR 0079 § Evidence authority).
+     * A duty problem says the item lacks something. It speaks for each source it cites and each of the item's own
+     * sources ({@link ItemEvidence#itemSources()}) that the capture lists, if the practice reads it, and always for the
+     * record. A session cannot read a source its practice does not declare, so a partial record that the practice does
+     * not declare withholds the result. As for an explicit search, a partial capture supports
+     * absence only when a search of that source bounds the claim to its text and names all {@link UnreadContent}
+     * left out ({@link UnreadBoundary}). A could-not-determine result makes no claim about the work.
+     *
+     * <p>The checkout has a separate rule (ADR 0064 § Absence). Naming it as searched or saying the repository lacks
+     * something beyond the citations ({@link AbsenceClaims}) requires a search of the whole checkout to the end.
+     * The search must name the claim and cover the complete capture at the searched commit. Sandbox commands can
+     * change the checkout, so its digest must still match ({@code searchedAsCaptured}, ADR 0079 § Evidence authority).
      */
     private void requireSearchedAbsence(
-            Candidate candidate, CapturedEvidence captured, Predicate<ReadReceipt> searchedAsCaptured) {
+            Candidate candidate,
+            CapturedEvidence captured,
+            Predicate<ReadReceipt> searchedAsCaptured,
+            ItemEvidence evidence,
+            PracticeReads reads) {
         if (candidate.outcome() == ResultOutcome.COULD_NOT_DETERMINE
                 || !(candidate.coverage() instanceof HostCoverage host)) return;
-        var consulted = new ArrayList<SourceKind>();
+        var consulted = new LinkedHashSet<SourceKind>();
         var search = candidate.search();
         if (search != null) consulted.addAll(search.consulted());
         var inapplicability = candidate.inapplicability();
         if (inapplicability != null) consulted.addAll(inapplicability.consulted());
+        var cited = new LinkedHashSet<SourceKind>();
+        candidate.problems().stream()
+                .filter(problem -> problem.basis() instanceof DutyBasis)
+                .flatMap(problem -> problem.citations().stream())
+                .map(EvidenceCitation::sourceKind)
+                .forEach(cited::add);
         boolean claimed = AbsenceClaims.claimed(candidate);
-        if (consulted.isEmpty() && !claimed) return;
-        var checkouts = captured.listedSources().stream()
+        if (consulted.isEmpty() && cited.isEmpty() && !claimed) return;
+        var declared = new LinkedHashSet<SourceKind>();
+        reads.sources().forEach(read -> declared.add(read.source()));
+        var listed = captured.listedSources();
+        var checkouts = listed.stream()
                 .filter(kind -> catalogs.requireSource(kind).authority() == SourceAuthority.UPSTREAM_SNAPSHOT)
                 .toList();
+        var sources = new LinkedHashSet<>(consulted);
+        if (!cited.isEmpty()) {
+            sources.addAll(cited);
+            // The record is part of the work even for a practice that does not declare it.
+            var scope = new LinkedHashSet<SourceKind>();
+            scope.add(evidence.recordSource());
+            scope.addAll(declared);
+            for (var kind : scope) {
+                if (evidence.itemSources().contains(kind) && listed.contains(kind)) sources.add(kind);
+            }
+        }
         // The checkout has its own rule below: a search of it can still run to the end.
         var bounded = new LinkedHashMap<SourceKind, Set<UnreadContent>>();
-        for (var kind : consulted) {
+        for (var kind : sources) {
             if (checkouts.contains(kind) || !captured.leftPartOut(kind)) continue;
             // Only a search can bound its claim to the text. A warrant that the practice does not apply speaks for
             // the whole work, and the content left out may be the very work it says is not there.
             boolean warranted =
                     inapplicability != null && inapplicability.consulted().contains(kind);
-            var unread = warranted ? null : captured.unreadOnly(kind);
+            // A session can neither read nor search a source that its practice does not declare.
+            var unread = warranted || !declared.contains(kind) ? null : captured.unreadOnly(kind);
             if (unread == null)
                 throw new CandidateEvidenceVerifier.Unverified(
                         CandidateRefusal.SOURCE_UNAVAILABLE,
-                        "The result names " + kind.value() + " as consulted, but its capture left part of it out, "
-                                + "so it cannot show that something is absent",
+                        restsOn(kind, consulted, cited)
+                                + ", but its capture left part of it out, so it cannot show that"
+                                + " something is absent",
                         null);
             bounded.put(kind, unread);
         }
         for (var entry : bounded.entrySet()) {
+            if (!consulted.contains(entry.getKey()))
+                throw new CandidateEvidenceVerifier.Unverified(
+                        CandidateRefusal.ABSENCE_UNBOUNDED,
+                        restsOn(entry.getKey(), consulted, cited) + ", but its capture did not read "
+                                + UnreadBoundary.words(entry.getValue()) + ", and the result names no search of it"
+                                + " whose boundary names them",
+                        null);
             var unnamed = UnreadBoundary.unnamed(entry.getValue(), candidate, entry.getKey());
             if (!unnamed.isEmpty())
                 throw new CandidateEvidenceVerifier.Unverified(
                         CandidateRefusal.ABSENCE_UNBOUNDED,
-                        "The result names " + entry.getKey().value() + " as consulted, but its capture did not read "
+                        restsOn(entry.getKey(), consulted, cited) + ", but its capture did not read "
                                 + UnreadBoundary.words(unnamed) + ", and the result does not name them as the limit"
                                 + " of what it says is absent",
                         null);
@@ -459,6 +511,13 @@ public class ReviewOutputService {
                 null);
     }
 
+    private static String restsOn(SourceKind kind, Set<SourceKind> consulted, Set<SourceKind> cited) {
+        if (consulted.contains(kind)) return "The result names " + kind.value() + " as consulted";
+        if (cited.contains(kind))
+            return "The result says that what " + kind.value() + " shows lacks what a duty of the criteria asks for";
+        return "The duty applies to " + kind.value() + " because it is part of the work";
+    }
+
     /**
      * Refuses a claim that no search names, and one that a search with matches names when the result does not say what
      * those are. A match need not refute an absence, but the result must face it. A ruled-out prerequisite accounts for
@@ -494,9 +553,7 @@ public class ReviewOutputService {
      * of {@link #READ_THROUGH_GIT} in its checkout. Capture-only Applies when sources do not grant runtime
      * reads. The server creates a proven Does not apply result separately, without a runtime candidate.
      */
-    private void requireDeclaredSources(ReviewAssignmentSnapshot assignment, Candidate candidate) {
-        var reads =
-                assignment.practice().definition().reads(assignment.practice().level());
+    private void requireDeclaredSources(PracticeReads reads, Candidate candidate) {
         var declared = new HashSet<SourceKind>(READ_THROUGH_GIT);
         reads.sources().forEach(read -> declared.add(read.source()));
         var cited = new ArrayList<SourceKind>();

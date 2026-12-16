@@ -1,0 +1,2 @@
+# #6316: A disagreement with feedback stays private.
+in API GET /workspaces/{workspaceSlug}/practices/reviews/results/{resultId} removed the required property `disagreements` from the response with the `200` status

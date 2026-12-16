@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { SelectionDocument } from "./capture.ts";
-import { previewOf } from "./preview.ts";
+import { previewOf, selectionLabel } from "./preview.ts";
 
 const DOCUMENT: SelectionDocument = {
 	normalizer: "figma-selection/1",
@@ -41,6 +41,22 @@ const DOCUMENT: SelectionDocument = {
 		{ code: "NOT_CAPTURED", count: 1 },
 	],
 };
+
+await test("the selection names only included notes and counts columns without guessing phases", () => {
+	assert.equal(selectionLabel(DOCUMENT), "Journey · 2 columns · 1 note");
+	assert.equal(
+		selectionLabel({
+			...DOCUMENT,
+			elements: DOCUMENT.elements.filter((e) => e.kind !== "section"),
+		}),
+		"Board · 2 columns · 1 note",
+	);
+	assert.equal(
+		selectionLabel({ ...DOCUMENT, elements: DOCUMENT.elements.filter((e) => e.kind !== "sticky") }),
+		"Journey · 2 columns",
+	);
+	assert.equal(selectionLabel({ ...DOCUMENT, elements: [] }), "No items included");
+});
 
 await test("previewOf: shows every element of the document, indented under its parent", () => {
 	assert.deepStrictEqual(

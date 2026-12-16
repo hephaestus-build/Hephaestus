@@ -78,7 +78,7 @@ import {
 	reviewSettings,
 } from "@/components/admin/practices/review/fixtures";
 import { usageReport } from "@/components/admin/usage/fixtures";
-import { mockAvailableModels, SERVED_ALONE } from "@/components/admin/workspace-llm/fixtures";
+import { mockAvailableModels, servedAlone } from "@/components/admin/workspace-llm/fixtures";
 import { myReports } from "@/components/product-feedback/fixtures";
 import { receivedShares } from "@/components/support-share/fixtures";
 import type { Wire } from "@/lib/dates";
@@ -702,7 +702,7 @@ function assignment(purpose: ModelAssignment["purpose"], instanceModelId: number
 		enabled: true,
 		ready: true,
 		timeoutSeconds: 600,
-		servedTiers: [...SERVED_ALONE.IN_HOUSE],
+		servedTiers: servedAlone(purpose, "IN_HOUSE"),
 	} satisfies ModelAssignment;
 }
 
@@ -724,7 +724,6 @@ const feedbackModes = {
 } satisfies FeedbackModeRollup;
 
 const onboarding = {
-	aiChoiceRequired: false,
 	enabled: true,
 	requiredConnectionIds: [],
 	revision: 1,

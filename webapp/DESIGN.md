@@ -96,7 +96,6 @@ Two rules keep the layers apart:
   A fix in `ui/` does not reach a product file that imports a part directly.
   These files do so until `ui/` can render what they need. Remove a file from the list when its part exists:
   - `ProductFeedbackDialog`: a docked, non-modal dialog. `ui/dialog` has no docked placement.
-  - `PracticeFeedbackCard`: its meter, until `ui/meter` exists.
   - `AiChoiceCards`: a radio item rendered as a card. `ui/radio-group` has no card item.
   - `AiChoiceSection` and `WorkspaceOnboardingPage`: the field around those cards. `ui/field` colors the whole invalid field, cards included.
 

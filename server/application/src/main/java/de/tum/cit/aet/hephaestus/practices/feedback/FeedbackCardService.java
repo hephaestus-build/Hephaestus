@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
@@ -53,6 +54,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class FeedbackCardService {
 
     private final FeedbackRepository feedback;
@@ -65,6 +67,7 @@ public class FeedbackCardService {
     private final CurrentDeveloperLookup currentDeveloper;
     private final FeedbackGate gate;
     private final CardCommandRepository commands;
+    private final OwnerScope owners;
 
     private static final Set<FeedbackDecisionAction> WITHDRAW_OR_RESTORE =
             EnumSet.of(FeedbackDecisionAction.WITHDRAW, FeedbackDecisionAction.RESTORE);
@@ -101,6 +104,8 @@ public class FeedbackCardService {
         long itemId = feedback.findReviewItemId(workspaceId, page.getReviewId()).orElseThrow(() -> unknown(feedbackId));
         var item = items.referenced(workspaceId, List.of(itemId)).get(itemId);
         if (item == null || !takesCopyOnWork(item.ref().kind())) throw unknown(feedbackId);
+        // The authorized page fixes the workspace for this read and any command on the card.
+        owners.ofWorkspaceJob(page.getWorkspaceId());
         var row = onWork(workspaceId, page.getReviewId(), developerId)
                 .flatMap(this::current)
                 .orElse(null);

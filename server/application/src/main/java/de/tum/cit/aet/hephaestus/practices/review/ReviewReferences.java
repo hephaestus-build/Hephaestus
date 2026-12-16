@@ -62,7 +62,10 @@ class ReviewReferences {
         return contentStates.shows(ws, review);
     }
 
-    /** Whether {@code review}'s submitted version reads available now. A review of anything else reads available. */
+    /**
+     * Whether {@code review}'s submitted version reads available now and no restriction withholds it. A review of
+     * anything else reads available.
+     */
     boolean available(long ws, Review review) {
         return contentStates.unavailable(ws, List.of(review)).isEmpty();
     }

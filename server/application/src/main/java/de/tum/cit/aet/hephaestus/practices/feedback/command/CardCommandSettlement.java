@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback.command;
 
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository;
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Component
 @ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
 public class CardCommandSettlement {
 
     /** The outcome of a withdrawal that a restore undid: the person's own choice, not a failure to alert on. */
@@ -40,6 +42,7 @@ public class CardCommandSettlement {
 
     private final CardCommandRepository commands;
     private final FeedbackRepository feedback;
+    private final OwnerScope owners;
     private final FeedbackCopyRepository copies;
     private final FeedbackSendQueue sends;
     private final FeedbackVisibilityService visibility;
@@ -50,6 +53,7 @@ public class CardCommandSettlement {
     public CardCommandSettlement(
             CardCommandRepository commands,
             FeedbackRepository feedback,
+            OwnerScope owners,
             FeedbackCopyRepository copies,
             FeedbackSendQueue sends,
             FeedbackVisibilityService visibility,
@@ -57,6 +61,7 @@ public class CardCommandSettlement {
             MeterRegistry registry) {
         this.commands = commands;
         this.feedback = feedback;
+        this.owners = owners;
         this.copies = copies;
         this.sends = sends;
         this.visibility = visibility;
@@ -69,6 +74,8 @@ public class CardCommandSettlement {
     /** A follow-up send of the copy keeps the command open until it ends too. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void ended(long workspaceId, UUID copyFeedbackId, ActionStopReason reason) {
+        // The send action supplies the stored workspace, including on a restore.
+        owners.ofWorkspaceJob(workspaceId);
         var open = commands.findPending(workspaceId, copyFeedbackId);
         if (open.isEmpty()) return;
         if (sends.current(workspaceId, copyFeedbackId)

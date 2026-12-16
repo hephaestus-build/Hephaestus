@@ -41,10 +41,7 @@ export const PURPOSE_STATUS_DEFS = {
 export interface PurposeStatusInput {
 	/** This purpose's bindings only. */
 	bindings: readonly Pick<ModelAssignment, "enabled" | "ready">[];
-	/**
-	 * Whether each member choice the row shows gets a model, judged as the row's tier columns judge
-	 * it. Once members must choose, the row shows no column for members who have not chosen.
-	 */
+	/** Whether each member choice the row shows gets a model, judged as the row's tier columns do. */
 	served: readonly boolean[];
 	/** The purpose runs inside practice reviews, and they are off. */
 	off: boolean;

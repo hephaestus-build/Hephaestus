@@ -327,6 +327,26 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             nativeQuery = true)
     Optional<Long> leaseEpoch(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
+    @Query(value = """
+            SELECT * FROM agent_action
+            WHERE workspace_id = :workspaceId AND id = :id AND subject_account_id = :accountId
+              AND kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK')
+            FOR UPDATE
+            """, nativeQuery = true)
+    Optional<AgentAction> lockCopyForRestore(long workspaceId, UUID id, long accountId);
+
+    @Modifying
+    @Query(value = """
+            UPDATE agent_action
+            SET state = 'CANCELLED', stop_reason = 'SUPERSEDED', payload = NULL, leased_until = NULL,
+                check_leased_until = NULL, check_token = NULL, check_after = NULL,
+                restore_outcome = CASE WHEN restore_outcome = 'PENDING' THEN 'LOCATED' ELSE restore_outcome END,
+                ended_at = clock_timestamp(), updated_at = clock_timestamp()
+            WHERE workspace_id = :workspaceId AND id = :id AND ended_at IS NULL AND write_started_at IS NULL
+              AND kind IN ('DELIVER_FEEDBACK', 'EDIT_FEEDBACK')
+            """, nativeQuery = true)
+    int replaceUnstartedCopy(long workspaceId, UUID id);
+
     /** The actions of a workspace under these keys. */
     @Query(value = LANE + """
               FROM agent_action WHERE workspace_id = :workspaceId AND idempotency_key IN (:keys)

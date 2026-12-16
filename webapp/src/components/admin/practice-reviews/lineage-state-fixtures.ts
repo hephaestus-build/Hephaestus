@@ -508,7 +508,6 @@ function richResults(firstRecordedAt: Date): ReviewResultDetail[] {
 				search: null,
 			},
 			marks: [],
-			disagreements: [],
 			feedback: [],
 			acceptedAt: null,
 			markedIncorrectAt: null,
@@ -611,7 +610,6 @@ export const richReviewFixture = (() => {
 			sends: [],
 			decisions: [],
 			checks: [],
-			answer: null,
 			copyCounts: {
 				planned: 0,
 				writeStarted: 0,
@@ -621,7 +619,6 @@ export const richReviewFixture = (() => {
 				retracted: 0,
 			},
 			createdAt: composedAt,
-			disagreedAt: null,
 			replacesId: null,
 			withdrawn: false,
 			textHidden: false,
@@ -656,7 +653,6 @@ export const richReviewFixture = (() => {
 				side: citation?.side ?? null,
 				acceptedAt: null,
 				markedIncorrectAt: null,
-				disagreedAt: null,
 				result: boundResultOf(result),
 				problem,
 			};

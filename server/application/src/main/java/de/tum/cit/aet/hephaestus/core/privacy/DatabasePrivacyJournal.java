@@ -74,6 +74,9 @@ class DatabasePrivacyJournal implements PrivacyJournal {
         // entry ID again finds that row, which is the fact: it logs no second event and waits for no second copy.
         if (inserted.isEmpty()) return;
         Instant recordedAt = inserted.getFirst();
+        // The marks let a recovery move each ID sequence past the rows that existed when this fact was written, also
+        // past the rows that no fact names.
+        Map<String, Long> idMarks = JournalIdSequence.marks(jdbc);
         // The recording time orders a kind's facts in a recovery without the journal bucket. The event never carries
         // references: some name a person, and a log line would keep them after the erasure.
         TransactionCallbacks.afterCommit(() -> log.atInfo()
@@ -82,6 +85,7 @@ class DatabasePrivacyJournal implements PrivacyJournal {
                 .addKeyValue("privacy.journal.entry.id", entryId)
                 .addKeyValue("privacy.journal.recorded.at", recordedAt)
                 .addKeyValue("privacy.journal.target.ids", targetIds)
+                .addKeyValue("privacy.journal.id.marks", idMarks)
                 .log("Recorded a privacy fact"));
         if (replyWaits && shipping.enabled())
             TransactionCallbacks.afterCommit(() -> PrivacyJournalReply.committed(entryId));

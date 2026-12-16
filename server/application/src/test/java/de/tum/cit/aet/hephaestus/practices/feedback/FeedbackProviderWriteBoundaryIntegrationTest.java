@@ -25,7 +25,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.server.ResponseStatusException;
 
 @Tag("integration")
 class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
@@ -107,21 +106,31 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
         assertThat(provider.restored).hasSize(1);
     }
 
+    /**
+     * A deletion that meets the person's own feedback while its provider write is in flight is admitted and waits for
+     * an administrator. It erases nothing, so the receipt is recorded after the write.
+     */
     @Test
-    void shouldRefuseAnErasureDuringTheProviderCallAndRecordTheReceiptAfter() {
+    void shouldAdmitAnErasureDuringTheProviderCallAndRecordTheReceiptAfter() {
         prepare(false);
-        var refusals = new ArrayList<String>();
+        var outcomes = new ArrayList<String>();
         provider.duringWrite = () -> {
             try {
                 personData.eraseForAccount(developerId);
-            } catch (ResponseStatusException refused) {
-                refusals.add(refused.getStatusCode().value() + " " + refused.getReason());
+                outcomes.add("completed");
+            } catch (RuntimeException stopped) {
+                outcomes.add(stopped.getClass().getSimpleName() + " " + stopped.getMessage());
             }
         };
         sender.send(workspace.getId(), feedbackId);
-        assertThat(refusals).singleElement().asString().startsWith("409 ").contains("unresolved provider write");
+        assertThat(outcomes).containsExactly("IllegalStateException Account erasure has not completed");
+        assertThat(jdbc.queryForMap(
+                        "SELECT state,failure_code FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
+                        Long.toString(developerId)))
+                .containsEntry("state", "FAILED")
+                .containsEntry("failure_code", "EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id = ?", String.class, developerId))
-                .isEqualTo("ACTIVE");
+                .isEqualTo("DELETING");
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(children().getFirst().getExternalRef()).isNotNull();
         assertThat(current().getState()).isEqualTo(FeedbackState.DELIVERED);

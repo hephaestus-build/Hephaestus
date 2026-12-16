@@ -244,17 +244,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .param("id", data.job(result))
                 .param("error", error)
                 .update();
-        long provider = jdbc.sql("INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', :url) RETURNING id")
-                .param("url", "https://review-source.example.test")
-                .query(Long.class)
-                .single();
-        String subject = "submitter-" + submitter;
-        jdbc.sql("INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
-                        + " VALUES (:account, :provider, :subject, 'MANUAL')")
-                .param("account", submitter)
-                .param("provider", provider)
-                .param("subject", subject)
-                .update();
+        var identity = link(submitter);
 
         assertHidden(body(path));
         rows.join(ws, work.team(), developer);
@@ -266,7 +256,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                         .asString())
                 .isEqualTo(error);
 
-        UUID restriction = databaseTestUtils.erase(provider, subject, "");
+        UUID restriction = restrict(identity);
         var withheld = body(path);
         assertUnavailable(withheld);
         assertUnavailable(row(body("/practices/reviews?size=100"), result.getReviewId()));
@@ -283,9 +273,7 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
         assertHidden(row(body("/practices/reviews?size=100"), result.getReviewId()));
         rows.join(ws, work.team(), developer);
 
-        jdbc.sql("DELETE FROM identity_restriction WHERE id = :id")
-                .param("id", restriction)
-                .update();
+        lift(restriction);
 
         var restored = body(path);
         assertShown(restored);
@@ -790,6 +778,66 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
+    /** Each read of team content asks the same check, so a restriction withholds what an ended version does. */
+    @Test
+    void shouldWithholdTheContentOfARestrictedSubmittersWorkFromEveryTeamRead() {
+        long submitter = Objects.requireNonNull(data.member(ws).getId());
+        var identity = link(submitter);
+        var work = teamWork(submitter);
+        rows.join(ws, work.team(), developer);
+        var version = version(work, 1, submitter);
+        var result = submitted(work, version);
+        var feedback = withheld(result);
+        withheldAfterMerge(result);
+        data.mark(result, ResultMarkKind.INCORRECT, developer);
+        // Each figure rests on five reviews or more in every state, so the floor withholds none (ADR 0125 decision 14).
+        // Another team's work stays outside the restriction and the end.
+        var others = teamWork(developer);
+        for (int number = 1; number <= 5; number++) {
+            var other = submitted(others, version(others, number));
+            withheld(other);
+            withheldAfterMerge(other);
+            data.mark(other, ResultMarkKind.INCORRECT, developer);
+        }
+        for (int i = 0; i < 4; i++) shownResult();
+        var filter = "?from=" + at.minusSeconds(1) + "&to=" + at.plusSeconds(1);
+        var overviewPath = "/practices/reviews/overview" + filter;
+        var timingPath = "/practices/reviews/timing" + filter;
+        var before = body(overviewPath);
+        var timingBefore = body(timingPath);
+        assertThat(ids(body("/practices/reviews/feedback?size=100"))).contains(feedback.toString());
+
+        UUID restriction = restrict(identity);
+
+        assertOutputGone(result);
+        assertGone("/practices/reviews/feedback/" + feedback);
+        assertGone("/practices/reviews/feedback/" + feedback + "/decisions");
+        assertGone("/practices/reviews/lineage?kind=FEEDBACK&feedbackId=" + feedback);
+        assertThat(ids(body("/practices/reviews/feedback?size=100"))).doesNotContain(feedback.toString());
+        var withheldCounts = counts(body(overviewPath), body(timingPath));
+        var counts = counts(before, timingBefore);
+        for (int i = 0; i < counts.size(); i++)
+            assertThat(withheldCounts.get(i)).as("count %d", i).isLessThan(counts.get(i));
+        assertUnavailable(body("/practices/reviews/" + result.getReviewId()));
+
+        lift(restriction);
+
+        get("/practices/reviews/results/" + result.getId()).expectStatus().isOk();
+        assertThat(counts(body(overviewPath), body(timingPath))).isEqualTo(counts);
+        // An ended version leaves out the same content as the restriction did.
+        end(version);
+        assertThat(counts(body(overviewPath), body(timingPath))).isEqualTo(withheldCounts);
+    }
+
+    /** The overview and timing counts that the withheld work feeds. */
+    private static List<Long> counts(JsonNode overview, JsonNode timing) {
+        return List.of(
+                overview.get("results").get("notMet").asLong(),
+                overview.get("feedback").get("withheld").asLong(),
+                overview.get("resultsMarkedIncorrect").asLong(),
+                timing.get("feedbackWithheldAsMerged").asLong());
+    }
+
     @Test
     void shouldCountOnlyIndividuallyShownReviewsInContentAndTimingFiguresUnderAdr0167() {
         var inWindow = at.truncatedTo(ChronoUnit.DAYS).minus(7, ChronoUnit.DAYS).plusSeconds(3600);
@@ -1145,6 +1193,34 @@ class ReviewContentStateIntegrationTest extends BaseIntegrationTest {
     private void end(UUID version) {
         jdbc.sql("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = :id")
                 .param("id", version)
+                .update();
+    }
+
+    /** A linked identity of {@code account}, which a restriction can name. */
+    private Linked link(long account) {
+        long provider = jdbc.sql("INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', :url) RETURNING id")
+                .param("url", "https://review-source.example.test")
+                .query(Long.class)
+                .single();
+        String subject = "submitter-" + account;
+        jdbc.sql("INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
+                        + " VALUES (:account, :provider, :subject, 'MANUAL')")
+                .param("account", account)
+                .param("provider", provider)
+                .param("subject", subject)
+                .update();
+        return new Linked(provider, subject);
+    }
+
+    private record Linked(long provider, String subject) {}
+
+    private UUID restrict(Linked identity) {
+        return databaseTestUtils.erase(identity.provider(), identity.subject(), "");
+    }
+
+    private void lift(UUID restriction) {
+        jdbc.sql("DELETE FROM identity_restriction WHERE id = :id")
+                .param("id", restriction)
                 .update();
     }
 

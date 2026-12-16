@@ -164,6 +164,48 @@ export const NoteRequired = meta.story({
 	},
 });
 
+/**
+ * A note that shows nothing records nothing, as on the server: variation selectors, the combining grapheme joiner, a
+ * zero-width space and the Braille blank.
+ */
+export const InvisibleNoteRefused = meta.story({
+	play: async ({ args, canvas }) => {
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		for (const invisible of [
+			"\u180B",
+			"\u180C",
+			"\u180D",
+			"\u180F",
+			"\u034F",
+			"\uFE0F",
+			"\u200B",
+			"\u2800",
+		]) {
+			await userEvent.clear(note);
+			await userEvent.click(note);
+			await userEvent.paste(invisible);
+			await userEvent.click(canvas.getByRole("button", { name: "Record" }));
+			await expect(note).toHaveAttribute("aria-invalid", "true");
+		}
+		await expect(args.onRecord).not.toHaveBeenCalled();
+		await expect(note).toHaveAccessibleDescription("Write a note: what the team decided and why.");
+	},
+});
+
+/** A visible character beside an ignorable one is a note, and Record sends it exactly as typed. */
+export const VisibleWithIgnorableRecorded = meta.story({
+	play: async ({ args, canvas }) => {
+		const note = canvas.getByRole("textbox", { name: "Note" });
+		for (const visible of ["\u2764\uFE0F", "\u{1F44D}\u200D ok", "\u{1F469}\u200D\u{1F4BB}"]) {
+			await userEvent.clear(note);
+			await userEvent.click(note);
+			await userEvent.paste(visible);
+			await userEvent.click(canvas.getByRole("button", { name: "Record" }));
+			await expect(args.onRecord).toHaveBeenLastCalledWith({ state: "OPEN", note: visible });
+		}
+	},
+});
+
 /** The template's headings alone are not a note: a decision note is in the member's own words. */
 export const TemplateOnlyRefused = meta.story({
 	args: { prompt: true },

@@ -8,14 +8,14 @@ import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-h
 
 beforeAll(async () => loadRouteCode("/privacy"), ROUTE_RENDER_WAIT.timeout);
 
-it("keeps the header Retry focused while the session loads again", async () => {
+it("keeps the header Reconnect focused while the session loads again", async () => {
 	server.use(http.get("*/legal-overrides/privacy.md", () => HttpResponse.text("Privacy notice.")));
 	const read = holdReadRetry("*/user", () => HttpResponse.json({ status: 401 }, { status: 401 }));
 	renderRouteAt("/privacy");
 	const header = await screen.findByRole("banner", {}, ROUTE_RENDER_WAIT);
-	const retry = await within(header).findByRole("button", { name: /Try again/u });
+	const retry = await within(header).findByRole("button", { name: "Reconnect" });
 	try {
-		await expectPendingRetry(retry, read.readCount);
+		await expectPendingRetry(retry, read.readCount, undefined, undefined, "Reconnecting…");
 	} finally {
 		read.finish();
 	}

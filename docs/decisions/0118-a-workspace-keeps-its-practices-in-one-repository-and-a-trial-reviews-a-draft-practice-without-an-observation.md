@@ -264,6 +264,10 @@ Options 4 and 8 stay rejected: a trial keeps one runner and one admission, and n
   It references a `practice_case` row and has no item.
 - **The item is a GitHub or GitLab item with roles, or a `team.*` item whose descriptor is reviewable.**
   A trial of a team item reads one submitted version, and only the admin who started it reads what it found (the coordinator, 2026-12-11).
+- **Only the admin who started a trial learns that it exists.**
+  To another admin, the trial reads as unknown in the trial detail, the review list and detail, coverage, lineage, item history, feedback checks, and the review queue.
+  This includes the MCP tools `list_reviews`, `get_review`, `get_review_queue`, and `get_review_health` (the coordinator, 2026-12-11).
+  Queue totals and stall detection count all jobs in the workspace. The queue head and the oldest wait in the queue and health reports use only reviews that the reader can see.
 - **A case trial runs only on a synthetic case.**
   A synthetic case is invented work that names no person.
   A labeled case about real work (decision 12) cannot run as a case trial.

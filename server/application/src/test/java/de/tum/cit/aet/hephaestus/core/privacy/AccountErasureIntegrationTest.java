@@ -366,11 +366,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var kept = modelFixtures.work(workspace, "kept", "scm.pull_request", 72L);
         String withdrawnWords = "Feedback withdrawn before erasure.";
         String keptWords = "Unrelated feedback for the same recipient.";
+        var affectedResult = modelFixtures.result(affected, developer, "Affected result");
+        modelFixtures.copied(affectedResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
         var withdrawn = modelFixtures.feedback(
-                modelFixtures.result(affected, developer, "Affected result"),
-                FeedbackDestination.PRACTICE_PAGE,
-                FeedbackState.DELIVERED,
-                withdrawnWords);
+                affectedResult, FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, withdrawnWords);
         modelFixtures.feedback(
                 modelFixtures.result(kept, developer, "Unrelated result"),
                 FeedbackDestination.PRACTICE_PAGE,
@@ -1185,13 +1184,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .getId();
         personData.requestErasure(requestId, administratorId, false, false);
         // The user step runs after the installation step and erases the provider login. It fails once, so the first
-        // pass stops after the rename, and the Resume still finds a workspace installed on the login.
+        // pass stops after the rename, and the Resume still finds a workspace installed on the login. The trigger
+        // matches the row, not a changed login: the step writes 'erased-' || user id, which is the login itself
+        // when the user id equals the workspace id (#6688).
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         ownerJdbc.execute("""
                 CREATE FUNCTION test_stop_user_step() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'test stops the user step'; END $$;
                 CREATE TRIGGER test_stop_user_step BEFORE UPDATE ON "user"
-                   FOR EACH ROW WHEN (NEW.id=%d AND NEW.login IS DISTINCT FROM OLD.login)
+                   FOR EACH ROW WHEN (NEW.id=%d)
                    EXECUTE FUNCTION test_stop_user_step();
                 """.formatted(userId));
         try {
@@ -1783,6 +1784,28 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     private record ExternalInspectionFixture(
             long administratorId, long providerId, long workspaceId, UUID jobId, UUID feedbackId) {}
 
+    /** An erasure admitted by the release before repository readers existed froze no selection for their store. */
+    @Test
+    void shouldCompleteAnErasureAdmittedBeforeRepositoryReadersHadAStore() {
+        var administrator = new Account("Reader store transition administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long person = Objects.requireNonNull(accounts.saveAndFlush(new Account("Person admitted before readers"))
+                .getId());
+        var preview = personData.preview(administratorId, person, List.of());
+        UUID id = preview.request().getId();
+        personData.requestErasure(id, administratorId, true, false);
+        jdbc.update(
+                "UPDATE person_data_request SET selections_json=(CAST(selections_json AS jsonb)"
+                        + " - 'resource_reader')::text WHERE id=?",
+                id);
+
+        personData.run(id);
+
+        assertThat(personData.get(id).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
     @Test
     void erasesTargetAcrossTwoWorkspacesAndEveryRegisteredStoreWithoutTouchingAnotherPerson() throws Exception {
         IdentityProvider scm = providers.saveAndFlush(
@@ -1972,6 +1995,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         link(targetAccount, github, "4242", null);
         allStores.seedScm(githubUser.getId(), Objects.requireNonNull(github.getId()), 998000L);
         allStores.seedProviderEvent(firstWorkspace, 4242L, PersonErasureAllStoresFixture.CANARY);
+        allStores.seedResourceReader(firstWorkspace, Objects.requireNonNull(github.getId()), 4242L, 998500L);
         installation("all-stores-personal", "target-github", AccountType.USER);
         // GitHub App installations: the target's own that no admin adopted, the target's adopted one, a decision
         // that the target made as an admin, and another person's own.
@@ -2003,6 +2027,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         link(otherAccount, github, "8484", null);
         otherSourceRows.seedScm(otherGitHub.getId(), Objects.requireNonNull(github.getId()), 998100L);
         otherSourceRows.seedProviderEvent(firstWorkspace, 8484L, "other-github");
+        otherSourceRows.seedResourceReader(firstWorkspace, Objects.requireNonNull(github.getId()), 8484L, 998600L);
         String otherOutlineSubject = "00000000-0000-4000-8000-000000000084";
         link(otherAccount, outline, otherOutlineSubject, null);
         otherSourceRows.seedOutline(
@@ -2653,6 +2678,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
             var copiedResult = practiceResultRepository
                     .findById(derived.practiceResultIds().getFirst())
                     .orElseThrow();
+            modelFixtures.copied(copiedResult, new PersonCopyIdentity("GITLAB", provider.getServerUrl(), "42", null));
             resultMarks.saveAndFlush(ResultMark.builder()
                     .id(UUID.randomUUID())
                     .workspaceId(copiedResult.getWorkspaceId())
@@ -3292,11 +3318,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         rolledBack.executeWithoutResult(status -> {
             status.setRollbackOnly();
             jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            jdbc.update(
-                    "UPDATE feedback f SET person_account_id=? FROM card_command c"
-                            + " WHERE c.operation_id=? AND f.id=c.feedback_id AND f.workspace_id=c.workspace_id",
-                    otherAccount,
-                    UUID.fromString(first.path("operation_id").asString()));
+            ownerScope.ofJob(Objects.requireNonNull(frozen.accountId()));
+            assertThat(jdbc.update(
+                            "UPDATE feedback SET person_account_id=? WHERE id=? AND workspace_id=?",
+                            otherAccount,
+                            UUID.fromString(first.path("feedback_id").asString()),
+                            first.path("workspace_id").asLong()))
+                    .isOne();
             assertThat(store.export(new PersonDataSelection(List.of(key)), frozen))
                     .singleElement()
                     .satisfies(row ->

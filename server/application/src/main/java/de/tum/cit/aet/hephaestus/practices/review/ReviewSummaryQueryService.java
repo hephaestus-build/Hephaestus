@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewScriptQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
@@ -90,33 +89,21 @@ public class ReviewSummaryQueryService {
      */
     public Review requireShown(long ws, UUID id, long accountId) {
         var review = require(ws, id);
-        if (isOtherAdminsTrial(review, accountId) || !pageReferences.shows(ws, review))
+        if (review.isTrialOfAnother(accountId) || !pageReferences.shows(ws, review))
             throw new EntityNotFoundException("Review", id.toString());
         return review;
-    }
-
-    /**
-     * A trial's summary and detail can quote the work it read (a script error), so only the admin who started it reads
-     * them; to anyone else the trial reads as unknown.
-     */
-    private static boolean isOtherAdminsTrial(Review review, long accountId) {
-        return review.getOrigin() == ReviewOrigin.TRIAL && !Objects.equals(review.getRequestedById(), accountId);
     }
 
     /**
      * The reviews that {@code filter} selects, newest first unless it sorts otherwise.
      *
      * @param setupId the review setup whose history to list (ADR 0167 decision 4), or null for every review
-     * @param trialRequesterId the reader, whose own trials alone the page lists, or null for a projection that carries
-     *     no trial content
+     * @param trialRequesterId the reader, whose own trials alone the page lists
      */
     public Page<ReviewSummaryDTO> list(
-            long workspaceId,
-            ReviewFilterParams filter,
-            @Nullable UUID setupId,
-            @Nullable Long trialRequesterId,
-            Pageable page) {
-        // The readable teams decide which rows sort and filter by their UTC day, and what a practice filter reads.
+            long workspaceId, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, Pageable page) {
+        // The readable teams decide which rows sort and filter by their UTC day, and what a practice
+        // filter reads.
         var content = pageReferences.teamContent(workspaceId);
         var found = reviews.search(workspaceId, filter, setupId, trialRequesterId, content, page);
         var summaries = summaries(workspaceId, found.getContent());
@@ -241,7 +228,9 @@ public class ReviewSummaryQueryService {
                             Math.toIntExact(jobs.getOrDefault(ReviewJobStatus.QUEUED, 0L)
                                     + jobs.getOrDefault(ReviewJobStatus.RUNNING, 0L)),
                             model,
-                            reads.progress.get(review.getId()),
+                            // How far the run got counts the review's practices: no count of content that is not
+                            // available.
+                            state == ReviewContentState.UNAVAILABLE ? null : reads.progress.get(review.getId()),
                             Optional.ofNullable(review.getSetupId())
                                     .map(reads.setups::get)
                                     .orElse(null),
@@ -433,7 +422,7 @@ public class ReviewSummaryQueryService {
 
     public ReviewDetailDTO detailForRequester(long ws, UUID id, long accountId) {
         var review = require(ws, id);
-        if (isOtherAdminsTrial(review, accountId)) throw new EntityNotFoundException("Review", id.toString());
+        if (review.isTrialOfAnother(accountId)) throw new EntityNotFoundException("Review", id.toString());
         return detail(ws, review, false);
     }
 

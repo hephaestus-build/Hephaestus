@@ -604,7 +604,6 @@
 				"src/components/onboarding/AiChoiceCards.tsx",
 				"src/components/onboarding/WorkspaceOnboardingPage.tsx",
 				"src/components/settings/AiChoiceSection.tsx",
-				"src/components/practice-vocabulary/PracticeFeedbackCard.tsx",
 				"src/components/product-feedback/ProductFeedbackDialog.tsx"
 			],
 			"rules": {
@@ -707,6 +706,12 @@
 			// TanStack Router derives URL segments from these filenames and owns their naming.
 			"files": ["src/routes/**"],
 			"rules": { "unicorn/filename-case": "off" }
+		},
+		{
+			"files": ["src/**"],
+			// Access decisions only: a test that sets up a reader's role decides nothing.
+			"excludeFiles": ["src/lib/workspace-roles.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
+			"rules": { "hephaestus/no-inline-workspace-role": "error" }
 		},
 		{
 			// Options replace rather than merge, so the test files restate the `src/**` globals.

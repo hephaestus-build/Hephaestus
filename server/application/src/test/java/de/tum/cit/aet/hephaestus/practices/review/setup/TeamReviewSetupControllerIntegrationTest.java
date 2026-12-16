@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
@@ -407,6 +408,120 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
             assertThat((String) row.get("old_value")).contains(setup.id().toString());
             assertThat((String) row.get("new_value")).doesNotContain(setup.id().toString());
         });
+    }
+
+    @Test
+    void shouldRecordTheRemainingSetThenWithdrawItWhenTheLastPracticeIsDeleted() {
+        long second = practice(course, PracticeState.ACTIVE);
+        var setup = offered(team, List.of(practice, second), UUID.randomUUID());
+        String both = "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d,%d]}".formatted(setup.id(), practice, second);
+        String remaining = "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d]}".formatted(setup.id(), practice);
+
+        deletePractice(second).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(standing(team)).containsExactly(setup.id());
+        assertThat(practicesOf(setup.id())).containsExactly(practice);
+        assertThat(audit(team))
+                .last()
+                .satisfies(
+                        row -> assertThat(row).containsEntry("old_value", both).containsEntry("new_value", remaining));
+
+        deletePractice(practice).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertWithdrawn(team, setup.id(), practice);
+    }
+
+    @Test
+    void shouldWithdrawEachTeamsSinglePracticeSetupEvenWhenTeamMentoringIsOff() {
+        UUID other = team(course, "Mugs");
+        var first = offered(team, List.of(practice), UUID.randomUUID());
+        var second = offered(other, List.of(practice), UUID.randomUUID());
+        teamMentoring(course, false);
+
+        deletePractice(practice).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertWithdrawn(team, first.id(), practice);
+        assertWithdrawn(other, second.id(), practice);
+    }
+
+    @Test
+    void shouldLeaveTheTeamAndItsAuditUnchangedWhenOnlyAReplacedSetupOfferedThePractice() {
+        offered(team, List.of(practice), UUID.randomUUID());
+        long other = practice(course, PracticeState.ACTIVE);
+        var current = offered(team, List.of(other), UUID.randomUUID());
+        var before = audit(team);
+
+        long neverOffered = practice(course, PracticeState.ACTIVE);
+        deletePractice(neverOffered).expectStatus().isNoContent().expectBody(Void.class);
+        deletePractice(practice).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(standing(team)).containsExactly(current.id());
+        assertThat(practicesOf(current.id())).containsExactly(other);
+        assertThat(audit(team)).isEqualTo(before);
+    }
+
+    @Test
+    void shouldRollBackWithdrawalAndAuditWhenReviewHistoryPreventsDeletion(@Autowired PracticeRepository practices) {
+        var setup = offered(team, List.of(practice), UUID.randomUUID());
+        var board =
+                practices.findByIdAndWorkspaceId(practice, workspace(course)).orElseThrow();
+        var reviewed = new Scenario(course.workspace(), course.account(), board, course.item());
+        data.resultInSetup(reviewed, ResultOutcome.MET, Instant.now(), "v1", setup.id(), true);
+        var before = audit(team);
+
+        deletePractice(practice).expectStatus().isEqualTo(409).expectBody(Void.class);
+
+        assertThat(standing(team)).containsExactly(setup.id());
+        assertThat(practicesOf(setup.id())).containsExactly(practice);
+        assertThat(audit(team)).isEqualTo(before);
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_DEFINITION'"
+                                + " AND entity_id = ? AND action = 'DELETED'",
+                        workspace(course),
+                        Long.toString(practice)))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldWaitForAnOfferAndWithdrawItsSetupWhenDeletingThePractice() throws Exception {
+        var held = new TeamReviewSetupDTO[1];
+        var holder = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> held[0] = teamSetups.offer(workspace(course), team, List.of(practice), UUID.randomUUID()));
+
+        var deletion = CompletableFuture.runAsync(
+                () -> deletePractice(practice).expectStatus().isNoContent().expectBody(Void.class));
+        holder.commitAfter(deletion, () -> assertThat(deletion).isNotDone());
+        deletion.get(25, TimeUnit.SECONDS);
+
+        assertWithdrawn(team, Objects.requireNonNull(held[0]).id(), practice);
+    }
+
+    private void assertWithdrawn(UUID target, UUID setup, long lastPractice) {
+        assertThat(standing(target)).isEmpty();
+        assertThat(removed(setup)).isTrue();
+        assertThat(audit(target))
+                .last()
+                .satisfies(row -> assertThat(row)
+                        .containsEntry("action", "UPDATED")
+                        .containsEntry("workspace_id", workspace(course))
+                        .containsEntry(
+                                "old_value",
+                                "{\"reviewSetupId\":\"%s\",\"practiceIds\":[%d]}".formatted(setup, lastPractice))
+                        .containsEntry("new_value", "{\"reviewSetupId\":null,\"practiceIds\":null}"));
+    }
+
+    private WebTestClient.ResponseSpec deletePractice(long id) {
+        String slug =
+                Objects.requireNonNull(jdbc.queryForObject("SELECT slug FROM practice WHERE id = ?", String.class, id));
+        return client.delete()
+                .uri(
+                        "/workspaces/{slug}/practices/{practice}",
+                        course.workspace().getWorkspaceSlug(),
+                        slug)
+                .headers(headers -> headers.setBearerAuth(admin))
+                .exchange();
     }
 
     @Test

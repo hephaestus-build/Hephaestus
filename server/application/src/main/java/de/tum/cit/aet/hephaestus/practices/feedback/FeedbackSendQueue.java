@@ -94,7 +94,9 @@ public class FeedbackSendQueue {
     }
 
     private static FeedbackSendAction posting(Feedback row, FeedbackSendAction action) {
-        return action == FeedbackSendAction.POST && row.getComposition().hasNonNull("editOf")
+        return action == FeedbackSendAction.POST
+                        && (row.getComposition().hasNonNull("editOf")
+                                || row.getComposition().hasNonNull("restoreProvisional"))
                 ? FeedbackSendAction.EDIT
                 : action;
     }
@@ -129,6 +131,11 @@ public class FeedbackSendQueue {
     @Transactional(propagation = Propagation.MANDATORY)
     public void follow(Feedback row, FeedbackSendAction action) {
         next(row, posting(row, action), null);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void adopt(Feedback row) {
+        next(row, FeedbackSendAction.EDIT, null);
     }
 
     private void next(Feedback row, FeedbackSendAction action, @Nullable Instant deadline) {

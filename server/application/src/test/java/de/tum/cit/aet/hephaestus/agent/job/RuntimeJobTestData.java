@@ -340,7 +340,8 @@ public final class RuntimeJobTestData {
                 jdbc.update("UPDATE agent_run SET state='QUEUED', leased_until=NULL WHERE id=?", job.getRunId());
             case "LEASED" -> {
                 jdbc.update(
-                        "UPDATE agent_run SET state='LEASED', lease_epoch=lease_epoch+1, hold_reason=NULL, started_at=clock_timestamp(),"
+                        "UPDATE agent_run SET state='LEASED', lease_epoch=lease_epoch+1, hold_reason=NULL,"
+                                + " started_at=COALESCE(started_at,clock_timestamp()),"
                                 + " leased_until=clock_timestamp()+make_interval(secs => ?) WHERE id=?",
                         LEASE.toSeconds(),
                         job.getRunId());

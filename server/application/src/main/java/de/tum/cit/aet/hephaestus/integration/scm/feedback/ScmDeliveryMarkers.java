@@ -106,10 +106,7 @@ class ScmDeliveryMarkers implements DeliveryMarkers {
     }
 
     private static void add(WorkMarkerReader.NativePart part, List<Marker> markers) {
-        if (!part.own()) {
-            if (part.body().contains("<!-- hephaestus:v1")) throw new ReadFailure("unverified-marker");
-            return;
-        }
+        if (!part.own()) return;
         var parsed = DeliveryKeys.trailingWorkMarkers(part.body());
         if (parsed.isEmpty()) return;
         if (parsed.size() > 1) throw new ReadFailure("unverified-marker");

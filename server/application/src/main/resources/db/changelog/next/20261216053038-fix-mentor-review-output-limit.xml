@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797346800000-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">SELECT count(*) FROM pg_constraint WHERE conrelid = 'public.mentor_request'::regclass AND conname = 'ck_mentor_request_post_outcome' AND pg_get_constraintdef(oid) LIKE '%''OUTPUT_LIMIT''%'</sqlCheck>
+        </preConditions>
+        <comment>A review request's outcomes also end as OUTPUT_LIMIT: the model's output limit cut its answer, a lean call's included. The four outcome columns share one list. NOT VALID adds the checks without a table scan; the next change set validates them.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE mentor_request
+    DROP CONSTRAINT ck_mentor_request_work_outcome, ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE', 'OUTPUT_LIMIT')) NOT VALID,
+    DROP CONSTRAINT ck_mentor_request_advice_outcome, ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE', 'OUTPUT_LIMIT')) NOT VALID,
+    DROP CONSTRAINT ck_mentor_request_contact_outcome, ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE', 'OUTPUT_LIMIT')) NOT VALID,
+    DROP CONSTRAINT ck_mentor_request_post_outcome, ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE', 'OUTPUT_LIMIT')) NOT VALID;</sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_request
+            WHERE 'OUTPUT_LIMIT' IN (work_outcome, advice_outcome, contact_outcome, post_outcome)) THEN
+        RAISE EXCEPTION 'Cannot remove an outcome used by existing mentor requests. Restore a verified backup instead.';
+    END IF;
+END $$;
+ALTER TABLE mentor_request
+    DROP CONSTRAINT ck_mentor_request_work_outcome, ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE')),
+    DROP CONSTRAINT ck_mentor_request_advice_outcome, ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE')),
+    DROP CONSTRAINT ck_mentor_request_contact_outcome, ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE')),
+    DROP CONSTRAINT ck_mentor_request_post_outcome, ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN ('WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN', 'TOO_LARGE'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797346800000-2" author="hephaestus">
+        <comment>Validation reads every row of mentor_request without blocking reads or writes.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+ALTER TABLE mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_outcome, VALIDATE CONSTRAINT ck_mentor_request_advice_outcome, VALIDATE CONSTRAINT ck_mentor_request_contact_outcome, VALIDATE CONSTRAINT ck_mentor_request_post_outcome;</sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

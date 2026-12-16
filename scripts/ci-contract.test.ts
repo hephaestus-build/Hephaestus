@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
-import { isMap, isScalar, isSeq, visit } from "yaml";
+import { isMap, isScalar, isSeq, visit, type YAMLMap } from "yaml";
 import {
 	assertNeeds,
 	bashRunsRunnerSteps,
@@ -833,7 +833,83 @@ void test("unchanged quality legs are skipped before runner allocation", async (
 	}
 });
 
-void test("a change to the task graph or the hooks selects every quality leg", async () => {
+// A folder owner merges changes to these folders without a maintainer's approval (ci-cd.mdx § Merge
+// policy).
+const OWNER_MERGED_CODE =
+	/(?:^|[\s"'=])(?:\.\/)?(?:ios|android|evals)(?:[/\s"';]|$)|@hephaestus\/evals\b/mu;
+
+/** Whether a step of the job, or a task that it runs, names a folder that its owner merges. */
+function runsOwnerMergedCode(definition: YAMLMap, tasks: Record<string, unknown>): boolean {
+	const named: string[] = [];
+	visit(definition, {
+		Pair(_key, pair) {
+			// A display name, a condition and a path filter run nothing.
+			return isScalar(pair.key) && ["name", "if", "filters"].includes(String(pair.key.value))
+				? visit.SKIP
+				: undefined;
+		},
+		Scalar(position, scalar) {
+			if (position !== "key") {
+				named.push(String(scalar.value));
+			}
+		},
+	});
+	const invoked = invokedTasks(definition).filter((name) => name in tasks);
+	const commands = [...taskClosure(tasks, invoked)].flatMap((name) => commandsOf(tasks[name]));
+	return [...named, ...commands].some((value) => OWNER_MERGED_CODE.test(value));
+}
+
+// A run on `main` publishes caches that later runs restore, and the release is built from its commit.
+void test("code that a folder owner merges runs only for a pull request and a merge group", async () => {
+	const tasks = await loadTasks();
+	const guarded: string[] = [];
+	for (const [file, source] of await workflowSources()) {
+		const jobs = parseDocument(source).get("jobs");
+		for (const { key, value } of isMap(jobs) ? jobs.items : []) {
+			if (!isMap(value) || !runsOwnerMergedCode(value, tasks)) {
+				continue;
+			}
+			const label = `${file}#${String(key)}`;
+			guarded.push(label);
+			const condition = asString(value.get("if"), `${label} needs an event guard`);
+			const inputs: Record<string, string> = {};
+			for (const match of condition.matchAll(/inputs\.(?<name>\w+)/gu)) {
+				const name = asString(match.groups?.name, `${label} input`);
+				inputs[name] = name === "should_skip" ? "false" : "true";
+			}
+			for (const [event, expected] of [
+				["pull_request", "true"],
+				["merge_group", "true"],
+				["push", "false"],
+				["schedule", "false"],
+				["workflow_dispatch", "false"],
+				["release", "false"],
+			] as const) {
+				assert.equal(
+					expandExpressions(`\${{ ${condition} }}`, { github: { event_name: event }, inputs }),
+					expected,
+					`${label} on ${event}`,
+				);
+			}
+			visit(value, {
+				Pair(_key, pair) {
+					const name = isScalar(pair.key) ? String(pair.key.value) : "";
+					assert.ok(name !== "cache-write" && name !== "cache-to", `${label} writes a cache`);
+					if (name === "uses" && isScalar(pair.value)) {
+						assert.doesNotMatch(
+							String(pair.value.value),
+							/^actions\/cache(?:\/save)?@/u,
+							`${label} writes a cache`,
+						);
+					}
+				},
+			});
+		}
+	}
+	assert.ok(guarded.includes(".github/workflows/ci-quality-gates.yml#evals"), guarded.join(", "));
+});
+
+void test("the quality configuration filter covers the task graph, hooks and build JDK", async () => {
 	const orchestrator = await readFile(".github/workflows/cicd.yml", "utf8");
 	const filter = pathFilter(orchestrator, "quality-config");
 	for (const entry of [

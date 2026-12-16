@@ -11,6 +11,9 @@ public sealed interface FigmaReply<T> {
             @Nullable String rateLimitType,
             @Nullable String planTier) implements FigmaReply<T> {}
 
+    /** Only a rejected token permits a refresh. A forbidden file does not. */
+    record Unauthorized<T>() implements FigmaReply<T> {}
+
     record AccessLost<T>() implements FigmaReply<T> {}
 
     record FileGone<T>() implements FigmaReply<T> {}

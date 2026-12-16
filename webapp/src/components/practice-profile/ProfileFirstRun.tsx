@@ -96,17 +96,10 @@ const BLOCKERS: Record<Exclude<Blocker, "PERSON_ERASED">, BlockerCopy> = {
 			"You chose No AI, so no practice review runs on your work. Feedback you already have stays here.",
 		aiChoice: "Change your AI choice",
 	},
-	CHOICE_REQUIRED: {
-		title: "Choose your AI to get reviews",
-		description: (name) =>
-			`${name} reviews your work only after you choose which AI may handle it.`,
-		aiChoice: "Choose your AI",
-	},
 	NO_MODEL: {
-		title: "Practice reviews are not set up for your AI choice yet",
+		title: "Practice reviews are not set up here yet",
 		description: (name) =>
-			`${name} has no review model that fits your choice. You get no reviews here until a workspace admin adds one. Your choice still counts.`,
-		aiChoice: "Your AI choice",
+			`${name} has no review model ready for your work. You get no reviews here until a workspace admin adds one.`,
 		adminFix: { page: "setupSummary", label: "setup summary" },
 	},
 	NO_PRACTICE: {

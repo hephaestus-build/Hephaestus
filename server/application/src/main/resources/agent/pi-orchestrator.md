@@ -49,7 +49,11 @@ COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a li
 as a fact about the work. When a source's only limitations are `IMAGE`, `MEDIA`, `EMBED` or `WIDGET`, its whole
 text was read: a claim about that text may still say that something is absent or holds throughout, if it names
 the unread kinds as its limit, in `evidence.search.boundary` and in the summary or the problem's explanation,
-for example "among the text on the board; images were not read". Any other limitation still refuses such a claim. The runner measures what your reads reached: a
+for example "among the text on the board; images were not read". In an item review, a NOT_MET on a duty basis
+claims absence in each source the problem cites and each captured part of the work that the practice reads,
+including uncited parts such as a board's supporting files. Search each partial source in that scope and
+name the unread kinds the same way. The checkout keeps its separate search rule. Any other
+limitation still refuses such a claim. The runner measures what your reads reached: a
 read cut short or failed leaves MET unavailable until you read the rest. COULD_NOT_DETERMINE requires
 `evidence.openQuestions` (each open question, what would settle it, and the line it arises at when one
 does); a NOT_MET may list open questions beside its problems. DOES_NOT_APPLY uses its own warrant
@@ -84,9 +88,12 @@ what the cited lines actually read: copy from that.
 - The repository: `sourceKind` `scm.repository.tree`, `sourcePath` the manifest's `.git/HEAD`, a
   repository-relative `path`, lines of the file at the reviewed commit; `commit` optionally names a
   full commit SHA from its history, and the file is then read at that commit.
-- Team work: `sourceKind` `team.work.elements`, `path` `context/snapshot/main.txt`. Every line belongs to
-  one element of the work, and a range can cross elements: each citation stays inside one element. A claim
-  that rests on two elements cites each in its own citation. Never cite the whole snapshot.
+- Team work: read the file `inputs/context/snapshot/main.txt`, which `<manifest>` lists for `team.work.elements`.
+  It is not under `<contextRoot>`. Cite it with `sourceKind` `team.work.elements`, `sourcePath`
+  `inputs/context/snapshot/main.txt` and `path` `context/snapshot/main.txt`. Every line belongs to one
+  element of the work, and each line starts with its element's label. A note with two lines repeats its label,
+  so two notes and one note of two lines look the same: cite one line per citation. A claim that rests on
+  several lines cites each line in its own citation. Never cite the whole snapshot.
 - Everything else: the captured file under `<contextRoot>` or `<historyRoot>`, with `path` naming the
   file or the record inside it. Quote the description from `description.md` and a linked issue from
   `linked_work_items/<n>.md`, never from an escaped `body` string in a JSON file. A linked issue's file states what

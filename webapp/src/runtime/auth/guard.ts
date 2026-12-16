@@ -37,6 +37,16 @@ export function serverUnreachable(error: unknown): boolean {
 	return true;
 }
 
+// The app keeps one query client for the lifetime of the tab. A refetch can replace the cached
+// identity, so keep the account that started the session outside that cache until navigation.
+const tabAccounts = new WeakMap<QueryClient, number>();
+
+export function bindTabAccount(client: QueryClient, id: number) {
+	if (!tabAccounts.has(client)) {
+		tabAccounts.set(client, id);
+	}
+}
+
 export function currentUserQueryOptions() {
 	return queryOptions({
 		...getCurrentUserOptions(),
@@ -44,13 +54,19 @@ export function currentUserQueryOptions() {
 		staleTime: QUERY_STALE_TIME_MS,
 		// Route guards await this shared request even when AuthProvider has no mounted observer, so
 		// it ignores observer unmounts and ends only at its own deadline, which reads as unreachable.
-		queryFn: async () => {
+		queryFn: async ({ client }) => {
 			const { data, error, response } = await getCurrentUser({
 				signal: AbortSignal.timeout(IDENTITY_READ_TIMEOUT_MS),
 			});
-			// Every request waits for this identity, so a deletion notice left in the tab by another
-			// account is dropped here before any page can show it.
 			if (data !== undefined && response?.ok === true) {
+				const account = tabAccounts.get(client);
+				if (account !== undefined && data.id !== account) {
+					// Observers must never receive the next account alongside this tab's private data.
+					client.clear();
+					window.location.reload();
+					throw new Error("The signed-in account changed.");
+				}
+				// Drop another account's deletion notice before any page can show it.
 				clearAccountDeletedNoticeUnlessFor(String(data.id));
 				return data;
 			}

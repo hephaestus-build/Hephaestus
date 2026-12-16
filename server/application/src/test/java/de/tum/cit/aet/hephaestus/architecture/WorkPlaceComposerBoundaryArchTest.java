@@ -819,7 +819,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class UnlistedSender {
         PreparedPackage send(FeedbackStore store) {
-            return store.prepareAll(1L, UUID.randomUUID(), List.of());
+            return store.prepareAll(1L, UUID.randomUUID(), List.of(), null);
         }
     }
 
@@ -842,7 +842,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         }
 
         private PreparedPackage apply(FeedbackStore store) {
-            return store.prepareAll(1L, UUID.randomUUID(), List.of());
+            return store.prepareAll(1L, UUID.randomUUID(), List.of(), null);
         }
     }
 

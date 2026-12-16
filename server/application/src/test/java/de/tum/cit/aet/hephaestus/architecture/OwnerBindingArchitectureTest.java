@@ -22,7 +22,7 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldDetectCallsAndMethodReferencesFromAnUnmarkedCaller() {
         var fixture = new ClassFileImporter().importClasses(UnmarkedCaller.class, ControllerCaller.class);
-        assertThat(unauthorizedBindings(fixture)).hasSize(3);
+        assertThat(unauthorizedBindings(fixture)).hasSize(4);
     }
 
     private static List<String> unauthorizedBindings(JavaClasses inspected) {
@@ -31,7 +31,8 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
                         || type.isMetaAnnotatedWith(Controller.class))
                 .flatMap(type -> type.getCodeUnitAccessesFromSelf().stream())
                 .filter(access -> access.getTargetOwner().isAssignableTo(OwnerScope.class)
-                        && Set.of("ofJob", "ofTeamJob", "ofWorkPlaceJob").contains(access.getName()))
+                        && Set.of("ofJob", "ofWorkspaceJob", "ofTeamJob", "ofWorkPlaceJob")
+                                .contains(access.getName()))
                 .map(access -> access.getDescription())
                 .toList();
     }
@@ -40,6 +41,7 @@ class OwnerBindingArchitectureTest extends HephaestusArchitectureTest {
     private static final class UnmarkedCaller {
         void changeOwner(OwnerScope owners, long id) {
             owners.ofJob(id);
+            owners.ofWorkspaceJob(id);
         }
 
         LongConsumer changeOwnerLater(OwnerScope owners) {

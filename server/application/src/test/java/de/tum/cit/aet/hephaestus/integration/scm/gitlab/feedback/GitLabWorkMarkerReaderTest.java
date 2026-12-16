@@ -57,8 +57,21 @@ class GitLabWorkMarkerReaderTest {
                         List.of(foreign, note("gid://gitlab/Note/7", "gid://gitlab/User/17", "body", null)))))
                 .thenReturn(Mono.just(gitLabNotesPage(
                         Map.of("hasPreviousPage", false),
-                        List.of(Map.of("id", "gid://gitlab/Note/8", "body", "ordinary note")))))
-                .thenReturn(Mono.just(gitLabNotesPage(Map.of(), Map.of("hasPreviousPage", false), List.of())));
+                        List.of(unthreaded("gid://gitlab/Note/8", null, "ordinary note")))))
+                .thenReturn(Mono.just(gitLabNotesPage(Map.of(), Map.of("hasPreviousPage", false), List.of())))
+                .thenReturn(Mono.just(gitLabNotesPage(
+                        Map.of("hasPreviousPage", false),
+                        List.of(
+                                unthreaded("gid://gitlab/Note/9", null, "<!-- hephaestus:v1 -->"),
+                                unthreaded("gid://gitlab/Note/10", null, "<!-- hephaestus:v1 -->")))))
+                .thenReturn(Mono.just(gitLabNotesPage(
+                        Map.of("hasPreviousPage", false),
+                        List.of(unthreaded("gid://gitlab/Note/11", "gid://gitlab/User/18", "<!-- hephaestus:v1 -->")))))
+                .thenReturn(Mono.just(gitLabNotesPage(
+                        Map.of(),
+                        Map.of("hasPreviousPage", false),
+                        List.of(unthreaded(
+                                "gid://gitlab/Note/12", "gid://gitlab/User/17", "<!-- hephaestus:v1 -->")))));
         var gitlab = mock(GitLabGraphQlClientProvider.class);
         when(gitlab.forRestoreRead(credential)).thenReturn(client);
         var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabWebClients.class));
@@ -76,10 +89,19 @@ class GitLabWorkMarkerReaderTest {
         verify(request, times(2)).execute();
         assertThatThrownBy(() -> reader.read(credential, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
-                .hasMessage("incomplete-page");
+                .hasMessage("unknown-author");
         assertThatThrownBy(() -> reader.read(credential, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("incomplete-page");
+        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+                .isInstanceOf(WorkMarkerReader.ReadFailure.class)
+                .hasMessage("author-unknown:gid://gitlab/Note/9");
+        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+                .isInstanceOf(WorkMarkerReader.ReadFailure.class)
+                .hasMessage("foreign-marker:gid://gitlab/Note/11");
+        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+                .isInstanceOf(WorkMarkerReader.ReadFailure.class)
+                .hasMessage("author-unknown:gid://gitlab/Note/12");
     }
 
     @ParameterizedTest
@@ -128,6 +150,16 @@ class GitLabWorkMarkerReaderTest {
         note.put("body", body);
         note.put("discussion", Map.of("id", "gid://gitlab/Discussion/1"));
         note.put("position", position);
+        return note;
+    }
+
+    /** A note outside any discussion and off the diff, with no author when {@code author} is null. */
+    private static Map<String, @Nullable Object> unthreaded(String id, @Nullable String author, String body) {
+        var note = new HashMap<String, @Nullable Object>();
+        note.put("id", id);
+        if (author != null) note.put("author", Map.of("id", author));
+        note.put("body", body);
+        note.put("position", null);
         return note;
     }
 

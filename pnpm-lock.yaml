@@ -219,7 +219,7 @@ overrides:
   undici@>=8.0.0 <8.13.0: 8.13.0
   uuid@<11.1.1: 11.1.1
   glob@>=9.0.0 <14.0.2: 14.0.6
-  minimatch@>=10.0.0 <11.0.9: 11.0.9
+  minimatch@>=10.0.0 <11.0.12: 11.0.12
   postcss-selector-parser@<6.1.5: 6.1.6
   katex@<0.18.2: 0.19.1
   cross-spawn@>=7.0.0 <7.1.1: 7.1.1
@@ -231,6 +231,7 @@ patchedDependencies:
   '@earendil-works/pi-ai@1.6.0': 27d2e7d8740645d83b679dfeeb67d8760d52749d6e1cfdf6e141c26d3d838bf7
   '@earendil-works/pi-coding-agent@1.6.0': 5b5bbb9c7102ffb9328fae33c80564e0304eb2521c9804180cdb3dc383b59252
   '@hey-api/openapi-ts@0.99.0': 073b5170f4aa526b98778d6e7fcd7a93680e30692d335c408ef6537738f9e08f
+  '@ui-sdk/core@0.1.0-beta.25': 836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c
   wxt@0.21.5: d10a10b9acda18891b4a868a545c209f3450fff5046871ac09bed66b4a825c7f
 
 importers:
@@ -334,8 +335,8 @@ importers:
         specifier: 3.0.0
         version: 3.0.0
       minimatch:
-        specifier: 11.0.9
-        version: 11.0.9
+        specifier: 11.0.12
+        version: 11.0.12
       modern-web-guidance:
         specifier: 0.0.196
         version: 0.0.196
@@ -446,6 +447,8 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
+  evals: {}
+
   extension:
     dependencies:
       '@tanstack/react-query':
@@ -553,6 +556,13 @@ importers:
         version: 0.21.5(patch_hash=d10a10b9acda18891b4a868a545c209f3450fff5046871ac09bed66b4a825c7f)(@rspack/core@1.7.12(@swc/helpers@0.5.24))(@voidzero-dev/vite-plus-core@1.5.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(typescript@7.0.2)(yaml@2.9.1))(esbuild@0.28.2)(eslint@10.14.0(jiti@2.7.0)(supports-color@8.1.1))(oxc-parser@0.148.0)(rolldown@1.2.19)(typescript@7.0.2)(webpack@5.112.2(@swc/core@1.16.20(@swc/helpers@0.5.24))(@swc/html@1.16.20)(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.32))(csso@5.0.5)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.32)(svgo@4.1.0))
 
   figma-plugin:
+    dependencies:
+      '@ui-sdk/core':
+        specifier: 0.1.0-beta.25
+        version: 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
+      '@ui-sdk/web':
+        specifier: 0.1.0-beta.25
+        version: 0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))
     devDependencies:
       '@figma/plugin-typings':
         specifier: 1.143.0
@@ -592,10 +602,10 @@ importers:
         version: 9.3.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@ui-sdk/core':
         specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25
+        version: 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
       '@ui-sdk/react':
         specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.25)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+        version: 0.1.0-beta.25(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -4413,6 +4423,11 @@ packages:
       '@types/react':
         optional: true
 
+  '@ui-sdk/web@0.1.0-beta.25':
+    resolution: {integrity: sha512-Nb2uax3QkYkQjvpL48hMmSv/7BV1HYeYFnUcvjSwuKAnvm2ZVbkp+Qsfu7y03f127N+vg/RD5HjufzkUJDLSDw==}
+    peerDependencies:
+      '@ui-sdk/core': ^0.1.0-beta.25
+
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
 
@@ -7131,8 +7146,8 @@ packages:
     resolution: {integrity: sha512-Lbgzdk0h4juoQ9fCKXW4by0UJqj+nOOrI9MJ1sSj4nI8aI2eo1qmvQEie4VD1glsS250n15LsWsYtCugiStS5A==}
     engines: {node: '>=18'}
 
-  minimatch@11.0.9:
-    resolution: {integrity: sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==}
+  minimatch@11.0.12:
+    resolution: {integrity: sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==}
     engines: {node: 20 || >=22}
 
   minimizer-webpack-plugin@5.14.0:
@@ -10228,7 +10243,7 @@ snapshots:
       ignore: 7.0.8
       jiti: 2.7.0
       lovely-mermaid: 0.3.3
-      minimatch: 11.0.9
+      minimatch: 11.0.12
       proper-lockfile: 4.1.2
       quickjs-wasi: 3.6.2
       semver: 7.8.5
@@ -10430,7 +10445,7 @@ snapshots:
     dependencies:
       '@eslint/object-schema': 3.0.5
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.9
+      minimatch: 11.0.12
     transitivePeerDependencies:
       - supports-color
 
@@ -12466,7 +12481,7 @@ snapshots:
       '@typescript-eslint/types': 8.72.1
       '@typescript-eslint/visitor-keys': 8.72.1
       debug: 4.4.3(supports-color@8.1.1)
-      minimatch: 11.0.9
+      minimatch: 11.0.12
       semver: 7.8.5
       tinyglobby: 0.2.17
       ts-api-utils: 2.5.0(typescript@7.0.2)
@@ -12606,15 +12621,19 @@ snapshots:
     dependencies:
       '@typescript/old': typescript@6.0.3
 
-  '@ui-sdk/core@0.1.0-beta.25': {}
+  '@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)': {}
 
-  '@ui-sdk/react@0.1.0-beta.25(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.25)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
+  '@ui-sdk/react@0.1.0-beta.25(@types/react@19.2.18)(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.25
+      '@ui-sdk/core': 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
     optionalDependencies:
       '@types/react': 19.2.18
+
+  '@ui-sdk/web@0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))':
+    dependencies:
+      '@ui-sdk/core': 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
 
   '@ungap/structured-clone@1.4.0': {}
 
@@ -14100,7 +14119,7 @@ snapshots:
       imurmurhash: 0.1.4
       is-glob: 4.0.3
       json-stable-stringify-without-jsonify: 1.0.1
-      minimatch: 11.0.9
+      minimatch: 11.0.12
       natural-compare: 1.4.0
       optionator: 0.9.4
     optionalDependencies:
@@ -15801,7 +15820,7 @@ snapshots:
       mime-db: 1.54.0
     optional: true
 
-  minimatch@11.0.9:
+  minimatch@11.0.12:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.0.12

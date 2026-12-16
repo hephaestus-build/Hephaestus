@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import type { ChangelogSnapshot } from "./check-changelog-immutability.ts";
+import { type ChangelogSnapshot, LEGACY_OWNER_POLICIES } from "./check-changelog-immutability.ts";
 import {
 	changelogProblems,
 	focusedTests,
@@ -124,6 +124,7 @@ const notInHook: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 			"A complete Node suite. The hook runs the changed and companion test files; PR CI runs the suite.",
 		"test:agents":
 			"A complete agent-runtime suite. The hook runs the changed spec files; PR CI runs the suite.",
+		"test:evals": "The evals package's complete suite. PR CI runs it.",
 	},
 	server: {
 		"gate:server":
@@ -1051,6 +1052,7 @@ void test("a push that touches a changelog runs the changelog guard of CI, and a
 	assert.match(changelogProblems([added], "base", read).join("\n"), /without a rollback/u);
 	assert.deepEqual(reads, ["base", "HEAD"]);
 	assert.notDeepEqual(changelogProblems([master], "base", read), []);
+	assert.notDeepEqual(changelogProblems([LEGACY_OWNER_POLICIES], "base", read), []);
 	reads.length = 0;
 	assert.deepEqual(
 		changelogProblems(["server/application/src/main/java/A.java", "docs/a.mdx"], "base", read),

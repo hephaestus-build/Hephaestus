@@ -35,21 +35,27 @@ Declare what your agreement with the provider says, not what the address suggest
 A private endpoint alone does not mean that your organization operates the model.
 Check the provider's retention and training terms before you make the model active.
 
-Each member chooses which AI may handle their work: **In-house**, **Cloud**, or **No AI**.
+Each member chooses which AI may answer their own questions to Hephaestus: **In-house**, **Cloud**, or **No AI**.
 The choice applies in every workspace on the instance.
 [User settings](./user-settings.mdx#your-ai-choice) describes the choice as the member sees it.
 
-On **AI models**, each purpose has one assignment for each tier:
+On **AI models**, each purpose has an assignment for each tier.
+
+In a team workspace, **Practice reviews** use one assignment for every member: the first ready one of **In-house**, **Cloud**, then **Not declared**.
+A member’s **In-house** or **Cloud** choice does not change it.
+Hephaestus does not review the work of a member who chose **No AI**.
+
+**Ask Hephaestus** follows each member’s choice:
 
 | Assignment | Who it serves |
 | --- | --- |
 | **In-house** | Members who chose **In-house** or **Cloud** |
 | **Cloud** | Members who chose **Cloud** |
-| **Members who have not chosen** | Members without a choice, while choosing is optional. Hidden when every member must choose. |
 
 A member who chooses **Cloud** gets the **Cloud** assignment when it is ready, and the **In-house** one when it is not.
 A member who chooses **In-house** gets only the **In-house** assignment.
-If no ready assignment fits a member's choice, that member gets no practice reviews and no answers in this workspace.
+A member without a choice gets no answer until they choose.
+If no ready assignment fits a member’s choice, that member gets no answers in this workspace.
 
 An assignment holds only a model that is declared for its tier.
 If a model's declaration changes, its assignment shows **Not ready** until you assign another model.
@@ -59,12 +65,14 @@ Hephaestus never substitutes a model from another tier.
 
 1. Under **Administration**, open **AI models**.
 2. Under **Reviews and conversations**, select **Practice reviews** or **Ask Hephaestus**.
-3. Under **In-house**, **Cloud**, or **Members who have not chosen**, choose the **Model**.
+3. Under **In-house**, **Cloud**, or **Not declared**, choose the **Model**.
+   Only **Practice reviews** use a **Not declared** model.
 4. Turn on **Use this model**.
 5. Select **Save assignment**.
 
 The assignment no longer shows **Not ready**.
-A ready **Ask Hephaestus** assignment lets every member ask Hephaestus.
+A ready **Ask Hephaestus** assignment lets members ask questions if their AI choice allows it.
+If the only ready assignment is **Not declared**, no member can get an answer.
 If you turn off every **Ask Hephaestus** assignment, Hephaestus cannot answer anyone in the workspace.
 
 To stop using a model for one assignment, select **Clear assignment**.
@@ -140,22 +148,16 @@ A use is one review attempt or one conversation answer.
 
 Workspace owners can ask members to choose their AI and connect required accounts on their first visit.
 
-1. Assign a model to each purpose and tier that your members need.
+1. Assign a review model, and the **Ask Hephaestus** tiers that your members need.
 2. Under **Administration**, open **Member onboarding**.
 3. Optional: under **Required account links**, select the Slack or Outline accounts that members must connect.
 4. Turn on **Ask members to set up on their first visit**.
 5. Select **Save onboarding settings**.
 
 Members see the setup page once, and they can finish it later from **Your AI choice** in the sidebar.
+Members get practice reviews before they answer.
 A member who answered in another workspace is asked only to connect the required accounts.
 An unavailable account link never holds a member up.
-
-:::caution
-
-Once this is on, every member must choose before AI runs for them.
-Turning it off later does not undo that.
-
-:::
 
 To make a required link optional, clear it under **Required account links**.
 New models, new providers, and new declarations never ask members again.

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelectionIncomplete;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -29,8 +30,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 class RestoredPersonErasures {
 
-    /** A delivered copy waits for an administrator to remove it. */
-    static final String WAITING_FOR_ADMINISTRATOR = "EXTERNAL_COPIES_REQUIRE_REMOVAL";
+    /** A delivered copy, or one whose provider write is unresolved, waits for an administrator. */
+    static final String WAITING_FOR_ADMINISTRATOR = PersonDataService.WAITING_FOR_ADMINISTRATOR;
 
     private static final String STORE_FAILURE = "STORE_ERASURE_FAILED";
 
@@ -123,8 +124,9 @@ class RestoredPersonErasures {
     /**
      * Resumes a stopped erasure as Resume does, with the same rebuild ({@link PersonDataService#rebuildStopped}): data
      * that matched the person after the admission is erased too. A copy outside Hephaestus that the rebuild found has no
-     * confirmation, so the erasure waits for an administrator with its hold. Its new code keeps a later start from
-     * resuming it without that confirmation.
+     * confirmation, so the erasure waits for an administrator with its hold. So does a copy whose provider write is
+     * unresolved: only a running server can check its delivery. Its new code keeps a later start from resuming it without
+     * the administrator.
      */
     void resume(UUID id) {
         transactions.executeWithoutResult(
@@ -134,7 +136,13 @@ class RestoredPersonErasures {
     private void resumeStopped(PersonDataRequest request) {
         String stop = request.getFailureCode();
         if (request.getState() != PersonDataRequest.State.FAILED || stop == null || !RESUMABLE.contains(stop)) return;
-        if (service.rebuildStopped(request).isEmpty()) request.startErasure(request.getAdministratorAccountId());
+        boolean found;
+        try {
+            found = !service.rebuildStopped(request).isEmpty();
+        } catch (PersonDataCopyUnresolved unresolved) {
+            found = true;
+        }
+        if (!found) request.startErasure(request.getAdministratorAccountId());
         else request.setFailureCode(WAITING_FOR_ADMINISTRATOR);
         requests.saveAndFlush(request);
     }
