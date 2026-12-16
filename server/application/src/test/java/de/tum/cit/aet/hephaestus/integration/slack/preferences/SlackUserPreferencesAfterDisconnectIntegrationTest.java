@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackParticipantConsentRepository;
+import de.tum.cit.aet.hephaestus.integration.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
@@ -79,6 +80,9 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     @Autowired
     private SlackParticipantConsentRepository consents;
+
+    @Autowired
+    private SlackParticipantConsentService consentService;
 
     @Autowired
     private PracticeVersionService practiceVersions;
@@ -187,7 +191,7 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     @Test
     @WithMentorUser
-    void shouldUseTheEnabledLinkWhenThePersonConnectedSlackAgain() {
+    void shouldWithdrawTheConnectedAndTheDisconnectedSlackUserOfTheAccountWhenThePersonConnectedSlackAgain() {
         link("UNEW", account, null);
 
         assertThat(preferencesOfTeam())
@@ -198,7 +202,36 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
                 .isTrue();
         assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+                .isTrue();
+        assertThat(withdrawalsInTheJournal()).containsExactlyInAnyOrder("UNEW", SLACK_USER);
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldShowMessageUseOffWhileOneSlackUserOfTheAccountIsWithdrawnAndAllowEveryOneAgain() {
+        link("UNEW", account, null);
+        consentService.recordChannelMessageOptOut(workspace.getId(), team, SLACK_USER, account, Instant.now());
+
+        assertThat(preferencesOfTeam()).singleElement().satisfies(entry -> {
+            assertThat(entry.slackAccountConnected()).isTrue();
+            assertThat(entry.channelMessagesAllowed()).isFalse();
+        });
+
+        var answer = Objects.requireNonNull(patch(true)
+                .expectStatus()
+                .isOk()
+                .expectBody(SlackUserWorkspacePreferencesDTO.class)
+                .returnResult()
+                .getResponseBody());
+
+        assertThat(answer.channelMessagesAllowed()).isTrue();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
                 .isFalse();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+                .isFalse();
+        assertThat(preferencesOfTeam())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.channelMessagesAllowed()).isTrue());
     }
 
     @Test
@@ -229,8 +262,11 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
     @Test
     @WithMentorUser
-    void shouldTurnOffTheNewestDisconnectedSlackUserOfTheAccountInTheTeam() {
+    void shouldTurnOffEveryDisconnectedSlackUserThatTheAccountHoldsInTheTeam() {
         link("UNEWER", account, Instant.now());
+        insertMessage("newer.1", null, "UNEWER");
+        insertMessage("own.1", null, SLACK_USER);
+        insertMessage("other.1", otherAccount, "UOTHER");
 
         assertThat(preferencesOfTeam())
                 .singleElement()
@@ -240,7 +276,10 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEWER"))
                 .isTrue();
         assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
-                .isFalse();
+                .isTrue();
+        assertThat(messageTimestamps()).containsExactly("other.1");
+        // A restore replays the journal, one withdrawal per Slack user.
+        assertThat(withdrawalsInTheJournal()).containsExactlyInAnyOrder("UNEWER", SLACK_USER);
     }
 
     @Test
@@ -258,6 +297,15 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .isTrue();
         assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEWER"))
                 .isFalse();
+    }
+
+    /** The Slack users whose withdrawal in this workspace the privacy journal holds. */
+    private List<@Nullable String> withdrawalsInTheJournal() {
+        return jdbc.queryForList(
+                "SELECT refs->>'slackUserId' FROM privacy_journal"
+                        + " WHERE kind = 'SLACK_PARTICIPANT_WITHDRAWN' AND refs->>'workspaceId' = ?",
+                String.class,
+                Long.toString(workspace.getId()));
     }
 
     /** A Slack link of {@code owner}; a disconnect leaves it on the account, disabled. */
