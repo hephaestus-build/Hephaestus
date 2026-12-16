@@ -1582,11 +1582,11 @@ await test("every pass of the team proof must run the first pass's images", () =
 });
 
 /**
- * A kubectl stand-in for the Gateway API definitions. `k3sChart` says whether k3s's gateway-api-crd HelmChart
- * exists; the definitions become Established after `pending` failed waits. It records each call.
+ * A kubectl stand-in for the Gateway API definitions. `k3s` says whether the API server reports a k3s
+ * version; the definitions become Established after `pending` failed waits. It records each call.
  */
 function gatewayKubectl(
-	k3sChart: boolean,
+	k3s: boolean,
 	pending: number,
 ): { calls: () => string[]; restore: () => void } {
 	const directory = mkdtempSync(path.join(tmpdir(), "fake-kubectl-"));
@@ -1598,7 +1598,10 @@ function gatewayKubectl(
 		`import { appendFileSync, readFileSync } from "node:fs";
 const call = process.argv.slice(2).join(" ");
 appendFileSync(${JSON.stringify(log)}, call + "\\n");
-if (call.includes("helmchart.helm.cattle.io/gateway-api-crd")) process.exit(${k3sChart ? 0 : 1});
+if (call === "get --raw /version") {
+	process.stdout.write(${JSON.stringify(JSON.stringify({ gitVersion: k3s ? "v1.37.3+k3s1" : "v1.37.3" }))});
+	process.exit(0);
+}
 if (call.startsWith("wait ")) {
 	const waits = readFileSync(${JSON.stringify(log)}, "utf8").split("\\n").filter((line) => line.startsWith("wait ")).length;
 	process.exit(waits > ${pending} ? 0 : 1);
@@ -1649,14 +1652,11 @@ await test("k3s's chart that never establishes the definitions stops the install
 	}
 });
 
-await test("without k3s's chart, definitions that a cluster already has stay as they are", async () => {
+await test("on a cluster other than k3s, definitions that it already has stay as they are", async () => {
 	const fake = gatewayKubectl(false, 0);
 	try {
 		await gatewayApi(tmpdir(), 0);
-		assert.deepEqual(fake.calls(), [
-			"-n kube-system get helmchart.helm.cattle.io/gateway-api-crd",
-			"get crd -o name",
-		]);
+		assert.deepEqual(fake.calls(), ["get --raw /version", "get crd -o name"]);
 	} finally {
 		fake.restore();
 	}

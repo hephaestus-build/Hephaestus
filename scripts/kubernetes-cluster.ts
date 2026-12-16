@@ -489,14 +489,16 @@ const HTTPROUTES =
  *
  * k3s installs them through its bundled HelmChart `kube-system/gateway-api-crd`. Its Job can finish
  * between a check for the definitions and an apply of ours. Helm's field manager then owns them, and
- * the server-side apply fails with a conflict. So on k3s this waits for that chart and applies nothing.
- * The chart adopts what it finds (takeOwnership), so a bundle that was applied before k3s created the
- * chart does no harm.
+ * the server-side apply fails with a conflict. So on k3s this waits for them and applies nothing.
+ * The server version tells k3s apart from the moment the API answers; the HelmChart object comes later,
+ * so a check for it can still race.
  */
 export async function gatewayApi(work: string, pause = 10_000): Promise<void> {
-	if (
-		await kubectlSucceeds(["-n", "kube-system", "get", "helmchart.helm.cattle.io/gateway-api-crd"])
-	) {
+	const { gitVersion } = asRecord(
+		parseJson(await kubectl(["get", "--raw", "/version"])),
+		"Kubernetes server version",
+	);
+	if (asString(gitVersion, "Kubernetes server version").includes("+k3s")) {
 		// `kubectl wait` fails at once while the definition does not exist yet, so a loop waits for it.
 		for (let attempt = 1; attempt <= 30; attempt += 1) {
 			if (
