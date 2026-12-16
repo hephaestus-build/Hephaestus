@@ -557,10 +557,10 @@ importers:
     dependencies:
       '@ui-sdk/core':
         specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25
+        version: 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
       '@ui-sdk/web':
         specifier: 0.1.0-beta.25
-        version: 0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25)
+        version: 0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))
     devDependencies:
       '@figma/plugin-typings':
         specifier: 1.143.0
@@ -12629,9 +12629,9 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.2.18
 
-  '@ui-sdk/web@0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25)':
+  '@ui-sdk/web@0.1.0-beta.25(@ui-sdk/core@0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c))':
     dependencies:
-      '@ui-sdk/core': 0.1.0-beta.25
+      '@ui-sdk/core': 0.1.0-beta.25(patch_hash=836a5eef211e8f654de36283b572db5e64617e1204a7dedbb5bb0477c153066c)
 
   '@ungap/structured-clone@1.4.0': {}
 
