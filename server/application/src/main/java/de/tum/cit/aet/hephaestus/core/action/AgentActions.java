@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.action;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -93,6 +94,12 @@ public class AgentActions {
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<LaneAction> newestWithKeyPrefix(long workspaceId, String prefix) {
         return store.newestWithKeyPrefix(workspaceId, prefix);
+    }
+
+    /** {@link #newestWithKeyPrefix} of many owners in one read, for prefixes that are all {@code length} long. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<LaneAction> newestWithKeyPrefixes(long workspaceId, int length, Collection<String> prefixes) {
+        return store.newestWithKeyPrefixes(workspaceId, length, prefixes);
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

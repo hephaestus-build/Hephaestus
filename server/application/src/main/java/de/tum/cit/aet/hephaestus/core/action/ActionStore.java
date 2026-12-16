@@ -298,6 +298,12 @@ class ActionStore {
         return actions.newestWithKeyPrefix(workspaceId, prefix).map(ActionStore::lane);
     }
 
+    List<LaneAction> newestWithKeyPrefixes(long workspaceId, int length, Collection<String> prefixes) {
+        return actions.newestWithKeyPrefixes(workspaceId, length, prefixes).stream()
+                .map(ActionStore::lane)
+                .toList();
+    }
+
     private static LaneAction lane(AgentActionRepository.LaneRow row) {
         String reason = row.getStopReason();
         return new LaneAction(

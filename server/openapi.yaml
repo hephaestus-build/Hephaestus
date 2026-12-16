@@ -25384,6 +25384,18 @@ components:
       - $ref: "#/components/schemas/WithdrawnCard"
       - $ref: "#/components/schemas/DeadlinePassedCard"
       - $ref: "#/components/schemas/WithheldCard"
+    FeedbackCardCopyState:
+      type: string
+      enum:
+      - NONE
+      - STAGED
+      - APPROVAL_REQUIRED
+      - POSTING
+      - READBACK_FAILED
+      - POSTED
+      - WITHDRAWN
+      - DEADLINE_PASSED
+      - WITHHELD
     FeedbackCheck:
       type: object
       properties:
@@ -25590,6 +25602,21 @@ components:
       - FAILED
       - WITHHELD
       - RETRACTED
+    FeedbackCopySummary:
+      type: object
+      description: What a practice-page card says about its copy on the work before
+        the person opens the copy.
+      properties:
+        deadline:
+          type:
+          - string
+          - "null"
+          format: date-time
+        state:
+          $ref: "#/components/schemas/FeedbackCardCopyState"
+      required:
+      - deadline
+      - state
     FeedbackDecision:
       type: object
       properties:
@@ -30588,6 +30615,10 @@ components:
           anyOf:
           - $ref: "#/components/schemas/FeedbackClosedBy"
           - type: "null"
+        copy:
+          anyOf:
+          - $ref: "#/components/schemas/FeedbackCopySummary"
+          - type: "null"
         evidence:
           type: array
           items:
@@ -30643,6 +30674,7 @@ components:
       - cleanWork
       - closedAt
       - closedBy
+      - copy
       - evidence
       - groupName
       - groupSlug

@@ -2572,6 +2572,13 @@ const practicePageCleanWorkSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const feedbackCopySummarySchemaResponseTransformer = (data: any) => {
+	if (data.deadline) {
+		data.deadline = new Date(data.deadline);
+	}
+	return data;
+};
+
 const practicePageEvidenceSchemaResponseTransformer = (data: any) => {
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.recordedAt = new Date(data.recordedAt);
@@ -2584,6 +2591,9 @@ const practicePageFeedbackSchemaResponseTransformer = (data: any) => {
 	);
 	if (data.closedAt) {
 		data.closedAt = new Date(data.closedAt);
+	}
+	if (data.copy) {
+		data.copy = feedbackCopySummarySchemaResponseTransformer(data.copy);
 	}
 	data.evidence = data.evidence.map((item: any) =>
 		practicePageEvidenceSchemaResponseTransformer(item),

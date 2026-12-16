@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecision;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import java.sql.Timestamp;
@@ -51,6 +53,12 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
     OwnerScope owners;
 
+    @Autowired
+    FeedbackCardService cards;
+
+    @Autowired
+    SqlStatementCounter statements;
+
     @Test
     void shouldShowACommandOnlyInTheWorkspaceOfItsFeedback() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
@@ -79,6 +87,21 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
             owners.ofWorkspaceJob(workspace.getId());
             assertThat(jdbc.queryForList(query, UUID.class, id)).containsExactly(id);
         });
+    }
+
+    /** The practice page reads the summaries of all its cards at once, also through replaced copies. */
+    @Test
+    void shouldSummarizeManyCardsWithTheStatementsOfOne() {
+        var ids = new ArrayList<UUID>(List.of(replacedThenStaged()));
+        var one = statements.measure(() -> cards.summaries(workspace.getId(), developerId, ids));
+        for (int more = 0; more < 3; more++) ids.add(replacedThenStaged());
+
+        var many = statements.measure(() -> cards.summaries(workspace.getId(), developerId, ids));
+
+        assertThat(many.value())
+                .containsOnlyKeys(ids)
+                .allSatisfy((id, summary) -> assertThat(summary.state()).isEqualTo(FeedbackCardCopyState.STAGED));
+        assertThat(many.sent()).hasSameSizeAs(one.sent());
     }
 
     @Test
@@ -1208,6 +1231,26 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(problems.get(0).path("label").asString()).isEqualTo("Cover the failure case.");
     }
 
+    /** A card of a new review whose copy a newer send replaced before its first write. */
+    private UUID replacedThenStaged() {
+        UUID review = review();
+        var page = page(review, FeedbackState.DELIVERED, AT);
+        var replaced = onWork(review, FeedbackState.REPLACED, null, null);
+        copy(replaced, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
+        var newer = save(onWorkRow(review(), FeedbackState.READY, null));
+        generation(copy(newer, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED), 2);
+        return page.getId();
+    }
+
+    /** The practice page's summary states what the card does: its state and a staged copy's deadline. */
+    private void assertSummary(Feedback page, JsonNode card) {
+        var summary = Objects.requireNonNull(cards.summaries(workspace.getId(), developerId, List.of(page.getId()))
+                .get(page.getId()));
+        assertThat(summary.state().name()).isEqualTo(card.path("copyState").asString());
+        var deadline = card.path("deadlineAt");
+        assertThat(summary.deadline()).isEqualTo(deadline.isMissingNode() ? null : Instant.parse(deadline.asString()));
+    }
+
     /** The card of a practice-page feedback; no field of it, at any depth, is null. */
     private JsonNode read(Feedback page) {
         String body = client.get()
@@ -1226,6 +1269,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         if (!Set.of("POSTED", "WITHDRAWN", "DEADLINE_PASSED")
                 .contains(card.path("copyState").asString()))
             assertThat(allowed(card)).isEmpty();
+        assertSummary(page, card);
         return card;
     }
 

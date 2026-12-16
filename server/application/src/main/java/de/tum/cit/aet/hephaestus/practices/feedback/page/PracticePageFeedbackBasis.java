@@ -15,6 +15,8 @@ import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultViewQuery;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.result.trend.WorkResolution;
+import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -43,6 +45,12 @@ public class PracticePageFeedbackBasis {
     private final PracticeVersionRepository versions;
     private final ResultVisibilityPolicy visibility;
     private final ResultViewQuery views;
+    private final WorkspaceReviewDefaultsProvider defaults;
+
+    /** The feedback mode of a practice that sets none of its own. */
+    public FeedbackMode workspaceFeedbackMode(long workspaceId) {
+        return defaults.forWorkspace(workspaceId).defaultFeedbackMode();
+    }
 
     public Map<UUID, List<Result>> visibleEvidence(long workspaceId, Collection<UUID> feedbackIds) {
         if (feedbackIds.isEmpty()) {

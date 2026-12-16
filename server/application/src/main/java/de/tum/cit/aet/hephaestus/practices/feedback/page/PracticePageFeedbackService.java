@@ -4,11 +4,13 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCardService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.practices.feedback.PracticePageFeedbackBody;
+import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCopySummaryDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageCleanWorkDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.page.dto.PracticePageEvidenceDTO;
@@ -20,7 +22,6 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.result.trend.WorkResolution;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.practices.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
 import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
@@ -64,7 +65,6 @@ public class PracticePageFeedbackService {
     private final ResultVisibilityPolicy resultVisibility;
     private final ProductReferenceQuery items;
     private final CurrentDeveloperLookup currentDeveloperLookup;
-    private final WorkspaceReviewDefaultsProvider defaults;
     private final Clock clock;
     private final FeedbackGate gate;
     private final PersonDataWriteFence privacy;
@@ -73,6 +73,7 @@ public class PracticePageFeedbackService {
     private @Nullable EntityManager entityManager;
 
     private final FeedbackStoreService store;
+    private final FeedbackCardService cards;
 
     @Transactional
     public List<PracticePageFeedbackDTO> getOwnPracticePageFeedback(long workspaceId) {
@@ -96,6 +97,10 @@ public class PracticePageFeedbackService {
                         card.resolution().cleanWork().stream().map(WorkResolution.Work::itemId)))
                 .collect(Collectors.toSet());
         var references = items.items(workspaceId, itemIds);
+        var copies = cards.summaries(
+                workspaceId,
+                developerId,
+                page.stream().map(card -> card.feedback().getId()).toList());
         return page.stream()
                 .map(card -> {
                     Instant readAt = card.feedback().getDeliveredAt();
@@ -104,7 +109,8 @@ public class PracticePageFeedbackService {
                             && store.recordFirstRead(card.feedback(), developerId, now)) {
                         readAt = now;
                     }
-                    return toCard(card, references, readAt);
+                    return toCard(
+                            card, references, readAt, copies.get(card.feedback().getId()));
                 })
                 .toList();
     }
@@ -187,7 +193,7 @@ public class PracticePageFeedbackService {
         var withdrawn = visibility.withdrawnAt(workspaceId, ids);
         var answers = responses.findCurrentForFeedbackIds(workspaceId, ids).stream()
                 .collect(Collectors.toMap(FeedbackResponse::getFeedbackId, FeedbackResponseDTO::from));
-        FeedbackMode workspaceMode = defaults.forWorkspace(workspaceId).defaultFeedbackMode();
+        FeedbackMode workspaceMode = basis.workspaceFeedbackMode(workspaceId);
         return feedback.stream()
                 .filter(piece -> evidence.containsKey(piece.getId()))
                 .map(piece -> {
@@ -229,7 +235,11 @@ public class PracticePageFeedbackService {
                 .toList();
     }
 
-    private PracticePageFeedbackDTO toCard(Card card, Map<Long, ItemRefDTO> references, @Nullable Instant readAt) {
+    private PracticePageFeedbackDTO toCard(
+            Card card,
+            Map<Long, ItemRefDTO> references,
+            @Nullable Instant readAt,
+            @Nullable FeedbackCopySummaryDTO copy) {
         var feedback = card.feedback();
         var practice = card.practice();
         var group = practice.getGroup();
@@ -274,7 +284,8 @@ public class PracticePageFeedbackService {
                 card.withdrawn() ? null : card.closedBy(),
                 card.withdrawn() ? null : card.response(),
                 card.withdrawn(),
-                Result.includesEarlierReviews(card.evidence()));
+                Result.includesEarlierReviews(card.evidence()),
+                copy);
     }
 
     private static @Nullable String guidance(Practice practice, String key) {
