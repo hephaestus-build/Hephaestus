@@ -109,7 +109,7 @@ public class FeedbackCardService {
         var facts = facts(workspaceId, row == null ? List.of() : List.of(row));
         FeedbackCardDTO card =
                 row == null ? new FeedbackCardDTO.NoCopy(carded.item()) : card(row, carded.item(), developerId, facts);
-        return new Read(withCommands(card, row, developerId, facts), developerId, row);
+        return new Read(withCommands(card, row, carded.replaced(), developerId, facts), developerId, row);
     }
 
     /**
@@ -134,17 +134,31 @@ public class FeedbackCardService {
         }));
     }
 
-    /** A practice-page feedback that has a card: its work, and the on-work feedback whose copy the card reads. */
-    private record Carded(ItemRefDTO item, @Nullable Feedback row) {}
+    /**
+     * A practice-page feedback that has a card: its work, the on-work feedback whose copy the card reads, and whether
+     * newer feedback replaced it.
+     */
+    private record Carded(ItemRefDTO item, @Nullable Feedback row, boolean replaced) {}
 
     private Map<UUID, Carded> carded(long workspaceId, long developerId, Collection<UUID> feedbackIds) {
         if (feedbackIds.isEmpty()) return Map.of();
-        // READY and DELIVERED only. The page also keeps a replaced feedback for its answer (findReadablePracticePage);
-        // that one has no card, as its replacement takes the decisions on the copy.
-        var shown = feedback.findShownByIds(feedbackIds, workspaceId).stream()
+        var own = feedback.findShownByIds(feedbackIds, workspaceId).stream()
                 .filter(row -> row.getDeveloperId() == developerId
-                        && row.getDestination() == FeedbackDestination.PRACTICE_PAGE
-                        && (row.getState() == FeedbackState.READY || row.getState() == FeedbackState.DELIVERED))
+                        && row.getDestination() == FeedbackDestination.PRACTICE_PAGE)
+                .toList();
+        // The page also keeps a replaced feedback for its answer (findReadablePracticePage). A replacement of the same
+        // work takes the decisions on the copy there, so only a replacement of other work leaves the card its copy.
+        var replaced = own.stream()
+                .filter(row -> row.getState() == FeedbackState.REPLACED)
+                .map(Feedback::getId)
+                .toList();
+        var kept = replaced.isEmpty()
+                ? Set.<UUID>of()
+                : Set.copyOf(feedback.findKeptAfterOtherWork(workspaceId, replaced));
+        var shown = own.stream()
+                .filter(row -> row.getState() == FeedbackState.READY
+                        || row.getState() == FeedbackState.DELIVERED
+                        || kept.contains(row.getId()))
                 .toList();
         if (shown.isEmpty()) return Map.of();
         var reviewIds = shown.stream().map(Feedback::getReviewId).distinct().toList();
@@ -163,7 +177,10 @@ public class FeedbackCardService {
             var composed = onWork.get(page.getReviewId());
             carded.put(
                     page.getId(),
-                    new Carded(item.reference(), composed == null ? null : current.get(composed.getId())));
+                    new Carded(
+                            item.reference(),
+                            composed == null ? null : current.get(composed.getId()),
+                            page.getState() == FeedbackState.REPLACED));
         }
         return carded;
     }
@@ -214,14 +231,15 @@ public class FeedbackCardService {
     /**
      * The card's revision and what the person can command now (CARD-COMMANDS § 11 G16). Nothing is allowed while a send
      * of the copy is pending or running, or a command is open, or on a replaced row: the revision that replaced it takes
-     * its decisions.
+     * its decisions. The card of a replaced practice-page feedback only takes the copy off the work and puts it back.
      */
-    private FeedbackCardDTO withCommands(FeedbackCardDTO card, @Nullable Feedback row, long developerId, Facts facts) {
+    private FeedbackCardDTO withCommands(
+            FeedbackCardDTO card, @Nullable Feedback row, boolean replaced, long developerId, Facts facts) {
         var pending =
                 row == null ? Optional.<CardCommand>empty() : commands.findPending(row.getWorkspaceId(), row.getId());
         boolean idle = row != null && pending.isEmpty() && facts.openSend(row).isEmpty();
         var allowed = row != null && idle && row.getState() != FeedbackState.REPLACED
-                ? allowed(card, row, developerId, facts)
+                ? allowed(card, row, replaced, developerId, facts)
                 : List.<CardCommandKind>of();
         // Only what the card shows, so the revision of a hidden card keeps an admin's decision from the person (G21).
         String revision = revision(String.join(
@@ -234,7 +252,8 @@ public class FeedbackCardService {
     }
 
     /** The command that each card allows while nothing runs on its copy (§ 4.3, § 11 G15, G22 and G25). */
-    private List<CardCommandKind> allowed(FeedbackCardDTO card, Feedback row, long developerId, Facts facts) {
+    private List<CardCommandKind> allowed(
+            FeedbackCardDTO card, Feedback row, boolean replaced, long developerId, Facts facts) {
         long workspaceId = row.getWorkspaceId();
         return switch (card) {
             // After a withdrawal, only a retraction that may still succeed is offered again, main's retry rule (G22).
@@ -248,9 +267,10 @@ public class FeedbackCardService {
                         : List.of();
             // ADR 0122 decision 9: the exact words post on their own only in Automatic mode.
             // A newer review's copy of the same work and person takes the copy lane's next generation, so posting the
-            // older words would supersede it (G26).
+            // older words would supersede it (G26). A replaced card posts no words that never reached the work.
             case FeedbackCardDTO.DeadlinePassed _ ->
-                !facts.approvalRequired().contains(row.getId())
+                !replaced
+                                && !facts.approvalRequired().contains(row.getId())
                                 && feedback.findSuperseding(workspaceId, row.getId(), row.getDeveloperId())
                                         .isEmpty()
                         ? List.of(CardCommandKind.POST_EXACT)
