@@ -29,6 +29,8 @@ await test("a dropped connection, a 5xx and a hung read are transient", () => {
 		"unexpected EOF",
 		// A layer read that a registry's CDN ends with a TLS alert, as Trivy reports it.
 		'failed to get the layer content (sha256:a8): Get "https://cdn01.quay.io/quayio-production-s3/sha256/f0/f0": remote error: tls: internal error',
+		// Docker Hub's token service failing an anonymous pull, as `docker pull` reports it.
+		"Error response from daemon: authentication required - incorrect username or password",
 	]) {
 		assert.equal(isTransientRegistryFailure(failure(stderr)), true, stderr);
 	}

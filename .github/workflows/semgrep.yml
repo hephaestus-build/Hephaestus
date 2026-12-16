@@ -31,14 +31,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "none"
+      # The scanner comes from Docker Hub, which fails anonymous pulls for minutes at a time. The pull
+      # repeats a transient failure; the scans then run the local image and never pull.
+      - name: Pull the scanner image
+        run: node scripts/pull-images.ts "$SEMGREP_IMAGE"
       - name: Test policy examples
         run: >-
-          docker run --rm --network none -v "$GITHUB_WORKSPACE:/src:ro" -w /src
+          docker run --pull never --rm --network none -v "$GITHUB_WORKSPACE:/src:ro" -w /src
           "$SEMGREP_IMAGE" semgrep scan --test --config security/semgrep security/semgrep --metrics=off --disable-version-check
       - name: Scan tracked source
         run: |
           mkdir -p tmp
-          docker run --rm --network none -v "$GITHUB_WORKSPACE:/src:ro" -w /src \
+          docker run --pull never --rm --network none -v "$GITHUB_WORKSPACE:/src:ro" -w /src \
             -v "$GITHUB_WORKSPACE/tmp:/out" \
             "$SEMGREP_IMAGE" semgrep scan --config security/semgrep --metrics=off --disable-version-check \
             --disable-nosem --strict --error --sarif-output /out/semgrep.sarif \
