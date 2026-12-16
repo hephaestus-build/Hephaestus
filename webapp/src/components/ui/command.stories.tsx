@@ -1,4 +1,3 @@
-import { checkPattern } from "@ui-sdk/core/testing";
 import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 import {
@@ -64,7 +63,13 @@ export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const input = canvas.getByRole("combobox", { name: "Search pages" });
 		await userEvent.click(input);
-		await checkPattern(input, "combobox");
+		// This list stays on the page. The SDK combobox check expects Escape to close a popup.
+		const list = canvas.getByRole("listbox");
+		await expect(input).toHaveAttribute("aria-controls", list.id);
+		await userEvent.keyboard("{ArrowDown}");
+		const active = input.getAttribute("aria-activedescendant");
+		await expect(canvas.getAllByRole("option").some((option) => option.id === active)).toBe(true);
+		await expect(input).toHaveFocus();
 	},
 });
 /** Enter runs the command that matches the search. */

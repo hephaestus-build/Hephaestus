@@ -1,4 +1,3 @@
-import { checkPattern } from "@ui-sdk/core/testing";
 import { useState } from "react";
 import { fn, expect, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
@@ -85,7 +84,11 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Choose a team" }));
 		const input = await search();
 		await waitFor(async () => expect(input).toHaveFocus());
-		await checkPattern(input, "combobox");
+		// The search field lives inside the popup. Escape returns focus to the trigger, not the field.
+		const list = screen.getByRole("listbox", { name: "Teams" });
+		await expect(input).toHaveAttribute("aria-expanded", "true");
+		await expect(input).toHaveAttribute("aria-controls", list.id);
+		await expect(screen.getByRole("option", { name: "Design" })).toBeVisible();
 	},
 });
 /** Filter the list and choose a team with Enter. */
