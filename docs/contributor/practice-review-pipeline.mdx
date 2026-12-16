@@ -848,9 +848,28 @@ Candidate omissions and failure counts describe only gaps in the sources needed 
 A result that names a source as consulted for an absence needs that source captured whole.
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
 
-In team work, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
-It speaks for each source it cites, as if it named that source as consulted.
-Over a partial capture it needs a search of that source whose boundary names what the capture left out.
+In every item review, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
+It speaks for each source it cites.
+It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
+It always speaks for the record, which is part of every item.
+
+A session cannot read a source that its practice does not declare.
+So if such a practice gets a partial record, no search can bound the claim, and admission withholds it.
+The checkout keeps its separate search rule below.
+
+`ItemDescriptor.evidence().itemSources()` names the work's own sources: its record and the parts of the work that a capture can read whole.
+For example, a board includes its supporting files, and a pull request includes its description and diff.
+
+The discussion of a pull request or an issue is not one of its own sources yet (#6645).
+A review on `opened` can run before any read of the discussion, so its capture is partial even when there are no comments.
+A GitLab webhook does not give the comment count of an issue, so the same is true until a sync.
+Until then, a Not met can miss something said in a discussion that the capture did not read.
+The checks are CI output, and GitLab does not record check runs.
+
+A linked issue and the repository around the change provide context.
+A partial capture of context blocks a duty claim only if the problem cites that source or the result names it as consulted.
+
+Each partial source that the duty claim covers needs a search whose boundary names what the capture left out.
 If the capture left out only unread content, a missing or unbounded search gives `absence_unbounded`, which a correction can fix.
 If the capture left out anything else, admission withholds it as `source_unavailable`.
 A problem on another basis says that something in the work is wrong, so it speaks only for its cited lines.
@@ -898,7 +917,7 @@ The refusal quotes the segment that holds the marker.
 A segment ends at a comma and before "and", "so", "but", "then", "yet" or "while".
 Emphasis, inline code and a hyphen do not hide a marker. Only `no-op` and `all-in-…` compounds are no markers.
 
-A Met about only the cited elements, a Not met, and any result on a whole capture are not affected.
+The Met rule leaves a Met about only the cited elements, a Not met and any result on a whole capture unchanged.
 A refusal from the verifier or from the absence search comes first, and staging records the first refusal.
 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
