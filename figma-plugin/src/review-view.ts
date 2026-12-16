@@ -36,7 +36,9 @@ export function byId<T extends HTMLElement>(id: string, kind: new () => T, root 
 	return found;
 }
 
-export function headerSummary(rows: readonly Pick<PreviewRow, "included" | "headers">[]) {
+type HeaderRow = Pick<PreviewRow, "included" | "headers">;
+
+export function headerSummary(rows: readonly HeaderRow[]) {
 	const tables = rows.flatMap(({ included, headers }) => (included && headers ? [headers] : []));
 	const withHeaders = tables.filter(({ row, column }) => row || column);
 	const [first] = withHeaders;
@@ -51,6 +53,17 @@ export function headerSummary(rows: readonly Pick<PreviewRow, "included" | "head
 	}
 	const verb = withHeaders.length === 1 ? "has" : "have";
 	return `${withHeaders.length} of ${tables.length} tables ${verb} headers.`;
+}
+
+export function showHeaders(root: Document, rows: readonly HeaderRow[]) {
+	const dom = root.defaultView ?? window;
+	const text = headerSummary(rows);
+	byId("preview-headers", dom.HTMLParagraphElement, root).textContent = text;
+	const toggle = root.querySelector("#preview summary");
+	if (!toggle) {
+		throw new TypeError("The selection preview has no summary.");
+	}
+	toggle.textContent = text === "" ? "Review selection" : "Review selection and headers";
 }
 
 export function showSamples(root: Document, notes: string[]) {

@@ -4,8 +4,8 @@ import mark from "@/brand/hephaestus-mark.svg?inline";
 
 import {
 	byId,
-	headerSummary,
 	reviewRenderer,
+	showHeaders,
 	showSamples,
 	// oxlint-disable-next-line import/no-relative-parent-imports -- The plugin has no React entry.
 } from "../../../../figma-plugin/src/review-view";
@@ -39,9 +39,7 @@ function panel(state: State, dark = false) {
 		byId("preview-heading", HTMLElement, root).textContent = "Bike share · 6 columns · 3 notes";
 		byId("preview-status", HTMLElement, root).textContent = "32 items included.";
 		showSamples(root, ["Find a bike", "Ride to work", "Report a fault"]);
-		byId("preview-headers", HTMLElement, root).textContent = headerSummary([
-			{ included: true, headers: { row: true, column: true } },
-		]);
+		showHeaders(root, [{ included: true, headers: { row: true, column: true } }]);
 	}
 	if (state === "empty") {
 		byId("selection", HTMLElement, root).textContent = "Select the work you want feedback on.";
@@ -130,6 +128,11 @@ export const Ready = meta.story({
 		const headers = summary.ownerDocument.getElementById("preview-headers");
 		await expect(headers).toBeVisible();
 		await expect(headers).toHaveTextContent("The first row and column hold headers.");
+		await expect(summary).toHaveAccessibleName("Review selection and headers");
+		showHeaders(summary.ownerDocument, []);
+		await expect(headers).not.toBeVisible();
+		await expect(summary).toHaveAccessibleName("Review selection");
+		showHeaders(summary.ownerDocument, [{ included: true, headers: { row: true, column: true } }]);
 		await userEvent.click(summary);
 		await expect(summary.parentElement).toHaveAttribute("open");
 		const root = summary.ownerDocument;
