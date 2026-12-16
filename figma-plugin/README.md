@@ -28,6 +28,7 @@ If Hephaestus asks you to review a notice, open it in your browser. After you fi
 ## Request a review
 
 1. In FigJam, select the work. Open **Review selection** to leave out items or mark the first row or column as headers.
+   When a table has headers, the panel shows your choices above **Review selection and headers**. Open it to change them.
 2. Under **Team**, choose your team. The list shows your teams across workspaces.
    With one team, it is already chosen. With several, **Get feedback** stays off until you choose one.
    The plugin never picks a team from the file.

@@ -2,8 +2,13 @@ import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 import mark from "@/brand/hephaestus-mark.svg?inline";
 
-// oxlint-disable-next-line import/no-relative-parent-imports -- The plugin has no React entry.
-import { byId, reviewRenderer, showSamples } from "../../../../figma-plugin/src/review-view";
+import {
+	byId,
+	reviewRenderer,
+	showHeaders,
+	showSamples,
+	// oxlint-disable-next-line import/no-relative-parent-imports -- The plugin has no React entry.
+} from "../../../../figma-plugin/src/review-view";
 // oxlint-disable-next-line import/no-relative-parent-imports -- The plugin owns the panel template and its renderer.
 import template from "../../../../figma-plugin/src/ui.html?raw";
 
@@ -50,7 +55,9 @@ function panel(state: State, dark = false) {
 	if (state === "ready") {
 		byId("preview", HTMLElement, root).hidden = false;
 		byId("preview-heading", HTMLElement, root).textContent = "Bike share · 6 columns · 3 notes";
+		byId("preview-status", HTMLElement, root).textContent = "32 items included.";
 		showSamples(root, ["Find a bike", "Ride to work", "Report a fault"]);
+		showHeaders(root, [{ included: true, headers: { row: true, column: true } }]);
 	}
 	if (state === "empty") {
 		byId("selection", HTMLElement, root).textContent = "Select the work you want feedback on.";
@@ -122,6 +129,7 @@ export const Connect = meta.story({ render: () => panel("connect") });
 export const Empty = meta.story({ render: () => panel("empty") });
 export const Loading = meta.story({ render: () => panel("waiting") });
 export const ErrorState = meta.story({ render: () => panel("error") });
+export const DarkReady = meta.story({ render: () => panel("ready", true) });
 export const Ready = meta.story({
 	render: () => panel("ready"),
 	play: async ({ canvas, userEvent }) => {
@@ -136,6 +144,15 @@ export const Ready = meta.story({
 			}
 			return element;
 		});
+		await expect(summary.parentElement).not.toHaveAttribute("open");
+		const headers = summary.ownerDocument.getElementById("preview-headers");
+		await expect(headers).toBeVisible();
+		await expect(headers).toHaveTextContent("The first row and column hold headers.");
+		await expect(summary).toHaveAccessibleName("Review selection and headers");
+		showHeaders(summary.ownerDocument, []);
+		await expect(headers).not.toBeVisible();
+		await expect(summary).toHaveAccessibleName("Review selection");
+		showHeaders(summary.ownerDocument, [{ included: true, headers: { row: true, column: true } }]);
 		await userEvent.click(summary);
 		await expect(summary.parentElement).toHaveAttribute("open");
 		const root = summary.ownerDocument;

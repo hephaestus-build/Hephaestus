@@ -1,3 +1,4 @@
+import type { PreviewRow } from "./preview.ts";
 import type { Choice, Line, ReviewView } from "./review-flow.ts";
 
 // Mirror only badgeVariant from outcome-defs.ts and severity-defs.ts in webapp/src/components/practice-vocabulary/.
@@ -52,6 +53,36 @@ export function byId<T extends HTMLElement>(id: string, kind: new () => T, root 
 		throw new TypeError(`The panel has no ${kind.name} #${id}.`);
 	}
 	return found;
+}
+
+type HeaderRow = Pick<PreviewRow, "included" | "headers">;
+
+export function headerSummary(rows: readonly HeaderRow[]) {
+	const tables = rows.flatMap(({ included, headers }) => (included && headers ? [headers] : []));
+	const withHeaders = tables.filter(({ row, column }) => row || column);
+	const [first] = withHeaders;
+	if (!first) {
+		return "";
+	}
+	if (tables.length === 1) {
+		if (first.row && first.column) {
+			return "The first row and column hold headers.";
+		}
+		return first.row ? "The first row holds headers." : "The first column holds headers.";
+	}
+	const verb = withHeaders.length === 1 ? "has" : "have";
+	return `${withHeaders.length} of ${tables.length} tables ${verb} headers.`;
+}
+
+export function showHeaders(root: Document, rows: readonly HeaderRow[]) {
+	const dom = root.defaultView ?? window;
+	const text = headerSummary(rows);
+	byId("preview-headers", dom.HTMLParagraphElement, root).textContent = text;
+	const toggle = root.querySelector("#preview summary");
+	if (!toggle) {
+		throw new TypeError("The selection preview has no summary.");
+	}
+	toggle.textContent = text === "" ? "Review selection" : "Review selection and headers";
 }
 
 export function showSamples(root: Document, notes: string[]) {

@@ -6,7 +6,7 @@ import { isHostFrame } from "./bridge.ts";
 import { DEFAULT_SIZE, type MainMessage, type PreviewRequest } from "./messages.ts";
 import { previewOf, selectionLabel, type PreviewRow } from "./preview.ts";
 import { createReviewFlow, newRequestKey } from "./review-flow.ts";
-import { byId, reviewRenderer, showSamples } from "./review-view.ts";
+import { byId, reviewRenderer, showHeaders, showSamples } from "./review-view.ts";
 import type { SelectionSummary } from "./selection-summary.ts";
 import { mountSession, wait } from "./session-panel.ts";
 
@@ -231,6 +231,7 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 	selection.hidden = true;
 	const heading = byId("preview-heading", HTMLHeadingElement);
 	if (result.kind === "NOT_FIGJAM") {
+		showHeaders(document, []);
 		showSamples(document, []);
 		heading.textContent = "Open a FigJam board";
 		flow.setPreview(undefined);
@@ -245,6 +246,7 @@ function showPreview(result: Extract<MainMessage, { type: "preview" }>["result"]
 		headers.clear();
 	}
 	const { rows, notes, tooLarge } = previewOf(result.document, result.offered);
+	showHeaders(document, rows);
 	heading.textContent = selectionLabel(result.document);
 	showSamples(
 		document,
