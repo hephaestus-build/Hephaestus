@@ -10,6 +10,7 @@ import { aiChoiceAllowsBrowserAssistant } from "@/lib/page-tools/browser-grant";
 import type { PageToOpen } from "@/lib/page-tools/browser-tools";
 import { loadBrowserTools } from "@/lib/page-tools/load-browser-tools";
 import { openablePages } from "@/lib/page-tools/openable-pages";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**
@@ -29,7 +30,7 @@ export function BrowserPageTools() {
 		workspaces: access.workspaces,
 		activeWorkspace: access.chromeWorkspace,
 		isAdmin: access.isAdmin,
-		isOwner: access.role === "OWNER",
+		isOwner: hasMinimumWorkspaceRole(access.role, "OWNER"),
 		isAppAdmin,
 		showConversation,
 		returnTo: href,

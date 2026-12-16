@@ -222,6 +222,23 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldRefuseTheCallbackOfAnotherIssuerBeforeExchangingTheCode() {
+        // RFC 9700 § 4.4.2.2: each issuer has its own callback, even when both share a host.
+        String started = provider("start");
+        String other = provider("other");
+        String subject = "s-" + UUID.randomUUID();
+
+        SignIn refused = signIn(started, null, UnaryOperator.identity(), subject, false, other);
+
+        assertThat(IDP.tokenRequests)
+                .doesNotContain(Objects.requireNonNull(realms.get(started)), Objects.requireNonNull(realms.get(other)));
+        assertThat(refused.location()).contains("/auth/error");
+        assertThat(refused.sessionCookie()).isFalse();
+        assertThat(identitiesOf(started, subject)).isEmpty();
+        assertThat(identitiesOf(other, subject)).isEmpty();
+    }
+
+    @Test
     @SuppressWarnings("JavaUtilDate") // Nimbus claim sets take java.util.Date.
     void shouldRefuseATokenThatFailsAnyCheckAndWriteNoAccount() {
         String registration = provider("refusals");
@@ -239,7 +256,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
             assertThat(identitiesOf(registration, refused.subject())).as(reason).isEmpty();
         });
 
-        SignIn forged = signIn(registration, null, UnaryOperator.identity(), "forged-" + UUID.randomUUID(), true);
+        SignIn forged =
+                signIn(registration, null, UnaryOperator.identity(), "forged-" + UUID.randomUUID(), true, registration);
         assertThat(forged.location()).contains("/auth/error");
         assertThat(forged.sessionCookie()).isFalse();
         assertThat(identitiesOf(registration, forged.subject())).isEmpty();
@@ -764,7 +782,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
             @Nullable Account linking,
             UnaryOperator<JWTClaimsSet.Builder> claims,
             String subject) {
-        return signIn(registration, linking, claims, subject, false);
+        return signIn(registration, linking, claims, subject, false, registration);
     }
 
     /** The whole browser round trip: begin, authorization redirect, the issuer's answer, the callback. */
@@ -774,7 +792,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
             @Nullable Account linking,
             UnaryOperator<JWTClaimsSet.Builder> claims,
             String subject,
-            boolean forged) {
+            boolean forged,
+            String callbackRegistration) {
         MultiValueMap<String, String> jar = new LinkedMultiValueMap<>();
         // A browser sends its session cookie on every request of the flow, the callback included.
         if (linking != null) jar.add(authProperties.cookieName(), sessionOf(linking));
@@ -813,7 +832,8 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 request.get("code_challenge"), IDP.sign(claims.apply(token).build(), forged));
         // The state is base64url and the code a UUID, so neither needs encoding; the server's address helper encodes
         // what it is given once more.
-        String callback = "/api/login/oauth2/code/" + registration + "?code=" + code + "&state=" + request.get("state");
+        String callback =
+                "/api/login/oauth2/code/" + callbackRegistration + "?code=" + code + "&state=" + request.get("state");
         var answered = web.get()
                 .uri(root(URI.create(callback)))
                 .cookies(cookies -> cookies.addAll(jar))
@@ -905,6 +925,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         final RSAKey key = rsa("issuer-key");
         final RSAKey stranger = rsa("stranger-key");
         final Map<String, String[]> codes = new ConcurrentHashMap<>();
+        final Set<String> tokenRequests = ConcurrentHashMap.newKeySet();
         final Set<String> liars = ConcurrentHashMap.newKeySet();
 
         static TestIssuer start() {
@@ -973,6 +994,7 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                 return json(200, new JWKSet(key.toPublicJWK()).toJSONObject());
             }
             if (path.endsWith("/protocol/openid-connect/token") && "POST".equals(request.getMethod())) {
+                tokenRequests.add(realm);
                 return token(request);
             }
             return json(404, Map.of());
