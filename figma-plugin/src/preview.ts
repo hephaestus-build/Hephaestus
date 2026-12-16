@@ -13,7 +13,7 @@ export interface PreviewRow {
 	included: boolean;
 	/** Whether a parent is left out, so this element is left out with it. */
 	locked: boolean;
-	/** A table's header choices, which only the member sets. */
+	/** A table's header choices: those Hephaestus detected, as the member left or changed them. */
 	headers?: { row: boolean; column: boolean };
 }
 
@@ -90,7 +90,7 @@ function endName(element: CapturedElement | undefined): string {
 
 type Cell = Extract<CapturedElement, { kind: "cell" }>;
 
-/** A header cell's text, if the header is confirmed and that cell is in the document and not empty. */
+/** A header cell's text, if the table has that header and the cell is in the document and not empty. */
 function headerText(byId: ReadonlyMap<string, CapturedElement>, id: string): string | undefined {
 	const header = byId.get(id);
 	const first = header?.kind === "cell" ? (header.text.split("\n", 1)[0] ?? "").trim() : "";
@@ -98,7 +98,7 @@ function headerText(byId: ReadonlyMap<string, CapturedElement>, id: string): str
 }
 
 /**
- * "row header × column header" where the member confirmed headers (PLUGIN-DESIGN § 3), the position otherwise. A header
+ * "row header × column header" where the table has headers (PLUGIN-DESIGN § 3), the position otherwise. A header
  * is read only from the document, so the label never shows a cell the member left out. The server's
  * `FigmaSelectionIndexer` names cells by the same rule.
  */
