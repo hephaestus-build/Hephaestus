@@ -105,7 +105,7 @@ function AiChoiceForm({
 				</div>
 				{loading ? (
 					<div className="grid gap-3 md:grid-cols-3" aria-busy="true">
-						<span className="sr-only">Loading…</span>
+						<span className="sr-only">Loading your AI choice…</span>
 						<Skeleton className="h-64" />
 						<Skeleton className="h-64" />
 						<Skeleton className="h-64" />

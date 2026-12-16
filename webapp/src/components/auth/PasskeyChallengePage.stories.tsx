@@ -103,6 +103,6 @@ export const LoadError = meta.story({
 		state: { status: "error", message: "Check your connection, then try again.", onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Try again" })).toBeEnabled();
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 	},
 });

@@ -4,6 +4,8 @@ import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.core.event.RepositoryExcludedFromWorkspacesEvent;
 import de.tum.cit.aet.hephaestus.core.event.RepositoryMonitoringChangedEvent;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -11,12 +13,16 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProofReason;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProofState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
+import de.tum.cit.aet.hephaestus.integration.core.spi.VisibilityClass;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspace.ResourceReaderRepository;
 import de.tum.cit.aet.hephaestus.workspace.SyncTargetFactory;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus;
@@ -32,12 +38,14 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceContext;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -54,6 +62,8 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
 
     private final WorkspaceRepository workspaceRepository;
     private final RepositoryToMonitorRepository repositoryToMonitorRepository;
+    private final ResourceReaderRepository resourceReaderRepository;
+    private final PersonDataWriteFence writeFence;
     private final WorkspaceScopeFilter workspaceScopeFilter;
     private final ConnectionService connectionService;
     private final ApplicationEventPublisher eventPublisher;
@@ -69,6 +79,8 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
     public WorkspaceSyncTargetProvider(
             WorkspaceRepository workspaceRepository,
             RepositoryToMonitorRepository repositoryToMonitorRepository,
+            ResourceReaderRepository resourceReaderRepository,
+            PersonDataWriteFence writeFence,
             WorkspaceScopeFilter workspaceScopeFilter,
             ConnectionService connectionService,
             ReviewScopeRepositoryRepository practiceReviewRepositoryTargetRepository,
@@ -81,6 +93,8 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
         this.journal = journal;
         this.workspaceRepository = workspaceRepository;
         this.repositoryToMonitorRepository = repositoryToMonitorRepository;
+        this.resourceReaderRepository = resourceReaderRepository;
+        this.writeFence = writeFence;
         this.workspaceScopeFilter = workspaceScopeFilter;
         this.connectionService = connectionService;
         this.eventPublisher = eventPublisher;
@@ -228,6 +242,90 @@ public class WorkspaceSyncTargetProvider implements SyncTargetProvider, Reposito
     @Override
     public void recordRepositoryLoss(ReadersRead read) {
         observations.recordLoss(read);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean readersListingDue(Long scopeId, Long syncTargetId, Instant now, Duration renewAfter) {
+        return repositoryToMonitorRepository
+                .findById(syncTargetId)
+                .filter(rtm -> {
+                    Workspace workspace = rtm.getWorkspace();
+                    return workspace != null && scopeId.equals(workspace.getId());
+                })
+                .map(RepositoryToMonitor::getReaders)
+                .map(readers -> {
+                    Instant listedAt = readers.getReadersSyncedAt();
+                    return readers.getVisibilityClass() != VisibilityClass.RESTRICTED
+                            || readers.getProofState() != ProofState.PROVEN
+                            || listedAt == null
+                            || listedAt.isBefore(now.minus(renewAfter));
+                })
+                .orElse(false);
+    }
+
+    @Override
+    @Transactional
+    public void recordRepositoryReaders(ReadersRead read, ReaderListing listing) {
+        Long monitorId = read.syncTargetId();
+        if (monitorId == null) {
+            return;
+        }
+        // The person-data fence comes before the monitor lock, in the order erasure takes them: erasure holds the
+        // fence while its removal of a collaborator locks the monitors. A person whom erasure removed is never stored.
+        List<Long> admitted = listing instanceof ReaderListing.Listed listed
+                ? admitted(read.providerId(), listed.readerNativeIds())
+                : List.of();
+        String outcome = switch (listing) {
+            case ReaderListing.Listed _ -> "LISTED";
+            case ReaderListing.Stopped stopped -> stopped.reason().name();
+            case ReaderListing.NotListable _ -> ProofReason.READERS_NOT_LISTABLE.name();
+        };
+        boolean applied =
+                resourceReaderRepository.storeReaders(read.scopeId(), read, outcome, admitted.toArray(Long[]::new));
+        if (!applied) {
+            log.debug(
+                    "Skipped reader listing: reason=answerOverlappedOrCredentialChanged, scopeId={}, syncTargetId={},"
+                            + " outcome={}",
+                    read.scopeId(),
+                    monitorId,
+                    outcome);
+        }
+    }
+
+    /**
+     * The readers that the person-data fence admits, holding the fence until this transaction ends. Sorted, so two
+     * listings take the fence's locks in one order.
+     */
+    private List<Long> admitted(long providerId, Set<Long> readerNativeIds) {
+        List<Long> sorted = readerNativeIds.stream().sorted().toList();
+        if (sorted.isEmpty()
+                || writeFence.holdForWrite(sorted.stream()
+                        .map(reader -> identity(providerId, reader))
+                        .toList())) {
+            return sorted;
+        }
+        return sorted.stream()
+                .filter(reader -> writeFence.holdForWrite(List.of(identity(providerId, reader))))
+                .toList();
+    }
+
+    private static PersonIdentity identity(long providerId, long readerNativeId) {
+        return new PersonIdentity(providerId, Long.toString(readerNativeId), null);
+    }
+
+    @Override
+    @Transactional
+    public void recordReaderRemoved(long providerId, long readerNativeId, Collection<Long> repositoryNativeIds) {
+        if (!repositoryNativeIds.isEmpty()) {
+            resourceReaderRepository.forgetReader(providerId, repositoryNativeIds.toArray(Long[]::new), readerNativeId);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void recordRepositoryReadersStale(long providerId, long repositoryNativeId) {
+        resourceReaderRepository.endListings(providerId, repositoryNativeId);
     }
 
     /**

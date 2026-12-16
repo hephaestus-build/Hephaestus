@@ -106,7 +106,43 @@ class StoredTransitionQualificationTest {
                     UPDATE review SET status = 'CANCELLED', stop_reason = 'AUTHORITY_CHANGED', completed_at = now()
                     WHERE id = '00000000-0000-4000-8000-000000997103'""", """
                     SELECT status = 'CANCELLED' AND stop_reason = 'AUTHORITY_CHANGED'
-                    FROM review WHERE id = '00000000-0000-4000-8000-000000997103'"""));
+                    FROM review WHERE id = '00000000-0000-4000-8000-000000997103'"""),
+            new StoredTransition(
+                    "repository_to_monitor UNPROVEN PENDING -> RESTRICTED PROVEN READERS_LISTED (#4906)",
+                    """
+                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                        VALUES(997110,'w997110','W997110','w997110','ORG','ACTIVE');
+                    INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id)
+                        VALUES(997110,997110,'[]','course/w997110',997110)""",
+                    """
+                    UPDATE repository_to_monitor
+                    SET proof_generation = proof_generation + 1, readers_synced_at = statement_timestamp(),
+                        visibility_class = 'RESTRICTED', proof_state = 'PROVEN', proof_reason = 'READERS_LISTED'
+                    WHERE id = 997110 AND workspace_id = 997110""",
+                    """
+                    SELECT visibility_class = 'RESTRICTED' AND proof_state = 'PROVEN' AND proof_reason = 'READERS_LISTED'
+                    FROM repository_to_monitor WHERE id = 997110"""),
+            new StoredTransition(
+                    "repository_to_monitor RESTRICTED PROVEN -> UNPROVEN FAILED READERS_NOT_LISTABLE drops its readers (#4906)",
+                    """
+                    INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
+                        VALUES(997111,'w997111','W997111','w997111','ORG','ACTIVE');
+                    INSERT INTO identity_provider(id,type,server_url) VALUES(997111,'GITHUB','https://github-997111.test');
+                    INSERT INTO repository_to_monitor(id,workspace_id,generated_paths,name_with_owner,native_id,
+                            visibility_class,proof_state,proof_reason,readers_synced_at)
+                        VALUES(997111,997111,'[]','course/w997111',997111,'RESTRICTED','PROVEN','READERS_LISTED',now());
+                    INSERT INTO resource_reader(workspace_id,repository_to_monitor_id,provider_id,reader_native_id)
+                        VALUES(997111,997111,997111,1)""",
+                    """
+                    UPDATE repository_to_monitor
+                    SET proof_generation = proof_generation + 1,
+                        visibility_class = 'UNPROVEN', proof_state = 'FAILED', proof_reason = 'READERS_NOT_LISTABLE'
+                    WHERE id = 997111 AND workspace_id = 997111""",
+                    """
+                    SELECT visibility_class = 'UNPROVEN' AND proof_state = 'FAILED'
+                        AND proof_reason = 'READERS_NOT_LISTABLE'
+                        AND NOT EXISTS (SELECT 1 FROM resource_reader WHERE repository_to_monitor_id = 997111)
+                    FROM repository_to_monitor WHERE id = 997111"""));
 
     @Test
     void shouldApplyEveryRegisteredTransitionOnTheMigratedSchema() {
