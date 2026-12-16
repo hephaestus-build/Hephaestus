@@ -309,6 +309,7 @@ export async function sweepRoute(
 ): Promise<SweepReport> {
 	const { pageBridge } = await import("@/lib/page-tools/bridge");
 	const { agent } = await pageBridge();
+	signal.throwIfAborted();
 	// The bridge is one per page, so it still remembers the components of the routes that rendered
 	// before this one in the file. They come back as `offPage` entries without actions, after the
 	// page's own entries.
@@ -319,6 +320,7 @@ export async function sweepRoute(
 		);
 	}
 	const remembered = new Set(before.map((entry) => entry.ref));
+	signal.throwIfAborted();
 	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
@@ -628,11 +630,13 @@ export async function readRoute(
 ): Promise<RouteRead> {
 	const { pageBridge } = await import("@/lib/page-tools/bridge");
 	const { agent } = await pageBridge();
+	signal.throwIfAborted();
 	seed?.();
 	const { queryClient, router } = renderRouteAtWithRouter(path);
 	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
 	signal.throwIfAborted();
 	await prepare?.();
+	signal.throwIfAborted();
 	const actEnvironment: unknown = Reflect.get(globalThis, "IS_REACT_ACT_ENVIRONMENT");
 	Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
 	const restoreFrames = withTimerFrames();
