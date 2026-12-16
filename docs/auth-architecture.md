@@ -44,6 +44,11 @@ Each [`identity`](./auth-glossary.md) row keys an account to one provider user b
 provider user, and sign-in claims it. Slack identity resolution and account erasure use
 this key rather than comparing login names.
 
+An active link to a claimed account prevents another account from linking the same identity.
+After a disconnect, a person can link that identity to another account with fresh provider proof.
+The new link replaces the disabled row in one transaction. This keeps the old account's export and
+erasure separate. The audit events stay with the original account and lose the reference to the old row.
+
 ## Key properties
 
 - **No HTTP sessions.** Revocation state lives in PostgreSQL. The browser holds one `__Host-HEPHAESTUS_AT`

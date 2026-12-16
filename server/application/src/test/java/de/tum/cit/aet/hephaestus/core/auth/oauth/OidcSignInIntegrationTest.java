@@ -311,7 +311,10 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
         assertThat(old.accountId()).isEqualTo(firstId);
         assertThat(old.identifier()).isEqualTo("zz00aaa");
         long oldId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM identity WHERE account_id = ? AND provider_id = ?", Long.class, firstId, old.providerId()));
+                "SELECT id FROM identity WHERE account_id = ? AND provider_id = ?",
+                Long.class,
+                firstId,
+                old.providerId()));
         accountService.unlinkIdentity(firstId, oldId);
 
         Account second = accounts.saveAndFlush(new Account("Second account"));
@@ -335,6 +338,9 @@ class OidcSignInIntegrationTest extends RealAuthIntegrationTest {
                         String.class,
                         second.getId()))
                 .contains("IDENTITY_LINKED");
+
+        personData.eraseForAccount(firstId);
+        assertThat(onlyIdentity(registration, linked.subject())).isEqualTo(current);
     }
 
     @Test

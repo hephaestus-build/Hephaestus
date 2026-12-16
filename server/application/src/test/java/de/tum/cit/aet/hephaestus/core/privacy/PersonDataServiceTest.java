@@ -82,6 +82,19 @@ class PersonDataServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRefuseAccountErasureIfAnIdentityMovedWhileWaitingForTheHold() {
+        var moved = new PersonIdentity(7L, "42", null);
+        when(resolver.resolve(1L, List.of()))
+                .thenReturn(new PersonScope(1L, List.of(moved), List.of()))
+                .thenReturn(new PersonScope(1L, List.of(), List.of()));
+
+        assertThatThrownBy(() -> service.admitAccountErasure(1L))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("409");
+        Mockito.verifyNoInteractions(registry, requests, suppression);
+    }
+
+    @Test
     void shouldPreserveRetainedProofJobsWhenEvidenceReceiptsExpandExactIdentityScope() {
         var identity = new PersonIdentity(7L, "42", null);
         UUID retainedJob = new UUID(0, 1);

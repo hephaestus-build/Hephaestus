@@ -106,6 +106,18 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     List<Identity> findByExactKey(
             @Param("providerId") long providerId, @Param("key") String key, @Param("teamKey") String teamKey);
 
+    @Modifying
+    @Query("""
+        DELETE FROM Identity i
+        WHERE i.providerId = :providerId AND i.providerUserKey = :subject AND i.teamKey = :teamKey
+          AND i.disabledAt IS NOT NULL AND i.account.id <> :linkingAccountId
+        """)
+    void deleteDisconnectedLinksOfOtherAccounts(
+            @Param("providerId") long providerId,
+            @Param("subject") String subject,
+            @Param("teamKey") String teamKey,
+            @Param("linkingAccountId") long linkingAccountId);
+
     List<Identity> findByAccount_Id(Long accountId);
 
     /**
