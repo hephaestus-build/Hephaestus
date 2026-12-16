@@ -509,6 +509,11 @@ void test("webapp lint rejects inline workspace role comparisons", () => {
 			source: `export function allowed(role: string) { return role === "OWNER"; }`,
 		},
 		{
+			path: "src/lint-contract-workspace-role-named.ts",
+			code: "hephaestus(no-inline-workspace-role)",
+			source: `export function allowed(readerRole: string) { return readerRole === "OWNER"; }`,
+		},
+		{
 			path: "src/lib/workspace-roles.ts",
 			code: null,
 			source: `export function hasMinimumWorkspaceRole(role: string, minimum: string) {

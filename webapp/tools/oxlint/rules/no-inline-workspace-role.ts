@@ -4,11 +4,15 @@ import { memberName } from "../property.ts";
 
 const WORKSPACE_ROLES = new Set(["ADMIN", "MEMBER", "OWNER"]);
 
+/** `role`, `readerRole` and `membership.role` all hold a role; `to` and `kind` do not. */
+const holdsRole = (name: string | undefined) =>
+	name === "role" || (name?.endsWith("Role") ?? false);
+
 function comparesRole(member: ESTree.Node, literal: ESTree.Node): boolean {
 	const expression = member.type === "ChainExpression" ? member.expression : member;
 	const namesRole =
-		(expression.type === "MemberExpression" && memberName(expression) === "role") ||
-		(expression.type === "Identifier" && expression.name === "role");
+		(expression.type === "MemberExpression" && holdsRole(memberName(expression))) ||
+		(expression.type === "Identifier" && holdsRole(expression.name));
 	return (
 		namesRole &&
 		literal.type === "Literal" &&
