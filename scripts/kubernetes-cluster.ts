@@ -3492,7 +3492,7 @@ export async function turnRoll(
 			await until(
 				"the app turn's physical sandbox claim was deleted",
 				5,
-				() =>
+				async () =>
 					kubectl([
 						"-n",
 						SANDBOXES,

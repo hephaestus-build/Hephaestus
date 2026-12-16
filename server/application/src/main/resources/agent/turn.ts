@@ -1058,16 +1058,16 @@ function turnTools(
 		},
 	});
 	return [
-		...(!context.contextFolder
-			? []
-			: contextFolderTools(
+		...(context.contextFolder
+			? contextFolderTools(
 					new ContextFolder(folderRoot, {
 						...api.folder,
 						documents: async () => Buffer.from(context.documents, "base64"),
 					}),
 					context.loadContext,
 					signalOf,
-				)),
+				)
+			: []),
 		...linkTools,
 		searchConversation,
 	];
