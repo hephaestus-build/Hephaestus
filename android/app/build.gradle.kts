@@ -3,6 +3,10 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+java {
+    toolchain.languageVersion.set(JavaLanguageVersion.of(rootProject.file("../.java-version").readText().trim().toInt()))
+}
+
 android {
     namespace = "de.tum.cit.aet.hephaestus"
     compileSdk {
@@ -28,8 +32,9 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        // The Android bytecode target is independent of the JDK that runs Gradle.
+        sourceCompatibility = JavaVersion.toVersion(libs.versions.jvmTarget.get())
+        targetCompatibility = sourceCompatibility
     }
     buildFeatures {
         compose = true
