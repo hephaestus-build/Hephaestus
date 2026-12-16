@@ -74,6 +74,16 @@ public enum FeedbackStopReason {
      */
     LINEAGE_CLOSED;
 
+    /** The reasons that say that the work closed, merged or moved to a new version, so a copy on it is out of date. */
+    public static final Set<FeedbackStopReason> WORK_MOVED_ON = Collections.unmodifiableSet(EnumSet.of(
+            ITEM_GONE,
+            ITEM_CLOSED,
+            ITEM_MERGED,
+            ITEM_STATE_INELIGIBLE,
+            ISSUE_SNAPSHOT_CHANGED,
+            REVIEWED_VERSION_CHANGED,
+            SOURCE_BRANCH_MISSING));
+
     /**
      * The withholdings of a copy on the work that its person may learn of, although {@link FeedbackState#WITHHELD} is
      * not {@link FeedbackState#VISIBLE_TO_DEVELOPER}: system outcomes that the person's own command repairs, not a

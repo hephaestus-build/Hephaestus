@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
@@ -27,6 +28,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -58,6 +60,7 @@ public class FeedbackStoreService implements FeedbackStore {
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
     private final FeedbackPreparationStore prepared;
+    private final WorkCopyGenerationRepository generations;
 
     @Override
     @Transactional(readOnly = true)
@@ -130,6 +133,37 @@ public class FeedbackStoreService implements FeedbackStore {
                 exposed ? FeedbackStopReason.DELIVERY_UNCONFIRMED : null,
                 row.getDeliveredAt());
         sendQueue.queue(row, FeedbackSendAction.POST, FeedbackSendState.PENDING);
+    }
+
+    /**
+     * Posts the composed words of a copy that missed its deadline, unchanged, on its person's confirmation (ADR 0122
+     * decision 9). The confirmation takes the place of the seal: the first write starts by {@code deadline}, or the
+     * send's end withholds the copy again. The delivery policy refuses it before anything is queued, and the first
+     * write checks it again, as for any send.
+     *
+     * @return whether the post was queued: false when the policy refuses it, or when newer queued feedback has taken a
+     *     later generation of the copy's lane; on a refusal nothing is queued
+     */
+    public boolean postExact(Feedback row, Instant deadline) {
+        if (!check(row, true).allowed()) return false;
+        // A newer review's send that takes the copy lane's next generation holds the lane until it commits, so the card
+        // read before cannot see its copies. Waiting for the lane lets this read see them (G26).
+        var lanes = new TreeSet<String>();
+        for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(row.getWorkspaceId(), row.getId())) {
+            String marker = copy.getWriteMarker();
+            if (marker == null) continue;
+            String lane = DeliveryKeys.workMarkerOf(marker)
+                    .map(DeliveryKeys.WorkMarker::lane)
+                    .orElse(null);
+            if (lane != null) lanes.add(lane);
+        }
+        lanes.forEach(lane -> generations.lockLane(row.getWorkspaceId(), lane));
+        if (feedback.findSuperseding(row.getWorkspaceId(), row.getId(), row.getDeveloperId())
+                .isPresent()) return false;
+        copies.planMissed(row.getWorkspaceId(), row.getId());
+        outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
+        sendQueue.queueBySeal(row, deadline);
+        return true;
     }
 
     public void recheck(long workspaceId, UUID feedbackId, long actorId) {

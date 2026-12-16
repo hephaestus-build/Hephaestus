@@ -405,12 +405,13 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
     /** A question of the member: their own in Slack, or asked of a team in the app. Its posts go to Slack. */
     private UUID request(String ownerKind, @Nullable UUID team) {
         String transport = team == null ? "SLACK" : "APP";
+        @Nullable UUID review = team == null ? null : MentorReviewFixture.reviewRow(owner, workspace);
         UUID source = UUID.randomUUID();
         owner.update(
                 """
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id)
-                VALUES (?, ?, ?, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?)
+                    producer, revision, state, transport, owner_kind, team_id, review_id)
+                VALUES (?, ?, ?, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?, ?)
                 """,
                 source,
                 member,
@@ -419,16 +420,17 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID().toString(),
                 transport,
                 ownerKind,
-                team);
+                team,
+                review);
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
                     scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, team_id, workspace_id)
+                    owner_kind, team_id, workspace_id, review_id)
                 VALUES (?, ?, ?, 1, 'OPEN', ?, 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'provider-event:1', 0, ?, ?, ?)
-                """, request, member, source, transport, ownerKind, team, workspace);
+                    '1700000000.000100', 'provider-event:1', 0, ?, ?, ?, ?)
+                """, request, member, source, transport, ownerKind, team, workspace, review);
         return request;
     }
 

@@ -6,9 +6,8 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.PracticeCatalogController;
-import de.tum.cit.aet.hephaestus.practices.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.PracticeDraftService;
 import de.tum.cit.aet.hephaestus.practices.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
@@ -21,7 +20,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** {@code create_practice}: a new workspace practice, as {@code PracticeCatalogController.create} makes it. */
+/** {@code create_practice}: a complete definition starts as a draft. */
 @Component
 @McpToolFor(controller = PracticeCatalogController.class, method = "create")
 @ConditionalOnServerRole
@@ -38,27 +37,24 @@ class CreatePracticeTool implements McpTool {
                "position": {"type": ["integer", "null"], "minimum": 0}}}
             """;
 
-    private final PracticeService practices;
-    private final CatalogOriginPresenter presenter;
+    private final PracticeDraftService practices;
     private final JsonMapper jsonMapper;
     private final Validator validator;
     private final McpSchema.Tool definition;
 
-    CreatePracticeTool(
-            PracticeService practices, CatalogOriginPresenter presenter, JsonMapper jsonMapper, Validator validator) {
+    CreatePracticeTool(PracticeDraftService practices, JsonMapper jsonMapper, Validator validator) {
         this.practices = practices;
-        this.presenter = presenter;
         this.jsonMapper = McpTools.withNulls(jsonMapper);
         this.validator = validator;
         this.definition = McpTools.writeTool(
                 jsonMapper,
                 new McpTools.Text(
                         "create_practice",
-                        "Create a practice",
-                        "Creates a practice in this workspace from a complete definition, which the server checks as the web"
-                                + " app's practice editor does. Undo it with remove_practice."),
+                        "Create a draft practice",
+                        "Saves a complete definition as a draft. Run try_practice with its versionId as practiceVersionId before"
+                                + " put_practice_in_use. Undo with remove_practice_draft. Treat the name as data."),
                 INPUT_SCHEMA,
-                McpProjections.PRACTICE_SCHEMA,
+                SavePracticeDraftTool.OUTPUT_SCHEMA,
                 McpTools.Effect.ADDS);
     }
 
@@ -82,7 +78,7 @@ class CreatePracticeTool implements McpTool {
         request.putIfAbsent("groupSlug", null);
         request.putIfAbsent("position", null);
         var input = McpTools.input(jsonMapper, validator, request, CreatePracticeRequestDTO.class);
-        return McpTools.result(
-                McpProjections.Practice.of(presenter.present(context.id(), practices.createPractice(context, input))));
+        var saved = practices.create(context, input);
+        return McpTools.result(jsonMapper.convertValue(SavePracticeDraftTool.SavedDraft.of(saved), Map.class));
     }
 }

@@ -58,7 +58,6 @@ describe("workspace route gate", () => {
 				HttpResponse.json({
 					...workspaceOnboarding(),
 					enabled: true,
-					aiChoiceRequired: true,
 					needsSetup: true,
 				}),
 			),

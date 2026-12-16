@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -88,6 +89,7 @@ class MentorReviewRunnerTest {
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
     private final TeamReviewWork teamWork = mock(TeamReviewWork.class);
+    private final TeamQuestionWork questionWork = mock(TeamQuestionWork.class);
     private final MentorReviewRunner runner = new MentorReviewRunner(
             attempts,
             places,
@@ -99,7 +101,8 @@ class MentorReviewRunnerTest {
             new MentorReviewProperties(true),
             meters,
             teamAttempts,
-            teamWork);
+            teamWork,
+            questionWork);
     private final AttemptLease lease = new AttemptLease(
             ACCOUNT,
             UUID.randomUUID(),
@@ -239,13 +242,17 @@ class MentorReviewRunnerTest {
         assertThat(settled(ReviewOutcome.ANSWER_INVALID)).isZero();
     }
 
-    /** V21 (work): the composer says nothing, its check refuses, or the model calls no tool. */
+    /**
+     * V21 (work): the composer says nothing, its check refuses, the model calls no tool, or the output limit cuts its
+     * answer.
+     */
     @Test
     void shouldCommitEachSilenceWithItsReason() {
         when(calls.ask(any()))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
-                .thenReturn(new ReviewModelCalls.Answer.NoCall());
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
+                .thenReturn(new ReviewModelCalls.Answer.Cut());
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()))
                 .thenReturn(new WorkPlaceCompositions.Check.Refused(
@@ -263,6 +270,8 @@ class MentorReviewRunnerTest {
         runner.run(ACCOUNT);
         assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.ANSWER_INVALID);
         assertThat(committed().decision().workRefusal()).isNull();
+        runner.run(ACCOUNT);
+        assertThat(committed().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
     }
 
     /**
@@ -550,6 +559,28 @@ class MentorReviewRunnerTest {
     }
 
     /**
+     * A team's slot answers a member's question before it runs the team's review, on the review runner's own schedule.
+     */
+    @Test
+    void shouldAnswerATeamsQuestionBeforeItsReviewInTheTeamsSlot() {
+        var team = new ReviewScope.Team(1L, UUID.randomUUID());
+        when(teamAttempts.teams(any(), anyInt())).thenReturn(List.of(team));
+        var question = teamLease(team);
+        var review = teamLease(team);
+        when(teamAttempts.claim(team, WorkClass.INTERACTIVE, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(question));
+        when(teamAttempts.claim(team, WorkClass.BACKGROUND, 1, MentorReviewRunner.LEASE))
+                .thenReturn(List.of(review));
+
+        runner.tick();
+
+        verify(teamWork, timeout(5_000)).run(review);
+        var order = inOrder(questionWork, teamWork);
+        order.verify(questionWork).run(question);
+        order.verify(teamWork).run(review);
+    }
+
+    /**
      * A tick whose owner listing fails counts it as the step run and starts no listed owner. The team pass still runs in
      * the free slots, so a failing listing cannot leave the teams' work to expire.
      */
@@ -591,7 +622,8 @@ class MentorReviewRunnerTest {
                 new MentorReviewProperties(false),
                 new SimpleMeterRegistry(),
                 teamAttempts,
-                teamWork);
+                teamWork,
+                questionWork);
 
         off.tick();
 

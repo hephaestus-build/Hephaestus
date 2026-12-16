@@ -156,9 +156,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
-        var connection = connections.save(LlmCatalogTestFixtures.connection("ask-privately"));
-        var model = models.save(LlmCatalogTestFixtures.model(connection, "ask-privately", "ask-model"));
-        bindings.save(LlmCatalogTestFixtures.conversationBinding(course, model));
+        conversationBinding(DataHandlingTier.IN_HOUSE);
         teamMentor(true);
         provider = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', ?) RETURNING id",
@@ -512,7 +510,6 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldAdmitTeamEvidenceOnlyForATurnOnTheCoursesModel() {
-        conversationBinding(DataHandlingTier.IN_HOUSE);
         conversationBinding(DataHandlingTier.CLOUD);
         choose(member, AiChoice.CLOUD);
 
@@ -534,7 +531,6 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldGiveNoTeamEvidenceToTheCallWhenTheChoiceChangedAfterTheSend() {
-        conversationBinding(DataHandlingTier.IN_HOUSE);
         conversationBinding(DataHandlingTier.CLOUD);
         choose(member, AiChoice.IN_HOUSE_ONLY);
         var submitted = ask(member, evidence());
@@ -943,6 +939,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         long id = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
                 .getId());
         memberships.createMembership(course, id, role);
+        // Hephaestus answers nobody who has not chosen an AI.
+        choose(id, AiChoice.CLOUD);
         // The conversation's write fence admits only an account with an active identity.
         jdbc.update(
                 "INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via) VALUES (?, ?, ?, 'MANUAL')",

@@ -97,6 +97,7 @@
   "problem.workspace-owner-required": "Gib einer anderen Person die Eigentümerrolle, bevor du fortfährst.",
   "work.reason.absence-hits-unexplained": "Das Ergebnis erklärt die Suchtreffer nicht.",
   "work.reason.absence-not-searched": "Die Suche hat nicht erfasst, was laut Ergebnis fehlt.",
+  "work.reason.absence-unbounded": "Das Ergebnis nennt die Inhalte nicht, die die Prüfung nicht gelesen hat.",
   "work.reason.absent": "Die Prüfung hat bestätigt, dass die Änderung fehlt. Es ist nichts weiter zu tun.",
   "work.reason.active": "Der Empfänger ist in der App aktiv.",
   "work.reason.already-answered": "Die Frage wurde bereits beantwortet.",

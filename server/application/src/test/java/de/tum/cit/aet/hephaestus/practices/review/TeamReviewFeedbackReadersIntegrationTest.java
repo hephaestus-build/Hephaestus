@@ -5,6 +5,7 @@ import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.practices.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackBasisRepository;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultHistoryRepository;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReasonCountDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
@@ -30,6 +32,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -162,6 +165,19 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
         assertThat(body("/practices/reviews/feedback/reasons"))
                 .contains("WORKSPACE_DELIVERY_PAUSED")
                 .doesNotContain("VOLUME_CAPPED");
+    }
+
+    /**
+     * The counts by location and by reason stay exact, also for fewer than 5 reviews (ADR 0167, update of 2026-12-15).
+     * Each count is the total of the feedback list with the same filter, for the same reader. A row that the list leaves
+     * out for a reader is left out of the counts too.
+     */
+    @Test
+    void shouldCountByLocationAndReasonWhatTheListShowsTheSameReader() {
+        long outside = countsMatchTheList();
+        rows.join(ws, team, developer);
+        long member = countsMatchTheList();
+        assertThat(member).isGreaterThan(outside);
     }
 
     @Test
@@ -372,6 +388,49 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                     .expectStatus()
                     .isForbidden()
                     .expectBody(Void.class);
+    }
+
+    /** Each count by location and by reason equals the list total with that filter. Returns the list total. */
+    private long countsMatchTheList() {
+        var locations = counts("/practices/reviews/feedback/locations");
+        var reasons = counts("/practices/reviews/feedback/reasons");
+        long total = total("");
+        assertThat(locations).isNotEmpty();
+        assertThat(reasons).isNotEmpty();
+        assertSoftly(softly -> {
+            for (var row : locations)
+                softly.assertThat(total("&location=" + row.reason()))
+                        .as(row.reason())
+                        .isEqualTo(row.count());
+            for (var row : reasons)
+                softly.assertThat(total("&stopReason=" + row.reason()))
+                        .as(row.reason())
+                        .isEqualTo(row.count());
+            softly.assertThat(
+                            locations.stream().mapToLong(ReasonCountDTO::count).sum())
+                    .as("locations")
+                    .isEqualTo(total);
+        });
+        return total;
+    }
+
+    private List<ReasonCountDTO> counts(String path) {
+        return Objects.requireNonNull(get(path)
+                .expectStatus()
+                .isOk()
+                .expectBodyList(ReasonCountDTO.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private long total(String query) {
+        return Objects.requireNonNull(get("/practices/reviews/feedback?size=1" + query)
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(new ParameterizedTypeReference<OffsetPageDTO<Map<String, Object>>>() {})
+                        .returnResult()
+                        .getResponseBody())
+                .totalElements();
     }
 
     private void role(long account, String role) {

@@ -2716,7 +2716,7 @@ export const zNotificationPreferences = z.object({
 });
 
 export const zOfferTeamReviewSetupRequest = z.object({
-	practiceId: z.int(),
+	practiceIds: z.array(z.int()).min(1).max(20),
 	requestKey: z.uuid(),
 });
 
@@ -3245,6 +3245,10 @@ export const zPracticeState = z.enum(["ACTIVE", "DRAFT"]);
  * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
  */
 export const zChangePracticeStateRequest = z.object({
+	expectedVersionId: z
+		.string()
+		.regex(/[1-9][0-9]*/)
+		.optional(),
 	state: zPracticeState,
 });
 
@@ -5000,7 +5004,6 @@ export const zReviewReadinessBlocker = z.enum([
 	"NO_AI",
 	"OUTSIDE_REVIEW_SCOPE",
 	"NOT_ELIGIBLE",
-	"CHOICE_REQUIRED",
 	"NO_MODEL",
 	"NO_PRACTICE",
 	"ON_REQUEST_ONLY",
@@ -5639,6 +5642,23 @@ export const zCreatePracticeRequest = z.object({
 		.regex(
 			/^(?!(?:definition-options|feedback|feedback-modes|items|practice-script-needs|releases|results|review-batches|review-context|review-requests|review-schedules|review-settings|reviewed|reviews|scans|standings|tiles|workspace-overview)$)[a-z0-9]+(?:-[a-z0-9]+)*(?![\s\S])/,
 		),
+});
+
+/**
+ * A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.
+ */
+export const zPracticeProposal = z.object({
+	definition: zPracticeDefinition,
+	expectedVersionId: z.string(),
+	ownTrialId: z.uuid().optional(),
+	slug: z.string(),
+	state: zPracticeState,
+	tried: z.boolean(),
+	versionId: z.string(),
+	versionNumber: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 export const zPracticeReleaseProposal = z.object({
@@ -6863,11 +6883,11 @@ export const zTeamReviewRequested = z.object({
 });
 
 /**
- * The review setup that a team project is offered: one version, which never changes what it names.
+ * The review setup that a team project is offered and the practices it contains at the time of the offer.
  */
 export const zTeamReviewSetup = z.object({
 	id: z.uuid(),
-	practiceId: z.int(),
+	practiceIds: z.array(z.int()),
 });
 
 export const zTeamRevisitConclusion = z.enum([
@@ -8438,7 +8458,6 @@ export const zWorkspaceOnboardingLink = z.object({
  */
 export const zWorkspaceOnboarding = z.object({
 	aiChoice: zAiChoice.optional(),
-	aiChoiceRequired: z.boolean(),
 	aiOptions: z.array(zWorkspaceAiOption),
 	conversationRefusal: zAiRefusalReason.optional(),
 	enabled: z.boolean(),
@@ -8448,12 +8467,7 @@ export const zWorkspaceOnboarding = z.object({
 	workspaceSetupOpen: z.boolean().optional(),
 });
 
-/**
- * <code>aiChoiceRequired</code> is read on GET and ignored on PUT: the server latches it the first time
- * the setup page is enabled and never clears it.
- */
 export const zWorkspaceOnboardingSettings = z.object({
-	aiChoiceRequired: z.boolean(),
 	enabled: z.boolean(),
 	requiredConnectionIds: z.array(z.int()).min(0).max(20),
 	revision: z.int(),

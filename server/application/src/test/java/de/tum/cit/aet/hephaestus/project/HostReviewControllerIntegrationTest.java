@@ -613,7 +613,7 @@ class HostReviewControllerIntegrationTest extends RealAuthIntegrationTest {
                         null,
                         null))
                 .getId()));
-        setups.offer(workspace(), teamProjectId, practice, UUID.randomUUID());
+        setups.offer(workspace(), teamProjectId, List.of(practice), UUID.randomUUID());
     }
 
     /** A new version of new work, submitted through the host route. */

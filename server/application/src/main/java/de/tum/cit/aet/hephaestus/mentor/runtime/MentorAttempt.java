@@ -71,6 +71,11 @@ public class MentorAttempt {
     /** The work budget of a question's attempt; the request's own deadline caps it. */
     public static final Duration INTERACTIVE_BUDGET = Duration.ofMinutes(10);
 
+    /** A duration as the seconds that the attempt queries bind, for their interval arithmetic. */
+    static double seconds(Duration duration) {
+        return duration.toMillis() / 1000.0;
+    }
+
     @Id
     private UUID id;
 

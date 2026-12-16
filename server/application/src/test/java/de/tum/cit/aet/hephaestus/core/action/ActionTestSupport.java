@@ -193,6 +193,35 @@ public final class ActionTestSupport {
         };
     }
 
+    /** Records proof for a restore check whose token the test installed on this action. */
+    public static boolean recordRestoreFound(
+            ApplicationContext context, ActionAttempt attempt, UUID token, String readbackRef) {
+        return recordRestoreFound(context, attempt, token, new CheckResult.Found(readbackRef));
+    }
+
+    /** Settles a restore check of the attempt with this finding, as a restore check worker would. */
+    public static boolean recordRestoreFound(
+            ApplicationContext context, ActionAttempt attempt, UUID token, CheckResult.Found found) {
+        var claim = new RestoreCheckStore.CheckClaim(
+                attempt.id(),
+                attempt.workspaceId(),
+                attempt.kind(),
+                attempt.idempotencyKey(),
+                attempt.deliveryKey(),
+                attempt.payload().toString(),
+                null,
+                null,
+                Instant.now(),
+                token,
+                1);
+        var adapters = context.getBeansOfType(ActionAdapter.class).values();
+        return context.getBean(RestoreCheckStore.class)
+                .settle(claim, found, () -> {}, ended -> {
+                    for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
+                })
+                .isPresent();
+    }
+
     /** A payload that names no variant. */
     public record Untyped() {}
 

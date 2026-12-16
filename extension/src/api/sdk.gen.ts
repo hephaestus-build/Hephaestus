@@ -864,6 +864,9 @@ import type {
 	ListPracticeGroupsData,
 	ListPracticeGroupsErrors,
 	ListPracticeGroupsResponses,
+	ListPracticeProposalsData,
+	ListPracticeProposalsErrors,
+	ListPracticeProposalsResponses,
 	ListPracticeReleasesData,
 	ListPracticeReleasesErrors,
 	ListPracticeReleasesResponses,
@@ -6587,9 +6590,9 @@ export const withdrawTeamReviewSetup = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Offer a team project one practice as its review setup
+ * Offer a team project a set of practices as its review setup
  *
- * Each offer is a new setup and replaces the team's last one. A review that already started keeps the setup it started with.
+ * Offer a set of practices that review the same kind of team work. Each new offer replaces the team's last setup. A review that already started keeps its setup.
  */
 export const offerTeamReviewSetup = <ThrowOnError extends boolean = false>(
 	options: Options<OfferTeamReviewSetupData, ThrowOnError>,
@@ -8618,6 +8621,28 @@ export const listPracticeDrafts = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/practice-drafts",
+		...options,
+	});
+
+/**
+ * Review draft practices and proposed definitions
+ */
+export const listPracticeProposals = <ThrowOnError extends boolean = false>(
+	options: Options<ListPracticeProposalsData, ThrowOnError>,
+): RequestResult<ListPracticeProposalsResponses, ListPracticeProposalsErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		ListPracticeProposalsResponses,
+		ListPracticeProposalsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practice-drafts/proposals",
 		...options,
 	});
 

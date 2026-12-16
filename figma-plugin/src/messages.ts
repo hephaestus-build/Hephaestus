@@ -11,8 +11,31 @@ export type MainMessage =
 			result: ({ kind: "DOCUMENT" } & PreviewDocuments) | { kind: "NOT_FIGJAM" };
 	  };
 
-/** What the panel asks the main thread. Only an explicit press in the panel sends one. */
-export type UiMessage = { type: "relaunch"; enabled: boolean } | PreviewRequest;
+export const DEFAULT_SIZE = { width: 400, height: 520 };
+
+export function panelSize(value: unknown) {
+	if (value === null || typeof value !== "object" || !("width" in value) || !("height" in value)) {
+		return;
+	}
+	const { width, height } = value;
+	if (
+		typeof width !== "number" ||
+		typeof height !== "number" ||
+		!Number.isSafeInteger(width) ||
+		!Number.isSafeInteger(height)
+	) {
+		return;
+	}
+	return {
+		width: Math.min(800, Math.max(300, width)),
+		height: Math.min(900, Math.max(320, height)),
+	};
+}
+
+export type UiMessage =
+	| { type: "relaunch"; enabled: boolean }
+	| PreviewRequest
+	| ({ type: "resize"; save: boolean } & typeof DEFAULT_SIZE);
 
 /** The member's choices in the preview: elements left out, and tables whose first row or column holds headers. */
 export interface PreviewRequest {
@@ -82,6 +105,10 @@ export function parseUiMessage(value: unknown): UiMessage | undefined {
 		return parsePreview(value);
 	}
 	const keys = Object.keys(value).length;
+	if (value.type === "resize" && keys === 4 && "save" in value && typeof value.save === "boolean") {
+		const size = panelSize(value);
+		return size && { type: "resize", ...size, save: value.save };
+	}
 	if (
 		value.type === "relaunch" &&
 		"enabled" in value &&

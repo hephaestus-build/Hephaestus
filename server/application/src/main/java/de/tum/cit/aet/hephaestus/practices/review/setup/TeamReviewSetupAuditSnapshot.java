@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review.setup;
 
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditSnapshot;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -9,6 +10,6 @@ import org.jspecify.annotations.Nullable;
  * the team has none.
  */
 record TeamReviewSetupAuditSnapshot(
-        @Nullable UUID reviewSetupId, @Nullable Long practiceId) implements ConfigAuditSnapshot {
+        @Nullable UUID reviewSetupId, @Nullable List<Long> practiceIds) implements ConfigAuditSnapshot {
     static final TeamReviewSetupAuditSnapshot NONE = new TeamReviewSetupAuditSnapshot(null, null);
 }

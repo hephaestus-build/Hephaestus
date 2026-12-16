@@ -396,9 +396,18 @@ The [operations guide](/admin/practice-review-operations) owns queue timing and 
 ### A model for the people of a review
 
 Admission freezes one review model for the people that the review is about.
-A person's AI choice limits which model can serve them.
-A person who has not chosen is served only by a model with an undeclared data-handling tier.
-A person who chose In-house or Cloud is served only by a model within that tier.
+The workspace kind decides what limits that model ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
+
+- In a team workspace, a review is the institution's work.
+  It uses the workspace's review binding: the first ready one of In-house, Cloud, then Not declared.
+  A person's ceiling and a missing choice do not filter it.
+  Only No AI and erasure stop a review about a person.
+- In a personal workspace, a review is the person's own mentoring.
+  A person without a choice gets no review.
+  A person who chose In-house or Cloud is served only by a model within that tier.
+
+`MemberAiRoutingAdapter` owns this rule, and every later check of the frozen model uses it.
+Mentor work for one person and every conversation keep the person's ceiling.
 
 Admission tells two stops apart.
 
@@ -409,7 +418,8 @@ The workspace has no ready review model:
 - A retry can pass when an admin fixes the binding.
 
 The workspace has a ready review model, and the AI choice of a reviewed person keeps every one from the work.
-The choice is none made, No AI, or a tier that no ready model is within:
+In a team workspace, that choice is No AI.
+In a personal workspace, it can also be a missing choice or a tier that no ready model is within:
 
 - Admission refuses with `MEMBER_AI_DECLINED`.
 - A request answers 422, and a trial carries `withheldReason`.
@@ -417,13 +427,13 @@ The choice is none made, No AI, or a tier that no ready model is within:
   Any other requester reads what they read when no practice can review the work.
 - A batch skips the item.
 - An event is withheld for good, with that reason, and no retry follows.
-  A person who sets their AI choice after the event is reviewed on the next event of that item.
+  A person who changes their AI choice after the event is reviewed on the next event of that item.
 - A comment request gets a public reply on the work.
   A person's AI choice is private, so both stops get the same reply.
   The reply is "an AI review is not available for this pull request now".
   Staff do not read the real reason on any screen.
   [What staff read of a private reason](#what-staff-read-of-a-private-reason) gives the mapping.
-- A retry cannot pass until the person chooses.
+- A retry cannot pass until the person changes their choice.
 
 The check for the choice is false for a person under erasure.
 Capture usually stops such work first, with `CONSENT_WITHHELD`.
@@ -699,8 +709,8 @@ These diagnostics exclude exception messages, credentials and provider bodies.
 
 Consent checks apply to each person whose own work the review reads ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-09-an-ai-choice-covers-a-persons-own-work)).
 The result's developer is not the only source-person dependency.
-A missing required AI choice is a policy refusal, not an evidence gap.
-Preparation records it as `CONSENT_WITHHELD`, never as a preparation failure.
+When a person chooses **No AI**, preparation records the policy refusal as `CONSENT_WITHHELD`.
+It does not report missing evidence or a preparation failure.
 
 The [source contract](./item-source-contract.mdx#capture-state) owns capture states.
 The [workspace ABI](./agent/agent-workspace-abi.mdx) owns the staged files.
@@ -838,6 +848,30 @@ Candidate omissions and failure counts describe only gaps in the sources needed 
 A result that names a source as consulted for an absence needs that source captured whole.
 A partial or unknown capture stays usable for what its cited lines show, and otherwise admission withholds the result as `source_unavailable`.
 
+In team work, a Not met problem on a duty basis says that the work lacks what the criteria ask for.
+It speaks for each source it cites, as if it named that source as consulted.
+Over a partial capture it needs a search of that source whose boundary names what the capture left out.
+If the capture left out only unread content, a missing or unbounded search gives `absence_unbounded`, which a correction can fix.
+If the capture left out anything else, admission withholds it as `source_unavailable`.
+A problem on another basis says that something in the work is wrong, so it speaks only for its cited lines.
+
+One exception: unread content.
+The codes `IMAGE`, `MEDIA`, `EMBED` and `WIDGET` name content that a capture counts but does not read as text (`UnreadContent`).
+When these are a source's only limitations, the capture holds the whole text of the source.
+A search over that text can then back an absence, if the result names each unread kind as its limit.
+
+The search `boundary` must name each kind.
+The summary, the explanation or a problem must name each kind too, for example "among the text on the board (images were not read)".
+Otherwise admission withholds the result as `absence_unbounded`, and a correction can add the names.
+Admission checks only that a whole word for each kind is present (`UnreadBoundary`).
+It does not parse what the text says about the kind.
+A Met that speaks for the whole of such a source follows the same rule.
+
+An inapplicability warrant over such a source stays withheld, because the unread content can be the work that it calls absent.
+`DRAWING` is no unread content, because a drawing can be an arrow between two texts.
+`HIDDEN`, `EXCLUDED` and `NOT_CAPTURED` can hide text, so they are not unread content either.
+A FigJam stamp holds no text and no relation, so the board's index keeps no limitation for it.
+
 In an item review that reads a checkout, a result that says the repository lacks something needs a search of the whole checkout.
 Otherwise admission withholds it as `consulted_source_unread`.
 The search must also name what the result says is absent, or admission withholds it as `absence_not_searched`.
@@ -847,7 +881,8 @@ When a search that names the claim found matches, the result must say what they 
 A Met can say that every, each or all of something holds, that only one thing exists, or that something is absent.
 Such a Met speaks for the whole of what it judges.
 When the capture of a source that it cites or consults names what it left out, or is partial, admission withholds the Met as `met_on_incomplete_capture`.
-Examples of such limitations are `HIDDEN`, `IMAGE` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
+A Met that names the unread content of its source as its limit is the exception given above.
+Examples of such limitations are `HIDDEN`, `DRAWING` and `PROTOTYPE` in a design, and `CHANGED_FILE_NOT_CAPTURED` in a diff.
 
 A partial capture or one of unknown completeness counts even when it names no code.
 A truncated Slack thread and a cut list of checks are partial without a code, and linked work items are always partial.
@@ -869,7 +904,7 @@ A refusal from the verifier or from the absence search comes first, and staging 
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained` and `met_on_incomplete_capture`.
+These are `citation_element_unresolved`, `quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded` and `met_on_incomplete_capture`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 When a check gets no answer, the runner sends it once more.
@@ -1349,6 +1384,16 @@ The runner puts each refusal into one of two groups:
   The lease lapses, and a later claim calls again.
   A team's second call is different: if its first call gave an accepted reply, the team mentor posts that reply.
   After the last claim lapses, the control pass ends the request `FAILED` with `ATTEMPTS_EXHAUSTED`.
+
+An answer that the provider stopped at the call's output limit is no reply, even with a tool call in it (`Answer.Cut`).
+A reasoning model can spend the whole limit on its reasoning, so the same call would be cut again.
+When an admin set the model's reasoning effort, a team's next call is lean: it asks for the effort `none`.
+With **Provider default**, or on the Messages API, no effort lowers the reasoning, so the lean call answers `Answer.Cut` without a call.
+The limit itself never grows.
+
+When the last call is cut too, the team post stays silent as `OUTPUT_LIMIT`.
+A person's review makes one call for each lease epoch, so a cut answer ends it with `OUTPUT_LIMIT` at once.
+The outcome is never `ANSWER_INVALID`: an admin can act on the model's limit or effort ([Troubleshooting](/admin/troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)).
 
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
 `ReviewCallRefusals` ends, counts and logs the refusal for all three.
@@ -1857,7 +1902,9 @@ So the card compares the highest generation of the replaced copies.
 
 `FeedbackCardService` gives one `copyState` from the rows, and the first rule that matches decides:
 
-1. Withdrawn feedback without a posted copy is `WITHDRAWN` when the person withdrew it.
+1. Withdrawn feedback without a posted copy is `WITHDRAWN` when the person's newest withdrawal or restore is a withdrawal.
+   An admin's later withdrawal does not change it, so the card stays as the person saw it.
+   Its words list only the copies that reached the work: posted, retracted, or written with an unknown result.
    A copy that is still on the work while its retraction waits or failed is `POSTED`.
 2. `UNCONFIRMED` feedback is `POSTING` while its send runs, and `READBACK_FAILED` after the send ends.
 3. Any posted copy is `POSTED`. This includes a partial post.
@@ -1893,9 +1940,17 @@ A command names the revision that the person checked.
 If the revision changed, the card refuses the command with `stale-revision`.
 The card that the command checks is read again under the feedback lock.
 
-`allowedCommands` is empty while a send of the copy is pending or running, or while a command is open.
-A `POSTED` card allows `WITHDRAW` unless its feedback was replaced.
-This includes a copy that a withdrawal left on the work, so the person can withdraw it again.
+`allowedCommands` is empty while a send of the copy is pending or running, while a command is open, or when the feedback was replaced.
+A `POSTED` card allows `WITHDRAW`.
+After a withdrawal, it allows `WITHDRAW` again only while the provider did not confirm the removal of a posted copy (`TRANSIENT`).
+That is the rule of an admin's retry, and the runbook names the path for a removal that cannot succeed.
+
+A `DEADLINE_PASSED` card allows `POST_EXACT` when no admin approves the copy first and no newer feedback of the same work and person was queued to post.
+Posting the older words would replace that newer feedback on the work.
+Newer feedback that was queued blocks the post also when it never reaches the work, for example after an admin rejects it.
+A `WITHDRAWN` card allows `POST_EXACT` when each withdrawal since the last restore is the person's own, and the restore can succeed.
+A restore can succeed when the work did not move on.
+It also needs a retracted copy that rests on no result marked incorrect and has no permanent error.
 
 A refused command writes nothing.
 `card-command-rejected` in `api-error-handling.mdx` names each reason.
@@ -1907,13 +1962,33 @@ The same `operationId` again, from any card of the copy, returns the stored comm
 It is the same decision and the same `RETRACT` send as an admin's withdrawal.
 No model takes part, so `WITHDRAW` also works while the model connection is down.
 
+`POST_EXACT` from `WITHDRAWN` records the person's restore decision in the same way.
+Main's restore path then puts the same copies back on the work in place, with no deadline.
+
+`POST_EXACT` from `DEADLINE_PASSED` first checks the delivery policy.
+A refusal rejects the command with `not-allowed-now`.
+Then it plans the withheld copies again and queues their send with a new deadline, 2 hours after the confirmation.
+A copy that rests on a result marked incorrect stays withheld.
+The first write checks the delivery policy, as for any send, and a send that misses the deadline withholds the copy again.
+
 The command stays `PENDING` until the sends of the copy end.
 `CardCommandSettlement` then settles it in the transaction that ends the last send.
+A decision that cancels the send before it starts, such as an admin's rejection, settles the command in its own transaction.
 
 `WITHDRAW` is `DONE` when every copy is confirmed off the work.
 A copy that is posted, or whose write has an unknown result, makes it `REFUSED`.
 The reason is `restored` when a restore undid the withdrawal, `deadline` when the send expired, and `attempt-limit` otherwise.
+
+`POST_EXACT` is `DONE` when a copy is posted and every other copy that it acts on is on the work too.
+A copy that rests on a result marked incorrect stays off the work.
+A restore acts only on the copies that reached the work, so a note that never reached it does not refuse the restore.
+
+The reason is `deadline` when the send expired.
+It is `work-moved-on` when the delivery policy refused after the confirmation because the work closed, merged or changed.
+It is `attempt-limit` otherwise, also for a cancelled send or a newer review that replaced the copy.
+
 `practice_card_commands_total` counts each settled command once, after its transaction commits.
+A withdrawal that a restore undid has the outcome `restored`, which the alert on refused commands does not count.
 
 ## Correct results and feedback
 

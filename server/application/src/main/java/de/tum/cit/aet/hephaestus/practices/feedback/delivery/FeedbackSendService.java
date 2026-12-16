@@ -145,7 +145,12 @@ public class FeedbackSendService {
         for (var copy : attempt.copies()) {
             if (copy.getKind() != FeedbackCopyKind.SUMMARY) continue;
             if (copy.getState() == FeedbackCopyState.WRITE_STARTED) {
-                transactions.unconfirmed(copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId());
+                transactions.unconfirmed(
+                        copy.getWorkspaceId(),
+                        copy.getFeedbackId(),
+                        owner,
+                        copy.getId(),
+                        "The copy is on an issue and can no longer be read back.");
                 unconfirmed = true;
             } else if (copy.getState() == FeedbackCopyState.PLANNED)
                 transactions.withholdCopies(

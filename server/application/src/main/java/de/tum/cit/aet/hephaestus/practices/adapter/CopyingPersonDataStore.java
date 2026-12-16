@@ -39,6 +39,10 @@ class CopyingPersonDataStore extends JdbcPersonDataStore {
     }
 
     final Map<String, Object> bindings(PersonScope scope) {
+        return bindings(scope, mapper, identities);
+    }
+
+    static Map<String, Object> bindings(PersonScope scope, ObjectMapper mapper, PersonIdentityResolver identities) {
         var bindings = new HashMap<>(parameters(scope, mapper));
         bindings.put(
                 "copies", mapper.writeValueAsString(CapturedPersonDataContributor.copiedIdentities(scope, identities)));

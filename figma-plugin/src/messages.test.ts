@@ -1,7 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { parseUiMessage } from "./messages.ts";
+import { panelSize, parseUiMessage } from "./messages.ts";
+
+await test("panel size is bounded for both drag requests and stored sizes", () => {
+	const size = { width: 420, height: 630 };
+	assert.deepEqual(panelSize(size), size);
+	assert.deepEqual(panelSize({ width: 20, height: 4000 }), { width: 300, height: 900 });
+	const resize = { type: "resize", ...size, save: true };
+	assert.deepEqual(parseUiMessage(resize), resize);
+	for (const width of [null, "400", Number.NaN, Number.POSITIVE_INFINITY, 401.2]) {
+		assert.equal(panelSize({ ...size, width }), undefined);
+		assert.equal(parseUiMessage({ ...resize, width }), undefined);
+	}
+	assert.equal(parseUiMessage({ ...resize, save: 1 }), undefined);
+	assert.equal(parseUiMessage({ ...resize, team: "extra" }), undefined);
+});
 
 await test("parseUiMessage: accepts exactly a relaunch request", () => {
 	assert.deepStrictEqual(parseUiMessage({ type: "relaunch", enabled: true }), {

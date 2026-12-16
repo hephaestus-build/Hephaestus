@@ -42,9 +42,16 @@ public final class MentorMetrics {
 
     /**
      * A team seal post whose request the commit settled, by {@code outcome}: {@code WRITTEN}, or the code of a post that
-     * stayed silent, such as {@code NOTHING_TO_SAY}, {@code NOT_ENABLED}, {@code ANSWER_INVALID} or {@code TOO_LARGE}.
+     * stayed silent, such as {@code NOTHING_TO_SAY}, {@code NOT_ENABLED}, {@code ANSWER_INVALID}, {@code TOO_LARGE} or {@code OUTPUT_LIMIT}.
      */
     public static final String TEAM_POST = "mentor.review.team.post";
+
+    /**
+     * A member's question in a team review's discussion whose commit ended it, by {@code outcome}: {@code ANSWERED}, an
+     * answer that says the evidence does not settle the question ({@code CANNOT_SAY}), or {@code ANSWER_INVALID} when
+     * both replies failed their checks.
+     */
+    public static final String TEAM_QUESTION = "mentor.team.question";
 
     /** A revisit of a team decision that a posted reply left out or that failed its check, by {@code reason}. */
     public static final String REVISIT_REFUSED = "mentor.review.revisit.refused";

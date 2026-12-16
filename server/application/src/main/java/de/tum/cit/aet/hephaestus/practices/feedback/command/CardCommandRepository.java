@@ -19,10 +19,6 @@ public interface CardCommandRepository extends JpaRepository<CardCommand, UUID> 
     Optional<CardCommand> findPending(
             @Param("workspaceId") long workspaceId, @Param("copyFeedbackId") UUID copyFeedbackId);
 
-    /** The command that a person confirmed on a copy; every card of the copy reads it. */
-    Optional<CardCommand> findByOperationIdAndWorkspaceIdAndCopyFeedbackId(
-            UUID operationId, long workspaceId, UUID copyFeedbackId);
-
     /**
      * Stores an open command, unless its {@code operationId} is stored already. A request on another copy takes another
      * feedback lock, so it can store the same ID first: this insert then waits for it and stores nothing.

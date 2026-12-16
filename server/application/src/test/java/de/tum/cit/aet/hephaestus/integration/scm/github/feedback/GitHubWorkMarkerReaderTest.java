@@ -43,8 +43,13 @@ class GitHubWorkMarkerReaderTest {
                 .thenReturn(Mono.just(issuePage(
                         Map.of("hasNextPage", false),
                         Map.of("id", "comment-2", "body", "own", "viewerDidAuthor", true))))
+                .thenReturn(Mono.just(
+                        issuePage(Map.of("hasNextPage", false), Map.of("id", "comment-3", "body", "ordinary comment"))))
                 .thenReturn(Mono.just(issuePage(
-                        Map.of("hasNextPage", false), Map.of("id", "comment-3", "body", "ordinary comment"))));
+                        Map.of("hasNextPage", false), Map.of("id", "comment-4", "body", "<!-- hephaestus:v1 -->"))))
+                .thenReturn(Mono.just(issuePage(
+                        Map.of("hasNextPage", false),
+                        Map.of("id", "comment-5", "body", "<!-- hephaestus:v1 -->", "viewerDidAuthor", false))));
 
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
         var reader = new GitHubWorkMarkerReader(github);
@@ -59,6 +64,12 @@ class GitHubWorkMarkerReaderTest {
         assertThatThrownBy(() -> reader.read(credential, target, parts::add))
                 .isInstanceOf(WorkMarkerReader.ReadFailure.class)
                 .hasMessage("unknown-author");
+        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+                .isInstanceOf(WorkMarkerReader.ReadFailure.class)
+                .hasMessage("author-unknown:comment-4");
+        assertThatThrownBy(() -> reader.read(credential, target, parts::add))
+                .isInstanceOf(WorkMarkerReader.ReadFailure.class)
+                .hasMessage("foreign-marker:comment-5");
     }
 
     @Test

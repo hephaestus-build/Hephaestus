@@ -354,6 +354,36 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                 .build());
     }
 
+    protected void markIncorrect(UUID resultId) {
+        jdbc.update(
+                "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_by_id,created_at)"
+                        + " VALUES (?,?,?,'INCORRECT','Review the basis.',?,now())",
+                UUID.randomUUID(),
+                workspace.getId(),
+                resultId,
+                developerId);
+    }
+
+    /** Records the results that composition based each copy of the row on, keyed {@code KIND:position}. */
+    protected void trace(Feedback row, Map<String, UUID> basedOn) {
+        var traced = basedOn.entrySet().stream()
+                .map(entry -> Map.of(
+                        "kind",
+                        entry.getKey().substring(0, entry.getKey().indexOf(':')),
+                        "position",
+                        Integer.parseInt(entry.getKey().substring(entry.getKey().indexOf(':') + 1)),
+                        "basedOn",
+                        List.of(Map.of("resultId", entry.getValue().toString()))))
+                .toList();
+        jdbc.update(
+                "UPDATE review SET checks = COALESCE(checks, '{}'::jsonb)"
+                        + " || jsonb_build_object('feedbackComposition', jsonb_build_object(?::text, ?::jsonb))"
+                        + " WHERE id=?",
+                row.getId().toString(),
+                mapper.writeValueAsString(Map.of("copies", traced)),
+                row.getReviewId());
+    }
+
     protected final class Sends {
         public Optional<FeedbackSend> findById(UUID feedbackId) {
             return sendQueue.current(workspace.getId(), feedbackId);

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceAuthority;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.evidence.UnreadContent;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
@@ -13,6 +14,8 @@ import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateP
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateRefusedException;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.practices.spi.DutyBasis;
+import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
@@ -29,6 +32,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -62,6 +66,7 @@ public class ReviewOutputService {
             CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
             CandidateRefusal.ABSENCE_NOT_SEARCHED,
             CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
+            CandidateRefusal.ABSENCE_UNBOUNDED,
             CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE);
 
     private final CandidateEvidenceVerifier verifier;
@@ -269,7 +274,12 @@ public class ReviewOutputService {
             // After the verifier, so every cited source is one the catalog knows.
             requireDeclaredSources(assignment, verified);
             // A file's search covers its assigned file, whose complete read the check above requires.
-            if (level == PracticeLevel.ITEM) requireSearchedAbsence(candidate, captured, searchedAsCaptured);
+            if (level == PracticeLevel.ITEM)
+                requireSearchedAbsence(
+                        candidate,
+                        captured,
+                        searchedAsCaptured,
+                        assignment.item().kind().isTeamWork());
         } catch (CandidateEvidenceVerifier.Unverified refusal) {
             refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
         }
@@ -283,8 +293,9 @@ public class ReviewOutputService {
      * judges, or that something is not there ({@link WholeScopeClaims}), speaks for the whole of its sources. When a
      * source it cites or consulted names what its capture left out, the capture cannot show that, so admission refuses
      * the Met: the capture limit is never read as a claim about the work. The message names the words and the kinds
-     * left out, or that the capture is partial, never how many, since the capture does not count them. A Not met, a Met
-     * bounded to what its citations show, and any result on a whole capture are unaffected.
+     * left out, or that the capture is partial, never how many, since the capture does not count them. A source that
+     * left out only {@link UnreadContent} is an exception when the Met names each unread kind ({@link UnreadBoundary}).
+     * A Not met, a Met bounded to what its citations show, and any result on a whole capture are unaffected.
      */
     static @Nullable String incompleteCapture(Candidate candidate, CapturedEvidence captured) {
         if (!candidate.outcome().isMet()) return null;
@@ -296,6 +307,10 @@ public class ReviewOutputService {
         if (search != null) sources.addAll(search.consulted());
         var gaps = new ArrayList<String>();
         for (var source : sources) {
+            // A Met over the text, that names what the capture did not read, speaks only for the text.
+            var unread = captured.unreadOnly(source);
+            if (unread != null
+                    && UnreadBoundary.unnamed(unread, candidate, source).isEmpty()) continue;
             var gap = captured.gap(source);
             if (gap != null) gaps.add(gap);
         }
@@ -366,15 +381,22 @@ public class ReviewOutputService {
      * Refuses a result that says a checkout lacks something: it names the checkout as searched, or its words say the
      * repository beyond its citations lacks something ({@link AbsenceClaims}), and its receipts hold no search of the
      * whole checkout that ran to the end, captured complete at the searched commit, or none that names what it says is
-     * absent. A complete read of one file is a
-     * complete source of that file, not of the checkout (ADR 0064 § Absence). Every other source is staged as captured
-     * in the job folder, so one whose capture names a gap cannot be named as consulted either. A checkout that the capture did not hold whole is a capture limit, so no search could support
-     * the claim. A could-not-determine result says nothing about the work. A command in the sandbox can change the
+     * absent. A complete read of one file is a complete source of that file, not of the checkout (ADR 0064 § Absence).
+     * Every other source is staged as captured in the job folder, so one whose capture names a gap cannot be named as
+     * consulted either. The exception is a search over a source that left out only {@link UnreadContent}: it is
+     * admitted when the result names each unread kind ({@link UnreadBoundary}). A checkout that the capture did not
+     * hold whole is a capture limit, so no search could support the claim. A could-not-determine result says nothing about the work. A command in the sandbox can change the
      * sandbox's checkout, so a search counts only when the digest of the bytes it searched equals the digest of the
-     * captured checkout ({@code searchedAsCaptured}, ADR 0079 § Evidence authority).
+     * captured checkout ({@code searchedAsCaptured}, ADR 0079 § Evidence authority). A problem of team work on a duty
+     * basis says that the work lacks what the criteria ask for, so it speaks for each source it cites: over a partial
+     * capture it needs a search of that source, as any absence does. A problem that something in the work is wrong
+     * speaks only for what it cites.
      */
     private void requireSearchedAbsence(
-            Candidate candidate, CapturedEvidence captured, Predicate<ReadReceipt> searchedAsCaptured) {
+            Candidate candidate,
+            CapturedEvidence captured,
+            Predicate<ReadReceipt> searchedAsCaptured,
+            boolean teamWork) {
         if (candidate.outcome() == ResultOutcome.COULD_NOT_DETERMINE
                 || !(candidate.coverage() instanceof HostCoverage host)) return;
         var consulted = new ArrayList<SourceKind>();
@@ -382,21 +404,56 @@ public class ReviewOutputService {
         if (search != null) consulted.addAll(search.consulted());
         var inapplicability = candidate.inapplicability();
         if (inapplicability != null) consulted.addAll(inapplicability.consulted());
+        var cited = new LinkedHashSet<SourceKind>();
+        if (teamWork && candidate.outcome() == ResultOutcome.NOT_MET)
+            candidate.problems().stream()
+                    .filter(problem -> problem.basis() instanceof DutyBasis)
+                    .flatMap(problem -> problem.citations().stream())
+                    .map(EvidenceCitation::sourceKind)
+                    .filter(kind -> !consulted.contains(kind))
+                    .forEach(cited::add);
         boolean claimed = AbsenceClaims.claimed(candidate);
-        if (consulted.isEmpty() && !claimed) return;
+        if (consulted.isEmpty() && cited.isEmpty() && !claimed) return;
         var checkouts = captured.listedSources().stream()
                 .filter(kind -> catalogs.requireSource(kind).authority() == SourceAuthority.UPSTREAM_SNAPSHOT)
                 .toList();
+        cited.removeIf(checkouts::contains);
+        consulted.addAll(cited);
         // The checkout has its own rule below: a search of it can still run to the end.
-        var cut = consulted.stream()
-                .filter(kind -> !checkouts.contains(kind) && captured.leftPartOut(kind))
-                .findFirst();
-        if (cut.isPresent())
-            throw new CandidateEvidenceVerifier.Unverified(
-                    CandidateRefusal.SOURCE_UNAVAILABLE,
-                    "The result names " + cut.get().value() + " as consulted, but its capture left part of it out, "
-                            + "so it cannot show that something is absent",
-                    null);
+        var bounded = new LinkedHashMap<SourceKind, Set<UnreadContent>>();
+        for (var kind : consulted) {
+            if (checkouts.contains(kind) || !captured.leftPartOut(kind)) continue;
+            // Only a search can bound its claim to the text. A warrant that the practice does not apply speaks for
+            // the whole work, and the content left out may be the very work it says is not there.
+            boolean warranted =
+                    inapplicability != null && inapplicability.consulted().contains(kind);
+            var unread = warranted ? null : captured.unreadOnly(kind);
+            if (unread == null)
+                throw new CandidateEvidenceVerifier.Unverified(
+                        CandidateRefusal.SOURCE_UNAVAILABLE,
+                        restsOn(kind, cited) + ", but its capture left part of it out, so it cannot show that"
+                                + " something is absent",
+                        null);
+            bounded.put(kind, unread);
+        }
+        for (var entry : bounded.entrySet()) {
+            // A duty that team work lacks is an absence like any other: only a search of the source can bound it.
+            if (cited.contains(entry.getKey()))
+                throw new CandidateEvidenceVerifier.Unverified(
+                        CandidateRefusal.ABSENCE_UNBOUNDED,
+                        restsOn(entry.getKey(), cited) + ", but its capture did not read "
+                                + UnreadBoundary.words(entry.getValue()) + ", and the result names no search of it"
+                                + " whose boundary names them",
+                        null);
+            var unnamed = UnreadBoundary.unnamed(entry.getValue(), candidate, entry.getKey());
+            if (!unnamed.isEmpty())
+                throw new CandidateEvidenceVerifier.Unverified(
+                        CandidateRefusal.ABSENCE_UNBOUNDED,
+                        restsOn(entry.getKey(), cited) + ", but its capture did not read "
+                                + UnreadBoundary.words(unnamed) + ", and the result does not name them as the limit"
+                                + " of what it says is absent",
+                        null);
+        }
         var named = consulted.stream().filter(checkouts::contains).findFirst().orElse(null);
         if (named == null && (checkouts.isEmpty() || !claimed)) return;
         var searchable = named == null ? checkouts : List.of(named);
@@ -431,6 +488,13 @@ public class ReviewOutputService {
                 CandidateRefusal.CONSULTED_SOURCE_UNREAD,
                 claim + ", but its receipts hold no search of the whole checkout to the end",
                 null);
+    }
+
+    /** How the result relies on a source: it names it as consulted, or a duty that team work lacks cites it. */
+    private static String restsOn(SourceKind kind, Set<SourceKind> cited) {
+        return cited.contains(kind)
+                ? "The result says that what " + kind.value() + " shows lacks what a duty of the criteria asks for"
+                : "The result names " + kind.value() + " as consulted";
     }
 
     /**

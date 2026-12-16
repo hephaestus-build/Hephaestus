@@ -26,19 +26,19 @@ export function workspaceCoverage(
 	if (!practiceReviews && !conversations) {
 		return {
 			level: "none",
-			sentence: `${data.workspaceName} has nothing set up for this choice yet. You get no AI here until a workspace owner adds a model that fits. Your choice still counts.`,
+			sentence: `${data.workspaceName} has no review model, and no model can answer your questions with this choice yet. Your choice still counts.`,
 		};
 	}
 	if (!conversations) {
 		return {
 			level: "partial",
-			sentence: `Practice reviews run in ${data.workspaceName} for this choice. Ask Hephaestus is not set up here yet.`,
+			sentence: `Practice reviews run in ${data.workspaceName}. No model can answer your questions with this choice here yet.`,
 		};
 	}
 	if (!practiceReviews) {
 		return {
 			level: "partial",
-			sentence: `Ask Hephaestus works in ${data.workspaceName} for this choice. Practice reviews are not set up here yet.`,
+			sentence: `Ask Hephaestus works in ${data.workspaceName} with this choice. Practice reviews are not set up here yet.`,
 		};
 	}
 	return { level: "covered" };

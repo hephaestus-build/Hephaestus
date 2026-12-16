@@ -562,7 +562,7 @@ const OUTCOMES = {
 	],
 	RefusedRestored: [
 		{ kind: "refused", reason: "restored" },
-		"The copy is back on the work, because the withdrawal was undone.",
+		"The withdrawal was undone, so the copy stays on the work.",
 	],
 	RefusedOtherReason: [{ kind: "refused", reason: "something-new" }, "This did not work."],
 } satisfies Record<string, [CopyCommandOutcome, string]>;

@@ -10,6 +10,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ClassPathResource;
@@ -36,6 +38,7 @@ class FigmaClientTest {
     private final MockEnvironment environment = new MockEnvironment();
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private FigmaClient client;
+    private FigmaProperties properties;
 
     @BeforeEach
     void start() throws Exception {
@@ -44,7 +47,8 @@ class FigmaClientTest {
         environment.setProperty(
                 "hephaestus.integration.figma.api-base-url",
                 figma.url("/").toString().replaceFirst("/$", ""));
-        client = new FigmaClient(WebClient.builder(), clock, environment);
+        properties = Binder.get(environment).bindOrCreate("hephaestus.integration.figma", FigmaProperties.class);
+        client = new FigmaClient(WebClient.builder(), clock, properties, environment);
     }
 
     @AfterEach
@@ -73,7 +77,7 @@ class FigmaClientTest {
         var expected = new FigmaReply.Ok<>(new FigmaClient.Me("7", "Example"));
         assertThat(client.me(TOKEN)).isEqualTo(expected);
         assertThat(client.me("second")).isEqualTo(expected);
-        assertThat(reply(401, "private-response").me(TOKEN)).isEqualTo(new FigmaReply.Unexpected<>(401));
+        assertThat(reply(401, "private-response").me(TOKEN)).isEqualTo(new FigmaReply.Unauthorized<>());
         for (String token : List.of(TOKEN, "second", TOKEN)) {
             var request = figma.takeRequest();
             assertThat(request.getTarget()).isEqualTo("/v1/me");
@@ -88,9 +92,12 @@ class FigmaClientTest {
                 .isEqualTo(new FigmaReply.Ok<>(new FigmaClient.Meta("42", NOW, "figjam", "owner", "plan_edit")));
         assertThat(figma.takeRequest().getTarget()).isEqualTo("/v1/files/sample/meta");
         assertThat(reply(200, """
-                {"file":{"last_touched_at":"2026-01-02T03:04:05Z","editorType":"figma"}}
+                {"file":{"role":null,"link_access":null,"last_touched_at":"2026-01-02T03:04:05Z","editorType":"figma"}}
                 """).meta(TOKEN, "sample"))
                 .isEqualTo(new FigmaReply.Ok<>(new FigmaClient.Meta(null, NOW, "figma", null, null)));
+        assertThat(reply(200, """
+                {"file":{"role":{},"last_touched_at":"2026-01-02T03:04:05Z","editorType":"figma"}}
+                """).meta(TOKEN, "sample")).isEqualTo(new FigmaReply.Unexpected<>(200));
     }
 
     @Test
@@ -99,7 +106,7 @@ class FigmaClientTest {
                 List.of(
                         new FigmaClient.Version("42", NOW, null, "7"),
                         new FigmaClient.Version("41", NOW.minusSeconds(86400), "Review", "8")),
-                "before=41&page_size=2",
+                "before=41%2B%2F%3D&page_size=2",
                 null);
         String body = fixture("versions")
                 .replace("https://api.figma.com/", figma.url("/").toString());
@@ -108,7 +115,8 @@ class FigmaClientTest {
         assertThat(client.versions(TOKEN, "sample", null)).isEqualTo(new FigmaReply.Ok<>(page));
         assertThat(client.versions(TOKEN, "sample", page.prevPage())).isEqualTo(new FigmaReply.Ok<>(page));
         assertThat(figma.takeRequest().getTarget()).isEqualTo("/v1/files/sample/versions");
-        assertThat(figma.takeRequest().getTarget()).isEqualTo("/v1/files/sample/versions?before=41&page_size=2");
+        assertThat(figma.takeRequest().getTarget())
+                .isEqualTo("/v1/files/sample/versions?before=41%2B%2F%3D&page_size=2");
         assertThat(reply(200, fixture("versions").replace("api.figma.com", "outside.invalid"))
                         .versions(TOKEN, "sample", null))
                 .isEqualTo(new FigmaReply.Unexpected<>(200));
@@ -127,6 +135,41 @@ class FigmaClientTest {
                 .isEqualTo(new FigmaReply.NodeMissing<>("1:2"));
         assertThat(reply(200, fixture("nodes")).nodes(TOKEN, "sample", List.of("1:2"), "43"))
                 .isEqualTo(new FigmaReply.Unexpected<>(200));
+    }
+
+    @Test
+    void shouldSkipAnEmptySelectionAndReadSeveralIdsTogether() throws Exception {
+        assertThat(client.nodes(TOKEN, "sample", List.of(), "42"))
+                .isEqualTo(new FigmaReply.Ok<>(new FigmaClient.Nodes(Map.of())));
+        assertThat(figma.getRequestCount()).isZero();
+
+        var result = reply(200, fixture("nodes")).nodes(TOKEN, "sample", List.of("1:2", "1:3"), "42");
+        assertThat(((FigmaReply.Ok<FigmaClient.Nodes>) result).value().nodes()).containsOnlyKeys("1:2", "1:3");
+        assertThat(figma.takeRequest().getTarget()).isEqualTo("/v1/files/sample/nodes?ids=1%3A2%2C1%3A3&version=42");
+    }
+
+    @Test
+    void shouldRefuseAnOversizeBodyEvenWhenItContainsValidJson() {
+        String body = "{\"id\":\"7\",\"handle\":\"Example\"}" + " ".repeat(16 * 1024 * 1024);
+        assertThat(reply(200, body).me(TOKEN)).isEqualTo(new FigmaReply.Unexpected<>(200));
+    }
+
+    @Test
+    void shouldNeverFollowARedirectWithTheBearer() {
+        figma.enqueue(new MockResponse.Builder()
+                .code(302)
+                .addHeader("Location", figma.url("/elsewhere").toString())
+                .build());
+        reply(200, "{}");
+        assertThat(client.me(TOKEN)).isEqualTo(new FigmaReply.Unexpected<>(302));
+        assertThat(figma.getRequestCount()).isOne();
+    }
+
+    @Test
+    void shouldUseTheSharedWaitWhenTheProviderGivesNoDeadline() {
+        assertThat(reply(429, "").me(TOKEN))
+                .isEqualTo(new FigmaReply.Throttle<>(
+                        new ProviderReply.Throttled(NOW.plus(ProviderReply.UNNAMED_WAIT)), null, null));
     }
 
     @ParameterizedTest
@@ -153,7 +196,8 @@ class FigmaClientTest {
                 .build());
         var impatient = WebClient.builder()
                 .filter((request, next) -> next.exchange(request).timeout(Duration.ofMillis(50)));
-        assertThat(new FigmaClient(impatient, clock, environment).me(TOKEN)).isEqualTo(new FigmaReply.Retryable<>());
+        assertThat(new FigmaClient(impatient, clock, properties, environment).me(TOKEN))
+                .isEqualTo(new FigmaReply.Retryable<>());
     }
 
     @ParameterizedTest

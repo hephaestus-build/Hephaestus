@@ -451,6 +451,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
+                    "PracticeService", // Only deletion needs TeamReviewSetupService, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged; ProviderTeardown is
@@ -475,6 +476,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "SlackNoticeAdapter", // Account-link blocks exist only while the Slack integration is enabled.
                     "MentorSlackEffectAdapter", // Slack transport and links are optional. A build without the
                     // runtime proof must leave these actions for a replica that can settle them.
+                    "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
+                    // send ends without its adapter, so the queue settles the open command itself
                     "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
                     // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
@@ -511,10 +514,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // answer
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
                     // agent.config lacks PersonalModelAdmission; an absent port admits no route and commits no answer
-                    "TeamDiscussionReader", // The same absent port; a question then shows no answer state.
-                    "TeamQuestionService", // TeamQuestionAnswers has no implementation yet; an absent port stores no
-                    // question
-                    "TeamQuestionWithdrawals", // The same absent port; a question is still emptied without it
+                    "TeamDiscussionReader", // TeamQuestionAnswers is the mentor's port; a server without it shows
+                    // no answer state
+                    "TeamQuestionService", // TeamQuestionAnswers is the mentor's port; a server without it stores
+                    // no question
+                    "TeamQuestionWithdrawals", // The same port; a question is still emptied without it
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
                     // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal

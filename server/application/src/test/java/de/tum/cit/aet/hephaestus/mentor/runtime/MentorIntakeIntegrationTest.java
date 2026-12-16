@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -124,7 +125,14 @@ class MentorIntakeIntegrationTest extends BaseIntegrationTest {
                                     where.workspaceId(), where.connectionId(), 13, actor.nativeActorId()))))
                     .orElse(new MentorAuthorization.Capture.Refused());
         });
-        intake = new MentorIntake(rows, fence, owners, authorization, mock(MentorEffects.class));
+        intake = new MentorIntake(
+                rows,
+                fence,
+                owners,
+                authorization,
+                mock(MentorEffects.class),
+                mock(MentorTeamAttempts.class),
+                Clock.systemUTC());
     }
 
     @Test

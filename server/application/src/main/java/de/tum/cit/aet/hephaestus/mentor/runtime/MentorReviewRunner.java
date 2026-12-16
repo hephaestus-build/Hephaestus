@@ -47,8 +47,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * timeouts or the team endings. Each tick takes the accounts that have a review attempt to claim now, then the work
  * places, in each the one whose request ends first leading, and runs at most {@link #SLOTS} owners at once, each on its
  * own virtual thread. An owner that still runs is not started again. The slots that they leave free run the project
- * teams' review attempts, one per team, through {@link TeamReviewWork}. A failed listing is counted as the step
- * {@code run} and tried again at the next tick.
+ * teams' work, one team per slot: first a member's question in a team review's discussion, through
+ * {@link TeamQuestionWork}, then the team's review attempt, through {@link TeamReviewWork}. A failed listing is counted
+ * as the step {@code run} and tried again at the next tick.
  *
  * <p>Both owners take the same decision. A work place's runs with no personal context: it is bound to the work place
  * alone, reads only the review's work-place handoff and the work's public history, and records no advice and no
@@ -91,6 +92,7 @@ class MentorReviewRunner {
     private final MeterRegistry meters;
     private final MentorTeamAttempts teamAttempts;
     private final TeamReviewWork teamWork;
+    private final TeamQuestionWork questionWork;
     private final Set<ReviewScope> running = ConcurrentHashMap.newKeySet();
     private final ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor();
 
@@ -110,7 +112,8 @@ class MentorReviewRunner {
             MentorReviewProperties properties,
             MeterRegistry meters,
             MentorTeamAttempts teamAttempts,
-            TeamReviewWork teamWork) {
+            TeamReviewWork teamWork,
+            TeamQuestionWork questionWork) {
         this.attempts = attempts;
         this.places = places;
         this.intake = intake;
@@ -122,6 +125,7 @@ class MentorReviewRunner {
         this.meters = meters;
         this.teamAttempts = teamAttempts;
         this.teamWork = teamWork;
+        this.questionWork = questionWork;
         this.counts = new MentorCounts(meters);
         this.refusals = new ReviewCallRefusals(counts);
     }
@@ -167,8 +171,10 @@ class MentorReviewRunner {
     }
 
     /**
-     * Starts the next project teams' review attempts in the slots that the accounts left free: for each team with
-     * mentor work, at most one attempt, claimed and run on its own thread through {@link TeamReviewWork}.
+     * Starts the next project teams' work in the slots that the accounts left free: for each team with mentor work, on
+     * its own thread, at most one member's question through {@link TeamQuestionWork}, then at most one review attempt
+     * through {@link TeamReviewWork}. The question goes first, because a member waits for its answer. The team's claim
+     * allows the two leases side by side.
      */
     private void teams() {
         ReviewScope.@Nullable Team after = null;
@@ -186,16 +192,19 @@ class MentorReviewRunner {
                 if (!running.add(team)) continue;
                 threads.execute(() -> {
                     try {
+                        for (var lease : teamAttempts.claim(team, WorkClass.INTERACTIVE, 1, LEASE)) {
+                            var _ = questionWork.run(lease);
+                        }
                         for (var lease : teamAttempts.claim(team, WorkClass.BACKGROUND, 1, LEASE)) {
                             var _ = teamWork.run(lease);
                         }
                     } catch (TeamReviewEndings.Busy _) {
-                        log.debug("A team's refused review found its rows held; the next tick tries it again");
+                        log.debug("A team's refused work found its rows held; the next tick tries it again");
                     } catch (RuntimeException failed) {
                         counts.increment(MentorCount.REVIEW_RUN_FAILED);
                         log.warn(
-                                "The mentor's review attempt failed for one team; its lease lapses and a later claim"
-                                        + " tries it again",
+                                "The mentor's review or question attempt failed for one team; its lease lapses and a"
+                                        + " later claim tries it again",
                                 new TextlessFailure(failed));
                     } finally {
                         running.remove(team);
@@ -277,12 +286,20 @@ class MentorReviewRunner {
         // A newer review of the same work speaks for it now, so this one makes no paid call (V6).
         if (superseded(review)) return decide(lease, ReviewOutcome.SUPERSEDED);
         var call = new ReviewModelCalls.Call(
-                lease.attemptId(), lease.leaseEpoch(), lease.leasedUntil(), lease.scope(), route, review, prompt);
+                lease.attemptId(),
+                lease.leaseEpoch(),
+                lease.leasedUntil(),
+                lease.scope(),
+                route,
+                review,
+                prompt,
+                false);
         return switch (calls.ask(call)) {
             // After a passing refusal the lease lapses, and a later claim calls again.
             case ReviewModelCalls.Answer.Refused refused ->
                 refusals.end(call, refused, outcome -> commit(lease, outcome));
-            case ReviewModelCalls.Answer.NoCall ignoredCall -> decide(lease, ReviewOutcome.ANSWER_INVALID);
+            case ReviewModelCalls.Answer.NoCall _ -> decide(lease, ReviewOutcome.ANSWER_INVALID);
+            case ReviewModelCalls.Answer.Cut _ -> decide(lease, ReviewOutcome.OUTPUT_LIMIT);
             case ReviewModelCalls.Answer.Called(String arguments, String model) ->
                 switch (workPlaces.call(PlaceKind.WORK_PLACE, review, prompt, prompt.toolName(), arguments)) {
                     case WorkPlaceCompositions.Check.Refused refused -> checkRefused(lease, review, refused.reason());

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import static de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.seconds;
+
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -388,6 +390,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         @Nullable End refused = authority(rules, request, attempt);
         if (refused != null) return refused;
         boolean read = outcome instanceof Outcome.Answered
+                || outcome instanceof Outcome.TeamAnswered
                 || outcome instanceof Outcome.Reviewed
                 || outcome instanceof Outcome.TeamReviewed;
         if (read && !rules.basisCurrent(request, attempt, outcome))
@@ -412,7 +415,10 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     private @Nullable MentorRequestKindRules rules(MentorRequest.Kind kind) {
-        return kinds.stream().filter(rules -> rules.kind() == kind).findFirst().orElse(null);
+        return kinds.stream()
+                .filter(rules -> rules.kind() == kind && rules.serves(OwnerKind.PERSONAL))
+                .findFirst()
+                .orElse(null);
     }
 
     /** The route that the attempt froze, or null before its first prepare. */
@@ -451,6 +457,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case LIMIT_REACHED -> MentorAttempt.EndReason.LIMIT_REACHED;
                 case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
                 case REVIEW_NOT_COMPLETED -> MentorAttempt.EndReason.REVIEW_NOT_COMPLETED;
+                case ATTEMPTS_EXHAUSTED -> MentorAttempt.EndReason.ATTEMPTS_EXHAUSTED;
                 default -> MentorAttempt.EndReason.AUTHORIZATION_CHANGED;
             };
             return new End(attempt, MentorRequest.State.FAILED, reason);
@@ -466,7 +473,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
 
         static End of(Outcome outcome) {
             return switch (outcome) {
-                case Outcome.Answered ignored ->
+                case Outcome.Answered _, Outcome.TeamAnswered _ ->
                     new End(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED, null);
                 // A team's seal post ends its request as any review decision does; its writes are the team commit's.
                 case Outcome.Reviewed _, Outcome.TeamReviewed _ ->
@@ -484,6 +491,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                                 case NOT_ADMITTED -> MentorRequest.EndReason.NOT_ADMITTED;
                                 case LIMITS_CHANGED -> MentorRequest.EndReason.LIMIT_REACHED;
                                 case PROVIDER_UNAVAILABLE -> MentorRequest.EndReason.PROVIDER_UNAVAILABLE;
+                                // Both calls were made and neither reply passed: no later claim calls again.
+                                case ANSWER_INVALID -> MentorRequest.EndReason.ATTEMPTS_EXHAUSTED;
                                 default -> MentorRequest.EndReason.TEMPORARY;
                             });
             };
@@ -652,9 +661,5 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 request.getScopeReaderEpoch(),
                 request.getScopeConsentEpoch(),
                 authority);
-    }
-
-    private static double seconds(Duration duration) {
-        return duration.toMillis() / 1000.0;
     }
 }

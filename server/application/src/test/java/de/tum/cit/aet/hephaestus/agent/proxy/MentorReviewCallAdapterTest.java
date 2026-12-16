@@ -180,6 +180,62 @@ class MentorReviewCallAdapterTest {
     }
 
     /**
+     * An answer that the provider stopped at the output limit is cut, in each protocol's words, even when it holds a
+     * tool call: the call's arguments can end mid-object.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "ANTHROPIC_MESSAGES | {\"stop_reason\":\"max_tokens\",\"content\":[{\"type\":\"tool_use\",\"name\":\"check_package\",\"input\":{}}]}",
+                "OPENAI_RESPONSES | {\"status\":\"incomplete\",\"incomplete_details\":{\"reason\":\"max_output_tokens\"},\"output\":[]}",
+                "OPENAI_COMPLETIONS | {\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"tool_calls\":[{\"function\":{\"name\":\"check_package\",\"arguments\":\"{\\\"a\\\":\"}}]}}]}"
+            })
+    void shouldReadAnAnswerStoppedAtTheOutputLimitAsCut(LlmApiProtocol protocol, String answer) {
+        routed(protocol, true);
+        doReturn(ResponseEntity.ok(answer)).when(proxy).serve(any(), eq(protocol), isNull(), any(), any(), isNull());
+
+        assertThat(gateway.ask(call())).isEqualTo(new ReviewModelCalls.Answer.Cut());
+    }
+
+    /**
+     * A lean call asks for no reasoning when an admin set the model's effort, on the protocol's own field. The output
+     * limit stays the model's.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "OPENAI_COMPLETIONS, HIGH, /reasoning_effort, none",
+        "OPENAI_COMPLETIONS, MINIMAL, /reasoning_effort, none",
+        "OPENAI_RESPONSES, XHIGH, /reasoning/effort, none",
+    })
+    void shouldAskForNoReasoningOnALeanCall(
+            LlmApiProtocol protocol, ReasoningEffort effort, String field, String expected) {
+        routed(protocol, true, effort);
+        doReturn(ResponseEntity.ok("{}")).when(proxy).serve(any(), eq(protocol), isNull(), any(), any(), isNull());
+
+        gateway.ask(call(true));
+
+        var routing = ArgumentCaptor.forClass(ProxyRouting.class);
+        var body = ArgumentCaptor.forClass(byte[].class);
+        verify(proxy).serve(routing.capture(), any(), isNull(), any(), body.capture(), isNull());
+        assertThat(mapper.readTree(body.getValue()).at(field).asString()).isEqualTo(expected);
+        assertThat(routing.getValue().outputLimit()).isEqualTo(2_048L);
+    }
+
+    /**
+     * With "Provider default", or on the Messages API, no effort of the call lowers the model's reasoning: a lean call
+     * would be cut the same way, so it answers cut and makes no call.
+     */
+    @ParameterizedTest
+    @CsvSource({"OPENAI_COMPLETIONS, ", "OPENAI_RESPONSES, ", "ANTHROPIC_MESSAGES, HIGH"})
+    void shouldMakeNoLeanCallWhenNoEffortLowersTheReasoning(LlmApiProtocol protocol, @Nullable ReasoningEffort effort) {
+        routed(protocol, true, effort);
+
+        assertThat(gateway.ask(call(true))).isEqualTo(new ReviewModelCalls.Answer.Cut());
+        verifyNoInteractions(proxy);
+    }
+
+    /**
      * The provider request is the prompt and nothing else: every text in it is one of the prompt's own texts or a word of
      * the protocol, and the tool's schema is the prompt's. So what the prompt leaves out, such as an account's advice,
      * memory, goal or conversation, never reaches the provider (ADR 0160).
@@ -301,6 +357,10 @@ class MentorReviewCallAdapterTest {
     }
 
     private static ReviewModelCalls.Call call() {
-        return new ReviewModelCalls.Call(ATTEMPT, 4L, DEADLINE, SCOPE, ROUTE, REVIEW, PROMPT);
+        return call(false);
+    }
+
+    private static ReviewModelCalls.Call call(boolean lean) {
+        return new ReviewModelCalls.Call(ATTEMPT, 4L, DEADLINE, SCOPE, ROUTE, REVIEW, PROMPT, lean);
     }
 }

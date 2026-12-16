@@ -209,6 +209,13 @@ can share a successor.
 A renewal that the server refuses can be late: another tab or workspace address renewed first. The
 client signs the reader out only when a fresh identity read (`GET /user`) is refused as well.
 
+The tabs share the session cookie. Each tab keeps its own query and mutation caches.
+`useSessionKeepAlive` binds the tab to its first signed-in account and checks the identity after renewal.
+The shared identity query compares the returned account ID before it publishes a result.
+For the same account the tab keeps its data. For a different account it clears both caches and reloads the page.
+If the server refuses the identity after renewal, the tab clears both caches and opens sign-in.
+An outage alone does not end the session.
+
 ### Rotation contract
 
 A renewal (`POST /auth/refresh`) issues a successor token. It does not revoke the presented token.

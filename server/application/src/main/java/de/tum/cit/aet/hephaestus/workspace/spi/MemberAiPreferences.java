@@ -3,13 +3,14 @@ package de.tum.cit.aet.hephaestus.workspace.spi;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import org.jspecify.annotations.Nullable;
 
-/** Live member choices, shared by review admission, conversation admission and the model proxy. */
+/** The person's own AI choice, read live by review admission, conversation admission and the model proxy. */
 public interface MemberAiPreferences {
-    Decision forDeveloper(long workspaceId, @Nullable Long developerId);
+    Decision forDeveloper(long developerId);
 
-    record Decision(boolean choiceRequired, @Nullable AiChoice choice) {
+    record Decision(@Nullable AiChoice choice) {
+        /** False only after No AI. A missing choice stops no team review, and starts no personal processing. */
         public boolean permitsAi() {
-            return choice != AiChoice.NO_AI && (!choiceRequired || choice != null);
+            return choice != AiChoice.NO_AI;
         }
     }
 }

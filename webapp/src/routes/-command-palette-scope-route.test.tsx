@@ -47,7 +47,6 @@ const NO_AI: WorkspaceOnboarding = {
 
 const CHOICE_REQUIRED: WorkspaceOnboarding = {
 	...workspaceOnboarding(),
-	aiChoiceRequired: true,
 	conversationRefusal: "CHOICE_REQUIRED",
 };
 

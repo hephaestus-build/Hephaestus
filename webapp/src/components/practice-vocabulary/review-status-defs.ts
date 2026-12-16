@@ -210,6 +210,7 @@ const CANDIDATE_REFUSALS = [
 	"consulted_source_unread",
 	"absence_not_searched",
 	"absence_hits_unexplained",
+	"absence_unbounded",
 	"undeclared_source_cited",
 	"unfinished_run_cited",
 	"citation_element_unresolved",
