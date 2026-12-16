@@ -1,13 +1,13 @@
 {
-	"commit": "2f3f9d689e438debdcd14c168350de15b2055b4b",
+	"commit": "a5918cc20b070c2a18201433d1d28435f56f16ee",
 	"images": {
 		"HEPHAESTUS_IMAGE_VICTORIA_METRICS": "docker.io/victoriametrics/victoria-metrics@sha256:be0353bced62103ae01f72cf33240b8003a496a452a193e2409120ce31763872",
 		"HEPHAESTUS_IMAGE_VMALERT": "docker.io/victoriametrics/vmalert@sha256:e1ee6661c4c2f5fe811090a03069a9b8b75f55c137d7892acd2197dba34ec47b",
 		"HEPHAESTUS_IMAGE_ALERTMANAGER": "docker.io/prom/alertmanager@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36",
 		"HEPHAESTUS_IMAGE_POSTGRES_EXPORTER": "docker.io/prometheuscommunity/postgres-exporter@sha256:3b8e05a84282cd1199ad2fb6c66f362738bf4c68c1547d8f4226a34a7dd6d8d7",
-		"HEPHAESTUS_IMAGE_SERVER": "ghcr.io/hephaestus-build/server@sha256:e641610bc63daadc703b5325c8cc7b6013d6425b3009a969783cfeb73bf5e3cf",
-		"HEPHAESTUS_IMAGE_AGENT": "ghcr.io/hephaestus-build/agent@sha256:15985dc7ae136f97e5a5de0f44317646a6becc24d5e3c3192be98383c297ce04",
-		"HEPHAESTUS_IMAGE_POSTGRES": "ghcr.io/hephaestus-build/postgres@sha256:5cc14c62faff8cc997471cb4f7ff667025084d8868c7556f7cd22f6c71cdfcd6"
+		"HEPHAESTUS_IMAGE_SERVER": "ghcr.io/hephaestus-build/server@sha256:87c6c7af2208243485f9659a84da7eca5002eb2780dd917843db1b24410d8aa1",
+		"HEPHAESTUS_IMAGE_AGENT": "ghcr.io/hephaestus-build/agent@sha256:3ffb68702fe9870a142b38c2b33e9045995099909ba2d319ea74667c146d1bcf",
+		"HEPHAESTUS_IMAGE_POSTGRES": "ghcr.io/hephaestus-build/postgres@sha256:094aeca233d6522a18feb8d3ab26e1b249814dbf3947ece00580840e09b5e076"
 	},
 	"allowRollback": false,
 	"freeze": false,
