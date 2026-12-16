@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { apiBasePath } from "@/runtime/api-base-path";
-import { currentUserQueryOptions, serverUnreachable } from "@/runtime/auth/guard";
+import { clearTabSession, currentUserQueryOptions, serverUnreachable } from "@/runtime/auth/guard";
 import { safeReturnTo } from "@/runtime/auth/return-to";
 import {
 	refreshAccessToken,
@@ -106,7 +106,7 @@ async function doRecoverOrLogout(queryClient: QueryClient, currentPath: string):
 				return;
 			}
 			if (confirmed === "refused") {
-				redirectToLogin(currentPath);
+				redirectToLogin(queryClient, currentPath);
 				return;
 			}
 		}
@@ -119,10 +119,12 @@ async function doRecoverOrLogout(queryClient: QueryClient, currentPath: string):
 }
 
 export function redirectToLogin(
+	queryClient: QueryClient,
 	currentPath = window.location.pathname + window.location.search,
 ): void {
 	const target = new URL("/login", window.location.origin);
 	target.searchParams.set("returnTo", safeReturnTo(currentPath));
+	clearTabSession(queryClient);
 	window.location.assign(target.toString());
 }
 
