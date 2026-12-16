@@ -388,7 +388,7 @@ The run stops before the first model call, and its check says "not evaluated".
 Change the cases in a pull request of their own, as a new suite version with its own noise plan.
 
 Evaluations are manual-first, so the result is never a required check.
-When the [noise plan](#noise-plan) is clean, the decision is ready: the verdict of a run can be trusted.
+[Noise plan](#noise-plan) says when the decision is ready and the verdict of a run can be trusted.
 The decision runs only with the [CI model connection](./ci-cd.mdx#ci-model-connection).
 
 ### How the arms are composed
@@ -440,11 +440,11 @@ A no-change run composes main's composer against itself. It shows how often the 
 The composer noise plan registers two no-change runs together, with fixed seeds, commit, cases, model and endpoint, before the first of them starts.
 A run is clean when it completes its plan, gets a valid decision, and shows no REGRESSION.
 
-When the decision is **ready**, the verdict of a run that a person starts can be trusted within its scope.
+The decision is **ready** when a clean noise plan covers its scope. Then the verdict of a run that a person starts can be trusted.
 Ready never makes the decision a required check.
 
 Noise plan 1 is complete, and both of its runs are clean.
-Its base model was retired on 9 December 2026, so its scope no longer covers a run.
+Its base model has since been retired, so its scope no longer covers a run.
 Thus the decision is **not ready** until a new noise plan runs on the current model.
 
 `scripts/feedback-eval/ichnaea/readiness.json` is the readiness record. It holds these facts:
