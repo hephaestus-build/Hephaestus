@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReade
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventType;
 import de.tum.cit.aet.hephaestus.integration.scm.github.organization.dto.GitHubOrganizationEventDTO;
-import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import java.util.List;
 import java.util.Locale;
@@ -49,7 +48,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
     private final OrganizationMembershipListener membershipListener;
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
-    private final GitHubReaderRemovals readerRemovals;
 
     GitHubOrganizationMessageHandler(
             GitHubOrganizationProcessor organizationProcessor,
@@ -61,7 +59,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
             OrganizationMembershipListener membershipListener,
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
-            GitHubReaderRemovals readerRemovals,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -79,7 +76,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
         this.membershipListener = membershipListener;
         this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
-        this.readerRemovals = readerRemovals;
     }
 
     /**
@@ -197,8 +193,6 @@ public class GitHubOrganizationMessageHandler extends AbstractIntegrationMessage
                     organizationId, orgDto.login(), userId, userDto.login(), current.role()));
             return;
         }
-        // Also when the mirror knows no such user: a listing that found the person may not have stored them yet.
-        readerRemovals.removedFromOrganization(providerId, userDto.id(), orgDto.login());
         var user = userRepository.findByNativeIdAndProviderId(Objects.requireNonNull(userDto.id()), providerId);
         if (user.isEmpty()) {
             log.debug(

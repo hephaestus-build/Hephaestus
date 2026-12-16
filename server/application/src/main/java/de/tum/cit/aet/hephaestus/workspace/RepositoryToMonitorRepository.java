@@ -18,16 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryToMonitor, Long> {
 
     @WorkspaceAgnostic(
-            "Bounded by the at most nine combinations of class, proof state and reason; returns counts and the oldest time"
-                    + " that an active workspace's proof was current, for the instance-wide operator gauges")
+            "Bounded by the at most eight combinations of class, proof state and reason; returns counts only,"
+                    + " for the instance-wide operator gauge")
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.workspace.RepositoryReadersCount(
-                m.readers.visibilityClass, m.readers.proofState, m.readers.proofReason, COUNT(m),
-                MIN(CASE WHEN w.status = de.tum.cit.aet.hephaestus.workspace.Workspace.WorkspaceStatus.ACTIVE
-                         THEN (CASE WHEN m.readers.proofState
-                                         = de.tum.cit.aet.hephaestus.integration.core.spi.ProofState.PROVEN
-                                    THEN m.readers.readersSyncedAt ELSE m.proofChangedAt END) END))
-            FROM RepositoryToMonitor m JOIN m.workspace w
+                m.readers.visibilityClass, m.readers.proofState, m.readers.proofReason, COUNT(m))
+            FROM RepositoryToMonitor m
             GROUP BY m.readers.visibilityClass, m.readers.proofState, m.readers.proofReason
             """)
     List<RepositoryReadersCount> countByReadersProof();

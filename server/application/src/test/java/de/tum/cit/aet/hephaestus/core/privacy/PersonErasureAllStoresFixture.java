@@ -28,7 +28,8 @@ final class PersonErasureAllStoresFixture {
     static final String CANARY = "person-all-stores-canary";
     private static final String TEAM_DOCUMENT = "team-document-words";
     static final String OTHER_AUTHORS_MESSAGE = "A message that another author wrote";
-    private static final Set<String> OWNER_READ = Set.of("account_export", "reply_coverage", "card_command");
+    private static final Set<String> OWNER_READ =
+            Set.of("account_export", "reply_coverage", "card_command", "resource_reader");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -1773,7 +1774,7 @@ final class PersonErasureAllStoresFixture {
                         owner.queryForList(ReadyExportFence.LOCK, values.get("account_id"));
                         new SchemaRowSeeder(owner).insert(table, values);
                     });
-        } else if ("card_command".equals(table)) {
+        } else if ("card_command".equals(table) || "resource_reader".equals(table)) {
             new SchemaRowSeeder(owner).insert(table, values);
         } else {
             rows.insert(table, values);

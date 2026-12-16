@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReade
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventType;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.ProcessingContextFactory;
-import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.dto.GitHubMemberEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import java.util.Objects;
@@ -39,7 +38,6 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
     private final RepositoryCollaboratorRepository collaboratorRepository;
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
-    private final GitHubReaderRemovals readerRemovals;
 
     GitHubMemberMessageHandler(
             ProcessingContextFactory contextFactory,
@@ -47,7 +45,6 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
             RepositoryCollaboratorRepository collaboratorRepository,
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
-            GitHubReaderRemovals readerRemovals,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -61,7 +58,6 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         this.collaboratorRepository = collaboratorRepository;
         this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
-        this.readerRemovals = readerRemovals;
     }
 
     /**
@@ -154,11 +150,6 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
             handleCollaboratorAdded(repository, user, current.role());
         } else {
             handleCollaboratorRemoved(repository, user);
-            // Also when the mirror holds no row for the person: a listing that found them may not have stored it yet.
-            readerRemovals.removedFromRepository(
-                    Objects.requireNonNull(context.providerId()),
-                    memberDto.getDatabaseId(),
-                    event.repository() == null ? null : event.repository().id());
         }
     }
 

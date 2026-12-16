@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.sync;
 
 import de.tum.cit.aet.hephaestus.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
-import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
@@ -346,12 +345,6 @@ public class GitLabRepositorySync {
                 }
                 repo = refreshed.get();
                 syncTargetProvider.reconcileSyncTargetIdentity(rtmId, repo.getNativeId(), repo.getNameWithOwner());
-                // A project's visibility does not cover its repository, issues and merge requests, and Hephaestus does
-                // not list GitLab members yet, so no GitLab proof waits for a sync that cannot end it.
-                admission.runWrite(
-                        read,
-                        () -> syncTargetProvider.recordRepositoryReaders(
-                                metadataRead, new ReaderListing.NotListable()));
                 availableRepos.add(repo);
                 availableTargetIds.put(repo.getId(), rtmId);
             } catch (StaleRepositoryMetadataException e) {

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventType;
-import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.integration.scm.github.team.dto.GitHubMembershipEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import java.util.Optional;
@@ -42,7 +41,6 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
     private final TeamMembershipRepository teamMembershipRepository;
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
-    private final GitHubReaderRemovals readerRemovals;
 
     GitHubMembershipMessageHandler(
             GitHubUserProcessor userProcessor,
@@ -51,7 +49,6 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
             TeamMembershipRepository teamMembershipRepository,
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
-            GitHubReaderRemovals readerRemovals,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -66,7 +63,6 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
         this.teamMembershipRepository = teamMembershipRepository;
         this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
-        this.readerRemovals = readerRemovals;
     }
 
     /**
@@ -158,14 +154,6 @@ public class GitHubMembershipMessageHandler extends AbstractIntegrationMessageHa
         if (user == null) {
             log.warn("Skipped membership event: reason=userNotFound, userNativeId={}", memberDto.getDatabaseId());
             return;
-        }
-
-        if (current.role() == null) {
-            // Also when the mirror holds no membership: a listing may have found the person through the team.
-            readerRemovals.removedFromOrganization(
-                    providerId,
-                    memberDto.getDatabaseId(),
-                    event.organization() == null ? null : event.organization().login());
         }
 
         // Get the team

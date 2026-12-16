@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -154,6 +155,26 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
 
     private long readerNativeId() {
         return ThreadLocalRandom.current().nextLong(1_000_000L, 2_000_000_000L);
+    }
+
+    @Test
+    void shouldRestoreTheCallersWorkspaceAfterEachReaderWrite() {
+        var caller = monitor("bound-workspace");
+        var target = monitor("reader-workspace");
+        long workspace = scope(caller);
+        long reader = readerNativeId();
+        transactions.executeWithoutResult(status -> {
+            new OwnerScope(jdbc).ofWorkspaceJob(workspace);
+            listed(target, reader);
+            assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
+                    .isEqualTo(workspace);
+            provider.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId));
+            assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
+                    .isEqualTo(workspace);
+            provider.recordRepositoryLoss(read(target));
+            assertThat(jdbc.queryForObject("SELECT public.current_owner_workspace()", Long.class))
+                    .isEqualTo(workspace);
+        });
     }
 
     @Test

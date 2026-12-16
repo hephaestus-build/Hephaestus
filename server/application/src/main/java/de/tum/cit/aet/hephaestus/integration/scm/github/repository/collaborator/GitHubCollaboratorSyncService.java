@@ -17,10 +17,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
-import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
-import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlErrorUtils;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser;
@@ -88,71 +86,38 @@ public class GitHubCollaboratorSyncService {
         this.transactionTemplate = transactionTemplate;
     }
 
-    /** One collaborator as GitHub listed them, with the permission the listing named. */
-    public record ListedCollaborator(GitHubUserDTO user, RepositoryCollaborator.Permission permission) {}
-
     /**
-     * What one listing of a repository's collaborators answered. Only {@link Outcome#COMPLETE} proves who can read the
-     * repository: every page arrived without errors, the cursor moved on, the repository was the one asked about on
-     * every page, and the distinct users match GitHub's count.
-     */
-    public record CollaboratorListing(Outcome outcome, List<ListedCollaborator> collaborators) {
-
-        public enum Outcome {
-            COMPLETE,
-            RATE_LIMITED,
-            INCOMPLETE,
-            /** GitHub answered that the repository does not exist or this credential cannot see it. */
-            REPOSITORY_MISSING,
-            /**
-             * The complete collaborator listing is for an internal repository: enterprise members outside its organization can read it,
-             * and no listing names them.
-             */
-            NOT_LISTABLE
-        }
-
-        public CollaboratorListing {
-            collaborators = List.copyOf(collaborators);
-        }
-
-        static CollaboratorListing stopped(Outcome outcome, List<ListedCollaborator> collaborators) {
-            return new CollaboratorListing(outcome, collaborators);
-        }
-    }
-
-    /**
-     * Lists every collaborator of a repository through GraphQL, with every affiliation: outside collaborators, direct
-     * collaborators and organization members who can read it.
+     * Synchronizes all collaborators for a repository using GraphQL.
      *
-     * @param scopeId the scope ID for authentication
-     * @param repositoryId the mirror repository to list
-     * @param expectedNativeId GitHub's id of the repository the monitor names; a page about another one stops the listing
+     * @param scopeId  the scope ID for authentication
+     * @param repositoryId the repository ID to sync collaborators for
+     * @return number of collaborators synced
      */
-    public CollaboratorListing listCollaborators(Long scopeId, Long repositoryId, long expectedNativeId) {
+    public int syncCollaboratorsForRepository(Long scopeId, Long repositoryId) {
         Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) {
             log.debug("Skipped collaborator sync: reason=repositoryNotFound, repoId={}", repositoryId);
-            return CollaboratorListing.stopped(CollaboratorListing.Outcome.INCOMPLETE, List.of());
+            return 0;
         }
 
         String safeNameWithOwner = Objects.requireNonNull(sanitizeForLog(repository.getNameWithOwner()));
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(repository.getNameWithOwner());
         if (parsedName.isEmpty()) {
             log.warn("Skipped collaborator sync: reason=invalidRepoNameFormat, repoName={}", safeNameWithOwner);
-            return CollaboratorListing.stopped(CollaboratorListing.Outcome.INCOMPLETE, List.of());
+            return 0;
         }
         String owner = parsedName.get().owner();
         String name = parsedName.get().name();
 
-        List<ListedCollaborator> fetched = new ArrayList<>();
-        Set<Long> distinctReaders = new HashSet<>();
+        List<FetchedCollaborator> fetched = new ArrayList<>();
+        boolean complete;
+        int pagesProcessed;
         try {
             HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-            int edgesReceived = 0;
+            int collaboratorsReceived = 0;
             int reportedTotalCount = -1;
             String cursor = null;
             boolean hasNextPage = true;
-            boolean internal = false;
             int pageCount = 0;
             int retryAttempt = 0;
 
@@ -163,7 +128,7 @@ public class GitHubCollaboratorSyncService {
                             "Reached maximum pagination limit for collaborators: repoName={}, limit={}",
                             safeNameWithOwner,
                             MAX_PAGINATION_PAGES);
-                    return stopped(CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "pageLimit");
+                    break;
                 }
 
                 final String currentCursor = cursor;
@@ -190,202 +155,127 @@ public class GitHubCollaboratorSyncService {
                                         signal.failure().getClass().getSimpleName())))
                         .block(syncProperties.graphqlTimeout());
 
-                // A valid response can still carry field errors, such as a rate limit or a refused repository.
-                if (graphQlResponse == null
-                        || !graphQlResponse.isValid()
-                        || !graphQlResponse.getErrors().isEmpty()) {
+                if (graphQlResponse == null || !graphQlResponse.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(graphQlResponse);
-                    if (classification != null
-                            && graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                                    classification,
-                                    retryAttempt,
-                                    MAX_RETRY_ATTEMPTS,
-                                    "collaborator sync",
-                                    "repoName",
-                                    safeNameWithOwner,
-                                    log))) {
-                        retryAttempt++;
-                        continue;
-                    }
-                    if (classification != null && classification.category() == Category.RATE_LIMITED) {
-                        return stopped(
-                                CollaboratorListing.Outcome.RATE_LIMITED, fetched, safeNameWithOwner, "rateLimited");
-                    }
-                    if (classification != null
-                            && (classification.category() == Category.NOT_FOUND
-                                    || classification.category() == Category.AUTH_ERROR)
-                            && graphQlResponse != null
-                            && graphQlResponse.field("repository").getValue() == null
-                            && GitHubGraphQlErrorUtils.isRepositoryAccessRefusal(graphQlResponse)) {
-                        return stopped(
-                                CollaboratorListing.Outcome.REPOSITORY_MISSING,
-                                fetched,
+                    if (classification != null) {
+                        if (graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
+                                classification,
+                                retryAttempt,
+                                MAX_RETRY_ATTEMPTS,
+                                "collaborator sync",
+                                "repoName",
                                 safeNameWithOwner,
-                                "repositoryRefused");
+                                log))) {
+                            retryAttempt++;
+                            continue;
+                        }
+                        break;
                     }
                     log.warn(
                             "Received invalid GraphQL response: repoName={}, errors={}",
                             safeNameWithOwner,
                             graphQlResponse != null ? graphQlResponse.getErrors() : "null");
-                    return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "invalidResponse");
+                    break;
                 }
 
+                // Track rate limit from response
                 graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
 
-                if (graphQlResponse.field("repository").getValue() == null) {
-                    return stopped(
-                            CollaboratorListing.Outcome.REPOSITORY_MISSING,
-                            fetched,
-                            safeNameWithOwner,
-                            "repositoryMissing");
+                // Check if we should pause due to rate limiting
+                if (graphQlClientProvider.isRateLimitCritical(scopeId)) {
+                    if (!graphQlSyncHelper.waitForRateLimitIfNeeded(
+                            scopeId, "collaborator sync", "repoName", safeNameWithOwner, log)) {
+                        break;
+                    }
                 }
-                // A rename or transfer can put another repository behind the name between two pages.
-                Object pageRepositoryId =
-                        graphQlResponse.field("repository.databaseId").getValue();
-                if (!(pageRepositoryId instanceof Number number) || number.longValue() != expectedNativeId) {
-                    return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, List.of(), safeNameWithOwner, "anotherRepository");
-                }
-                // Internal repositories still need a complete collaborator mirror, but it omits enterprise readers.
-                Object visibility =
-                        graphQlResponse.field("repository.visibility").getValue();
-                if ("INTERNAL".equals(visibility)) internal = true;
-                else if (!"PRIVATE".equals(visibility) && !"PUBLIC".equals(visibility))
-                    return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "unknownVisibility");
-                // The generated model reads a missing count or page flag as zero or false; only a present one counts.
-                Object totalCountValue = graphQlResponse
-                        .field("repository.collaborators.totalCount")
-                        .getValue();
-                Object hasNextPageValue = graphQlResponse
-                        .field("repository.collaborators.pageInfo.hasNextPage")
-                        .getValue();
+
                 GHRepositoryCollaboratorConnection response = graphQlResponse
                         .field("repository.collaborators")
                         .toEntity(GHRepositoryCollaboratorConnection.class);
-                if (response == null
-                        || response.getEdges() == null
-                        || !(totalCountValue instanceof Number totalCount)
-                        || !(hasNextPageValue instanceof Boolean pageHasNext)) {
-                    return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "missingPageFields");
-                }
-                if (reportedTotalCount < 0) {
-                    reportedTotalCount = totalCount.intValue();
-                } else if (reportedTotalCount != totalCount.intValue()) {
-                    return stopped(CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "countChanged");
-                }
-                edgesReceived += response.getEdges().size();
 
-                boolean everyEdgeNamesAUser = true;
+                if (response == null || response.getEdges() == null) {
+                    break;
+                }
+
+                if (reportedTotalCount < 0) {
+                    reportedTotalCount = response.getTotalCount();
+                }
+                collaboratorsReceived += response.getEdges().size();
+
                 for (GHRepositoryCollaboratorEdge edge : response.getEdges()) {
-                    GitHubUserDTO userDTO = GitHubUserDTO.fromUser(edge.getNode());
-                    if (userDTO == null || userDTO.databaseId() == null) {
-                        everyEdgeNamesAUser = false;
+                    var graphQlUser = edge.getNode();
+                    if (graphQlUser == null) {
                         continue;
                     }
-                    fetched.add(new ListedCollaborator(userDTO, parsePermission(edge.getPermission())));
-                    distinctReaders.add(userDTO.databaseId());
-                }
-                if (!everyEdgeNamesAUser) {
-                    return stopped(
-                            CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "edgeWithoutUser");
+
+                    GitHubUserDTO userDTO = GitHubUserDTO.fromUser(graphQlUser);
+                    if (userDTO == null) {
+                        continue;
+                    }
+                    fetched.add(new FetchedCollaborator(userDTO, parsePermission(edge.getPermission())));
                 }
 
-                String endCursor = response.getPageInfo() == null
-                        ? null
-                        : response.getPageInfo().getEndCursor();
-                if (pageHasNext && (endCursor == null || endCursor.equals(cursor))) {
-                    return stopped(CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "cursorStalled");
-                }
-                hasNextPage = pageHasNext;
-                cursor = endCursor;
+                var pageInfo = response.getPageInfo();
+                hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
+                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
                 retryAttempt = 0;
-
-                if (hasNextPage
-                        && graphQlClientProvider.isRateLimitCritical(scopeId)
-                        && !graphQlSyncHelper.waitForRateLimitIfNeeded(
-                                scopeId, "collaborator sync", "repoName", safeNameWithOwner, log)) {
-                    return stopped(CollaboratorListing.Outcome.RATE_LIMITED, fetched, safeNameWithOwner, "rateLimited");
-                }
             }
 
-            GraphQlConnectionOverflowDetector.checkPaginated(
-                    "collaborators", edgesReceived, reportedTotalCount, false, safeNameWithOwner);
-            // A user listed twice hides a user not listed at all, so the distinct users must match the count.
-            if (edgesReceived != reportedTotalCount || distinctReaders.size() != reportedTotalCount) {
-                return stopped(CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "countMismatch");
+            // Mark sync as completed normally if we exhausted all pages
+            boolean syncCompletedNormally = !hasNextPage;
+
+            // Raw edges received vs collaborators.totalCount (totalSynced is post-filter).
+            if (reportedTotalCount >= 0) {
+                GraphQlConnectionOverflowDetector.checkPaginated(
+                        "collaborators",
+                        collaboratorsReceived,
+                        reportedTotalCount,
+                        !syncCompletedNormally,
+                        safeNameWithOwner);
             }
-            return new CollaboratorListing(
-                    internal ? CollaboratorListing.Outcome.NOT_LISTABLE : CollaboratorListing.Outcome.COMPLETE,
-                    fetched);
+
+            complete = syncCompletedNormally;
+            pagesProcessed = pageCount;
         } catch (InstallationNotFoundException e) {
             // Re-throw to abort the entire sync operation
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                    classification,
-                    MAX_RETRY_ATTEMPTS,
-                    MAX_RETRY_ATTEMPTS,
-                    "collaborator sync",
-                    "repoName",
-                    safeNameWithOwner,
-                    log));
-            return stopped(
-                    classification.category() == Category.RATE_LIMITED
-                            ? CollaboratorListing.Outcome.RATE_LIMITED
-                            : CollaboratorListing.Outcome.INCOMPLETE,
-                    fetched,
-                    safeNameWithOwner,
-                    "exception");
-        }
-    }
-
-    private static CollaboratorListing stopped(
-            CollaboratorListing.Outcome outcome,
-            List<ListedCollaborator> fetched,
-            String safeNameWithOwner,
-            String reason) {
-        log.warn(
-                "Stopped collaborator listing: outcome={}, reason={}, repoName={}, listed={}",
-                outcome,
-                reason,
-                safeNameWithOwner,
-                fetched.size());
-        return CollaboratorListing.stopped(outcome, fetched);
-    }
-
-    /**
-     * Stores the collaborators that a listing found in the shared mirror. Only a complete listing removes the stale
-     * ones: an aborted one (rate limit, error, pagination limit) would delete collaborators who still have access.
-     *
-     * @return the number of collaborators stored
-     */
-    public int storeCollaborators(Long repositoryId, CollaboratorListing listing) {
-        if (listing.outcome() == CollaboratorListing.Outcome.REPOSITORY_MISSING) {
+            if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
+                    classification, 0, MAX_RETRY_ATTEMPTS, "collaborator sync", "repoName", safeNameWithOwner, log))) {
+                return 0;
+            }
             return 0;
         }
-        boolean complete = listing.outcome() == CollaboratorListing.Outcome.COMPLETE
-                || listing.outcome() == CollaboratorListing.Outcome.NOT_LISTABLE;
+
+        // Stale collaborators are removed only after a complete listing: an aborted one (rate limit, error,
+        // pagination limit) would delete collaborators who still have access.
+        if (!complete) {
+            log.warn(
+                    "Skipped stale collaborator removal: reason=incompleteSync, repoName={}, pagesProcessed={}",
+                    safeNameWithOwner,
+                    pagesProcessed);
+        }
         // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
-        CollaboratorWrite written = Objects.requireNonNull(transactionTemplate.execute(
-                status -> writeCollaborators(repositoryId, listing.collaborators(), complete)));
+        CollaboratorWrite written = Objects.requireNonNull(
+                transactionTemplate.execute(status -> writeCollaborators(repositoryId, fetched, complete)));
+
         log.info(
-                "Completed collaborator sync: repoId={}, collaboratorCount={}, removedCount={}, complete={}",
-                repositoryId,
+                "Completed collaborator sync: repoName={}, collaboratorCount={}, removedCount={}, complete={}",
+                safeNameWithOwner,
                 written.synced(),
                 written.removed(),
                 complete);
         return written.synced();
     }
 
+    private record FetchedCollaborator(GitHubUserDTO user, RepositoryCollaborator.Permission permission) {}
+
     private record CollaboratorWrite(int synced, int removed) {}
 
     /** Stores the collaborators that GitHub listed, and removes the stale ones if the listing is complete. */
     private CollaboratorWrite writeCollaborators(
-            Long repositoryId, List<ListedCollaborator> fetched, boolean complete) {
+            Long repositoryId, List<FetchedCollaborator> fetched, boolean complete) {
         Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) {
             return new CollaboratorWrite(0, 0);
@@ -393,7 +283,7 @@ public class GitHubCollaboratorSyncService {
         long providerId = Objects.requireNonNull(repository.getProvider().getId());
         Set<Long> syncedUserIds = new HashSet<>();
         int synced = 0;
-        for (ListedCollaborator entry : fetched) {
+        for (FetchedCollaborator entry : fetched) {
             User user = userProcessor.findOrCreate(entry.user(), providerId);
             if (user == null) {
                 continue;

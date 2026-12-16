@@ -171,16 +171,18 @@ $$;
 -- Every path that changes a monitor's class or proof state, in Java or in SQL, passes here. Operators read how long a
 -- proof has waited from the stamp. A monitor holds readers only while a complete listing proves them, so every other
 -- answer drops them in the same transaction.
-CREATE FUNCTION public.record_repository_proof_change() RETURNS trigger LANGUAGE plpgsql
-    SET hephaestus.owner_workspace = '' AS $$
+CREATE FUNCTION public.record_repository_proof_change() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
 BEGIN
-    PERFORM set_config('hephaestus.owner_workspace', NEW.workspace_id::text, true);
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', NEW.workspace_id::text, true);
     UPDATE public.repository_to_monitor SET proof_changed_at = clock_timestamp()
     WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
     IF NOT (NEW.visibility_class = 'RESTRICTED' AND NEW.proof_state = 'PROVEN') THEN
         DELETE FROM public.resource_reader
         WHERE repository_to_monitor_id = NEW.id AND workspace_id = NEW.workspace_id;
     END IF;
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
     RETURN NULL;
 END
 $$;
@@ -197,8 +199,9 @@ CREATE FUNCTION public.store_repository_readers(
     p_workspace bigint, p_connection bigint, p_credential_generation bigint, p_lifecycle_generation bigint,
     p_provider bigint, p_native bigint, p_monitor bigint, p_generation bigint, p_observed_at timestamptz,
     p_outcome text, p_readers bigint[]
-) RETURNS boolean LANGUAGE plpgsql SET hephaestus.owner_workspace = '' AS $$
+) RETURNS boolean LANGUAGE plpgsql AS $$
 DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
     monitor_current boolean;
     monitor_native bigint;
 BEGIN
@@ -227,7 +230,7 @@ BEGIN
 
     IF p_outcome = 'LISTED' THEN
         IF monitor_current IS NOT TRUE THEN RETURN false; END IF;
-        PERFORM set_config('hephaestus.owner_workspace', p_workspace::text, true);
+        PERFORM pg_catalog.set_config('hephaestus.owner_workspace', p_workspace::text, true);
         UPDATE public.repository_to_monitor
         SET proof_generation = proof_generation + 1, readers_synced_at = p_observed_at,
             visibility_class = 'RESTRICTED', proof_state = 'PROVEN', proof_reason = 'READERS_LISTED'
@@ -240,6 +243,7 @@ BEGIN
         INSERT INTO public.resource_reader (workspace_id, repository_to_monitor_id, provider_id, reader_native_id)
         SELECT p_workspace, p_monitor, p_provider, reader FROM unnest(COALESCE(p_readers, '{}')) AS reader
         ON CONFLICT ON CONSTRAINT uk_resource_reader_monitor_reader DO NOTHING;
+        PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
         RETURN true;
     END IF;
 
@@ -260,8 +264,9 @@ $$;
 -- when it held no row for the person, so a listing that began before the removal cannot name the person again. The
 -- monitors are locked in id order, so two removals never wait on each other in a cycle.
 CREATE FUNCTION public.forget_repository_reader(p_provider bigint, p_repositories bigint[], p_reader bigint)
-    RETURNS integer LANGUAGE plpgsql SET hephaestus.owner_workspace = '' AS $$
+    RETURNS integer LANGUAGE plpgsql AS $$
 DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
     target_native bigint;
     target record;
     counted integer;
@@ -278,12 +283,13 @@ BEGIN
         moved := moved + counted;
         FOR target IN SELECT m.workspace_id, m.id FROM public.repository_to_monitor m
             WHERE m.id IN (SELECT public.monitors_of_repository(p_provider, target_native)) ORDER BY m.id LOOP
-            PERFORM set_config('hephaestus.owner_workspace', target.workspace_id::text, true);
+            PERFORM pg_catalog.set_config('hephaestus.owner_workspace', target.workspace_id::text, true);
             DELETE FROM public.resource_reader AS rr
             WHERE rr.workspace_id = target.workspace_id AND rr.repository_to_monitor_id = target.id
                 AND rr.provider_id = p_provider AND rr.reader_native_id = p_reader;
         END LOOP;
     END LOOP;
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
     RETURN moved;
 END
 $$;
