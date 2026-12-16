@@ -101,7 +101,7 @@ class TurnContextControllerTest extends BaseUnitTest {
             Function<TurnAttempt, Object> proposal = invocation.getArgument(3);
             return proposal.apply(attempt);
         });
-        when(contexts.allowsPersonalContext(attempt)).thenReturn(true);
+        when(contexts.hasFullAccess(attempt)).thenReturn(true);
         when(turns.workDeadline(run)).thenReturn(NOW.plusSeconds(300));
         when(rows.countContextLoad(anyLong(), any(), anyInt(), any(), anyInt())).thenReturn(true);
         var beans = new DefaultListableBeanFactory();
@@ -181,8 +181,8 @@ class TurnContextControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseALoadBeforeCaptureWhenTheFolderIsOff() {
-        when(contexts.allowsPersonalContext(attempt)).thenReturn(false);
+    void shouldRefuseALoadBeforeCaptureWithoutFullAccess() {
+        when(contexts.hasFullAccess(attempt)).thenReturn(false);
         var task = controller.load(
                 run, new TurnContextController.LoadRequest("repos/fixture"), new MockHttpServletResponse());
         assertThatThrownBy(() -> task.getCallable().call())

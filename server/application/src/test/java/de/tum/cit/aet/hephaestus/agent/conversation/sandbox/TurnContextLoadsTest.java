@@ -11,6 +11,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationTurnAccess;
@@ -165,6 +166,16 @@ class TurnContextLoadsTest extends BaseUnitTest {
         assertThat(archived).containsEntry("inputs/context/user.json", "{}");
         assertThat(archived.get("INDEX.md")).contains("inputs/context/user.json", "repos/");
         assertThat(archived.get("FIELDS.md")).isNotBlank();
+    }
+
+    @Test
+    void shouldNotAskLoadersForARestrictedIndex() throws IOException {
+        var loader = mock(ContextLoader.class);
+        beans.registerSingleton("loader", loader);
+        var files = entries(new ByteArrayInputStream(folder.documentsArchive(turn(), Map.of(), "now", false)));
+        assertThat(files).containsOnlyKeys("INDEX.md", "FIELDS.md");
+        assertThat(files.get("INDEX.md")).doesNotContain("load_context", "repos/");
+        verifyNoInteractions(loader);
     }
 
     @Test

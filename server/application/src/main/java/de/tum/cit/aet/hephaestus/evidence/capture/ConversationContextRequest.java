@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A Hephaestus turn's request for its context documents.
  *
- * @param personalContext whether the turn may read documents about the developer
+ * @param access which sources may supply this turn
  * @param sources hears each source whose words a content source writes into a document
  */
 public record ConversationContextRequest(
@@ -15,8 +15,15 @@ public record ConversationContextRequest(
         long developerId,
         UUID threadId,
         @Nullable UUID stimulusEntryId,
-        boolean personalContext,
+        Access access,
         Sources sources) {
+
+    /** A grant permits only the sources named by its terms. Only an app turn has full access. */
+    public enum Access {
+        WORKSPACE,
+        GRANTED,
+        FULL
+    }
 
     /**
      * Hears the sources of the documents. The turn binds each one to its attempt before the documents leave the server,
@@ -49,12 +56,8 @@ public record ConversationContextRequest(
         }
     }
 
-    public ConversationContextRequest(
-            long workspaceId, long developerId, UUID threadId, @Nullable UUID stimulusEntryId) {
-        this(workspaceId, developerId, threadId, stimulusEntryId, true, Sources.NONE);
-    }
-
     public ConversationContextRequest {
+        Objects.requireNonNull(access, "access");
         Objects.requireNonNull(threadId, "threadId");
         if (workspaceId <= 0 || developerId <= 0) {
             throw new IllegalArgumentException("Workspace and developer ids must be positive");

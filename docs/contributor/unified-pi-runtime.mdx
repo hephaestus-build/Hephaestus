@@ -620,7 +620,14 @@ The loop sends it again with large tool results reduced to their notes ([Tool re
 
 `ContextFolder` stages the turn's fixed documents at `/workspace/work` from the archive in its context response.
 It removes all contents of `/workspace/work` first.
-Pi session files stay outside that folder, as defined in the [workspace ABI](./agent/agent-workspace-abi.mdx#folder-layout).
+Pi builds the session in memory from the conversation ledger.
+After the server supplies a context, the sandbox serves no later run.
+This keeps scratch files and processes out of the next turn.
+
+In Slack the folder contains the workspace name and slug, the practice catalog, `INDEX.md` and `FIELDS.md`.
+A grant can add only confirmed goals and agreements, earlier decisions, recent request status and results, and answer preferences.
+No current source supplies those records separately from excluded data.
+Slack turns have no item details or repository loads.
 
 Pi's `read` and `bash` tools then use local files.
 An indexed item document is fetched on its first read and staged as a complete file before Pi opens it.
@@ -772,7 +779,7 @@ The request has four parts, in this order:
 
 1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
    `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 15 KiB or less, because each model call sends them again.
-2. The tools. They are the same for each turn.
+2. The tools. Only app turns have `load_context`.
 3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.
 4. The situation (`ConversationSituation`). The loop adds it as the last message and never stores it.
 

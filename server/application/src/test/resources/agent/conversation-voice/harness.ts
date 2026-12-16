@@ -518,6 +518,7 @@ export function turn(
 		...base,
 		situation: situation(extra, where),
 		contextFolder,
+		loadContext: contextFolder && where === "app",
 		model: { ...base.model, modelId },
 	};
 }

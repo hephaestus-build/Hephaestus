@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery.Reach;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -65,7 +66,10 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
         when(queryRepository.findPendingReviewRequestPrs(eq(1L), eq(2L))).thenReturn(List.of());
 
         Map<String, byte[]> files = new HashMap<>();
-        provider.contribute(new ConversationContextRequest(1L, 2L, UUID.randomUUID(), null), files);
+        provider.contribute(
+                new ConversationContextRequest(
+                        1L, 2L, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),
+                files);
 
         byte[] bytes = files.get("inputs/context/workspace.json");
         assertThat(bytes).isNotNull();

@@ -102,7 +102,7 @@ public class TurnContextController {
         authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);
         var turn = turns.write(run, false, held -> held);
         var admission = turns.write(run, false, held -> {
-            requireFolder(held);
+            requireLoadAccess(held);
             return folder.admit(held);
         });
         if (admission.isPresent())
@@ -124,7 +124,7 @@ public class TurnContextController {
             authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);
             // The last handoff before the archive streams binds the repository, so an erasure finds what it shapes.
             turns.write(run, false, true, held -> {
-                requireFolder(held);
+                requireLoadAccess(held);
                 contexts.bindLoad(
                         held,
                         prepared.source().repositoryId(),
@@ -136,8 +136,8 @@ public class TurnContextController {
         }
     }
 
-    private void requireFolder(TurnAttempt turn) {
-        if (!contexts.allowsPersonalContext(turn)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    private void requireLoadAccess(TurnAttempt turn) {
+        if (!contexts.hasFullAccess(turn)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
 
     /** The response task owns source cleanup, including cancellation before streaming or during a blocked write. */

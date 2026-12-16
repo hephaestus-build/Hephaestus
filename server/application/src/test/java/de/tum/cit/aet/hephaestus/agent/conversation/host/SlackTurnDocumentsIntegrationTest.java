@@ -142,6 +142,9 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         workspace = scenario.workspace().getId();
         account = Objects.requireNonNull(scenario.account().getId());
         var ref = lookup.work(scenario.workspace(), IdentityProviderType.GITHUB, true);
+        long initial = Objects.requireNonNull(scenario.item().getSourceId());
+        details.add(MergeReadinessContentSource.resourceOf(initial));
+        details.add(ReviewAttemptsContentSource.resourceOf(scenario.item().getKind(), initial));
         long pull = Objects.requireNonNull(ref.sourceId());
         details.add(MergeReadinessContentSource.resourceOf(pull));
         details.add(IssueDetailSource.resourceOf(pull));
@@ -248,7 +251,8 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         var writer = HeldTransaction.holdIn(transactions, jdbc, () -> personalContext.revoke(workspace, account));
         var read = CompletableFuture.supplyAsync(() -> contexts.context(turn).context());
         writer.commitAfter(read, () -> assertThat(read).isDone());
-        assertArchive(read.get(), false);
+        var context = read.get();
+        assertArchive(context, documents(context), false);
     }
 
     @Test
@@ -366,6 +370,13 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                             refused ->
                                     assertThat(refused.getStatusCode().value()).isEqualTo(404));
         }
+
+        transactions.executeWithoutResult(status -> kind.end(run, SandboxRunKind.Outcome.HANDED_ON));
+        assertThat(lease(sandboxes, kind, run.sandbox())).isEmpty();
+        assertThat(sandboxes.isLive(run.sandbox())).isFalse();
+        var retry = claim(sandboxes, kind);
+        assertThat(retry.fence().runId()).isEqualTo(run.fence().runId());
+        assertThat(retry.sandbox().id()).isNotEqualTo(run.sandbox().id());
     }
 
     private SandboxRun claim(AgentSandboxes sandboxes, TurnSandboxRunKind kind) {
@@ -457,11 +468,10 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                         feedbackId.toString(),
                         preparedId.toString());
         assertThat(fetched).isEmpty();
-        assertArchive(context, granted);
+        assertArchive(context, files, granted);
     }
 
-    private void assertArchive(ConversationTurnContexts.Context context, boolean granted) throws IOException {
-        var files = documents(context);
+    private void assertArchive(ConversationTurnContexts.Context context, Map<String, String> files, boolean granted) {
         assertThat(files)
                 .containsOnlyKeys(
                         "INDEX.md",
@@ -469,8 +479,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
                         "inputs/context/practice_catalog.json",
                         "inputs/context/workspace.json");
         assertThat(context.contextFolder()).isTrue();
-        assertThat(json.valueToTree(context).path("loadContext").asBoolean(false))
-                .isFalse();
+        assertThat(context.loadContext()).isFalse();
         assertThat(files.get("INDEX.md"))
                 .contains("inputs/context/practice_catalog.json", "inputs/context/workspace.json")
                 .doesNotContain(
@@ -492,6 +501,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(context.situation())
                 .doesNotContain("Their accounts:", "S5 developer", "UDEVELOPER")
                 .contains(
+                        "Start with `read INDEX.md`",
                         "Calendar in ",
                         "This turn's context folder holds no documents about the developer's work.",
                         granted ? "Personal context is on." : "Personal context is off.");
@@ -504,8 +514,7 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(files.get(ResultHistoryContentSource.OUTPUT_KEY)).contains(MARKER);
         assertThat(files.get(PreparedConversationFeedbackContentSource.OUTPUT_KEY))
                 .contains(PREPARED);
-        assertThat(json.valueToTree(context).path("loadContext").asBoolean(false))
-                .isTrue();
+        assertThat(context.loadContext()).isTrue();
         assertThat(files.get("INDEX.md")).contains("load_context", "inputs/context/results_history/");
         assertThat(contexts.admitsResult(turn, resultId)).isTrue();
         assertThat(context.contextFolder()).isTrue();

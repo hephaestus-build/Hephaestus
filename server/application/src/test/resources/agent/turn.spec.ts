@@ -770,6 +770,7 @@ void test("Hephaestus has read, bash and load_context only in a turn whose conte
 			patience: new AbortController().signal,
 		}).context();
 		assert.equal(context.contextFolder, false);
+		assert.equal(context.loadContext, false);
 	} finally {
 		server.close();
 	}

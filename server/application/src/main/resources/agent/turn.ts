@@ -33,7 +33,6 @@ import {
 	asLoadAnswer,
 	CONTEXT_FOLDER_TOOL_NAMES,
 	type FailureDetail,
-	CONVERSATION_TOOL_NAMES,
 	isLinkTool,
 	isRecord,
 	LINK_TOOLS,
@@ -548,6 +547,7 @@ function asTurnContext(value: unknown): TurnContext {
 		prompt: value.prompt,
 		situation: value.situation,
 		contextFolder: value.contextFolder === true,
+		loadContext: value.contextFolder === true && value.loadContext === true,
 		systemPrompt: value.systemPrompt,
 		documents: value.documents,
 		model: {
@@ -877,6 +877,7 @@ const LOAD_DESCRIPTION =
  */
 function contextFolderTools(
 	folder: ContextFolder,
+	canLoad: boolean,
 	signalOf: (signal: AbortSignal | undefined) => AbortSignal,
 ) {
 	const piRead = createReadToolDefinition(folder.root);
@@ -954,14 +955,14 @@ function contextFolderTools(
 			};
 		},
 	});
-	return [read, bash, loadContext];
+	return canLoad ? [read, bash, loadContext] : [read, bash];
 }
 
 function turnTools(
 	api: TurnApi,
 	turnSignal: AbortSignal,
-	folderRoot: string | null,
-	documents: string,
+	folderRoot: string,
+	context: TurnContext,
 ) {
 	const signalOf = (signal: AbortSignal | undefined) =>
 		signal === undefined ? turnSignal : AbortSignal.any([signal, turnSignal]);
@@ -1057,13 +1058,14 @@ function turnTools(
 		},
 	});
 	return [
-		...(folderRoot === null
+		...(!context.contextFolder
 			? []
 			: contextFolderTools(
 					new ContextFolder(folderRoot, {
 						...api.folder,
-						documents: async () => Buffer.from(documents, "base64"),
+						documents: async () => Buffer.from(context.documents, "base64"),
 					}),
+					context.loadContext,
 					signalOf,
 				)),
 		...linkTools,
@@ -1671,6 +1673,7 @@ export async function runTurn(
 					: undefined,
 			);
 		};
+		const customTools = turnTools(api, state.controller.signal, options.cwd, context);
 		const { session: agent } = await openRunSession(
 			{ cwd: options.cwd, agentDir: options.agentDir },
 			{
@@ -1679,16 +1682,8 @@ export async function runTurn(
 				thinkingLevel: reasoningSetting(asReasoningEffort(context.model.reasoningEffort))
 					.thinkingLevel,
 				systemPrompt: context.systemPrompt,
-				tools: [
-					...(context.contextFolder ? CONTEXT_FOLDER_TOOL_NAMES : []),
-					...CONVERSATION_TOOL_NAMES,
-				],
-				customTools: turnTools(
-					api,
-					state.controller.signal,
-					context.contextFolder ? options.cwd : null,
-					context.documents,
-				),
+				tools: customTools.map((tool) => tool.name),
+				customTools,
 				extensions: [turnExtension],
 				settings: {
 					compaction: { enabled: true, ...conversationCompaction(model.contextWindow) },

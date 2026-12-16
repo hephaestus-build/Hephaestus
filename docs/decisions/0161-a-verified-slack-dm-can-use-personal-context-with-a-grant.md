@@ -1,7 +1,6 @@
 # ADR 0161: A verified Slack DM can use personal context with a grant
 
 **Status:** Proposed
-**Decision status:** Decisions 1 and 2 accepted by the coordinator on 2026-12-16; decisions 3–7 stay Proposed.
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 
@@ -24,6 +23,10 @@ Already priced and declined are mirrored conversations and bidirectional sync. [
 
 ## Decision
 
+The coordinator accepted decisions 1 and 2 on 2026-12-16.
+The [one-toggle amendment](#amendment-of-2026-12-09-one-toggle) remains accepted.
+Decisions 3–7 remain Proposed except for the changes in that amendment.
+
 1. Keep one mentor relationship and separate places. A Slack ask belongs to its verified team, channel and optional native thread root. Fix that route at intake. Verify the reader set, including applicable export readers. A requested answer stays in the original place unless the person explicitly chooses a permitted handoff. App entries and legacy mixed transcripts stay in the app. Edits and deletes update the exact source message and its basis.
 2. Reply to an explicit question with the default closed list. The provider can use the ask, eligible history from the exact place, the person's language and answer length, and feedback already posted on work that all the destination's readers may read. A fixed **Open in app** pointer can accompany a useful answer or help when the allowed sources are insufficient. Its text, presence and timing depend on the ask and allowed state. Opening it authenticates the person and checks access again.
 3. Confirm delivery of the fixed retention and export notice before the first substantive reply for a person and binding. The notice links to that binding's app settings. Ordinary replies require no grant or acknowledgement action. Retire Notice and Full. A past Full setting, a Slack message, a link and a reaction grant nothing. Keep proactive contact under its own policy.
@@ -38,13 +41,19 @@ The mentor can answer a goal-related question in a DM the person chose. Export r
 
 ## Confirmation
 
-**Decision 1.** `SlackTurnReadsNoAppEntryIntegrationTest` checks that Slack turns exclude app entries.
-Two tests check which summaries each surface reads.
-They are `ConversationContextPathBuilderIntegrationTest#shouldStartAnAppTurnFromTheAppSummaryAndNotFromASlackOne`
-and `ConversationContextPathBuilderIntegrationTest#shouldStartASlackTurnFromTheSlackSummaryAndLeaveEveryAppEntryOut`.
+**Decision 1.** These tests cover the separation of app and Slack history.
 
-**Decision 2.** `SlackTurnDocumentsIntegrationTest` checks which documents a Slack turn can read before and after a grant.
-`SlackSeamDefaultsConfigurationTest` checks that the default denies personal context when Slack is disabled.
+- `SlackTurnReadsNoAppEntryIntegrationTest` checks the Slack prompt, entries, situation, documents and search results for app content.
+- `ConversationContextPathBuilderIntegrationTest#shouldStartAnAppTurnFromTheAppSummaryAndNotFromASlackOne` checks that an app turn uses the app summary.
+- `ConversationContextPathBuilderIntegrationTest#shouldStartASlackTurnFromTheSlackSummaryAndLeaveEveryAppEntryOut` checks that a Slack turn uses the Slack summary and excludes app entries.
+
+**Decision 2.** These tests cover what the turn can read.
+
+- `SlackTurnDocumentsIntegrationTest` checks the whole model input, the exact files, fresh sandbox, refused loads, links and feedback claims, and revocation. It also checks that app turns keep full access.
+- `WorkspaceContextBuilderTest#shouldDenyUnlistedSourcesWithOrWithoutAGrant` checks both the archive and detail reads.
+- `SlackTurnGrantAdapterTest` checks a different account and a missing active link. `SlackSeamDefaultsConfigurationTest` checks the default when Slack is disabled.
+- `TurnContextLoadsTest#shouldNotAskLoadersForARestrictedIndex` checks that loaders supply no index entries.
+- `turn.spec.ts` checks that the model can read the catalog and list the folder with `bash` without `load_context`. `kubernetes-chart-render-sandboxes.test.ts` checks the exact mounts of the conversation template.
 
 The 1.0 release walk-through checks these cases before the grant is enabled.
 

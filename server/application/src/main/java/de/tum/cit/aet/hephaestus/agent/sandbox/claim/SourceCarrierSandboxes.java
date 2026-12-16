@@ -14,7 +14,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * A conversation sandbox that received a repository's content serves no later run: its tool user can keep the content
+ * A conversation sandbox that received context or repository content serves no later run: its tool user can keep the content
  * in a file or a process, and a later attempt that read it would carry no record of the source. The run's end retires
  * such a sandbox at once and requests the subject's next one, so the next turn usually finds a sandbox booted. A sandbox
  * serves one run at a time, so when its run ends, no other run is leased in it. The claim's take-back ({@link
@@ -31,7 +31,7 @@ public class SourceCarrierSandboxes {
     private final TransactionTemplate transactions;
     private final MeterRegistry meters;
 
-    /** Whether the sandbox received a repository's content; read in the transaction that ends its run. */
+    /** Whether the sandbox received context or repository content; read in the transaction that ends its run. */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean carries(AgentSandboxes.LiveSandbox sandbox) {
         return rows.carriesSource(sandbox.id(), sandbox.workspaceId());

@@ -55,15 +55,13 @@ public class TurnSituation {
     private final ConversationAnchors attachments;
     private final MemberAiRoutingAdapter routing;
 
-    /**
-     * The situation of a turn without personal context: the conversation and the calendar in {@code zone}, without
-     * account identities or attachments. It says that the turn has no context folder, as the system prompt expects.
-     */
-    String withoutPersonalContext(TurnAttempt turn, ZoneId zone) {
+    /** Neither workspace documents nor the grant categories require account identities or attachments. */
+    String restricted(TurnAttempt turn, ZoneId zone, boolean granted) {
         String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
         int close = situation.lastIndexOf(CLOSE);
         return situation.substring(0, close)
-                + "This turn has no context folder.\n"
+                + "This turn's context folder holds no documents about the developer's work. "
+                + (granted ? "Personal context is on.\n" : "Personal context is off.\n")
                 + calendar(zone)
                 + situation.substring(close);
     }

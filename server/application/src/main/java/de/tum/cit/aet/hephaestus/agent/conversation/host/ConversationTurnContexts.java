@@ -14,11 +14,11 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationSituation;
-import de.tum.cit.aet.hephaestus.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.practices.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationClaims;
 import java.nio.charset.StandardCharsets;
@@ -113,7 +113,8 @@ public class ConversationTurnContexts {
      * @param entries the Pi session entries before the turn, rendered by the path builder
      * @param prompt the turn's question as the loop passes it to {@code prompt()}
      * @param situation the turn's situation ({@link ConversationSituation})
-     * @param contextFolder whether the servers serve read, bash and load_context
+     * @param contextFolder whether the turn can read its folder with read and bash
+     * @param loadContext whether the turn can load additional items
      * @param systemPrompt Hephaestus's system prompt, which the loop gives the turn's session
      */
     public record Context(
@@ -123,6 +124,7 @@ public class ConversationTurnContexts {
             Model model,
             String situation,
             boolean contextFolder,
+            boolean loadContext,
             String systemPrompt,
             String documents) {}
 
@@ -130,12 +132,7 @@ public class ConversationTurnContexts {
      * A built context and the sources outside the conversation that its documents archive holds. The handoff that
      * releases the context binds them ({@link #bindSources}).
      */
-    record Prepared(Context context, List<ConversationBasis.Source> sources) {
-        /** Whether the archive holds a repository's words, so its handoff marks the sandbox ({@link ConversationTurns#read}). */
-        boolean carriesRepository() {
-            return sources.stream().anyMatch(source -> source.kind() == BasisSourceEdge.SourceKind.REPOSITORY);
-        }
-    }
+    record Prepared(Context context, List<ConversationBasis.Source> sources, Access access) {}
 
     /**
      * The turn's context: its path, situation, model and documents. Each part reads in a short transaction of its own.
@@ -145,24 +142,26 @@ public class ConversationTurnContexts {
      */
     Prepared context(TurnAttempt turn) {
         requireNoTransaction();
-        var stored = turns.require(turn.workspaceId(), turn.turnId());
-        ConversationTurnAdmission admitted = ConversationTurnAdmission.read(stored.getAdmission())
+        ConversationTurnAdmission admitted = ConversationTurnAdmission.read(
+                        turns.admission(turn.workspaceId(), turn.turnId()))
                 .orElseThrow(() ->
                         new IllegalStateException("Conversation turn " + turn.turnId() + " has no admitted model"));
-        boolean personal = turns.allowsPersonalContext(stored);
-        ZoneId zone = personal ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
+        Access access = access(turn);
+        boolean full = access == Access.FULL;
+        ZoneId zone = full ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
         ConversationContextPathBuilder.TurnContext path = paths.forTurn(turn.workspaceId(), turn.turnId(), zone);
         var sources = new ArrayList<ConversationBasis.Source>();
-        Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, personal, sources);
+        Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, access, sources);
         String situation;
-        if (personal) {
+        if (full) {
             String loadable = folder.situation(turn);
             situation = situations.render(turn, zone, admitted.route())
                     + "\n"
                     + (loadable.isEmpty() ? "" : loadable + "\n")
                     + ConversationTurnEvidence.receipt(mapper, built);
         } else {
-            situation = situations.withoutPersonalContext(turn, zone);
+            situation =
+                    situations.restricted(turn, zone, access == Access.GRANTED) + "\n" + ConversationTurnEvidence.START;
         }
         var effort = admitted.reasoningEffort();
         var context = new Context(
@@ -176,12 +175,13 @@ public class ConversationTurnContexts {
                         admitted.maxOutputTokens(),
                         effort == null ? null : effort.name()),
                 situation,
-                personal,
+                true,
+                full,
                 SYSTEM_PROMPT,
                 Base64.getEncoder()
                         .encodeToString(folder.documentsArchive(
-                                turn, prettyDocuments(built), ContextTimes.local(clock.instant(), zone), personal)));
-        return new Prepared(context, List.copyOf(sources));
+                                turn, prettyDocuments(built), ContextTimes.local(clock.instant(), zone), full)));
+        return new Prepared(context, List.copyOf(sources), access);
     }
 
     /**
@@ -190,7 +190,7 @@ public class ConversationTurnContexts {
      */
     void bindSources(TurnAttempt turn, Prepared prepared) {
         // The build runs outside the handoff transaction. A revocation during the build requires a new archive.
-        if (prepared.context().contextFolder() && !allowsPersonalContext(turn)) throw ConversationTurns.busy();
+        if (prepared.access() == Access.GRANTED && access(turn) != Access.GRANTED) throw ConversationTurns.busy();
         // A source erased after the build read it: the loop asks again and gets a context built on current data.
         if (!turns.bindSources(turn.workspaceId(), turn.turnId(), prepared.sources())) throw ConversationTurns.busy();
     }
@@ -212,8 +212,13 @@ public class ConversationTurnContexts {
      */
     record Fetched(String document, Set<Long> repositories) {}
 
-    boolean allowsPersonalContext(TurnAttempt turn) {
-        return turns.allowsPersonalContext(turns.require(turn.workspaceId(), turn.turnId()));
+    private Access access(TurnAttempt turn) {
+        if (hasFullAccess(turn)) return Access.FULL;
+        return turns.hasPersonalContextGrant(turn.workspaceId(), turn.turnId()) ? Access.GRANTED : Access.WORKSPACE;
+    }
+
+    boolean hasFullAccess(TurnAttempt turn) {
+        return turns.readsEverySurface(turn.workspaceId(), turn.turnId());
     }
 
     /**
@@ -222,9 +227,9 @@ public class ConversationTurnContexts {
      */
     Optional<Fetched> document(TurnAttempt turn, String path) {
         requireNoTransaction();
-        if (!allowsPersonalContext(turn)) return Optional.empty();
+        Access access = access(turn);
         Set<Long> repositories = new TreeSet<>();
-        boolean everySurface = everySurface(turn);
+        boolean everySurface = access == Access.FULL;
         var sources = new ConversationContextRequest.Sources() {
             @Override
             public void outlineDocument(long documentId, String file) {
@@ -243,16 +248,18 @@ public class ConversationTurnContexts {
             }
         };
         return ContextFolderPaths.requestedDocument(path)
-                .flatMap(relative -> contextBuilder.read(turn.workspaceId(), turn.accountId(), relative, sources))
+                .flatMap(relative ->
+                        contextBuilder.read(turn.workspaceId(), turn.accountId(), relative, access, sources))
                 .map(item -> new Fetched(
                         mapper.writerWithDefaultPrettyPrinter()
-                                .writeValueAsString(ContextTimes.local(item, zone(turn))),
+                                .writeValueAsString(ContextTimes.local(
+                                        item, everySurface ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE)),
                         Set.copyOf(repositories)));
     }
 
     /** Binds the repositories of a fetched document, in the handoff that answers the fetch ({@link ConversationTurns#read}). */
     void bindFetch(TurnAttempt turn, Fetched fetched) {
-        if (!allowsPersonalContext(turn)) throw ConversationTurns.busy();
+        if (access(turn) == Access.WORKSPACE) throw ConversationTurns.busy();
         turns.bindFetch(
                 turn.workspaceId(), turn.turnId(), BasisSourceEdge.SourceKind.REPOSITORY, fetched.repositories());
     }
@@ -275,7 +282,7 @@ public class ConversationTurnContexts {
 
     /** Whether the turn may link this result: one of the developer's own, readable in a conversation. */
     public boolean admitsResult(TurnAttempt turn, UUID resultId) {
-        if (!allowsPersonalContext(turn)) return false;
+        if (!hasFullAccess(turn)) return false;
         return assessments
                 .observation(turn.workspaceId(), turn.accountId(), resultId)
                 .isPresent();
@@ -283,7 +290,7 @@ public class ConversationTurnContexts {
 
     /** Whether the turn may link this problem. A problem is shown under its result, which decides for both. */
     public boolean admitsProblem(TurnAttempt turn, UUID problemId) {
-        if (!allowsPersonalContext(turn)) return false;
+        if (!hasFullAccess(turn)) return false;
         return assessments
                 .observations(
                         turn.workspaceId(), turn.accountId(), clock.instant().minus(PROBLEM_LOOKBACK), PROBLEM_RESULTS)
@@ -304,9 +311,7 @@ public class ConversationTurnContexts {
      * @return whether the attempt holds the claim
      */
     public boolean showFeedback(TurnAttempt turn, UUID feedbackId) {
-        var stored = turns.require(turn.workspaceId(), turn.turnId());
-        if (stored.getSurface() == ConversationTurn.Surface.SYSTEM || !turns.allowsPersonalContext(stored))
-            return false;
+        if (!hasFullAccess(turn)) return false;
         return feedback.claimConversationCopy(
                         turn.workspaceId(), turn.accountId(), feedbackId, turn.turnId(), turn.attempt())
                 .isPresent();
@@ -324,7 +329,7 @@ public class ConversationTurnContexts {
     public List<SearchHit> search(TurnAttempt turn, ConversationEntryService.SearchQuery query) {
         UUID main =
                 conversations.require(turn.workspaceId(), turn.conversationId()).rootId();
-        ZoneId zone = allowsPersonalContext(turn) ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
+        ZoneId zone = hasFullAccess(turn) ? zone(turn) : AccountDirectory.DEFAULT_TIME_ZONE;
         return entries.searchForTurn(turn.workspaceId(), turn.turnId(), query).stream()
                 .map(hit -> new SearchHit(
                         hit.entryId(),
@@ -338,10 +343,6 @@ public class ConversationTurnContexts {
                 .toList();
     }
 
-    private boolean everySurface(TurnAttempt turn) {
-        return turns.readsEverySurface(turn.workspaceId(), turn.turnId());
-    }
-
     private ZoneId zone(TurnAttempt turn) {
         return accounts.timeZone(turn.accountId()).orElse(AccountDirectory.DEFAULT_TIME_ZONE);
     }
@@ -351,15 +352,15 @@ public class ConversationTurnContexts {
             TurnAttempt turn,
             UUID questionEntryId,
             ZoneId zone,
-            boolean personal,
+            Access access,
             List<ConversationBasis.Source> sources) {
-        boolean everySurface = everySurface(turn);
+        boolean everySurface = access == Access.FULL;
         Map<String, byte[]> built = contextBuilder.build(new ConversationContextRequest(
                 turn.workspaceId(),
                 turn.accountId(),
                 turn.conversationId(),
                 questionEntryId,
-                personal,
+                access,
                 new ConversationContextRequest.Sources() {
                     @Override
                     public void outlineDocument(long documentId, String file) {

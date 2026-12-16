@@ -102,8 +102,8 @@ public class ConversationTurns {
     }
 
     /**
-     * As {@link #write(SandboxRun, boolean, Function)}; with {@code carriesSource}, the handoff sends a repository's
-     * content after it commits, so it marks the sandbox, which then serves no later run ({@link
+     * As {@link #write(SandboxRun, boolean, Function)}; with {@code carriesSource}, the handoff sends context or
+     * repository content after it commits, so it marks the sandbox, which then serves no later run ({@link
      * AgentSandboxes#hold}).
      */
     <T> T write(SandboxRun run, boolean ending, boolean carriesSource, Function<TurnAttempt, T> proposal) {

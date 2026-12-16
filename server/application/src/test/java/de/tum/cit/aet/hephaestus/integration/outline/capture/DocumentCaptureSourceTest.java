@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.conversation.spi.ConversationMessageQuery;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentProjection;
 import de.tum.cit.aet.hephaestus.integration.docs.item.DocumentProjection.ProjectedDocument;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -49,7 +50,8 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
     }
 
     private ConversationContextRequest conversationRequest() {
-        return new ConversationContextRequest(WORKSPACE_ID, 7L, UUID.randomUUID(), null);
+        return new ConversationContextRequest(
+                WORKSPACE_ID, 7L, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE);
     }
 
     private static ProjectedDocument doc(String collection, String slug, String title, String body) {
@@ -115,7 +117,12 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
 
         provider.contribute(
                 new ConversationContextRequest(
-                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, true, new ConversationContextRequest.Sources() {
+                        WORKSPACE_ID,
+                        7L,
+                        UUID.randomUUID(),
+                        null,
+                        Access.FULL,
+                        new ConversationContextRequest.Sources() {
                             @Override
                             public void outlineDocument(long documentId, String file) {
                                 documents.add(documentId);
@@ -379,7 +386,12 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
         var documents = new ArrayList<String>();
         provider.contribute(
                 new ConversationContextRequest(
-                        WORKSPACE_ID, 7L, UUID.randomUUID(), null, true, new ConversationContextRequest.Sources() {
+                        WORKSPACE_ID,
+                        7L,
+                        UUID.randomUUID(),
+                        null,
+                        Access.FULL,
+                        new ConversationContextRequest.Sources() {
                             @Override
                             public void outlineDocument(long documentId, String file) {
                                 documents.add(documentId + " " + file);
@@ -434,8 +446,8 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
     @Test
     void conversationPathRanksByTheCurrentUserMessageWhenOneExists() throws Exception {
         UUID messageId = UUID.randomUUID();
-        ConversationContextRequest request =
-                new ConversationContextRequest(WORKSPACE_ID, 7L, UUID.randomUUID(), messageId);
+        ConversationContextRequest request = new ConversationContextRequest(
+                WORKSPACE_ID, 7L, UUID.randomUUID(), messageId, Access.FULL, ConversationContextRequest.Sources.NONE);
         when(conversationMessages.textForMessage(WORKSPACE_ID, 7L, messageId))
                 .thenReturn(Optional.of("How do we deploy the webhook server?"));
         when(projection.searchDocuments(
@@ -456,8 +468,8 @@ class DocumentCaptureSourceTest extends BaseUnitTest {
     @Test
     void conversationPathFallsBackToRecencyWhenTheQueryMatchesNothing() {
         UUID messageId = UUID.randomUUID();
-        ConversationContextRequest request =
-                new ConversationContextRequest(WORKSPACE_ID, 7L, UUID.randomUUID(), messageId);
+        ConversationContextRequest request = new ConversationContextRequest(
+                WORKSPACE_ID, 7L, UUID.randomUUID(), messageId, Access.FULL, ConversationContextRequest.Sources.NONE);
         when(conversationMessages.textForMessage(WORKSPACE_ID, 7L, messageId))
                 .thenReturn(Optional.of("something niche"));
         when(projection.searchDocuments(

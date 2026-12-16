@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
@@ -43,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -52,7 +54,8 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         return new String(Character.toChars(codePoint));
     }
 
-    private final ConversationContextRequest request = new ConversationContextRequest(1, 2, UUID.randomUUID(), null);
+    private final ConversationContextRequest request = new ConversationContextRequest(
+            1, 2, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE);
 
     private WorkspaceContextBuilder builder(ContentSource... sources) {
         return new WorkspaceContextBuilder(
@@ -77,8 +80,10 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldDenyUnlistedSourcesWithOrWithoutAGrant(boolean granted) {
+    @EnumSource(
+            value = Access.class,
+            names = {"WORKSPACE", "GRANTED"})
+    void shouldDenyUnlistedSourcesWithOrWithoutAGrant(Access access) {
         var accounts = mock(AccountSummaryQuery.class);
         var work = mock(ConversationWorkQuery.class);
         var summaries = mock(WorkspaceSummaryQuery.class);
@@ -93,10 +98,10 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
                 source("inputs/context/new.json", new byte[0]));
 
         var built = contexts.build(new ConversationContextRequest(
-                1L, 2L, UUID.randomUUID(), null, granted, ConversationContextRequest.Sources.NONE));
+                1L, 2L, UUID.randomUUID(), null, access, ConversationContextRequest.Sources.NONE));
 
         assertThat(built).containsOnlyKeys(WorkspaceContentSource.OUTPUT_KEY, PracticeCatalogContentSource.OUTPUT_KEY);
-        assertThat(contexts.read(1, 2, "inputs/context/new/1.json", ConversationContextRequest.Sources.NONE))
+        assertThat(contexts.read(1, 2, "inputs/context/new/1.json", access, ConversationContextRequest.Sources.NONE))
                 .isEmpty();
         verifyNoInteractions(accounts, work, unknown);
     }
@@ -127,7 +132,7 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var detail = JsonMapper.builder().build().createObjectNode().put("title", "ok" + ch(0x202E) + "done");
         when(reader.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
 
-        assertThat(builder(reader).read(1, 2, path, ConversationContextRequest.Sources.NONE))
+        assertThat(builder(reader).read(1, 2, path, Access.FULL, ConversationContextRequest.Sources.NONE))
                 .get()
                 .extracting(node -> node.path("title").asString())
                 .isEqualTo("ok⟦U+202E⟧done");
@@ -174,9 +179,10 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var detail = JsonMapper.builder().build().createObjectNode().put("status", "FOUND");
         when(reader.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
         var contexts = builder(reader, mock(ContentSource.class));
-        assertThat(contexts.read(1, 2, path, ConversationContextRequest.Sources.NONE))
+        assertThat(contexts.read(1, 2, path, Access.FULL, ConversationContextRequest.Sources.NONE))
                 .contains(detail);
-        assertThat(contexts.read(1, 2, "inputs/context/unknown.json", ConversationContextRequest.Sources.NONE))
+        assertThat(contexts.read(
+                        1, 2, "inputs/context/unknown.json", Access.FULL, ConversationContextRequest.Sources.NONE))
                 .isEmpty();
     }
 
@@ -188,7 +194,8 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var detail = JsonMapper.builder().build().createObjectNode().put("status", "FOUND");
         when(first.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
         when(second.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
-        assertThatThrownBy(() -> builder(first, second).read(1, 2, path, ConversationContextRequest.Sources.NONE))
+        assertThatThrownBy(() ->
+                        builder(first, second).read(1, 2, path, Access.FULL, ConversationContextRequest.Sources.NONE))
                 .isInstanceOf(IllegalStateException.class);
     }
 

@@ -63,7 +63,7 @@ public class WorkspaceContentSource implements ContentSource {
     @Override
     @Transactional(readOnly = true)
     public void contribute(ConversationContextRequest request, Map<String, byte[]> files) {
-        ObjectNode payload = request.personalContext()
+        ObjectNode payload = request.access() == ConversationContextRequest.Access.FULL
                 ? buildPayload(request.workspaceId(), request.developerId())
                 : description(request.workspaceId());
         try {
