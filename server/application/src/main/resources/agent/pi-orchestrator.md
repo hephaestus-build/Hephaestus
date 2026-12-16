@@ -49,7 +49,9 @@ COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a li
 as a fact about the work. When a source's only limitations are `IMAGE`, `MEDIA`, `EMBED` or `WIDGET`, its whole
 text was read: a claim about that text may still say that something is absent or holds throughout, if it names
 the unread kinds as its limit, in `evidence.search.boundary` and in the summary or the problem's explanation,
-for example "among the text on the board; images were not read". Any other limitation still refuses such a claim. The runner measures what your reads reached: a
+for example "among the text on the board; images were not read". A NOT_MET on team work whose problem is a duty
+the work lacks is such a claim: search each source it cites and name the unread kinds the same way. Any other
+limitation still refuses such a claim. The runner measures what your reads reached: a
 read cut short or failed leaves MET unavailable until you read the rest. COULD_NOT_DETERMINE requires
 `evidence.openQuestions` (each open question, what would settle it, and the line it arises at when one
 does); a NOT_MET may list open questions beside its problems. DOES_NOT_APPLY uses its own warrant
