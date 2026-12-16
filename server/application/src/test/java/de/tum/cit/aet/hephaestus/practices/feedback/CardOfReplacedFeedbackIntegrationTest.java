@@ -1,34 +1,59 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
+import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
+import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.practices.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.MissingNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The practice page keeps a replaced practice-page feedback for its answer (#6316). When its replacement reviewed other
- * work, no other card reads the copy on the first work, so the replaced card keeps the copy's state and the commands
- * that take the copy off the work and put it back (#6694).
+ * A replacement of other work reads no copy on the first work. So the replaced card keeps the copy's state and the
+ * commands that take the copy off the work and put it back: the page keeps it for its answer, or while its copy offers
+ * the person one of these commands.
  */
 class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrationTest {
 
@@ -38,10 +63,46 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
     @Autowired
     FeedbackSupersession supersession;
 
+    // The mocks of FeedbackPreparationReceiptIntegrationTest, so that both share one reviewed context.
+    @MockitoBean
+    CurrentDeveloperLookup currentDeveloper;
+
+    @MockitoBean
+    RegisteredItemLabels itemLabels;
+
+    @MockitoBean
+    ResultVisibilityPolicy resultVisibility;
+
+    @MockitoBean
+    PracticePageFeedbackRouter pageRouter;
+
+    @SuppressWarnings(
+            "UnusedVariable") // Shares FeedbackPreparationReceiptIntegrationTest's context, which spies on the clock.
+    @MockitoSpyBean
+    Clock clock;
+
+    /** Evidence authorization has its own tests; here the page shows each card whose evidence it reads. */
+    @BeforeEach
+    void readAsThePerson() {
+        when(currentDeveloper.currentDeveloperId()).thenReturn(Optional.of(developerId));
+        when(currentDeveloper.currentDeveloperIdElseThrow()).thenReturn(developerId);
+        when(resultVisibility.asOneRead(anyLong(), any()))
+                .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
+        when(resultVisibility.permitsShown(anyLong(), anyCollection(), any(SourceUsePurpose.class)))
+                .thenAnswer(call -> call.<Collection<ResultFacts>>getArgument(1).stream()
+                        .map(ResultFacts::id)
+                        .collect(Collectors.toSet()));
+    }
+
+    /**
+     * The person answered the card. The page keeps it for that answer, so it stays after its copy offers no command any
+     * more, as a card without a command.
+     */
     @Test
-    void shouldWithdrawTheCopyOnTheFirstWorkFromTheReplacedCardWhenTheReplacementReviewedOtherWork() {
+    void shouldWithdrawAndRestoreTheCopyOnTheFirstWorkFromTheAnsweredReplacedCard() {
         provider.retraction = CopyUpdateKind.EDITED;
         var first = posted();
+        withEvidence(first);
         var replacement = replaceAnswered(first, otherWork());
 
         var copies = cards.summaries(workspace.getId(), developerId, List.of(first, replacement));
@@ -49,32 +110,14 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(Objects.requireNonNull(copies.get(first)).state()).isEqualTo(FeedbackCardCopyState.POSTED);
         // The replacement reads the copy of its own work only, so each copy has one card.
         assertThat(Objects.requireNonNull(copies.get(replacement)).state()).isEqualTo(FeedbackCardCopyState.NONE);
-        var card = card(first);
-        assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
-        assertThat(allowed(card)).containsExactly("WITHDRAW");
-        UUID operationId = UUID.randomUUID();
+        withdrawAndRestore(first);
+        withdrawFromThePage(first);
 
-        accepted(send(first, operationId, card.path("revision").asString(), "WITHDRAW"));
+        restoreAfterTheWorkMerged(first);
 
-        var decision = decisions
-                .findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspace.getId(), feedbackId)
-                .getFirst();
-        assertThat(decision.getAction()).isEqualTo(FeedbackDecisionAction.WITHDRAW);
-        assertThat(decision.getActorAccountId()).isEqualTo(developerId);
-        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
-
-        run();
-
-        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
-        assertThat(command(first, operationId).path("state").asString()).isEqualTo("DONE");
-        assertThat(Objects.requireNonNull(cards.summaries(workspace.getId(), developerId, List.of(first))
-                                .get(first))
-                        .state())
-                .isEqualTo(FeedbackCardCopyState.WITHDRAWN);
-        // The person can put the copy back, the reverse of the withdrawal.
-        var withdrawn = card(first);
-        assertThat(withdrawn.path("copyState").asString()).isEqualTo("WITHDRAWN");
-        assertThat(allowed(withdrawn)).containsExactly("POST_EXACT");
+        var card = onThePage(first);
+        assertThat(card.path("copy").path("state").asString()).isEqualTo("WITHDRAWN");
+        assertThat(allowed(card(first))).isEmpty();
     }
 
     /** A replaced card takes the copy off the work and puts it back; it never posts words that never reached it. */
@@ -111,8 +154,8 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         var first = posted();
         replaceAnswered(first, otherWork());
         long other = anotherMember("Other developer");
-        var othersFirst = page(other, reviewId);
-        replaceAnswered(othersFirst, page(other, review(otherItem())));
+        var othersFirst = page(other, reviewId, AT);
+        replaceAnswered(othersFirst, page(other, review(otherItem()), Instant.now()));
         long writes = writes();
 
         assertThat(cards.summaries(workspace.getId(), other, List.of(first))).isEmpty();
@@ -146,6 +189,67 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(writes()).isEqualTo(writes);
     }
 
+    /** Nobody answered the card, so only the copy on the first work keeps it on the page, and only while it can act. */
+    @Test
+    void shouldKeepTheUnansweredReplacedCardOnThePageWhileItsCopyOffersACommand() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        var first = posted();
+        withEvidence(first);
+        replaceUnanswered(first, otherWork());
+        withdrawAndRestore(first);
+        withdrawFromThePage(first);
+
+        restoreAfterTheWorkMerged(first);
+
+        assertThat(onThePage(first).isMissingNode()).isTrue();
+        assertThat(cards.summaries(workspace.getId(), developerId, List.of(first)))
+                .isEmpty();
+        assertThat(notFound(card(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
+    }
+
+    @Test
+    void shouldLeaveTheUnansweredReplacedCardOffThePageWithoutACopyOnTheFirstWork() {
+        var first = page();
+        withEvidence(first);
+        assertThat(onThePage(first).isMissingNode()).isFalse();
+        replaceUnanswered(first, otherWork());
+
+        assertThat(onThePage(first).isMissingNode()).isTrue();
+        assertThat(cards.summaries(workspace.getId(), developerId, List.of(first)))
+                .isEmpty();
+        assertThat(notFound(card(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
+    }
+
+    /** The copy never reached the work, and a replaced card posts nothing, so the copy offers no command. */
+    @Test
+    void shouldLeaveTheUnansweredReplacedCardOffThePageWhenItsCopyCanNoLongerBePosted() {
+        var first = missed();
+        withEvidence(first);
+        assertThat(onThePage(first).isMissingNode()).isFalse();
+        replaceUnanswered(first, otherWork());
+
+        assertThat(onThePage(first).isMissingNode()).isTrue();
+        assertThat(cards.summaries(workspace.getId(), developerId, List.of(first)))
+                .isEmpty();
+        assertThat(notFound(withdraw(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
+    }
+
+    @Test
+    void shouldLeaveTheUnansweredReplacedCardOffThePageWhenTheReplacementReviewedTheSameWork() {
+        var first = posted();
+        withEvidence(first);
+        var replacement = postedOnAnotherReview();
+        replaceUnanswered(first, replacement);
+        long writes = writes();
+
+        assertThat(onThePage(first).isMissingNode()).isTrue();
+        var copies = cards.summaries(workspace.getId(), developerId, List.of(first, replacement));
+        assertThat(copies).doesNotContainKey(first);
+        assertThat(Objects.requireNonNull(copies.get(replacement)).state()).isEqualTo(FeedbackCardCopyState.POSTED);
+        assertThat(notFound(withdraw(path(first)))).isEqualTo(notFound(card(path(UUID.randomUUID()))));
+        assertThat(writes()).isEqualTo(writes);
+    }
+
     /**
      * The person answers the card, then a review of other work brings the practice-page feedback that replaces it, as
      * preparation does. The page keeps the replaced card for its answer.
@@ -156,28 +260,121 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
                 .workspaceId(workspace.getId())
                 .feedbackId(first)
                 .resolution(FeedbackResolution.ADDRESSED)
-                // Before the replacement came, so the page keeps the card for this answer.
-                .createdAt(AT.minusSeconds(60))
+                // Before the replacement came, so the page keeps the card for this answer. A replacement of today
+                // keeps the answered card inside the time that the page shows a closed card.
+                .createdAt(feedback.findById(replacement).orElseThrow().getCreatedAt().minusSeconds(60))
                 .build());
         assertThat(supersession.replaceOpen(workspace.getId(), first, replacement))
                 .isTrue();
-        var kept = feedback
-                .findReadablePracticePage(
-                        workspace.getId(),
-                        List.of(feedback.findById(first).orElseThrow().getDeveloperId()))
-                .stream()
-                .map(Feedback::getId)
-                .toList();
-        assertThat(kept).contains(first, replacement);
         return replacement;
+    }
+
+    /**
+     * The person withdraws the copy from the page and puts it back: each command through the card, each send settled,
+     * and the page shows the card with the reverse command at every step.
+     */
+    private void withdrawAndRestore(UUID first) {
+        withdrawFromThePage(first);
+        var card = card(first);
+        UUID operationId = UUID.randomUUID();
+
+        accepted(send(first, operationId, card.path("revision").asString(), "POST_EXACT"));
+
+        var decision = decisions
+                .findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspace.getId(), feedbackId)
+                .getFirst();
+        assertThat(decision.getAction()).isEqualTo(FeedbackDecisionAction.RESTORE);
+        assertThat(decision.getActorAccountId()).isEqualTo(developerId);
+        run();
+        assertThat(command(first, operationId).path("state").asString()).isEqualTo("DONE");
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("POSTED");
+        assertThat(allowed(card(first))).containsExactly("WITHDRAW");
+    }
+
+    /** The person withdraws the posted copy from the card and the retraction settles; the restore is then offered. */
+    private void withdrawFromThePage(UUID first) {
+        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("POSTED");
+        var card = card(first);
+        assertThat(card.path("copyState").asString()).isEqualTo("POSTED");
+        assertThat(allowed(card)).containsExactly("WITHDRAW");
+        UUID operationId = UUID.randomUUID();
+
+        accepted(send(first, operationId, card.path("revision").asString(), "WITHDRAW"));
+
+        var decision = decisions
+                .findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(workspace.getId(), feedbackId)
+                .getFirst();
+        assertThat(decision.getAction()).isEqualTo(FeedbackDecisionAction.WITHDRAW);
+        assertThat(decision.getActorAccountId()).isEqualTo(developerId);
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
+        // The card stays while its retraction runs, so the person sees the command through.
+        assertThat(onThePage(first).isMissingNode()).isFalse();
+        run();
+        assertThat(command(first, operationId).path("state").asString()).isEqualTo("DONE");
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
+        var withdrawn = onThePage(first);
+        assertThat(withdrawn.path("copy").path("state").asString()).isEqualTo("WITHDRAWN");
+        assertThat(allowed(card(first))).containsExactly("POST_EXACT");
+    }
+
+    /**
+     * The person asks for the copy back, but the work merged before the restore ran. The policy refuses the restore, so
+     * the copy stays off the work and no restore is offered again: the copy offers no command any more.
+     */
+    private void restoreAfterTheWorkMerged(UUID first) {
+        UUID operationId = UUID.randomUUID();
+        accepted(send(first, operationId, card(first).path("revision").asString(), "POST_EXACT"));
+        assertThat(onThePage(first).isMissingNode()).isFalse();
+        // doAnswer, since when(…) would call the stub that it replaces.
+        doAnswer(call -> new FeedbackCheck(
+                        call.getArgument(1),
+                        false,
+                        FeedbackStopReason.ITEM_MERGED,
+                        Instant.now(),
+                        new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false)))
+                .when(gate)
+                .evaluate(any(), any(), anyBoolean());
+
+        run();
+
+        var command = command(first, operationId);
+        assertThat(command.path("state").asString()).isEqualTo("REFUSED");
+        assertThat(command.path("reason").asString()).isEqualTo("work-moved-on");
+        assertThat(children()).allSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.RETRACTED));
+    }
+
+    /** Nobody answered the card when the replacement came. */
+    private void replaceUnanswered(UUID first, UUID replacement) {
+        assertThat(supersession.replaceOpen(workspace.getId(), first, replacement))
+                .isTrue();
+    }
+
+    /** The card rests on the review's result, so the page has evidence to show it with. */
+    private void withEvidence(UUID page) {
+        bind(feedback.findById(page).orElseThrow(), supportingResult);
+    }
+
+    /** The card as the person's practice page reads it, or a missing node when the page does not show it. */
+    private JsonNode onThePage(UUID id) {
+        var page = json(client.get()
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/practice-page")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk());
+        for (var card : page) {
+            if (card.path("id").asString().equals(id.toString())) return card;
+        }
+        return MissingNode.getInstance();
     }
 
     /** The practice-page feedback of the person's review of other work, which has no copy of its own yet. */
     private UUID otherWork() {
-        return page(review(otherItem()));
+        return page(developerId, review(otherItem()), Instant.now());
     }
 
-    private UUID page(long developer, UUID review) {
+    private UUID page(long developer, UUID review, Instant createdAt) {
         return feedback.saveAndFlush(Feedback.builder()
                         .id(UUID.randomUUID())
                         .workspaceId(workspace.getId())
@@ -186,18 +383,22 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
                         .destination(FeedbackDestination.PRACTICE_PAGE)
                         .state(FeedbackState.DELIVERED)
                         .body("Add a focused regression test.")
-                        .createdAt(AT)
-                        .deliveredAt(AT)
+                        .createdAt(createdAt)
+                        .deliveredAt(createdAt)
                         .build())
                 .getId();
     }
 
+    /** The source ID of the next other work; the fixture's own work has 42. */
+    private long nextSourceId = 43;
+
     private long otherItem() {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',43,?)"
+                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?)"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),
+                nextSourceId++,
                 Timestamp.from(AT)));
     }
 
