@@ -54,20 +54,17 @@ public class AgentRunReaper {
     private final Map<AgentRunKind, AgentRunHandler> handlers = new EnumMap<>(AgentRunKind.class);
     private final MeterRegistry meters;
     private final AgentRunTiming timing;
-    private final AgentRuns lifecycle;
 
     AgentRunReaper(
             AgentRunRepository runs,
             TransactionTemplate transactions,
             List<AgentRunHandler> handlers,
             MeterRegistry meters,
-            AgentRunTiming timing,
-            AgentRuns lifecycle) {
+            AgentRunTiming timing) {
         this.runs = runs;
         this.transactions = transactions;
         this.meters = meters;
         this.timing = timing;
-        this.lifecycle = lifecycle;
         for (AgentRunHandler handler : handlers) {
             if (this.handlers.put(handler.kind(), handler) != null)
                 throw new IllegalStateException("Two handlers for runs of kind " + handler.kind());
@@ -90,10 +87,6 @@ public class AgentRunReaper {
         for (AgentRunHandler handler : handlers.values()) {
             String kind = handler.kind().name();
             drain(skipped -> runs.findExpired(kind, skipped, timing.read()), row -> takeBack(handler, row));
-            // Only a digest run that an older release left behind can match; no release creates one.
-            if (handler.kind() == AgentRunKind.DIGEST) {
-                transactions.executeWithoutResult(_ -> lifecycle.cancelErasedDigests());
-            }
             drain(skipped -> runs.findOverdueQueued(kind, skipped, timing.read()), row -> endOverdue(handler, row));
         }
     }

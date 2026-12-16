@@ -36,6 +36,7 @@ erDiagram
         BIGINT workspace_id FK "NOT NULL"
         VARCHAR(43) token UK "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
+        TIMESTAMPTZ expires_at "NOT NULL"
     }
 
     ProjectTeamMember {

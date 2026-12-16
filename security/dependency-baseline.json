@@ -55,6 +55,16 @@
 					"all": 794
 				}
 			},
+			"evals": {
+				"direct": {
+					"prod": 0,
+					"dev": 0
+				},
+				"transitive": {
+					"prod": 0,
+					"all": 0
+				}
+			},
 			"extension": {
 				"direct": {
 					"prod": 8,

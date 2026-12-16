@@ -76,13 +76,13 @@ void test("too few named classes or one slow shard ask for a refresh", () => {
 	const seconds = Object.fromEntries(Array.from({ length: 19 }, (_, i) => [`C${i}`, 1]));
 	const durations = { shards: 3, recordedAt: committed.recordedAt, seconds };
 	const classes = { ...seconds, New: 1 };
-	assert.deepEqual(drift(durations, [merged(classes, [100, 100, 120])]).reasons, []);
+	assert.deepEqual(drift(durations, [merged(classes, [100, 100, 110])]).reasons, []);
 	const uncovered = drift(durations, [merged({ ...classes, Newer: 1 }, [100, 100, 100])]);
 	assert.equal(uncovered.reasons.length, 1);
 	assert.match(uncovered.reasons[0] ?? "", /19 of 21 measured classes/u);
-	const slow = drift(durations, [merged(classes, [100, 100, 121])]);
+	const slow = drift(durations, [merged(classes, [100, 100, 111])]);
 	assert.equal(slow.reasons.length, 1);
-	assert.match(slow.reasons[0] ?? "", /slowest shard takes 121 s/u);
+	assert.match(slow.reasons[0] ?? "", /slowest shard takes 111 s/u);
 });
 
 void test("only the runs that split by the committed file count towards shard balance", () => {

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -312,7 +313,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())));
         UUID feedbackId = FeedbackIds.onWork(1, job.getReviewId(), 5);
         Instant preparedAt = Instant.parse("2026-10-14T06:00:00Z");
-        when(feedback.prepareAll(eq(1L), eq(job.getReviewId()), any()))
+        when(feedback.prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull()))
                 .thenReturn(new PreparedPackage(
                         "package-digest",
                         preparedAt,
@@ -342,7 +343,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(response.packageDigest()).isEqualTo("package-digest");
         assertThat(response.preparedAt()).isEqualTo(preparedAt);
         assertThat(job.getPublicReviewDigest()).isEqualTo("package-digest");
-        verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any());
+        verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull());
         verify(members).publicReviewed(1, job.getReviewId(), job.getId(), 0, preparedAt);
     }
 
@@ -545,7 +546,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(assignments.review(job))
                 .thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(5L, null)));
         var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
-        when(feedback.prepareAll(1, job.getReviewId(), List.of()))
+        when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
                 .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
         var response = service.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), true, null));
         assertThat(response.pieces().stream().map(PreparedFeedback::feedbackId).toList())
@@ -561,7 +562,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(assignments.review(job))
                 .thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(5L, null)));
         var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
-        when(feedback.prepareAll(1, job.getReviewId(), List.of()))
+        when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
                 .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
         service.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), false, null));
         assertThat(job.getPublicReviewDigest()).isNull();

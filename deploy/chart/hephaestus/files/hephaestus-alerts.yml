@@ -476,7 +476,7 @@ groups:
           summary: One step of the mentor's review pass failed at least ten times in 15 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorReviewCallsRefused
-        expr: sum by (refusal) (increase(mentor_review_call_refused_total{job="hephaestus",refusal=~"limits_changed|provider_unavailable|not_admitted|review_unavailable"}[15m])) >= 5
+        expr: sum by (refusal) (increase(mentor_review_call_refused_total{job="hephaestus",refusal=~"limits_changed|provider_refused|not_admitted|review_unavailable"}[15m])) >= 5
         labels:
           severity: warning
         annotations:
@@ -488,6 +488,13 @@ groups:
           severity: warning
         annotations:
           summary: The mentor refused an answer post because its committed answer text was missing
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusMentorTeamPostsSilent
+        expr: sum(increase(mentor_review_team_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2
+        labels:
+          severity: warning
+        annotations:
+          summary: The mentor's check refused every reply of at least two team posts in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewSandboxFailing
         expr: sum(increase(agent_job_infra_retry_requeued_total{job="hephaestus",cause="sandbox"}[1h])) >= 3

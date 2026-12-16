@@ -94,10 +94,17 @@ The [user guide](/user/privacy) describes the access controls in the current rel
 Display text keeps the full stop of the headline.
 A browser title drops it.
 
-Public copy says what Hephaestus is and does, in positive form.
-It states a limit only where a reader needs it to decide or act.
-It makes no roadmap promise and no outcome claim.
-One exception names a pilot, with its real state and no date: **FigJam: pilot in preparation. Not available yet.**
+**Copy rules**
+
+Public copy follows these rules:
+
+- Say what Hephaestus is and does. Write no negations.
+- Never say what Hephaestus is not.
+- Compare Hephaestus with no other tool or product.
+- Promise only what the current release does: no roadmap promise and no outcome claim.
+- State a limit only where a reader needs it to decide or act. Write it in positive form, such as "AI writes the feedback and can make mistakes."
+
+One line names a pilot, with its real state and no date: **FigJam: pilot in preparation.**
 This line appears only on [Integrations](/user/integrations#what-connects-to-a-workspace).
 
 Change that line when the state changes. Remove it when the pilot ends.
@@ -118,10 +125,12 @@ Product text does not claim what only a person can do: sponsor, advocate, protec
 It claims no outcome that research has not established.
 Do not write that Hephaestus is proven to improve practice, that it makes people learn faster, or give a learning gain.
 Do not write "your mentor", "has your back", or "cares about you".
-Hephaestus adds to reviewers and human mentors. It does not replace them.
+The one exception is the product headline, "Your personal AI mentor."
+Hephaestus adds to reviewers and human mentors.
 
 Every first-contact surface says that Hephaestus is software and can be wrong ([ADR 0124](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0124-hephaestus-gives-practice-feedback-with-a-conversation-and-practices-are-the-unit.md), Consequences).
-"Never a performance instrument" ([ADR 0125](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md)) is part of the category, and product text states it.
+"Never a performance instrument" ([ADR 0125](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0125-hephaestus-is-never-a-performance-instrument.md)) is part of the category.
+Product text states it in positive form: feedback serves the person whose work it describes.
 State only the access rules of the current release, as [Privacy](/user/privacy#who-can-see-what) gives them.
 
 ## Writing feedback
@@ -366,7 +375,7 @@ Hephaestus never sends an open question as feedback.
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
 | **Decision** | An admin action on feedback: approve, reject, withdraw or restore. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
-| **Disagreement** | A response that says the feedback is wrong and gives a reason. | dispute, disputed |
+| **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
 | **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
 
 ### Destinations
@@ -392,7 +401,7 @@ Unknown visibility never permits an automatic repeat write.
 A decision to withdraw feedback does not change its observations.
 Restore reverses the withdrawal if the feedback remains eligible.
 A disagreement does not change an observation or a standing by itself.
-An admin can inspect it and mark an observation incorrect.
+No staff surface shows it, its note or its existence (ADR 0164, amendment of 2026-12-05).
 Removing a usefulness answer does not remove the developer's disagreement.
 
 ## People and product surfaces
@@ -405,7 +414,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Identity** | A provider login linked to an account. |  |
 | **Review setup** | Proposed (ADR 0165, ADR 0167): a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
 | **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Its current members can read that work's reviews. A provider team is a different thing. |  |
-| **Team project join link** | A link that a workspace admin makes for one team project. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |
+| **Team project join link** | A link that a workspace admin makes for one team project. It stops working 30 days after it was made. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |
 | **Team placement** | Planned: a workspace admin's entry that places one person in one team project before the person joins. It names a login provider and the identifier that this provider gives the person, such as a university ID. When the person signs in with that provider, Hephaestus adds them to the team once. Assign means to choose a model, so this is not an assignment. | team assignment, roster entry |
 | **Project review page** | Proposed (ADR 0167): the page for one review of a team project's work. It shows the feedback, its evidence, the changes since the last review, an optional next step and team decision, and the **review discussion**. The review discussion is one thread for each review. In it, members ask about the review's observations under their own names. The current members of the team project can see the page. "Team place" is an internal name only. | team place, team chat, group conversation |
 | **Team board** | Proposed (ADR 0165): a FigJam board or a Figma design that a team project submits. A review reads the submitted version as Hephaestus stored it. | team.board |

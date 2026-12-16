@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.util.Base64;
@@ -131,8 +132,16 @@ public class CookieOAuth2AuthorizationRequestRepository
     public @Nullable OAuth2AuthorizationRequest removeAuthorizationRequest(
             HttpServletRequest request, HttpServletResponse response) {
         OAuth2AuthorizationRequest loaded = loadAuthorizationRequest(request);
-        if (loaded != null) {
-            clear(response);
+        if (loaded == null) {
+            return null;
+        }
+        clear(response);
+        // Spring matches all registrations on one wildcard route. Only the exact callback path
+        // sealed at the start of this flow may reach the code exchange (RFC 9700 § 4.4.2.2).
+        String redirectUri = loaded.getRedirectUri();
+        if (redirectUri == null
+                || !request.getRequestURI().equals(URI.create(redirectUri).getRawPath())) {
+            return null;
         }
         return loaded;
     }

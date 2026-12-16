@@ -40,11 +40,15 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -126,6 +130,54 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
                         new ActionRequest.Options(developerId, 8, null, null, new RestoreScope.Target(TARGET, AT)))));
         assertThat(ActionTestSupport.claimLane(jdbc, mapper, lane, context))
                 .hasValueSatisfying(attempt -> assertThat(attempt.id()).isEqualTo(later));
+    }
+
+    /**
+     * The person withdrew the copy from its card while its write was uncertain. The restore check finds both started
+     * copies on the work, so the withdrawal queues their retraction, and the command waits for it.
+     */
+    @Test
+    void shouldQueueTheRetractionAndKeepThePendingWithdrawWhenTheRestoreCheckRecoversTheStartedCopies() {
+        prepare(true);
+        long workspaceId = workspace.getId();
+        var uncertain = leaveBothCopiesUncertain();
+        var reconciling = reconcilingSend(uncertain);
+        UUID operationId = pendingWithdraw();
+        markHistory(
+                TARGET,
+                List.of(
+                        startedMarker(children().getFirst()),
+                        startedMarker(children().get(1))));
+
+        settle(reconciling, markerReader, () -> {}).run();
+
+        assertThat(action(reconciling)).containsEntry("restore_outcome", "FOUND");
+        assertThat(resolution(uncertain)).isEqualTo("FOUND");
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+            assertThat(copy.getExternalRef()).isNotNull();
+        });
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_action WHERE workspace_id=? AND starts_with(idempotency_key, ?)"
+                                + " AND idempotency_key LIKE '%:RETRACT' AND ended_at IS NULL",
+                        Long.class, workspaceId, FeedbackSendQueue.lane(feedbackId) + ":"))
+                .as("the withdrawal queues the retraction of the recovered copies")
+                .isOne();
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForMap(
+                                "SELECT state,reason,settled_at FROM card_command WHERE workspace_id=? AND operation_id=?",
+                                workspaceId,
+                                operationId))
+                .containsEntry("state", "PENDING")
+                .containsEntry("reason", null)
+                .containsEntry("settled_at", null);
+        assertThat(jdbc.queryForObject(
+                        "SELECT action FROM feedback_decision WHERE workspace_id=? AND feedback_id=?"
+                                + " ORDER BY decided_at DESC, id DESC LIMIT 1",
+                        String.class,
+                        workspaceId,
+                        feedbackId))
+                .isEqualTo("WITHDRAW");
     }
 
     @Test
@@ -321,6 +373,47 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         int generation = Objects.requireNonNull(original.gen()) + 1;
         var newerKey = deliveryKey(TARGET, FeedbackSendAction.POST, generation);
         return marker(TARGET, newerKey, generation, Objects.requireNonNull(original.part()));
+    }
+
+    /**
+     * The rows that the card's {@code WITHDRAW} stores for the copy: the person's decision and the open command of a
+     * practice-page card.
+     */
+    private UUID pendingWithdraw() {
+        long workspaceId = workspace.getId();
+        UUID page = feedback.saveAndFlush(Feedback.builder()
+                        .id(UUID.randomUUID())
+                        .workspaceId(workspaceId)
+                        .reviewId(reviewId)
+                        .developerId(developerId)
+                        .destination(FeedbackDestination.PRACTICE_PAGE)
+                        .state(FeedbackState.DELIVERED)
+                        .body("Add a focused regression test.")
+                        .createdAt(AT)
+                        .deliveredAt(AT)
+                        .build())
+                .getId();
+        Instant confirmedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        jdbc.update(
+                "INSERT INTO feedback_decision(id,workspace_id,feedback_id,action,actor_account_id,note,decided_at)"
+                        + " VALUES(?,?,?,'WITHDRAW',?,'Withdrawn from the practice page.',?)",
+                UUID.randomUUID(),
+                workspaceId,
+                feedbackId,
+                developerId,
+                Timestamp.from(confirmedAt));
+        UUID operationId = UUID.randomUUID();
+        // Its row security needs the workspace owner context that a card request sets, so the fixture writes as owner.
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO card_command(operation_id,workspace_id,feedback_id,copy_feedback_id,command,state,"
+                                + "confirmed_at) VALUES(?,?,?,?,'WITHDRAW','PENDING',?)",
+                        operationId,
+                        workspaceId,
+                        page,
+                        feedbackId,
+                        Timestamp.from(confirmedAt));
+        return operationId;
     }
 
     /** Holds the restore barrier, rechecks the feedback, and returns the send that reconciles {@code uncertain}. */

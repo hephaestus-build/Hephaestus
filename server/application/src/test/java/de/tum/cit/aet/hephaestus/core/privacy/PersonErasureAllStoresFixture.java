@@ -530,6 +530,7 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("review", Map.of("id", priorReview)));
         seeded.add(new SeededRow("result", Map.of("id", priorResult)));
         seeded.add(new SeededRow("problem", Map.of("id", priorProblem)));
+        seedMigratedResult(person);
         row(
                 "problem_lineage",
                 "workspace_id",
@@ -1782,6 +1783,37 @@ final class PersonErasureAllStoresFixture {
         Map<String, Object> keys = new HashMap<>();
         for (String key : keyNames) keys.put(key, Objects.requireNonNull(values.get(key)));
         seeded.add(new SeededRow(table, Map.copyOf(keys)));
+    }
+
+    /**
+     * A result of migrated history, of no developer, in the person's workspace, with a mark. It has no copy record,
+     * so the erasure clears its text and its mark's text and keeps the rows.
+     */
+    private void seedMigratedResult(Subject person) {
+        UUID migrated = UUID.randomUUID();
+        UUID mark = UUID.randomUUID();
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())))
+                .executeWithoutResult(status -> {
+                    // Only the 1.0 upgrade wrote migrated results, past the guard that refuses a new one.
+                    jdbc.execute("SET LOCAL session_replication_role=replica");
+                    jdbc.update("""
+                            INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
+                              || jsonb_build_object('id', ?::text, 'person_account_id', NULL, 'outcome', 'MET',
+                                'severity', NULL, 'summary', ?::text, 'explanation', ?::text,
+                                'evidence', jsonb_build_object('quote', ?::text), 'example', NULL,
+                                'evidence_version', 0, 'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
+                            FROM result r WHERE r.id=? AND r.workspace_id=?
+                            """, migrated.toString(), CANARY, CANARY, CANARY, person.result(), person.workspace());
+                    jdbc.update(
+                            "INSERT INTO result_mark(id,workspace_id,result_id,kind,reason,created_at)"
+                                    + " VALUES (?,?,?,'INCORRECT',?,now())",
+                            mark,
+                            person.workspace(),
+                            migrated,
+                            CANARY);
+                });
+        seeded.add(new SeededRow("result", Map.of("id", migrated)));
+        seeded.add(new SeededRow("result_mark", Map.of("id", mark)));
     }
 
     private List<String> strings(String sql, Object... arguments) {

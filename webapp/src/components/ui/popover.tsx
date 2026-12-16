@@ -18,6 +18,19 @@ import {
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
 
+/**
+ * **Use it** for a short explanation or action next to the control that opens it.
+ * **Not for** a plain hint on focus. Use Tooltip for a hint or Dialog for a focused task.
+ *
+ * The content supplies any empty, loading or error message.
+ * Set `focusableWhenDisabled` on a disabled trigger to keep it in the tab order.
+ * PopoverClose dismisses the popup and restores focus to its trigger.
+ *
+ * Do: give the popup a title and an action that closes it.
+ * Don't: put a long workflow in a panel that closes when focus leaves.
+ *
+ * [ARIA dialog role](https://www.w3.org/TR/wai-aria-1.2/#dialog) · [APG for modal popovers](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/) · [UI SDK](https://ui-sdk.dev/docs/components/popover)
+ */
 function Popover({
 	onOpenChange,
 	onOpenChangeComplete,
@@ -35,6 +48,7 @@ function Popover({
 	);
 }
 
+/** Opens the popup and anchors its position. */
 function PopoverTrigger(props: React.ComponentProps<typeof PopoverTriggerPrimitive>) {
 	return <PopoverTriggerPrimitive {...props} />;
 }
@@ -45,6 +59,7 @@ const POPOVER_MOTION = {
 	fade: "transition-opacity duration-150 ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-instant:transition-none",
 } as const;
 
+/** Positions the dialog beside the trigger or presents it as a sheet. */
 function PopoverContent({
 	className,
 	motion = "default",
@@ -73,6 +88,7 @@ function PopoverContent({
 	);
 }
 
+/** Groups the title with the supporting explanation. */
 function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
@@ -83,6 +99,7 @@ function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
+/** Names the popup for readers and screen readers. */
 function PopoverTitle({
 	className,
 	...props
@@ -90,6 +107,7 @@ function PopoverTitle({
 	return <PopoverTitlePrimitive className={cn("font-medium", className)} {...props} />;
 }
 
+/** Adds context to the popup title. */
 function PopoverDescription({
 	className,
 	...props

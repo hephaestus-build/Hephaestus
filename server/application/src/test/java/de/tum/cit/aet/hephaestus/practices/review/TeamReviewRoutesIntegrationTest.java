@@ -324,6 +324,7 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(review.path("practices").size()).isZero();
         assertThat(absent(review.path("results"))).isTrue();
         assertThat(review.path("coverage").size()).isZero();
+        assertThat(absent(review.path("progress"))).isTrue();
         assertThat(review.path("item").path("label").asString()).isEqualTo("Team work");
         assertThat(absent(review.path("item").path("title"))).isTrue();
     }

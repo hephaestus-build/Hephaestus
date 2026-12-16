@@ -50,7 +50,7 @@ const workingLabel = "Working…";
  * The step in progress, named for each action label that can be pending. UI SDK's toast action has
  * no field for it. A label missing here shows the generic word, never a guessed verb form.
  */
-const pendingLabels: Record<string, string> = { Undo: "Undoing…" };
+const pendingLabels: Record<string, string> = { Retry: "Retrying…", Undo: "Undoing…" };
 
 function pendingLabel(label: ReactNode) {
 	return (typeof label === "string" ? pendingLabels[label] : undefined) ?? workingLabel;
