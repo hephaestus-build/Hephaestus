@@ -88,7 +88,8 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
    Editor hosts without a redirect use [pairing](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md).
    Enforced by: `ClientSessionIntegrationTest` and `HostClientSessionIntegrationTest`.
 10. **The signed-in app and API use the instance host.** The workspace address is `/w/<slug>` there.
-    An optional workspace host serves only the signed-out public page. Switching workspace stays on one origin ([ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md)).
+    An optional workspace host redirects each `GET` or `HEAD` request to the instance host with HTTP 308. Other methods return HTTP 404.
+    This includes a redirect for `/`. [ADR 0155](0155-one-app-origin-and-a-workspace-host-serves-only-the-public-page.md#amendment-of-2026-11-30-only-a-read-moves-and-the-public-page-follows) reserves the signed-out public page for a later change.
     Enforced by: `WebAppIntegrationTest#shouldMoveEveryPathOfAWorkspaceHostToTheInstanceHost` and `#shouldGrantAWorkspaceHostNoCrossOriginAccess`.
 11. **Membership belongs to the account.** `membership_pkey (account_id, workspace_id)` has a foreign key to `account`.
     A member needs no linked identity. Read the role from the database on each request.
@@ -101,7 +102,8 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
     [Recovery](../admin/passkeys.mdx) replaces credentials and grants no admin access.
     Enforced by: `PasskeyLifecycleIntegrationTest#shouldDenyOAuthOnlyInstanceAdminWhileKeepingEnrollmentAvailable`, `#shouldConsumeEnrollmentChallengeEvenWhenCredentialIsInvalid`, `#shouldRestrictRecoveryAndConsumeCodesOnce` and `AdminPasskeyScopeArchitectureTest`.
 14. **Sensitive actions require a recent sign-in.** The [gate](../contributor/instance-admin.mdx#recent-sign-in-gate) applies to high-risk instance administration, identity links and changes that grant or remove workspace ownership.
-    An owner may lower their own role without it. Ending another session requires a recent sign-in. Signing out of the current session does not.
+    An owner may lower their own role without it. The gate also covers workspace deletion and changes to where a workspace edits its practices.
+    Ending another session requires a recent sign-in. Signing out of the current session does not.
     The window is `hephaestus.auth.step-up-max-age`. A stale sign-in returns HTTP 403 with `step_up_required`.
     Enforced by: `RecentSignInByDefaultArchTest` and `StepUpGateIntegrationTest#aStaleAdminIsAskedToConfirmAccessAndTheRoleIsUnchanged`.
     `StepUpGateIntegrationTest#shouldAskAStaleSessionToConfirmAccessBeforeItSignsOutEveryOtherSession` checks session revocation.

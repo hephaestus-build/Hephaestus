@@ -7,9 +7,9 @@
 
 **Amends:** [ADR 0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md)
 
-**Relates to:** [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rule 1 incorporates this amendment.
-
 **Builds on:** [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md)
+
+**Relates to:** [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rules 1 and 4 include Figma sign-in and identity links.
 
 ## Context
 
@@ -73,7 +73,7 @@ Figma's OAuth is OAuth 2.0. `GET /v1/me` returns the user's `id`, `handle`, `img
 - **ADR 0088, rule 1.** Figma joins GitHub, GitLab and OIDC as a provider that signs in. Unlike them, it creates an account only when its operator setting allows it.
 - **ADR 0175, "Already priced and declined".** The entry "Figma OAuth, or a new identity provider" no longer holds for Figma OAuth. Its reason was a sign-in outside the Hephaestus account. A Figma sign-in is now one of the account's identities, under ADR 0088 rules 3 and 4. The code pick, the `FIGMA_PLUGIN` session and its refresh do not change.
 
-Both ADRs carry this ADR in their `**Amended by:**` lines. [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) now states the sign-in rules together.
+ADR 0175 lists this change in its `**Amended by:**` line. ADR 0088 keeps the same record in its history.
 
 ## Consequences
 

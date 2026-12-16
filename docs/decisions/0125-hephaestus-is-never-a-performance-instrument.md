@@ -13,7 +13,7 @@
 
 **Builds on:** ADR 0124 (proposed in #4866)
 
-**Relates to:** ADR 0141 and ADR 0149 (proposed in #4868), research datasets and delivery experiments. ADR 0139 (proposed in #4865), delivery decisions. [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rule 16 incorporates this amendment.
+**Relates to:** ADR 0141 and ADR 0149 (proposed in #4868), research datasets and delivery experiments. ADR 0139 (proposed in #4865), delivery decisions. [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rule 16 incorporates the removal of the read-only admin view.
 
 ## Context
 

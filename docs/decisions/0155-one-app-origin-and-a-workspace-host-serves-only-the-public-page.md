@@ -8,7 +8,7 @@
 
 **Builds on:** [ADR 0070](0070-1-0-is-a-cutover-release.md) (1.0 is a cutover), [ADR 0126](0126-a-person-has-one-relationship-and-a-personal-space.md) (the personal space), [ADR 0131](0131-a-person-has-one-conversation-in-each-workspace-and-its-answers-stream.md) (the cross-workspace view, item 4)
 
-**Relates to:** [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md) and [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (the public activity page), [ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md) (the wildcard certificate), [ADR 0111](0111-the-docs-site-is-a-static-fumadocs-build-on-astro.md) (the theme cookie). [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rule 10 incorporates this amendment.
+**Relates to:** [ADR 0052](0052-activity-sorts-by-contributions-and-can-be-public.md) and [ADR 0093](0093-members-see-activity-a-workspace-can-publish-its-public-work-and-private-practice-feedback-has-one-reader.md) (the public activity page), [ADR 0091](0091-the-signed-helm-chart-is-the-only-supported-deployment-and-one-host-runs-it-on-k3s.md) (the wildcard certificate), [ADR 0111](0111-the-docs-site-is-a-static-fumadocs-build-on-astro.md) (the theme cookie). [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rule 10 states which host serves the signed-in app.
 
 ## Context
 
