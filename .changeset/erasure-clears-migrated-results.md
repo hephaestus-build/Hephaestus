@@ -21,4 +21,4 @@ ORDER BY c.workspace_id, c.feedback_id;
 
 [A feedback copy has an unresolved provider write](https://docs.hephaestus.build/admin/person-data-requests#a-feedback-copy-has-an-unresolved-provider-write) gives the steps.
 
-Result details show only the citations that name their source kind.
+The result sheet of a cleared result says that its evidence was withheld, not that nothing was quoted. A result whose citations do not all name their source kind shows no evidence, and a problem shows only the citations that name one.

@@ -231,7 +231,7 @@ public class PersonDataService {
                 // replays a resolution.
                 requireExternalRemoval(selections(r), id, scope(r), resolved);
             } catch (PersonDataCopyUnresolved unresolved) {
-                // The erasure keeps waiting with its hold and its rebuilt selection, and Resume names the copy again.
+                // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
                 requests.saveAndFlush(r);
                 ListedCopies.stopped(meters, id, unresolved);

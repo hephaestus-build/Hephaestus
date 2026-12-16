@@ -401,6 +401,11 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAMigratedResultWithheldWhenItsSourceKindsAreNotRecorded() {
         var migrated = migrated(otherDeveloper);
         asOwnerOfHistory(() -> jdbc.update("UPDATE result SET source_kinds=NULL WHERE id=?", migrated.getId()));
+        var named = results.findByIdAndWorkspaceId(migrated.getId(), migrated.getWorkspaceId())
+                .orElseThrow();
+        assertThat(presentation.evidence(named, true))
+                .as("its citations name their sources before the erasure")
+                .isNotNull();
 
         erase(person());
 
@@ -410,9 +415,11 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(Result.sourceKinds(mapper.readTree(evidence), null)).isNull();
         var erased = results.findByIdAndWorkspaceId(migrated.getId(), migrated.getWorkspaceId())
                 .orElseThrow();
-        assertThat(Objects.requireNonNull(presentation.evidence(erased, true)).citations())
-                .as("a client reads no citation without its source kind")
-                .isEmpty();
+        assertThat(presentation.evidence(erased, true))
+                .as("a readable result whose citation names no source kind serves no evidence, so the sheet says it"
+                        + " was withheld")
+                .isNull();
+        assertThat(presentation.example(erased, true)).isNull();
     }
 
     @Test
