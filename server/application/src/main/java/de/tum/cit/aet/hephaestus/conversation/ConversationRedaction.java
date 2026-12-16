@@ -213,8 +213,8 @@ public class ConversationRedaction {
      * Erases the copies an attempt just appended that read an entry erased or edited since the attempt started: a
      * {@code search_conversation} result that quotes one, or a summary whose range holds one. An entry erased or edited
      * before the attempt started was in its path as it is now. It erases every entry that the attempt appended but its
-     * question when the attempt read words that were erased since. The caller holds the main conversation row of the
-     * attempt's tree.
+     * question when the attempt read words that were erased since. When an entry of its path was edited since, it also
+     * removes the stored reasoning of the attempt's tree. The caller holds the main conversation row of the attempt's tree.
      *
      * <p>A person erasure needs no check here: its step holds the context fence of each workspace it erases in and revokes
      * their sandboxes ({@link ConversationContextFence}), so an attempt there either ended before the step selected, or
@@ -243,6 +243,13 @@ public class ConversationRedaction {
                     .forEach(stale::add);
         }
         redactWithCopies(stale);
+        if (!appended.isEmpty()
+                && entries.editedInPathSince(attempt.getWorkspaceId(), attempt.getConversationId(), attemptStart)) {
+            // An edit erased words that the attempt may have read, and its reasoning can quote them. An edit leaves
+            // no lost source in the basis, and a plain answer is no copy, so only this drop removes that reasoning.
+            entries.dropReasoningInTreesOf(
+                    appended.stream().map(ConversationEntry::getId).toArray(UUID[]::new));
+        }
         return basisLost;
     }
 

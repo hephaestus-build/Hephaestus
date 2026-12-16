@@ -378,7 +378,9 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 "call-1",
                 "fetch_context",
                 JsonNodeFactory.instance.objectNode().put("path", "user.json"));
-        ((ArrayNode) step.path("message").path("content")).insert(0, reasoning("Before the read."));
+        ArrayNode stepContent = (ArrayNode) step.path("message").path("content");
+        stepContent.insert(0, reasoning("Before the read."));
+        ((ObjectNode) stepContent.get(stepContent.size() - 1)).put("thoughtSignature", "sealed-reasoning");
         ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Done.");
         ((ArrayNode) answer.path("message").path("content")).insert(0, reasoning("The result says: erased words."));
         turns.end(
@@ -418,7 +420,8 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 .extracting(entry -> String.valueOf(entry.getPayload()))
                 .noneMatch(payload -> payload.contains("The result says")
                         || payload.contains("Before the read.")
-                        || payload.contains("\"thinking\""));
+                        || payload.contains("\"thinking\"")
+                        || payload.contains("sealed-reasoning"));
         assertThat(entryRepository
                         .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
                                 workspace.getId(), turn.getId(), ConversationEntry.Kind.ANSWER)

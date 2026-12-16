@@ -53,7 +53,8 @@ class RedactionRemovesStoredReasoningMigrationTest {
                          '{"message":{"role":"assistant","content":[
                              {"type":"thinking","thinking":"It said: erased words."},{"type":"text","text":"Done."}]}}'),
                         ('00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-0000000000a1', NULL,
-                         '{"message":{"role":"assistant","content":[{"type":"thinking","thinking":"Only this."}]}}'),
+                         '{"message":{"role":"assistant","content":[{"type":"thinking","thinking":"Only this."},
+                             {"type":"toolCall","id":"call-1","name":"search","thoughtSignature":"sealed"}]}}'),
                         ('00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-0000000000a0', NULL,
                          '{"message":{"role":"toolResult","content":[{"type":"text","text":"A result."}]}}'),
                         ('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-0000000000a0', NULL,
@@ -82,7 +83,8 @@ class RedactionRemovesStoredReasoningMigrationTest {
                 liquibase.update(contexts, labels);
 
                 assertThat(content(connection, 2)).isEqualTo("[{\"text\": \"Done.\", \"type\": \"text\"}]");
-                assertThat(content(connection, 3)).isEqualTo("[]");
+                assertThat(content(connection, 3))
+                        .isEqualTo("[{\"id\": \"call-1\", \"name\": \"search\", \"type\": \"toolCall\"}]");
                 assertThat(content(connection, 4)).isEqualTo("[{\"text\": \"A result.\", \"type\": \"text\"}]");
                 assertThat(content(connection, 5)).isEqualTo("\"A plain answer.\"");
                 assertThat(content(connection, 6)).contains("Another tree.", "Kept.");

@@ -806,6 +806,8 @@ It also removes the `thoughtSignature` of a tool call, which is reasoning too.
 A redaction or an edit also removes stored reasoning (`dropReasoningInTreesOf`).
 It removes the reasoning of every assistant message in each conversation tree where it erases words.
 Reasoning written after a turn read an entry can hold the entry's words.
+A turn that ends after an edit of a message in its path removes the reasoning of its tree too.
+The stored reasoning includes the thought signature of a tool call.
 
 The server renders each question as a Pi user message with a prefix, for example `[Thu 2026-10-08 09:12 Europe/Berlin · Slack]`.
 The time zone is the developer's `account.time_zone`, or UTC.
