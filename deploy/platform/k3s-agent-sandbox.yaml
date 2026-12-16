@@ -6,7 +6,7 @@
 # lists. `scan-platform-images.ts --check-pins` downloads the release manifest, checks it against the
 # SHA-256 on the pin line, and finds no other change.
 #
-# pin: agent-sandbox v1.0.10 7cc1eca2fb45844b0ec0c35fc975340dc01af2994301ffa8bf05db1ad1e397ee
+# pin: agent-sandbox v1.0.14 7cabe92916d420097f3f540f4b7e8b5bd93fcd38ed9a159e00e8b8a5f9489a40
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -8787,6 +8787,10 @@ spec:
             type: object
           spec:
             properties:
+              readinessGracePeriodSeconds:
+                format: int32
+                minimum: 30
+                type: integer
               replicas:
                 default: 1
                 format: int32
@@ -9044,6 +9048,8 @@ metadata:
   namespace: agent-sandbox-system
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: agent-sandbox-controller
@@ -9056,7 +9062,7 @@ spec:
       - args:
         - --leader-elect=true
         - --extensions
-        image: registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.10@sha256:594f4853913bca2b336d0267fe0978445f1aaa5837ed23797e48e745c8d6b610
+        image: registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.14@sha256:31d7b52e203f7ee833e7d0050e2ba3a97be88c980387f7128c831798eb0a38d3
         name: agent-sandbox-controller
         securityContext:
           allowPrivilegeEscalation: false

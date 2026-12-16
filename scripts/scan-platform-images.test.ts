@@ -151,12 +151,13 @@ void test("the agent-sandbox pin names its release, its manifest checksum and on
 });
 
 /** A controller Deployment with extra pod spec lines, for the manifest comparison. */
-const deployment = (extra: string, image: string) =>
+const deployment = (extra: string, image: string, strategy = "") =>
 	[
 		"apiVersion: apps/v1",
 		"kind: Deployment",
 		"metadata: { name: agent-sandbox-controller }",
 		"spec:",
+		strategy,
 		"  template:",
 		"    spec:",
 		extra,
@@ -169,8 +170,17 @@ void test("the platform's agent-sandbox manifest may differ from its release onl
 	const upstream = Buffer.from(deployment("", "registry.k8s.io/x:v1"));
 	const pin = `# pin: agent-sandbox v1.0.0 ${createHash("sha256").update(upstream).digest("hex")}\n`;
 	const local = (extra: string) =>
-		pin + deployment(extra, `registry.k8s.io/x:v1@sha256:${"a".repeat(64)}`);
+		pin +
+		deployment(
+			extra,
+			`registry.k8s.io/x:v1@sha256:${"a".repeat(64)}`,
+			"  strategy: { type: Recreate }",
+		);
 	verifyAgentSandbox(upstream, local("      priorityClassName: system-cluster-critical"));
+	assert.throws(
+		() => verifyAgentSandbox(upstream, local("").replace("Recreate", "RollingUpdate")),
+		assert.AssertionError,
+	);
 	assert.throws(
 		() => verifyAgentSandbox(upstream, local("      hostNetwork: true")),
 		assert.AssertionError,

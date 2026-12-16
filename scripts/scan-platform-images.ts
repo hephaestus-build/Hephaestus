@@ -118,7 +118,7 @@ export function agentSandboxPin(source: string) {
  * The manifest without the changes that k3s-agent-sandbox.yaml makes to the controller's Deployment
  * (docs/contributor/release-management.mdx § Platform pins lists them). Anything else must be upstream's.
  */
-export function withoutPlatformChanges(source: string): unknown[] {
+function controllerManifest(source: string, origin: "platform" | "upstream"): unknown[] {
 	return parseAllDocuments(source).map((document) => {
 		if (document.errors.length > 0) {
 			throw new Error("Invalid agent-sandbox YAML");
@@ -127,10 +127,13 @@ export function withoutPlatformChanges(source: string): unknown[] {
 		if (!isRecord(resource) || resource.kind !== "Deployment") {
 			return resource;
 		}
-		const pod = asRecord(
-			asRecord(asRecord(resource.spec, "spec").template, "template").spec,
-			"pod",
-		);
+		const spec = asRecord(resource.spec, "spec");
+		if (origin === "platform") {
+			// A controller upgrade must stop the old selector reconciler before starting the new one.
+			assert.deepEqual(spec.strategy, { type: "Recreate" });
+			delete spec.strategy;
+		}
+		const pod = asRecord(asRecord(spec.template, "template").spec, "pod");
 		delete pod.priorityClassName;
 		delete pod.securityContext;
 		for (const container of asArray(pod.containers, "containers")) {
@@ -151,8 +154,8 @@ export function verifyAgentSandbox(upstream: Uint8Array, source: string): void {
 	}
 	// assert's own message names the first field that differs.
 	assert.deepEqual(
-		withoutPlatformChanges(source),
-		withoutPlatformChanges(Buffer.from(upstream).toString("utf8")),
+		controllerManifest(source, "platform"),
+		controllerManifest(Buffer.from(upstream).toString("utf8"), "upstream"),
 	);
 }
 
