@@ -34,10 +34,13 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -134,6 +137,34 @@ class LoginProviderServiceTest extends BaseUnitTest {
                 "client-secret",
                 scopes,
                 null);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldNotWriteFigmaProvidersFromASeedOrAdminRequest(CapturedOutput output) {
+        var type = LoginProvider.ProviderType.FIGMA;
+        var seed = new AuthProperties.LoginProviderSeed(type, "https://figma.example", "client", "secret", "Figma");
+        var providers = service(Map.of("figma", seed));
+        providers.seedFromEnvOnStartup();
+        assertThat(output).contains("FIGMA is not available in this version").doesNotContain("base URL");
+        assertThatThrownBy(() -> providers.create(new LoginProviderService.Draft(
+                        "figma", type, "Figma", seed.baseUrl(), "client", "secret", "read", null)))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void refusesToEnableAStoredFigmaProvider() {
+        var provider = new LoginProvider();
+        provider.setType(LoginProvider.ProviderType.FIGMA);
+        provider.setEnabled(false);
+        when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(provider));
+        assertThatThrownBy(() -> adminService()
+                        .update("figma", new LoginProviderService.Patch(null, null, null, null, null, true, null)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("unavailable");
+        assertThat(provider.isEnabled()).isFalse();
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test

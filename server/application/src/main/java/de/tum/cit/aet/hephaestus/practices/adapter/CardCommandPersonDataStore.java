@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +12,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** A request spans workspaces. It keeps its account binding throughout selection, export and erasure. */
 record CardCommandPersonDataStore(
-        NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, PersonIdentityResolver identities, String feedbackIds)
+        NamedParameterJdbcTemplate jdbc, ObjectMapper mapper, PersonBindings bindings, String feedbackIds)
         implements PersonDataContributor {
 
     @Override
@@ -26,7 +25,7 @@ record CardCommandPersonDataStore(
         return new PersonDataSelection(jdbc.query(
                 "SELECT operation_id, workspace_id FROM public.card_command_keys(ARRAY(" + feedbackIds
                         + ")) ORDER BY operation_id",
-                CopyingPersonDataStore.bindings(scope, mapper, identities),
+                bindings.of(scope, mapper),
                 (rs, row) -> new PersonDataSelection.RowKey(Map.of(
                         "operation_id", Objects.requireNonNull(rs.getString(1)),
                         "workspace_id", Objects.requireNonNull(rs.getString(2))))));

@@ -31,13 +31,23 @@ import org.jspecify.annotations.Nullable;
     @JsonSubTypes.Type(value = ConnectionConfig.GitLabConfig.class, name = "GITLAB"),
     @JsonSubTypes.Type(value = ConnectionConfig.SlackConfig.class, name = "SLACK"),
     @JsonSubTypes.Type(value = ConnectionConfig.OutlineConfig.class, name = "OUTLINE"),
+    @JsonSubTypes.Type(value = ConnectionConfig.FigmaConfig.class, name = "FIGMA"),
 })
 public sealed interface ConnectionConfig
         permits ConnectionConfig.GitHubAppConfig,
                 ConnectionConfig.GitHubPatConfig,
                 ConnectionConfig.GitLabConfig,
                 ConnectionConfig.SlackConfig,
-                ConnectionConfig.OutlineConfig {
+                ConnectionConfig.OutlineConfig,
+                ConnectionConfig.FigmaConfig {
+    /** Figma has no provider installation or workspace sync streams. */
+    record FigmaConfig() implements ConnectionConfig {
+        @Override
+        public Set<String> enabledStreams() {
+            return Set.of();
+        }
+    }
+
     default ConnectionConfig updatedBy(UnaryOperator<ConnectionConfig> mutator) {
         ConnectionConfig next = Objects.requireNonNull(mutator.apply(this), "Connection config");
         if (!next.getClass().equals(getClass()))

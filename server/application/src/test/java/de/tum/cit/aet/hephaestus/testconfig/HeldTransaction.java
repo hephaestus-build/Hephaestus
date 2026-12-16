@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -55,6 +56,14 @@ public final class HeldTransaction {
     /** Commits once {@code other} waits for this transaction or has finished without it. */
     public void commitAfter(CompletableFuture<?> other) throws Exception {
         commitAfter(other, () -> {});
+    }
+
+    /** The statements that wait for this transaction's locks now. */
+    public List<String> blockedStatements() {
+        return jdbc.query(
+                "SELECT query FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+                (row, number) -> Objects.requireNonNullElse(row.getString(1), ""),
+                backendPid);
     }
 
     /** Inspects another writer while it waits, then releases this transaction even if the inspection fails. */

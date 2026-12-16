@@ -239,7 +239,7 @@ These counters fence stale work.
 | Slack level epoch | The person's Slack route (ADR 0123 decision 5) | A change of the Slack detail level | A queued Slack effect or a Full-derived run, before the model call, the commit and the send |
 | Revocation generation | A revoked source (ADR 0128 decision 2) | The revocation of that source | A derived record that cites it. It is stale at the next read and never shapes an answer. |
 | Scope epoch | The account stream (ADR 0134 decision 7, ADR 0135 decision 5) | An authority narrowing | Every stream frame carries it, as the [sync envelope](./practice-review-glossary.mdx#shared-rules-planned) says. The gateway drops an answer delta of an older epoch. |
-| Feed epoch | The change feed (ADR 0135 decision 5) | A restore replaces every feed epoch (ADR 0140) | A client resume across a restore. The client gets `must-refetch` and reads again. |
+| Feed epoch | The change feed (ADR 0135 decision 5) | A restore records `restored_at`, and a later feed uses it as its epoch base (ADR 0140, update of 2026-12-09) | A client resume across a restore. The client gets `must-refetch` and reads again. |
 | Card revision | The item card (ADR 0150 decision 2) | Each change of the rows behind the card | A Slack card post. An update goes only to a post with a lower revision (ADR 0123 decision 6). |
 
 A contact change, such as Pause or quiet hours, bumps no counter. The contact policy checks it at send.
