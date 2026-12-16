@@ -107,17 +107,29 @@ function AdminCatalogPage() {
 		void queryClient.invalidateQueries({ queryKey: getInstanceCatalogQueryKey() });
 	};
 
-	const onPracticeStatusSettled = (slug: string, offered: boolean, successMessage?: string) => ({
+	const onPracticeStatusSettled = (practice: CatalogPractice, offered: boolean) => ({
 		onSuccess: (updated: CatalogPractice) => {
-			queryClient.setQueryData(detailKey("practice", slug), updated);
+			queryClient.setQueryData(detailKey("practice", practice.slug), updated);
 			invalidateCatalog();
-			toast.success(
-				successMessage ??
-					(offered ? "Practice included for workspaces" : "Practice excluded from workspaces"),
-			);
+			if (offered) {
+				toast.success(
+					availabilityMessage(
+						practice,
+						queryClient.getQueryData<Catalog>(getInstanceCatalogQueryKey())?.groups ?? [],
+					) ?? "Practice included for workspaces",
+				);
+				return;
+			}
+			toast.success("Practice excluded from workspaces", {
+				description: practice.offered
+					? "Workspace admins can no longer add it. Existing workspace copies do not change."
+					: "It stays excluded when its group is included again. Existing workspace copies do not change.",
+				duration: Number.POSITIVE_INFINITY,
+				action: { label: "Undo", onAction: () => setPracticeStatus(updated, true) },
+			});
 		},
 		onError: (error: unknown) => {
-			queryClient.removeQueries({ queryKey: detailKey("practice", slug), exact: true });
+			queryClient.removeQueries({ queryKey: detailKey("practice", practice.slug), exact: true });
 			invalidateCatalog();
 			toast.error(
 				problemStatusOf(error) === 412
@@ -148,6 +160,15 @@ function AdminCatalogPage() {
 	const updatePracticeStatus = useMutation(
 		filedUnder(PRACTICE_STATUS_KEY, setCatalogPracticeStatusMutation()),
 	);
+	const setPracticeStatus = (practice: CatalogPractice, offered: boolean) =>
+		updatePracticeStatus.mutate(
+			{
+				path: { slug: practice.slug },
+				headers: { "If-Match": `"${practice.etag}"` },
+				body: { excluded: !offered },
+			},
+			onPracticeStatusSettled(practice, offered),
+		);
 	const updateGroupStatus = useMutation(
 		filedUnder(GROUP_STATUS_KEY, setCatalogGroupStatusMutation()),
 	);
@@ -256,20 +277,7 @@ function AdminCatalogPage() {
 						resetScroll: false,
 					});
 				}}
-				onPracticeStatusChange={(practice: CatalogPractice, offered) => {
-					updatePracticeStatus.mutate(
-						{
-							path: { slug: practice.slug },
-							headers: { "If-Match": `"${practice.etag}"` },
-							body: { excluded: !offered },
-						},
-						onPracticeStatusSettled(
-							practice.slug,
-							offered,
-							offered ? availabilityMessage(practice, catalogQuery.data.groups) : undefined,
-						),
-					);
-				}}
+				onPracticeStatusChange={setPracticeStatus}
 				onGroupStatusChange={(group: CatalogGroup, offered) =>
 					updateGroupStatus.mutate(
 						{
