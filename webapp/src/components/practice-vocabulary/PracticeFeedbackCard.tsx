@@ -1,4 +1,3 @@
-import { Meter, MeterTrack, MeterValue } from "@ui-sdk/react/meter";
 import { ArrowRightIcon, CheckIcon, ClockIcon, FootprintsIcon, PackageIcon } from "lucide-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useId } from "react";
 
@@ -21,6 +20,7 @@ import {
 	pillClasses,
 	UNASSIGNED_GROUP_VISUAL,
 } from "@/components/practice-vocabulary/group-visuals";
+import { Meter, MeterSegments, MeterTrack, MeterValue } from "@/components/ui/meter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDay, formatDayTime, formatShortDay } from "@/lib/dates";
@@ -816,24 +816,15 @@ function CleanMeter({
 		"aria-label": "Clean work in a row",
 		"aria-describedby": description === undefined ? undefined : descriptionId,
 		getValueLabel: () => label,
-		className: cn(
-			"flex w-full flex-col gap-1.5 rounded-sm",
-			description !== undefined && FOCUS_RING,
-		),
+		size: "sm",
+		tone: "success",
+		className: "w-full",
 	} satisfies ComponentProps<typeof Meter>;
 	const parts = (
 		<>
-			<MeterValue className="text-xs text-muted-foreground tabular-nums">{label}</MeterValue>
-			<MeterTrack className="flex h-2 min-w-24 gap-1">
-				{Array.from({ length: cleanNeeded }, (_, index) => (
-					<span
-						key={index}
-						className={cn(
-							"h-2 flex-1 rounded-full",
-							index < cleanCount ? "bg-success" : "bg-border",
-						)}
-					/>
-				))}
+			<MeterValue>{label}</MeterValue>
+			<MeterTrack className="min-w-24">
+				<MeterSegments />
 			</MeterTrack>
 		</>
 	);

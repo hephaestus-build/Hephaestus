@@ -1,12 +1,19 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { Meter, MeterIndicator, MeterLabel, MeterTrack, MeterValue } from "@/components/ui/meter";
+import {
+	Meter,
+	MeterIndicator,
+	MeterLabel,
+	MeterSegments,
+	MeterTrack,
+	MeterValue,
+} from "@/components/ui/meter";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: Meter,
-	subcomponents: { MeterLabel, MeterValue, MeterTrack, MeterIndicator },
+	subcomponents: { MeterLabel, MeterValue, MeterTrack, MeterIndicator, MeterSegments },
 	tags: ["autodocs"],
 	globals: { viewport: { value: "reflow" } },
 	args: { value: 40, locale: "en-US" },
@@ -65,6 +72,7 @@ export const FullQuota = meta.story({
 /** A custom track replaces the default fill and keeps one accessible reading. */
 export const Segmented = meta.story({
 	args: {
+		tone: "success",
 		value: 2,
 		min: 0,
 		max: 3,
@@ -76,17 +84,8 @@ export const Segmented = meta.story({
 			<MeterValue>
 				{args.value} of {args.max}
 			</MeterValue>
-			<MeterTrack className="h-2 gap-1 bg-transparent">
-				{Array.from({ length: args.max ?? 3 }, (_, index) => (
-					<span
-						key={index + 1}
-						className={
-							index < args.value
-								? "h-full flex-1 rounded-full bg-success"
-								: "h-full flex-1 rounded-full bg-muted"
-						}
-					/>
-				))}
+			<MeterTrack>
+				<MeterSegments />
 			</MeterTrack>
 		</Meter>
 	),
@@ -95,7 +94,10 @@ export const Segmented = meta.story({
 		await expect(meter).toHaveAttribute("aria-valuenow", "2");
 		await expect(meter).toHaveAttribute("aria-valuetext", "2 of 3 reviews");
 		await expect(meter.querySelectorAll('[data-slot="meter-track"]')).toHaveLength(1);
-		await expect(meter.querySelectorAll('[data-slot="meter-track"] > span')).toHaveLength(3);
+		await expect(meter.querySelectorAll('[data-slot="meter-segment"]')).toHaveLength(3);
+		await expect(meter.querySelectorAll('[data-slot="meter-segment"][data-filled]')).toHaveLength(
+			2,
+		);
 		await expect(meter.querySelector('[data-slot="meter-indicator"]')).toBeNull();
 		await expectNoPageOverflow();
 	},
@@ -103,3 +105,32 @@ export const Segmented = meta.story({
 
 /** The reading and its fill stay visible in the dark theme. */
 export const DarkMode = meta.story({ ...Default.input, globals: { theme: "dark" } });
+
+/** The small meter stacks the reading above a track. The first segment starts at the minimum. */
+export const Small = meta.story({
+	args: { size: "sm", min: 1, max: 5, value: 3, format: { style: "decimal" } },
+	render: (args) => (
+		<Meter {...args}>
+			<MeterLabel>Confidence</MeterLabel>
+			<MeterValue />
+			<MeterTrack>
+				<MeterSegments />
+			</MeterTrack>
+		</Meter>
+	),
+	play: async ({ canvas }) => {
+		const meter = canvas.getByRole("meter", { name: "Confidence" });
+		await expect(meter).toHaveAttribute("aria-valuenow", "3");
+		await expect(meter.querySelectorAll('[data-slot="meter-segment"]')).toHaveLength(4);
+		await expect(meter.querySelectorAll('[data-slot="meter-segment"][data-filled]')).toHaveLength(
+			2,
+		);
+		const track = meter.querySelector('[data-slot="meter-track"]');
+		if (!track) {
+			throw new Error("Missing meter track");
+		}
+		await expect(track.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+			canvas.getByText("3").getBoundingClientRect().bottom,
+		);
+	},
+});
