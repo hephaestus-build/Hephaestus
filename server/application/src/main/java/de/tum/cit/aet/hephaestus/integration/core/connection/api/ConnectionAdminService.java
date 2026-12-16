@@ -218,7 +218,7 @@ public class ConnectionAdminService {
             CredentialBundle freshCredentials) {
         Set<String> enabledStreams = new HashSet<>();
         return switch (kind) {
-            case GITHUB -> throw new IllegalStateException(kind + " is never connected inline");
+            case GITHUB, FIGMA -> throw new IllegalStateException(kind + " is never connected inline");
             case GITLAB -> {
                 Connection previous = connectionRepository
                         .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)

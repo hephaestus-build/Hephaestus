@@ -93,7 +93,8 @@ public class ResultPresentation {
                 permitted ? child.getKey() : null,
                 permitted ? child.getExplanation() : null,
                 permitted
-                        ? json.convertValue(child.getCitations(), new TypeReference<List<EvidenceCitationDTO>>() {})
+                        ? named(json.convertValue(
+                                child.getCitations(), new TypeReference<List<EvidenceCitationDTO>>() {}))
                         : List.of(),
                 permitted && child.getBasis() != null ? json.convertValue(child.getBasis(), ClaimBasis.class) : null,
                 permitted ? child.getNextStep() : null);
@@ -188,14 +189,32 @@ public class ResultPresentation {
                 ownFeedback(r.getWorkspaceId(), List.of(r.facts())).getOrDefault(r.getId(), List.of()));
     }
 
+    /**
+     * The evidence of {@code r}. None when a citation of its evidence, its open questions or its example names no source
+     * kind: a migrated result can hold one, as can the empty citation that a person's erasure keeps to withhold a
+     * migrated result. A history read serves such a result's words, and its evidence stays withheld.
+     */
     public @Nullable ResultEvidenceDTO evidence(Result r, boolean permitted) {
-        return permitted && r.getEvidence() != null
+        return permitted && r.getEvidence() != null && namesItsSources(r)
                 ? json.convertValue(r.getEvidence(), ResultEvidenceDTO.class)
                 : null;
     }
 
+    private static boolean namesItsSources(Result r) {
+        return Result.sourceKinds(r.getEvidence(), r.getExample()) != null;
+    }
+
+    /** The citations of a problem that name their source kind, which every served citation does. */
+    private static List<EvidenceCitationDTO> named(List<EvidenceCitationDTO> citations) {
+        return citations.stream()
+                .filter(citation -> citation.sourceKind() != null)
+                .toList();
+    }
+
     public @Nullable ResultExampleDTO example(Result r, boolean permitted) {
-        return permitted && r.getExample() != null ? json.convertValue(r.getExample(), ResultExampleDTO.class) : null;
+        return permitted && r.getExample() != null && namesItsSources(r)
+                ? json.convertValue(r.getExample(), ResultExampleDTO.class)
+                : null;
     }
 
     public @Nullable ResultCoverage coverage(Result r, boolean permitted) {

@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.core.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -55,6 +57,17 @@ class ConnectionLifecycleTest extends BaseUnitTest {
         }
     }
 
+    @Test
+    void shouldRejectAWorkspaceBearerForFigma() {
+        var figma = connection(IntegrationKind.FIGMA);
+        figma.assertKindMatchesConfigSubtype();
+        assertThatThrownBy(() ->
+                        figma.setCredentials(new BearerToken("synthetic", null), mock(CredentialBundleConverter.class)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(figma.hasCredentials()).isFalse();
+        assertThat(figma.getConfig().enabledStreams()).isEmpty();
+    }
+
     private static void assertStep(Connection connection, IntegrationState next, String event) {
         var previous = connection.getState();
         var reason = connection.getStateReason();
@@ -88,6 +101,7 @@ class ConnectionLifecycleTest extends BaseUnitTest {
             case GITHUB -> new ConnectionConfig.GitHubPatConfig("course", null, Set.of());
             case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 42L, null, Set.of(), null);
             case SLACK -> new ConnectionConfig.SlackConfig("T1", "Course", null, Set.of());
+            case FIGMA -> new ConnectionConfig.FigmaConfig();
             case OUTLINE -> new ConnectionConfig.OutlineConfig("https://outline.example.test", null, null, Set.of());
         };
         return new Connection(new Workspace(), kind, "identity", config);

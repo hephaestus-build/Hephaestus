@@ -132,17 +132,11 @@ describe("the page a comment on the work links to", () => {
 		await userEvent.click(
 			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
 		);
-		// The reader knows who can see the reason before they write it.
-		expect(
-			screen.queryByRole("textbox", {
-				name: "Why do you disagree?",
-				description: /Only you can see your disagreement and your reason\./u,
-			}),
-		).not.toBeNull();
-		await userEvent.type(
-			screen.getByRole("textbox", { name: "Why do you disagree?" }),
-			"The loader never ran on this path.",
-		);
+		const field = screen.getByRole("textbox", { name: "Why do you disagree?" });
+		expect(field.hasAttribute("required")).toBe(false);
+		expect(field.getAttribute("aria-required")).not.toBe("true");
+		expect(screen.queryByRole("textbox", { description: /admin/iu })).toBeNull();
+		await userEvent.type(field, "The loader never ran on this path.");
 		await userEvent.click(screen.getByRole("button", { name: "Send" }));
 
 		await waitFor(() => {
@@ -156,6 +150,28 @@ describe("the page a comment on the work links to", () => {
 		await waitFor(() => {
 			expect(reads.length).toBeGreaterThan(1);
 		});
+	});
+
+	it("writes a disagreement with no reason when the reader sends an empty note", async () => {
+		const written: unknown[] = [];
+		server.use(
+			http.put(RESPONSE_PATH, async ({ request }) => {
+				const body = await request.json();
+				written.push(body);
+				return HttpResponse.json(body);
+			}),
+		);
+		renderRouteAt("/w/acme/feedback/1902");
+
+		await userEvent.click(
+			await screen.findByRole("button", { name: "Disagree" }, ROUTE_RENDER_WAIT),
+		);
+		await userEvent.click(screen.getByRole("button", { name: "Send" }));
+
+		await waitFor(() => {
+			expect(written).toHaveLength(1);
+		});
+		expect(written[0]).toStrictEqual({ usefulness: "HELPFUL", resolution: "DISAGREE" });
 	});
 
 	it("clears the response through the endpoint's delete", async () => {

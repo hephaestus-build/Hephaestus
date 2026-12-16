@@ -6,7 +6,7 @@ import type { StatusDef } from "@/components/common/status-def";
 
 export type ResultMarkKind = ResultMark["kind"];
 
-// Accepted marks cannot override Incorrect; developer disagreement belongs to feedback responses.
+// Accepted marks cannot override Incorrect.
 export const RESULT_MARK_DEFS: Record<ResultMarkKind, StatusDef & { note: string }> = {
 	INCORRECT: {
 		label: "Marked incorrect",

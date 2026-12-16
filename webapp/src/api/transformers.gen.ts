@@ -56,6 +56,7 @@ import type {
 	CreateTeamProjectJoinLinkResponse,
 	CreateWorkspaceResponse,
 	DeclineGitHubInstallationResponse,
+	DismissRestoreNoticeResponse,
 	DoneCardCommand,
 	EditMyProductFeedbackDraftResponse,
 	ExchangeClientSignInResponse,
@@ -105,6 +106,7 @@ import type {
 	GetPublicActivityResponse,
 	GetPublicUsagePeriodResponse,
 	GetPublicUsageResponse,
+	GetRestoreNoticeResponse,
 	GetReviewFeedbackResponse,
 	GetReviewLineageResponse,
 	GetReviewOverviewResponse,
@@ -1210,6 +1212,30 @@ export const listPersonDataDeliveriesResponseTransformer = async (
 	return data;
 };
 
+const restoreNoticeSchemaResponseTransformer = (data: any) => {
+	data.restorePoint = new Date(data.restorePoint);
+	data.restoredAt = new Date(data.restoredAt);
+	return data;
+};
+
+export const getRestoreNoticeResponseTransformer = async (
+	data: any,
+): Promise<GetRestoreNoticeResponse> => {
+	if (data) {
+		data = restoreNoticeSchemaResponseTransformer(data);
+	}
+	return data;
+};
+
+export const dismissRestoreNoticeResponseTransformer = async (
+	data: any,
+): Promise<DismissRestoreNoticeResponse> => {
+	if (data) {
+		data = restoreNoticeSchemaResponseTransformer(data);
+	}
+	return data;
+};
+
 const sessionViewSchemaResponseTransformer = (data: any) => {
 	data.expiresAt = new Date(data.expiresAt);
 	if (data.issuedAt) {
@@ -1517,6 +1543,7 @@ export const getActivityWorkResponseTransformer = async (
 
 const teamProjectJoinLinkSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
+	data.expiresAt = new Date(data.expiresAt);
 	return data;
 };
 
@@ -2903,9 +2930,6 @@ const reviewFeedbackSchemaResponseTransformer = (data: any) => {
 	if (data.deliveredAt) {
 		data.deliveredAt = new Date(data.deliveredAt);
 	}
-	if (data.disagreedAt) {
-		data.disagreedAt = new Date(data.disagreedAt);
-	}
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);
 	}
@@ -2921,11 +2945,6 @@ export const listReviewFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewFeedbackResponse> => {
 	data = offsetPageDtoReviewFeedbackSchemaResponseTransformer(data);
-	return data;
-};
-
-const feedbackAnswerSchemaResponseTransformer = (data: any) => {
-	data.createdAt = new Date(data.createdAt);
 	return data;
 };
 
@@ -2971,9 +2990,6 @@ const feedbackSendSchemaResponseTransformer = (data: any) => {
 };
 
 const reviewFeedbackDetailSchemaResponseTransformer = (data: any) => {
-	if (data.answer) {
-		data.answer = feedbackAnswerSchemaResponseTransformer(data.answer);
-	}
 	data.basis = data.basis.map((item: any) => feedbackBasisSchemaResponseTransformer(item));
 	data.checks = data.checks.map((item: any) => feedbackCheckSchemaResponseTransformer(item));
 	data.copies = data.copies.map((item: any) => feedbackCopySchemaResponseTransformer(item));
@@ -2983,9 +2999,6 @@ const reviewFeedbackDetailSchemaResponseTransformer = (data: any) => {
 	);
 	if (data.deliveredAt) {
 		data.deliveredAt = new Date(data.deliveredAt);
-	}
-	if (data.disagreedAt) {
-		data.disagreedAt = new Date(data.disagreedAt);
 	}
 	if (data.item) {
 		data.item = itemRefSchemaResponseTransformer(data.item);

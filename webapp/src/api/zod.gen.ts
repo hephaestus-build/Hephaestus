@@ -915,6 +915,13 @@ export const zDeliveredFeedbackPractice = z.object({
 	slug: z.string(),
 });
 
+/**
+ * The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.
+ */
+export const zDismissRestoreNoticeRequest = z.object({
+	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
 export const zDispatchHoldEvidence = z.object({
 	admitted: z.int(),
 	congested: z.int(),
@@ -1217,15 +1224,6 @@ export const zFeedbackModeAssignment = z.object({
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export const zFeedbackResolution = z.string();
-
-/**
- * Not sent: a staff feedback read says nothing of the developer's answer
- */
-export const zFeedbackAnswer = z.object({
-	comment: z.string().nullable(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	resolution: zFeedbackResolution,
-});
 
 export const zFeedbackSendAction = z.enum(["POST", "EDIT", "READBACK", "RETRACT"]);
 
@@ -2543,7 +2541,14 @@ export const zLlmUsageByJobType = z.object({
 	unpricedEventCount: z.int(),
 });
 
-export const zLoginProviderProviderType = z.enum(["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC"]);
+export const zLoginProviderProviderType = z.enum([
+	"GITHUB",
+	"GITLAB",
+	"SLACK",
+	"OUTLINE",
+	"OIDC",
+	"FIGMA",
+]);
 
 export const zCreateLoginProviderRequest = z.object({
 	baseUrl: z.string().optional(),
@@ -4395,6 +4400,16 @@ export const zResourceCounts = z.object({
 	total: z.int(),
 });
 
+/**
+ * What a person sees after a database restore: when it finished, the time of the backup that the database came from,
+ * and whether they dismissed the notice for this restore.
+ */
+export const zRestoreNotice = z.object({
+	dismissed: z.boolean(),
+	restorePoint: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	restoredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
 export const zResultCoverage = z.object({
 	source: z.string(),
 });
@@ -4921,7 +4936,6 @@ export const zReviewFeedback = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	destination: zFeedbackDestination,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	id: z.uuid(),
 	item: zItemRef.nullable(),
 	location: zFeedbackLocation,
@@ -6711,7 +6725,7 @@ export const zTeamPrivacy = z.enum(["SECRET", "VISIBLE"]);
 export const zTeamProjectDisclosure = z.enum([
 	"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 	"TEAM_HISTORY_IS_SHARED",
-	"COURSE_AI_RULE",
+	"TEAM_AI_RULE",
 	"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 ]);
 
@@ -6720,6 +6734,7 @@ export const zTeamProjectDisclosure = z.enum([
  */
 export const zTeamProjectJoinLink = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	onlyCurrentMembersCanJoin: z.boolean(),
 	token: z.string(),
 });
@@ -7318,7 +7333,6 @@ export const zFeedbackBasis = z.object({
 });
 
 export const zReviewFeedbackDetail = z.object({
-	answer: zFeedbackAnswer.nullable(),
 	basis: z.array(zFeedbackBasis),
 	body: z.string().nullable(),
 	bodyPreview: z.string().nullable(),
@@ -7331,7 +7345,6 @@ export const zReviewFeedbackDetail = z.object({
 	decisions: z.array(zFeedbackDecision),
 	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	destination: zFeedbackDestination,
-	disagreedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 	id: z.uuid(),
 	item: zItemRef.nullable(),
 	location: zFeedbackLocation,

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796854155000-1" author="hephaestus">
+        <comment>A team project join link stops working 30 days after it was made (D-J1). The database sets the time, as it sets the time the link was made, so an insert of the previous release also gets it. A link made before this release counts from when it was made.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';</sql>
+        <addColumn tableName="project_team_join_link">
+            <column name="expires_at" type="TIMESTAMP(6) WITH TIME ZONE" defaultValueComputed="clock_timestamp() + interval '30 days'">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <sql>UPDATE project_team_join_link SET expires_at = created_at + interval '30 days';</sql>
+        <rollback>
+            <dropColumn tableName="project_team_join_link" columnName="expires_at"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

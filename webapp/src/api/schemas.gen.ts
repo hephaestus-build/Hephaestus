@@ -4251,6 +4251,19 @@ export const DeliveryEvidenceSchema = {
 	required: ["deliveryStatus"],
 } as const;
 
+export const DismissRestoreNoticeRequestSchema = {
+	type: "object",
+	description:
+		"The <code>restoredAt</code> of the notice that the person saw. A value of an older restore dismisses nothing.",
+	properties: {
+		restoredAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["restoredAt"],
+} as const;
+
 export const DispatchHoldEvidenceSchema = {
 	type: "object",
 	properties: {
@@ -4605,25 +4618,6 @@ export const FeedbackAccountRefSchema = {
 		},
 	},
 	required: ["displayName", "id"],
-} as const;
-
-export const FeedbackAnswerSchema = {
-	type: "object",
-	description: "Not sent: a staff feedback read says nothing of the developer's answer",
-	properties: {
-		comment: {
-			type: ["string", "null"],
-			description: "A private comment that staff feedback reads never return",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		resolution: {
-			$ref: "#/components/schemas/FeedbackResolution",
-		},
-	},
-	required: ["comment", "createdAt", "resolution"],
 } as const;
 
 export const FeedbackBasisSchema = {
@@ -5299,7 +5293,7 @@ export const FeedbackResponseRequestSchema = {
 	properties: {
 		comment: {
 			type: "string",
-			description: "Optional explanation; required when resolution is DISAGREE.",
+			description: "Optional note. Only the recipient reads it, a disagreement's included.",
 			maxLength: 2000,
 			minLength: 0,
 		},
@@ -6699,7 +6693,7 @@ export const IdentitySchema = {
 export const IdentityProviderTypeSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC"],
+	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA", "OIDC"],
 } as const;
 
 export const IdentityProviderViewSchema = {
@@ -6916,13 +6910,13 @@ export const IntegrationCatalogEntrySchema = {
 export const IntegrationFamilySchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["SCM", "MESSAGING", "DOCUMENTATION"],
+	examples: ["SCM", "MESSAGING", "DOCUMENTATION", "SUBMISSION"],
 } as const;
 
 export const IntegrationKindSchema = {
 	type: "string",
 	description: "Extensible enum: a client accepts a value that the examples do not name.",
-	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE"],
+	examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
 } as const;
 
 export const IntegrationStateSchema = {
@@ -8092,7 +8086,7 @@ export const LlmUsageByJobTypeSchema = {
 
 export const LoginProviderProviderTypeSchema = {
 	type: "string",
-	enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC"],
+	enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC", "FIGMA"],
 } as const;
 
 export const LoginProviderViewSchema = {
@@ -12607,7 +12601,7 @@ export const ProviderIdentityRefSchema = {
 		provider: {
 			type: "string",
 			description: "Extensible enum: a client accepts a value that the examples do not name.",
-			examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE"],
+			examples: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "FIGMA"],
 		},
 	},
 	required: ["provider"],
@@ -13990,6 +13984,26 @@ export const ResourceCountsSchema = {
 		},
 	},
 	required: ["errored", "pending", "stale", "total"],
+} as const;
+
+export const RestoreNoticeSchema = {
+	type: "object",
+	description:
+		"What a person sees after a database restore: when it finished, the time of the backup that the database came from,\n and whether they dismissed the notice for this restore.",
+	properties: {
+		dismissed: {
+			type: "boolean",
+		},
+		restorePoint: {
+			type: "string",
+			format: "date-time",
+		},
+		restoredAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["dismissed", "restorePoint", "restoredAt"],
 } as const;
 
 export const ResultCoverageSchema = {
@@ -15390,12 +15404,6 @@ export const ReviewFeedbackSchema = {
 		destination: {
 			$ref: "#/components/schemas/FeedbackDestination",
 		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
-		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -15469,7 +15477,6 @@ export const ReviewFeedbackSchema = {
 		"createdAt",
 		"deliveredAt",
 		"destination",
-		"disagreedAt",
 		"id",
 		"item",
 		"location",
@@ -15536,20 +15543,6 @@ export const ReviewFeedbackCountsSchema = {
 export const ReviewFeedbackDetailSchema = {
 	type: "object",
 	properties: {
-		answer: {
-			anyOf: [
-				{
-					$ref: "#/components/schemas/FeedbackAnswer",
-					description:
-						"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
-				},
-				{
-					type: "null",
-				},
-			],
-			description:
-				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
-		},
 		basis: {
 			type: "array",
 			items: {
@@ -15599,12 +15592,6 @@ export const ReviewFeedbackDetailSchema = {
 		},
 		destination: {
 			$ref: "#/components/schemas/FeedbackDestination",
-		},
-		disagreedAt: {
-			type: ["string", "null"],
-			format: "date-time",
-			description:
-				"Always null: a staff feedback read says nothing of the developer's answer (ADR 0125)",
 		},
 		id: {
 			type: "string",
@@ -15679,7 +15666,6 @@ export const ReviewFeedbackDetailSchema = {
 		},
 	},
 	required: [
-		"answer",
 		"basis",
 		"body",
 		"bodyPreview",
@@ -15692,7 +15678,6 @@ export const ReviewFeedbackDetailSchema = {
 		"decisions",
 		"deliveredAt",
 		"destination",
-		"disagreedAt",
 		"id",
 		"item",
 		"location",
@@ -20513,7 +20498,7 @@ export const TeamProjectDisclosureSchema = {
 	enum: [
 		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 		"TEAM_HISTORY_IS_SHARED",
-		"COURSE_AI_RULE",
+		"TEAM_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 	],
 } as const;
@@ -20555,6 +20540,11 @@ export const TeamProjectJoinLinkSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "The time after which the link no longer works",
+		},
 		onlyCurrentMembersCanJoin: {
 			type: "boolean",
 			description:
@@ -20566,7 +20556,7 @@ export const TeamProjectJoinLinkSchema = {
 				"The secret part of the link. Put it in the link's fragment, never in its path or query",
 		},
 	},
-	required: ["createdAt", "onlyCurrentMembersCanJoin", "token"],
+	required: ["createdAt", "expiresAt", "onlyCurrentMembersCanJoin", "token"],
 } as const;
 
 export const TeamProjectJoinPreviewSchema = {

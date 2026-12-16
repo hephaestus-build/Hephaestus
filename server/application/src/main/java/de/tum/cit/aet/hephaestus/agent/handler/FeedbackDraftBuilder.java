@@ -122,6 +122,13 @@ public final class FeedbackDraftBuilder {
                     .distinct()
                     .toList();
             var retained = communicated.isEmpty() ? allRefs.stream().distinct().toList() : communicated;
+            if (piece.destination() == FeedbackDestination.ON_WORK && piece.withheldReason() != null)
+                // A quiet review keeps basis edges in admission order, independent of how each result closed.
+                retained = piece.resultIds().stream()
+                        .flatMap(resultId -> allRefs.stream()
+                                .filter(ref -> resultId.equals(ref.resultId()))
+                                .distinct())
+                        .toList();
             var basis = new ArrayList<FeedbackBasisInput>();
             for (var ref : retained) basis.add(new FeedbackBasisInput(ref.resultId(), ref.problemId(), basis.size()));
             var copies = new ArrayList<FeedbackCopyInput>();

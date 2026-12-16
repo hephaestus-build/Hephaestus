@@ -2193,7 +2193,6 @@ function toFeedback(review: ReviewSpec, spec: FeedbackSpec): ReviewFeedback {
 		resultCount: spec.from.length,
 		copyCounts: copyCountsOf(copiesOf(review, spec)),
 		withdrawn: spec.withdrawn === true,
-		disagreedAt: null,
 	};
 }
 
@@ -2233,7 +2232,6 @@ export function feedbackDetail(
 		copies,
 		sends: sendsOf(item, copies),
 		decisions: decisionsOf(item),
-		answer: null,
 		checks: checksOf(item),
 		contentDigest: contentDigestOf(item),
 		...(typeof input === "string" ? {} : input),

@@ -25,16 +25,13 @@ const PRIMITIVE_TREE = "webapp/src/components/ui";
 /** The primitives that had no story when this check started. Remove an entry when its story lands. */
 export const WITHOUT_STORY: ReadonlySet<string> = new Set([
 	"checkbox",
-	"collapsible",
 	"combobox",
 	"command",
 	"hover-card",
 	"label",
 	"listbox",
-	"popover",
 	"radio-group",
 	"sheet",
-	"tabs",
 ]);
 
 /** The primitives with a story that did not meet the docs standard when it started. */

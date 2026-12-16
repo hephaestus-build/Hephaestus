@@ -3358,7 +3358,7 @@ tests:
         values: "0 1 2 2 3x30"
       - series: 'practice_feedback_settled_total{job="hephaestus",instance="server-b:9090",destination="conversation",state="failed",reason="none"}'
         values: "0 1 2x30"
-      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="composer_withheld"}'
+      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="not_sent_again"}'
         values: "0+1x30"
     alert_rule_test:
       - eval_time: 3m

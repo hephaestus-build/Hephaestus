@@ -137,21 +137,18 @@ describe("useFeedbackResponseWrite", () => {
 		expect(written[0]?.method).toBe("DELETE");
 	});
 
-	it("writes no disagreement without a reason", async () => {
+	it("writes a disagreement without a reason: the reason is the reader's own, and optional", async () => {
 		const { result, written } = renderWrite();
 
 		act(() => {
 			result.current.write(feedbackId, recorded({ usefulness: "HELPFUL" }), {
 				resolution: "DISAGREE",
-				comment: "   ",
+				comment: undefined,
 			});
 		});
 
-		const elapsed = deferred();
-		// oxlint-disable-next-line no-restricted-globals -- proves that nothing is written on the next turn
-		setTimeout(elapsed.resolve, 0);
-		await elapsed.promise;
-		expect(written).toStrictEqual([]);
+		await waitFor(() => expect(written).toHaveLength(1));
+		expect(written[0]?.body).toStrictEqual({ usefulness: "HELPFUL", resolution: "DISAGREE" });
 	});
 
 	it("marks every read that carries a response stale in this workspace only", async () => {

@@ -609,7 +609,6 @@ export const richReviewFixture = (() => {
 			sends: [],
 			decisions: [],
 			checks: [],
-			answer: null,
 			copyCounts: {
 				planned: 0,
 				writeStarted: 0,
@@ -619,7 +618,6 @@ export const richReviewFixture = (() => {
 				retracted: 0,
 			},
 			createdAt: composedAt,
-			disagreedAt: null,
 			replacesId: null,
 			withdrawn: false,
 			textHidden: false,

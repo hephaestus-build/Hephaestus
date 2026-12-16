@@ -28,7 +28,6 @@ import { hasText } from "@/lib/text";
 
 import { UNVERIFIED_HISTORY_NOTE } from "./claim-currentness";
 import {
-	DISAGREEMENT_AUDIENCE,
 	FEEDBACK_RESOLUTION_DEFS,
 	type FeedbackResolution,
 	type KnownFeedbackResolution,
@@ -219,10 +218,8 @@ const RESOLVING_ANSWERS: ResolvingAnswer[] = ["ADDRESSED", "NOT_APPLICABLE"];
  * description. The registry's "Addressed" and "Not applicable" read as statuses, not as something
  * to press. Both close the card as "Marked by
  * you" and the clean work count goes on (`practice-review-glossary.mdx` § How feedback resolves);
- * only "Not applicable" also holds back the same claim on the same work in a later review
- * (`FeedbackResponseSuppressionFilter`), so only its line says so. The card is private, so the
- * answer holds back only private feedback, never a comment on the work. A press on the chosen answer
- * takes it back.
+ * only "Not applicable" also leaves the same point out of later feedback on the same work
+ * (`AnsweredProblemsQuery`), so only its line says so. A press on the chosen answer takes it back.
  */
 const ANSWER_WORDS: Record<ResolvingAnswer, { label: string; effect: string }> = {
 	ADDRESSED: {
@@ -236,8 +233,12 @@ const ANSWER_WORDS: Record<ResolvingAnswer, { label: string; effect: string }> =
 	},
 };
 
-const { DISAGREE } = FEEDBACK_RESOLUTION_DEFS;
-const { icon: DisagreeIcon } = DISAGREE;
+const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
+
+const DISAGREE = {
+	label: "Disagree",
+	description: "Say that this feedback is wrong. Only you see your answer.",
+} as const;
 
 /**
  * The rule behind the (i) beside the zone's title on an open card, with the card's own number:
@@ -633,7 +634,7 @@ export function PracticeFeedbackCard({
 							<Reaction
 								label={pendingControl === "disagree" ? "Saving…" : DISAGREE.label}
 								description={DISAGREE.description}
-								tone={toneOf(DISAGREE.badgeVariant)}
+								tone={toneOf(FEEDBACK_RESOLUTION_DEFS.DISAGREE.badgeVariant)}
 								pressed={resolution === "DISAGREE"}
 								pending={pendingControl === "disagree"}
 								disabled={pending}
@@ -653,9 +654,7 @@ export function PracticeFeedbackCard({
 						key="disagreement"
 						name="Why you disagree"
 						label="What is wrong in this feedback?"
-						placeholder="One or two sentences on what is wrong"
-						required
-						audience={DISAGREEMENT_AUDIENCE}
+						placeholder="Optional: a note to yourself"
 						pending={pending}
 						sending={pendingControl === "send"}
 						onSend={onSendDisagreement}

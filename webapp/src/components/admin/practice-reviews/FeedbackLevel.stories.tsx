@@ -439,32 +439,6 @@ export const PartialPackage = meta.story({
 	},
 });
 
-/**
- * The panel says nothing of the developer's answer (ADR 0125), also when a server of the previous release still sends
- * one during an upgrade.
- */
-export const SaysNothingOfTheDevelopersAnswer = meta.story({
-	args: {
-		feedback: ready({
-			...longFeedbackDetail,
-			destination: "ON_WORK",
-			disagreedAt: new Date("2026-07-26T09:12:00Z"),
-			answer: {
-				resolution: "DISAGREE",
-				comment: "The two cases share a cause, so one status is right here.",
-				createdAt: new Date("2026-07-26T09:12:00Z"),
-			},
-		}),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		await expect(panel.queryByText("Disagreed")).toBeNull();
-		await expect(panel.queryByText(/The two cases share a cause/u)).toBeNull();
-		await expect(panel.queryByText(/disagreement stands/u)).toBeNull();
-	},
-});
-
 // An uncertain provider write must be checked before another send.
 export const UncertainWrite = meta.story({
 	args: { feedback: ready(uncertainWriteFeedbackDetail) },
@@ -527,7 +501,6 @@ export const WithheldAfterTheWorkChanged = meta.story({
 				externalUrl: null,
 			})),
 			sends: [],
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -1019,8 +992,6 @@ export const PartlyDeliveredCheckAvailable = meta.story({
 				attemptCount: 8,
 				awaitingWriteProof: false,
 			}),
-			disagreedAt: null,
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -1044,8 +1015,6 @@ export const PartlyDeliveredCheckInProgress = meta.story({
 				attemptCount: 8,
 				awaitingWriteProof: false,
 			}),
-			disagreedAt: null,
-			answer: null,
 		}),
 	},
 	play: async () => {

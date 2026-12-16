@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -20,13 +21,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID> {
 
+    /** The copies that staff read, by state: {@link StaffStopReasons#hidesCopy} in JPQL. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository$CopyCount(
             c.feedbackId, c.state, COUNT(c), COUNT(c.body))
         FROM FeedbackCopy c WHERE c.workspaceId = :workspaceId AND c.feedbackId IN :feedbackIds
+          AND NOT EXISTS (SELECT 1 FROM Feedback f WHERE f.workspaceId = c.workspaceId AND f.id = c.feedbackId AND (
+              (f.destination = de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination.ON_WORK
+                  AND f.stopReason IN :privateReasons)
+              OR (c.stopReason IN :privateReasons AND (f.stopReason IS NULL OR f.stopReason NOT IN :privateReasons))))
         GROUP BY c.feedbackId, c.state
         """)
-    List<CopyCount> copyCounts(long workspaceId, Collection<UUID> feedbackIds);
+    List<CopyCount> copyCounts(long workspaceId, Collection<UUID> feedbackIds, Set<FeedbackStopReason> privateReasons);
 
     record CopyCount(UUID feedbackId, FeedbackCopyState state, long count, long bodyCount) {}
 
@@ -262,6 +268,27 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
           AND (write_started_at IS NULL OR readback = 'ABSENT')
         """, nativeQuery = true)
     int retryAbsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
+
+    /** A refusal says nothing about a previous provider write. Preserve its error and readback. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET stop_reason=:reason
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND id=:copyId AND state='RETRACTED'
+          AND kind <> 'CHAT_TURN'
+        """, nativeQuery = true)
+    void refuseRestore(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyId") UUID copyId,
+            @Param("reason") String reason);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET stop_reason=NULL
+        WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId AND state='RETRACTED'
+          AND kind <> 'CHAT_TURN' AND stop_reason IS NOT NULL
+        """, nativeQuery = true)
+    void requestRestore(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     /**
      * Records a provider send's error on a copy. A conversation copy gets {@code last_error} only from its receipt: a

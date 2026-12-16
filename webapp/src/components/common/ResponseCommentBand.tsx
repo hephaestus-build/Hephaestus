@@ -5,9 +5,8 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { hasText } from "@/lib/text";
 
-/** `FeedbackResponseRequestDTO.comment` caps the comment; a disagreement has to carry one. */
+/** `FeedbackResponseRequestDTO.comment` caps the comment. */
 const FEEDBACK_COMMENT_MAX_LENGTH = 2000;
 
 export interface ResponseCommentBandProps {
@@ -15,10 +14,6 @@ export interface ResponseCommentBandProps {
 	name: string;
 	label: string;
 	placeholder: string;
-	/** A required sentence: Send does nothing until one is typed, and the field says so. */
-	required?: boolean;
-	/** Who else reads the sentence, said under the field before it is sent; nothing when only the reader and Hephaestus do. */
-	audience?: string;
 	/** Any write is in flight, so every control waits. */
 	pending?: boolean;
 	/** The write in flight is this band's, so Send says "Sending…". */
@@ -32,8 +27,6 @@ export function ResponseCommentBand({
 	name,
 	label,
 	placeholder,
-	required = false,
-	audience,
 	pending = false,
 	sending = false,
 	onSend,
@@ -41,7 +34,6 @@ export function ResponseCommentBand({
 	className,
 }: ResponseCommentBandProps) {
 	const fieldId = useId();
-	const audienceId = useId();
 	const [comment, setComment] = useState("");
 
 	return (
@@ -57,21 +49,13 @@ export function ResponseCommentBand({
 			<Input
 				id={fieldId}
 				value={comment}
-				// Leading blanks are dropped as they are typed, so a line of spaces is an empty line and
-				// `required` reports it instead of Send silently doing nothing.
+				// Leading blanks are dropped as they are typed, so a line of spaces is an empty line.
 				onChange={(event) => setComment(event.target.value.trimStart())}
-				required={required}
 				disabled={pending}
 				maxLength={FEEDBACK_COMMENT_MAX_LENGTH}
 				placeholder={placeholder}
 				autoComplete="off"
-				aria-describedby={hasText(audience) ? audienceId : undefined}
 			/>
-			{hasText(audience) && (
-				<p id={audienceId} className="text-sm text-muted-foreground">
-					{audience}
-				</p>
-			)}
 			<div className="flex flex-wrap items-center justify-end gap-2">
 				<Button type="button" variant="outline" disabled={pending} onClick={onSkip}>
 					Skip

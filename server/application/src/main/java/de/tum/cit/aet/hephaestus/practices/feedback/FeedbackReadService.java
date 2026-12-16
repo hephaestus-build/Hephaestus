@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
+import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckFactsDTO;
@@ -96,6 +97,8 @@ public class FeedbackReadService {
         var bound = basisRead.bound(workspaceId, selected);
         boolean readable = row.getDestination() == FeedbackDestination.ON_WORK && selected.readable();
         var actualCopies = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, id).stream()
+                .filter(copy ->
+                        !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
                 .map(copy -> staffCopy(copy, readable))
                 .toList();
         // A send that ended for a reason that staff do not read would say so in its attempts and its error.
@@ -125,16 +128,15 @@ public class FeedbackReadService {
                 summary.resultCount(),
                 summary.copyCounts(),
                 summary.withdrawn(),
-                summary.disagreedAt(),
-                readable ? row.getBody() : null,
+                readable && !StaffStopReasons.folded(row.getStopReason()) ? row.getBody() : null,
                 bound,
                 actualCopies,
                 activeSend,
                 history(workspaceId, id),
-                // As disagreedAt: the developer's answer is theirs, and the field stays for one release.
-                null,
                 checks(row),
-                readable ? digests.current(workspaceId, id) : null);
+                readable && FeedbackDecisionService.acceptsApprovalDecision(row.getState())
+                        ? digests.current(workspaceId, id)
+                        : null);
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {

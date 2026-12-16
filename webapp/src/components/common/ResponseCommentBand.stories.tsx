@@ -38,27 +38,6 @@ export const Optional = meta.story({
 	},
 });
 
-/** The reason is required and the field says who reads it before the person writes. */
-export const Required = meta.story({
-	args: {
-		name: "Why you disagree",
-		label: "What is wrong in this feedback?",
-		placeholder: "One or two sentences on what is wrong",
-		required: true,
-		audience: "Only you can see your disagreement and your reason.",
-	},
-	play: async ({ args, canvas }) => {
-		const field = canvas.getByRole("textbox", { name: args.label });
-		await expect(field).toBeRequired();
-		await expect(field).toHaveAccessibleDescription(args.audience);
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(args.onSend).not.toHaveBeenCalled();
-		await userEvent.type(field, "#17 already split it.");
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
-		await expect(args.onSend).toHaveBeenCalledWith("#17 already split it.");
-	},
-});
-
 /** The comment is on its way: Send says so and every control waits. */
 export const Pending = meta.story({
 	args: { pending: true, sending: true },

@@ -286,7 +286,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         private void read(
                 long workspaceId, List<Feedback> rows, SourceUsePurpose purpose, boolean conversationThreads) {
             var ids = rows.stream().map(Feedback::getId).toList();
-            basis.findReadRows(workspaceId, ids)
+            var byId = rows.stream().collect(Collectors.toMap(Feedback::getId, row -> row));
+            basis.findReadRows(workspaceId, ids).stream()
+                    .filter(edge -> !FeedbackDisplayEvidence.excludes(
+                            Objects.requireNonNull(byId.get(edge.feedbackId())), edge.ordinal()))
                     .forEach(edge -> edges.computeIfAbsent(edge.feedbackId(), ignored -> new ArrayList<>())
                             .add(edge));
             var supportIds = rows.stream()

@@ -7,9 +7,6 @@ import type { StatusDefs } from "@/components/common/status-def";
 export type FeedbackResolution = NonNullable<FeedbackResponse["resolution"]>;
 /** A resolution that this build names, and the ones that it sends. The API can send others. */
 export type KnownFeedbackResolution = keyof typeof FEEDBACK_RESOLUTION_DEFS;
-
-export const DISAGREEMENT_AUDIENCE = "Only you can see your disagreement and your reason.";
-
 export const FEEDBACK_RESOLUTION_DEFS = {
 	ADDRESSED: {
 		label: "Addressed",
@@ -21,7 +18,7 @@ export const FEEDBACK_RESOLUTION_DEFS = {
 		label: "Disagree",
 		icon: MessageCircleQuestionMarkIcon,
 		badgeVariant: "warning",
-		description: "Record why you disagree. Your reason stays private.",
+		description: "You think this feedback is wrong. Only you see your answer.",
 	},
 	NOT_APPLICABLE: {
 		label: "Not applicable",

@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemIdentityQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.SearchWarrant;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +43,11 @@ public class AdmittedResultProjectionService {
     private final PinnedInlineAnchorQuery inlineAnchors;
     private final ProblemIdentityQuery problemIdentities;
     private final ObjectMapper mapper;
+
+    /** The problems that the legacy plan and the work place leave out: answered before {@code asOf}. */
+    public Set<UUID> answeredProblems(ReviewJob job, List<AdmittedResultSnapshot> admitted, Instant asOf) {
+        return publicEligibility.answeredProblems(job, admitted, asOf);
+    }
 
     public List<AdmittedResultDTO> results(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
         var pinned = assignments.load(job).stream()

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -104,6 +105,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
@@ -1093,7 +1095,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** Row 29, the kept work of a repository that the workspace's scope excludes. */
     @Test
     void shouldRemoveAgainTheKeptWorkOfAnExcludedRepository() throws Exception {
-        long repositoryId = Math.abs(System.nanoTime());
+        long repositoryId = above(JournalIdSequence.REPOSITORY);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"repositoryId":%d}}]}
@@ -1168,7 +1170,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldStopAGitLabProjectFromTheFactWhenTheBackupHoldsNoRepositoryRow() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
         long nativeId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
-        long absentRepository = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        long absentRepository = above(JournalIdSequence.REPOSITORY);
         String manifest = stoppedProjectRemoved(UUID.randomUUID(), gitLabWorkspace, absentRepository, nativeId);
         assertThat(repositories.findById(absentRepository)).isEmpty();
         assertThat(gitLabExclusions(gitLabWorkspace).excludes(nativeId)).isFalse();
@@ -1188,13 +1190,13 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldCountAStopThatAFactWithoutANativeIdAndNoRepositoryRowCannotWrite() throws Exception {
         var gitLabWorkspace = gitLabWorkspace();
-        long absentRepository = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        long absentRepository = above(JournalIdSequence.REPOSITORY);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d}}]}
                 """.formatted(
-                        UUID.randomUUID(), gitLabWorkspace.getId(), absentRepository, Math.abs(System.nanoTime()));
+                        UUID.randomUUID(), gitLabWorkspace.getId(), absentRepository, above(JournalIdSequence.ITEM));
 
         var events = recovering(manifest);
 
@@ -1252,11 +1254,11 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** After a restore, new accounts never reuse an ID that the privacy journal names. */
     @Test
     void shouldGiveANewAccountAnIdAboveEveryAccountThatTheManifestNames() throws Exception {
-        long named = member() + 1000;
+        long named = above(JournalIdSequence.ACCOUNT);
 
         recover(membershipEnded(named, ""));
         // A later manifest that names a lower account does not move the sequence back.
-        recover(membershipEnded(named - 500, ""));
+        recover(membershipEnded(named - 5 * RecoveryJournal.ID_MARGIN, ""));
 
         assertThat(member()).isGreaterThan(named);
     }
@@ -1264,7 +1266,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** A research release names the accounts of its subjects, and a new account takes none of their IDs. */
     @Test
     void shouldGiveANewAccountAnIdAboveEveryAccountThatAReleaseNames() throws Exception {
-        long named = member() + 1000;
+        long named = above(JournalIdSequence.ACCOUNT);
 
         recover("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
@@ -1274,6 +1276,60 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """.formatted(UUID.randomUUID(), workspace.getId(), "a".repeat(64), named));
 
         assertThat(member()).isGreaterThan(named);
+    }
+
+    /** Each sequence that a fact can name moves past the highest ID that the journal recorded with the fact. */
+    @Test
+    void shouldGiveEachNewRowAnIdAboveTheMarkThatTheJournalRecorded() throws Exception {
+        Map<String, Long> marks = new TreeMap<>();
+        for (var sequence : JournalIdSequence.values()) marks.put(sequence.table(), above(sequence));
+
+        recover(markedFact(member(), marks));
+
+        for (var sequence : JournalIdSequence.values()) {
+            assertThat(nextId(sequence))
+                    .as(sequence.table())
+                    .isGreaterThan(Objects.requireNonNull(marks.get(sequence.table())));
+        }
+        assertThat(member()).isGreaterThan(Objects.requireNonNull(marks.get("account")));
+
+        // A later manifest with lower marks moves no sequence back.
+        Map<String, Long> moved = new TreeMap<>();
+        for (var sequence : JournalIdSequence.values()) moved.put(sequence.table(), lastValue(sequence));
+        Map<String, Long> lower = new TreeMap<>();
+        for (var sequence : JournalIdSequence.values()) lower.put(sequence.table(), 1L);
+        recover(markedFact(member(), lower));
+        for (var sequence : JournalIdSequence.values()) {
+            assertThat(lastValue(sequence))
+                    .as(sequence.table())
+                    .isGreaterThanOrEqualTo(Objects.requireNonNull(moved.get(sequence.table())));
+        }
+    }
+
+    /**
+     * Accounts that were created after the backup, with no fact after them: the restore lost them, and no fact names
+     * them. A new account takes none of the IDs that the margin keeps free above the restored sequence.
+     */
+    @Test
+    void shouldGiveANewAccountNoIdThatAnAccountAfterTheBackupCanHold() throws Exception {
+        long restored = highest(JournalIdSequence.ACCOUNT);
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                """);
+
+        assertThat(member()).isGreaterThan(restored + RecoveryJournal.ID_MARGIN);
+    }
+
+    /** A manifest whose fact names a sequence that this release does not know stops before the first fact. */
+    @Test
+    void shouldReplayNothingWhenAFactMarksAnUnknownSequence() throws Exception {
+        long member = member();
+
+        assertThatThrownBy(() -> recover(markedFact(member, Map.of("unknown_table", 1L))))
+                .hasStackTraceContaining("MANIFEST_INVALID");
+
+        assertThat(membership(member)).extractingByKey("left_at").isNull();
     }
 
     /** Row 31, the removal that the research steward owed and recorded after the recovery point. */
@@ -1599,13 +1655,12 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /** The journal's fact for a stopped project's removal, as the writer records it: the receipt is the entry ID. */
-    private static String stoppedProjectRemoved(
-            UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId) {
+    private String stoppedProjectRemoved(UUID receipt, Workspace gitLabWorkspace, long repositoryId, long nativeId) {
         return """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d,"nativeId":%d}}]}
-                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, Math.abs(System.nanoTime()), nativeId);
+                """.formatted(receipt, gitLabWorkspace.getId(), repositoryId, above(JournalIdSequence.ITEM), nativeId);
     }
 
     /** Monitors the repository in the workspace and indexes it, as the live monitor list does. */
@@ -1692,6 +1747,43 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{%s"workspaceId":%d,"accountId":%d}}]}
                 """.formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), endedBy, workspace.getId(), account);
+    }
+
+    /** A membership end with the marks that the journal recorded with it. */
+    private String markedFact(long account, Map<String, Long> marks) {
+        return """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{"workspaceId":%d,"accountId":%d},"idMarks":%s}]}
+                """.formatted(
+                        Instant.now().truncatedTo(ChronoUnit.MICROS),
+                        workspace.getId(),
+                        account,
+                        mapper.writeValueAsString(marks));
+    }
+
+    private long lastValue(JournalIdSequence sequence) {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT last_value FROM " + sequence.sequence(), Long.class));
+    }
+
+    /**
+     * An ID that recovery reaches only through the fact under test: above the margin that recovery adds to the
+     * sequence's highest ID.
+     */
+    private long above(JournalIdSequence sequence) {
+        return highest(sequence) + 10 * RecoveryJournal.ID_MARGIN;
+    }
+
+    /** The higher of the sequence and its table's highest ID: other tests leave rows with fixed IDs above it. */
+    private long highest(JournalIdSequence sequence) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT GREATEST((SELECT last_value FROM %s), (SELECT COALESCE(max(id), 0) FROM public.%s))"
+                        .formatted(sequence.sequence(), sequence.table()),
+                Long.class));
+    }
+
+    /** The ID that the next new row of the sequence's table takes. */
+    private long nextId(JournalIdSequence sequence) {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT nextval('" + sequence.sequence() + "')", Long.class));
     }
 
     /** A released dataset's disclosure, as the restore holds it. */

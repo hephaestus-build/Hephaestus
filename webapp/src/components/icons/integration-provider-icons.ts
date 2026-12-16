@@ -1,4 +1,4 @@
-import { LinkIcon, type LucideIcon } from "lucide-react";
+import { LinkIcon, type LucideIcon, PaletteIcon } from "lucide-react";
 
 import {
 	type BrandIcon,
@@ -14,7 +14,8 @@ export const PROVIDER_ICONS = {
 	GITLAB: GitLabIcon,
 	SLACK: SlackIcon,
 	OUTLINE: OutlineIcon,
-} satisfies Record<ItemProvider, BrandIcon>;
+	FIGMA: PaletteIcon,
+} satisfies Record<ItemProvider, BrandIcon | LucideIcon>;
 
 function hasProviderIcon(providerType: string): providerType is keyof typeof PROVIDER_ICONS {
 	return Object.hasOwn(PROVIDER_ICONS, providerType);

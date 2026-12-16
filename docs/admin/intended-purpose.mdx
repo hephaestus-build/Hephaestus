@@ -92,10 +92,11 @@ Practice reviews have no filter by person ([ADR 0164](https://github.com/hephaes
 - Practice reviews omit feedback for conversations, including its delivery status and time.
 - Feedback on the work always names its developer, because the work names its developer.
   Hephaestus posts it only when a workspace admin has turned on work copies.
-- You can mark an observation incorrect and give your own reason. The result does not show whether someone disagreed or why.
-  The feedback lists and detail show no developer answer and have no filter by one.
-  A single note on the work can be held back after a **Disagree** or **Not applicable**.
-  An admin can then tell that the developer gave one of these answers.
+- You can mark an observation incorrect and give your own reason.
+- No admin screen shows a developer's answer to feedback, and no filter selects by one.
+  This includes a disagreement, its note, its time and the fact that it exists (ADR 0164, amendment of 2026-12-05).
+  A Disagree or Not applicable answer keeps that point out of later feedback on the same work.
+  If no points remain, the feedback screens give the same reason as when the composer has nothing new to say.
 - Admins see one reason when feedback was not sent because of a person's settings. Other causes have the same reason.
   A missing comment or a missing review does not tell why it is missing.
   Do not ask a person about it, and do not use it to judge them.

@@ -227,6 +227,13 @@ export const MarkOnAPhone = meta.story({
 	},
 });
 
+/** A developer's answer is theirs (ADR 0164), so no facet selects observations by a disagreement. */
+export const NoDisagreementFacet = meta.story({
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: /Disagree/u })).not.toBeInTheDocument();
+	},
+});
+
 export const SetFacetShowsItsValue = meta.story({
 	args: { search: { ...UNFILTERED, severity: ["MAJOR"] }, total: 2 },
 	play: async ({ canvas }) => {
