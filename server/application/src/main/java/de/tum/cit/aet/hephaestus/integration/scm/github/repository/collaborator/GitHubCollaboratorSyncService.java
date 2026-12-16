@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionCl
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.Category;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.ClassificationResult;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlErrorUtils;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser;
@@ -104,7 +105,7 @@ public class GitHubCollaboratorSyncService {
             /** GitHub answered that the repository does not exist or this credential cannot see it. */
             REPOSITORY_MISSING,
             /**
-             * GitHub answered that the repository is internal: enterprise members outside its organization can read it,
+             * The complete collaborator listing is for an internal repository: enterprise members outside its organization can read it,
              * and no listing names them.
              */
             NOT_LISTABLE
@@ -151,6 +152,7 @@ public class GitHubCollaboratorSyncService {
             int reportedTotalCount = -1;
             String cursor = null;
             boolean hasNextPage = true;
+            boolean internal = false;
             int pageCount = 0;
             int retryAttempt = 0;
 
@@ -209,9 +211,12 @@ public class GitHubCollaboratorSyncService {
                         return stopped(
                                 CollaboratorListing.Outcome.RATE_LIMITED, fetched, safeNameWithOwner, "rateLimited");
                     }
-                    if (graphQlResponse != null
-                            && graphQlResponse.isValid()
-                            && graphQlResponse.field("repository").getValue() == null) {
+                    if (classification != null
+                            && (classification.category() == Category.NOT_FOUND
+                                    || classification.category() == Category.AUTH_ERROR)
+                            && graphQlResponse != null
+                            && graphQlResponse.field("repository").getValue() == null
+                            && GitHubGraphQlErrorUtils.isRepositoryAccessRefusal(graphQlResponse)) {
                         return stopped(
                                 CollaboratorListing.Outcome.REPOSITORY_MISSING,
                                 fetched,
@@ -242,11 +247,13 @@ public class GitHubCollaboratorSyncService {
                     return stopped(
                             CollaboratorListing.Outcome.INCOMPLETE, List.of(), safeNameWithOwner, "anotherRepository");
                 }
-                // This read's own answer decides whether a listing can name every reader, not the mirror row.
-                if ("INTERNAL"
-                        .equals(graphQlResponse.field("repository.visibility").getValue())) {
-                    return stopped(CollaboratorListing.Outcome.NOT_LISTABLE, fetched, safeNameWithOwner, "internal");
-                }
+                // Internal repositories still need a complete collaborator mirror, but it omits enterprise readers.
+                Object visibility =
+                        graphQlResponse.field("repository.visibility").getValue();
+                if ("INTERNAL".equals(visibility)) internal = true;
+                else if (!"PRIVATE".equals(visibility) && !"PUBLIC".equals(visibility))
+                    return stopped(
+                            CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "unknownVisibility");
                 // The generated model reads a missing count or page flag as zero or false; only a present one counts.
                 Object totalCountValue = graphQlResponse
                         .field("repository.collaborators.totalCount")
@@ -310,7 +317,9 @@ public class GitHubCollaboratorSyncService {
             if (edgesReceived != reportedTotalCount || distinctReaders.size() != reportedTotalCount) {
                 return stopped(CollaboratorListing.Outcome.INCOMPLETE, fetched, safeNameWithOwner, "countMismatch");
             }
-            return new CollaboratorListing(CollaboratorListing.Outcome.COMPLETE, fetched);
+            return new CollaboratorListing(
+                    internal ? CollaboratorListing.Outcome.NOT_LISTABLE : CollaboratorListing.Outcome.COMPLETE,
+                    fetched);
         } catch (InstallationNotFoundException e) {
             // Re-throw to abort the entire sync operation
             throw e;
@@ -358,7 +367,8 @@ public class GitHubCollaboratorSyncService {
         if (listing.outcome() == CollaboratorListing.Outcome.REPOSITORY_MISSING) {
             return 0;
         }
-        boolean complete = listing.outcome() == CollaboratorListing.Outcome.COMPLETE;
+        boolean complete = listing.outcome() == CollaboratorListing.Outcome.COMPLETE
+                || listing.outcome() == CollaboratorListing.Outcome.NOT_LISTABLE;
         // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
         CollaboratorWrite written = Objects.requireNonNull(transactionTemplate.execute(
                 status -> writeCollaborators(repositoryId, listing.collaborators(), complete)));

@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -30,6 +31,23 @@ public final class GitHubGraphQlErrorUtils {
      * that have been deleted from GitHub but may still exist in our database.
      */
     public static final String ERROR_TYPE_NOT_FOUND = "NOT_FOUND";
+
+    /** Whether a single-repository query refused access to the repository itself. */
+    public static boolean isRepositoryAccessRefusal(ClientGraphQlResponse response) {
+        if (detectTransientError(response) != null) return false;
+        var errors = response.getErrors();
+        for (int index = 0; index < errors.size(); index++) {
+            String type = errorType(response, index);
+            List<Object> path = errors.get(index).getParsedPath();
+            if (type != null
+                    && Set.of("NOT_FOUND", "FORBIDDEN", "UNAUTHORIZED").contains(type)
+                    && (path.isEmpty() || path.equals(List.of("repository")))) {
+                // A pathless refusal applies to this single-repository query; it does not prove deletion.
+                return true;
+            }
+        }
+        return false;
+    }
 
     /**
      * Checks if the GraphQL response contains a NOT_FOUND error for the specified path.

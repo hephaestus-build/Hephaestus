@@ -570,12 +570,44 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         serve(collaboratorsPage(
                 repositoryNativeId,
                 "INTERNAL",
+                "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"next\"},\"totalCount\":2",
+                collaborator(login, 1)));
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "INTERNAL",
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":2",
+                collaborator(login + "-second", 2)));
+
+        var sync = collaborators();
+        var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.NOT_LISTABLE);
+        assertThat(sync.storeCollaborators(repositoryId, listing)).isEqualTo(2);
+
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "INTERNAL",
                 "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
                 collaborator(login, 1)));
+        var refreshed = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        assertThat(refreshed.outcome()).isEqualTo(CollaboratorListing.Outcome.NOT_LISTABLE);
+        assertThat(sync.storeCollaborators(repositoryId, refreshed)).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM repository_collaborator WHERE repository_id = ?",
+                        Integer.class,
+                        repositoryId))
+                .isOne();
+    }
 
-        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+    @Test
+    void shouldKeepTheRepositoryWhenGitHubCannotCompleteTheQuery() {
+        serve("""
+                {"data":{%s,"repository":null},"errors":[{"type":"RESOURCE_LIMITS_EXCEEDED",
+                "message":"Query resource limit exceeded"}]}
+                """.formatted(RATE_LIMIT));
 
-        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.NOT_LISTABLE);
+        var listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
     }
 
     @Test
