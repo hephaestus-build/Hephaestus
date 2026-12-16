@@ -55,8 +55,8 @@ ON CONFLICT DO NOTHING;
 INSERT INTO membership (workspace_id, account_id, role)
 SELECT 1, id, 'ADMIN' FROM account WHERE primary_email = 'e2e@dev.invalid'
 ON CONFLICT DO NOTHING;
--- The synthetic account can use the in-house model and the optional live suite's Cloud model.
-UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now()
+-- The packaged conversation tests use the in-house slot.
+UPDATE account SET ai_choice = 'IN_HOUSE_ONLY', ai_choice_at = now()
 WHERE primary_email = 'e2e@dev.invalid' AND ai_choice IS NULL;
 
 -- One answered exchange in the e2e developer's conversation: `conversation.spec.ts` votes on the answer. The

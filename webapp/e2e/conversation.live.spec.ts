@@ -17,6 +17,7 @@ import { E2E_BASE_URL } from "./urls.ts";
 // request body and nowhere else.
 const ASSIGNMENTS = "/api/workspaces/e2e/model-assignments";
 const LIVE_SLOT = `${ASSIGNMENTS}/CONVERSATION?dataHandlingTier=CLOUD`;
+const AI_CHOICE = "/api/user/ai-choice";
 const ANSWER_TIMEOUT = 240_000;
 
 const configured = ["E2E_LLM_BASE_URL", "E2E_LLM_KEY", "E2E_MODEL"].every(
@@ -94,8 +95,8 @@ test.beforeAll(async () => {
 	api = await adminApi();
 	// The server refuses an account every other request until it has completed the current notice.
 	await completeTransparencyNotice(apiOf(api));
-	// Never change an existing choice or replace someone else's assignment.
-	expect(await body(await api.get("/api/user/ai-choice"))).toMatchObject({ choice: "CLOUD" });
+	// Only the synthetic dev-login account in its seeded state may run this fixture.
+	expect(await body(await api.get(AI_CHOICE))).toMatchObject({ choice: "IN_HOUSE_ONLY" });
 	expect(await body(await api.get(ASSIGNMENTS))).not.toContainEqual(
 		expect.objectContaining({ purpose: "CONVERSATION", dataHandlingTier: "CLOUD" }),
 	);
@@ -105,12 +106,17 @@ test.beforeAll(async () => {
 	);
 	await bindConversation(api, await liveModel(api, route));
 	bound = true;
+	await body(await api.put(AI_CHOICE, { data: { choice: "CLOUD" } }));
 });
 
 test.afterAll(async () => {
 	try {
 		if (bound) {
-			await body(await api.delete(LIVE_SLOT));
+			try {
+				await body(await api.put(AI_CHOICE, { data: { choice: "IN_HOUSE_ONLY" } }));
+			} finally {
+				await body(await api.delete(LIVE_SLOT));
+			}
 		}
 	} finally {
 		await api.dispose();
