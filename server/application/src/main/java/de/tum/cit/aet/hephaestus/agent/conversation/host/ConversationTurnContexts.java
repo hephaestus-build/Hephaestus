@@ -162,7 +162,7 @@ public class ConversationTurnContexts {
                     + (loadable.isEmpty() ? "" : loadable + "\n")
                     + ConversationTurnEvidence.receipt(mapper, built);
         } else {
-            situation = situations.history(turn, zone);
+            situation = situations.withoutPersonalContext(turn, zone);
         }
         var effort = admitted.reasoningEffort();
         var context = new Context(

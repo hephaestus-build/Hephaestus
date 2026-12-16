@@ -274,7 +274,9 @@ class SlackTurnDocumentsIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(description.path("workspace").propertyNames()).containsExactlyInAnyOrder("slug", "displayName");
         assertThat(files.values()).allSatisfy(text -> assertThat(text).doesNotContain(MARKER));
         assertThat(context.contextFolder()).isFalse();
-        assertThat(context.situation()).doesNotContain("read INDEX.md", "S5 developer");
+        assertThat(context.situation())
+                .doesNotContain("read INDEX.md", "S5 developer")
+                .contains("This turn has no context folder.");
     }
 
     private void assertPersonal(TurnAttempt turn) throws IOException {

@@ -55,15 +55,23 @@ public class TurnSituation {
     private final ConversationAnchors attachments;
     private final MemberAiRoutingAdapter routing;
 
-    /** The conversation alone, without account identities, attachments or the developer's calendar. */
-    String history(TurnAttempt turn, ZoneId zone) {
-        return situations.render(turn.workspaceId(), turn.turnId(), zone);
+    /**
+     * The situation of a turn without personal context: the conversation and the calendar in {@code zone}, without
+     * account identities or attachments. It says that the turn has no context folder, as the system prompt expects.
+     */
+    String withoutPersonalContext(TurnAttempt turn, ZoneId zone) {
+        String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
+        int close = situation.lastIndexOf(CLOSE);
+        return situation.substring(0, close)
+                + "This turn has no context folder.\n"
+                + calendar(zone)
+                + situation.substring(close);
     }
 
     /** The situation of an attempt that runs on {@code model}, the model that its admission routed it to. */
     @Transactional
     public String render(TurnAttempt turn, ZoneId zone, ConversationTurnAdmission.Route model) {
-        String situation = history(turn, zone);
+        String situation = situations.render(turn.workspaceId(), turn.turnId(), zone);
         // The admitted model receives this text, so it alone decides whether team work may be in it.
         boolean onTeamModel = routing.isTeamModel(
                 turn.workspaceId(),
