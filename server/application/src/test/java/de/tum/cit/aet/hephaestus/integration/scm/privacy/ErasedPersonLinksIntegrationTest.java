@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.RequestedReviewer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -49,8 +51,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * An erased person is linked to no issue or pull request again (#6188): no assignee, requested reviewer, merger, review
- * thread resolver or item event actor. The writers check first, the database triggers refuse an inserted link, and the
- * restricted-identity sweep removes a link that raced the erasure.
+ * thread resolver or item event actor. The writers check first, the database triggers refuse a link that a row is
+ * inserted or updated with, and the restricted-identity sweep removes a link that raced the erasure.
  */
 class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
     private static final long ORGANIZATION_ID = 961880001L;
@@ -180,7 +182,12 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("merged_by_id", erasedUser);
         erase(erasedUser);
 
-        pullRequests.process(pullRequest(AFTER_ERASURE), context());
+        transactions.executeWithoutResult(status -> {
+            pullRequests.process(pullRequest(AFTER_ERASURE), context());
+            // Read before the commit, which wakes the restricted-identity sweep: the upsert's DO UPDATE stored no
+            // merger, so the sweep did not clear one.
+            assertThat(item(pullRequestId)).as("the refresh names no merger").containsEntry("merged_by_id", null);
+        });
 
         assertThat(reviewers(pullRequestId))
                 .as("the refresh asks the other person only for a review")
@@ -190,7 +197,6 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 .as("the refresh assigns the other person only")
                 .doesNotContain(erasedUser)
                 .contains(userId(OTHER_ID));
-        assertThat(item(pullRequestId)).as("the refresh names no merger").containsEntry("merged_by_id", null);
     }
 
     /**
@@ -243,6 +249,119 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
         assertThat(item(pullRequestId))
                 .as("the merger stays cleared and the session's change lands")
                 .containsEntry("merged_by_id", null)
+                .containsEntry("title", "A title the session changed");
+    }
+
+    /**
+     * The refresh above writes the merger through the upsert's DO UPDATE. Any other UPDATE that names an erased person
+     * in a link column is refused too, whoever writes it: an assignee or reviewer row keeps the person it named, and a
+     * merger, resolver or actor column is cleared.
+     */
+    @Test
+    void shouldRefuseAnUpdateThatLinksAnErasedPerson() {
+        long erased = user(ERASED_ID);
+        long other = user(OTHER_ID);
+        seedLinks(960_005L, List.of(other));
+        restrict(ERASED_ID);
+
+        for (var link : LINKS.entrySet())
+            jdbc.update(
+                    "UPDATE " + link.getKey() + " SET " + link.getValue() + " = ? WHERE " + link.getValue() + " = ?",
+                    erased,
+                    other);
+
+        for (var link : LINKS.entrySet())
+            assertThat(count(link.getKey(), link.getValue(), erased))
+                    .as("the erased person's " + link.getKey())
+                    .isZero();
+        assertThat(count("issue_assignee", "user_id", other))
+                .as("the assignee row keeps the other person")
+                .isEqualTo(1L);
+        assertThat(count("pull_request_requested_reviewers", "user_id", other))
+                .as("the reviewer row keeps the other person")
+                .isEqualTo(1L);
+    }
+
+    /**
+     * An entity update that sets an erased merger stores none. The row is read after the flush, inside the transaction:
+     * no sweep pass can run before it commits.
+     */
+    @Test
+    void shouldStoreNoErasedMergerThatASessionSets() {
+        pullRequests.process(pullRequest(BEFORE_ERASURE), context());
+        long pullRequestId = itemId(12);
+        long erasedUser = userId(ERASED_ID);
+        erase(erasedUser);
+
+        transactions.executeWithoutResult(status -> {
+            var pullRequest = pullRequestRows.findById(pullRequestId).orElseThrow();
+            pullRequest.setMergedBy(users.findById(erasedUser).orElseThrow());
+            pullRequestRows.saveAndFlush(pullRequest);
+            assertThat(item(pullRequestId)).as("the update names no merger").containsEntry("merged_by_id", null);
+        });
+    }
+
+    /** As above, for a review thread's resolver. */
+    @Test
+    void shouldStoreNoErasedResolverThatASessionSets() {
+        pullRequests.process(pullRequest(BEFORE_ERASURE), context());
+        long pullRequestId = itemId(12);
+        long erasedUser = userId(ERASED_ID);
+        long threadId = 961_880_101L;
+        new SchemaRowSeeder(jdbc)
+                .insert(
+                        "pull_request_review_thread",
+                        Map.of(
+                                "id", threadId,
+                                "native_id", threadId,
+                                "provider_id", Objects.requireNonNull(gitHub.getId()),
+                                "pull_request_id", pullRequestId,
+                                "node_id", "PRRT_6188_RESOLVER",
+                                "state", "UNRESOLVED"));
+        erase(erasedUser);
+
+        transactions.executeWithoutResult(status -> {
+            var thread = threads.findById(threadId).orElseThrow();
+            thread.setResolvedBy(users.findById(erasedUser).orElseThrow());
+            thread.setResolvedAt(AFTER_ERASURE);
+            threads.saveAndFlush(thread);
+            assertThat(jdbc.queryForMap(
+                            "SELECT resolved_by_id, resolved_at FROM pull_request_review_thread WHERE id = ?",
+                            threadId))
+                    .as("the update names no resolver and keeps the rest of the change")
+                    .containsEntry("resolved_by_id", null)
+                    .doesNotContainEntry("resolved_at", null);
+        });
+    }
+
+    /**
+     * A session that assigns an erased person and asks them for a review commits the rest of its work. Hibernate
+     * batches both inserts (hibernate.jdbc.batch_size) and drops a batched insert's 0 row count, so the row that the
+     * trigger skipped fails nothing.
+     */
+    @Test
+    void shouldCommitASessionThatAssignsAnErasedPersonAndStoreNoRowForThem() {
+        pullRequests.process(pullRequest(BEFORE_ERASURE), context());
+        long pullRequestId = itemId(12);
+        long erasedUser = userId(ERASED_ID);
+        long otherUser = userId(OTHER_ID);
+        erase(erasedUser);
+
+        transactions.executeWithoutResult(status -> {
+            var pullRequest = pullRequestRows.findById(pullRequestId).orElseThrow();
+            var person = users.findById(erasedUser).orElseThrow();
+            pullRequest.getAssignees().add(person);
+            Map<User, RequestedReviewer.@Nullable ReviewState> reviewers = new HashMap<>();
+            reviewers.put(person, null);
+            reviewers.put(users.findById(otherUser).orElseThrow(), null);
+            pullRequest.replaceRequestedReviewers(reviewers, Instant.now());
+            pullRequest.setTitle("A title the session changed");
+        });
+
+        assertThat(assignees(pullRequestId)).containsExactly(otherUser);
+        assertThat(reviewers(pullRequestId)).containsExactly(otherUser);
+        assertThat(item(pullRequestId))
+                .as("the rest of the transaction commits")
                 .containsEntry("title", "A title the session changed");
     }
 

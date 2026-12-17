@@ -109,6 +109,8 @@ spring:
                 # the formatter pass on every statement.
                 format_sql: "false"
                 jdbc:
+                    # Batching also lets a transaction commit when a trigger skips an erased person's row (#6185,
+                    # #6188): Hibernate drops the 0 row count of a batched insert, and an unbatched one fails the flush.
                     batch_size: 50
                 order_inserts: true
                 order_updates: true
