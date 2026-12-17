@@ -10120,7 +10120,6 @@ export const PracticeDefinitionSchema = {
 		"guidance",
 		"lineNotes",
 		"name",
-		"questions",
 		"reads",
 		"reviewOn",
 		"reviewedBy",

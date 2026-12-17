@@ -16,6 +16,9 @@ import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
+import de.tum.cit.aet.hephaestus.practices.review.admission.QuestionAnswer;
 import de.tum.cit.aet.hephaestus.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
@@ -65,6 +68,7 @@ public class PracticeResultStaging {
                 .filter(value -> value.practiceSlug().equals(slug))
                 .findFirst()
                 .orElseThrow(AdmissionConflictException::new);
+        requirePinnedQuestions(request, assignment.practice().definition());
         var prior = staging.receipt(job.getWorkspaceId(), job.getReviewId(), job.getId(), assignment.id());
         if (prior.isPresent()) {
             if (!digest.equals(prior.orElseThrow().digest())) throw new AdmissionConflictException();
@@ -345,5 +349,25 @@ public class PracticeResultStaging {
                         .anyMatch(answers -> !answers.practiceSlug().equals(slug)))
             throw new AdmissionConflictException();
         return slug;
+    }
+
+    /**
+     * The runtime asks the pinned questions in order and stops at the first answer that is not yes, so the answers
+     * name a non-empty prefix of the pinned question keys, each key once. Anything else is no answer to these
+     * questions.
+     */
+    private static void requirePinnedQuestions(AdmissionRequestDTO request, PracticeDefinition definition) {
+        var questions = request.questions();
+        if (questions == null) return;
+        var asked = definition.questions();
+        var pinned = asked == null
+                ? List.<String>of()
+                : asked.stream().map(PracticeQuestion::key).toList();
+        for (var answers : questions) {
+            var keys = answers.answers().stream().map(QuestionAnswer::key).toList();
+            if (keys.isEmpty()
+                    || keys.size() > pinned.size()
+                    || !pinned.subList(0, keys.size()).equals(keys)) throw new AdmissionConflictException();
+        }
     }
 }

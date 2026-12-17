@@ -5308,7 +5308,7 @@ export type PracticeDefinition = {
 	guidance: PracticeGuidance;
 	lineNotes: boolean;
 	name: string;
-	questions: null | Array<PracticeQuestion>;
+	questions?: null | Array<PracticeQuestion>;
 	reads: PracticeReads;
 	reviewOn: ReviewOn;
 	reviewedBy: ReviewedBy;
