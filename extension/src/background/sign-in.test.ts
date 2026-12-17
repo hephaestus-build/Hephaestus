@@ -33,7 +33,7 @@ describe("callbackErrorMessage", () => {
 
 	it("says that Figma did not finish, for a sign-in and for a connection", () => {
 		expect(callbackErrorMessage("connection_failed")).toBe(
-			"We could not finish with Figma. Try again.",
+			"We could not finish with Figma. Try again. If it keeps failing, contact your instance operator.",
 		);
 	});
 

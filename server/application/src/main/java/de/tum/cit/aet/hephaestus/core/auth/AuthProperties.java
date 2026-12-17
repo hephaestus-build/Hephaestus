@@ -98,8 +98,8 @@ public record AuthProperties(
 
     /**
      * Whether a person with no account can sign in through the provider. A provider of a type that links directly
-     * (Figma) only signs in a connected account, unless the operator allows it to create one. Readiness and the
-     * last-provider guard count a provider by this rule.
+     * (Figma) only signs in a connected account, unless the operator allows it to create one. Readiness counts
+     * a provider by this rule.
      */
     public boolean canSignInFirstAccount(LoginProvider provider) {
         var type = provider.getType();

@@ -49,7 +49,7 @@ export function callbackErrorMessage(error: string): string {
 		return "Sign in another way, then connect Figma in User settings under Connected accounts.";
 	}
 	if (error === "connection_failed") {
-		return "We could not finish with Figma. Try again.";
+		return "We could not finish with Figma. Try again. If it keeps failing, contact your instance operator.";
 	}
 	if (error === "account_blocked") {
 		return "An instance admin blocked this account, so it cannot sign in. Ask your instance admin to unblock it.";

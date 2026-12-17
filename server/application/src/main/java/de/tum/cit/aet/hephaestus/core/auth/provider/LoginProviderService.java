@@ -539,10 +539,10 @@ public class LoginProviderService implements SystemSecretOwner {
         return trimmed;
     }
 
-    // Link-only providers cannot prevent lockout; count only providers that can sign in a first account.
+    // Link-only providers cannot prevent lockout; count only providers that can still sign somebody in.
     private void requireNotLastEnabled(String registrationId, String verb) {
         List<LoginProvider> enabled = repository.findByEnabledTrueOrderByDisplayNameAsc().stream()
-                .filter(authProperties::canSignInFirstAccount)
+                .filter(this::keepsSomeoneSignedIn)
                 .toList();
         boolean isLast = enabled.stream().allMatch(p -> p.getRegistrationId().equals(registrationId));
         if (!enabled.isEmpty() && isLast) {
@@ -550,6 +550,23 @@ public class LoginProviderService implements SystemSecretOwner {
                     HttpStatus.CONFLICT,
                     "You cannot " + verb + " the last enabled login provider. Without it, no one can sign in.");
         }
+    }
+
+    /**
+     * Whether anybody can still sign in through the provider. A provider of a type that links directly (Figma) signs
+     * in a connected account only. It counts while it is the approved app and either creates accounts or still has an
+     * active account that connected it. Readiness asks another question, whether a first account can be created.
+     */
+    private boolean keepsSomeoneSignedIn(LoginProvider provider) {
+        var type = provider.getType();
+        if (type == null || !type.signsIn()) return false;
+        if (!type.linksDirectly()) return true;
+        return isApproved(provider)
+                && (authProperties.allowsAccountCreation(provider)
+                        || providerRegistry
+                                .findProviderId(type.name(), provider.getBaseUrl())
+                                .map(identities::existsActiveLinkOfActiveAccount)
+                                .orElse(false));
     }
 
     private static @Nullable String blankToNull(@Nullable String value) {
