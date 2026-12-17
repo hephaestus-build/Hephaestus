@@ -93,7 +93,7 @@ public class SlackConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
-    public ConnectInitiation initiate(InitiateRequest request) {
+    public ConnectInitiation.RedirectToVendor initiate(InitiateRequest request) {
         if (clientId.isBlank()) {
             throw new IllegalStateException(
                     "Slack is not set up on this instance. Ask your instance operator to set it up.");

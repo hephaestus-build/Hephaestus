@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsRe
 import de.tum.cit.aet.hephaestus.integration.core.events.IntegrationAttentionChangedEvent.Problem;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
@@ -39,6 +40,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenServic
 import de.tum.cit.aet.hephaestus.integration.scm.github.connect.GitHubResourceAdapter;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.connect.GitLabConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.connect.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.integration.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.integration.slack.connect.SlackOAuthException;
@@ -405,9 +407,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         var reconnect = CompletableFuture.supplyAsync(() -> connectionAdmin.createInlineConnection(
                 old.getWorkspace().getId(),
                 IntegrationKind.GITLAB,
-                old.getInstanceKey(),
-                new BearerToken("fresh-credential-" + old.getId(), null),
-                Map.of(),
+                provider.inline(old, "fresh-credential-" + old.getId()),
                 null));
         identity.commitAfter(
                 reconnect,
@@ -516,16 +516,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 id);
         long before = rows.findById(id).orElseThrow().getAttemptEpoch();
         long generation = old.getCredentialsGeneration();
+        long lifecycle = old.getLifecycleGeneration();
 
         Connection reconnected = connectionAdmin.createInlineConnection(
-                old.getWorkspace().getId(),
-                kind,
-                old.getInstanceKey(),
-                new BearerToken("restored-" + UUID.randomUUID(), null),
-                Map.of("server_url", provider.origin()),
-                null);
+                old.getWorkspace().getId(), kind, provider.inline(old, "restored-" + UUID.randomUUID()), null);
 
         assertThat(reconnected.getId()).isEqualTo(old.getId());
+        assertThat(reconnected.getState()).isEqualTo(IntegrationState.ACTIVE);
+        assertThat(reconnected.getLifecycleGeneration()).isEqualTo(lifecycle + 1);
         assertThat(reconnected.getCredentialsGeneration()).isGreaterThan(generation);
         // No manual event or listener call: the real reconnect transaction publishes the durable wake.
         await().atMost(Duration.ofSeconds(15))
@@ -584,12 +582,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(current(owner).providerRepairWasCaptured()).isTrue();
 
         Connection reconnected = connectionAdmin.createInlineConnection(
-                workspace,
-                IntegrationKind.OUTLINE,
-                owner.getInstanceKey(),
-                new BearerToken("restored-" + UUID.randomUUID(), null),
-                Map.of("server_url", provider.origin()),
-                null);
+                workspace, IntegrationKind.OUTLINE, provider.inline(owner, "restored-" + UUID.randomUUID()), null);
 
         List<UUID> after = references.findByWorkspaceIdAndConnection_Id(workspace, owner.getId()).stream()
                 .map(reference -> reference.getRepair().getId())
@@ -819,6 +812,19 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
 
         CredentialBundle credential(boolean fresh) {
             return new BearerToken(fresh ? freshRemoteKey() : oldRemoteKey(), null);
+        }
+
+        ConnectInitiation.Inline inline(Connection previous, String token) {
+            var credential = new BearerToken(token, null);
+            String key = Objects.requireNonNull(previous.getInstanceKey());
+            return switch (previous.getKind()) {
+                case GITLAB ->
+                    new ConnectInitiation.ReconnectSource(credential, key, GitLabConnectionStrategy::reconnectConfig);
+                case OUTLINE ->
+                    new ConnectInitiation.Install(
+                            credential, key, new ConnectionConfig.OutlineConfig(origin(), null, null, Set.of()));
+                default -> throw new IllegalArgumentException("Expected an inline connection");
+            };
         }
 
         ConnectionConfig config(boolean fresh, boolean sameBot) {

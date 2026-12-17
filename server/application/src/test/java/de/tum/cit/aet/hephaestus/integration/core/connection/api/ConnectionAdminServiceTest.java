@@ -3,8 +3,11 @@ package de.tum.cit.aet.hephaestus.integration.core.connection.api;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
@@ -19,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderReso
 import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderResourceRepairs;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectInitiation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -27,7 +31,6 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
@@ -37,6 +40,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -61,6 +65,12 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     @Mock
     private IntegrationManifestRegistry manifests;
 
+    @Mock
+    private ProviderResourceRepairs repairs;
+
+    @Mock
+    private ProviderResourceRegistrations registrations;
+
     private CredentialBundleConverter credentialConverter;
     private ConnectionAdminService service;
 
@@ -75,8 +85,8 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 workspaces,
                 manifests,
                 credentialConverter,
-                mock(ProviderResourceRepairs.class),
-                mock(ProviderResourceRegistrations.class),
+                repairs,
+                registrations,
                 mock(ApplicationEventPublisher.class));
         ReflectionTestUtils.setField(service, "entityManager", entityManager);
     }
@@ -141,9 +151,10 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
         Connection result = service.createInlineConnection(
                 workspaceId,
                 IntegrationKind.OUTLINE,
-                "200",
-                new BearerToken("ol-test", null),
-                Map.of("server_url", "https://wiki.example.com"),
+                new ConnectInitiation.Install(
+                        new BearerToken("ol-test", null),
+                        "200",
+                        new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of())),
                 42L);
 
         assertThat(result.getId()).isEqualTo(99L);
@@ -171,8 +182,78 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
     void createInlineConnection_missingWorkspace_throws() {
         when(workspaces.findState(99L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.createInlineConnection(
-                        99L, IntegrationKind.OUTLINE, "x", new BearerToken("t", null), Map.of(), 42L))
+                        99L,
+                        IntegrationKind.OUTLINE,
+                        new ConnectInitiation.Install(
+                                new BearerToken("t", null),
+                                "x",
+                                new ConnectionConfig.OutlineConfig("https://wiki.example.com", null, null, Set.of())),
+                        42L))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void shouldRefuseAWorkspaceCredentialForAReaderOnlyIntegration() {
+        when(workspaces.findState(17L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
+        var install = new ConnectInitiation.Install(
+                new BearerToken("token", null), "file", new ConnectionConfig.FigmaConfig());
+
+        assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.FIGMA, install, 42L))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(connectionRepository, repairs, registrations, connectionService);
+    }
+
+    @Test
+    void shouldRejectAnInstallThatWouldSkipTheSourceReconnectLock() {
+        when(workspaces.findState(17L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
+        String origin = "https://gitlab.example.test";
+        var install = new ConnectInitiation.Install(
+                new BearerToken("fresh", null),
+                origin,
+                new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of(), null));
+
+        assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, install, 42L))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(connectionRepository, repairs, registrations, connectionService);
+    }
+
+    @Test
+    void shouldLeaveTheCredentialUntouchedWhenTheConnectionChangesBeforeTheLock() {
+        String origin = "https://gitlab.example.test";
+        var config = new ConnectionConfig.GitLabConfig(origin, 42L, null, Set.of(), null);
+        var workspace = new Workspace();
+        workspace.setId(17L);
+        var previous = new Connection(workspace, IntegrationKind.GITLAB, origin, config);
+        setId(previous, 99L);
+        ConnectionFixtures.reachState(previous, IntegrationState.UNINSTALLED);
+        long generation = previous.getCredentialsGeneration();
+        when(manifests.displayName(IntegrationKind.GITLAB)).thenReturn("GitLab");
+        when(workspaces.findStateForUpdate(17L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceState(17L, "test", "ACTIVE", true)));
+        when(connectionRepository.findByWorkspaceId(17L)).thenReturn(List.of(previous));
+        when(connectionRepository.findByWorkspaceIdAndKindAndInstanceKey(17L, IntegrationKind.GITLAB, origin))
+                .thenReturn(Optional.of(previous));
+        doAnswer(call -> {
+                    ReflectionTestUtils.setField(previous, "version", 1L);
+                    return null;
+                })
+                .when(entityManager)
+                .refresh(previous);
+        var token = new BearerToken("fresh", null);
+        var reconnect = new ConnectInitiation.ReconnectSource(token, origin, current -> current);
+
+        assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
+                .isInstanceOf(TransientDataAccessResourceException.class);
+
+        var order = inOrder(workspaces, repairs, connectionRepository, entityManager);
+        order.verify(workspaces).findStateForUpdate(17L);
+        order.verify(repairs).requireAdoptableChange(previous, config, token);
+        order.verify(connectionRepository).acquireLifecycleLock(99L, 17L);
+        order.verify(entityManager).refresh(previous);
+        assertThat(previous.getCredentialsGeneration()).isEqualTo(generation);
+        verifyNoInteractions(registrations, connectionService);
     }
 
     private static void setId(Connection c, long id) {

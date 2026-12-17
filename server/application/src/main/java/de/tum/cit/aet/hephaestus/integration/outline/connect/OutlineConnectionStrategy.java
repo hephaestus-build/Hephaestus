@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.core.security.SecurityUtils;
+import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
-import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.integration.outline.client.OutlineTokenClient;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.integration.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.practices.spi.DocumentFeedbackErasure;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -32,7 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  *
  * <p>{@link #initiate} validates the token by calling {@code auth.info} through the SSRF-guarded
- * client and returns {@link ConnectInitiation.AcceptInline} immediately — the resolved team id
+ * client and returns {@link ConnectInitiation.Install} immediately — the resolved team id
  * becomes the Connection's instance key, so a workspace can connect more than one Outline instance.
  * There is no vendor redirect, so {@link #finalizeConnect} is not applicable.
  *
@@ -76,7 +77,7 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
-    public ConnectInitiation initiate(InitiateRequest request) {
+    public ConnectInitiation.Install initiate(InitiateRequest request) {
         Map<String, String> userInput = request.userInput();
         if (userInput == null) {
             throw new InvalidInputException("Outline needs 'server_url' and 'token' to connect.");
@@ -98,8 +99,8 @@ public class OutlineConnectionStrategy implements ConnectionStrategy {
         OutlineIdentity identity = outlineApiClient.validateToken(serverUrl, token);
         log.info("Outline connect: validated token for team={} on {}", identity.teamId(), serverUrl);
         // The token is held in memory only for this call; the caller encrypts and persists it.
-        CredentialBundle bundle = new BearerToken(token, null);
-        return new ConnectInitiation.AcceptInline(bundle, identity.teamId());
+        var config = new ConnectionConfig.OutlineConfig(serverUrl, null, null, new HashSet<>());
+        return new ConnectInitiation.Install(new BearerToken(token, null), identity.teamId(), config);
     }
 
     @Override

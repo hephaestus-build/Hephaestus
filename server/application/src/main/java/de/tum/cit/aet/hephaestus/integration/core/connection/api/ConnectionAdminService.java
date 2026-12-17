@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.repair.ProviderReso
 import de.tum.cit.aet.hephaestus.integration.core.events.ConnectionCredentialsReplacedEvent;
 import de.tum.cit.aet.hephaestus.integration.core.framework.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectInitiation;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
@@ -21,12 +23,9 @@ import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -127,31 +126,24 @@ public class ConnectionAdminService {
      */
     @Transactional
     public Connection createInlineConnection(
-            long workspaceId,
-            IntegrationKind kind,
-            @Nullable String instanceKey,
-            CredentialBundle credentials,
-            Map<String, String> userInput,
-            @Nullable Long actorAccountId) {
+            long workspaceId, IntegrationKind kind, ConnectInitiation.Inline inline, @Nullable Long actorAccountId) {
+        boolean reconnectSource = inline instanceof ConnectInitiation.ReconnectSource;
         // Hold the workspace status steady while reconnecting.
-        var workspace = (kind == IntegrationKind.GITLAB
+        var workspace = (reconnectSource
                         ? workspaces.findStateForUpdate(workspaceId)
                         : workspaces.findState(workspaceId))
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
 
-        if (kind == IntegrationKind.GITLAB && !workspace.active()) {
-            throw new InvalidInputException("Resume this workspace before reconnecting GitLab.");
+        if (kind.readerOnly() || (kind.family() == IntegrationFamily.SCM) != reconnectSource) {
+            throw new IllegalStateException(kind + " cannot use this inline connection flow");
         }
-
-        if (kind == IntegrationKind.GITLAB
-                && connectionRepository.findByWorkspaceId(workspaceId).stream()
-                        .anyMatch(connection -> connection.getKind().family() == kind.family()
-                                && connection.getState() != IntegrationState.UNINSTALLED)) {
-            throw new InvalidInputException(
-                    "Disconnect the current source-control integration before reconnecting GitLab.");
-        }
-
-        ConnectionConfig config = buildConfigForInlineKind(workspaceId, kind, userInput, instanceKey, credentials);
+        String instanceKey = inline.instanceKey();
+        CredentialBundle credentials = inline.credentials();
+        ConnectionConfig config = switch (inline) {
+            case ConnectInitiation.Install install -> install.config();
+            case ConnectInitiation.ReconnectSource reconnect ->
+                reconnectSource(workspaceId, workspace.active(), kind, reconnect);
+        };
         repairs.requireAdoptable(new IntegrationRef(kind, workspaceId, instanceKey), config, credentials);
         // Reconnect-friendly upsert: (workspace, kind, instance_key) is unique, so a previous
         // UNINSTALLED install of the same vendor instance is revived with fresh config +
@@ -186,15 +178,7 @@ public class ConnectionAdminService {
         return connection;
     }
 
-    /**
-     * Encrypt + persist the credential bundle alongside the Connection. Null bundle is a
-     * no-op (some inline flows persist credentials in a follow-up step); encryption +
-     * algorithm-tag bookkeeping lives in {@link Connection#setCredentials}.
-     */
-    private void persistCredentials(Connection connection, @Nullable CredentialBundle bundle) {
-        if (bundle == null) {
-            return;
-        }
+    private void persistCredentials(Connection connection, CredentialBundle bundle) {
         connection.setCredentials(bundle, credentialConverter);
         events.publishEvent(new ConnectionCredentialsReplacedEvent(
                 connection.getId(), connection.getWorkspace().getId(), connection.getKind()));
@@ -205,55 +189,36 @@ public class ConnectionAdminService {
                 bundle.getClass().getSimpleName());
     }
 
-    /**
-     * Per-kind config construction for inline-flow Connections. Only kinds with an
-     * {@code AcceptInline} initiation are handled here. GitLab can revive only its previous group;
-     * its strategy checked the fresh token before this transaction began.
-     */
-    private ConnectionConfig buildConfigForInlineKind(
-            long workspaceId,
-            IntegrationKind kind,
-            Map<String, String> userInput,
-            @Nullable String instanceKey,
-            CredentialBundle freshCredentials) {
-        Set<String> enabledStreams = new HashSet<>();
-        return switch (kind) {
-            case GITHUB, FIGMA -> throw new IllegalStateException(kind + " is never connected inline");
-            case GITLAB -> {
-                Connection previous = connectionRepository
-                        .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, instanceKey)
-                        .orElseThrow(() ->
-                                new InvalidInputException("This workspace has no GitLab connection to reconnect."));
-                long previousId = Objects.requireNonNull(previous.getId());
-                if (!(previous.getConfig() instanceof ConnectionConfig.GitLabConfig before)) {
-                    throw new IllegalStateException("The disconnected GitLab connection has no group configuration.");
-                }
-                Long expectedVersion = previous.getVersion();
-                repairs.requireAdoptableChange(
-                        previous, before.withTokenMetadata(null).withGitlabWebhookId(null), freshCredentials);
-                connectionRepository.acquireLifecycleLock(previousId, workspaceId);
-                Objects.requireNonNull(entityManager).refresh(previous);
-                if (!Objects.equals(expectedVersion, previous.getVersion())) {
-                    throw new TransientDataAccessResourceException("The GitLab connection changed before reconnecting");
-                }
-                if (previous.getState() != IntegrationState.UNINSTALLED) {
-                    throw new InvalidInputException("This GitLab connection changed. Reload before reconnecting.");
-                }
-                ConnectionConfig current = previous.getConfig();
-                if (!(current instanceof ConnectionConfig.GitLabConfig gitlab)) {
-                    throw new IllegalStateException("The disconnected GitLab connection has no group configuration.");
-                }
-                yield gitlab.withTokenMetadata(null).withGitlabWebhookId(null);
-            }
-            case SLACK ->
-                new ConnectionConfig.SlackConfig(
-                        instanceKey, /* teamName */ null, /* retentionDays */ null, enabledStreams);
-            case OUTLINE ->
-                new ConnectionConfig.OutlineConfig(
-                        userInput.getOrDefault("server_url", null),
-                        /* webhookSubscriptionId */ null,
-                        /* webhookRoute */ null,
-                        enabledStreams);
-        };
+    private ConnectionConfig reconnectSource(
+            long workspaceId, boolean active, IntegrationKind kind, ConnectInitiation.ReconnectSource reconnect) {
+        String provider = manifests.displayName(kind);
+        if (!active) {
+            throw new InvalidInputException("Resume this workspace before reconnecting " + provider + ".");
+        }
+        if (connectionRepository.findByWorkspaceId(workspaceId).stream()
+                .anyMatch(connection -> connection.getKind().family() == kind.family()
+                        && connection.getState() != IntegrationState.UNINSTALLED)) {
+            throw new InvalidInputException(
+                    "Disconnect the current source-control integration before reconnecting " + provider + ".");
+        }
+
+        Connection previous = connectionRepository
+                .findByWorkspaceIdAndKindAndInstanceKey(workspaceId, kind, reconnect.instanceKey())
+                .orElseThrow(() ->
+                        new InvalidInputException("This workspace has no " + provider + " connection to reconnect."));
+        long previousId = previous.getId();
+        ConnectionConfig planned = previous.getConfig().updatedBy(reconnect.reconfigure());
+        Long expectedVersion = previous.getVersion();
+        repairs.requireAdoptableChange(previous, planned, reconnect.credentials());
+        connectionRepository.acquireLifecycleLock(previousId, workspaceId);
+        Objects.requireNonNull(entityManager).refresh(previous);
+        if (!Objects.equals(expectedVersion, previous.getVersion())) {
+            throw new TransientDataAccessResourceException(
+                    "The " + provider + " connection changed before reconnecting");
+        }
+        if (previous.getState() != IntegrationState.UNINSTALLED) {
+            throw new InvalidInputException("This " + provider + " connection changed. Reload before reconnecting.");
+        }
+        return previous.getConfig().updatedBy(reconnect.reconfigure());
     }
 }

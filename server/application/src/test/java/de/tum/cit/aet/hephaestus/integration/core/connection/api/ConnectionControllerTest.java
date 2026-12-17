@@ -5,8 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.never;
@@ -139,7 +137,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         assertThat(redirect.type()).isEqualTo(InitiateConnectionResponseDTO.Type.REDIRECT);
         assertThat(redirect.vendorUrl()).isEqualTo(vendor);
         assertThat(redirect.connectionId()).isNull();
-        verify(admin, never()).createInlineConnection(anyLong(), any(), any(), any(), any(), any());
+        verify(admin, never()).createInlineConnection(anyLong(), any(), any(), any());
         // The browser that starts the flow is the one whose callback may finish it.
         Cookie binding = servletResponse.getCookie(OAuthBrowserBinding.cookieName("abc"));
         assertNotNull(binding);
@@ -153,18 +151,19 @@ class ConnectionControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void initiate_gitlab_acceptInline_createsRow() {
+    void shouldPassOnlyTheVerifiedReconnectWhenGitLabAcceptsTheToken() {
         long workspaceId = 17L;
-        gitlabStrategy.nextInitiation = new ConnectInitiation.AcceptInline(new BearerToken("glpat-fake", null), "200");
+        var reconnect = new ConnectInitiation.ReconnectSource(
+                new BearerToken("glpat-fake", null), "https://gitlab.com", config -> config);
+        gitlabStrategy.nextInitiation = reconnect;
 
-        Connection saved = newConnection(99L, workspaceId, IntegrationKind.GITLAB, "200", IntegrationState.ACTIVE);
-        when(admin.createInlineConnection(
-                        eq(workspaceId), eq(IntegrationKind.GITLAB), eq("200"), any(BearerToken.class), any(), eq(42L)))
+        Connection saved = newConnection(
+                99L, workspaceId, IntegrationKind.GITLAB, reconnect.instanceKey(), IntegrationState.ACTIVE);
+        when(admin.createInlineConnection(workspaceId, IntegrationKind.GITLAB, reconnect, 42L))
                 .thenReturn(saved);
 
-        InitiateConnectionRequestDTO req = new InitiateConnectionRequestDTO(
-                IntegrationKind.GITLAB,
-                Map.of("pat", "glpat-fake", "group_id", "200", "server_url", "https://gitlab.com"));
+        InitiateConnectionRequestDTO req =
+                new InitiateConnectionRequestDTO(IntegrationKind.GITLAB, Map.of("personalAccessToken", "glpat-fake"));
         Authentication auth = new UsernamePasswordAuthenticationToken("alice@example.com", "");
         ResponseEntity<InitiateConnectionResponseDTO> response =
                 controller.initiate(ctx(workspaceId), req, auth, servletResponse);
@@ -178,14 +177,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         // A pasted token returns to no callback, so nothing binds the browser.
         assertThat(servletResponse.getCookies()).isEmpty();
 
-        verify(admin)
-                .createInlineConnection(
-                        eq(workspaceId),
-                        eq(IntegrationKind.GITLAB),
-                        eq("200"),
-                        any(BearerToken.class),
-                        anyMap(),
-                        eq(42L));
+        verify(admin).createInlineConnection(workspaceId, IntegrationKind.GITLAB, reconnect, 42L);
     }
 
     @Test
@@ -362,8 +354,9 @@ class ConnectionControllerTest extends BaseUnitTest {
     static final class FakeStrategy implements ConnectionStrategy {
 
         private final IntegrationKind kind;
-        ConnectInitiation nextInitiation =
-                new ConnectInitiation.AcceptInline(new BearerToken("test-token", null), null);
+
+        @Nullable
+        ConnectInitiation nextInitiation;
 
         FakeStrategy(IntegrationKind kind) {
             this.kind = kind;

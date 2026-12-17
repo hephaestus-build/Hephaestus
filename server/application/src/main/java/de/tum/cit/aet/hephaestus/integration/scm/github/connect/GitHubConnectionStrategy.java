@@ -67,7 +67,7 @@ public class GitHubConnectionStrategy implements ConnectionStrategy {
     }
 
     @Override
-    public ConnectInitiation initiate(InitiateRequest request) {
+    public ConnectInitiation.RedirectToVendor initiate(InitiateRequest request) {
         if (installationUrl == null) {
             throw new IllegalStateException(
                     "We could not start the GitHub App installation because it is not set up on this instance. Ask your instance operator to set it up.");
