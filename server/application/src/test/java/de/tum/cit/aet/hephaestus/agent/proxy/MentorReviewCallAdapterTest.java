@@ -224,11 +224,17 @@ class MentorReviewCallAdapterTest {
     }
 
     /**
-     * With "Provider default", or on the Messages API, no effort of the call lowers the model's reasoning: a lean call
-     * would be cut the same way, so it answers cut and makes no call.
+     * With "Provider default", at the effort none already, or on the Messages API, no effort of the call lowers the
+     * model's reasoning: a lean call would be cut the same way, so it answers cut and makes no call.
      */
     @ParameterizedTest
-    @CsvSource({"OPENAI_COMPLETIONS, ", "OPENAI_RESPONSES, ", "ANTHROPIC_MESSAGES, HIGH"})
+    @CsvSource({
+        "OPENAI_COMPLETIONS, ",
+        "OPENAI_RESPONSES, ",
+        "OPENAI_COMPLETIONS, NONE",
+        "OPENAI_RESPONSES, NONE",
+        "ANTHROPIC_MESSAGES, HIGH"
+    })
     void shouldMakeNoLeanCallWhenNoEffortLowersTheReasoning(LlmApiProtocol protocol, @Nullable ReasoningEffort effort) {
         routed(protocol, true, effort);
 

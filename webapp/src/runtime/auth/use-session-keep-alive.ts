@@ -70,8 +70,7 @@ export function useSessionKeepAlive() {
 				return;
 			}
 			if (refused) {
-				queryClient.clear();
-				redirectToLogin();
+				redirectToLogin(queryClient);
 				return;
 			}
 			if (result === "expired") {

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import { isRecord } from "./json.ts";
+import { output } from "./process.ts";
 
 /** The waits before the second and third read: three tries over about two minutes. */
 export const REGISTRY_RETRY_DELAYS_MS = [30_000, 90_000];
@@ -48,4 +49,24 @@ export async function retryRegistryRead<T>(
 		}
 	}
 	return read();
+}
+
+/**
+ * The raw index or manifest of `reference`, as `docker buildx imagetools inspect --raw` prints it,
+ * read again after a transient registry failure. Each read has a deadline of its own.
+ */
+export async function readImageIndex(
+	reference: string,
+	read: (reference: string) => Promise<string> = inspectRaw,
+	wait?: (milliseconds: number) => Promise<unknown>,
+): Promise<unknown> {
+	return JSON.parse(
+		await retryRegistryRead(reference, async () => read(reference), wait),
+	) as unknown;
+}
+
+async function inspectRaw(reference: string): Promise<string> {
+	return output("docker", ["buildx", "imagetools", "inspect", reference, "--raw"], {
+		signal: AbortSignal.timeout(120_000),
+	});
 }

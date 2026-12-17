@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.figma.client;
 
 import de.tum.cit.aet.hephaestus.core.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import java.net.URI;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
@@ -28,7 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Component
 @ConditionalOnServerRole
-public class FigmaClient {
+public class FigmaClient implements PinnedOAuthApp {
+    private final Environment environment;
 
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
@@ -40,6 +43,7 @@ public class FigmaClient {
     private final Clock clock;
 
     public FigmaClient(WebClient.Builder builder, Clock clock, FigmaProperties properties, Environment environment) {
+        this.environment = environment;
         this.base = properties.origin(environment);
         this.client = builder.baseUrl(base)
                 .clientConnector(WebClientConnectors.systemDns())
@@ -48,7 +52,33 @@ public class FigmaClient {
         this.clock = clock;
     }
 
-    public record Me(String id, String handle) {}
+    @Override
+    public String registrationId() {
+        return "figma";
+    }
+
+    @Override
+    public Registration registration(@Nullable String consentOrigin) {
+        String origin = consentOrigin == null
+                ? ""
+                : FigmaProperties.origin(consentOrigin, environment, "hephaestus.auth.login-providers.figma.base-url");
+        return new Registration(
+                registrationId(),
+                origin,
+                "current_user:read file_content:read file_versions:read",
+                origin + "/oauth",
+                base + "/v1/oauth/token",
+                base + "/v1/me");
+    }
+
+    @Override
+    public Optional<Profile> profile(String accessToken) {
+        if (!(me(accessToken) instanceof FigmaReply.Ok<Me> ok)) return Optional.empty();
+        String handle = ok.value().handle();
+        return Optional.of(new Profile(ok.value().id(), handle == null || handle.isBlank() ? "Figma account" : handle));
+    }
+
+    public record Me(String id, @Nullable String handle) {}
 
     public record Meta(
             @Nullable String version,
@@ -76,10 +106,11 @@ public class FigmaClient {
     public record Nodes(Map<String, Node> nodes) {}
 
     public FigmaReply<Me> me(String token) {
-        return get(
-                token,
-                client.get().uri("/v1/me"),
-                body -> new FigmaReply.Ok<>(new Me(text(body, "id"), text(body, "handle"))));
+        return get(token, client.get().uri("/v1/me"), body -> {
+            String id = text(body, "id");
+            if (id.isBlank() || id.length() > 255) throw new IllegalArgumentException();
+            return new FigmaReply.Ok<>(new Me(id, optional(body, "handle")));
+        });
     }
 
     public FigmaReply<Meta> meta(String token, String key) {

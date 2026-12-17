@@ -15,8 +15,8 @@ import org.springframework.validation.annotation.Validated;
  *
  * @param pendingRetryAfter How long the ledger waits before it offers a recorded or waiting item event for review
  *     again.
- * @param pendingLapseAfter Age at which an item event that is still recorded or waiting expires with the reason
- *     PENDING_DEADLINE_EXCEEDED. The age counts from when the event occurred.
+ * @param pendingLapseAfter Age at which an item event that is still recorded or waiting expires. It keeps a consent
+ *     refusal if recorded, otherwise the reason is PENDING_DEADLINE_EXCEEDED. The age counts from when the event occurred.
  * @param sweepBatchSize Most item events that each step of the ledger sweep handles. The sweep runs every 15 minutes.
  * @param quietWindow How long the window stays open after the newest occasion of other item kinds. The default is
  *     2 minutes. Zero lets each occasion reach its readiness edge at once.

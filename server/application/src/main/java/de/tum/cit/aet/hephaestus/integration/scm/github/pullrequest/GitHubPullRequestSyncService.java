@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.core.consumer.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
@@ -275,27 +276,28 @@ public class GitHubPullRequestSyncService {
                 final String currentCursor = cursor;
                 final int currentPage = pageCount;
                 final Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable(
-                                        "first",
-                                        adaptPageSize(
-                                                PR_SYNC_PAGE_SIZE,
-                                                graphQlClientProvider.getRateLimitRemaining(scopeId)))
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError)
-                                .doBeforeRetry(signal -> log.warn(
-                                        "Retrying PR sync after transport error: repoName={}, page={}, attempt={}, error={}",
-                                        safeNameWithOwner,
-                                        currentPage,
-                                        signal.totalRetries() + 1,
-                                        signal.failure().getClass().getSimpleName())))
-                        .block(timeout);
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(QUERY_DOCUMENT)
+                                        .variable("owner", ownerAndName.owner())
+                                        .variable("name", ownerAndName.name())
+                                        .variable(
+                                                "first",
+                                                adaptPageSize(
+                                                        PR_SYNC_PAGE_SIZE,
+                                                        graphQlClientProvider.getRateLimitRemaining(scopeId)))
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)
+                                        .doBeforeRetry(signal -> log.warn(
+                                                "Retrying PR sync after transport error: repoName={}, page={}, attempt={}, error={}",
+                                                safeNameWithOwner,
+                                                currentPage,
+                                                signal.totalRetries() + 1,
+                                                signal.failure().getClass().getSimpleName()))),
+                        timeout);
 
                 if (response == null || !response.isValid()) {
                     ClassificationResult classification = graphQlSyncHelper.classifyGraphQlErrors(response);
@@ -481,11 +483,11 @@ public class GitHubPullRequestSyncService {
                         abortReason = SyncResult.Status.ABORTED_ERROR;
                     }
                     case RATE_LIMITED -> {
-                        if (retryAttempt < MAX_RETRY_ATTEMPTS && classification.suggestedWait() != null) {
+                        if (retryAttempt < MAX_RETRY_ATTEMPTS
+                                && GitHubGraphQlSyncCoordinator.canWaitForThrottle(classification)) {
                             retryAttempt++;
-                            long waitMs = Math.min(
-                                    classification.suggestedWait().toMillis(), 300_000 // Cap at 5 minutes
-                                    );
+                            long waitMs = Objects.requireNonNull(classification.suggestedWait())
+                                    .toMillis();
                             log.warn(
                                     "Rate limited during PR sync, waiting: repoName={}, waitMs={}, attempt={}",
                                     safeNameWithOwner,
@@ -663,12 +665,12 @@ public class GitHubPullRequestSyncService {
         try {
             HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
             Instant fetchedAt = Instant.now();
-            ClientGraphQlResponse response = client.documentName(SINGLE_PR_DOCUMENT)
-                    .variable("owner", parsedName.get().owner())
-                    .variable("name", parsedName.get().name())
-                    .variable("number", number)
-                    .execute()
-                    .block(syncProperties.extendedGraphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    client.documentName(SINGLE_PR_DOCUMENT)
+                            .variable("owner", parsedName.get().owner())
+                            .variable("name", parsedName.get().name())
+                            .variable("number", number),
+                    syncProperties.extendedGraphqlTimeout());
             if (response == null || !response.isValid()) {
                 log.warn(
                         "Pull request refresh got an invalid response: repoName={}, prNumber={}, errors={}",
@@ -823,21 +825,21 @@ public class GitHubPullRequestSyncService {
             Duration timeout,
             String safeNameWithOwner) {
         try {
-            ClientGraphQlResponse response = Mono.defer(
-                            () -> client.documentName("GetRepositoryPullRequestLatestUpdate")
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    Mono.defer(() -> client.documentName("GetRepositoryPullRequestLatestUpdate")
                                     .variable("owner", ownerAndName.owner())
                                     .variable("name", ownerAndName.name())
                                     .execute())
-                    .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                            .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                            .jitter(JITTER_FACTOR)
-                            .filter(ScmTransportErrors::isTransportError)
-                            .doBeforeRetry(signal -> log.warn(
-                                    "Retrying after transport error: context=pullRequestUpdateProbe, repoName={}, attempt={}, error={}",
-                                    safeNameWithOwner,
-                                    signal.totalRetries() + 1,
-                                    signal.failure().getClass().getSimpleName())))
-                    .block(timeout);
+                            .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                    .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                    .jitter(JITTER_FACTOR)
+                                    .filter(ScmTransportErrors::isTransportError)
+                                    .doBeforeRetry(signal -> log.warn(
+                                            "Retrying after transport error: context=pullRequestUpdateProbe, repoName={}, attempt={}, error={}",
+                                            safeNameWithOwner,
+                                            signal.totalRetries() + 1,
+                                            signal.failure().getClass().getSimpleName()))),
+                    timeout);
 
             if (response == null || !response.isValid()) {
                 log.warn(

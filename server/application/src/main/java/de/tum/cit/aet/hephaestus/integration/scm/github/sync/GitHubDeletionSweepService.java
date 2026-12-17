@@ -10,6 +10,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSync
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -486,17 +487,18 @@ public class GitHubDeletionSweepService {
             ClientGraphQlResponse response;
             String currentCursor = cursor;
             try {
-                response = Mono.defer(() -> client.documentName(entity.document)
-                                .variable("owner", ownerAndName.owner())
-                                .variable("name", ownerAndName.name())
-                                .variable("first", SWEEP_PAGE_SIZE)
-                                .variable("after", currentCursor)
-                                .execute())
-                        .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
-                                .maxBackoff(TRANSPORT_MAX_BACKOFF)
-                                .jitter(JITTER_FACTOR)
-                                .filter(ScmTransportErrors::isTransportError))
-                        .block(timeout);
+                response = ScmGraphQlRead.execute(
+                        Mono.defer(() -> client.documentName(entity.document)
+                                        .variable("owner", ownerAndName.owner())
+                                        .variable("name", ownerAndName.name())
+                                        .variable("first", SWEEP_PAGE_SIZE)
+                                        .variable("after", currentCursor)
+                                        .execute())
+                                .retryWhen(Retry.backoff(TRANSPORT_MAX_RETRIES, TRANSPORT_INITIAL_BACKOFF)
+                                        .maxBackoff(TRANSPORT_MAX_BACKOFF)
+                                        .jitter(JITTER_FACTOR)
+                                        .filter(ScmTransportErrors::isTransportError)),
+                        timeout);
             } catch (RuntimeException e) {
                 // Includes the transport retries being exhausted and the block() timeout. Whatever the
                 // cause, the set is short — refuse it.

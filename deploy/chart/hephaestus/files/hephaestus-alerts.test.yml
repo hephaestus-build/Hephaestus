@@ -860,6 +860,29 @@ tests:
               summary: More than 10 % of a provider's events kept waiting over 5 minutes for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a context fence held past 60 seconds fires, shorter holds do not
+    interval: 1m
+    input_series:
+      - series: 'conversation_context_fence_hold_seconds_count{job="hephaestus",instance="server:9090"}'
+        values: "0 2 4 6 6 6 6 6 6 6 6 6 6 6 6 6 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7"
+      - series: 'conversation_context_fence_hold_seconds_bucket{job="hephaestus",instance="server:9090",le="60.0"}'
+        values: "0 2 4 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusConversationContextHeldLong
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: HephaestusConversationContextHeldLong
+        exp_alerts:
+          - exp_annotations:
+              summary: An erasure held a workspace's conversation context for over 60 seconds, so its answers may fail
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+            exp_labels:
+              severity: warning
+      - eval_time: 34m
+        alertname: HephaestusConversationContextHeldLong
+        exp_alerts: []
+
   - name: a catch-up after a restart does not fire
     interval: 1m
     input_series:

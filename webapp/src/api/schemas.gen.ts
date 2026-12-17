@@ -2508,7 +2508,7 @@ export const ConversationSchema = {
 			},
 		},
 	},
-	required: ["activeTurns", "latestSeq", "threads"],
+	required: ["activeTurns", "latestSeq", "scopeEpoch", "threads"],
 } as const;
 
 export const ConversationAnchorKindSchema = {
@@ -2983,6 +2983,7 @@ export const ConversationTurnSchema = {
 		"id",
 		"maxAttempts",
 		"requestId",
+		"scopeEpoch",
 		"status",
 		"surface",
 	],
@@ -4685,6 +4686,21 @@ export const FeedbackCardSchema = {
 	],
 } as const;
 
+export const FeedbackCardCopyStateSchema = {
+	type: "string",
+	enum: [
+		"NONE",
+		"STAGED",
+		"APPROVAL_REQUIRED",
+		"POSTING",
+		"READBACK_FAILED",
+		"POSTED",
+		"WITHDRAWN",
+		"DEADLINE_PASSED",
+		"WITHHELD",
+	],
+} as const;
+
 export const FeedbackCheckSchema = {
 	type: "object",
 	properties: {
@@ -4773,11 +4789,6 @@ export const FeedbackCopySchema = {
 		body: {
 			type: ["string", "null"],
 		},
-		conversationEntryId: {
-			type: ["string", "null"],
-			format: "uuid",
-			description: "The Hephaestus answer that showed a conversation copy",
-		},
 		endLine: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -4853,7 +4864,6 @@ export const FeedbackCopySchema = {
 	},
 	required: [
 		"body",
-		"conversationEntryId",
 		"endLine",
 		"externalRef",
 		"externalUrl",
@@ -4917,6 +4927,22 @@ export const FeedbackCopyReadbackSchema = {
 export const FeedbackCopyStateSchema = {
 	type: "string",
 	enum: ["PLANNED", "WRITE_STARTED", "POSTED", "FAILED", "WITHHELD", "RETRACTED"],
+} as const;
+
+export const FeedbackCopySummarySchema = {
+	type: "object",
+	description:
+		"What a practice-page card says about its copy on the work before the person opens the copy.",
+	properties: {
+		deadline: {
+			type: ["string", "null"],
+			format: "date-time",
+		},
+		state: {
+			$ref: "#/components/schemas/FeedbackCardCopyState",
+		},
+	},
+	required: ["deadline", "state"],
 } as const;
 
 export const FeedbackDecisionSchema = {
@@ -6736,6 +6762,13 @@ export const IdentityViewSchema = {
 			format: "int64",
 		},
 		lastLoginAt: {
+			type: "string",
+			format: "date-time",
+		},
+		linkConfirmation: {
+			type: "string",
+		},
+		linkedAt: {
 			type: "string",
 			format: "date-time",
 		},
@@ -10823,6 +10856,16 @@ export const PracticePageFeedbackSchema = {
 				},
 			],
 		},
+		copy: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/FeedbackCopySummary",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
 		evidence: {
 			type: "array",
 			items: {
@@ -10888,6 +10931,7 @@ export const PracticePageFeedbackSchema = {
 		"cleanWork",
 		"closedAt",
 		"closedBy",
+		"copy",
 		"evidence",
 		"groupName",
 		"groupSlug",
@@ -16958,6 +17002,7 @@ export const ReviewRequestReasonSchema = {
 		"LEGACY_REVIEW_UNBOUND",
 		"OCCASION_EVIDENCE_UNAVAILABLE",
 		"EVIDENCE_TOO_LARGE",
+		"CONSENT_WITHHELD",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",

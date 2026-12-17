@@ -40,6 +40,19 @@ export function serverUnreachable(error: unknown): boolean {
 // The app keeps one query client for the lifetime of the tab. A refetch can replace the cached
 // identity, so keep the account that started the session outside that cache until navigation.
 const tabAccounts = new WeakMap<QueryClient, number>();
+const tabUnmounts = new WeakMap<QueryClient, () => void>();
+
+export function registerTabUnmount(client: QueryClient, unmount: () => void) {
+	tabUnmounts.set(client, unmount);
+}
+
+export function clearTabSession(client: QueryClient) {
+	// A dirty form can cancel navigation. Unmount it and its unload guard before leaving the tab.
+	const unmount = tabUnmounts.get(client);
+	tabUnmounts.delete(client);
+	unmount?.();
+	client.clear();
+}
 
 export function bindTabAccount(client: QueryClient, id: number) {
 	if (!tabAccounts.has(client)) {
@@ -62,7 +75,7 @@ export function currentUserQueryOptions() {
 				const account = tabAccounts.get(client);
 				if (account !== undefined && data.id !== account) {
 					// Observers must never receive the next account alongside this tab's private data.
-					client.clear();
+					clearTabSession(client);
 					window.location.reload();
 					throw new Error("The signed-in account changed.");
 				}

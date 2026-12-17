@@ -1,4 +1,10 @@
-import type { APIRequestContext, APIResponse, BrowserContext, Page } from "@playwright/test";
+import type {
+	APIRequestContext,
+	APIResponse,
+	BrowserContext,
+	Locator,
+	Page,
+} from "@playwright/test";
 import { z } from "zod";
 
 import { expect, loginAsDevAdmin, test } from "./fixtures";
@@ -39,7 +45,7 @@ async function waitForIdentity(page: Page) {
 }
 
 // Advance only the SPA schedule; JWT expiry and revocation use the server clock.
-async function scheduleRenewal(page: Page) {
+async function shortenRenewalDeadline(page: Page) {
 	await page.route(
 		"**/user",
 		async (route) => {
@@ -52,6 +58,10 @@ async function scheduleRenewal(page: Page) {
 		},
 		{ times: 1 },
 	);
+}
+
+async function scheduleRenewal(page: Page) {
+	await shortenRenewalDeadline(page);
 	await page.goto("/settings");
 	await expect(page.getByRole("heading", { name: "User settings", exact: true })).toBeVisible();
 }
@@ -143,6 +153,69 @@ test("two tabs renew without losing their shared session and old tokens stay rev
 	await Promise.all([page.reload(), other.reload()]);
 	await expect(page).toHaveURL(/\/settings$/u);
 	await expect(other).toHaveURL(/\/settings$/u);
+});
+
+// Observe the original nodes before navigation replaces the document. A detached node cannot
+// remain visible or receive focus. The other tab can read the result even if the reload completes.
+async function recordAtUnload(locator: Locator, key: string) {
+	await locator.evaluate((node, storageKey) => {
+		window.addEventListener(
+			"beforeunload",
+			() => {
+				localStorage.setItem(storageKey, node.isConnected ? "attached" : "detached");
+			},
+			{ once: true },
+		);
+	}, key);
+}
+
+test("an account switch removes cached identity and unsaved edits before reload", async ({
+	page,
+	context,
+}) => {
+	await context.clock.install();
+	await loginAsDevAdmin(page, "alice-session");
+	await shortenRenewalDeadline(page);
+	await page.goto("/admin/catalog");
+	const account = page.getByRole("button", { name: "Account, AS", exact: true });
+	await expect(account).toBeVisible();
+	await recordAtUnload(account, "old-account");
+	await page.getByRole("link", { name: "Create group" }).click();
+	const name = page.getByRole("textbox", { name: /^Name/u });
+	await name.fill("Private draft");
+	await expect(name).toBeFocused();
+	await recordAtUnload(name, "old-draft");
+
+	const other = await context.newPage();
+	await other.goto("/settings");
+	await other.getByRole("button", { name: /^Account/u }).click();
+	await other.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+	await other.waitForURL((url) => url.pathname === "/");
+	await loginAsDevAdmin(other, "bob-session");
+
+	const dismissed: string[] = [];
+	page.on("dialog", async (dialog) => {
+		dismissed.push(dialog.type());
+		await dialog.dismiss();
+	});
+	const renewed = waitForRefresh(page, 204);
+	const identity = waitForIdentity(page);
+	await page.bringToFront();
+	await context.clock.fastForward(61_000);
+	await Promise.all([renewed, identity]);
+	await expect
+		.poll(async () =>
+			other.evaluate(() => [
+				localStorage.getItem("old-account"),
+				localStorage.getItem("old-draft"),
+			]),
+		)
+		.toEqual(["detached", "detached"]);
+	expect(dismissed).toEqual([]);
+	await expect(
+		page.getByRole("button", { name: "Account, BS", includeHidden: true }),
+	).toBeAttached();
+	await expect(name).toHaveValue("");
 });
 
 test("a temporary renewal outage preserves the page and later activity recovers", async ({

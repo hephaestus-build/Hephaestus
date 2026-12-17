@@ -34,6 +34,8 @@ public final class OccasionSettlement {
         QUIET,
         /** A refusal that can pass. */
         WAIT,
+        /** A refusal that can pass and applies only to the occasion the request tried to pin. */
+        WAIT_NEWEST,
         /** An earlier review of the item still measures a practice that the window selects. */
         HOLD,
         /** A refusal of the whole window, such as no active practice. */
@@ -63,7 +65,7 @@ public final class OccasionSettlement {
 
     /**
      * The next step of an occasion in {@code state} with {@code role}, after {@code outcome}; none when it stays as it
-     * is. {@code reason} is the refusal's or the item's reason, for the outcomes that carry one.
+     * is. {@code reason} is the refusal's reason or, at expiry, the existing reason for the wait.
      */
     public static Optional<Next> next(
             ItemEventState state, Role role, Outcome outcome, @Nullable ReviewRequestReason reason) {
@@ -79,6 +81,10 @@ public final class OccasionSettlement {
             case REPLAYED -> newest ? Optional.of(new Next.Decide(ItemEventState.STARTED, null)) : Optional.empty();
             case QUIET -> Optional.of(new Next.Hold(ReviewRequestReason.QUIET_WINDOW));
             case WAIT -> Optional.of(new Next.Decide(ItemEventState.WAITING, Objects.requireNonNull(reason)));
+            case WAIT_NEWEST ->
+                newest
+                        ? Optional.of(new Next.Decide(ItemEventState.WAITING, Objects.requireNonNull(reason)))
+                        : Optional.empty();
             case HOLD -> Optional.of(new Next.Hold(ReviewRequestReason.REVIEW_IN_PROGRESS));
             case REFUSED, ITEM_UNAVAILABLE ->
                 Optional.of(new Next.Decide(ItemEventState.WITHHELD, Objects.requireNonNull(reason)));
@@ -101,7 +107,11 @@ public final class OccasionSettlement {
             case DUPLICATE ->
                 Optional.of(new Next.Decide(ItemEventState.WITHHELD, ReviewRequestReason.CONCURRENT_DUPLICATE));
             case EXPIRED ->
-                Optional.of(new Next.Decide(ItemEventState.EXPIRED, ReviewRequestReason.PENDING_DEADLINE_EXCEEDED));
+                Optional.of(new Next.Decide(
+                        ItemEventState.EXPIRED,
+                        reason == ReviewRequestReason.CONSENT_WITHHELD
+                                ? reason
+                                : ReviewRequestReason.PENDING_DEADLINE_EXCEEDED));
         };
     }
 }
