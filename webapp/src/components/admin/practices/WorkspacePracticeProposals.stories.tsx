@@ -94,8 +94,42 @@ export const LoadingOutcome = meta.story({ args: { result: { status: "loading" }
 export const ErrorReadingOutcome = meta.story({ args: { result: failure } });
 export const OutcomeRemoved = meta.story({
 	args: { result: { status: "ready", trial: { outcomeRemoved: true } } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Trial complete. The outcome is no longer available."),
+		).toBeVisible();
+	},
 });
-export const AnotherAdminRanTheTrial = meta.story({ args: { result: undefined } });
+export const TeamOutcomeWithheld = meta.story({
+	args: {
+		result: {
+			status: "ready",
+			trial: { outcomeRemoved: false, withheldReason: "RESULT_WITHHELD" },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(
+				"Trial complete. You can see the outcome for a team’s work only while you belong to that team and the team mentor is on.",
+			),
+		).toBeVisible();
+		await expect(canvas.queryByText(/no longer available/u)).not.toBeInTheDocument();
+	},
+});
+export const NoOutcome = meta.story({
+	args: { result: { status: "ready", trial: { outcomeRemoved: false } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Trial complete. It has no outcome to show.")).toBeVisible();
+	},
+});
+export const AnotherAdminRanTheTrial = meta.story({
+	args: { result: undefined },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Trial complete. Another admin ran it, so you cannot see the outcome."),
+		).toBeVisible();
+	},
+});
 export const Saving = meta.story({ args: { pending: true } });
 export const NarrowViewport = meta.story({
 	globals: { viewport: { value: "reflow" } },

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
+import de.tum.cit.aet.hephaestus.practices.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import java.util.List;
 import java.util.Objects;
@@ -44,12 +44,12 @@ record McpTrial(
         }
     }
 
+    static McpTrial of(PracticeTrialService.ClientTrial read) {
+        return of(read.trial(), read.mayReadDetail());
+    }
+
     static McpTrial of(TrialDTO trial, boolean mayReadDetail) {
-        // The requester can leave the team between loading the trial and the final permission check.
-        boolean team = trial.audience() == ReviewAudience.TEAM;
-        boolean withholdTeamOutcome = team && trial.outcome() != null && !mayReadDetail;
-        var found = withholdTeamOutcome ? null : trial.outcome();
-        var reason = withholdTeamOutcome ? ReviewStopReason.RESULT_WITHHELD.name() : trial.withheldReason();
+        var found = trial.outcome();
         List<Problem> problems = null;
         List<Citation> citations = null;
         if (found != null && mayReadDetail) {
@@ -65,7 +65,7 @@ record McpTrial(
                 trial.id().toString(),
                 trial.status().name(),
                 trial.stopReason() == null ? null : trial.stopReason().name(),
-                McpProjections.code(reason),
+                McpProjections.code(trial.withheldReason()),
                 trial.practiceSlug(),
                 trial.practiceVersionId(),
                 trial.practiceVersionNumber(),
@@ -76,8 +76,10 @@ record McpTrial(
                 McpProjections.time(trial.completedAt()),
                 found == null ? null : found.outcome().name(),
                 trial.outcomeRemoved(),
+                // RESULT_WITHHELD is a trial's reason only when a team outcome stays out, and its detail stays out with
+                // it.
                 (found != null && !mayReadDetail)
-                        || (team && ReviewStopReason.RESULT_WITHHELD.name().equals(reason)),
+                        || ReviewStopReason.RESULT_WITHHELD.name().equals(trial.withheldReason()),
                 problems,
                 citations);
     }

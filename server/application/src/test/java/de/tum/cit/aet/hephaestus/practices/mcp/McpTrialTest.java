@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -43,8 +42,7 @@ class McpTrialTest extends BaseUnitTest {
                 Instant.parse("2026-11-18T01:01:00Z"),
                 withheldReason,
                 outcome,
-                false,
-                ReviewAudience.OPERATIONAL);
+                false);
     }
 
     private static TrialOutcomeDTO notMet() {
@@ -90,6 +88,15 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.detailWithheld()).isFalse();
         assertThat(output.problems()).isNull();
         assertThat(output.withheldReason()).isEqualTo("UNKNOWN");
+    }
+
+    @Test
+    void shouldSayThatTheDetailStaysOutWithAWithheldTeamOutcome() {
+        var output = McpTrial.of(trial(null, "RESULT_WITHHELD"), false);
+
+        assertThat(output.withheldReason()).isEqualTo("RESULT_WITHHELD");
+        assertThat(output.detailWithheld()).isTrue();
+        assertThat(output.outcomeRemoved()).isFalse();
     }
 
     /** The SDK validates each result against the closed output schema, so a field outside it fails the call. */

@@ -146,8 +146,44 @@ public class PracticeTrialService {
                 review.getCompletedAt(),
                 withheld ? ReviewStopReason.RESULT_WITHHELD.name() : reason,
                 candidate == null ? null : outcome(candidate),
-                outcomeRemoved,
-                review.getAudience());
+                outcomeRemoved);
+    }
+
+    /** A loaded trial as an MCP client may read it, and whether the client also gets its problems and citations. */
+    public record ClientTrial(TrialDTO trial, boolean mayReadDetail) {}
+
+    /**
+     * Checks a loaded trial again as the response is built, because the requester can leave the team or the team mentor
+     * can be turned off after the load. A team trial whose detail the client may not read loses its outcome too.
+     */
+    public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
+        boolean detail = mayReadDetail(workspaceId, loaded.id(), accountId);
+        boolean teamWork = reviewRows
+                .findByIdAndWorkspaceId(loaded.id(), workspaceId)
+                .map(review -> review.getAudience() == ReviewAudience.TEAM)
+                // A trial that is gone by now gives nothing it found.
+                .orElse(true);
+        var trial = !detail && teamWork && loaded.outcome() != null ? withoutOutcome(loaded) : loaded;
+        return new ClientTrial(trial, detail);
+    }
+
+    private static TrialDTO withoutOutcome(TrialDTO trial) {
+        return new TrialDTO(
+                trial.id(),
+                trial.status(),
+                trial.stopReason(),
+                trial.practiceSlug(),
+                trial.practiceVersionId(),
+                trial.practiceVersionNumber(),
+                trial.practiceState(),
+                trial.currentVersion(),
+                trial.itemId(),
+                trial.itemVersion(),
+                trial.createdAt(),
+                trial.completedAt(),
+                ReviewStopReason.RESULT_WITHHELD.name(),
+                null,
+                trial.outcomeRemoved());
     }
 
     /**

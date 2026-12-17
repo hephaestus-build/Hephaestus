@@ -413,7 +413,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     private JsonNode mcp(TrialDTO loaded) {
-        return McpTrialFixtures.response(mapper, loaded, trials.mayReadDetail(workspace(), loaded.id(), requester()));
+        return McpTrialFixtures.response(mapper, trials.forClient(workspace(), loaded, requester()));
     }
 
     private void assertWithheld(UUID id) {
