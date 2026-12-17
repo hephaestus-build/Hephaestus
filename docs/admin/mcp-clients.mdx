@@ -19,6 +19,7 @@ The reviewer reads all three. Other guidance can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
+A board practice reviews a team's boards only when the team's review setup offers it.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.
 To stop it, set it to reviewed by nobody. It stays in use.
@@ -64,7 +65,8 @@ Instance admin access without a membership does not count.
    claude mcp add --transport http hephaestus https://<instance host>/api/workspaces/<workspace slug>/mcp
    ```
 
-2. Start the client's sign-in. The client opens a browser.
+2. Start the client's sign-in. In Claude Code, type `/mcp`, select the server, then select **Authenticate**. The client opens a browser.
+   The client must identify itself with a client metadata document. Hephaestus does not register clients itself.
 3. Sign in to Hephaestus if you are not signed in.
 4. Read the consent page. It shows the host that publishes the client's metadata, the name that the client gives itself, the workspace, and what the client may read and change.
 5. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
