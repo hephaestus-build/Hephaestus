@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -47,11 +47,17 @@ function page<T>(content: T[], pageNumber = 0, totalPages = 1) {
 	return { content, page: pageNumber, size: 100, totalElements: content.length, totalPages };
 }
 
-function boardPractice(id: string, slug: string, name: string, by: "HEPHAESTUS" | "PEOPLE") {
+function teamPractice(
+	id: string,
+	slug: string,
+	name: string,
+	by: "HEPHAESTUS" | "PEOPLE",
+	kind = "team.board",
+) {
 	return mockPracticeOf({
 		id,
 		slug,
-		kind: "team.board",
+		kind,
 		groupSlug: null,
 		definition: definitionOf({
 			name,
@@ -67,9 +73,14 @@ function boardPractice(id: string, slug: string, name: string, by: "HEPHAESTUS" 
 	});
 }
 
-const CLARITY = boardPractice("11", "board-clarity", "Board clarity", "HEPHAESTUS");
-const LABELS = boardPractice("12", "board-labels", "Meaningful labels", "HEPHAESTUS");
-const FACILITATION = boardPractice("13", "facilitation", "Facilitation notes", "PEOPLE");
+const CLARITY = teamPractice("11", "board-clarity", "Board clarity", "HEPHAESTUS");
+const LABELS = teamPractice("12", "board-labels", "Meaningful labels", "HEPHAESTUS");
+const FACILITATION = teamPractice("13", "facilitation", "Facilitation notes", "PEOPLE");
+const MODEL_FIT = teamPractice("14", "model-fit", "Model fit", "HEPHAESTUS", "team.model");
+
+const slugOfPractice = (id: number) =>
+	[CLARITY, LABELS, FACILITATION, MODEL_FIT].find((practice) => Number(practice.id) === id)?.slug ??
+	"unknown";
 
 /** What the server holds for acme, which the tests change through the API. */
 interface Acme {
@@ -412,7 +423,7 @@ describe("team projects admin page", () => {
 					acme.teams = [
 						{
 							...WAYFINDING,
-							reviewSetup: { setupId: SETUP, practiceSlugs: ["board-clarity", "facilitation"] },
+							reviewSetup: { setupId: SETUP, practiceSlugs: body.practiceIds.map(slugOfPractice) },
 						},
 					];
 					return HttpResponse.json({ id: SETUP, practiceIds: body.practiceIds }, { status: 201 });
@@ -442,12 +453,150 @@ describe("team projects admin page", () => {
 			);
 			expect(offered).toStrictEqual([[11]]);
 			expect(reads.teams).toBeGreaterThan(1);
+			// The card lists what the admin offered, and nothing else.
+			expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+			within(list).getByText("Board clarity");
 			within(list).getByText("Reviewed by Hephaestus");
-			// The practice that people review stays in the setup, and the page says Hephaestus gives no review for it.
-			within(list).getByText("Reviewed by People");
-			within(list).getByText(
+		});
+
+		it("replaces the setup: the new set takes the card, and a stopped practice leaves with a note", async () => {
+			const user = userEvent.setup();
+			const acme: Acme = {
+				mentorOn: true,
+				teams: [
+					{
+						...WAYFINDING,
+						reviewSetup: { setupId: SETUP, practiceSlugs: ["board-clarity", "facilitation"] },
+					},
+				],
+				members: [[ADA]],
+			};
+			serveAcme(acme);
+			const offered: unknown[] = [];
+			server.use(
+				http.post(REVIEW_SETUP, async ({ request }) => {
+					const body = OfferBody.parse(await request.json());
+					offered.push(body.practiceIds);
+					acme.teams = [
+						{
+							...WAYFINDING,
+							reviewSetup: { setupId: SETUP, practiceSlugs: body.practiceIds.map(slugOfPractice) },
+						},
+					];
+					return HttpResponse.json({ id: SETUP, practiceIds: body.practiceIds }, { status: 201 });
+				}),
+			);
+			renderRouteAt(PATH);
+			const team = await screen.findByRole(
+				"article",
+				{ name: "Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+			// The practice that people review stays in the setup, and the card says Hephaestus gives no review for it.
+			within(team).getByText("Reviewed by People");
+			within(team).getByText(
 				"Hephaestus gives no review for this practice. A review request skips it.",
 			);
+
+			await user.click(within(team).getByRole("button", { name: "Replace review setup" }));
+			const dialog = await screen.findByRole("dialog");
+			expect(
+				within(dialog)
+					.getByRole("checkbox", { name: "Board clarity" })
+					.getAttribute("aria-checked"),
+			).toBe("true");
+			within(dialog).getByText(
+				"Facilitation notes leaves the setup: Hephaestus gives no review for it.",
+			);
+			await user.click(within(dialog).getByRole("checkbox", { name: "Board clarity" }));
+			await user.click(within(dialog).getByRole("checkbox", { name: "Meaningful labels" }));
+			await user.click(within(dialog).getByRole("button", { name: "Replace review setup" }));
+
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
+			const list = await within(team).findByRole(
+				"list",
+				{ name: "Practices in the review setup of Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+			await waitFor(() => expect(within(list).queryByText("Board clarity")).toBeNull());
+			expect(offered).toStrictEqual([[12]]);
+			within(list).getByText("Meaningful labels");
+			expect(within(list).queryByText("Reviewed by People")).toBeNull();
+		});
+
+		it("lets no practice of another kind join an offer, and sends no request that the server would refuse", async () => {
+			const user = userEvent.setup();
+			serveAcme({
+				mentorOn: true,
+				teams: [WAYFINDING],
+				members: [[ADA]],
+				practices: [CLARITY, MODEL_FIT],
+			});
+			let posts = 0;
+			server.use(
+				http.post(REVIEW_SETUP, () => {
+					posts += 1;
+					return HttpResponse.json(
+						{ status: 422, detail: "Choose practices that review the same kind of team work." },
+						{ status: 422 },
+					);
+				}),
+			);
+			renderRouteAt(PATH);
+			const team = await screen.findByRole(
+				"article",
+				{ name: "Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+
+			await user.click(within(team).getByRole("button", { name: "Offer a review setup" }));
+			const dialog = await screen.findByRole("dialog");
+			await user.click(within(dialog).getByRole("checkbox", { name: "Board clarity" }));
+			const other = within(dialog).getByRole("checkbox", { name: "Model fit" });
+			expect(isDisabled(other)).toBe(true);
+			await user.click(other);
+
+			within(dialog).getByText(
+				/It reviews another kind of team work than the practices you chose\./u,
+			);
+			within(dialog).getByText("You offer Board clarity.");
+			expect(posts).toBe(0);
+		});
+
+		it("sends one offer when Enter is pressed twice, and holds the dialog open while it is out", async () => {
+			const user = userEvent.setup();
+			serveAcme({ mentorOn: true, teams: [WAYFINDING], members: [[ADA]] });
+			const held = deferred<undefined>();
+			let posts = 0;
+			server.use(
+				http.post(REVIEW_SETUP, async () => {
+					posts += 1;
+					await held.promise;
+					return HttpResponse.json({ id: SETUP, practiceIds: [11] }, { status: 201 });
+				}),
+			);
+			renderRouteAt(PATH);
+			const team = await screen.findByRole(
+				"article",
+				{ name: "Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+
+			await user.click(within(team).getByRole("button", { name: "Offer a review setup" }));
+			const dialog = await screen.findByRole("dialog");
+			await user.click(within(dialog).getByRole("checkbox", { name: "Board clarity" }));
+			within(dialog).getByRole("checkbox", { name: "Board clarity" }).focus();
+			await user.keyboard("{Enter}{Enter}");
+
+			await waitFor(() => expect(posts).toBe(1), ROUTE_RENDER_WAIT);
+			// The controls are disabled while the offer is out, but a submit from anywhere in the form must also send nothing.
+			fireEvent.submit(within(dialog).getByRole("button", { name: "Offer review setup" }));
+			expect(isDisabled(within(dialog).getByRole("button", { name: "Cancel" }))).toBe(true);
+			await user.keyboard("{Escape}");
+			expect(screen.queryByRole("dialog")).not.toBeNull();
+			held.resolve(undefined);
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
+			expect(posts).toBe(1);
 		});
 
 		it("withdraws a setup after the admin confirms, and shows the team without one", async () => {
@@ -482,6 +631,45 @@ describe("team projects admin page", () => {
 
 			await within(team).findByText(/No review setup\./u, undefined, ROUTE_RENDER_WAIT);
 			expect(withdrawn).toStrictEqual([WAYFINDING.id]);
+		});
+
+		it("shows the reason when a withdrawal fails, and the setup stays", async () => {
+			const user = userEvent.setup();
+			const withSetup: TeamProject = {
+				...WAYFINDING,
+				reviewSetup: { setupId: SETUP, practiceSlugs: ["board-clarity"] },
+			};
+			serveAcme({ mentorOn: true, teams: [withSetup], members: [[ADA]] });
+			server.use(
+				http.delete(REVIEW_SETUP, () =>
+					HttpResponse.json(
+						{ status: 409, detail: "Another change got in the way. Try again." },
+						{ status: 409 },
+					),
+				),
+			);
+			renderRouteAt(PATH);
+			const team = await screen.findByRole(
+				"article",
+				{ name: "Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+
+			await user.click(within(team).getByRole("button", { name: "Withdraw review setup" }));
+			const dialog = await screen.findByRole("alertdialog");
+			await user.click(within(dialog).getByRole("button", { name: "Withdraw review setup" }));
+
+			await screen.findByText(
+				"Another change got in the way. Try again.",
+				undefined,
+				ROUTE_RENDER_WAIT,
+			);
+			await within(team).findByText(
+				"Your last change to this team was not saved. Try again.",
+				undefined,
+				ROUTE_RENDER_WAIT,
+			);
+			within(team).getByText("Board clarity");
 		});
 
 		it("withdraws nothing when the admin cancels the confirmation", async () => {

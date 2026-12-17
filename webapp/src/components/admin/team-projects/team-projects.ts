@@ -40,6 +40,8 @@ export interface TeamReviewPractice {
 	id: number;
 	slug: string;
 	name: string;
+	/** The kind of work it reviews. One offer holds practices of one kind. */
+	kind: string;
 	/** Whether it reviews team work. The server refuses an offer of any other practice. */
 	teamWork: boolean;
 	reviewedBy: ReviewedByKind;

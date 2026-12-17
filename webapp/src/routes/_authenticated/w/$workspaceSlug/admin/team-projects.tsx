@@ -79,6 +79,7 @@ function reviewPractices(all: Practice[]): TeamReviewPractice[] {
 					id: Number(id),
 					slug,
 					name: currentVersion.definition.name,
+					kind,
 					teamWork: kind.startsWith(TEAM_WORK_PREFIX),
 					reviewedBy: currentVersion.definition.reviewedBy.by,
 				},
@@ -140,8 +141,8 @@ function TeamProjectsRoute() {
 			toast.error("The team project was not created.", { description: problemDetailOf(error) }),
 		onSettled: rereadTeams,
 	});
-	// `failure` is the toast. A change that reports its refusal elsewhere passes none. `done` runs once the change is made.
-	const teamChange = (failure: string | undefined, done?: () => void) => ({
+	// `failure` is the toast. A change that reports its refusal elsewhere passes none. `done` runs with the team once its change is made.
+	const teamChange = (failure: string | undefined, done?: (teamId: string) => void) => ({
 		mutationKey: TEAM_CHANGE,
 		// A team's next change clears only that team's failure.
 		onMutate: (variables: { path: { teamId: string } }) =>
@@ -151,7 +152,7 @@ function TeamProjectsRoute() {
 		onError: (error: unknown, variables: { path: { teamId: string } }) => {
 			// The change is made and only its recovery record waits, so the team shows it as done.
 			if (isProblemType(error, "journal-pending")) {
-				done?.();
+				done?.(variables.path.teamId);
 				return;
 			}
 			setFailedTeamIds((failed) => new Set(failed).add(variables.path.teamId));
@@ -159,7 +160,8 @@ function TeamProjectsRoute() {
 				toast.error(failure, { description: problemDetailOf(error) });
 			}
 		},
-		onSuccess: () => done?.(),
+		onSuccess: (_data: unknown, variables: { path: { teamId: string } }) =>
+			done?.(variables.path.teamId),
 		onSettled: rereadTeams,
 	});
 	const addMember = useMutation({
@@ -178,7 +180,10 @@ function TeamProjectsRoute() {
 	// The dialog shows the server's reason beside the choice, and the team shows that the change was not saved.
 	const offer = useMutation({
 		...offerTeamReviewSetupMutation(),
-		...teamChange(undefined, () => setOffering(null)),
+		...teamChange(undefined, (teamId) =>
+			// A result closes the dialog of the team that offered, not one that opened since.
+			setOffering((open) => (open?.id === teamId ? null : open)),
+		),
 	});
 	const withdraw = useMutation({
 		...withdrawTeamReviewSetupMutation(),

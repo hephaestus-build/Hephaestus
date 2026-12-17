@@ -2,8 +2,8 @@
 	"accepted": [
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/team-projects.tsx?tsr-split=component",
-			"gzipBytes": 55415,
-			"acceptedBy": "branch feat/admin-team-review-setup-ui",
+			"gzipBytes": 55771,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/6775",
 			"reason": "The team projects page adds the offer dialog with its checkbox list and field set, and the review setup section. The chunk loads only on that admin page."
 		}
 	]

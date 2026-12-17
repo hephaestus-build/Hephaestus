@@ -1,8 +1,17 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { FACILITATION, OFFERED, PRACTICES, WAYFINDING } from "./fixtures";
+import {
+	BOARD_CLARITY,
+	FACILITATION,
+	MODEL_FIT,
+	OFFERED,
+	PRACTICES,
+	WAYFINDING,
+	WITH_STOPPED_PRACTICE,
+} from "./fixtures";
 import { OfferReviewSetupDialog } from "./OfferReviewSetupDialog";
+import type { TeamReviewPractice } from "./team-projects";
 
 const meta = preview.meta({
 	component: OfferReviewSetupDialog,
@@ -82,12 +91,69 @@ export const OfferFailed = meta.story({
 	},
 });
 
-/** While the offer is sent, the choice and the button take no change. */
+/** While the offer is sent, the choice and the buttons take no change, and nothing closes the dialog. */
 export const Pending = meta.story({
 	args: { team: OFFERED, pending: true },
-	play: async () => {
+	play: async ({ args }) => {
 		const offer = await dialog();
 		await expect(offer.getByRole("checkbox", { name: "Board clarity" })).toBeDisabled();
+		await expect(offer.getByRole("button", { name: "Cancel" })).toBeDisabled();
+		await expect(offer.queryByRole("button", { name: "Close" })).toBeNull();
+		await userEvent.keyboard("{Escape}");
+		await expect(args.onClose).not.toHaveBeenCalled();
+	},
+});
+
+/** One offer holds one kind: once a board practice is chosen, a practice of another kind says why it waits. */
+export const OtherKindCannotJoin = meta.story({
+	play: async () => {
+		const offer = await dialog();
+		await userEvent.click(offer.getByRole("checkbox", { name: BOARD_CLARITY.name }));
+		await expect(offer.getByRole("checkbox", { name: MODEL_FIT.name })).toBeDisabled();
+		await expect(
+			offer.getByText(/It reviews another kind of team work than the practices you chose\./u),
+		).toBeVisible();
+		await userEvent.click(offer.getByRole("checkbox", { name: BOARD_CLARITY.name }));
+		await expect(offer.getByRole("checkbox", { name: MODEL_FIT.name })).toBeEnabled();
+	},
+});
+
+/** A replace offers only practices that Hephaestus reviews, so the dialog names a stopped practice that leaves. */
+export const StoppedPracticeLeavesTheSetup = meta.story({
+	args: { team: WITH_STOPPED_PRACTICE },
+	play: async () => {
+		const offer = await dialog();
+		await expect(
+			offer.getByText("Facilitation notes leaves the setup: Hephaestus gives no review for it."),
+		).toBeVisible();
+	},
+});
+
+const MANY: readonly TeamReviewPractice[] = Array.from({ length: 21 }, (_, index) => ({
+	...BOARD_CLARITY,
+	id: 100 + index,
+	slug: `board-practice-${index + 1}`,
+	name: `Board practice ${index + 1}`,
+}));
+
+/** The server holds at most 20 practices in one offer. At 20 chosen, the rest wait and say so. */
+export const LimitReached = meta.story({
+	args: {
+		team: {
+			...WAYFINDING,
+			reviewSetup: {
+				setupId: "d1000000-0000-4000-8000-000000000009",
+				practiceSlugs: MANY.slice(0, 20).map((practice) => practice.slug),
+			},
+		},
+		practices: MANY,
+	},
+	play: async () => {
+		const offer = await dialog();
+		await expect(offer.getByRole("checkbox", { name: "Board practice 21" })).toBeDisabled();
+		await expect(offer.getByText(/One offer holds at most 20 practices\./u)).toBeVisible();
+		await userEvent.click(offer.getByRole("checkbox", { name: "Board practice 1" }));
+		await expect(offer.getByRole("checkbox", { name: "Board practice 21" })).toBeEnabled();
 	},
 });
 

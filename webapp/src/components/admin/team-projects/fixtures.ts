@@ -25,6 +25,7 @@ export const EMPTY_TEAM: TeamProjectRow = {
 export const BOARD_CLARITY: TeamReviewPractice = {
 	id: 11,
 	slug: "board-clarity",
+	kind: "team.board",
 	name: "Board clarity",
 	teamWork: true,
 	reviewedBy: "HEPHAESTUS",
@@ -32,6 +33,7 @@ export const BOARD_CLARITY: TeamReviewPractice = {
 export const BOARD_LABELS: TeamReviewPractice = {
 	id: 12,
 	slug: "board-labels",
+	kind: "team.board",
 	name: "Meaningful labels",
 	teamWork: true,
 	reviewedBy: "HEPHAESTUS",
@@ -39,6 +41,7 @@ export const BOARD_LABELS: TeamReviewPractice = {
 export const FACILITATION: TeamReviewPractice = {
 	id: 13,
 	slug: "facilitation-notes",
+	kind: "team.board",
 	name: "Facilitation notes",
 	teamWork: true,
 	reviewedBy: "PEOPLE",
@@ -46,11 +49,27 @@ export const FACILITATION: TeamReviewPractice = {
 export const PR_DESCRIPTION: TeamReviewPractice = {
 	id: 21,
 	slug: "pr-description",
+	kind: "scm.pull_request",
 	name: "Pull request description",
 	teamWork: false,
 	reviewedBy: "HEPHAESTUS",
 };
-export const PRACTICES = [BOARD_CLARITY, BOARD_LABELS, FACILITATION, PR_DESCRIPTION] as const;
+/** Team work of another kind: one offer cannot mix it with a board. */
+export const MODEL_FIT: TeamReviewPractice = {
+	id: 14,
+	slug: "model-fit",
+	kind: "team.model",
+	name: "Model fit",
+	teamWork: true,
+	reviewedBy: "HEPHAESTUS",
+};
+export const PRACTICES = [
+	BOARD_CLARITY,
+	BOARD_LABELS,
+	FACILITATION,
+	PR_DESCRIPTION,
+	MODEL_FIT,
+] as const;
 
 const SETUP_ID = "d1000000-0000-4000-8000-000000000001";
 

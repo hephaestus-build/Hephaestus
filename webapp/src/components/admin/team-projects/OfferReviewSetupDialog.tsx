@@ -51,7 +51,8 @@ export function OfferReviewSetupDialog({ team, onClose, ...rest }: OfferReviewSe
 		<Dialog
 			open={team !== null}
 			onOpenChange={(open) => {
-				if (!open) {
+				// While the offer is out, nothing closes the dialog, so its result lands on the team that offered.
+				if (!open && !rest.pending) {
 					onClose();
 				}
 			}}
@@ -61,6 +62,9 @@ export function OfferReviewSetupDialog({ team, onClose, ...rest }: OfferReviewSe
 		</Dialog>
 	);
 }
+
+/** The most practices one offer holds: `@Size(min = 1, max = 20)` on `OfferTeamReviewSetupRequestDTO`. */
+const MAX_OFFERED = 20;
 
 function OfferContent({
 	team,
@@ -83,19 +87,41 @@ function OfferContent({
 			),
 	);
 	const offered = teamPractices.filter((practice) => chosen.has(practice.id));
+	// The server refuses an offer of two kinds, so the first choice fixes the kind.
+	const offeredKind = offered[0]?.kind;
+	const full = offered.length >= MAX_OFFERED;
+	// A replace offers only practices that Hephaestus reviews, so a stopped practice of the current setup leaves it.
+	const leaving = teamPractices.filter(
+		(practice) =>
+			!isReviewedByHephaestus(practice) &&
+			team.reviewSetup?.practiceSlugs.includes(practice.slug) === true,
+	);
+
+	/** Why a practice that is not chosen cannot be chosen, in plain words. */
+	function refusal(practice: TeamReviewPractice): string | null {
+		if (!isReviewedByHephaestus(practice)) {
+			return "Hephaestus gives no review for it, so it cannot join a setup.";
+		}
+		if (offeredKind !== undefined && practice.kind !== offeredKind) {
+			return "It reviews another kind of team work than the practices you chose. One offer holds one kind.";
+		}
+		return full ? `One offer holds at most ${MAX_OFFERED} practices.` : null;
+	}
 
 	function submit(event: SubmitEvent<HTMLFormElement>) {
 		event.preventDefault();
-		if (offered.length > 0) {
-			onOffer(
-				team,
-				offered.map((practice) => practice.id),
-			);
+		// A second Enter on a focused control must not send a second offer.
+		if (pending || offered.length === 0) {
+			return;
 		}
+		onOffer(
+			team,
+			offered.map((practice) => practice.id),
+		);
 	}
 
 	return (
-		<DialogContent data-agent-hidden>
+		<DialogContent data-agent-hidden showCloseButton={!pending}>
 			<DialogForm onSubmit={submit}>
 				<DialogHeader>
 					<DialogTitle>Offer a review setup to Team {team.name}</DialogTitle>
@@ -112,37 +138,44 @@ function OfferContent({
 					) : (
 						<FieldSet data-invalid={error !== null}>
 							<FieldLegend variant="label">Practices</FieldLegend>
-							{teamPractices.map((practice) => (
-								<Field key={practice.id} orientation="horizontal">
-									<Checkbox
-										checked={chosen.has(practice.id)}
-										disabled={pending || !isReviewedByHephaestus(practice)}
-										onCheckedChange={(checked) =>
-											setChosen((current) => {
-												const next = new Set(current);
-												if (checked) {
-													next.add(practice.id);
-												} else {
-													next.delete(practice.id);
-												}
-												return next;
-											})
-										}
-									/>
-									<FieldContent>
-										<FieldLabel>{practice.name}</FieldLabel>
-										<FieldDescription>
-											Reviewed by {REVIEWED_BY_LABELS[practice.reviewedBy]}
-											{isReviewedByHephaestus(practice)
-												? "."
-												: ". Hephaestus gives no review for it, so it cannot join a setup."}
-										</FieldDescription>
-									</FieldContent>
-								</Field>
-							))}
+							{teamPractices.map((practice) => {
+								const isChosen = chosen.has(practice.id);
+								const why = isChosen ? null : refusal(practice);
+								return (
+									<Field key={practice.id} orientation="horizontal">
+										<Checkbox
+											checked={isChosen}
+											disabled={pending || why !== null}
+											onCheckedChange={(checked) =>
+												setChosen((current) => {
+													const next = new Set(current);
+													if (checked) {
+														next.add(practice.id);
+													} else {
+														next.delete(practice.id);
+													}
+													return next;
+												})
+											}
+										/>
+										<FieldContent>
+											<FieldLabel>{practice.name}</FieldLabel>
+											<FieldDescription>
+												Reviewed by {REVIEWED_BY_LABELS[practice.reviewedBy]}.
+												{why !== null && ` ${why}`}
+											</FieldDescription>
+										</FieldContent>
+									</Field>
+								);
+							})}
 							{error !== null && <FieldError match>{error}</FieldError>}
 						</FieldSet>
 					)}
+					{leaving.map((practice) => (
+						<p key={practice.id} className="mt-3 text-sm text-warning">
+							{practice.name} leaves the setup: Hephaestus gives no review for it.
+						</p>
+					))}
 					<p className="mt-3 text-sm" aria-live="polite">
 						{offered.length === 0
 							? "Choose at least one practice."
@@ -150,7 +183,9 @@ function OfferContent({
 					</p>
 				</DialogBody>
 				<DialogFooter>
-					<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
+					<DialogClose render={<Button type="button" variant="outline" disabled={pending} />}>
+						Cancel
+					</DialogClose>
 					<Button type="submit" pending={pending} disabled={offered.length === 0}>
 						{team.reviewSetup === undefined ? "Offer review setup" : "Replace review setup"}
 					</Button>
