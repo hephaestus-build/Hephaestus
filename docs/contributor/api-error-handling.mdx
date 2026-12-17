@@ -347,6 +347,15 @@ The action needs a recent sign-in. `maxAgeSeconds` gives the allowed age of the 
 
 This connection does not support a manual sync.
 
+### trial-refused
+
+A trial cannot run this practice version on this item, and the gate stays closed. The answer is 422. The `label` code names the cause, and its text gives the next step:
+
+- `trial.refused.other-kind`: the practice reviews another kind of work.
+- `trial.refused.not-reviewed-by-hephaestus`: the version's reviewer is not Hephaestus, such as a copy of a stopped practice.
+- `trial.refused.unoffered-capabilities`: the version asks for a review event or an About role that the item kind does not offer.
+- `trial.refused.uncapturable-reads`: Hephaestus cannot capture a read of the version for the item, or the version pins an older source contract.
+
 ### unknown-outline-collection
 
 Outline does not know the collection.

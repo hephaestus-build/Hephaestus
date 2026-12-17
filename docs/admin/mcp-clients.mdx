@@ -157,6 +157,8 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
 
 To try a practice on a team's board, give the board's item id. The board's `submittedVersionId` is optional. Without it, the trial reads the newest submitted version that can still be read.
 `practiceVersionId` still names the practice version to try, such as a draft or a proposal. Without it, the trial runs the current version.
+Hephaestus refuses a trial of a version that it does not review, or that it cannot review on that work. The refusal says why and what to change.
+For example, a stopped practice is reviewed by nobody, so a draft copied from it must be reviewed by Hephaestus before you can try it.
 
 ### When consent is refused
 
