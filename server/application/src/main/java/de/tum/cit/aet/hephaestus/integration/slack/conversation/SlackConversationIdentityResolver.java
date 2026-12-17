@@ -77,6 +77,16 @@ public class SlackConversationIdentityResolver {
                 gitProviderRegistry.resolveProviderId("SLACK", SLACK_SERVER_URL), slackUserId, teamId);
     }
 
+    /** The account that holds a Slack user's link, also after a disconnect disabled the link. */
+    @Transactional(readOnly = true)
+    public Optional<Long> resolveLinkHolderAccountId(@Nullable String teamId, String slackUserId) {
+        if (slackUserId.isBlank() || teamId == null || teamId.isBlank()) {
+            return Optional.empty();
+        }
+        return accountIdentityQuery.resolveHolderAccountId(
+                gitProviderRegistry.resolveProviderId("SLACK", SLACK_SERVER_URL), slackUserId, teamId);
+    }
+
     private Optional<Long> resolveAccountIdInternal(
             long workspaceId, @Nullable String teamId, String slackUserId, boolean activeAccountOnly) {
         if (slackUserId.isBlank() || teamId == null || teamId.isBlank()) {

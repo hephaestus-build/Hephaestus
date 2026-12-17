@@ -23498,6 +23498,7 @@ components:
       required:
       - activeTurns
       - latestSeq
+      - scopeEpoch
       - threads
     ConversationAnchorKind:
       type: string
@@ -23940,6 +23941,7 @@ components:
       - id
       - maxAttempts
       - requestId
+      - scopeEpoch
       - status
       - surface
     ConversationTurnAnchor:
@@ -25438,12 +25440,6 @@ components:
           type:
           - string
           - "null"
-        conversationEntryId:
-          type:
-          - string
-          - "null"
-          format: uuid
-          description: The Hephaestus answer that showed a conversation copy
         endLine:
           type:
           - "null"
@@ -25504,7 +25500,6 @@ components:
           format: date-time
       required:
       - body
-      - conversationEntryId
       - endLine
       - externalRef
       - externalUrl
@@ -27167,6 +27162,11 @@ components:
           type: integer
           format: int64
         lastLoginAt:
+          type: string
+          format: date-time
+        linkConfirmation:
+          type: string
+        linkedAt:
           type: string
           format: date-time
         providerType:
@@ -35633,6 +35633,7 @@ components:
       - LEGACY_REVIEW_UNBOUND
       - OCCASION_EVIDENCE_UNAVAILABLE
       - EVIDENCE_TOO_LARGE
+      - CONSENT_WITHHELD
       - QUIET_WINDOW
       - REVIEW_IN_PROGRESS
       - ALREADY_CURRENT

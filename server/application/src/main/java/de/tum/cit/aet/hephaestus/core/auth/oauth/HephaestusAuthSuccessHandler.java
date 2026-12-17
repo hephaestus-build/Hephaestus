@@ -25,6 +25,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
@@ -148,6 +149,19 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
         try {
             provisioned = providerBinding.provision(
                     token, () -> provisioningService.resolveOrProvision(registrationId, subject, principal, intent));
+        } catch (OAuth2AuthenticationException e) {
+            String code = e.getError().getErrorCode();
+            if (intent == null
+                    || intent.mode() != AuthIntentCookie.Intent.Mode.LINK
+                    || !("identity_processing_suppressed".equals(code) || "provider_already_linked".equals(code)))
+                throw e;
+            authEventLogger
+                    .event(AuthEvent.EventType.IDENTITY_LINKED, AuthEvent.Result.FAILURE)
+                    .account(intent.linkingAccountId())
+                    .failureReason(code)
+                    .record();
+            refuse(request, response, client, code);
+            return;
         } catch (LinkOnlyProviderLoginException e) {
             log.warn("auth.success: refused link-only provider login: registrationId={}", registrationId);
             refuse(request, response, client, "link_requires_auth");
@@ -244,6 +258,13 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
                 .account(account.getId())
                 .record();
 
+        if (provisioned.linkedIdentityId() != null && principal instanceof LinkedAccountPrincipal linked) {
+            authIntentCookie.writeConfirmation(
+                    response,
+                    Objects.requireNonNull(account.getId()),
+                    provisioned.linkedIdentityId(),
+                    linked.confirmation);
+        }
         String redirectTo = (intent != null) ? ReturnToValidator.safeOrFallback(intent.returnTo()) : "/";
         redirectToApp(request, response, redirectTo);
     }

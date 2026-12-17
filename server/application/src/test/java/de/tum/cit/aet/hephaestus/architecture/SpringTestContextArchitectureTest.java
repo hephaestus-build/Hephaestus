@@ -376,7 +376,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             Map.entry("provider-event-receiver-spy", "the provider event receiver spied to fail the inbox write"),
             Map.entry(
                     "scrape-contract", "the series of a server with backups at start, before other classes add meters"),
-            Map.entry("slack-enabled", "real Slack item resolution with the configured provider adapter"),
+            Map.entry("slack-enabled", "real Slack item resolution with a fixed review model binding"),
             Map.entry("slack-ingest", "enabled Slack ingest wiring with its review-submission spy"),
             Map.entry("slack-lifecycle", "agent submission boundary override"),
             Map.entry("slack-signed", "enabled signed Slack HTTP wiring"),
@@ -547,6 +547,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "integration.scm.gitlab.workspace.GitLabWorkspaceEventRoutingIntegrationTest",
             "integration.scm.workspace.gitlab.GitLabStoppedProjectServiceIntegrationTest",
             "integration.slack.SlackConsentLifecycleE2EIntegrationTest",
+            "integration.slack.item.ThreadItemSourceIntegrationTest",
             "practices.acrossworkspace.PracticesAcrossWorkspaceIntegrationTest",
             "practices.feedback.AbstractFeedbackDeliveryIntegrationTest",
             "practices.feedback.FeedbackGateIntegrationTest",

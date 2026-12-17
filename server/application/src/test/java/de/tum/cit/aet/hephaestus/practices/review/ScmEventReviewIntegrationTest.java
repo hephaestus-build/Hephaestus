@@ -6081,6 +6081,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 closeWindows(prepared);
                 var waiting = events.findById(occasion.getId()).orElseThrow();
                 assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+                assertThat(waiting.getReason()).isEqualTo(ReviewRequestReason.QUIET_WINDOW);
                 assertThat(waiting.getRetryAt()).isAfter(clock.instant());
                 assertThat(incompletePublications(occasion)).isEmpty();
             }

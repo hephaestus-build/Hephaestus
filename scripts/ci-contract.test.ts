@@ -919,6 +919,20 @@ void test("code that a folder owner merges runs only for a pull request and a me
 				);
 			}
 			visit(value, {
+				Map(_key, node) {
+					const uses = node.get("uses");
+					if (typeof uses !== "string") {
+						return;
+					}
+					const options = node.get("with");
+					if (uses.startsWith("actions/setup-java@") || uses.startsWith("actions/setup-node@")) {
+						assert.ok(!(isMap(options) && options.has("cache")), `${label} writes a cache`);
+					}
+					if (uses.startsWith("gradle/actions/setup-gradle@")) {
+						const readOnly = isMap(options) ? options.get("cache-read-only") : undefined;
+						assert.equal(String(readOnly), "true", `${label} writes a cache`);
+					}
+				},
 				Pair(_key, pair) {
 					const name = isScalar(pair.key) ? String(pair.key.value) : "";
 					assert.ok(name !== "cache-write" && name !== "cache-to", `${label} writes a cache`);

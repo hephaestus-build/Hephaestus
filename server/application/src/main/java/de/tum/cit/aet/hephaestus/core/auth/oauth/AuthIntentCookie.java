@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.auth.oauth;
 
+import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -20,6 +21,9 @@ import tools.jackson.databind.json.JsonMapper;
 public class AuthIntentCookie {
 
     public static final String COOKIE_NAME = "__Host-AUTH_INTENT";
+    private static final String CONFIRMATION = "__Secure-LINK_CONFIRMATION";
+    private static final String CONFIRMATION_PATH = ApiPath.of("/user/identities");
+    private static final int CONFIRMATION_SECONDS = 300;
     private static final String AAD = "auth-intent";
     private static final int NONCE_BYTES = 12;
     private static final int TAG_BITS = 128;
@@ -97,21 +101,52 @@ public class AuthIntentCookie {
         }
     }
 
-    public void write(HttpServletResponse response, Intent intent) {
-        try {
-            byte[] plain = MAPPER.writeValueAsBytes(intent);
-            byte[] sealed = encrypt(plain);
-            String encoded = Base64.getUrlEncoder().withoutPadding().encodeToString(sealed);
-            Cookie cookie = new Cookie(COOKIE_NAME, encoded);
-            cookie.setHttpOnly(true);
-            cookie.setSecure(true);
-            cookie.setPath("/");
-            cookie.setMaxAge(MAX_COOKIE_AGE_SECONDS);
-            cookie.setAttribute("SameSite", "Lax");
-            response.addCookie(cookie);
-        } catch (Exception ex) {
-            throw new IllegalStateException("auth-intent encrypt failed", ex);
+    public record Confirmation(long accountId, long identityId, String handle, long expiresAt) {
+        public @Nullable String forIdentity(long id) {
+            return identityId == id ? handle : null;
         }
+
+        @Override
+        public String toString() {
+            return "Link confirmation";
+        }
+    }
+
+    public void writeConfirmation(HttpServletResponse response, long accountId, long identityId, String handle) {
+        var message = new Confirmation(
+                accountId,
+                identityId,
+                handle,
+                clock.instant().plusSeconds(CONFIRMATION_SECONDS).toEpochMilli());
+        response.addCookie(cookie(CONFIRMATION, seal(message, CONFIRMATION), CONFIRMATION_PATH, CONFIRMATION_SECONDS));
+    }
+
+    public @Nullable Confirmation takeConfirmation(
+            HttpServletRequest request, HttpServletResponse response, long accountId) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) return null;
+        for (Cookie cookie : cookies) {
+            if (!CONFIRMATION.equals(cookie.getName())) continue;
+            response.addCookie(cookie(CONFIRMATION, "", CONFIRMATION_PATH, 0));
+            try {
+                byte[] plain = decrypt(Base64.getUrlDecoder().decode(cookie.getValue()), CONFIRMATION);
+                var message = MAPPER.readValue(plain, Confirmation.class);
+                return message.accountId() == accountId && clock.millis() < message.expiresAt() ? message : null;
+            } catch (RuntimeException invalid) {
+                // A missing or unreadable display hint has no effect on the link.
+                return null;
+            }
+        }
+        return null;
+    }
+
+    public void write(HttpServletResponse response, Intent intent) {
+        response.addCookie(cookie(COOKIE_NAME, seal(intent, AAD), "/", MAX_COOKIE_AGE_SECONDS));
+    }
+
+    private String seal(Object message, String aad) {
+        byte[] sealed = encrypt(MAPPER.writeValueAsBytes(message), aad);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(sealed);
     }
 
     @Nullable
@@ -124,7 +159,7 @@ public class AuthIntentCookie {
             if (COOKIE_NAME.equals(c.getName())) {
                 try {
                     byte[] decoded = Base64.getUrlDecoder().decode(c.getValue());
-                    byte[] plain = decrypt(decoded);
+                    byte[] plain = decrypt(decoded, AAD);
                     Intent intent = MAPPER.readValue(plain, Intent.class);
                     Instant issuedAt = Instant.ofEpochMilli(intent.issuedAt());
                     Instant now = clock.instant();
@@ -145,22 +180,26 @@ public class AuthIntentCookie {
     }
 
     public void clear(HttpServletResponse response) {
-        Cookie cookie = new Cookie(COOKIE_NAME, "");
-        cookie.setHttpOnly(true);
-        cookie.setSecure(true);
-        cookie.setPath("/");
-        cookie.setMaxAge(0);
-        cookie.setAttribute("SameSite", "Lax");
-        response.addCookie(cookie);
+        response.addCookie(cookie(COOKIE_NAME, "", "/", 0));
     }
 
-    private byte[] encrypt(byte[] plain) {
+    private static Cookie cookie(String name, String value, String path, int age) {
+        Cookie cookie = new Cookie(name, value);
+        cookie.setHttpOnly(true);
+        cookie.setSecure(true);
+        cookie.setPath(path);
+        cookie.setMaxAge(age);
+        cookie.setAttribute("SameSite", "Lax");
+        return cookie;
+    }
+
+    private byte[] encrypt(byte[] plain, String aad) {
         try {
             byte[] nonce = new byte[NONCE_BYTES];
             RNG.nextBytes(nonce);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, nonce));
-            cipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
+            cipher.updateAAD(aad.getBytes(StandardCharsets.UTF_8));
             byte[] ct = cipher.doFinal(plain);
             byte[] out = new byte[nonce.length + ct.length];
             System.arraycopy(nonce, 0, out, 0, nonce.length);
@@ -171,7 +210,7 @@ public class AuthIntentCookie {
         }
     }
 
-    private byte[] decrypt(byte[] sealed) {
+    private byte[] decrypt(byte[] sealed, String aad) {
         if (sealed.length < NONCE_BYTES + (TAG_BITS / 8)) {
             throw new IllegalStateException("auth-intent cookie too short");
         }
@@ -182,7 +221,7 @@ public class AuthIntentCookie {
             System.arraycopy(sealed, NONCE_BYTES, ct, 0, ct.length);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, nonce));
-            cipher.updateAAD(AAD.getBytes(StandardCharsets.UTF_8));
+            cipher.updateAAD(aad.getBytes(StandardCharsets.UTF_8));
             return cipher.doFinal(ct);
         } catch (Exception ex) {
             throw new IllegalStateException("auth-intent decrypt failed", ex);

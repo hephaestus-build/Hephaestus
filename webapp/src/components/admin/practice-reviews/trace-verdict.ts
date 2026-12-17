@@ -17,7 +17,6 @@ import {
 	lineageRecords,
 	lowerFirst,
 	reachedDeveloper,
-	silentNotMet,
 } from "./lineage-chain";
 import { chainReview, ownResults, type TraceNode } from "./review-trace";
 
@@ -27,7 +26,7 @@ import { chainReview, ownResults, type TraceNode } from "./review-trace";
  * - `delivered`: it reached the developer and stands.
  * - `lost`: it did not arrive, or no longer stands: withheld, rejected, replaced, failed.
  * - `open`: it is still on its way or waits for an admin; a review still runs.
- * - `none`: nothing was sent, and nothing had to be: a met result, a review with nothing to say.
+ * - `none`: the trace lists no feedback, or the end of the path is unknown.
  */
 export type TraceEndKind = "delivered" | "lost" | "open" | "none";
 
@@ -53,7 +52,7 @@ export const TRACE_END_LABELS: Record<TraceEndKind, string> = {
 	delivered: "Delivered",
 	lost: "Did not arrive",
 	open: "Open",
-	none: "No feedback",
+	none: "No feedback listed",
 };
 
 /** The end step's dot for each way a path ends; `none` is hollow. */
@@ -411,7 +410,7 @@ function resultVerdict(records: LineageRecords, result: LineageResult): TraceVer
 	if (written.length > 0) {
 		const fates = written.map((entry) => feedbackFate(entry, records.item));
 		return {
-			sentence: `This observation led to ${countOf(written.length, "piece", "pieces")} of feedback; ${fatesClause(fates)}.`,
+			sentence: `This trace lists ${countOf(written.length, "piece", "pieces")} of feedback for the observation, ${written.length === 1 ? "and" : "of which"} ${fatesClause(fates)}.`,
 			end: endOfMany(fates),
 		};
 	}
@@ -420,41 +419,31 @@ function resultVerdict(records: LineageRecords, result: LineageResult): TraceVer
 		case "NOT_MET": {
 			if (isRunning(review)) {
 				return {
-					sentence: "This observation has led to no feedback yet, and the review remains open.",
+					sentence:
+						"The review remains open, and this trace lists no feedback for the observation yet.",
 					end: end("open", "the review remains open", { since: review?.createdAt }),
 				};
 			}
-			if (review?.status === "FAILED" || review?.status === "CANCELLED") {
-				return {
-					sentence:
-						"This observation led to no feedback, because the review stopped before it composed any.",
-					end: end("lost", "the review stopped before it composed feedback", {
-						at: review.completedAt ?? undefined,
-					}),
-				};
-			}
 			return {
-				sentence:
-					"The practice was not met, but no feedback was written, so the developer was not told.",
-				end: end("lost", "no feedback was written from it"),
+				sentence: "The practice was not met, and this trace lists no feedback for the observation.",
+				end: end("none", "this trace covers only feedback on the work and on practice pages"),
 			};
 		}
 		case "MET": {
 			return {
-				sentence: "The practice was met, so no feedback was written.",
-				end: end("none", "it was met, so nothing had to be sent"),
+				sentence: "The practice was met.",
+				end: end("none", "the practice was met"),
 			};
 		}
 		case "DOES_NOT_APPLY": {
 			return {
-				sentence: "The practice did not apply to the work, so no feedback was written.",
+				sentence: "The practice did not apply to the work.",
 				end: end("none", "the practice did not apply"),
 			};
 		}
 		case "COULD_NOT_DETERMINE": {
 			return {
-				sentence:
-					"The review could not determine whether the practice was met, so no feedback was written.",
+				sentence: "The review could not determine whether the practice was met.",
 				end: end("none", "the review could not tell"),
 			};
 		}
@@ -512,17 +501,18 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 	const how = definitionFor(STOPPED, review.status, undefined);
 	if (how !== undefined) {
 		const after = took === undefined ? "" : ` after ${took}`;
-		let what = `and composed ${countOf(own.length, "piece", "pieces")} of feedback`;
+		let what = `with ${countOf(own.length, "piece", "pieces")} of feedback listed here`;
 		if (results.length === 0) {
 			what = "with nothing recorded";
 		} else if (own.length === 0) {
-			what = `and recorded ${recorded}, but composed no feedback`;
+			what = `and recorded ${recorded}, with no feedback listed here`;
 		}
 		return {
 			sentence: `This review ${how}${after} ${what}.`,
 			end:
 				own.length === 0
-					? end("lost", `the review ${how} before it composed feedback`, {
+					? end("lost", `the review ${how}`, {
+							label: "Review stopped",
 							at: review.completedAt ?? undefined,
 						})
 					: endOfMany(fates),
@@ -537,28 +527,18 @@ function reviewVerdict(records: LineageRecords): TraceVerdict {
 		};
 	}
 	if (own.length === 0) {
-		const silent = silentNotMet({ results, feedback: records.feedback }).length;
 		return {
-			sentence: `This review ${ran} and recorded ${recorded}, but composed no feedback.`,
-			end:
-				silent > 0
-					? end(
-							"lost",
-							`${countOf(silent, "not-met observation", "not-met observations")} led to no feedback`,
-						)
-					: end("none", "no feedback was composed"),
+			sentence: `This review ${ran} and recorded ${recorded}, with no feedback listed here.`,
+			end: end("none", "this trace covers only feedback on the work and on practice pages"),
 		};
 	}
 	const reached = own.filter(reachedDeveloper).length;
-	let reachedText = `${reached} reached the developer`;
-	if (reached === own.length) {
-		reachedText =
-			own.length === 1 ? "it reached the developer" : `all ${own.length} reached the developer`;
-	} else if (reached === 0) {
-		reachedText = "none reached the developer";
-	}
+	const delivery =
+		own.length === 1
+			? `the one listed piece of feedback ${reached === 1 ? "reached" : "has not reached"} the developer`
+			: `${reached === own.length ? "all" : `${reached} of the`} ${own.length} listed pieces of feedback reached the developer`;
 	return {
-		sentence: `This review ${ran} and composed ${countOf(own.length, "piece", "pieces")} of feedback; ${reachedText}.`,
+		sentence: `This review ${ran}, and ${delivery}.`,
 		end: endOfMany(fates),
 	};
 }

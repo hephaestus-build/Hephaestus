@@ -44,7 +44,7 @@ const isJustificationCategory = (value: unknown): value is JustificationCategory
 
 /**
  * An exception binds to the exact platform manifest (`digest`) it was reviewed against. Only a
- * code-absence claim may also name a reviewed component inventory captured from that manifest and the
+ * code-absence or a never-called claim may also name a reviewed component inventory captured from that manifest and the
  * official Go advisory it was reviewed against; it then follows byte-identical Go binaries into a
  * rebuilt image, and only while the advisory's published bytes are the reviewed ones.
  */
@@ -328,6 +328,13 @@ function jarBindingErrors(
 	return [];
 }
 
+/** The claims that a byte-identical Go binary can carry into a rebuilt image. */
+function rebuildable(category: Exception["justificationCategory"]): boolean {
+	return (
+		category === "vulnerable_code_not_present" || category === "vulnerable_code_not_in_execute_path"
+	);
+}
+
 function bindingErrors(
 	exception: Exception,
 	inventories: ReadonlyMap<string, ComponentInventory>,
@@ -343,14 +350,11 @@ function bindingErrors(
 	if (componentInventory === undefined || goAdvisory === undefined) {
 		return [`componentInventory and goAdvisory are named together: ${vulnerability}`];
 	}
-	// Byte-identical code only shows that code the review found absent is still absent; no other claim
-	// survives a rebuild.
-	if (
-		exception.status !== "not_affected" ||
-		exception.justificationCategory !== "vulnerable_code_not_present"
-	) {
+	// Byte-identical code keeps absent code absent and uncalled code uncalled. A claim about who controls
+	// an input, or about a mitigation outside the binary, does not follow from the bytes.
+	if (exception.status !== "not_affected" || !rebuildable(exception.justificationCategory)) {
 		return [
-			`componentInventory is only for not_affected vulnerable_code_not_present exceptions: ${vulnerability}`,
+			`componentInventory is only for not_affected vulnerable_code_not_present or vulnerable_code_not_in_execute_path exceptions: ${vulnerability}`,
 		];
 	}
 	if (!advisories.has(goAdvisory)) {
@@ -699,7 +703,7 @@ function isExcepted(
 			inventory.platform === subject.platform &&
 			inventory.captureDigest === exception.digest &&
 			exception.status === "not_affected" &&
-			exception.justificationCategory === "vulnerable_code_not_present" &&
+			rebuildable(exception.justificationCategory) &&
 			finding.Type === "gobinary" &&
 			target !== undefined &&
 			inventory.files.some((file) => file.path === target) &&

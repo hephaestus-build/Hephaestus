@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.milestone.GitHubMileston
 import de.tum.cit.aet.hephaestus.integration.scm.github.milestone.GitHubMilestoneSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService;
+import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
 import de.tum.cit.aet.hephaestus.integration.scm.github.team.GitHubTeamProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.team.GitHubTeamSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
@@ -498,22 +499,190 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAskGitHubWithNoTransactionOpenAndStoreTheCollaborators() {
         String login = "collaborator-" + repositoryId;
-        serve("""
-                {"data":{%s,"repository":{"databaseId":%d,"collaborators":{
-                "pageInfo":{"hasNextPage":false,"endCursor":null},
-                "totalCount":1,"edges":[{"permission":"WRITE","node":{"id":"U_%d","databaseId":%d,"login":"%s",
-                "avatarUrl":"https://avatars.example.com/u","name":"A Collaborator","email":null,
-                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}
-                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_000_000L + gitHubId, login));
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
+                collaborator(login, 1)));
 
-        int synced = collaborators().syncCollaboratorsForRepository(workspaceId, repositoryId);
+        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        int synced = collaborators().storeCollaborators(repositoryId, listing);
 
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.COMPLETE);
+        assertThat(listing.collaborators())
+                .extracting(collaborator -> collaborator.user().databaseId())
+                .containsExactly(readerId(1));
         assertThat(synced).isEqualTo(1);
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject("""
                         SELECT rc.permission FROM repository_collaborator rc JOIN "user" u ON u.id = rc.user_id
                         WHERE rc.repository_id = ? AND u.login = ?
                         """, String.class, repositoryId, login)).isEqualTo("WRITE");
+    }
+
+    /** A user listed twice hides a user not listed at all: the edge count alone would match GitHub's count. */
+    @Test
+    void shouldNotProveTheReadersWhenAListingNamesOneUserTwice() {
+        String login = "twice-" + repositoryId;
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":2",
+                collaborator(login, 1) + "," + collaborator(login, 1)));
+
+        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
+    }
+
+    /** The generated model reads a missing count as zero and a missing page flag as false. */
+    @Test
+    void shouldNotProveTheReadersWhenAPageOmitsItsCountAndPageFlag() {
+        serve(collaboratorsPage(repositoryNativeId, "\"pageInfo\":{}", ""));
+
+        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
+    }
+
+    @Test
+    void shouldNotProveTheReadersWhenACursorDoesNotMoveOn() {
+        String login = "stalled-" + repositoryId;
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":null},\"totalCount\":2",
+                collaborator(login, 1)));
+
+        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
+    }
+
+    /** The returned id must match both the monitor and the shared repository, even if they disagree. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDiscardAListingWhenAPageIsAboutAnotherRepository(boolean matchesMonitor) {
+        String login = "elsewhere-" + repositoryId;
+        String former = storedReader("former-" + repositoryId);
+        long monitorId = repositoryNativeId + 1;
+        serve(collaboratorsPage(
+                matchesMonitor ? monitorId : repositoryNativeId,
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
+                collaborator(login, 1)));
+
+        var sync = collaborators();
+        var listing = sync.listCollaborators(workspaceId, repositoryId, monitorId);
+
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
+        assertThat(listing.collaborators()).isEmpty();
+        assertThat(sync.storeCollaborators(repositoryId, listing)).isZero();
+        assertThat(storedLogins()).containsExactly(former);
+        assertThat(readersListed()).isFalse();
+    }
+
+    /** Enterprise members outside the organization read an internal repository, and its collaborators omit them. */
+    @Test
+    void shouldReportThatAnInternalRepositorysReadersCannotBeListed() {
+        String login = "internal-" + repositoryId;
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "INTERNAL",
+                "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"next\"},\"totalCount\":2",
+                collaborator(login, 1)));
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "INTERNAL",
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":2",
+                collaborator(login + "-second", 2)));
+
+        var sync = collaborators();
+        var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.NOT_LISTABLE);
+        assertThat(sync.storeCollaborators(repositoryId, listing)).isEqualTo(2);
+        assertThat(readersListed()).isTrue();
+
+        // A stopped second page cannot prune the second collaborator from the mirror.
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "INTERNAL",
+                "\"pageInfo\":{\"hasNextPage\":true,\"endCursor\":\"next\"},\"totalCount\":2",
+                collaborator(login, 1)));
+        serve("""
+                {"data":{%s,"repository":null},"errors":[{"type":"RESOURCE_LIMITS_EXCEEDED",
+                "message":"Query resource limit exceeded"}]}
+                """.formatted(RATE_LIMIT));
+        var interrupted = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        assertThat(interrupted.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
+        assertThat(sync.storeCollaborators(repositoryId, interrupted)).isZero();
+        assertThat(readersListed()).isFalse();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM repository_collaborator WHERE repository_id = ?",
+                        Integer.class,
+                        repositoryId))
+                .isEqualTo(2);
+
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "INTERNAL",
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
+                collaborator(login, 1)));
+        var refreshed = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        assertThat(refreshed.outcome()).isEqualTo(CollaboratorListing.Outcome.NOT_LISTABLE);
+        assertThat(sync.storeCollaborators(repositoryId, refreshed)).isOne();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM repository_collaborator WHERE repository_id = ?",
+                        Integer.class,
+                        repositoryId))
+                .isOne();
+    }
+
+    @Test
+    void shouldKeepTheRepositoryWhenGitHubCannotCompleteTheQuery() {
+        serve("""
+                {"data":{%s,"repository":null},"errors":[{"type":"RESOURCE_LIMITS_EXCEEDED",
+                "message":"Query resource limit exceeded"}]}
+                """.formatted(RATE_LIMIT));
+
+        var listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
+    }
+
+    @Test
+    void shouldReportARepositoryThatGitHubNoLongerShows() {
+        serve("""
+                {"data":{%s,"repository":null},"errors":[{"type":"NOT_FOUND","path":["repository"],
+                "message":"Could not resolve to a Repository with the name 'outside/repo'."}]}
+                """.formatted(RATE_LIMIT));
+
+        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.REPOSITORY_MISSING);
+        String former = storedReader("former-" + repositoryId);
+        assertThat(collaborators().storeCollaborators(repositoryId, listing)).isZero();
+        assertThat(storedLogins()).containsExactly(former);
+        assertThat(readersListed()).isFalse();
+    }
+
+    private String collaboratorsPage(long repositoryDatabaseId, String pageFields, String edges) {
+        return collaboratorsPage(repositoryDatabaseId, "PRIVATE", pageFields, edges);
+    }
+
+    private String collaboratorsPage(long repositoryDatabaseId, String visibility, String pageFields, String edges) {
+        return """
+                {"data":{%s,"repository":{"databaseId":%d,"visibility":"%s","collaborators":{%s,"edges":[%s]}}}}
+                """.formatted(RATE_LIMIT, repositoryDatabaseId, visibility, pageFields, edges);
+    }
+
+    /** GitHub user ids are GraphQL {@code Int}s, so the fixtures stay in that range. */
+    private long readerId(int reader) {
+        return 9_000_000L + gitHubId * 10 + reader;
+    }
+
+    private String collaborator(String login, int reader) {
+        return """
+                {"permission":"WRITE","node":{"id":"U_%d","databaseId":%d,"login":"%s",
+                "avatarUrl":"https://avatars.example.com/u","name":"A Collaborator","email":null,
+                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}
+                """.formatted(readerId(reader), readerId(reader), login);
     }
 
     /**
@@ -542,10 +711,11 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
             default -> "\"databaseId\":" + repositoryNativeId + ",";
         };
         serve("""
-                {"data":{%s,"repository":{%s"collaborators":{%s"totalCount":1,"edges":[%s]}}}%s}
+                {"data":{%s,"repository":{%s"visibility":"PRIVATE","collaborators":{%s"totalCount":1,"edges":[%s]}}}%s}
                 """.formatted(RATE_LIMIT, databaseId, pageInfo, edge, errors));
 
-        collaborators().syncCollaboratorsForRepository(workspaceId, repositoryId);
+        var sync = collaborators();
+        sync.storeCollaborators(repositoryId, sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId));
 
         boolean completes = shape.equals("lastPage");
         assertThat(storedLogins()).as(shape).containsExactly(completes ? "reader-" + repositoryId : former);
@@ -560,19 +730,20 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     void shouldStoreNoCollaboratorOfAListingThatFailsOnItsSecondPage() {
         String former = storedReader("former-" + repositoryId);
         serve("""
-                {"data":{%s,"repository":{"databaseId":%d,"collaborators":{
+                {"data":{%s,"repository":{"databaseId":%d,"visibility":"PRIVATE","collaborators":{
                 "pageInfo":{"hasNextPage":true,"endCursor":"Y3Vyc29yOjE="},"totalCount":2,
                 "edges":[{"permission":"READ","node":{"id":"U_%d","databaseId":%d,"login":"first-page-%d",
                 "avatarUrl":"https://avatars.example.com/u","name":"A Reader","email":null,
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}
                 """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_200_000L + gitHubId, repositoryId));
         serve("""
-                {"data":{%s,"repository":{"databaseId":%d,"collaborators":{
+                {"data":{%s,"repository":{"databaseId":%d,"visibility":"PRIVATE","collaborators":{
                 "pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":2,"edges":[]}}},
                 "errors":[{"message":"Something went wrong","path":["repository","collaborators"]}]}
                 """.formatted(RATE_LIMIT, repositoryNativeId));
 
-        collaborators().syncCollaboratorsForRepository(workspaceId, repositoryId);
+        var sync = collaborators();
+        sync.storeCollaborators(repositoryId, sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId));
 
         assertThat(storedLogins()).containsExactly(former);
         assertThat(readersListed()).isFalse();
