@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import { debtBase } from "./lib/debt-ratchet.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { growth, verticalCounts, type JavaSource } from "./lib/vertical-dependencies.ts";
 
 /** Java checks each list against the code. This gate checks the reasons for changes against the base. */
 export const BASELINE_DIRECTORY = "server/application/src/test/resources/architecture";
@@ -80,22 +81,40 @@ export function baselineCount(name: string, source: string, base?: string): Debt
 	return [{ baseline: name.replace(/\.txt$/u, ""), total, problems }];
 }
 
-export function measure(cwd: string): DebtCount[] {
-	const revision = debtBase(BASELINE_DIRECTORY, cwd);
-	const listed = new Set(
-		git(["ls-tree", "--name-only", `${revision}:${BASELINE_DIRECTORY}`], cwd)
-			.split("\n")
-			.filter((name) => name !== ""),
-	);
+export function measure(cwd: string, revision: string | undefined): DebtCount[] {
+	const listed =
+		revision === undefined
+			? new Set<string>()
+			: new Set(
+					git(["ls-tree", "--name-only", `${revision}:${BASELINE_DIRECTORY}`], cwd)
+						.split("\n")
+						.filter((name) => name !== ""),
+				);
 	return readdirSync(path.join(cwd, BASELINE_DIRECTORY))
 		.filter((name) => name.endsWith(".txt"))
 		.toSorted()
 		.flatMap((name) => {
 			const source = readFileSync(path.join(cwd, BASELINE_DIRECTORY, name), "utf8");
-			const base = listed.has(name)
-				? git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd)
-				: undefined;
-			return baselineCount(name, source, base);
+			let base: string | undefined;
+			if (revision === undefined) {
+				base = source;
+			} else if (listed.has(name)) {
+				base = git(["show", `${revision}:${BASELINE_DIRECTORY}/${name}`], cwd);
+			}
+			const counts = baselineCount(name, source, base);
+			const count = counts[0];
+			if (
+				base !== undefined &&
+				isDebt(base) &&
+				count !== undefined &&
+				count.problems.length === 0
+			) {
+				const before = baselineCount(name, base, base)[0]?.total ?? 0;
+				if (count.total > before) {
+					throw new Error(`${name} grew from ${String(before)} to ${String(count.total)}`);
+				}
+			}
+			return counts;
 		});
 }
 
@@ -179,32 +198,91 @@ function metrics(lean: Leanness): Record<string, number> {
 	return { tables: lean.tables, "core-provider-branches": lean.coreProviderBranches };
 }
 
-function sources(cwd: string): { relative: string; source: string }[] {
+function sources(cwd: string): JavaSource[] {
 	const root = path.join(cwd, SOURCE_ROOT);
+	if (!existsSync(root)) {
+		throw new Error(`Missing Java source root ${root}`);
+	}
 	return javaFiles(root).map((file) => ({
 		relative: path.relative(root, file),
 		source: readFileSync(file, "utf8"),
 	}));
 }
 
+// Read the base in one Git process. A text slice would truncate non-ASCII sources
+// because cat-file reports byte counts.
+function baseSources(cwd: string, revision: string): JavaSource[] {
+	const files = git(["ls-tree", "-r", "--name-only", revision, "--", SOURCE_ROOT], cwd)
+		.split("\n")
+		.filter((file) => file.endsWith(".java"));
+	if (files.length === 0) {
+		return [];
+	}
+	const batch = execFileSync("git", ["cat-file", "--batch"], {
+		cwd,
+		env: environmentWithoutGitRepository(),
+		maxBuffer: CAPTURE_LIMIT_BYTES,
+		input: files.map((file) => `${revision}:${file}\n`).join(""),
+	});
+	let cursor = 0;
+	return files.map((file) => {
+		const start = batch.indexOf(10, cursor) + 1;
+		const header = batch.toString("utf8", cursor, start - 1);
+		const size = Number(header.split(" ")[2]);
+		const end = start + size;
+		if (!header.includes(" blob ") || !Number.isSafeInteger(size) || batch[end] !== 10) {
+			throw new Error(`Cannot read ${file} at ${revision}`);
+		}
+		cursor = end + 1;
+		return {
+			relative: file.slice(SOURCE_ROOT.length + 1),
+			source: batch.toString("utf8", start, end),
+		};
+	});
+}
+
+function reportShrinks(
+	previous: ReadonlyMap<string, number>,
+	current: ReadonlyMap<string, number>,
+): void {
+	for (const [key, before] of previous) {
+		const after = current.get(key) ?? 0;
+		if (after < before) {
+			console.log(`${key}: ${String(before)} -> ${String(after)}`);
+		}
+	}
+}
+
 if (import.meta.main) {
-	const counts = measure(process.cwd());
-	if (process.argv.includes("--json")) {
+	const cwd = process.cwd();
+	const snapshot = process.argv.includes("--snapshot");
+	const revision = snapshot ? undefined : debtBase(BASELINE_DIRECTORY, cwd);
+	const counts = measure(cwd, revision);
+	const files = sources(cwd);
+	const current = verticalCounts(files);
+	const found = counts.flatMap((count) => count.problems);
+	if (revision !== undefined) {
+		const previous = verticalCounts(baseSources(cwd, revision));
+		found.push(...growth(previous, current));
+		if (!process.argv.includes("--json")) {
+			reportShrinks(previous, current);
+		}
+	}
+	if (snapshot || process.argv.includes("--json")) {
 		console.log(
 			JSON.stringify({
 				...Object.fromEntries(counts.map((count) => [count.baseline, count.total])),
-				...metrics(leanness(sources(process.cwd()))),
+				...metrics(leanness(files)),
+				...Object.fromEntries([...current].toSorted(([a], [b]) => a.localeCompare(b))),
 			}),
 		);
-	}
-	const found = counts.flatMap((count) => count.problems);
-	if (found.length > 0) {
-		console.error(found.join("\n"));
-		process.exit(1);
-	}
-	if (!process.argv.includes("--json")) {
+	} else {
 		for (const count of counts) {
 			console.log(`${count.baseline}: ${String(count.total)}`);
 		}
+	}
+	if (found.length > 0) {
+		console.error(found.join("\n"));
+		process.exit(1);
 	}
 }

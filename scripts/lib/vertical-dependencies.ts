@@ -1,0 +1,230 @@
+import { allowedDependencies, ownership } from "./server-ownership.ts";
+
+export interface JavaSource {
+	readonly relative: string;
+	readonly source: string;
+}
+
+const prefix = "de.tum.cit.aet.hephaestus.";
+const patterns = Object.entries(ownership)
+	.flatMap(([owner, rules]) =>
+		rules.map((rule) => ({
+			owner,
+			rank: rule.split("*")[0]?.length ?? 0,
+			pattern: new RegExp(
+				rule.includes("*") ? `^${rule.replaceAll("*", "[^/]*")}$` : `^${rule}(?:/|$)`,
+				"u",
+			),
+		})),
+	)
+	.toSorted((a, b) => b.rank - a.rank);
+
+export function ownerOf(file: string): string {
+	const match = patterns.findIndex(({ pattern }) => pattern.test(file));
+	const first = patterns[match];
+	if (!first) {
+		throw new Error(`Assign an owner to ${file}`);
+	}
+	for (let i = match + 1; patterns[i]?.rank === first.rank; i += 1) {
+		const other = patterns[i];
+		if (other?.pattern.test(file) === true && other.owner !== first.owner) {
+			throw new Error(`Overlapping owners for ${file}`);
+		}
+	}
+	return first.owner;
+}
+
+type Graph = Readonly<Record<string, readonly string[]>>;
+
+export function verifyDirections(graph: Graph): void {
+	const seen = new Set<string>();
+	const visiting = new Set<string>();
+	function visit(from: string): void {
+		if (visiting.has(from)) {
+			throw new Error(`Vertical dependency cycle through ${from}`);
+		}
+		if (seen.has(from)) {
+			return;
+		}
+		const next = graph[from];
+		if (!next) {
+			throw new Error(`Unknown vertical ${from}`);
+		}
+		visiting.add(from);
+		for (const to of next) {
+			visit(to);
+		}
+		visiting.delete(from);
+		seen.add(from);
+	}
+	for (const name of Object.keys(graph)) {
+		visit(name);
+	}
+}
+
+function parent(name: string): string {
+	const i = name.lastIndexOf(".");
+	return i === -1 ? "" : name.slice(0, i);
+}
+
+function enclosing<T>(index: ReadonlyMap<string, T>, name: string): T | undefined {
+	for (let key = name; key !== ""; key = parent(key)) {
+		const found = index.get(key);
+		if (found !== undefined) {
+			return found;
+		}
+	}
+	return undefined;
+}
+
+const imports = /^\s*import\s+(?:static\s+)?(?<type>[\w.]+);/gmu;
+const table = /@(?:Table|JoinTable|CollectionTable)\s*\(\s*name\s*=\s*"(?:\\")?(?<table>\w+)/gu;
+const tokens = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/gu;
+const write =
+	/\b(?:insert\s+into|delete\s+from|merge\s+into|update(?=\s+[^;]{1,120}?\s+set\b))\s+(?:public\.)?(?:\\?")?(?<table>\w+)/giu;
+const receiver = /\b(?<type>\w+Repository)\s+(?<variable>\w+)\b/gu;
+const mutation =
+	/\b(?<variable>\w+)\s*\.\s*(?<method>(?:save|delete|update|upsert|insert|remove|purge|replace|mark|clear|flush|claim|record|set|touch)\w*)\s*\(/gu;
+
+// Keep source-only links, including constants that javac inlines. ArchUnit and the
+// table ownership suite separately check compiled references and assembled queries.
+export function verticalCounts(files: readonly JavaSource[]): Map<string, number> {
+	verifyDirections(allowedDependencies);
+	const owners = new Map<string, string>();
+	const modules = new Map<string, string>();
+	const exposed = new Set<string>();
+	const tables = new Map<string, string>();
+	const counts = new Map<string, number>();
+	const hit = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
+	const sources = files.map(({ relative, source }) => {
+		const file = relative.replaceAll("\\", "/");
+		const name = prefix + file.replace(/\.java$/u, "").replaceAll("/", ".");
+		const owner = ownerOf(file);
+		owners.set(name, owner);
+		const pkg = parent(name);
+		if (file.endsWith("package-info.java")) {
+			if (/@(?:org\.springframework\.modulith\.)?ApplicationModule\b/u.test(source)) {
+				modules.set(pkg, pkg);
+			}
+			if (/@(?:org\.springframework\.modulith\.)?NamedInterface\b/u.test(source)) {
+				exposed.add(pkg);
+			}
+		}
+		for (const [, value] of source.matchAll(table)) {
+			if (value !== undefined) {
+				tables.set(value.toLowerCase(), owner);
+			}
+		}
+		const literals: string[] = [];
+		const code = source.replaceAll(tokens, (token: string) => {
+			if (token.startsWith('"')) {
+				literals.push(token);
+			}
+			return " ";
+		});
+		return { source: code, owner, pkg, literals };
+	});
+	const index = { modules, exposed, counts, owners, hit };
+	for (const file of sources) {
+		const imported = countImports(file, index);
+		const { source, owner, pkg, literals } = file;
+		const repositories = new Map<string, string>();
+		for (const [, name, variable] of source.matchAll(receiver)) {
+			if (name === undefined || variable === undefined) {
+				continue;
+			}
+			const other = imported.get(name) ?? owners.get(`${pkg}.${name}`);
+			if (other !== undefined && other !== owner) {
+				repositories.set(variable, other);
+			}
+		}
+		for (const [, variable, method] of source.matchAll(mutation)) {
+			const other = repositories.get(variable ?? "");
+			if (typeof other === "string" && method !== undefined) {
+				hit(`repository ${owner} -> ${other} ${method}`);
+			}
+		}
+		for (const literal of literals) {
+			for (const [, name] of literal.matchAll(write)) {
+				if (name === undefined) {
+					continue;
+				}
+				const other = tables.get(name.toLowerCase());
+				if (other !== undefined && other !== owner) {
+					hit(`sql ${owner} -> ${other} ${name}`);
+				}
+			}
+		}
+	}
+	return counts;
+}
+
+interface SourceIndex {
+	readonly modules: ReadonlyMap<string, string>;
+	readonly owners: ReadonlyMap<string, string>;
+	readonly exposed: ReadonlySet<string>;
+	readonly counts: Map<string, number>;
+	readonly hit: (key: string) => void;
+}
+
+function countImports(
+	file: { source: string; owner: string; pkg: string },
+	index: SourceIndex,
+): Map<string, string> {
+	const { modules, exposed, counts, owners, hit } = index;
+	const { source, owner, pkg } = file;
+	const from = enclosing(modules, pkg);
+	const imported = new Map<string, string>();
+	const destinations = new Set<string>();
+	for (const [, target] of source.matchAll(imports)) {
+		if (target === undefined || !target.startsWith(prefix)) {
+			continue;
+		}
+		let type = target;
+		while (type && !owners.has(type)) {
+			type = parent(type);
+		}
+		const other = owners.get(type);
+		if (other === undefined) {
+			continue;
+		}
+		imported.set(type.slice(type.lastIndexOf(".") + 1), other);
+		const targetPackage = parent(type);
+		const to = enclosing(modules, targetPackage);
+		if (from !== undefined && to !== undefined && from !== to) {
+			const edge = `${from.slice(prefix.length)} -> ${to.slice(prefix.length)}`;
+			counts.set(`module ${edge}`, 1);
+			if (to !== targetPackage && !exposed.has(targetPackage)) {
+				hit(`internal-import ${edge}`);
+			}
+		}
+		if (
+			owner !== other &&
+			Object.hasOwn(allowedDependencies, owner) &&
+			Object.hasOwn(allowedDependencies, other)
+		) {
+			destinations.add(type);
+		}
+	}
+	for (const type of destinations) {
+		const other = owners.get(type);
+		if (other !== undefined) {
+			const kind = allowedDependencies[owner]?.includes(other) === true ? "allowed" : "debt";
+			hit(`${kind} ${owner} -> ${other}`);
+		}
+	}
+	return imported;
+}
+export function growth(
+	previous: ReadonlyMap<string, number>,
+	current: ReadonlyMap<string, number>,
+): string[] {
+	const problems: string[] = [];
+	for (const [key, count] of current) {
+		const before = previous.get(key) ?? 0;
+		if (count > before) {
+			problems.push(`${key} grew from ${String(before)} to ${String(count)}`);
+		}
+	}
+	return problems;
+}

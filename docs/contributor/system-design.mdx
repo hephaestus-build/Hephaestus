@@ -232,7 +232,7 @@ Start each debt list with `# debt: shrink-only`.
 An entry without a reason can only stay the same or shrink.
 For a new entry or a higher count, append ` | ` and a one-line reason for the reviewer.
 This also applies to a renamed entry and the first entries in a new list.
-Removing another entry does not excuse a missing reason.
+Removing another entry does not excuse a missing reason. The total for an existing list must not increase, even with a reason.
 
 For example, write `Reader x2 | Both queries must lock the same row.` for a counted entry.
 For an entry without a count, write `Reader | The seal transaction must record the event.`
@@ -240,6 +240,21 @@ Add ordinary framework and SPI dependencies to the reviewed list in `MentoringLo
 Keep the debt lists for exceptions.
 
 `node scripts/check-architecture-debt.ts --json` prints the total of each debt list.
+The same file includes the source dependencies. The architecture tier keeps a snapshot as `architecture.json` with the context map.
+The snapshot records one revision. The push gate compares both revisions with the same rules.
+
+- `module` records each direction between declared modules once. A new direction fails the gate, so a clean module cannot join a cycle.
+- `internal-import` counts imports into subpackages without a named interface. This includes open modules.
+- `allowed` and `debt` count distinct imported source types per caller file and pair of target owners.
+  Both counts can only fall or stay the same. See `scripts/lib/server-ownership.ts` for the target directions and the most specific path rules.
+- `repository` counts calls to mutation methods on named repository variables across owners.
+  `sql` counts literal writes to another owner's mapped table. Both counts can only fall or stay the same.
+
+An absent pair has count zero. The source check includes imports of inlined constants.
+It can miss indirect calls, dynamic SQL, same-package references and changes that Hibernate flushes without a repository call.
+Check the compiled dependencies, table ownership and transaction tests before you move a write.
+The [target modules](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0188-twelve-verticals-as-closed-modules-one-integration-framework.md) are proposed.
+
 Two more counts give estimates and do not affect the check.
 `tables` counts distinct table names in mapping annotations.
 `core-provider-branches` counts code patterns that select a provider or item kind outside the adapters.
@@ -360,7 +375,7 @@ Do not keep a hand-drawn copy of the graph. The table below owns the relationshi
 | `integration` | Provider identity linking | Anticorruption Layer: provider identities to accounts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.apollon` | Apollon adapter for submitted team models | Anticorruption Layer: Apollon class diagrams to stored elements through [the snapshot indexer](#apollon-snapshot-indexer) | [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
 | `integration.chat` | Neutral conversation items | Published Language: chat item and evidence contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
-| `integration.core` | [Connection lifecycle](#connection-lifecycle), inbox and integration ports | Shared Kernel: integration contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
+| `integration.core` | [Connection lifecycle](#connection-lifecycle), inbox, verified route headers and integration ports | Shared Kernel: integration contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.docs` | Neutral document items | Published Language: document item and evidence contracts | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |
 | `integration.figma` | Figma adapter: the FigJam document that the Figma plugin captures | Anticorruption Layer: the plugin's `figma-selection/1` document to citable elements behind `SnapshotIndexer` | [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md) |
 | `integration.outline` | Outline adapter | Anticorruption Layer: Outline API to integration ports | [ADR 0095](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md) |

@@ -15,6 +15,50 @@ import {
 } from "./check-architecture-debt.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 
+import { growth, ownerOf, verifyDirections, verticalCounts } from "./lib/vertical-dependencies.ts";
+
+void test("target rules reject cycles, missing owners and new links even at a flat total", () => {
+	assert.throws(() => verifyDirections({ work: ["reviews"], reviews: ["work"] }), /cycle/u);
+	assert.throws(() => verifyDirections({ work: ["missing"] }), /Unknown vertical/u);
+	assert.throws(() => ownerOf("unassigned/Class.java"), /Assign an owner/u);
+	assert.equal(ownerOf("integration/scm/gitlab/Sync.java"), "adapter:gitlab");
+	assert.deepEqual(
+		growth(
+			new Map([["a", 2]]),
+			new Map([
+				["a", 1],
+				["b", 1],
+			]),
+		),
+		["b grew from 0 to 1"],
+	);
+	assert.deepEqual(growth(new Map([["a", 2]]), new Map([["a", 2]])), []);
+});
+
+void test("source links include inlined constants, internal imports, repository calls and literal SQL", () => {
+	const counts = verticalCounts([
+		{ relative: "workspace/package-info.java", source: "@ApplicationModule" },
+		{ relative: "account/package-info.java", source: "@ApplicationModule" },
+		{ relative: "account/db/PersonRepository.java", source: '@Table(name = "person")' },
+		{
+			relative: "workspace/Entry.java",
+			source: [
+				"import de.tum.cit.aet.hephaestus.account.db.PersonRepository;",
+				"import static de.tum.cit.aet.hephaestus.account.db.PersonRepository.LIMIT;",
+				"PersonRepository people; void action(){ people.save(row); }",
+				'String sql = "UPDATE person SET active = true";',
+				'// people.save(row); "delete from person"',
+				'String example = "people.save(row)";',
+			].join("\n"),
+		},
+	]);
+	assert.equal(counts.get("module workspace -> account"), 1);
+	assert.equal(counts.get("internal-import workspace -> account"), 2);
+	assert.equal(counts.get("allowed workspaces -> accounts"), 1);
+	assert.equal(counts.get("repository workspaces -> accounts save"), 1);
+	assert.equal(counts.get("sql workspaces -> accounts person"), 1);
+});
+
 function check(source: string, base?: string) {
 	const [result] = baselineCount("calls.txt", `${DEBT_MARKER}\n${source}`, base);
 	assert.ok(result);
@@ -111,6 +155,9 @@ void test("a branch answers for its own entries, not for the ones that main remo
 			{ cwd: root, encoding: "utf8", env: { ...env, PR_BASE_SHA: base } },
 		);
 	try {
+		mkdirSync(path.join(root, "server/application/src/main/java/de/tum/cit/aet/hephaestus"), {
+			recursive: true,
+		});
 		mkdirSync(path.join(root, BASELINE_DIRECTORY), { recursive: true });
 		git("init", "--quiet", "--initial-branch=main");
 		git("config", "user.email", "fixture@example.test");
@@ -138,6 +185,8 @@ void test("a branch answers for its own entries, not for the ones that main remo
 		assert.match(grown.stderr, /added \(0 -> 1\)/u);
 		assert.doesNotMatch(grown.stderr, /removed/u);
 
+		baseline("kept", "lowered x4 | reason", "removed");
+		assert.match(gate().stderr, /calls.txt grew from 5 to 6/u);
 		git("update-ref", "-d", "refs/remotes/origin/main");
 		const missing = gate();
 		assert.notEqual(missing.status, 0);

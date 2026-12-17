@@ -74,6 +74,9 @@ jobs:
         env:
           TASK: test:server:${{ env.TEST_TIER }}
         run: vp run "$TASK"
+      - name: Record server architecture counts
+        if: env.TEST_TIER == 'architecture' && success()
+        run: node scripts/check-architecture-debt.ts --snapshot > server/application/build/spring-modulith-docs/architecture.json
       - name: Keep the generated context map
         if: env.TEST_TIER == 'architecture' && success()
         uses: ./.github/actions/upload-artifact-retry
