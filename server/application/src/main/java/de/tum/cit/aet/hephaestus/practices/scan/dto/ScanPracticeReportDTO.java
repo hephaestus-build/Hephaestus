@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewMethodDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.Comparison;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import io.swagger.v3.oas.annotations.media.Schema;
 import org.jspecify.annotations.Nullable;
 
@@ -26,4 +27,8 @@ public record ScanPracticeReportDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) ReviewPracticeStatus status,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
-        String reason) {}
+        String reason) {
+    public ScanPracticeReportDTO {
+        reason = ReviewWithholdings.shownToStaff(reason);
+    }
+}

@@ -6,7 +6,9 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionAttempt;
@@ -38,6 +40,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryContent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.practices.feedback.command.CardCommandSettlement;
+import de.tum.cit.aet.hephaestus.practices.feedback.delivery.CopyCorrectionTransactions;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackSendAdapter;
@@ -94,6 +98,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     @Autowired
     protected FeedbackSendTransactions transactions;
+
+    @Autowired
+    protected CopyCorrectionTransactions corrections;
 
     @Autowired
     protected FeedbackVisibilityService visibility;
@@ -175,10 +182,14 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** A sender like {@link #newSender(LineNoteWriter)} that reads Silent Mode from {@code silentMode}. */
     protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode) {
-        var targets = mock(FeedbackTargetResolver.class);
-        when(targets.resolve(any())).thenReturn(target);
-        when(targets.resolveExisting(any())).thenReturn(target);
-        var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), transactions);
+        return newSender(notes, silentMode, mock(FeedbackOwnCopyEditor.class));
+    }
+
+    protected Sender newSender(LineNoteWriter notes, SilentModeQuery silentMode, FeedbackOwnCopyEditor editor) {
+        var targets = spy(context.getBean(FeedbackTargetResolver.class));
+        doReturn(target).when(targets).resolve(any());
+        doReturn(target).when(targets).resolveExisting(any());
+        var corrector = new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections);
         return sender(new FeedbackSendService(
                 transactions,
                 targets,
@@ -186,7 +197,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                 corrector,
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
                 mock(FeedbackProviderReadback.class),
-                mock(FeedbackOwnCopyEditor.class),
+                editor,
                 gate,
                 silentMode,
                 Clock.systemUTC()));
@@ -209,7 +220,12 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     executor,
                     jdbc,
                     executionLane(feedbackId),
-                    new FeedbackSendAdapter(ActionKind.DELIVER_FEEDBACK, service, transactions));
+                    new FeedbackSendAdapter(
+                            ActionKind.DELIVER_FEEDBACK,
+                            service,
+                            transactions,
+                            context.getBean(CardCommandSettlement.class),
+                            null));
         }
     }
 
@@ -422,6 +438,9 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         CopyUpdateKind retraction = CopyUpdateKind.GONE;
         boolean fallback;
 
+        /** The provider that this fake stands in for. */
+        IntegrationKind kind = IntegrationKind.GITHUB;
+
         @Nullable
         Runnable beforeNotes;
 
@@ -437,7 +456,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
         @Override
         public IntegrationKind kind() {
-            return IntegrationKind.GITHUB;
+            return kind;
         }
 
         @Override
@@ -523,6 +542,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     continue;
                 }
                 physical.put(note.copyId(), note.body());
+                markers.put(note.copyId(), note.writeMarker());
                 receipts.add(receipt(note.copyId()));
             }
             return CopyWriteResult.of(receipts);
@@ -571,6 +591,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                         if (!physical.containsKey(id))
                             return CopyUpdateReceipt.gone(note.copy().copyId(), "Deleted");
                         physical.put(id, note.note().body());
+                        markers.put(id, note.note().writeMarker());
                         return new CopyUpdateReceipt(
                                 note.copy().copyId(),
                                 CopyUpdateKind.EDITED,

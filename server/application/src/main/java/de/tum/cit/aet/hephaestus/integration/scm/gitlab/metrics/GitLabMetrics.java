@@ -13,5 +13,8 @@ public final class GitLabMetrics {
 
     public static final String GITLAB_WEBHOOK_DELIVERY_FAILURES = "gitlab.webhook.delivery.failures";
 
+    /** GitLab items refused because a row of another item holds their number; tagged by provider and path. */
+    public static final String SCM_ITEM_IDENTITY_REFUSALS = "scm.item.identity.refusals";
+
     private GitLabMetrics() {}
 }

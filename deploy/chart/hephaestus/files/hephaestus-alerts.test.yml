@@ -860,6 +860,29 @@ tests:
               summary: More than 10 % of a provider's events kept waiting over 5 minutes for 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a context fence held past 60 seconds fires, shorter holds do not
+    interval: 1m
+    input_series:
+      - series: 'conversation_context_fence_hold_seconds_count{job="hephaestus",instance="server:9090"}'
+        values: "0 2 4 6 6 6 6 6 6 6 6 6 6 6 6 6 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7 7"
+      - series: 'conversation_context_fence_hold_seconds_bucket{job="hephaestus",instance="server:9090",le="60.0"}'
+        values: "0 2 4 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6 6"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusConversationContextHeldLong
+        exp_alerts: []
+      - eval_time: 18m
+        alertname: HephaestusConversationContextHeldLong
+        exp_alerts:
+          - exp_annotations:
+              summary: An erasure held a workspace's conversation context for over 60 seconds, so its answers may fail
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+            exp_labels:
+              severity: warning
+      - eval_time: 34m
+        alertname: HephaestusConversationContextHeldLong
+        exp_alerts: []
+
   - name: a catch-up after a restart does not fire
     interval: 1m
     input_series:
@@ -3182,6 +3205,29 @@ tests:
               summary: A due copy on the work waits for proof of a write that ended more than six hours ago
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: three refused card commands in one hour fire for their command, done and restored commands do not
+    interval: 1m
+    input_series:
+      - series: 'practice_card_commands_total{job="hephaestus",instance="server:9090",command="withdraw",outcome="refused"}'
+        values: "0 0 1 2 3x30"
+      - series: 'practice_card_commands_total{job="hephaestus",instance="server:9090",command="withdraw",outcome="done"}'
+        values: "0+5x34"
+      - series: 'practice_card_commands_total{job="hephaestus",instance="server:9090",command="withdraw",outcome="restored"}'
+        values: "0+5x34"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HephaestusCardCommandsRefused
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: HephaestusCardCommandsRefused
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              command: withdraw
+            exp_annotations:
+              summary: Three or more withdraw commands on feedback cards were refused in one hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a thread change that no attempt confirmed fires, confirmed and handed-over changes do not
     interval: 1m
     input_series:
@@ -3335,7 +3381,7 @@ tests:
         values: "0 1 2 2 3x30"
       - series: 'practice_feedback_settled_total{job="hephaestus",instance="server-b:9090",destination="conversation",state="failed",reason="none"}'
         values: "0 1 2x30"
-      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="composer_withheld"}'
+      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="not_sent_again"}'
         values: "0+1x30"
     alert_rule_test:
       - eval_time: 3m
@@ -3392,6 +3438,27 @@ tests:
               summary: At least three reads of a pull request or issue across workspaces failed in one hour (workspace)
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: thirty uses of the editor host refresh grace in one hour fire, fewer do not
+    interval: 1m
+    input_series:
+      - series: 'auth_client_session_rotation_grace_total{job="hephaestus",instance="server:9090",client_kind="FIGMA_PLUGIN"}'
+        values: "0 0 0 0 0 0+1x70"
+      - series: 'auth_client_session_rotation_grace_total{job="hephaestus",instance="server:9090",client_kind="MCP_CLIENT"}'
+        values: "0+0x70"
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HephaestusClientSessionRotationGraceHigh
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: HephaestusClientSessionRotationGraceHigh
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              client_kind: FIGMA_PLUGIN
+            exp_annotations:
+              summary: An editor host used the grace of its refresh rotation at least 30 times in one hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: ten busy answers of one mentor authority guard in 15 minutes fire, recoveries, retries and fewer do not
     interval: 1m
     input_series:
@@ -3439,7 +3506,7 @@ tests:
   - name: five refused mentor review calls of one reason in 15 minutes fire, a changed consent or authorization and passing ones do not
     interval: 1m
     input_series:
-      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="provider_unavailable"}'
+      - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="provider_refused"}'
         values: "0 0 0 0 0 0+1x30"
       - series: 'mentor_review_call_refused_total{job="hephaestus",instance="server:9090",refusal="limits_changed"}'
         values: "0+0.2x30"
@@ -3460,7 +3527,7 @@ tests:
         exp_alerts:
           - exp_labels:
               severity: warning
-              refusal: provider_unavailable
+              refusal: provider_refused
             exp_annotations:
               summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
@@ -3487,6 +3554,26 @@ tests:
               severity: warning
             exp_annotations:
               summary: The mentor refused an answer post because its committed answer text was missing
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: two silent team posts in one hour fire, one does not
+    interval: 1m
+    input_series:
+      - series: 'mentor_review_team_post_total{job="hephaestus",instance="server:9090",outcome="ANSWER_INVALID"}'
+        values: "0x10 1x10 3x40"
+      - series: 'mentor_review_team_post_total{job="hephaestus",instance="server:9090",outcome="WRITTEN"}'
+        values: "0+1x60"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HephaestusMentorTeamPostsSilent
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HephaestusMentorTeamPostsSilent
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The mentor's check refused every reply of at least two team posts in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: reviews whose first feedback mostly came after 30 minutes fire
@@ -3753,9 +3840,9 @@ tests:
   - name: failing conversation turns fire, stopped turns do not
     interval: 1m
     input_series:
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed",detail="output_limit"}'
         values: "0+1x60"
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success",detail="none"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 5m
@@ -3773,9 +3860,9 @@ tests:
   - name: turns that the developer stopped do not fire
     interval: 1m
     input_series:
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="stopped"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="stopped",detail="none"}'
         values: "0+1x60"
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="success",detail="none"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 50m
@@ -3785,7 +3872,7 @@ tests:
   - name: one failed turn in a quiet hour does not fire
     interval: 1m
     input_series:
-      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed"}'
+      - series: 'conversation_turn_completed_total{job="hephaestus",instance="server-b:9090",runtime_role="server",outcome="failed",detail="output_limit"}'
         values: "0x30 1x30"
     alert_rule_test:
       - eval_time: 50m

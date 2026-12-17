@@ -30,7 +30,9 @@ import org.springframework.test.web.reactive.server.WebTestClient;
         properties = {
             "hephaestus.auth.rate-limit.enabled=true",
             "hephaestus.auth.rate-limit.host-pairing.capacity=2",
-            "hephaestus.auth.rate-limit.host-code-entry.capacity=2"
+            "hephaestus.auth.rate-limit.host-code-entry.capacity=2",
+            "hephaestus.auth.rate-limit.client-session.capacity=2",
+            "hephaestus.auth.rate-limit.host-session.capacity=2"
         })
 class HostPairingRateLimitIntegrationTest extends BaseIntegrationTest {
 
@@ -54,12 +56,62 @@ class HostPairingRateLimitIntegrationTest extends BaseIntegrationTest {
     // B3
     @Test
     void shouldLimitPairingRequestsFromOneAddress() {
-        for (int i = 0; i < 2; i++) create().expectStatus().isCreated();
+        for (int i = 0; i < 2; i++) create().expectStatus().isCreated().expectBody(Void.class);
 
-        var limited = create().expectStatus().isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertReadableByAPlugin(fromAPlugin("/host/pairings", pairingRequest()));
 
-        limited.expectHeader().exists(HttpHeaders.RETRY_AFTER);
         assertThat(count("SELECT count(*) FROM host_pairing")).isEqualTo(2);
+    }
+
+    // D13: a host's redemption, refresh and logout share one budget of the address, which the other clients do not
+    // spend or lose. A plugin iframe has the origin null, so each refusal must let it read when to try again.
+    @Test
+    void shouldLimitTheHostSessionDoorsByAddressTogetherAndApartFromTheOtherClients() {
+        String secret = "A".repeat(43);
+
+        post("/host/pairings/" + UUID.randomUUID() + "/session", Map.of("codeVerifier", secret))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        post("/host/session/refresh", Map.of("refreshToken", secret))
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+
+        assertReadableByAPlugin(
+                fromAPlugin("/host/pairings/" + UUID.randomUUID() + "/session", Map.of("codeVerifier", secret)));
+        assertReadableByAPlugin(fromAPlugin("/host/session/refresh", Map.of("refreshToken", secret)));
+        assertReadableByAPlugin(fromAPlugin("/host/session/logout", Map.of("refreshToken", secret)));
+
+        post("/auth/client/refresh", Map.of("refreshToken", secret))
+                .expectStatus()
+                .isUnauthorized()
+                .expectBody(Void.class);
+    }
+
+    private WebTestClient.ResponseSpec fromAPlugin(String uri, Map<String, Object> body) {
+        return http.post()
+                .uri(uri)
+                .header(HttpHeaders.ORIGIN, "null")
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private static void assertReadableByAPlugin(WebTestClient.ResponseSpec response) {
+        var limited = response.expectStatus()
+                .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
+                .expectHeader()
+                .exists(HttpHeaders.RETRY_AFTER)
+                .expectHeader()
+                .valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                .expectHeader()
+                .value(
+                        HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                        exposed -> assertThat(exposed).contains(HttpHeaders.RETRY_AFTER))
+                .expectBody(new ParameterizedTypeReference<Map<String, Object>>() {})
+                .returnResult()
+                .getResponseBody();
+        assertThat(limited).containsKey("retryAfterSeconds");
     }
 
     // P5: the request page, the refusal and the approval share one budget per account; a read spends no attempt
@@ -115,16 +167,23 @@ class HostPairingRateLimitIntegrationTest extends BaseIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec create() {
-        return http.post()
-                .uri("/host/pairings")
-                .bodyValue(Map.of(
-                        "hostKind",
-                        "FIGJAM",
-                        "codeChallenge",
-                        "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
-                        "codeChallengeMethod",
-                        "S256"))
-                .exchange();
+        return http.post().uri("/host/pairings").bodyValue(pairingRequest()).exchange();
+    }
+
+    private static Map<String, Object> pairingRequest() {
+        return Map.of(
+                "clientKind",
+                "FIGMA_PLUGIN",
+                "deviceLabel",
+                "Ada",
+                "codeChallenge",
+                "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+                "codeChallengeMethod",
+                "S256");
+    }
+
+    private WebTestClient.ResponseSpec post(String uri, Map<String, Object> body) {
+        return http.post().uri(uri).bodyValue(body).exchange();
     }
 
     private WebTestClient.ResponseSpec read(long account, HttpMethod method) {
@@ -138,6 +197,7 @@ class HostPairingRateLimitIntegrationTest extends BaseIntegrationTest {
         return http.post()
                 .uri("/user/host-pairings/{id}/refusal", UUID.randomUUID())
                 .headers(h -> h.setBearerAuth("mock-jwt-member-" + account))
+                .bodyValue(Map.of("expectedAccountId", account))
                 .exchange();
     }
 

@@ -343,6 +343,16 @@ describe("unreviewedVerdict", () => {
 		);
 	});
 
+	it("explains why an event expired while it waited for consent", () => {
+		const verdict = unreviewedVerdict(
+			event({ state: "EXPIRED", reason: "CONSENT_WITHHELD" }),
+			true,
+		);
+		expect(verdict.sentence).toBe(
+			"No review started on this work: consent to read this work was missing at the last attempt.",
+		);
+	});
+
 	it("says what the event's state means where no reason is recorded", () => {
 		expect(unreviewedVerdict(event({ state: "EXPIRED" }), true).sentence).toBe(
 			"No review started on this work: the event waited too long and no review started.",

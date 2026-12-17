@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
 import java.time.Clock;
 import java.util.Collection;
 import java.util.UUID;
@@ -57,7 +59,9 @@ public class ReviewFreshnessService implements ReviewFreshness {
                 fingerprints.set(entry.getKey(), entry.getValue());
             }
         }
-        return freshness.capture(workspaceId, review.getItemId(), occasion(review), combined);
+        return freshness
+                .check(workspaceId, review.getItemId(), occasion(review), submittedVersion(review), combined)
+                .currentness();
     }
 
     @Override
@@ -69,7 +73,8 @@ public class ReviewFreshnessService implements ReviewFreshness {
                 .filter(row -> row.getPracticeId() == id.practiceId())
                 .findFirst()
                 .orElseThrow();
-        var check = freshness.check(workspaceId, id.itemId(), occasion(review), assignment.getCaptureDecision());
+        var check = freshness.check(
+                workspaceId, id.itemId(), occasion(review), submittedVersion(review), assignment.getCaptureDecision());
         log.info(
                 "Practice start: reviewId={}, practiceId={}, currentness={}, changedSources={}, unreadSources={},"
                         + " unreadReason={}",
@@ -141,5 +146,12 @@ public class ReviewFreshnessService implements ReviewFreshness {
 
     private static @Nullable UUID occasion(Review review) {
         return ReviewSnapshot.occasion(review.getKind(), review.getOrigin(), review.getEventId());
+    }
+
+    private static @Nullable ItemVersion submittedVersion(Review review) {
+        var value = review.getItemVersion();
+        return review.getVersionKind() == ReviewVersionKind.SUBMITTED_VERSION && value != null
+                ? new ItemVersion(value, null)
+                : null;
     }
 }

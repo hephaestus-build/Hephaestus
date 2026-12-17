@@ -77,19 +77,6 @@ export const Default = meta.story({
 		await expect(
 			canvas.getByRole("link", { name: "See what this workspace reviews" }),
 		).toBeVisible();
-		await expect(canvas.queryByText(/approves feedback/u)).toBeNull();
-	},
-});
-
-/** Where an admin approves feedback first, the page says so about the workspace, never about an item. */
-export const ApprovalBeforePosting = meta.story({
-	args: { readiness: { ...READY, approvalBeforePosting: true } },
-	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText(
-				"In Intro course, a workspace admin approves feedback before it is posted on your work.",
-			),
-		).toBeVisible();
 	},
 });
 
@@ -140,11 +127,6 @@ export const FirstReviewRunning = meta.story({
 	},
 });
 
-/**
- * A review someone asked for runs in a workspace that starts none by itself: the review under way
- * speaks, not the reason no automatic review starts.
- */
-/** While a first review runs where an admin approves feedback first, the page says so. */
 /** Between two attempts on a slow provider: it moved on, so it does not read as waiting to start. */
 export const FirstReviewContinuing = meta.story({
 	args: {
@@ -169,32 +151,10 @@ export const FirstReviewContinuing = meta.story({
 	},
 });
 
-export const FirstReviewRunningWithApproval = meta.story({
-	args: {
-		readiness: { ...READY, approvalBeforePosting: true },
-		activeReview: {
-			reviewId: "7a1e2a3b-0000-4000-8000-000000000104",
-			at: minutesBefore(1),
-			item: pullRequest(12),
-			status: "RUNNING",
-			progress: null,
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Your first review is running")).toBeVisible();
-		await expect(canvas.getByText(/a workspace admin approves feedback/u)).toBeVisible();
-	},
-});
-
-/** Reviews on request can still end in feedback that waits for approval. */
-export const OnRequestOnlyWithApproval = meta.story({
-	args: { readiness: { ...blocked("ON_REQUEST_ONLY"), approvalBeforePosting: true } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Reviews here start only on request")).toBeVisible();
-		await expect(canvas.getByText(/a workspace admin approves feedback/u)).toBeVisible();
-	},
-});
-
+/**
+ * A review someone asked for runs in a workspace that starts none by itself: the review under way
+ * speaks, not the reason no automatic review starts.
+ */
 export const FirstReviewRunningOnRequestOnly = meta.story({
 	args: {
 		readiness: blocked("ON_REQUEST_ONLY"),
@@ -241,7 +201,7 @@ export const GitLabWork = meta.story({
 export const MobileReflow = meta.story({
 	args: {
 		workspaceName: "Interdisciplinary software engineering project course, winter term",
-		readiness: { ...READY, approvalBeforePosting: true },
+		readiness: READY,
 	},
 	parameters: {
 		chromatic: { viewports: [320] },
@@ -262,23 +222,11 @@ export const NoAi = meta.story({
 	},
 });
 
-export const ChoiceRequired = meta.story({
-	args: { readiness: blocked("CHOICE_REQUIRED") },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Choose your AI to get reviews")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Choose your AI" })).toHaveAttribute(
-			"href",
-			AI_CHOICE_HREF,
-		);
-	},
-});
-
-export const NoModelForChoice = meta.story({
+export const NoReviewModel = meta.story({
 	args: { readiness: blocked("NO_MODEL") },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Practice reviews are not set up for your AI choice yet"),
-		).toBeVisible();
+		await expect(canvas.getByText("Practice reviews are not set up here yet")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /AI choice/u })).toBeNull();
 	},
 });
 
@@ -323,15 +271,11 @@ export const OnRequestOnlyForAdmin = meta.story({
 	},
 });
 
-/** An admin without a model for their AI choice can add one from the setup summary, or change the choice. */
-export const NoModelForChoiceForAdmin = meta.story({
+/** An admin of a workspace without a ready review model can add one from the setup summary. */
+export const NoReviewModelForAdmin = meta.story({
 	args: { readiness: blocked("NO_MODEL"), adminLinks: ADMIN_LINKS },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/until a workspace admin adds one/u)).toBeVisible();
-		await expect(canvas.getByRole("link", { name: "Your AI choice" })).toHaveAttribute(
-			"href",
-			AI_CHOICE_HREF,
-		);
 		await expect(canvas.getByRole("link", { name: "setup summary" })).toHaveAttribute(
 			"href",
 			SETUP_SUMMARY_HREF,

@@ -3,6 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { getFeedbackCardResponseTransformer } from "../transformers.gen.js";
 import type {
 	GetFeedbackCardData,
 	GetFeedbackCardErrors,
@@ -18,6 +19,7 @@ export const getFeedbackCard = <ThrowOnError extends boolean = false>(
 	options: Options<GetFeedbackCardData, ThrowOnError>,
 ): RequestResult<GetFeedbackCardResponses, GetFeedbackCardErrors, ThrowOnError> =>
 	(options.client ?? client).get<GetFeedbackCardResponses, GetFeedbackCardErrors, ThrowOnError>({
+		responseTransformer: getFeedbackCardResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

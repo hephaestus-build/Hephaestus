@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.evidence.capture.EvidenceDirectory;
+import de.tum.cit.aet.hephaestus.evidence.capture.FolderSource;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.evidence.capture.WorkspaceRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import java.io.IOException;

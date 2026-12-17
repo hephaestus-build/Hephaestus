@@ -8,7 +8,8 @@ import {
 	getPracticeDefinitionOptionsQueryKey,
 	getPracticeQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { PracticeReleaseProposal } from "@/api/types.gen";
+import { getPractice } from "@/api/sdk.gen";
+import type { PracticeReleaseProposal, UpdatePracticeRequest } from "@/api/types.gen";
 import { definitionOf } from "@/components/admin/practice-editor/fixtures";
 import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
@@ -243,38 +244,100 @@ describe("editing a workspace practice", () => {
 		);
 	});
 
-	it("sends one complete definition and moves the practice in a separate call", async () => {
-		const updated = vi.fn<(body: unknown) => void>();
-		const moved = vi.fn<(body: unknown) => void>();
-		server.use(
-			http.patch("*/workspaces/:workspaceSlug/practices/:practiceSlug", async ({ request }) => {
-				updated(await request.json());
-				return HttpResponse.json({
-					...practice,
-					currentVersion: { ...practice.currentVersion, id: "702", number: 2 },
-				});
-			}),
-			http.put("*/workspaces/:workspaceSlug/practices/:practiceSlug/group", async ({ request }) => {
-				moved(await request.json());
-				return HttpResponse.json({ ...practice, groupSlug: "testing" });
-			}),
-		);
+	const renamed = { ...currentDefinition(practice), name: "Keep each change reviewable" };
+	const revised = wirePractice({
+		slug: practice.slug,
+		definition: renamed,
+		groupSlug: "testing",
+		position: 2,
+		versionId: "702",
+		versionNumber: 2,
+	});
+	const missingGroup = "The selected practice group no longer exists.";
 
+	function mockSave() {
+		let persisted = practice;
+		let destinationExists = true;
+		server.use(
+			http.get(`*/workspaces/:workspaceSlug/practices/${practice.slug}`, () =>
+				HttpResponse.json(persisted),
+			),
+			http.patch<Record<string, string>, UpdatePracticeRequest>(
+				"*/workspaces/:workspaceSlug/practices/:practiceSlug",
+				async ({ request }) => {
+					await expect(request.json()).resolves.toStrictEqual({
+						expectedVersionId: "701",
+						definition: renamed,
+						placement: { groupSlug: "testing" },
+					});
+					if (!destinationExists) {
+						return HttpResponse.json(
+							{ title: "Not Found", status: 404, detail: missingGroup },
+							{ status: 404 },
+						);
+					}
+					persisted = revised;
+					return HttpResponse.json(persisted);
+				},
+			),
+		);
+		return () => {
+			destinationExists = false;
+		};
+	}
+
+	async function editNameAndGroup() {
 		renderRouteAt(at("practice-edit", practice.slug));
 		fireEvent.change(await screen.findByRole("textbox", { name: /Name/u }, ROUTE_RENDER_WAIT), {
-			target: { value: "Keep each change reviewable" },
+			target: { value: renamed.name },
 		});
 		await userEvent.click(screen.getByRole("combobox", { name: "Practice group" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Testing what changed" }));
+	}
+
+	async function persistedValues() {
+		const { data } = await getPractice({
+			path: { workspaceSlug: "acme", practiceSlug: practice.slug },
+			throwOnError: true,
+		});
+		return {
+			name: currentDefinition(data).name,
+			versionId: data.currentVersion.id,
+			groupSlug: data.groupSlug,
+			position: data.position,
+		};
+	}
+
+	it("saves the edited definition and group together", async () => {
+		mockSave();
+		await editNameAndGroup();
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
 		await waitFor(
-			() => expect(moved).toHaveBeenCalledWith({ groupSlug: "testing" }),
+			() => expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull(),
 			ROUTE_RENDER_WAIT,
 		);
-		expect(updated).toHaveBeenCalledExactlyOnceWith({
-			expectedVersionId: "701",
-			definition: { ...currentDefinition(practice), name: "Keep each change reviewable" },
+		await expect(persistedValues()).resolves.toStrictEqual({
+			name: renamed.name,
+			versionId: revised.currentVersion.id,
+			groupSlug: revised.groupSlug,
+			position: revised.position,
+		});
+	});
+
+	it("keeps the saved definition and placement when the selected group disappears", async () => {
+		const deleteDestination = mockSave();
+		await editNameAndGroup();
+		deleteDestination();
+		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+		await screen.findByText(missingGroup, {}, ROUTE_RENDER_WAIT);
+		expect(screen.getByRole("textbox", { name: /Name/u })).toHaveProperty("value", renamed.name);
+		await expect(persistedValues()).resolves.toStrictEqual({
+			name: currentDefinition(practice).name,
+			versionId: practice.currentVersion.id,
+			groupSlug: practice.groupSlug,
+			position: practice.position,
 		});
 	});
 
@@ -312,6 +375,7 @@ describe("editing a workspace practice", () => {
 		await waitFor(() => expect(body).toBeDefined(), ROUTE_RENDER_WAIT);
 		expect(body).toStrictEqual({
 			expectedVersionId: "701",
+			placement: { groupSlug: practice.groupSlug },
 			definition: {
 				...savedDefinition,
 				reviewedBy: {

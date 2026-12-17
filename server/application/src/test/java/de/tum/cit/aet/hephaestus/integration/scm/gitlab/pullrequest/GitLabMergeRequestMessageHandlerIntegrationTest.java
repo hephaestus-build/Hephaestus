@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
@@ -2132,6 +2133,62 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
     }
 
     @Nested
+    class NumberHeldByAnotherMergeRequest {
+
+        private static final long OTHER_MR_ID = 999555L;
+
+        @ParameterizedTest
+        @ValueSource(strings = {"merge_request.update", "merge_request.merge", "merge_request.approved"})
+        void shouldReadAndWriteNothingForAHookAboutAnotherMergeRequestAtItsNumber(String fixture) throws Exception {
+            receive(loadPayload("merge_request.update"));
+            PullRequest before = stored();
+            eventListener.clear();
+            GitLabClosingIssueClient closingIssues = mock(GitLabClosingIssueClient.class);
+            GitLabMergeRequestReadinessReader readinessReader = mock(GitLabMergeRequestReadinessReader.class);
+            GitLabDiscussionSyncService discussions = mock(GitLabDiscussionSyncService.class);
+            GitLabMergeRequestMessageHandler receiver = new GitLabMergeRequestMessageHandler(
+                    mergeRequestProcessor,
+                    mergeRequestReadiness,
+                    webhookContextResolver,
+                    closingIssues,
+                    readinessReader,
+                    discussions,
+                    inboxMessageDeserializer,
+                    transactionTemplate);
+
+            dispatchOnRoute(receiver, aboutAnotherMergeRequest(fixture), Instant.now());
+
+            verifyNoInteractions(closingIssues, readinessReader, discussions);
+            PullRequest after = stored();
+            assertThat(after.getId()).isEqualTo(before.getId());
+            assertThat(after.getNativeId()).isEqualTo(NATIVE_MR2_ID);
+            assertThat(after.getTitle()).isEqualTo(before.getTitle());
+            assertThat(after.getState()).isEqualTo(before.getState());
+            assertThat(after.getUpdatedAt()).isEqualTo(before.getUpdatedAt());
+            assertThat(pullRequestRepository.count()).isOne();
+            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestEvent.class, savedRepo.getId()))
+                    .isEmpty();
+        }
+
+        /** The hook in {@code fixture}, a day later, about a merge request GitLab created at the number of !2. */
+        private GitLabMergeRequestEventDTO aboutAnotherMergeRequest(String fixture) throws IOException {
+            ObjectNode payload = (ObjectNode) objectMapper.readTree(
+                    new ClassPathResource("gitlab/" + fixture + ".json").getContentAsString(StandardCharsets.UTF_8));
+            ObjectNode attributes = (ObjectNode) payload.get("object_attributes");
+            attributes.put("id", OTHER_MR_ID);
+            attributes.put("iid", MR2_IID);
+            attributes.put("updated_at", "2026-02-01T19:04:04+01:00");
+            return objectMapper.treeToValue(payload, GitLabMergeRequestEventDTO.class);
+        }
+
+        private PullRequest stored() {
+            return pullRequestRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
+                    .orElseThrow();
+        }
+    }
+
+    @Nested
     class EdgeCases {
 
         @Test
@@ -2181,7 +2238,8 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                         /* parentIssueId */ null,
                         /* subIssuesTotal */ null,
                         /* subIssuesCompleted */ null,
-                        /* subIssuesPercentCompleted */ null);
+                        /* subIssuesPercentCompleted */ null, /* sameItemOnly */
+                        true);
             });
 
             receive(loadPayload("merge_request.open"));

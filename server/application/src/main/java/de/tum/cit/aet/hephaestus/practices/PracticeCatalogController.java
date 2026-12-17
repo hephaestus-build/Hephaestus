@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDefinitionOptionsDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.UpdatePracticeRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
@@ -67,7 +68,7 @@ public class PracticeCatalogController {
     @ApiResponse(responseCode = "201", description = "Practice created")
     public ResponseEntity<PracticeDTO> create(
             WorkspaceContext ctx, @RequestBody @Valid CreatePracticeRequestDTO input) {
-        var created = practices.createPractice(ctx, input);
+        var created = practices.createPractice(ctx, input, PracticeState.ACTIVE);
         return ResponseEntity.created(publicApiUrls.uri(
                         "/workspaces/{workspaceSlug}/practices/{slug}", ctx.slug(), created.getSlug()))
                 .body(presenter.present(ctx.id(), created));

@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.stereotype.Component;
 
 /** Resolves and reopens the GitHub review thread that an owned line note starts. */
@@ -71,13 +72,7 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
         if (thread == null || thread.isBlank() || note == null || note.isBlank())
             return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.NOT_OWNED, "Copy has no provider thread");
         try {
-            var read = gitHubProvider
-                    .forScope(workspaceId)
-                    .document(
-                            "query ReadFeedbackThread($id:ID!){node(id:$id){__typename ... on PullRequestReviewThread{id isResolved resolvedBy{databaseId} comments(first:100){totalCount nodes{id viewerDidAuthor}}}}}")
-                    .variable("id", thread)
-                    .execute()
-                    .block(GRAPHQL_TIMEOUT);
+            var read = readThread(workspaceId, thread);
             if (read == null || !read.getErrors().isEmpty())
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.TRANSIENT, "The thread could not be read");
             Object node = read.field("node").getValue();
@@ -131,6 +126,36 @@ public class GitHubThreadResolutionWriter implements ThreadResolutionWriter {
         } catch (RuntimeException e) {
             return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.TRANSIENT, "Provider thread change failed");
         }
+    }
+
+    @Override
+    public @Nullable Boolean readResolved(FeedbackTarget target, CopyReceipt copy) {
+        targets.subject(target, kind());
+        long workspaceId = target.item().workspaceId();
+        String thread = copy.threadRef();
+        String note = copy.externalRef();
+        if (thread == null
+                || thread.isBlank()
+                || note == null
+                || note.isBlank()
+                || gitHubProvider.isRateLimitCritical(workspaceId)) return null;
+        var response = readThread(workspaceId, thread);
+        if (response == null || !response.getErrors().isEmpty()) return null;
+        if (!(response.field("node").getValue() instanceof Map<?, ?> found)
+                || !thread.equals(found.get("id"))
+                || !startsWithOwn(found, note)) return null;
+        return found.get("isResolved") instanceof Boolean resolved ? resolved : null;
+    }
+
+    private @Nullable ClientGraphQlResponse readThread(long workspaceId, String thread) {
+        return gitHubProvider
+                .forScope(workspaceId)
+                .document("query ReadFeedbackThread($id:ID!){node(id:$id){__typename ... on"
+                        + " PullRequestReviewThread{id isResolved resolvedBy{databaseId}"
+                        + " comments(first:100){totalCount nodes{id viewerDidAuthor}}}}}")
+                .variable("id", thread)
+                .execute()
+                .block(GRAPHQL_TIMEOUT);
     }
 
     /**

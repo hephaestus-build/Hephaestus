@@ -1,4 +1,4 @@
-import { expect, fn, screen, userEvent, within } from "storybook/test";
+import { expect, fn, screen, userEvent, within, mocked } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
@@ -79,7 +79,7 @@ export const SelectsAnOption = meta.story({
 	play: async ({ args, canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Event" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Sign-in succeeded" }));
-		await expect(args.onChange).toHaveBeenCalledWith(["LOGIN_SUCCESS"]);
+		await expect(mocked(args.onChange).mock.lastCall?.[0]).toStrictEqual(["LOGIN_SUCCESS"]);
 	},
 });
 

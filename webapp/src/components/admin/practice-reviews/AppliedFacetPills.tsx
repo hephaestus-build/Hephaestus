@@ -77,7 +77,7 @@ export function listFacet<TValue extends string>(
 				title={title}
 				options={options}
 				selected={selected ?? []}
-				onChange={onChange}
+				onChange={(values) => onChange(values)}
 			/>
 		),
 		pills: facetPills(title, options, selected, onChange),

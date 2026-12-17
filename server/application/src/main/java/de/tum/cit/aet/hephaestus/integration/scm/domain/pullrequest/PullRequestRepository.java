@@ -219,7 +219,10 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
      * <b>Note:</b> This only handles scalar fields and FK references. ManyToMany relationships
      * (labels, assignees, requestedReviewers) must be handled separately after calling this method.
      *
-     * @return 1 if inserted or updated, 0 when a newer stored version prevents the write
+     * @param sameItemOnly whether the write leaves a row alone that holds another native ID;
+     *     {@code IssueRepository.upsertCore} explains who sets it
+     * @return 1 if inserted or updated, 0 when a newer stored version or, with {@code sameItemOnly}, another item
+     *     prevents the write
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Transactional
@@ -291,7 +294,9 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             -- a quoted range it never finds the end of, and the whole ApplicationContext fails to
             -- start. NativeQueryCommentArchTest enforces this.
             deleted_at = NULL
-        WHERE issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at
+        WHERE (issue.updated_at IS NULL OR EXCLUDED.updated_at >= issue.updated_at)
+            -- A GitLab number can name another item later, so a GitLab write updates only the row of its own item.
+            AND (NOT CAST(:sameItemOnly AS boolean) OR (issue.provider_id = EXCLUDED.provider_id AND issue.native_id = EXCLUDED.native_id))
         """, nativeQuery = true)
     int upsertCore(
             @Param("nativeId") Long nativeId,
@@ -326,5 +331,6 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("headRefOid") @Nullable String headRefOid,
             @Param("baseRefOid") @Nullable String baseRefOid,
             @Param("mergedById") @Nullable Long mergedById,
-            @Param("mergeCommitSha") @Nullable String mergeCommitSha);
+            @Param("mergeCommitSha") @Nullable String mergeCommitSha,
+            @Param("sameItemOnly") boolean sameItemOnly);
 }

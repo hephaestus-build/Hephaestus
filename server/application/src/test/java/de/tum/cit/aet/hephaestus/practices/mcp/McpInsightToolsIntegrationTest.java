@@ -33,6 +33,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String QUEUE = "get_review_queue";
     private static final String TIMING = "get_review_timing";
+    private static final String HEALTH = "get_review_health";
 
     @Autowired
     private WebTestClient webTestClient;
@@ -55,6 +56,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private McpAuthorizationFlow flow;
     private Scenario local;
     private String accessToken;
+    private String signedInCookie;
     private Instant now;
 
     @BeforeEach
@@ -64,6 +66,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         flow = new McpAuthorizationFlow(webTestClient, cookieName);
         String cookie =
                 flow.signIn("mcp-insights-" + UUID.randomUUID().toString().substring(0, 8));
+        signedInCookie = cookie;
         var membership = new Membership();
         membership.setWorkspace(local.workspace());
         membership.setId(new Membership.Id(local.workspace().getId(), McpAuthorizationFlow.accountId(cookie)));
@@ -127,7 +130,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldReturnOnlyThisWorkspacesTimingFactsAndNoPersonOrFeedbackFields() {
         waiting(local, now.minusSeconds(900));
-        finished(data.onOtherWork(local), 60);
+        for (int i = 0; i < 5; i++) {
+            finished(data.onOtherWork(local), 60);
+        }
         var foreign = data.inAnotherWorkspace(local);
         waiting(foreign, now.minusSeconds(1200));
         finished(data.onOtherWork(foreign), 300);
@@ -173,8 +178,36 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldReportOnlyThisWorkspacesStallWithoutIdentifyingAnyone() {
+        var foreign = data.inAnotherWorkspace(local);
+        waiting(foreign, now.minusSeconds(7200));
+        waiting(data.onOtherWork(foreign), now.minusSeconds(7100));
+        assertThat(problemCodes(result(HEALTH, "{}"))).doesNotContain("QUEUE_STALLED");
+
+        waiting(local, now.minusSeconds(2400));
+
+        var health = result(HEALTH, "{}");
+        assertThat(health.propertyNames()).containsExactly("problems");
+        var stall = health.path("problems")
+                .valueStream()
+                .filter(problem -> problem.path("code").asString().equals("QUEUE_STALLED"))
+                .findFirst()
+                .orElseThrow();
+        assertThat(stall.propertyNames()).containsExactlyInAnyOrder("code", "severity", "evidence", "drillDown");
+        assertThat(stall.path("drillDown").asString()).isEqualTo(QUEUE);
+        var evidence = stall.path("evidence");
+        assertThat(evidence.propertyNames())
+                .containsExactlyInAnyOrder(
+                        "waiting", "oldestWaitSeconds", "finishedLastHour", "queueP90Seconds", "dispatch");
+        assertThat(evidence.path("waiting").asLong()).isOne();
+        assertThat(evidence.path("oldestWaitSeconds").asDouble()).isBetween(2400.0, 2500.0);
+        assertThat(evidence.path("finishedLastHour").asLong()).isZero();
+        assertThat(health.toString()).doesNotContain("\"accountId\"", "\"person\"", "\"personId\"");
+    }
+
+    @Test
     void shouldRefuseReviewItemAndPersonFilters() {
-        for (String tool : List.of(QUEUE, TIMING)) {
+        for (String tool : List.of(QUEUE, TIMING, HEALTH)) {
             for (String key : List.of("reviewId", "itemId", "accountId", "personId", "workspaceId")) {
                 assertRefused(tool, "{\"" + key + "\":\"1\"}");
             }
@@ -182,29 +215,73 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
-    void shouldListBothToolsWithClosedInputsForAReadGrant() {
+    void shouldRefuseTheReviewOperationToolsToAMemberWhoIsNotAnAdmin() {
+        var membership = memberships
+                .findByWorkspace_IdAndId_AccountId(
+                        local.workspace().getId(), McpAuthorizationFlow.accountId(signedInCookie))
+                .orElseThrow();
+        membership.setRole(Membership.WorkspaceRole.MEMBER);
+        memberships.save(membership);
+
+        for (String tool : List.of(QUEUE, TIMING, HEALTH)) {
+            var refused = response(call(tool, "{}")).path("result");
+            assertThat(refused.path("isError").asBoolean()).as(tool).isTrue();
+            assertThat(refused.path("content").path(0).path("text").asString())
+                    .isEqualTo("Your role in this workspace does not allow this tool. Only a workspace admin or owner"
+                            + " can use it: ask an owner to make you an admin, or connect the client with an admin's"
+                            + " account.");
+        }
+    }
+
+    @Test
+    void shouldListTheReviewOperationToolsWithClosedInputsForAReadGrant() {
         JsonNode tools = response("""
             {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
             """).path("result").path("tools");
-        for (String name : List.of(QUEUE, TIMING)) {
+        for (String name : List.of(QUEUE, TIMING, HEALTH)) {
             var tool = tools.valueStream()
                     .filter(candidate -> candidate.path("name").asString().equals(name))
                     .findFirst()
                     .orElseThrow();
             JsonNode input = tool.path("inputSchema");
             assertThat(input.path("additionalProperties").asBoolean(true)).isFalse();
-            if (name.equals(QUEUE)) {
+            if (name.equals(TIMING)) {
+                assertThat(input.path("properties").propertyNames()).containsExactly("days");
+            } else {
                 assertThat(input.path("properties").propertyNames()).isEmpty();
+            }
+            if (name.equals(QUEUE)) {
                 assertThat(tool.path("outputSchema")
                                 .path("properties")
                                 .path("head")
                                 .path("maxItems")
                                 .asInt())
                         .isEqualTo(5);
-            } else {
-                assertThat(input.path("properties").propertyNames()).containsExactly("days");
+            }
+            if (name.equals(HEALTH)) {
+                var codes = tool.path("outputSchema")
+                        .path("properties")
+                        .path("problems")
+                        .path("items")
+                        .path("properties")
+                        .path("code")
+                        .path("enum");
+                assertThat(codes.valueStream().map(JsonNode::asString).toList())
+                        .containsExactlyInAnyOrder(
+                                "QUEUE_STALLED",
+                                "QUEUE_HELD_FOR_BUDGET",
+                                "DELIVERY_PAUSED",
+                                "FEEDBACK_OFF",
+                                "NOTHING_IN_SCOPE");
             }
         }
+    }
+
+    private static List<String> problemCodes(JsonNode health) {
+        return health.path("problems")
+                .valueStream()
+                .map(problem -> problem.path("code").asString())
+                .toList();
     }
 
     private UUID waiting(Scenario scenario, Instant since) {

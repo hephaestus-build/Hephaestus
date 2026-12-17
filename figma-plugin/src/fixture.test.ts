@@ -54,7 +54,7 @@ const BOARD: CaptureNode = {
 		{ id: "10:7", type: "STICKY", visible: false, text: { characters: "draft" } },
 		// An empty text: the preview and the server's index both read it as "(empty)".
 		{ id: "10:9", type: "TEXT", characters: "" },
-		{ id: "10:8", type: "MEDIA" },
+		{ id: "10:8", type: "CODE_BLOCK" },
 	],
 };
 

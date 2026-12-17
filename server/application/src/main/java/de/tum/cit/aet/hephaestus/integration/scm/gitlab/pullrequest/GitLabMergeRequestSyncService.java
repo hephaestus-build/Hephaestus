@@ -2,13 +2,16 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequest;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncException;
@@ -56,13 +59,13 @@ public class GitLabMergeRequestSyncService {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Provider coverage check interrupted", e);
         }
-        var response = graphQlClientProvider
-                .forScope(workspaceId)
-                .documentName("GetProjectMergeRequestNumbers")
-                .variable("fullPath", fullPath)
-                .variable("first", 1)
-                .execute()
-                .block(gitLabProperties.graphqlTimeout());
+        var response = ScmGraphQlRead.execute(
+                graphQlClientProvider
+                        .forScope(workspaceId)
+                        .documentName("GetProjectMergeRequestNumbers")
+                        .variable("fullPath", fullPath)
+                        .variable("first", 1),
+                gitLabProperties.graphqlTimeout());
         if (response == null || !response.isValid())
             throw new IllegalStateException("Provider coverage check returned no valid response");
         var count = response.field("project.mergeRequests.count").toEntity(Integer.class);
@@ -171,13 +174,13 @@ public class GitLabMergeRequestSyncService {
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
                 Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = client.documentName(GET_PROJECT_MRS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null)
-                        .execute()
-                        .block(gitLabProperties.extendedGraphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_PROJECT_MRS_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("first", pageSize)
+                                .variable("after", cursor)
+                                .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null),
+                        gitLabProperties.extendedGraphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "merge requests for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -285,6 +288,8 @@ public class GitLabMergeRequestSyncService {
                     .addKeyValue("integration.scope.id", scopeId)
                     .log("Mirror write conflicts with another transaction");
             errorAborted = true;
+        } catch (ProviderReply.ThrottleException throttle) {
+            rateLimitAborted = true;
         } catch (Exception e) {
             graphQlClientProvider.recordFailure(e);
             log.error("MR sync failed: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
@@ -425,12 +430,12 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
                 Instant fetchedAt = Instant.now();
-                ClientGraphQlResponse response = client.documentName(GET_PROJECT_MRS_HISTORICAL_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("first", pageSize)
-                        .variable("after", currentCursor)
-                        .execute()
-                        .block(gitLabProperties.extendedGraphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_PROJECT_MRS_HISTORICAL_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("first", pageSize)
+                                .variable("after", currentCursor),
+                        gitLabProperties.extendedGraphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "historical MRs for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -555,6 +560,9 @@ public class GitLabMergeRequestSyncService {
     /**
      * Processes the merge request {@code node} read at {@code nodePath} of {@code response}; the path names it for the
      * field errors that belong to it alone ({@link GitLabMergeRequestFields}).
+     *
+     * @return the stored merge request, or {@code null} when it was skipped or refused because its number holds
+     *     another merge request
      */
     @Nullable
     private PullRequest processMrNode(
@@ -649,13 +657,15 @@ public class GitLabMergeRequestSyncService {
                 headPipeline,
                 closingIssueNumbers,
                 approvalRows);
-        PullRequest pr = admission
+        GitLabItemWrite<PullRequest> write = admission
                 .write(
                         read,
                         () -> mergeRequestProcessor.processFromSync(
                                 syncData,
                                 ProcessingContext.forSync(scopeId, repository).withObservedAt(fetchedAt)))
                 .orElse(null);
+        // A refused merge request is not synced and has no discussions to read: its number holds another one.
+        PullRequest pr = write instanceof GitLabItemWrite.Stored<PullRequest> stored ? stored.item() : null;
 
         // A zero user-note count does not cover system-note history or establish a first whole discussion read.
         // Uses discussion-based sync to preserve thread structure, resolution state, and diff positions.
@@ -1027,13 +1037,13 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_MR_LABELS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_MR_LABELS_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("iid", iid)
+                                .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining MR labels for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -1112,13 +1122,13 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_MR_ASSIGNEES_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_MR_ASSIGNEES_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("iid", iid)
+                                .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining MR assignees for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -1201,13 +1211,13 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_MR_REVIEWERS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_MR_REVIEWERS_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("iid", iid)
+                                .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining MR reviewers for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -1315,13 +1325,13 @@ public class GitLabMergeRequestSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_MR_APPROVALS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", iid)
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_MR_APPROVALS_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("iid", iid)
+                                .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "remaining MR approvers for " + context, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {

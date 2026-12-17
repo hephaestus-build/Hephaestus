@@ -20,8 +20,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A work copy reaches the work only through a recorded mentor decision (ADR 0160, amendment of 2026-12-08, item 4).
- * The mentor's commit is the one caller of {@link OnWorkFeedback#submit}, and the mentor's runner the one caller that
- * starts the work-place composer's session. The seal and result admission use neither port, so no seal can fall back to
+ * The mentor's commit is the one caller of {@link OnWorkFeedback#submit}, whose service is the one caller of the
+ * sealed package's preparation, and the mentor's runner the one caller that starts the work-place composer's session. The seal and result admission use neither port, so no seal can fall back to
  * a direct composition.
  */
 class WorkPlaceDecisionArchitectureTest extends HephaestusArchitectureTest {
@@ -29,22 +29,45 @@ class WorkPlaceDecisionArchitectureTest extends HephaestusArchitectureTest {
 
     private static final String COMPOSER = BASE_PACKAGE + ".agent.composer";
 
+    private static final String DELIVERY = BASE_PACKAGE + ".practices.feedback.";
+
     /** The work-place composer itself, package-private beside its adapter. */
     private static final String WORK_PLACE_COMPOSER = COMPOSER + ".WorkPlaceComposer";
 
     /** The mentor's commit: it submits the checked feedback inside the transaction that records the decision. */
     private static final String DECISION = RUNTIME + "ReviewKindRules";
 
+    /** The mentor's admission of work feedback: the one caller of the sealed package's preparation. */
+    private static final String ADMISSION = DELIVERY + "OnWorkFeedbackService";
+
+    private static final String PREPARATION = DELIVERY + "FeedbackPreparationStore";
+
     /** The mentor's runner: it reads the work place, calls the model and has the answer checked. */
     private static final String RUNNER = RUNTIME + "MentorReviewRunner";
 
     /** The seal, result admission and the review job's lifecycle. */
-    private static final DescribedPredicate<JavaClass> SEAL_OR_ADMISSION =
-            resideInAnyPackage(BASE_PACKAGE + ".agent.handler..", BASE_PACKAGE + ".agent.job..");
+    private static final DescribedPredicate<JavaClass> SEAL_OR_ADMISSION = resideInAnyPackage(
+            BASE_PACKAGE + ".agent.handler..",
+            BASE_PACKAGE + ".agent.job..",
+            BASE_PACKAGE + ".practices.review.admission..");
 
     @Test
     void shouldLetOnlyTheMentorsDecisionSubmitFeedbackForTheWork() {
         submitOnlyThroughTheDecision().check(classes);
+    }
+
+    @Test
+    void shouldLetOnlyTheMentorsAdmissionPrepareASealedReviewsPackage() {
+        noClasses()
+                .that(DescribedPredicate.describe(
+                        "are not the mentor's admission of work feedback", type -> !named(type, ADMISSION)))
+                .should()
+                .callMethodWhere(DescribedPredicate.describe(
+                        "calls FeedbackPreparationStore.prepareSealed",
+                        (JavaMethodCall call) -> call.getTargetOwner().getName().equals(PREPARATION)
+                                && call.getName().equals("prepareSealed")))
+                .because("a sealed review's package is prepared only inside the mentor's recorded decision")
+                .check(classes);
     }
 
     @Test

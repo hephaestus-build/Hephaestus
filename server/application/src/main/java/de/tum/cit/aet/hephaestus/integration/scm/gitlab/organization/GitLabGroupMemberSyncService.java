@@ -8,6 +8,8 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSync
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.core.spi.OrganizationMembershipListener.OrganizationSyncedEvent;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
@@ -192,13 +194,13 @@ public class GitLabGroupMemberSyncService {
                 int pageSize = adaptPageSize(DEFAULT_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
-                        .variable("fullPath", groupFullPath)
-                        .variable("relations", GitLabGroupMemberResponse.EFFECTIVE_RELATIONS)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
+                                .variable("fullPath", groupFullPath)
+                                .variable("relations", GitLabGroupMemberResponse.EFFECTIVE_RELATIONS)
+                                .variable("first", pageSize)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "group members for " + safeGroupPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -318,6 +320,9 @@ public class GitLabGroupMemberSyncService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("Interrupted during group membership sync: groupPath={}", safeGroupPath);
+            return -1;
+        } catch (ProviderReply.ThrottleException throttle) {
+            log.info("Group membership sync deferred until {}", throttle.until());
             return -1;
         } catch (Exception e) {
             graphQlClientProvider.recordFailure(e);

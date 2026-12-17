@@ -8,14 +8,27 @@ import type { ComponentProps } from "react";
 import { cn } from "cn";
 import { POPUP_MOTION } from "@/components/ui/popup-motion";
 
+/**
+ * **Use it** to preview a link destination on hover or keyboard focus.
+ * **Not for** a required step. Use Popover for actions or Tooltip for a short hint.
+ *
+ * Do: keep the destination usable without the preview, including on touch screens.
+ * Don't: put information in the card that the destination omits.
+ *
+ * Disabling the preview leaves the link active. Its content supplies any loading, empty or error message.
+ *
+ * [APG link](https://www.w3.org/WAI/ARIA/apg/patterns/link/) · [UI SDK](https://ui-sdk.dev/docs/components/hover-card)
+ */
 function HoverCard(props: ComponentProps<typeof HoverCardPrimitive>) {
 	return <HoverCardPrimitive {...props} />;
 }
 
+/** Keeps the link destination and opens its preview. */
 function HoverCardTrigger(props: ComponentProps<typeof HoverCardTriggerPrimitive>) {
 	return <HoverCardTriggerPrimitive {...props} />;
 }
 
+/** Positions the preview beside its link. */
 function HoverCardContent({
 	className,
 	side = "bottom",

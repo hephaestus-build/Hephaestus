@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.agent.run;
 
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
-import de.tum.cit.aet.hephaestus.conversation.ErasedDigestTurns;
 import de.tum.cit.aet.hephaestus.core.EvaluationObservations;
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
@@ -71,7 +70,6 @@ public class AgentRuns {
     private final MeterRegistry meters;
     private final AuthorityGenerations generations;
     private final AgentRunTiming timing;
-    private final ErasedDigestTurns erasedDigests;
 
     private @Nullable EvaluationObservations evaluation;
 
@@ -88,14 +86,12 @@ public class AgentRuns {
             AgentCapacityProperties capacity,
             MeterRegistry meters,
             AuthorityGenerations generations,
-            AgentRunTiming timing,
-            ErasedDigestTurns erasedDigests) {
+            AgentRunTiming timing) {
         this.runs = runs;
         this.capacity = capacity;
         this.meters = meters;
         this.generations = generations;
         this.timing = timing;
-        this.erasedDigests = erasedDigests;
         // Registered at start, so a percentile over a band that has had no claim yet reads a series.
         for (AgentRunKind kind : AgentRunKind.values())
             for (AgentRunBand band : AgentRunBand.values()) claimWait(kind, tag(band));
@@ -131,7 +127,8 @@ public class AgentRuns {
                 0,
                 null,
                 Duration.ZERO,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
@@ -155,6 +152,7 @@ public class AgentRuns {
                 0,
                 startWithin,
                 Duration.ZERO,
+                null,
                 null);
     }
 
@@ -186,7 +184,8 @@ public class AgentRuns {
                 previous.getAttempt() + (charge == Charge.SPEND ? 1 : 0),
                 startWithin(previous, startWithin),
                 delay,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
@@ -215,7 +214,8 @@ public class AgentRuns {
                 previous.getAttempt(),
                 startWithin,
                 Duration.ZERO,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
@@ -245,7 +245,8 @@ public class AgentRuns {
                 previous.getAttempt() + (again ? 1 : 0),
                 again ? startWithin(previous, startWithin) : startWithin,
                 Duration.ZERO,
-                executionWindow);
+                executionWindow,
+                null);
     }
 
     /**
@@ -295,7 +296,15 @@ public class AgentRuns {
                 previous.getAttempt(),
                 startWithin(previous, startWithin),
                 delay,
-                executionWindow);
+                executionWindow,
+                previous.getKind() == AgentRunKind.REVIEW_COMPOSE ? previous.getStartedAt() : null);
+    }
+
+    /** A change to public history ends the current plan. The same lease can now start a new one. */
+    @Transactional
+    public void restartCompositionPlan(AgentRunFence fence) {
+        if (runs.restartCompositionPlan(fence.runId(), fence.workspaceId(), fence.epoch()) != 1)
+            throw new StaleRunException(fence);
     }
 
     /** The successor's start bound: the one given, or else the ended run's. */
@@ -324,8 +333,9 @@ public class AgentRuns {
             int spent,
             @Nullable Duration startWithin,
             Duration delay,
-            @Nullable Duration executionWindow) {
-        return saveQueued(new AgentRun(
+            @Nullable Duration executionWindow,
+            @Nullable Instant firstClaim) {
+        var run = new AgentRun(
                 UUID.randomUUID(),
                 workspaceId,
                 kind,
@@ -337,7 +347,9 @@ public class AgentRuns {
                 runs.databaseClock(),
                 startWithin,
                 delay,
-                executionWindow));
+                executionWindow);
+        run.inheritFirstClaim(firstClaim);
+        return saveQueued(run);
     }
 
     private AgentRunRef saveQueued(AgentRun run) {
@@ -403,11 +415,6 @@ public class AgentRuns {
             offered.removeIf(AgentRunKind::conversation);
             if (offered.isEmpty()) return Optional.empty();
         }
-        // Only a digest run that an older release left behind can match; no release creates one.
-        if (offered.contains(AgentRunKind.DIGEST)) {
-            UUID conversationId = AgentRunTiming.conversationId(concurrencyKey);
-            if (conversationId != null) cancelErasedDigests(List.of(workspaceId), conversationId);
-        }
         return runs.claimSubject(
                         workspaceId,
                         concurrencyKey,
@@ -416,21 +423,6 @@ public class AgentRuns {
                         capacity.turnLeaseTtl().toSeconds(),
                         timing.read())
                 .map(this::leased);
-    }
-
-    /**
-     * Takes a batch of queued digest runs that an earlier release left behind during erasure. No release creates a
-     * digest run now, so this finds rows only in a database that an older release wrote.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void cancelErasedDigests() {
-        cancelErasedDigests(timing.workspaceIds(), null);
-    }
-
-    private void cancelErasedDigests(Collection<Long> workspaceIds, @Nullable UUID conversationId) {
-        for (var run : erasedDigests.stopQueued(workspaceIds, conversationId, AgentRunReaper.BATCH)) {
-            cancelInTransaction(new AgentRunRef(run.runId(), run.workspaceId()));
-        }
     }
 
     /** A queued run that its sandbox claims next. */

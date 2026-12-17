@@ -89,7 +89,7 @@ public class OAuthStateNonceStore {
                     ConnectionConfig config = switch (kind) {
                         case GITHUB -> new ConnectionConfig.GitHubAppConfig(null, null, null, Set.of());
                         case SLACK -> new ConnectionConfig.SlackConfig(null, null, null, Set.of());
-                        case GITLAB, OUTLINE ->
+                        case GITLAB, OUTLINE, FIGMA ->
                             throw new IllegalArgumentException("This provider does not use OAuth callbacks");
                     };
                     return connections.save(new Connection(workspace, kind, null, config));

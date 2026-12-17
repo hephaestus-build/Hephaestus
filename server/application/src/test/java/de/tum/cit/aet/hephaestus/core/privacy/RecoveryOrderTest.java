@@ -70,12 +70,19 @@ class RecoveryOrderTest {
                 PrivacyJournalKind.TEAM_WORK_END_CHANGED,
                 Map.of("workspaceId", 3L, "endScope", "WORKSPACE", "cleared", true),
                 earlier.minusSeconds(1));
+        UUID team = UUID.fromString("2f0b9c41-6d2a-4b7e-9f35-1a8c4d6e0b92");
+        var project = new Replay(
+                UUID.fromString("00000000-0000-4000-8000-000000000009"),
+                PrivacyJournalKind.TEAM_WORK_END_CHANGED,
+                Map.of("workspaceId", 3L, "endScope", "TEAM_PROJECT", "teamId", team, "cleared", true),
+                earlier.minusSeconds(2));
 
-        assertThat(RecoveryOrder.workEndChanges(RecoveryOrder.sorted(List.of(set, clear))))
+        assertThat(RecoveryOrder.workEndChanges(RecoveryOrder.sorted(List.of(set, clear, project))))
                 .containsExactly(
-                        new PersonDataRecovery.WorkEndChange(3L, null, null),
+                        new PersonDataRecovery.WorkEndChange(3L, team, null, null),
+                        new PersonDataRecovery.WorkEndChange(3L, null, null, null),
                         new PersonDataRecovery.WorkEndChange(
-                                3L, LocalDate.of(2027, 2, 28), Instant.parse("2027-08-29T00:00:00Z")));
+                                3L, null, LocalDate.of(2027, 2, 28), Instant.parse("2027-08-29T00:00:00Z")));
         assertThat(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.TEAM_WORK_END_CHANGED))
                 .as("a purged workspace keeps no default project end")
                 .isGreaterThan(RecoveryOrder.STEPS.indexOf(PrivacyJournalKind.WORKSPACE_PURGED));

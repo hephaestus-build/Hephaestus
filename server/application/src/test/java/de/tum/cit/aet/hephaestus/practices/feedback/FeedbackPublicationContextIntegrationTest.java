@@ -69,6 +69,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultMarkKind;
@@ -1535,6 +1536,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 mock(ResultHistoryQuery.class),
                 query,
                 new HistoryCopies(mock(PersonDataCopyRecorder.class)),
+                mock(HistoryCustodyQuery.class),
                 mock(RegisteredItemLabels.class),
                 mapper);
         return new ResultAdmissionService(

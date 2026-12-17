@@ -83,7 +83,11 @@ public class AccountProvisioningService {
      * A LINK-mode flow that merely re-affirms an already-linked identity persists no new link, so
      * it reports {@code false}.
      */
-    public record ProvisionResult(Account account, boolean identityLinked) {}
+    public record ProvisionResult(Account account, @Nullable Long linkedIdentityId) {
+        public boolean identityLinked() {
+            return linkedIdentityId != null;
+        }
+    }
 
     @Transactional
     public ProvisionResult resolveOrProvision(
@@ -96,7 +100,7 @@ public class AccountProvisioningService {
         long providerId =
                 gitProviderRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
         AuthIntentCookie.Intent.Mode mode = (intent != null) ? intent.mode() : AuthIntentCookie.Intent.Mode.LOGIN;
-        // Link-only providers (Slack, Outline) may only ATTACH an identity to an authenticated
+        // Link-only providers may only ATTACH an identity to an authenticated
         // account —
         // never act as a primary login. AuthBeginController rejects these at flow begin; this is
         // the
@@ -104,18 +108,19 @@ public class AccountProvisioningService {
         if (provider.getType().isLinkOnly() && mode != AuthIntentCookie.Intent.Mode.LINK) {
             throw new LinkOnlyProviderLoginException(registrationId);
         }
-        // An OIDC subject is unique within its issuer, so a tenant claim such as Entra's tid never splits it.
-        String teamId = oidc ? null : teamIdOf(principal);
-        // Both link-only providers are multi-tenant: a Slack U… / Outline user UUID is only unique
-        // within
-        // its team, so a null teamId would alias identities across tenants — fail closed.
-        if (provider.getType().isLinkOnly() && (teamId == null || teamId.isBlank())) {
+        String teamId = oidc || provider.getType().linksDirectly() ? null : teamIdOf(principal);
+        if (provider.getType().requiresTeam() && (teamId == null || teamId.isBlank())) {
             throw new IllegalStateException(provider.getType() + " identity is missing team_id");
         }
 
         var verifiedIdentity = new PersonIdentity(providerId, subject, teamId);
         if (!writeFence.holdForWrite(List.of(verifiedIdentity))) {
             throw new OAuth2AuthenticationException("identity_processing_suppressed");
+        }
+        if (provider.getType().linksDirectly()) {
+            if (intent == null || intent.linkingAccountId() == null)
+                throw new LinkOnlyProviderLoginException(registrationId);
+            return linkDirectly(provider, verifiedIdentity, intent.linkingAccountId());
         }
 
         ProvisionResult result = provision(registrationId, principal, intent, mode, verifiedIdentity, oidc);
@@ -127,10 +132,47 @@ public class AccountProvisioningService {
                     providerId,
                     subject,
                     Objects.requireNonNull(result.account().getId()),
-                    IdentifierClaim.normalize(value instanceof String text ? text : null)
-                            .orElse(null));
+                    IdentifierClaim.normalize(identifierText(value)).orElse(null));
         }
         return result;
+    }
+
+    /** A provider can send a personnel number as a JSON number. Only a whole number has one decimal spelling. */
+    private static @Nullable String identifierText(@Nullable Object value) {
+        if (value instanceof String text) {
+            return text;
+        }
+        return value instanceof Long || value instanceof Integer ? value.toString() : null;
+    }
+
+    /** No mirrored person to claim. Serialize ownership first, then competing links on the same account. */
+    private ProvisionResult linkDirectly(LoginProvider provider, PersonIdentity key, long accountId) {
+        identityRepository.lockOwnership(
+                new Long[] {key.providerId()}, new String[] {key.subject()}, new String[] {key.teamKey()});
+        requireActiveAccountForWrite(accountId);
+        var existing = identityRepository.findByExactKey(key.providerId(), key.subject(), key.teamKey()).stream()
+                .findFirst()
+                .orElse(null);
+        if (existing != null && Objects.requireNonNull(existing.getAccount().getId()) != accountId) {
+            throw new AccountLinkConflictException(
+                    provider.getRegistrationId(),
+                    key.subject(),
+                    Objects.requireNonNull(existing.getAccount().getId()));
+        }
+        var account = accountRepository.findById(accountId).orElseThrow();
+        if (existing != null && existing.getDisabledAt() == null) return new ProvisionResult(account, null);
+        if (identityRepository.findActiveByAccountId(accountId).stream()
+                .anyMatch(row ->
+                        provider.getType().name().equals(gitProviderRegistry.providerTypeName(row.getProviderId())))) {
+            throw new OAuth2AuthenticationException("provider_already_linked");
+        }
+        var linked = existing == null ? newIdentity(account, key.providerId(), key.subject(), null) : existing;
+        linked.setDisabledAt(null);
+        linked.setLinkedVia(Identity.LinkedVia.MANUAL);
+        linked.setLastLoginAt(clock.instant());
+        identityRepository.save(linked);
+        publishIdentityLinked(accountId);
+        return new ProvisionResult(account, linked.getId());
     }
 
     private ProvisionResult provision(
@@ -186,7 +228,8 @@ public class AccountProvisioningService {
             boolean linkedAuthority = absorbed || (mode == AuthIntentCookie.Intent.Mode.LINK && reactivated);
             if (linkedAuthority) publishIdentityLinked(accountId);
             return new ProvisionResult(
-                    promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin), linkedAuthority);
+                    promoteIfBootstrapAdmin(account, registrationId, subject, bootstrapLogin),
+                    linkedAuthority ? link.getId() : null);
         }
 
         if (mode == AuthIntentCookie.Intent.Mode.LINK) {
@@ -214,7 +257,7 @@ public class AccountProvisioningService {
             linked.setLastLoginAt(clock.instant());
             identityRepository.save(linked);
             publishIdentityLinked(intent.linkingAccountId());
-            return new ProvisionResult(account, true);
+            return new ProvisionResult(account, linked.getId());
         }
 
         Account account = new Account(displayName(principal, subject));
@@ -237,18 +280,12 @@ public class AccountProvisioningService {
                 created.getPrimaryEmailVerifiedAt() != null);
         Account result = promoteIfBootstrapAdmin(created, registrationId, subject, bootstrapLogin);
         if (result.getAppRole() != Account.AppRole.APP_ADMIN && adminBootstrapPolicy.isConfigured()) {
-            // Cold-start aid: a new account on an allowlist-configured instance that did NOT
-            // match.
-            // Logs the provider subject, not the username, so a mis-listed first admin can self-diagnose in one line
-            // instead of silently landing as a plain USER with no Admin nav.
             log.info(
-                    "auth.bootstrap: new accountId={} did NOT match bootstrap-admins"
-                            + " (provider={} subject={}). Add 'provider:subject' to grant APP_ADMIN.",
+                    "auth.bootstrap: new accountId={} did not match bootstrap-admins (provider={})",
                     result.getId(),
-                    registrationId,
-                    subject);
+                    registrationId);
         }
-        return new ProvisionResult(result, false);
+        return new ProvisionResult(result, null);
     }
 
     /**

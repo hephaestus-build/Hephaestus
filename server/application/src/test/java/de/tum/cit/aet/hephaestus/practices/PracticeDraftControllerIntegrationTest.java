@@ -183,6 +183,44 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldShowOnlyThisWorkspacesProposalsAndRefuseToActivateAReplacementDraft() {
+        var draft = save("explain-the-change", folder("Explain why the change is needed."));
+        var proposed = save(scenario.practice().getSlug(), folder("Explain the risk."));
+        var other = data.scenario();
+        http.get()
+                .uri("/workspaces/" + other.workspace().getWorkspaceSlug() + "/practice-drafts/proposals")
+                .headers(h -> h.setBearerAuth(ReviewIntegrationData.memberToken(other)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .json("[]");
+
+        http.get()
+                .uri(root() + "/practice-drafts/proposals")
+                .headers(h -> h.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[*].versionId")
+                .value(ids -> assertThat(ids.toString()).contains(draft.versionId(), proposed.versionId()))
+                .jsonPath("$[0].tried")
+                .isEqualTo(false);
+        save(draft.slug(), folder("Describe the alternative."));
+        http.patch()
+                .uri(root() + "/practice-drafts/" + draft.slug() + "/state")
+                .headers(h -> h.setBearerAuth(token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("state", "ACTIVE", "expectedVersionId", draft.versionId()))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody(Void.class);
+        assertThat(listDrafts()).hasSize(1);
+    }
+
+    @Test
     void shouldDeleteADraftWithItsTrials() {
         var draft = save("explain-the-change", folder("Explain why the change is needed."));
         var practice = draft(draft.slug());

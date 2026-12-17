@@ -109,6 +109,35 @@ export function formatUtcShortDay(date: Date): string {
 	return UTC_SHORT_DAY_FORMAT.format(date);
 }
 
+const UTC_WEEKDAY_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
+	weekday: "long",
+	day: "numeric",
+	month: "long",
+	timeZone: "UTC",
+});
+const UTC_MONTH_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
+	month: "long",
+	year: "numeric",
+	timeZone: "UTC",
+});
+const UTC_SHORT_MONTH_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, {
+	month: "short",
+	timeZone: "UTC",
+});
+
+/** The UTC day with its weekday, "Tuesday 10 March". */
+export function formatUtcWeekday(date: Date): string {
+	return UTC_WEEKDAY_FORMAT.format(date).replace(",", "");
+}
+
+export function formatUtcMonth(date: Date): string {
+	return UTC_MONTH_FORMAT.format(date);
+}
+
+export function formatUtcShortMonth(date: Date): string {
+	return UTC_SHORT_MONTH_FORMAT.format(date);
+}
+
 export function formatWeekdayDay(date: Date, today: Date): string {
 	return format(date, isSameYear(date, today) ? "EEEE, d MMMM" : "EEEE, d MMMM yyyy");
 }

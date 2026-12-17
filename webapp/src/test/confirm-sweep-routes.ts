@@ -12,6 +12,7 @@ import {
 	JOIN_ARRIVAL,
 	MCP_REQUEST,
 	seedJoinLink,
+	PAIRING_REQUEST,
 	TEAM_PROJECT_ID,
 	TEAM_REVIEW_ID,
 } from "@/test/confirm-sweep-fixtures";
@@ -50,6 +51,7 @@ export const ACCOUNT_ROUTES = {
 		heading: "Join a team project",
 		seed: seedJoinLink,
 	},
+	"/_authenticated/pair": { url: `/pair?request=${PAIRING_REQUEST}`, heading: "Connect an editor" },
 	"/_authenticated/verify-passkey": {
 		url: "/verify-passkey",
 		heading: "Confirm with your passkey",
@@ -126,6 +128,10 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/onboarding": {
 		url: "/w/acme/admin/onboarding",
 		heading: "Member onboarding",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/team-projects": {
+		url: "/w/acme/admin/team-projects",
+		heading: "Team projects",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/teams": {
 		url: "/w/acme/admin/teams",

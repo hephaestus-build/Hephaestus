@@ -163,7 +163,6 @@ function serveSetupReads(workspaceSlug: string) {
 			record(request);
 			return HttpResponse.json({
 				enabled: false,
-				aiChoiceRequired: false,
 				requiredConnectionIds: [],
 				revision: 1,
 			});
@@ -172,11 +171,10 @@ function serveSetupReads(workspaceSlug: string) {
 			record(request);
 			return HttpResponse.json({
 				off: 0,
-				approveFirst: 0,
 				onRequest: 0,
 				automatic: 0,
 				automaticWorkCopyOff: 0,
-				defaultMode: "APPROVE_FIRST",
+				defaultMode: "AUTOMATIC",
 				defaultModeChosen: false,
 				defaultWorkCopyEnabled: false,
 			});

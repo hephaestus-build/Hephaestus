@@ -132,9 +132,10 @@ export const Default = meta.story({
 			"Why withheld",
 		]);
 		await expect(canvas.queryByRole("button", { name: /More filters/u })).toBeNull();
-		canvas.getByTitle("It said nothing the developer was not already told.");
+		await expect(
+			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
+		).toHaveLength(2);
 		canvas.getByTitle("Found while reviewing past work, which is measured but never sent.");
-		canvas.getByTitle("Feedback to this person is turned off in this workspace.");
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
 	},
 });
@@ -209,7 +210,7 @@ export const WhyWithheldFacetOpen = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Why withheld" }));
 		const listbox = await screen.findByRole("listbox");
 		await within(listbox).findByRole("option", { name: /The work moved on/u });
-		within(listbox).getByRole("option", { name: /The developer’s choice/u });
+		within(listbox).getByRole("option", { name: /Reason not shown/u });
 	},
 });
 
@@ -221,12 +222,16 @@ export const FilterToOneWithholdingFamily = meta.story({
 		const trigger = canvas.getByRole("button", { name: "Why withheld" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
-		await userEvent.click(await within(listbox).findByRole("option", { name: /Housekeeping/u }));
+		await userEvent.click(
+			await within(listbox).findByRole("option", { name: /Reason not shown/u }),
+		);
 		// Closed again: these facets are multi-select and stay open after a choice, so the next facet
 		// would otherwise put a second listbox on screen.
 		await userEvent.click(trigger);
 		await canvas.findByText("2 pieces of feedback match your filters.");
-		canvas.getByTitle("It said nothing the developer was not already told.");
+		await expect(
+			canvas.getAllByTitle("Not sent. Hephaestus does not show the reason here."),
+		).toHaveLength(2);
 
 		await userEvent.click(canvas.getByRole("button", { name: "Destination" }));
 		const destinations = await screen.findByRole("listbox", { name: "Destination options" });

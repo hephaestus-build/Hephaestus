@@ -12,6 +12,8 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.retention.SlackRetentionSweeper;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -38,6 +40,18 @@ public class SlackChannelActivation {
         return channels.findByWorkspaceIdAndSlackChannelId(workspaceId, announcement.channelId())
                 .filter(channel -> sameActivation(workspaceId, channel, announcement))
                 .isPresent();
+    }
+
+    /**
+     * The delivery key of each announcement that this channel setup can have posted. Each activation request posts
+     * under a key of its own, so a retry has to look for the keys of the requests before it too.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> announcementKeys(long workspaceId, String channelId) {
+        Long setup = events.findLatestSetupRevision(workspaceId, channelId);
+        return events.findActivationRevisions(workspaceId, channelId, setup == null ? 0L : setup).stream()
+                .map(request -> SlackConsentAnnouncement.deliveryKey(workspaceId, request))
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private boolean sameActivation(

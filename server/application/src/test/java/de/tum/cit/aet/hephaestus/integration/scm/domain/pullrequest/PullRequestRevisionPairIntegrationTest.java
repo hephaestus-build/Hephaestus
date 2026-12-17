@@ -197,7 +197,8 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
                 head,
                 base,
                 null,
-                null);
+                null,
+                /* sameItemOnly= */ false);
     }
 
     private PullRequest read(Fixture fixture) {

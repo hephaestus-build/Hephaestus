@@ -24,6 +24,11 @@ class SlackDeliveryMarkers implements DeliveryMarkers {
     private final SlackMessageService slack;
 
     @Override
+    public boolean reads(Class<? extends MarkerTarget> kind) {
+        return kind == SlackConversation.class;
+    }
+
+    @Override
     public Lookup find(long workspaceId, MarkerTarget target, String deliveryKey) {
         return switch (scan(workspaceId, target, deliveryKey)) {
             case Incomplete(var reason) -> new Unknown(reason);

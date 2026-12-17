@@ -71,3 +71,13 @@ export const RecordedByFormerMember = meta.story({
 		await expect(canvas.getByText(/^Recorded by a former member · /u)).toBeVisible();
 	},
 });
+
+/** A version that the page cannot number leaves "version" out of the line instead of guessing it. */
+export const VersionNumberUnknown = meta.story({
+	args: {
+		decisions: { current: { ...DISMISSED_RECORD, versionSequence: undefined }, earlier: [] },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/^Recorded by Alan Turing · [^·]*$/u)).toBeVisible();
+	},
+});

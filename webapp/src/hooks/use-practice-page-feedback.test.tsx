@@ -86,6 +86,7 @@ function practicePageFeedback(
 	return {
 		id: feedbackId,
 		unverifiedHistory: false,
+		copy: null,
 		headline: "Pull requests bundle a fix with a refactor",
 		body: "Reviewers had to follow two intentions in one diff.",
 		practiceSlug: "scope-one-reviewable-change",
@@ -335,6 +336,24 @@ describe("usePracticePageFeedback", () => {
 			body: { usefulness: "HELPFUL", resolution: "DISAGREE", comment: "#17 already split it" },
 		});
 		expect(result.current.ratingProps(feedbackId).openBand).toBeUndefined();
+	});
+
+	it("writes a disagreement with no reason when Send carries an empty line", async () => {
+		const { result, written } = renderFeedback({ usefulness: "HELPFUL" });
+		await waitFor(() => expect(result.current.cards).toHaveLength(1));
+
+		act(() => {
+			result.current.ratingProps(feedbackId).onDisagree?.();
+		});
+		act(() => {
+			result.current.ratingProps(feedbackId).onSendDisagreement?.("   ");
+		});
+
+		await waitFor(() => expect(written).toHaveLength(1));
+		expect(written[0]).toStrictEqual({
+			method: "PUT",
+			body: { usefulness: "HELPFUL", resolution: "DISAGREE" },
+		});
 	});
 
 	it("takes a standing disagreement back on Disagree, keeping the rating", async () => {

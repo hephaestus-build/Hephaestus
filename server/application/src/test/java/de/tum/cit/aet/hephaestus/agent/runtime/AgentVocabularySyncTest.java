@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.agent.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agent.handler.candidate.CandidateLimits;
+import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateLimits;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;

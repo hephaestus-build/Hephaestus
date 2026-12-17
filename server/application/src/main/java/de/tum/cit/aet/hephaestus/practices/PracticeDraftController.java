@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.dto.ChangePracticeStateRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileCheckRequestDTO;
+import de.tum.cit.aet.hephaestus.practices.dto.PracticeProposalDTO;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
@@ -43,6 +44,12 @@ public class PracticeDraftController {
         return drafts.list(ctx);
     }
 
+    @GetMapping("/proposals")
+    @Operation(operationId = "listPracticeProposals", summary = "Review draft practices and proposed definitions")
+    public List<PracticeProposalDTO> proposals(WorkspaceContext ctx) {
+        return drafts.proposals(ctx);
+    }
+
     @PutMapping("/{practiceSlug}")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     @Operation(
@@ -71,7 +78,7 @@ public class PracticeDraftController {
             @RequestBody @Valid ChangePracticeStateRequestDTO request) {
         if (request.state() != PracticeState.ACTIVE)
             throw new InvalidInputException("A practice in use cannot become a draft again.");
-        drafts.activate(ctx, practiceSlug);
+        drafts.activate(ctx, practiceSlug, request.expectedVersionId());
         return ResponseEntity.noContent().build();
     }
 

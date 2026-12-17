@@ -49,8 +49,6 @@ export interface AppSidebarProps extends React.ComponentProps<typeof Sidebar> {
 	/** Lists Ask Hephaestus in the main navigation of the active workspace; the container decides from membership and setup. */
 	showConversation: boolean;
 	integrationKinds: readonly IntegrationCatalogEntry["kind"][];
-	/** Feedback awaiting approval in the active workspace, for an admin; undefined while unknown. */
-	awaitingApproval?: number;
 	context: SidebarContext;
 	workspaces: WorkspaceListItem[];
 	activeWorkspace?: WorkspaceListItem;
@@ -74,7 +72,6 @@ export function AppSidebar({
 	waitingReports,
 	showConversation,
 	integrationKinds,
-	awaitingApproval,
 	context,
 	workspaces,
 	activeWorkspace,
@@ -130,7 +127,6 @@ export function AppSidebar({
 			<NavAdmin
 				workspaceSlug={administrationWorkspaceSlug}
 				integrationKinds={integrationKinds}
-				awaitingApproval={awaitingApproval}
 				scmProviderType={administrationWorkspace.providerType === "GITLAB" ? "GITLAB" : "GITHUB"}
 			/>
 		);
@@ -186,7 +182,6 @@ export function AppSidebar({
 							isOwner={isOwner}
 							workspaceSlug={activeWorkspace.workspaceSlug}
 							integrationKinds={integrationKinds}
-							awaitingApproval={awaitingApproval}
 							scmProviderType={activeWorkspace.providerType === "GITLAB" ? "GITLAB" : "GITHUB"}
 						/>
 					</>

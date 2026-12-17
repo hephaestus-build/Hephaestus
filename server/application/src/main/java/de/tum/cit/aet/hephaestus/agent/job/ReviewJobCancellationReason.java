@@ -10,6 +10,11 @@ public enum ReviewJobCancellationReason {
     MODEL_UNAVAILABLE,
     MEMBER_AI_DECLINED,
     PERSON_DATA_ERASED,
+    /**
+     * No owner attributes the kind of a source that the job reads, so nobody can prove that it holds no restricted
+     * person's data. Nothing was erased.
+     */
+    PERSON_ATTRIBUTION_UNKNOWN,
     CANCELLED_BY_ADMIN,
     CANCELLED_BY_REQUESTER,
     CONTRACT_CHANGED,

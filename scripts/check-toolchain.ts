@@ -151,6 +151,7 @@ for (const file of [
 	"webapp/package.json",
 	"extension/package.json",
 	"figma-plugin/package.json",
+	"evals/package.json",
 	"scripts/api-generator/package.json",
 	"docker/agents/pi/package.json",
 ]) {
@@ -215,6 +216,7 @@ expectConfig("packages", [
 	"docs",
 	"extension",
 	"figma-plugin",
+	"evals",
 	"scripts/api-generator",
 ]);
 expectConfig("nodeLinker", "isolated");
@@ -548,13 +550,10 @@ if (
 const nodeSetupStep = setupStep(usesAction("actions/setup-node"));
 const nodeSetup = withOf(nodeSetupStep);
 // One cache scheme for the pnpm store: pnpm/setup's would key on a different digest, and which of
-// the two ran would then depend on the binary cache's outcome.
-if (
-	pnpmSetup.cache !== false ||
-	nodeSetup.cache !== `\${{ ${frozenOnly} && 'pnpm' || '' }}` ||
-	nodeSetup["cache-dependency-path"] !== "pnpm-lock.yaml"
-) {
-	throw new Error("setup-node must own the pnpm store cache on both setup paths");
+// the two ran would then depend on the binary cache's outcome. setup-node's own cache saves from
+// any ref, so the action restores and saves the store itself (ci-contract-merge-queue.test.ts).
+if (pnpmSetup.cache !== false || "cache" in nodeSetup || "cache-dependency-path" in nodeSetup) {
+	throw new Error("setup-toolchain must own the pnpm store cache, not pnpm/setup or setup-node");
 }
 if ("if" in nodeSetupStep) {
 	throw new Error("setup-toolchain must select the pinned Node version in either install mode");

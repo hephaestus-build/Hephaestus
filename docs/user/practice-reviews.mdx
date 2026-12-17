@@ -1,6 +1,6 @@
 ---
 title: Practice reviews and feedback mode
-description: Turn on practice reviews, choose the work they cover and how feedback is sent, and approve, correct, or withdraw feedback.
+description: Turn on practice reviews, choose the work they cover and how feedback is sent, and correct or withdraw feedback.
 page_type: feature
 ---
 
@@ -20,7 +20,36 @@ The practice is withheld for that work, with a reason.
 A withheld practice says nothing about the work.
 
 **Practice reviews** has five tabs: **Overview**, **Reviews**, **Observations**, **Problems**, and **Feedback**.
-**Overview** shows the feedback that waits for you under **Needs you**.
+**Overview** shows the **Queue**, **What the reviews did**, and **Delivery**.
+
+## Overview figures
+
+**Overview** counts the reviews, observations, and feedback of the range you choose, and shows how long the reviews took.
+The figures count whole days in UTC.
+**Today** starts at 00:00 UTC, which can differ from the day on your clock.
+
+The overview withholds figures based on 1 to 4 reviews.
+This applies to counts, chart values, practice rows, and review times.
+The overview can also withhold a total when it withholds a part in the same view.
+It shows 0 when the group is shown.
+When the overview withholds a group, it withholds every count in that group, including 0.
+
+A withheld practice row comes after the rows that show figures.
+Where a total includes a withheld count, the page shows **At least** and the sum of the counts that it can show.
+Where it can show no part of a count or total, the page shows **Not shown**.
+A chart leaves a gap for a withheld day, week, or month.
+The **Withheld by reason** count says **Not shown** when the overview withholds the count of withheld feedback.
+
+The **Delivered** and **Withheld by reason** rows split a shown count by location and by reason.
+Most of these rows show exact counts, also counts under 5.
+Two rows can show **Not shown**.
+**Rejected** does when the overview withholds its count of rejected feedback.
+**Partly delivered** does when the overview withholds its count of feedback that failed to deliver, or of feedback whose delivery is not confirmed.
+
+Queued and running reviews and long waits show their exact counts.
+
+A count's link opens the list for the same dates in your own time zone.
+The list can therefore hold a few rows more or fewer.
 
 ## Feedback mode
 
@@ -57,11 +86,16 @@ You can set a different mode for one group or one practice.
 
 To return a group or a practice to the default, select **Use the default** in its row.
 To show only the rows with their own mode, turn on the **Set by hand** filter.
-A change of mode never approves feedback that already waits.
 
 ## Turn on practice reviews
 
 A new workspace starts with practice reviews off.
+
+Before you turn them on, tell the members of the workspace:
+
+- Reviews use the model that the workspace chose. Name the provider that runs it, and its terms.
+- Their AI choice does not select the review model. It covers their own questions to Hephaestus.
+- **No AI** stops new reviews and feedback about them.
 
 1. Assign a review model on the **AI models** page, as [AI models and spending](./ai-models.mdx#assign-models) describes.
 2. In **Review settings**, open **Automated review**.
@@ -72,7 +106,9 @@ A new workspace starts with practice reviews off.
 7. If the change widens the scope, select **Widen review scope**.
 
 The banner at the top of **Review settings** says **Reviews can start** when a review can run.
-Each developer's AI choice still decides whether a review runs for their work.
+No review runs for a developer who chose **No AI**.
+**Review scope** does not show what a developer chose.
+Thus, the work of a person in scope can get no review.
 
 **Start requested reviews** covers the **Request review** button, reviews of past work, recurring checks, and `/hephaestus review` in a comment on a pull request or merge request.
 **Time between reviews (minutes)** sets how long Hephaestus waits before it reviews the same work again.
@@ -92,7 +128,7 @@ Select **Pause** to stop it, and **Resume** to continue from where it stopped.
 3. Select **Request review**.
 
 Members can also request a review of their own work, as [Activity](./activity.mdx#request-a-review) describes.
-A request follows the review scope, the developer's AI choice, and the workspace budget.
+A request follows the review scope and the workspace budget. Hephaestus refuses it for a developer who chose **No AI**.
 
 ## Feedback that waited for approval
 
@@ -104,7 +140,7 @@ Past approval decisions stay in the history of the feedback.
 
 These switches are in **Sending feedback**, under **Feedback mode**:
 
-- **Send feedback** pauses all comments and feedback from Hephaestus. Reviews and in-app feedback continue. Automatic feedback is not kept for later.
+- **Send feedback** pauses all new feedback from Hephaestus: on the work, on practice pages and in conversations. Reviews continue, and feedback that was delivered before stays readable. When you turn sending back on, feedback withheld during the pause is not sent.
 - **Post feedback after merge** lets feedback post on work that is merged or closed. It is off by default.
 
 A draft pull request or merge request gets no feedback on the work.
@@ -144,7 +180,7 @@ Open the observation from the **Observations** or **Problems** tab.
 
 To reverse a mark, select **Remove mark** and give a reason.
 After an incorrect mark is removed, Hephaestus writes the original words back into the same comments and posts nothing again.
-A developer's disagreement is a response, not a mark.
+A developer's answers to feedback, a disagreement included, are theirs. You do not see them.
 [Practice feedback](./ai-code-review.mdx#corrections-by-workspace-admins) describes what the developer sees.
 
 ## Withdraw feedback
@@ -178,25 +214,46 @@ The review queue counts the review's jobs, but does not list them.
 The overview counts the review on that day, and the review timing leaves it out.
 Workspace owners and admins who belong to the team can read the full review and cancel it.
 
-A workspace owner or admin chooses the practice that reviews a team's work: they offer the team project one practice as its review setup.
-The practice must review team work, such as a team board. Hephaestus refuses an offer of a practice for pull requests or other provider work.
-No page does this yet. Owners and admins do it through the API.
+A workspace owner or admin offers a team project a set of practices through the API.
+This set is the team's review setup. It can include 1 to 20 active practices from the workspace.
+They must all review the same kind of team work, such as a team board.
+For example, one review can check a team board against several practices.
 
-Each new offer replaces the last one.
-A review that already started keeps the setup and the practice that it started with.
+Each new offer replaces the previous set.
+A review that already started keeps its original setup and practices.
 After a withdrawal, the team has no review setup until the next offer.
+When you delete a practice, Hephaestus removes it from each review setup that offers it.
+If it was the last practice of a setup, Hephaestus withdraws the setup.
+The configuration audit shows each team's set of practices before and after the change.
 
 A member of the team asks for the review of a version that the team submitted.
 No page does this yet. Members do it through the API.
 The review uses the team's current review setup.
 Each version gets one review: when another member asks for the same version, they get that review.
 
+A review of a board reads the text on the board and its connectors.
+It does not read images, videos, embeds, widgets, drawings or stamps.
+When an observation says that the board does not show something yet, it names what it did not read.
+For example: "among the text on the board (images were not read)".
+If the board holds drawings, hidden layers or items that the team left out, the review does not say that something is missing.
+These can hold an arrow or text.
+
 If the review failed or stopped before it checked every practice, a member can ask again.
 If a workspace owner or admin cancels it, the version is reviewed again only after they offer a review setup again.
-If a workspace owner or admin changes the practice, the next request starts a new review.
+If a workspace owner or admin changes any of the practices, the next request starts a new review.
 If the workspace does not let AI read team work, the request is refused, and no review starts.
 Owners and admins who are not in the team cannot ask for a team review.
 A member's requests count toward their hourly limit, together with their own reviews.
+
+Any current member can withdraw a version of the team's work. This cannot be undone, but the team can submit a new version.
+
+1. Open a review of the version on the team's project review page.
+2. Select **Withdraw this version**, read what is deleted and what stays, and confirm with **Withdraw version**.
+
+The version's content is deleted at once, with what Hephaestus wrote to the team about it.
+A cleanup that runs every hour deletes the observations, problems and feedback later.
+The team's decisions and the messages that members wrote stay, and so does what Hephaestus already said in a member's own conversation.
+The discussion of a withdrawn version no longer opens.
 
 If the submitted work is withdrawn, expires, or is removed, its reviews show **Evidence no longer available** and no observations.
 
@@ -205,9 +262,46 @@ By default, the work is kept until 6 months after the default project end.
 The operator can change this period.
 The work is never kept more than 365 days after it was submitted.
 
-A default project end that ends work earlier than planned asks for a confirmation, because the earlier date cannot be undone.
-No page sets the default project end yet.
-Owners and admins set it through the API.
+An owner or admin can also set an end for one team project.
+Work that the project submits from then on is kept for the same period after the earlier end.
+That is its own end or the default project end.
+Other team projects keep their ends.
+
+A project takes new work until the end of that period, not only until its end date.
+After that, the project takes no new work. Each other project keeps its own cutoff.
+When the period after the default project end ends first, every team project closes then, also one with a later end of its own.
+
+An end that ends work earlier than planned asks for a confirmation, because the earlier date cannot be undone.
+A cleared end changes only work that is submitted later.
+A later end never keeps stored work longer.
+
+After the keep period was shortened, setting an end again can shorten stored work, also with a later date.
+No page sets these ends yet.
+Owners and admins set them through the API.
+
+### Ask Hephaestus about a team review
+
+Each team review has a discussion that every current member of the team reads.
+Any current member can ask Hephaestus about the review there.
+
+1. Open the review on the team's project review page.
+2. Under **Discussion**, write your question in **Your question**, and select **Ask**.
+
+All current members of the team can read your question, your name and the answer, also members who join later.
+Hephaestus sends your question to the AI model that the workspace uses, even if you turned off AI in your settings.
+A question can have up to 4,000 characters.
+
+Hephaestus answers in the same discussion.
+Until the answer is there, your question says that Hephaestus has not answered yet.
+If no answer comes, the question says so.
+Hephaestus answers only a few of your questions at a time.
+If it has not answered your earlier questions, ask again when it has answered one.
+If your question is not posted, its text stays in the field.
+
+To take back your own question, select **Take back** under it and confirm.
+Your question and your name leave the discussion for good, and Hephaestus's answer to it loses its words.
+The message keeps its place as **This message was removed**.
+You cannot undo this.
 
 ### Join a team project
 
@@ -229,9 +323,12 @@ If the page says **We could not confirm that you joined**, select **Join** again
 You may be a member already, and joining again changes nothing.
 
 If the page says **Open the link again**, open the link that you got once more.
-The page no longer holds the link.
-The cause can be a wait of more than 30 minutes, a newer link to the same workspace, or another account in the same tab.
-The link itself may still work.
+The page does not hold the link.
+The link can have lost its last part, for example when it was copied.
+Other causes are a wait of more than 30 minutes, a newer link to the same workspace, or another account in the same tab.
+In these cases the link itself may still work.
+
+You also see this text when you reload a page that said **This link does not work**. Then ask for a new link.
 
 If the page says **This link does not work**, ask the person who sent it for a new link.
 The page gives the same answer for every reason, so it never shows whether a team or a workspace exists.

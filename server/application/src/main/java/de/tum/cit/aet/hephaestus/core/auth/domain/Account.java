@@ -122,6 +122,13 @@ public class Account {
     @Column(name = "first_agreement_answered_at")
     private @Nullable Instant firstAgreementAnsweredAt;
 
+    /**
+     * The {@code restored_at} of the instance that the person dismissed the restore notice for. A later restore has a
+     * later time, so it shows the notice again.
+     */
+    @Column(name = "restore_notice_dismissed_at")
+    private @Nullable Instant restoreNoticeDismissedAt;
+
     @Column(name = "feedback_delivery_enabled", nullable = false)
     @ColumnDefault("true")
     private boolean feedbackDeliveryEnabled = true;

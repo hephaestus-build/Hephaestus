@@ -16,6 +16,9 @@ public interface AccountIssuanceHolds {
         SESSION_ENDED
     }
 
+    /** As for session issuance, but a host has no session to recheck: the account only. */
+    IssuanceHold tryHoldForIssuance(long accountId);
+
     /**
      * Share-locks the account in the caller's transaction, as every token issuance does, without waiting, then reads
      * the session's token again. A sign-out takes the conflicting lock: one that committed before has ended the

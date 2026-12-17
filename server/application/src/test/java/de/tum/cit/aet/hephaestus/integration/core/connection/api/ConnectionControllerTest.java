@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -281,21 +282,13 @@ class ConnectionControllerTest extends BaseUnitTest {
     }
 
     @Test
-    void updateStatus_toUninstalledWithoutStrategy_isRefused() {
-        long workspaceId = 42L;
-        Connection c = newConnection(7L, workspaceId, IntegrationKind.SLACK, "T1", IntegrationState.ACTIVE);
-        when(admin.findInWorkspaceOrThrow(workspaceId, 7L)).thenReturn(c);
-
-        assertThatThrownBy(() -> controller.updateStatus(
-                        ctx(workspaceId),
-                        7L,
-                        new UpdateConnectionStatusRequestDTO(IntegrationState.UNINSTALLED, null),
-                        null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("turned off on this instance");
-
-        verify(connectionService, never()).disconnect(any(), any(), any());
-        verify(connectionService, never()).transition(any(), any());
+    void updateStatus_canDisconnectAStoredFigmaConnection() {
+        var c = newConnection(7L, 42L, IntegrationKind.FIGMA, "figma", IntegrationState.ACTIVE);
+        when(admin.findInWorkspaceOrThrow(42L, 7L)).thenReturn(c);
+        when(connectionService.disconnect(same(c), any(), isNull())).thenReturn(c);
+        controller.updateStatus(
+                ctx(42L), 7L, new UpdateConnectionStatusRequestDTO(IntegrationState.UNINSTALLED, null), null);
+        verify(connectionService).disconnect(same(c), any(), isNull());
     }
 
     @Test
@@ -347,6 +340,7 @@ class ConnectionControllerTest extends BaseUnitTest {
             case GITHUB -> new ConnectionConfig.GitHubAppConfig(100L, "acme", null, Set.of());
             case GITLAB -> new ConnectionConfig.GitLabConfig("https://gitlab.com", 200L, null, Set.of(), null);
             case SLACK -> new ConnectionConfig.SlackConfig(null, null, null, Set.of());
+            case FIGMA -> new ConnectionConfig.FigmaConfig();
             case OUTLINE -> new ConnectionConfig.OutlineConfig("https://app.getoutline.com", null, null, Set.of());
         };
         Connection c = new Connection(ws, kind, instanceKey, cfg);

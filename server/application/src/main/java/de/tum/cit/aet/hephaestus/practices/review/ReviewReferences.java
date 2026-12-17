@@ -62,12 +62,20 @@ class ReviewReferences {
         return contentStates.shows(ws, review);
     }
 
+    /**
+     * Whether {@code review}'s submitted version reads available now and no restriction withholds it. A review of
+     * anything else reads available.
+     */
+    boolean available(long ws, Review review) {
+        return contentStates.unavailable(ws, List.of(review)).isEmpty();
+    }
+
     record PageRefs(
             Map<Long, ItemRefDTO> items, Map<UUID, ItemEventDTO> events, Map<UUID, ReviewContentState> states) {}
 
     /**
-     * What a member reads of a page of team reviews beyond today's routes: the version that each read, with its number,
-     * and that version's title while it is available.
+     * A member can see the version and version number for each team review.
+     * The member can see the version's title while the version is available and the source is readable.
      */
     MemberView member(long ws, List<Review> page) {
         var refs = contentStates.reviewedVersions(ws, page);
@@ -123,7 +131,7 @@ class ReviewReferences {
                 row.getOccurredAt(),
                 row.getFoundBy(),
                 row.getState(),
-                row.getReason(),
+                ItemEventDTO.shownToStaff(row.getReason()),
                 row.getDecidedAt(),
                 row.getReviewId());
     }

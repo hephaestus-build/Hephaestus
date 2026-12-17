@@ -133,7 +133,7 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
                 .isNull();
         assertThat(timing.facts(ref.workspaceId(), List.of(result.getReviewId()), at.minusSeconds(1), at.plusSeconds(1))
                         .finishedAfterMerge())
-                .isZero();
+                .isEmpty();
         get("/practices/reviews/timing?allTime=true")
                 .expectStatus()
                 .isOk()
@@ -148,7 +148,7 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(at.minusSeconds(30));
         assertThat(timing.facts(ref.workspaceId(), List.of(result.getReviewId()), at.minusSeconds(1), at.plusSeconds(1))
                         .finishedAfterMerge())
-                .isOne();
+                .containsExactly(result.getReviewId());
     }
 
     /** Work without merge facts keeps an unknown merge time, and the timing route still measures the other work. */
@@ -164,12 +164,13 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
         // The scenario's pull request item has no pull request row, so it has no merge facts.
         data.result(scenario, ResultOutcome.MET, at);
 
+        // One such review: the count is withheld, where a failed read of the merge facts would count zero.
         get("/practices/reviews/timing?allTime=true")
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.finishedAfterMerge")
-                .isEqualTo(1);
+                .isEmpty();
     }
 
     private ItemRef historyItem(ItemKind kind, long sourceId) {

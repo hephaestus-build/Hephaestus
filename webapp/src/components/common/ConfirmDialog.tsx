@@ -35,6 +35,11 @@ export interface ConfirmDialogProps<T> {
 	 * trigger and that control was not focused, such as a select whose list was open.
 	 */
 	finalFocus?: ComponentProps<typeof AlertDialogContent>["finalFocus"];
+	/**
+	 * Keeps page tools out of the dialog when it names another person or confirms a change of access
+	 * (ADR 0170 decision 4).
+	 */
+	agentHidden?: boolean;
 }
 
 /**
@@ -65,6 +70,7 @@ export function ConfirmDialog<T>({
 	onConfirm,
 	onClose,
 	finalFocus,
+	agentHidden = false,
 }: ConfirmDialogProps<T>) {
 	const shown = useLastNonNull(subject);
 
@@ -77,7 +83,7 @@ export function ConfirmDialog<T>({
 				}
 			}}
 		>
-			<AlertDialogContent finalFocus={finalFocus}>
+			<AlertDialogContent finalFocus={finalFocus} data-agent-hidden={agentHidden || undefined}>
 				{shown != null && (
 					<>
 						<AlertDialogHeader>

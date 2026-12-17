@@ -20,15 +20,15 @@ import {
 
 const AI_CHOICE_TO_DO: GetStartedSetupRow = {
 	id: "ai-choice",
-	title: "Choose how AI handles your work",
+	title: "Choose which AI may answer your questions",
 	status: "to-do",
-	summary: "Hephaestus reviews your work and answers you only with the AI that you allow.",
+	summary: "Hephaestus answers your questions only with the AI that you allow.",
 	action: <a href="#ai-choice">Choose your AI</a>,
 };
 
 const AI_CHOICE_DONE: GetStartedSetupRow = {
 	id: "ai-choice",
-	title: "Choose how AI handles your work",
+	title: "Choose which AI may answer your questions",
 	status: "done",
 	summary: "You chose In-house.",
 };
@@ -215,7 +215,7 @@ export const SetupToDo = meta.story({
 			learn: LEARN,
 			next: {
 				rowId: "ai-choice",
-				about: "Choose how AI handles your work",
+				about: "Choose which AI may answer your questions",
 				render: <a href="#ai-choice" />,
 			},
 		},
@@ -225,7 +225,7 @@ export const SetupToDo = meta.story({
 		const opened = await card();
 		await expect(opened.getByText("Cannot start yet")).toBeVisible();
 		await expect(
-			opened.getByRole("link", { name: "Continue: Choose how AI handles your work" }),
+			opened.getByRole("link", { name: "Continue: Choose which AI may answer your questions" }),
 		).toHaveAttribute("href", "#ai-choice");
 	},
 });

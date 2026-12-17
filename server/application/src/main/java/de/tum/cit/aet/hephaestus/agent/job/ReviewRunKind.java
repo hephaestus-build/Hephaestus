@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.agent.job;
 
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
+import de.tum.cit.aet.hephaestus.agent.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.metrics.AgentMetrics;
@@ -34,6 +35,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -83,6 +85,7 @@ public class ReviewRunKind implements AgentRunHandler {
     private final FeedbackRepair repairs;
     private final MeterRegistry meters;
     private final ReviewProducerPin pins;
+    private final ApplicationEventPublisher events;
 
     ReviewRunKind(
             ReviewJobRepository jobs,
@@ -95,7 +98,8 @@ public class ReviewRunKind implements AgentRunHandler {
             ReviewStart reviewStart,
             FeedbackRepair repairs,
             MeterRegistry meters,
-            ReviewProducerPin pins) {
+            ReviewProducerPin pins,
+            ApplicationEventPublisher events) {
         this.jobs = jobs;
         this.runs = runs;
         this.capacity = capacity;
@@ -107,6 +111,7 @@ public class ReviewRunKind implements AgentRunHandler {
         this.repairs = repairs;
         this.meters = meters;
         this.pins = pins;
+        this.events = events;
         compositionUnconfirmed(AgentRunStopReason.ATTEMPTS_EXHAUSTED);
         compositionUnconfirmed(AgentRunStopReason.DEADLINE);
     }
@@ -351,7 +356,9 @@ public class ReviewRunKind implements AgentRunHandler {
         var output = mapper.createObjectNode().put("outcome", RefusalOutcome.PROVIDER_UNAVAILABLE.name());
         if (jobs.failCompositionUnconfirmed(jobId, fence.runId(), job.getAttempt(), Instant.now(), output) == 0)
             return false;
+        repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.PROVIDER.name());
         ReviewJobTerminal.endRun(runs, fence, ReviewJobStatus.FAILED);
+        events.publishEvent(new CompositionAttemptEnded(job.getWorkspaceId(), jobId));
         log.warn("The model provider stayed unavailable past the review's outage window: jobId={}", jobId);
         return true;
     }

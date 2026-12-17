@@ -557,7 +557,7 @@ void describe("ci-contract: merge-queue", () => {
 					for (const status of ["success", "failure", "cancelled"]) {
 						assert.equal(
 							expandExpressions(inputs.get("fail-on-empty"), { job: { status } }),
-							String(name !== "Test Results - Chromatic" && status === "success"),
+							String(status === "success"),
 							`${file}: ${name}, ${status}: passing jobs still need reports`,
 						);
 					}
@@ -584,9 +584,7 @@ void describe("ci-contract: merge-queue", () => {
 						const context: unknown = JSON.parse(
 							JSON.stringify({
 								env: { QUALITY_LEG: "webapp-report" },
-								steps: {
-									chromatic: { outputs: { storybookUrl: "https://example.test/storybook" } },
-								},
+								steps: {},
 							}),
 							data.reviver,
 						);
@@ -602,7 +600,7 @@ void describe("ci-contract: merge-queue", () => {
 				},
 			});
 		}
-		assert.equal(reporters.size, 6);
+		assert.equal(reporters.size, 5);
 	});
 
 	void test("every database job resolves PostgreSQL behind its setup and waits before it runs", async () => {
@@ -2015,8 +2013,96 @@ void test("pnpm reuses only trusted native verification verdicts and still runs 
 	}
 });
 
+void test("only a successful main push saves the pnpm store, and setup-node saves none", async () => {
+	const action = parseDocument(
+		await readFile(".github/actions/setup-toolchain/action.yml", "utf8"),
+	);
+	const actionPath = ["runs"];
+	const steps = action.getIn(["runs", "steps"]);
+	assert.ok(isSeq(steps));
+	const node = steps.items.find(
+		(entry) => isMap(entry) && String(entry.get("uses")).startsWith("actions/setup-node@"),
+	);
+	assert.ok(isMap(node));
+	assert.equal(stepInputs(node).has("cache"), false, "setup-node saves its cache from any ref");
+	const locate = namedStep(action, actionPath, "Locate pnpm store");
+	const restore = namedStep(action, actionPath, "Restore pnpm store");
+	const install = namedStep(action, actionPath, "Install dependencies");
+	const save = namedStep(action, actionPath, "Save pnpm store");
+	assert.ok(steps.items.indexOf(node) < steps.items.indexOf(locate));
+	assert.ok(steps.items.indexOf(locate) < steps.items.indexOf(restore));
+	assert.ok(steps.items.indexOf(restore) < steps.items.indexOf(install));
+	assert.ok(steps.items.indexOf(install) < steps.items.indexOf(save));
+	assert.equal(restore.get("if"), "inputs.install == 'frozen'");
+	assert.match(String(restore.get("uses")), /^actions\/cache\/restore@/u);
+	assert.match(String(save.get("uses")), /^actions\/cache\/save@/u);
+	assert.deepEqual(stepInputs(save).toJSON(), stepInputs(restore).toJSON());
+	const parsed = new Parser(
+		new Lexer(String(save.get("if"))).lex().tokens,
+		["inputs", "steps", "github"],
+		[],
+	).parse();
+	for (const [event, ref, outcome, hit, mode, expected] of [
+		["push", "refs/heads/main", "success", "false", "frozen", true],
+		["push", "refs/heads/main", "success", "true", "frozen", false],
+		["push", "refs/heads/main", "failure", "false", "frozen", false],
+		["push", "refs/heads/main", "success", "false", "none", false],
+		["push", "refs/heads/topic", "success", "false", "frozen", false],
+		["merge_group", "refs/heads/gh-readonly-queue/main/pr-1", "success", "false", "frozen", false],
+		["pull_request", "refs/pull/1/merge", "success", "false", "frozen", false],
+		["workflow_dispatch", "refs/heads/main", "success", "false", "frozen", false],
+	] as const) {
+		const context: unknown = JSON.parse(
+			JSON.stringify({
+				inputs: { install: mode },
+				steps: {
+					"pnpm-install": { outcome },
+					"pnpm-store-cache": { outputs: { "cache-hit": hit } },
+				},
+				github: { ref, event_name: event, event: { repository: { default_branch: "main" } } },
+			}),
+			data.reviver,
+		);
+		assert.ok(context instanceof data.Dictionary);
+		assert.equal(
+			new Evaluator(parsed, context).evaluate().coerceString(),
+			String(expected),
+			`${event} ${ref} ${outcome} ${hit} ${mode}`,
+		);
+	}
+});
+
+void test("a pinned CI tool is saved only from the default branch", async () => {
+	const action = parseDocument(await readFile(".github/actions/setup-ci-tool/action.yml", "utf8"));
+	const save = namedStep(action, ["runs"], "Save verified tool bytes");
+	const parsed = new Parser(
+		new Lexer(String(save.get("if"))).lex().tokens,
+		["inputs", "steps", "github"],
+		[],
+	).parse();
+	for (const [ref, expected] of [
+		["refs/heads/main", true],
+		["refs/heads/gh-readonly-queue/main/pr-1", false],
+		["refs/pull/1/merge", false],
+	] as const) {
+		const context: unknown = JSON.parse(
+			JSON.stringify({
+				inputs: { cache: "true" },
+				steps: {
+					resolve: { outputs: { verified: "true", cacheable: "true", source: "upstream" } },
+					restore: { outputs: { "cache-hit": "false" } },
+				},
+				github: { ref, event: { repository: { default_branch: "main" } } },
+			}),
+			data.reviver,
+		);
+		assert.ok(context instanceof data.Dictionary);
+		assert.equal(new Evaluator(parsed, context).evaluate().coerceString(), String(expected), ref);
+	}
+});
+
 void test(
-	"Stories final verdict follows the interaction tests, not visual coverage",
+	"Stories final verdict follows the interaction tests",
 	{ skip: !bashRunsRunnerSteps() },
 	async () => {
 		const workflow = parseDocument(
@@ -2058,9 +2144,8 @@ function storiesStepRuns(item: unknown, inputs: Record<string, string>): boolean
 		JSON.stringify({
 			inputs,
 			github: { event_name: "pull_request" },
-			env: { CHROMATIC_POLICY_SKIP: "false" },
+			env: {},
 			steps: {
-				chromatic: { outputs: { storybookUrl: "https://x", buildUrl: "https://x" } },
 				// The light tier skips the test step, so steps after it see it as skipped.
 				tests: { outcome: inputs.light_tier === "true" ? "skipped" : "success" },
 			},
@@ -2085,7 +2170,22 @@ function stepLabel(item: unknown): string {
 	return String(item.get("name") ?? item.get("uses"));
 }
 
-void test("a layer of a stack publishes its Storybook preview and skips only the interaction tests", async () => {
+void test("the required stories job checks the built components without the preview service", async () => {
+	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	const storiesPath = ["jobs", "webapp-stories"];
+	const renderStep = namedStep(workflow, storiesPath, "Check affected story renders");
+	assert.equal(renderStep.get("continue-on-error"), undefined);
+	assert.equal(renderStep.get("if"), "inputs.light_tier != 'true'");
+	assert.equal(workflow.getIn([...storiesPath, "continue-on-error"]), undefined);
+	const command = runScript(workflow, storiesPath, "Check affected story renders");
+	assert.match(command, /git diff --no-renames -z --name-only/u);
+	assert.match(
+		command.trim(),
+		/node scripts\/ci-browser\.ts node scripts\/visual-review\.ts check webapp\/storybook-static \S+ --concurrency "\$\(nproc\)"$/u,
+	);
+});
+
+void test("a layer of a stack builds its Storybook and defers the browser checks", async () => {
 	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 	const jobPath = ["jobs", "webapp-stories"];
 	const steps = workflow.getIn([...jobPath, "steps"]);
@@ -2093,6 +2193,7 @@ void test("a layer of a stack publishes its Storybook preview and skips only the
 	const testOnly = new Set([
 		"./.github/actions/setup-browsers",
 		"Run story tests and generated-asset check",
+		"Check affected story renders",
 		"Upload Storybook test results",
 	]);
 	for (const light of ["false", "true"]) {

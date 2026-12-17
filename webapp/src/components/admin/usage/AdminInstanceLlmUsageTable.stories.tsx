@@ -192,22 +192,15 @@ const meta = preview.meta({
 		</StatefulPatch>
 	),
 	args: {
-		pending: false,
-		detailPending: false,
 		view: { q: "", sort: "sharedSpend", desc: true, page: 0 },
 		onViewChange: fn(),
-		rows,
+		usage: { status: "ready", rows },
 		month: "2026-07",
 		now: new Date("2026-07-10T12:00:00.000Z"),
 		isCurrentMonth: true,
-		loading: false,
-		error: null,
-		onRetry: fn(),
 		fx: undefined,
 		expandedWorkspaceSlug: null,
-		isDetailLoading: false,
-		detailError: null,
-		onRetryDetail: fn(),
+		detail: { status: "loading" },
 		onToggleDetails: fn(),
 		onEditSharedModelBudget: fn(),
 	},
@@ -246,12 +239,15 @@ export const AllCapCombinationsInUsd = meta.story({
 /** The spend column shows each purse's unmeasured calls apart from its spend, at their upper bound. */
 export const UnmeasuredCalls = meta.story({
 	args: {
-		rows: [
-			{
-				...nearingItsOwnProviderCap,
-				instanceUnmeasured: { calls: 2, upperBoundUsd: 1.5 },
-			},
-		],
+		usage: {
+			status: "ready",
+			rows: [
+				{
+					...nearingItsOwnProviderCap,
+					instanceUnmeasured: { calls: 2, upperBoundUsd: 1.5 },
+				},
+			],
+		},
 	},
 	play: async ({ canvas }) => {
 		const row = within(await canvas.findByRole("row", { name: /^Hephaestus Dev/u }));
@@ -279,7 +275,7 @@ export const SharedModelBudgetActions = meta.story({
 });
 
 export const FirstPage = meta.story({
-	args: { rows: thirtyWorkspaces },
+	args: { usage: { status: "ready", rows: thirtyWorkspaces } },
 	play: async ({ canvas, userEvent }) => {
 		await expect(await workspaceNames(canvas)).toHaveLength(25);
 		await userEvent.click(canvas.getByRole("button", { name: "Go to page 2" }));
@@ -294,7 +290,10 @@ export const FirstPage = meta.story({
 });
 
 export const PageTwo = meta.story({
-	args: { rows: thirtyWorkspaces, view: { q: "", sort: "sharedSpend", desc: true, page: 1 } },
+	args: {
+		usage: { status: "ready", rows: thirtyWorkspaces },
+		view: { q: "", sort: "sharedSpend", desc: true, page: 1 },
+	},
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByRole("button", { name: "Go to page 2" })).toHaveAttribute(
 			"aria-current",
@@ -305,7 +304,7 @@ export const PageTwo = meta.story({
 });
 
 export const FilteredByName = meta.story({
-	args: { rows: thirtyWorkspaces },
+	args: { usage: { status: "ready", rows: thirtyWorkspaces } },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(await canvas.findByLabelText("Search workspaces"), "Team 2");
 		await expect(await workspaceNames(canvas)).toHaveLength(10);
@@ -317,7 +316,7 @@ export const FilteredByName = meta.story({
 });
 
 export const LongSearch = meta.story({
-	args: { rows: thirtyWorkspaces },
+	args: { usage: { status: "ready", rows: thirtyWorkspaces } },
 	play: async ({ canvas, userEvent }) => {
 		const search = await canvas.findByLabelText("Search workspaces");
 		await userEvent.click(search);
@@ -328,7 +327,10 @@ export const LongSearch = meta.story({
 });
 
 export const NoNameMatches = meta.story({
-	args: { rows: thirtyWorkspaces, view: { q: "Atlas", sort: "sharedSpend", desc: true, page: 0 } },
+	args: {
+		usage: { status: "ready", rows: thirtyWorkspaces },
+		view: { q: "Atlas", sort: "sharedSpend", desc: true, page: 0 },
+	},
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("No workspaces match your search")).toBeVisible();
 	},
@@ -350,7 +352,7 @@ export const SortByName = meta.story({
 });
 
 export const SharedModelsOnly = meta.story({
-	args: { rows: [uncapped, sharedBudgetOnlyUnverifiable] },
+	args: { usage: { status: "ready", rows: [uncapped, sharedBudgetOnlyUnverifiable] } },
 	play: async ({ canvas }) => {
 		await canvas.findByRole("table", { name: /^Per-workspace AI spend/u });
 		await expect(canvas.queryByRole("columnheader", { name: "Own provider" })).toBeNull();
@@ -360,7 +362,7 @@ export const SharedModelsOnly = meta.story({
 export const Expanded = meta.story({
 	args: {
 		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
-		detailReport,
+		detail: { status: "ready", report: detailReport },
 	},
 	play: async ({ canvas }) => {
 		const element = await expandedPanelFor(canvas, pausedOnSharedBudget.displayName);
@@ -379,7 +381,7 @@ export const Expanded = meta.story({
 export const ExpandedNearCap = meta.story({
 	args: {
 		expandedWorkspaceSlug: nearingItsOwnProviderCap.workspaceSlug,
-		detailReport: detailReportFor(nearingItsOwnProviderCap),
+		detail: { status: "ready", report: detailReportFor(nearingItsOwnProviderCap) },
 	},
 	play: async ({ canvas }) => {
 		const panel = within(await expandedPanelFor(canvas, nearingItsOwnProviderCap.displayName));
@@ -395,7 +397,10 @@ export const ExpandedNearCap = meta.story({
 export const ExpandedWithUnavailableCost = meta.story({
 	args: {
 		expandedWorkspaceSlug: nearingItsOwnProviderCap.workspaceSlug,
-		detailReport: { ...detailReportFor(nearingItsOwnProviderCap), unpricedEventCount: 7 },
+		detail: {
+			status: "ready",
+			report: { ...detailReportFor(nearingItsOwnProviderCap), unpricedEventCount: 7 },
+		},
 	},
 	play: async ({ canvas }) => {
 		const panel = within(await expandedPanelFor(canvas, nearingItsOwnProviderCap.displayName));
@@ -447,7 +452,7 @@ export const DisplayCurrencyClosedMonth = meta.story({
 export const ExpandedMobileReflow = meta.story({
 	args: {
 		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
-		detailReport,
+		detail: { status: "ready", report: detailReport },
 	},
 	parameters: {
 		chromatic: { viewports: [320, 375, 1024] },
@@ -480,24 +485,27 @@ export const HelpHeaderTargetSize = meta.story({
 /** The state a binary in-budget pill could never show, and the one an admin can still act on. */
 export const NearCap = meta.story({
 	args: {
-		rows: [
-			{
-				workspaceSlug: "close-call",
-				displayName: "Close Call",
-				instanceMonthlyBudgetUsd: 50,
-				instanceTotalCostUsd: 41,
-				instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
-				ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
-				instanceBudgetVerdict: "WITHIN",
-				instancePaused: false,
-				ownProviderMonthlyBudgetUsd: 30,
-				ownProviderTotalCostUsd: 27.6,
-				ownProviderBudgetVerdict: "WITHIN",
-				ownProviderPaused: false,
-				ownProviderInUse: true,
-				events: 210,
-			},
-		],
+		usage: {
+			status: "ready",
+			rows: [
+				{
+					workspaceSlug: "close-call",
+					displayName: "Close Call",
+					instanceMonthlyBudgetUsd: 50,
+					instanceTotalCostUsd: 41,
+					instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
+					ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+					instanceBudgetVerdict: "WITHIN",
+					instancePaused: false,
+					ownProviderMonthlyBudgetUsd: 30,
+					ownProviderTotalCostUsd: 27.6,
+					ownProviderBudgetVerdict: "WITHIN",
+					ownProviderPaused: false,
+					ownProviderInUse: true,
+					events: 210,
+				},
+			],
+		},
 	},
 	play: async ({ canvas }) => {
 		await canvas.findByRole("table", { name: /^Per-workspace AI spend/u });
@@ -515,33 +523,36 @@ export const NearCap = meta.story({
 });
 
 export const PausedByInstanceCap = meta.story({
-	args: { rows: [pausedOnSharedBudget] },
+	args: { usage: { status: "ready", rows: [pausedOnSharedBudget] } },
 });
 
 export const PausedByProviderCap = meta.story({
-	args: { rows: [pausedOnItsOwnProviderCap] },
+	args: { usage: { status: "ready", rows: [pausedOnItsOwnProviderCap] } },
 });
 
 export const PausedByBothCaps = meta.story({
 	args: {
-		rows: [
-			{
-				workspaceSlug: "full-stop",
-				displayName: "Full Stop",
-				instanceMonthlyBudgetUsd: 20,
-				instanceTotalCostUsd: 20.5,
-				instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
-				ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
-				instanceBudgetVerdict: "EXHAUSTED",
-				instancePaused: true,
-				ownProviderMonthlyBudgetUsd: 15,
-				ownProviderTotalCostUsd: 15,
-				ownProviderBudgetVerdict: "EXHAUSTED",
-				ownProviderPaused: true,
-				ownProviderInUse: true,
-				events: 96,
-			},
-		],
+		usage: {
+			status: "ready",
+			rows: [
+				{
+					workspaceSlug: "full-stop",
+					displayName: "Full Stop",
+					instanceMonthlyBudgetUsd: 20,
+					instanceTotalCostUsd: 20.5,
+					instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
+					ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+					instanceBudgetVerdict: "EXHAUSTED",
+					instancePaused: true,
+					ownProviderMonthlyBudgetUsd: 15,
+					ownProviderTotalCostUsd: 15,
+					ownProviderBudgetVerdict: "EXHAUSTED",
+					ownProviderPaused: true,
+					ownProviderInUse: true,
+					events: 96,
+				},
+			],
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(await canvas.findAllByText("Paused")).toHaveLength(2);
@@ -551,34 +562,40 @@ export const PausedByBothCaps = meta.story({
 /** A $0 budget is a supported state: 100% used and paused immediately, not "no budget". */
 export const ZeroInstanceCap = meta.story({
 	args: {
-		rows: [
-			{
-				workspaceSlug: "frozen",
-				displayName: "Frozen",
-				instanceMonthlyBudgetUsd: 0,
-				instanceTotalCostUsd: 0,
-				instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
-				ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
-				instanceBudgetVerdict: "EXHAUSTED",
-				instancePaused: true,
-				ownProviderTotalCostUsd: 0,
-				ownProviderBudgetVerdict: "WITHIN",
-				ownProviderPaused: false,
-				ownProviderInUse: false,
-				events: 0,
-			},
-		],
+		usage: {
+			status: "ready",
+			rows: [
+				{
+					workspaceSlug: "frozen",
+					displayName: "Frozen",
+					instanceMonthlyBudgetUsd: 0,
+					instanceTotalCostUsd: 0,
+					instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
+					ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+					instanceBudgetVerdict: "EXHAUSTED",
+					instancePaused: true,
+					ownProviderTotalCostUsd: 0,
+					ownProviderBudgetVerdict: "WITHIN",
+					ownProviderPaused: false,
+					ownProviderInUse: false,
+					events: 0,
+				},
+			],
+		},
 	},
 });
 
 export const NoProviderCapsSet = meta.story({
 	args: {
-		rows: rows.map((row) => ({
-			...row,
-			ownProviderMonthlyBudgetUsd: undefined,
-			ownProviderBudgetVerdict: "WITHIN" as const,
-			ownProviderPaused: false,
-		})),
+		usage: {
+			status: "ready",
+			rows: rows.map((row) => ({
+				...row,
+				ownProviderMonthlyBudgetUsd: undefined,
+				ownProviderBudgetVerdict: "WITHIN" as const,
+				ownProviderPaused: false,
+			})),
+		},
 	},
 });
 
@@ -621,13 +638,13 @@ export const Dark = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { rows: [] },
+	args: { usage: { status: "ready", rows: [] } },
 });
 
 /** The rate belongs to the month, so it survives a month with no rows to read it off. */
 export const EmptyOnDisplayCurrencyInstance = meta.story({
 	args: {
-		rows: [],
+		usage: { status: "ready", rows: [] },
 		fx: {
 			currencyCode: "EUR",
 			ratePerUsd: 0.878966,
@@ -642,20 +659,48 @@ export const EmptyOnDisplayCurrencyInstance = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { rows: [], loading: true },
+	args: { usage: { status: "loading" } },
 });
 
 /** A 5xx is retryable, so the alert offers a Retry; the 403 story is the contrast. */
 export const RetryableServerError = meta.story({
 	args: {
-		rows: [],
-		error: { status: 500, detail: "We could not roll up AI usage." },
+		usage: {
+			status: "error",
+			pending: false,
+			onRetry: fn(),
+			error: { status: 500, detail: "We could not roll up AI usage." },
+		},
 	},
 });
 
 export const ForbiddenError = meta.story({
 	args: {
-		rows: [],
-		error: { status: 403, detail: "Instance admin access is required." },
+		usage: {
+			status: "error",
+			pending: false,
+			onRetry: fn(),
+			error: { status: 403, detail: "Instance admin access is required." },
+		},
+	},
+});
+
+export const DetailsLoading = meta.story({
+	args: {
+		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
+		detail: { status: "loading" },
+	},
+});
+const retryDetails = fn();
+export const DetailsFailed = meta.story({
+	args: {
+		expandedWorkspaceSlug: pausedOnSharedBudget.workspaceSlug,
+		detail: { status: "error", error: { status: 500 }, pending: false, onRetry: retryDetails },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const panel = within(await expandedPanelFor(canvas, pausedOnSharedBudget.displayName));
+		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
+		await expect(retryDetails).toHaveBeenCalledTimes(1);
+		await expect(canvas.getByRole("table", { name: /^Per-workspace AI spend/u })).toBeVisible();
 	},
 });

@@ -186,6 +186,8 @@ final class PrivacyJournalReferences {
         return switch (kind) {
             case PERSON_ERASED -> Set.of("accountId", "externalCopiesUnconfirmed");
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
+            // A team member's taken-back question names its author; a deleted conversation message names nobody.
+            case ENTRY_DELETED -> Set.of("accountId");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
@@ -194,7 +196,7 @@ final class PrivacyJournalReferences {
             case REPOSITORY_REMOVED -> Set.of("monitorId", "repositoryId", "itemId", "nativeId");
             // A fact that an earlier release recorded has no endedBy; it replays as a departure only.
             case MEMBERSHIP_ENDED -> Set.of("endedBy");
-            case TEAM_WORK_END_CHANGED -> Set.of("endsOnDay", "keepUntilDay");
+            case TEAM_WORK_END_CHANGED -> Set.of("teamId", "endsOnDay", "keepUntilDay");
             default -> Set.of();
         };
     }
@@ -212,6 +214,8 @@ final class PrivacyJournalReferences {
      * (3660 days) plus a day. So two swapped days, which would end the work months early, refuse the fact.
      */
     private static boolean validWorkEndChange(Map<String, Object> refs) {
+        // A team project's end names its team, and the workspace's end names none: nothing infers the scope.
+        if ("TEAM_PROJECT".equals(refs.get("endScope")) != refs.containsKey("teamId")) return false;
         if (Boolean.TRUE.equals(refs.get("cleared")))
             return !refs.containsKey("endsOnDay") && !refs.containsKey("keepUntilDay");
         if (!(refs.get("endsOnDay") instanceof Number endsOn)
@@ -278,9 +282,8 @@ final class PrivacyJournalReferences {
             case "closure" -> "DESTROYED".equals(value) || "ANONYMIZED".equals(value);
             case "change" -> "EDITED".equals(value) || "DELETED".equals(value);
             case "endedBy" -> "PERSON".equals(value) || "ADMIN".equals(value) || "PROVIDER".equals(value);
-            // This release applies a workspace's end only. A team project's end comes with its storage and stops
-            // recovery here rather than apply as a change of the whole workspace.
-            case "endScope" -> "WORKSPACE".equals(value);
+            // The workspace's end, or one team project's end inside it; validWorkEndChange ties the team to the scope.
+            case "endScope" -> "WORKSPACE".equals(value) || "TEAM_PROJECT".equals(value);
             case "policy" -> "export".equals(value) || "inbound".equals(value);
             case "collectionId", "channelId", "rowKey", "value", "slackTeamId", "slackUserId" ->
                 value instanceof String id && NATIVE_ID.matcher(id).matches();

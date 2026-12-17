@@ -30,6 +30,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
 
     @Query(
+            "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL ORDER BY m.id.accountId")
+    List<Long> findCurrentAccountIds(@Param("workspaceId") long workspaceId);
+
+    @Query(
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.reviewSelected = true ORDER BY m.id.accountId")
     List<Long> findSelectedAccountIds(@Param("workspaceId") long workspaceId);
 
@@ -138,7 +142,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         SELECT m.id.accountId FROM Membership m JOIN Account a ON a.id = m.id.accountId
         WHERE m.workspace.id = :workspaceId AND (:allAccounts = true OR m.id.accountId IN :accountIds)
           AND m.leftAt IS NULL AND m.hidden = false
-          AND (a.aiChoice IS NULL OR a.aiChoice <> de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice.NO_AI)
+          AND (:anyAiChoice = true OR a.aiChoice IS NULL OR a.aiChoice <> de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice.NO_AI)
           AND a.status IN (de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.ACTIVE,
                            de.tum.cit.aet.hephaestus.core.auth.domain.Account.Status.UNCLAIMED)
           AND (:providerId IS NULL OR EXISTS (SELECT i.id FROM Identity i
@@ -148,6 +152,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             @Param("workspaceId") long workspaceId,
             @Param("accountIds") Collection<Long> accountIds,
             @Param("allAccounts") boolean allAccounts,
+            @Param("anyAiChoice") boolean anyAiChoice,
             @Param("providerId") @Nullable Long providerId);
 
     @Modifying

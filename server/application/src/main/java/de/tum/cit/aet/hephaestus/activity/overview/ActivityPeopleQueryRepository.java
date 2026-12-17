@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.core.framework.MonitoredRepositoryS
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.workspace.spi.PublicRepositoryVisibility;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -318,15 +319,25 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
           AND NOT EXISTS (SELECT 1 FROM membership h
               WHERE h.workspace_id = :workspace AND h.hidden AND h.account_id IN (SELECT identity_owner.account_id FROM identity identity_owner WHERE identity_owner.provider_id = u.provider_id AND identity_owner.provider_user_key = CAST(u.native_id AS text) AND identity_owner.team_key = ''))))
           AND ((:own = true AND wm.account_id IS NOT NULL AND wm.left_at IS NULL) OR EXISTS (SELECT 1 FROM activity_event e JOIN repository r ON r.id = e.repository_id
-              WHERE e.workspace_id = :workspace AND e.actor_id = u.id AND r.provider_id = u.provider_id AND EXISTS (
+              WHERE e.workspace_id = :workspace AND e.actor_id = u.id AND r.provider_id = u.provider_id
+                  AND e.repository_id IN (:repositoryIds) AND EXISTS (
                   SELECT 1 FROM repository_to_monitor m WHERE m.workspace_id = :workspace
                       AND m.name_with_owner = r.name_with_owner AND
         """ + MONITOR_AUTHORITY + ")))", nativeQuery = true)
     Optional<ContributorRow> findContributor(
-            @Param("workspace") long workspace, @Param("person") long userId, @Param("own") boolean own);
+            @Param("workspace") long workspace,
+            @Param("person") long userId,
+            @Param("own") boolean own,
+            @Param("repositoryIds") Collection<Long> repositoryIds);
 
-    default Contributor contributor(long workspace, long userId, boolean own) {
-        var row = findContributor(workspace, userId, own)
+    /**
+     * The person, if they are the reader or they acted in one of {@code repositoryIds}, the repositories the reader may
+     * see. Activity in any other repository does not reveal that the person exists.
+     */
+    default Contributor contributor(long workspace, long userId, boolean own, Collection<Long> repositoryIds) {
+        // PostgreSQL rejects an empty IN list. No repository has id -1.
+        var ids = repositoryIds.isEmpty() ? List.of(-1L) : repositoryIds;
+        var row = findContributor(workspace, userId, own, ids)
                 .orElseThrow(() -> new EntityNotFoundException("Contributor", userId));
         return new Contributor(row.person(), row.kind());
     }
@@ -359,7 +370,9 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                     WHERE m.workspace_id = :workspace AND
                     """ + MONITOR_AUTHORITY + " AND (:publicOnly = false OR ("
                     + PUBLIC_REPOSITORY_CONDITION + " AND " + PUBLIC_MONITOR + """
-                    )) AND (EXISTS (
+                    )) AND (:readersListed = false OR (m.unavailable_since IS NULL
+                      AND r.readers_listed_at > statement_timestamp() - make_interval(secs => :visibilityMaxAgeSeconds)
+                      AND r.readers_listed_at <= statement_timestamp())) AND (:readersListed = true OR EXISTS (
                         SELECT 1 FROM workspace w JOIN organization o ON o.id = w.organization_id
                         WHERE w.id = :workspace AND o.provider_id = r.provider_id) OR EXISTS (
                         SELECT 1 FROM activity_event e WHERE e.workspace_id = :workspace AND e.repository_id = r.id))
@@ -369,16 +382,27 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
     List<RepositoryRow> findRepositories(
             @Param("workspace") long workspace,
             @Param("publicOnly") boolean publicOnly,
+            @Param("readersListed") boolean readersListed,
             @Param("visibilityMaxAgeSeconds") double visibilityMaxAgeSeconds);
 
     default List<ActivityRepositoryDTO> repositories(long workspace) {
-        return findRepositories(workspace, false, 0).stream()
-                .map(row -> new ActivityRepositoryDTO(row.getId(), row.getKey(), row.getName()))
-                .toList();
+        return dtos(findRepositories(workspace, false, false, 0));
     }
 
     default List<ActivityRepositoryDTO> publicRepositories(long workspace, double visibilityMaxAgeSeconds) {
-        return findRepositories(workspace, true, visibilityMaxAgeSeconds).stream()
+        return dtos(findRepositories(workspace, true, false, visibilityMaxAgeSeconds));
+    }
+
+    /**
+     * The monitored repositories whose last collaborator listing completed within the bound. Stored collaborators of
+     * any other repository may be stale, so they prove nothing about who reads it.
+     */
+    default List<ActivityRepositoryDTO> readersListedRepositories(long workspace, double maxAgeSeconds) {
+        return dtos(findRepositories(workspace, false, true, maxAgeSeconds));
+    }
+
+    private static List<ActivityRepositoryDTO> dtos(List<RepositoryRow> rows) {
+        return rows.stream()
                 .map(row -> new ActivityRepositoryDTO(row.getId(), row.getKey(), row.getName()))
                 .toList();
     }

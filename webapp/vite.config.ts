@@ -105,7 +105,11 @@ const viteConfig = defineConfig({
 					name: "app",
 					environment: "jsdom",
 					exclude: [...configDefaults.exclude, "e2e/**/*.spec.ts", "tools/oxlint/rules/**"],
-					setupFiles: ["./src/test/setup-zod.ts", "./src/test/setup-msw.ts"],
+					setupFiles: [
+						"./src/test/setup-zod.ts",
+						"./src/test/setup-msw.ts",
+						"./src/test/setup-drawer.tsx",
+					],
 				},
 			},
 			{
@@ -139,6 +143,13 @@ const viteConfig = defineConfig({
 							(dependency) => dependency !== "monaco-editor" && dependency !== "@ui-sdk/react",
 						),
 						...uiSdkParts,
+						// With `noDiscovery`, an entry is pre-bundled only when it is named here exactly. The stories
+						// import `motion/react`, not the `motion` root, and the preview and the mock handlers import `msw`.
+						// Unbundled, these load as hundreds of separate modules when a worker starts, and the
+						// browser can then fail to fetch a story file's imports.
+						"motion/react",
+						"msw",
+						"msw-storybook-addon",
 						// Recharts imports React's shim; it is not an app dependency.
 						"recharts > use-sync-external-store/shim/with-selector",
 					],

@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.integration.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService.HistoryPage;
+import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService.MemberPage;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Clock;
@@ -85,6 +87,10 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(monitoredChannelRepository.advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any()))
                 .thenReturn(1);
+        // U1 is in every channel of these tests; U2 has left.
+        lenient()
+                .when(slackMessageService.fetchMemberPage(eq(WS), anyString(), any(), anyInt()))
+                .thenReturn(new MemberPage(List.of("U1"), null));
     }
 
     private SlackChannelHistorySyncService serviceWith(SlackSyncProperties properties) {
@@ -414,6 +420,8 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     @Test
     void replyGap_fetchesRepliesThroughTheSameStack_skippingTheParentEcho() {
         stubChannels(channel(ANNOUNCED, null));
+        when(slackMessageService.fetchMemberPage(eq(WS), eq(CHANNEL), any(), anyInt()))
+                .thenReturn(new MemberPage(List.of("U1", "U2"), null));
         Message parent = plain("1783000007.000000", "U1", "root");
         parent.setReplyCount(2);
         parent.setLatestReply("1783000009.000000");
@@ -526,6 +534,131 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         lenient()
                 .when(threadRepository.findByWorkspaceIdAndSlackChannelIdAndSlackThreadTs(WS, CHANNEL, parent.getTs()))
                 .thenReturn(Optional.of(thread));
+    }
+
+    @Test
+    void shouldLeaveOutAnAuthorWhoLeftTheChannelAndRecordAGapAtTheirMessage() {
+        stubChannels(channel(ANNOUNCED, null));
+        Message member = plain("1783000001.000100", "U1", "still here");
+        Message left = plain("1783000002.000100", "U2", "gone since");
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(left, member), null));
+
+        service.syncWorkspace(WS);
+
+        verify(ingestService).ingestChannelMessage(TEAM, CHANNEL, member.getTs(), null, "U1", "still here");
+        verify(ingestService, never()).ingestChannelMessage(any(), any(), eq(left.getTs()), any(), eq("U2"), any());
+        verify(monitoredChannelRepository).closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(left.getTs()));
+    }
+
+    @Test
+    void shouldLeaveOutTheReplyOfAnAuthorWhoLeftTheChannelAndRecordAGapAtItsThread() {
+        stubChannels(channel(ANNOUNCED, null));
+        Message parent = plain("1783000010.000000", "U1", "root");
+        parent.setReplyCount(1);
+        Message reply = plain("1783000011.000000", "U2", "an answer from someone who left");
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(parent), null));
+        when(slackMessageService.fetchRepliesPage(
+                        eq(WS), eq(CHANNEL), eq(parent.getTs()), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(parent, reply), null));
+
+        service.syncWorkspace(WS);
+
+        verify(ingestService, never()).ingestChannelMessage(any(), any(), eq(reply.getTs()), any(), eq("U2"), any());
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(parent.getTs()));
+    }
+
+    @Test
+    void shouldCloseTheFirstReadAtTheFloorSoAThreadThatBeganBeforeItIsPartial() {
+        stubChannels(channel(ANNOUNCED, null));
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(plain("1783000001.000100", "U1", "one")), null));
+
+        service.syncWorkspace(WS);
+
+        // Nothing was left unread inside the window, but what lies before its floor was never asked for.
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(SlackTs.ofInstant(ANNOUNCED)));
+    }
+
+    @Test
+    void shouldReadNothingWhenTheMemberListOfAFirstReadFails() {
+        stubChannels(channel(ANNOUNCED, null));
+        when(slackMessageService.fetchMemberPage(eq(WS), eq(CHANNEL), any(), anyInt()))
+                .thenThrow(new SlackSendException(WS, CHANNEL, "transport_failure"));
+
+        var summary = service.syncWorkspace(WS);
+
+        assertThat(summary.failed()).isEqualTo(1);
+        verify(slackMessageService, never()).fetchHistoryPage(anyLong(), any(), any(), any(), any(), anyInt());
+        verify(monitoredChannelRepository, never()).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+    }
+
+    @Test
+    void shouldTreatAnEmptyMemberListAsAFailedReadAndRetryLater() {
+        stubChannels(channel(ANNOUNCED, null));
+        when(slackMessageService.fetchMemberPage(eq(WS), eq(CHANNEL), any(), anyInt()))
+                .thenReturn(new MemberPage(List.of(), null));
+
+        var summary = service.syncWorkspace(WS);
+
+        assertThat(summary.failed()).isEqualTo(1);
+        verify(slackMessageService, never()).fetchHistoryPage(anyLong(), any(), any(), any(), any(), anyInt());
+        verify(monitoredChannelRepository, never()).advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any());
+        verify(monitoredChannelRepository, never()).closeFirstHistoryWindow(anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRecordNoGapForABotANullAuthorOrSlackbot() {
+        stubChannels(channel(ANNOUNCED, null));
+        Message bot = plain("1783000001.000100", "U2", "from an app");
+        bot.setBotId("B1");
+        Message nobody = plain("1783000002.000100", null, "no author");
+        Message slackbot = plain("1783000003.000100", "USLACKBOT", "a reminder");
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(slackbot, nobody, bot), null));
+
+        service.syncWorkspace(WS);
+
+        // Ingest decides about a message without a person; the sync only keeps the people who left out of it.
+        verify(ingestService).ingestChannelMessage(TEAM, CHANNEL, nobody.getTs(), null, null, "no author");
+        verify(ingestService).ingestChannelMessage(TEAM, CHANNEL, slackbot.getTs(), null, "USLACKBOT", "a reminder");
+        verify(ingestService, never()).ingestChannelMessage(any(), any(), eq(bot.getTs()), any(), any(), any());
+        verify(monitoredChannelRepository)
+                .closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(SlackTs.ofInstant(ANNOUNCED)));
+    }
+
+    @Test
+    void shouldKeepAnAuthorWhoIsOnALaterPageOfTheMemberList() {
+        stubChannels(channel(ANNOUNCED, null));
+        when(slackMessageService.fetchMemberPage(eq(WS), eq(CHANNEL), isNull(), anyInt()))
+                .thenReturn(new MemberPage(List.of("U1"), "more"));
+        when(slackMessageService.fetchMemberPage(eq(WS), eq(CHANNEL), eq("more"), anyInt()))
+                .thenReturn(new MemberPage(List.of("U3"), null));
+        Message later = plain("1783000001.000100", "U3", "on page two");
+        Message left = plain("1783000002.000100", "U2", "gone since");
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(left, later), null));
+
+        service.syncWorkspace(WS);
+
+        verify(ingestService).ingestChannelMessage(TEAM, CHANNEL, later.getTs(), null, "U3", "on page two");
+        verify(ingestService, never()).ingestChannelMessage(any(), any(), eq(left.getTs()), any(), eq("U2"), any());
+        verify(monitoredChannelRepository).closeFirstHistoryWindow(eq(WS), eq(CHANNEL), anyString(), eq(left.getTs()));
+    }
+
+    @Test
+    void shouldNotReadTheMemberListAfterTheFirstWindow() {
+        stubChannels(channel(ANNOUNCED, SlackTs.ofInstant(ANNOUNCED)));
+        when(slackMessageService.fetchHistoryPage(eq(WS), eq(CHANNEL), anyString(), anyString(), any(), anyInt()))
+                .thenReturn(new HistoryPage(List.of(plain("1783000001.000100", "U2", "later")), null));
+
+        service.syncWorkspace(WS);
+
+        verify(slackMessageService, never()).fetchMemberPage(anyLong(), any(), any(), anyInt());
+        verify(ingestService).ingestChannelMessage(TEAM, CHANNEL, "1783000001.000100", null, "U2", "later");
     }
 
     @Test

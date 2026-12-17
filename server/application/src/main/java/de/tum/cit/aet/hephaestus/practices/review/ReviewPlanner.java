@@ -52,6 +52,8 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ReviewPlanner {
+    private static final String CANNOT_TRY = "Hephaestus cannot try this practice on this work now.";
+
     private final ReviewRepository reviews;
     private final ReviewItemRepository memberships;
     private final PracticeRepository practices;
@@ -100,7 +102,7 @@ class ReviewPlanner {
             if (!coverage.admitsRepositoryItem(workspace, ref.itemId()))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "The repository is outside the review scope.");
-            if (!ref.kind().value().equals("scm.repository"))
+            if (!items.isScanScope(ref.kind()))
                 throw new ReviewRequestRejected(
                         ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "Select a repository for a scan.");
             selected = practices.findByWorkspaceId(request.workspaceId()).stream()
@@ -111,7 +113,7 @@ class ReviewPlanner {
                         // Scans page reviews the files, as before (ADR 0167 decision 5).
                         return d.scan() != null
                                 || (request.setupId() != null
-                                        && p.getKind().value().equals("scm.repository")
+                                        && items.isScanScope(p.getKind())
                                         && request.practiceIds().contains(p.getId()));
                     })
                     .filter(p -> request.practiceIds().isEmpty()
@@ -180,9 +182,7 @@ class ReviewPlanner {
                     ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "A scan reviews at least one practice per file.");
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
         if (request.origin() == ReviewOrigin.TRIAL && planned.getFirst().reason() != null) {
-            var refusal = new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    "Hephaestus cannot try this practice on this work now.");
+            var refusal = new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, CANNOT_TRY);
             refusal.getBody().setProperty("withheldReason", planned.getFirst().reason());
             throw refusal;
         }
@@ -198,7 +198,8 @@ class ReviewPlanner {
                     "The review method must contain the one frozen review slot.");
         if (!developers.isEmpty() && models.getFirst().model() == null) {
             // A ready model that a reviewed person's AI choice keeps from the work is no outage: no retry helps.
-            if (bindings.choiceExcludesReadyModel(request.workspaceId(), developers)) throw aiChoiceRefusal();
+            if (bindings.choiceExcludesReadyModel(request.workspaceId(), developers))
+                throw aiChoiceRefusal(request, developers);
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "The review model is unavailable.");
         }
@@ -235,14 +236,25 @@ class ReviewPlanner {
         return new Plan(occurredAt, gated, planned, method, checks);
     }
 
-    /** The refusal of work that the AI choice of a person the review is about keeps from every ready review model. */
-    static ReviewRequestRejected aiChoiceRefusal() {
+    /**
+     * The refusal of work that the AI choice of a person the review is about keeps from every ready review model. Only
+     * that person reads the cause: anyone else reads what they read when no practice can review the work, because the
+     * choice is private (ADR 0125 decision 1).
+     */
+    static ReviewRequestRejected aiChoiceRefusal(ReviewRequest request, List<@Nullable Long> developers) {
+        boolean ownChoice = request.requestedById() != null
+                && developers.stream()
+                        .allMatch(developer -> request.requestedById().equals(developer));
+        boolean trial = request.origin() == ReviewOrigin.TRIAL;
         var refusal = new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
-                "No AI review can start now. The AI choice of a person this review is about does not allow one."
-                        + " That person can change it under Your AI choice in User settings.",
+                ownChoice
+                        ? "No AI review can start now, because your AI choice does not allow one."
+                                + " You can change it under Your AI choice in User settings."
+                        : trial ? CANNOT_TRY : "No practice can review this item.",
                 ReviewRequestReason.MEMBER_AI_DECLINED);
-        refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
+        if (ownChoice) refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
+        else if (trial) refusal.getBody().setProperty("withheldReason", ReviewWithholdings.ROLE_UNAVAILABLE);
         return refusal;
     }
 

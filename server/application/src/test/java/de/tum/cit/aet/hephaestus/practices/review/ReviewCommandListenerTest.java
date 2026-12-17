@@ -100,6 +100,23 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                         "Hephaestus did not start a review: an AI review is not available for this merge request now.");
     }
 
+    /** The reply is public, so it does not tell the choice of the person who asked either. */
+    @Test
+    void shouldAnswerARequestOfAPersonWhoDeclinedAiWithTheSameReplyAsAMissingModel() {
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenReturn(new ReviewRequestOutcomeDTO(
+                        ReviewRequestStatus.REFUSED, null, ReviewRequestReason.MEMBER_AI_DECLINED));
+
+        listener.on(command(ADDRESS));
+
+        verify(sink)
+                .reply(
+                        11L,
+                        22L,
+                        ADDRESS,
+                        "Hephaestus did not start a review: an AI review is not available for this merge request now.");
+    }
+
     @Test
     void shouldAnswerAMissingModelWithTheSameReplyAsAnAiChoiceRefusal() {
         when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))

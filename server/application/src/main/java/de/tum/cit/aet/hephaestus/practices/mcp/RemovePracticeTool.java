@@ -48,7 +48,7 @@ class RemovePracticeTool implements McpTool {
                         "Remove a practice",
                         "Deletes a practice that has no review history. A practice with review history cannot be deleted:"
                                 + " set it to reviewed by nobody with update_practice instead. Before you remove it, keep what"
-                                + " get_practice returns: undo it with adopt_catalog_practice, or with create_practice and"
+                                + " get_practice returns: undo it with adopt_catalog_practice, or by trying and activating a draft from create_practice with"
                                 + " that definition, then set its feedback mode and group again."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,

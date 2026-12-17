@@ -8,9 +8,14 @@ export type CopyCommandChoice =
 
 /** The card's commands: what applies now, and the one still running. */
 export interface CopyCommands {
+	/** The server's digest of the rows the card read. A confirmation names the one its preview showed. */
+	revision: string;
 	allowedCommands: CopyCommand[];
-	/** While present, nothing else applies: the server lists no command and allows no exclusion. */
-	pendingCommand?: CopyCommandChoice;
+	/**
+	 * While present, nothing else applies: the server lists no command and allows no exclusion. Its
+	 * command is an open code, since the card names no problem for it.
+	 */
+	pendingCommand?: { command: string };
 }
 
 /**
@@ -35,19 +40,19 @@ export const COMMAND_PREVIEW: Record<
 	WITHDRAW: {
 		title: "Withdraw the copy from the work?",
 		result: "These copies are removed from the work. Your practice page keeps this feedback.",
-		reverse: "Later, you can post the same words again.",
+		reverse: "Later, you may be able to post the same words again. The card shows it when you can.",
 	},
 	POST_EXACT: {
 		title: "Post these exact words?",
 		result:
 			"Hephaestus posts exactly these words on the work. The card shows whether they are on it.",
-		reverse: "Later, you can withdraw them.",
+		reverse: "Later, you may be able to withdraw them. The card shows it when you can.",
 	},
 	REQUEST_NEW_COPY: {
 		title: "Request a new copy?",
 		result:
 			"Hephaestus writes a new copy. Nothing is posted before it is written. The card shows what happens to it.",
-		reverse: "Once it is posted, you can withdraw it.",
+		reverse: "Once it is posted, you may be able to withdraw it. The card shows it when you can.",
 	},
 };
 
@@ -72,13 +77,24 @@ export function problemPreview(
 			};
 }
 
-export const PENDING_TEXT: Record<CopyCommandChoice["command"], string> = {
-	WITHDRAW: "Taking the copy off the work…",
-	POST_EXACT: "Posting these words…",
-	REQUEST_NEW_COPY: "Asking Hephaestus for a new copy…",
-	EXCLUDE_PROBLEM: "Leaving the problem out of the copy…",
-	INCLUDE_PROBLEM: "Stating the problem in the copy again…",
-};
+const PENDING_TEXT = new Map([
+	["WITHDRAW", "Taking the copy off the work…"],
+	["POST_EXACT", "Posting these words…"],
+	["REQUEST_NEW_COPY", "Asking Hephaestus for a new copy…"],
+	["EXCLUDE_PROBLEM", "Leaving the problem out of the copy…"],
+	["INCLUDE_PROBLEM", "Stating the problem in the copy again…"],
+]);
+
+/** What the card says while a confirmation is on its way. */
+export const SENDING_TEXT = "Sending your command…";
+
+/** What the card says while it reads the copy again after a command, and offers nothing meanwhile. */
+export const CHECKING_TEXT = "Checking the copy again…";
+
+/** What a running command says; a command that this build does not know says only that it runs. */
+export function pendingText(command: string): string {
+	return PENDING_TEXT.get(command) ?? "A change to the copy is running…";
+}
 
 const REJECTION_TEXT = new Map([
 	[
@@ -105,6 +121,7 @@ const REFUSAL_TEXT = new Map([
 	["deadline", "Could not post in time."],
 	["publish-refused", "The new copy did not pass its checks twice, so it was not posted."],
 	["work-moved-on", "The work was merged, closed or updated first, so nothing was posted."],
+	["restored", "The withdrawal was undone, so the copy stays on the work."],
 ]);
 
 /** Whether a chosen command is still one the card offers: nothing is while another runs. */

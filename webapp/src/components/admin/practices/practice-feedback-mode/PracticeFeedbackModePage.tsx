@@ -73,6 +73,7 @@ import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
 	FEEDBACK_MODE_ORDER,
+	type CountedFeedbackMode,
 	type FeedbackMode,
 	type FeedbackModeLevel,
 	feedbackModeCounts,
@@ -98,7 +99,7 @@ import {
 } from "./practice-feedback-mode-model";
 import { WorkCopySwitch } from "./WorkCopySwitch";
 
-// Wide enough for "Approve first" whole in a third of it.
+// Wide enough for the longest mode name whole in a third of it.
 const DECISION_COLUMN = "sm:w-96";
 
 const GROUP_GRID = "sm:grid-cols-[minmax(0,1fr)_24rem]";
@@ -283,9 +284,9 @@ export function PracticeFeedbackModePage({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Send feedback automatically?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Set {automaticPromotionLabel(automaticPromotion)} to Automatic. New feedback can then
-							be sent without approval, as long as delivery policy allows it. Feedback already
-							waiting for approval does not change.
+							Set {automaticPromotionLabel(automaticPromotion)} to Automatic. New feedback that
+							passes all checks can then reach practice pages and conversations. A copy appears on
+							the work only while Post on the work is on.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>
@@ -538,7 +539,7 @@ function FeedbackModeSummary({
 	workCopyOff,
 	overrides,
 }: {
-	counts: Record<FeedbackMode, number>;
+	counts: Record<CountedFeedbackMode, number>;
 	workCopyOff: number;
 	overrides: { practices: number; groups: number };
 }) {

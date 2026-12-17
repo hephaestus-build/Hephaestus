@@ -122,6 +122,25 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             nativeQuery = true)
     int shareHistory(@Param("key") String key);
 
+    /**
+     * Whether this transaction holds the advisory lock on {@code key} exclusively. PostgreSQL shows a {@code bigint}
+     * key as its high half in {@code classid} and its low half in {@code objid}, both unsigned, with
+     * {@code objsubid = 1}.
+     */
+    @WorkspaceAgnostic("Reads this session's advisory locks and no table")
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM pg_locks l
+                           WHERE l.locktype = 'advisory' AND l.pid = pg_backend_pid() AND l.granted
+                             AND l.mode = 'ExclusiveLock' AND l.objsubid = 1
+                             AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended(:key, 0))
+            """, nativeQuery = true)
+    boolean holdsExclusively(@Param("key") String key);
+
+    /** {@link #lockScope} without waiting: {@code false} while another transaction holds the lock. */
+    @WorkspaceAgnostic("Takes an advisory lock and reads no table")
+    @Query(value = "SELECT pg_try_advisory_xact_lock(hashtextextended(:key, 0))", nativeQuery = true)
+    boolean tryLockScope(@Param("key") String key);
+
     /** {@link #shareHistory} without waiting: {@code false} while another transaction holds the lock exclusively. */
     @WorkspaceAgnostic("Takes an advisory lock and reads no table")
     @Query(value = "SELECT pg_try_advisory_xact_lock_shared(hashtextextended(:key, 0))", nativeQuery = true)

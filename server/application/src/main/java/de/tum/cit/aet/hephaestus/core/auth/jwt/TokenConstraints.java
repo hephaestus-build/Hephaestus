@@ -10,8 +10,8 @@ import org.jspecify.annotations.Nullable;
  * @param sessionId the installed-client session the token belongs to ({@code sid}); absent for browser
  *                  sessions, which only the cookie refresh may rotate
  * @param passkeyCredential the passkey credential whose assertion set {@code passkeyTime}; it travels with that time
- * @param mcp       the workspace MCP endpoint and scopes of an MCP client session; such a token names only
- *                  that endpoint in {@code aud} and carries no roles (ADR 0110 decision 11)
+ * @param scoped    the one resource and the scopes of an MCP client or editor-host session; such a token names only
+ *                  that resource in {@code aud}, carries its scopes as a space-separated claim and no roles (ADR 0110 decision 11)
  */
 public record TokenConstraints(
         @Nullable Instant sessionExpiresAt,
@@ -19,10 +19,10 @@ public record TokenConstraints(
         @Nullable UUID sessionId,
         @Nullable Instant passkeyTime,
         @Nullable String passkeyCredential,
-        @Nullable McpAudience mcp) {
+        @Nullable ScopedAudience scoped) {
 
-    /** The one resource an MCP token is for, and the scopes its grant holds. */
-    public record McpAudience(String resource, String scope) {}
+    /** The one resource a scoped token is for, and the scopes it holds, space-separated. */
+    public record ScopedAudience(String resource, String scope) {}
 
     public TokenConstraints(
             @Nullable Instant sessionExpiresAt,
@@ -51,9 +51,9 @@ public record TokenConstraints(
         return new TokenConstraints(sessionExpiresAt, authTime, sessionId, null);
     }
 
-    /** An MCP client session: an installed-client session whose token is shaped by its grant. */
-    public static TokenConstraints mcpClientSession(
-            UUID sessionId, Instant sessionExpiresAt, Instant authTime, McpAudience mcp) {
-        return new TokenConstraints(sessionExpiresAt, authTime, sessionId, null, null, mcp);
+    /** An MCP client or editor-host session: an installed-client session whose token names one resource and its scopes. */
+    public static TokenConstraints scopedClientSession(
+            UUID sessionId, Instant sessionExpiresAt, Instant authTime, ScopedAudience scoped) {
+        return new TokenConstraints(sessionExpiresAt, authTime, sessionId, null, null, scoped);
     }
 }

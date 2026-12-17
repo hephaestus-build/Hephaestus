@@ -61,9 +61,8 @@ public class WorkspaceScopedTables {
             // account-scoped like issued_jwt
             "client_session",
             "client_sign_in_handoff",
-            // An editor host's pairing request precedes any workspace (ADR 0166). Once approved it names the chosen
-            // team
-            // and its workspace, which the database ties to the team; its team grant is the scoped row
+            // An editor host's pairing request precedes any workspace (ADR 0166). Approved, it names only the account:
+            // the session it opens is a client session, which covers every team of the account.
             "host_pairing",
             // Passkey credentials, challenges, and recovery hashes belong to an account across workspaces.
             "passkey_credential",
@@ -74,12 +73,10 @@ public class WorkspaceScopedTables {
             "account_export",
             // Account-owned personal goal. Its access boundary is the PostgreSQL owner policy.
             "personal_goal",
-            // A person's agreed check-ins and their occurrences: account-owned, with no workspace.
+            // A person's agreed check-ins: account-owned, with no workspace.
             "mentor_check_in",
-            "mentor_check_in_occurrence",
-            // A person's places, messages and answer votes: account-owned under row-level security; the purge erases
-            // the places, and their messages and votes go with them.
-            "mentor_answer_vote",
+            // A person's places and messages: account-owned under row-level security; the purge erases the places,
+            // and their messages go with them.
             "mentor_message",
             "mentor_place",
             // A person's contact settings: account-owned, with no workspace.

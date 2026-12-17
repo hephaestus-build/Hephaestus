@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.project.dto;
 
+import de.tum.cit.aet.hephaestus.core.web.OwnWords;
 import de.tum.cit.aet.hephaestus.project.TeamDecision;
 import de.tum.cit.aet.hephaestus.project.TeamDecisionState;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -23,8 +24,8 @@ public record RecordTeamDecisionRequestDTO(
         @Schema(description = "The member's own words. Leave it out for no note")
         @Size(max = TeamDecision.MAX_NOTE_LENGTH, message = "Write at most 2000 characters.")
         @Pattern(regexp = "[\\s\\S]*\\S[\\s\\S]*", message = "Write a note, or leave it out.")
-        @TeamDecisionNote
-        @JsonDeserialize(using = TeamDecisionNote.Text.class)
+        @OwnWords(message = "Write a note, or leave it out.")
+        @JsonDeserialize(using = OwnWords.Text.class)
         @Nullable
         String note,
 

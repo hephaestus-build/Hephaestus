@@ -108,7 +108,7 @@ class PracticeStartLockIntegrationTest extends AbstractResultAdmissionIntegratio
                     return new ProductItemQuery.FingerprintRead(Map.of(kind, "a".repeat(64)), null);
                 })
                 .when(productItems)
-                .read(eq(ref), anySet(), any());
+                .read(eq(ref), anySet(), any(), any());
 
         var started = probe.during(() -> admission.start(
                 new ResultAdmissionService.AdmissionIdentity(pending.jobId(), workspaceId, 0, runId),

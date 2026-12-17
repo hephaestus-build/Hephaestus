@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.core.auth.jwt.JwtPrincipalFactory;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.JwtSigningKeyService;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.text.ParseException;
 import java.time.Clock;
@@ -29,6 +31,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -76,6 +80,9 @@ class SessionRefreshLifecycleIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private TransactionTemplate tx;
+
+    @Autowired
+    private MeterRegistry meters;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
@@ -503,6 +510,66 @@ class SessionRefreshLifecycleIntegrationTest extends RealAuthIntegrationTest {
 
         assertThatThrownBy(() -> sessions.revokeSession(accountId, UUID.randomUUID()))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    /** The insert fails in the database. The writer counts it, and the sign-out answers that it ended nothing. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldEndNoSessionWhenItsSignOutCannotBeAudited(boolean everywhere) {
+        Long accountId = Objects.requireNonNull(
+                accountRepository.save(new Account("Unaudited Uli")).getId());
+        var caller = jwtIssuer.issue(accountId, TokenConstraints.session(null, Instant.now()), null);
+        var other = jwtIssuer.issue(accountId, TokenConstraints.session(null, Instant.now()), null);
+        var third = jwtIssuer.issue(accountId, TokenConstraints.session(null, Instant.now()), null);
+        String path = "/user/sessions" + (everywhere ? "" : "/" + other.jti());
+        double failuresBefore = auditFailures();
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        owner.execute("""
+                CREATE FUNCTION test_refuse_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN RAISE EXCEPTION 'test refuses the audit row'; END $$;
+                CREATE TRIGGER test_refuse_audit BEFORE INSERT ON auth_event
+                   FOR EACH ROW WHEN (NEW.account_id=%d) EXECUTE FUNCTION test_refuse_audit();
+                """.formatted(accountId));
+        try {
+            signOut(path, caller.value())
+                    .expectStatus()
+                    .isEqualTo(503)
+                    .expectBody()
+                    .jsonPath("$.detail")
+                    .isEqualTo("The audit trail is unavailable. Try again in a moment.");
+        } finally {
+            owner.execute("DROP TRIGGER test_refuse_audit ON auth_event; DROP FUNCTION test_refuse_audit();");
+        }
+        // No session ended, not even one of several that an account-wide sign-out reaches first.
+        getUser(other.value()).expectStatus().isOk().expectBody(Void.class);
+        getUser(third.value()).expectStatus().isOk().expectBody(Void.class);
+        assertThat(revocationsOf(accountId)).isZero();
+        assertThat(auditFailures() - failuresBefore).isEqualTo(1.0);
+
+        signOut(path, caller.value()).expectStatus().isNoContent().expectBody(Void.class);
+        getUser(other.value()).expectStatus().isUnauthorized().expectBody(Void.class);
+        getUser(third.value()).expectStatus().isEqualTo(everywhere ? 401 : 200).expectBody(Void.class);
+        assertThat(revocationsOf(accountId)).isOne();
+    }
+
+    private double auditFailures() {
+        return meters.get("auth.audit.write_failed").counter().count();
+    }
+
+    private WebTestClient.ResponseSpec signOut(String path, String token) {
+        return webTestClient
+                .delete()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange();
+    }
+
+    /** The sign-outs on record. A later request with the ended token adds a JWT_REVOKED row of its own, as a FAILURE. */
+    private long revocationsOf(Long accountId) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM auth_event WHERE event_type='JWT_REVOKED' AND result='SUCCESS' AND account_id=?",
+                Long.class,
+                accountId));
     }
 
     private AuthSessionService.SessionEntry onlySession(Long accountId) {

@@ -63,6 +63,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var guard = mock(OutboundEgressGuard.class);
         var targets = mock(ScmFeedbackTargetResolver.class);
         when(targets.subject(target, IntegrationKind.GITLAB)).thenReturn("group/project!42");
+        when(targets.nativeId(target, IntegrationKind.GITLAB)).thenReturn(42L);
         var gitlab = new ScriptedGitLabNotes(guard, targets);
         gitlab.rejectPositions(scenario == MergeRequestCase.REJECTED_POSITION);
         gitlab.head(42, head);
@@ -105,7 +106,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
         when(resolution.resolve(any())).thenReturn(target);
         when(resolution.resolveExisting(any())).thenReturn(target);
         var corrector =
-                new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), transactions);
+                new PostedCopyCorrector(copies, visibility, List.of(gitlab.channel()), List.of(writer), corrections);
         sender = sender(new FeedbackSendService(
                 transactions,
                 resolution,

@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { countReviewFeedbackByReasonOptions } from "@/api/@tanstack/react-query.gen";
 import { server } from "@/mocks/server";
 import { deferred } from "@/test/async";
 import { ObserverStub } from "@/test/observers";
-import { expectPendingRetry, holdReadRetry } from "@/test/read-retry";
+import { expectPendingRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
-import { OVERVIEW, serveAttention } from "./-overview-attention-server";
+import { OVERVIEW, rangeOverview, serveAttention } from "./-overview-attention-server";
 
 beforeAll(
 	async () =>
@@ -26,23 +27,6 @@ beforeAll(
 // jsdom needs an IntersectionObserver stub for paged lists.
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
-});
-
-it("keeps Retry focused while feedback awaiting approval loads again", async () => {
-	serveAttention();
-	const { readCount, finish } = holdReadRetry("*/workspaces/acme/practices/reviews/feedback", () =>
-		HttpResponse.json({ content: [], size: 5, page: 0, totalElements: 0, totalPages: 0 }),
-	);
-
-	renderRouteAtWithRouter(OVERVIEW);
-	const region = await screen.findByRole("region", { name: "Needs you" }, ROUTE_RENDER_WAIT);
-	const retry = await within(region).findByRole("button", { name: "Retry" });
-	try {
-		await expectPendingRetry(retry, readCount);
-	} finally {
-		finish();
-	}
-	await within(region).findByText("No feedback awaits your approval.");
 });
 
 function holdDeliveryRetry() {
@@ -87,6 +71,83 @@ it("keeps delivery Retry focused and reads only the failed breakdown again", asy
 		read.finish();
 	}
 	await waitFor(() => expect(retry.isConnected).toBe(false));
+});
+
+function serveWithheldDelivery() {
+	serveAttention();
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/overview", () =>
+			HttpResponse.json({
+				...rangeOverview,
+				feedback: { ...rangeOverview.feedback, delivered: null },
+			}),
+		),
+		http.get("*/workspaces/acme/practices/reviews/feedback/locations", ({ request }) =>
+			HttpResponse.json(
+				new URL(request.url).searchParams.has("partlyDelivered")
+					? []
+					: [{ reason: "GITHUB", description: "On GitHub", count: 1 }],
+			),
+		),
+	);
+}
+
+it("uses the overview's withheld delivery count even when the location read returns a count", async () => {
+	serveWithheldDelivery();
+	renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
+	const card = within(
+		await screen.findByRole("region", { name: "Delivered and withheld" }, ROUTE_RENDER_WAIT),
+	);
+	await waitFor(() => {
+		expect(card.getByText("Delivered").nextElementSibling?.textContent).toBe("Not shown");
+		expect(card.queryByRole("table", { name: "Delivered" })).toBeNull();
+	});
+});
+
+function holdAllTimeOverview() {
+	serveAttention();
+	const overview = deferred();
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/overview", async ({ request }) => {
+			if (new URL(request.url).searchParams.has("allTime")) {
+				await overview.promise;
+			}
+			return HttpResponse.json(rangeOverview);
+		}),
+		http.get("*/workspaces/acme/practices/reviews/feedback/reasons", ({ request }) =>
+			HttpResponse.json([
+				{
+					reason: "ITEM_MERGED",
+					description: "Work merged",
+					count: new URL(request.url).searchParams.has("from") ? 30 : 35,
+				},
+			]),
+		),
+	);
+	return overview.resolve;
+}
+
+it("waits for the selected range's overview before showing its feedback reasons", async () => {
+	const finishOverview = holdAllTimeOverview();
+	const { queryClient } = renderRouteAtWithRouter(`${OVERVIEW}?range=30d`);
+	const card = within(
+		await screen.findByRole("region", { name: "Delivered and withheld" }, ROUTE_RENDER_WAIT),
+	);
+	await card.findByRole("link", { name: "30, The work moved on" });
+	try {
+		await userEvent.click(screen.getByRole("radio", { name: "All time" }));
+		const { queryKey } = countReviewFeedbackByReasonOptions({
+			path: { workspaceSlug: "acme" },
+			query: { from: undefined, to: undefined, state: ["WITHHELD"] },
+		});
+		await waitFor(() => expect(queryClient.getQueryState(queryKey)?.status).toBe("success"));
+		await waitFor(() =>
+			expect(card.queryByRole("table", { name: "Withheld by reason" })).toBeNull(),
+		);
+	} finally {
+		finishOverview();
+	}
+	await card.findByRole("link", { name: "35, The work moved on" });
 });
 
 /**

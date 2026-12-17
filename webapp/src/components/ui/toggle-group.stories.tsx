@@ -49,7 +49,7 @@ function ViewSwitch({ orientation }: { orientation?: "horizontal" | "vertical" }
  * visual axis stays readable from `data-orientation` for styling.
  */
 export const HorizontalHasNoAriaOrientation = meta.story({
-	// The point of these three is a whole configured group, so `args` never reaches the primitive and
+	// The point of these two is a whole configured group, so `args` never reaches the primitive and
 	// the panel would edit nothing. Disabled rather than left to look live.
 	parameters: { controls: { disable: true } },
 	render: () => <ViewSwitch />,
@@ -75,32 +75,5 @@ export const VerticalHasNoAriaOrientation = meta.story({
 		});
 		await expect(group).not.toHaveAttribute("aria-orientation");
 		await expect(group).toHaveAttribute("data-orientation", "vertical");
-	},
-});
-
-/**
- * A caller who wants the attribute — on a role that ARIA allows it on — can still set it. The
- * suppression sits before the prop spread, so it is a default and not a lock.
- */
-export const ExplicitAriaOrientationSurvives = meta.story({
-	parameters: { controls: { disable: true } },
-	render: () => (
-		<ToggleGroup
-			role="toolbar"
-			aria-orientation="horizontal"
-			variant="outline"
-			size="sm"
-			defaultValue={["rendered"]}
-			aria-label="How to show the feedback"
-		>
-			<ToggleGroupItem value="rendered">Rendered</ToggleGroupItem>
-			<ToggleGroupItem value="source">Source</ToggleGroupItem>
-		</ToggleGroup>
-	),
-	play: async ({ canvas }) => {
-		const group = canvas.getByRole("toolbar", {
-			name: "How to show the feedback",
-		});
-		await expect(group).toHaveAttribute("aria-orientation", "horizontal");
 	},
 });

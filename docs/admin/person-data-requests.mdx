@@ -75,6 +75,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    The erasure removes them from Hephaestus.
 2. If the preview shows **Feedback is still posted on providers**, remove each copy that it lists for you.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
+   For a line with an unresolved provider write, follow [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write).
    A Slack locator `slack:conversation/<id>` names no channel, because a Slack disconnect cleared it.
    Record it as `not found`, as step 10 of that page says.
    In step 4, select **I could not confirm that every copy is gone**.
@@ -111,7 +112,21 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    - The provider login of a workspace that is installed on the person's own GitHub or GitLab account. It stays as the name of that workspace.
 
 Erasure removes the results and the feedback about the person, also the copies in other people's conversations.
-Results and feedback about another developer stay, also when the person commented on that work.
+A result about another developer goes only when its review copied the person's words, for example a comment on that work.
+A later result about the same work can also go, because its review can take over the people whom the earlier review read.
+The other results about that developer stay.
+The feedback on a result that stays goes when the feedback's own record names the person.
+
+Erasing one person can still delete feedback of another developer that never used the person's words.
+This happens when the feedback has no complete record and its review read the person's words:
+
+- private feedback that the mentor did not write
+- feedback composed from earlier feedback without a record
+- feedback from before this record existed
+
+Feedback from before this record can also go when any of its copy receipts was gone at the upgrade.
+It then goes when an earlier result of the same workspace copied the erased person's words.
+
 For the other developer's reviews, erasure removes the captured inputs and the hidden memory of Hephaestus.
 After the erasure, Hephaestus stops processing the person's exact provider identities.
 The [personal-data map](./dsms/personal-data-map.mdx) gives what each store keeps.
@@ -147,6 +162,8 @@ That step also deletes the feedback written from those results after you confirm
 After the first temporary database failure, the request stays in `ERASING` with `STORE_ERASURE_RETRY_PENDING`, and the job tries again on its next pass.
 A repeated or permanent failure stops the request in `FAILED` with `STORE_ERASURE_FAILED`.
 The page shows **Erasure stopped**.
+While the request is in `ERASING` or `FAILED`, history does not show the results of migrated history in the workspaces where the person was active.
+When the erasure completes, history shows them again without their text.
 
 A store that waits too long for a row that another transaction holds, for example during a workspace purge, does not stop the request.
 The request stays in `ERASING`, and a later pass continues from that store.
@@ -264,8 +281,10 @@ The instance audit log records each replacement as `PERSON_DATA_NAMESPACE_REMEDI
 ### The erasure refuses the preview
 
 **Cause:** A provider write started, or its result changed, after the preview.
-An unconfirmed provider write, or a comment without an exact locator, also stops the request and names its send or review.
-An answer of Hephaestus that may have shown feedback stops it only while the answer has no receipt.
+A comment without an exact locator also stops the request and names its send or review.
+A copy with an unresolved provider write does not stop the preview.
+The preview lists it, and the erasure waits for it, as [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write) describes.
+An answer of Hephaestus that may have shown feedback is listed in the same way while the answer has no receipt.
 Once the answer has a receipt, the erasure redacts the answer, and the preview lists a Slack reply that may hold the feedback.
 
 **Fix:**
@@ -289,9 +308,61 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
 
 **Check:** The erasure accepts the new preview.
 
+### A feedback copy has an unresolved provider write
+
+**Cause:** Hephaestus started to post a copy of feedback on GitHub or GitLab, and no receipt confirmed the post or proved it absent.
+The erasure cannot tell whether the comment is on the work, so it waits for the copy.
+A copy of feedback of migrated history stops the erasure of every person who was active in its workspace, not only of its developer.
+Feedback retention and the workspace purge wait for the copy in the same way.
+
+The erasure is admitted and keeps its hold.
+This applies to an erasure that you start, to an account deletion, and to an erasure that recovery replays after a restore.
+The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`, and it does not start again by itself.
+Recovery does not stop startup for it.
+
+The preview and the request list the copy as `Feedback copy <copy id> of feedback <feedback id>: unresolved provider write`.
+The server log event `person_data.erasure.failed` holds the refusal in `person_data.refusal`.
+The refusal also names the review and the workspace of the copy.
+A person who deleted their own account sees only that an administrator must finish the deletion.
+
+**Fix:**
+
+1. Find the workspace from the workspace id of the listed copy.
+2. As an administrator of that workspace, open the named feedback and select **Check delivery**.
+   [Check delivery](/user/practice-reviews#check-delivery) describes the check.
+   While the feedback says that Hephaestus is confirming whether a comment appeared, wait for that check to end.
+   If the feedback shows no **Check delivery** after that, report the ids from the refusal to the maintainers.
+3. Wait until the feedback no longer shows **Delivery unconfirmed**.
+   The check confirms the copy or proves it absent.
+   A confirmed copy then appears in the erasure report, for you to delete on the work.
+4. Select **Resume erasure…** on the stopped request.
+   While the copy is unresolved, Resume refuses and names the copy again.
+   For a preview that you did not confirm, select **Preview data** again.
+5. The check can answer "No copy of this feedback has unknown visibility to recheck".
+   Then report the ids from the refusal to the maintainers.
+   Do not edit the rows: the erasure, retention and purge rely on them.
+
+To find all such copies of migrated history before an erasure, run this read-only query:
+
+```sql
+SELECT c.workspace_id, f.review_id, c.feedback_id, c.id AS copy_id, c.state, c.write_started_at
+FROM feedback_copy c
+JOIN feedback f ON f.id = c.feedback_id AND f.workspace_id = c.workspace_id
+JOIN review v ON v.id = f.review_id AND v.workspace_id = f.workspace_id
+WHERE jsonb_exists(v.checks, 'MIGRATION')
+  AND c.posted_at IS NULL
+  AND (c.write_started_at IS NOT NULL OR c.state = 'WRITE_STARTED')
+  AND NOT (c.state IN ('FAILED', 'WITHHELD') AND c.readback IS NOT DISTINCT FROM 'ABSENT')
+  AND NOT (c.kind = 'CHAT_TURN' AND c.last_error IS NOT NULL)
+ORDER BY c.workspace_id, c.feedback_id;
+```
+
+**Check:** The request shows **Erasure complete**, or the new preview lists no unresolved copy.
+
 ### An account deletion waits for a copy outside Hephaestus
 
-**Cause:** The person deleted their account, and a copy of feedback about them may be outside Hephaestus, for example a provider comment.
+**Cause:** The person deleted their account, and a copy of feedback that the erasure removes may be outside Hephaestus, for example a provider comment.
+The feedback can be about another person in a workspace where the person was active.
 Hephaestus deletes its own Slack replies itself, and the account deletion waits for them without stopping.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
 
@@ -299,6 +370,7 @@ The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
 
 1. Open the request, and remove each listed copy.
    [Remove feedback from a provider](./remove-feedback-from-a-provider) gives the steps.
+   For a copy with an unresolved provider write, follow [A feedback copy has an unresolved provider write](#a-feedback-copy-has-an-unresolved-provider-write) first.
 2. Select **Resume erasure…**, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
 
 **Check:** The request shows **Erasure complete**.

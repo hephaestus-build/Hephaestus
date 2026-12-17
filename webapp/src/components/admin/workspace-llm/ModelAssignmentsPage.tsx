@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
-import { BrainCircuit, CircleHelpIcon } from "lucide-react";
+import { BrainCircuit } from "lucide-react";
 import { type ReactElement, type ReactNode, useId, useState } from "react";
 import { DocLink } from "@/components/common/DocLink";
 import { definitionFor, type StatusDef } from "@/components/common/status-def";
@@ -12,7 +12,6 @@ import type {
 	AvailableLlmModel,
 	WorkspaceLlmUsageReport,
 } from "@/api/types.gen";
-import { memberTiers } from "@/components/admin/practices/review/review-readiness";
 import { purseCap } from "@/components/admin/usage/usage-utils";
 import type { LoadState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
@@ -24,6 +23,7 @@ import { PageLayout } from "@/components/layout/PageLayout";
 import { Section } from "@/components/layout/Section";
 import {
 	type DataHandlingTier,
+	DATA_HANDLING_DEFS,
 	DATA_HANDLING_TIERS,
 	MEMBER_AI_CHOICE_DEFS,
 } from "@/components/practice-vocabulary/data-handling-defs";
@@ -72,15 +72,12 @@ interface PurposeGroup {
 
 const REVIEWS_GROUP: PurposeGroup = {
 	title: "Reviews and conversations",
-	rule: "A member who chooses Cloud gets the Cloud assignment when it is ready, and the In-house one when it is not. A member who chooses In-house gets only the In-house assignment.",
+	rule: "A practice review uses one model for every member: the first ready assignment of In-house, Cloud, then Not declared. In a conversation, Cloud members get the Cloud assignment, or the In-house one when Cloud is not ready. In-house members get only the In-house one. Members who choose No AI get neither.",
 	purposes: MODEL_PURPOSES,
 };
 
 interface TierColumn {
-	/**
-	 * The tier under which the server reports these members as served: their AI choice's ceiling,
-	 * or `UNDECLARED` for the members who have not chosen.
-	 */
+	/** The member’s ceiling while in use, or a saved assignment’s tier while reviews are off. */
 	tier: DataHandlingTier;
 	label: string;
 	icon: StatusDef["icon"];
@@ -97,22 +94,9 @@ const TIER_COLUMNS: readonly TierColumn[] = [
 		label: MEMBER_AI_CHOICE_DEFS.CLOUD.label,
 		icon: MEMBER_AI_CHOICE_DEFS.CLOUD.icon,
 	},
-	{ tier: "UNDECLARED", label: "Not chosen", icon: CircleHelpIcon },
 ];
 
-function tierColumns(aiChoiceRequired: boolean): readonly TierColumn[] {
-	const tiers = memberTiers(aiChoiceRequired);
-	return TIER_COLUMNS.filter((column) => tiers.includes(column.tier));
-}
-
-const ROW_GRID = {
-	2: "md:grid-cols-[minmax(11rem,1fr)_repeat(2,minmax(0,1fr))_12rem]",
-	3: "md:grid-cols-[minmax(11rem,1fr)_repeat(3,minmax(0,1fr))_12rem]",
-};
-
-function rowGrid(aiChoiceRequired: boolean): string {
-	return ROW_GRID[aiChoiceRequired ? 2 : 3];
-}
+const ROW_GRID = "md:grid-cols-[minmax(11rem,1fr)_repeat(2,minmax(0,1fr))_12rem]";
 
 // Routing comes from server servedTiers; the page must not derive privacy routes.
 function servingBinding(
@@ -128,8 +112,6 @@ export interface ModelAssignmentsPageProps {
 	bindings: ModelAssignment[];
 	availableModels: AvailableLlmModel[];
 	practicesEnabled: boolean;
-	/** Once a workspace requires the choice, the undeclared row serves nobody. */
-	aiChoiceRequired: boolean;
 	/**
 	 * Whether the instance lets this workspace add its own providers. False, a hint that would send
 	 * the admin to add one names who can share a model instead.
@@ -211,9 +193,7 @@ export function ModelAssignmentsPage({
 						onRetry={failure.onRetry}
 					/>
 				)}
-				{state.status === "loading" && (
-					<PurposeGroupsSkeleton aiChoiceRequired={ready.aiChoiceRequired} />
-				)}
+				{state.status === "loading" && <PurposeGroupsSkeleton />}
 				{state.status === "ready" && (
 					<>
 						<PurposeGroups workspaceSlug={workspaceSlug} {...ready} />
@@ -225,15 +205,15 @@ export function ModelAssignmentsPage({
 	);
 }
 
-function TierHeader({ aiChoiceRequired }: { aiChoiceRequired: boolean }) {
+function TierHeader() {
 	return (
 		<div
 			aria-hidden="true"
 			className="hidden items-center gap-3 border-b px-4 py-2 text-xs text-muted-foreground md:flex"
 		>
-			<div className={cn("grid flex-1 items-center gap-x-4", rowGrid(aiChoiceRequired))}>
+			<div className={cn("grid flex-1 items-center gap-x-4", ROW_GRID)}>
 				<span />
-				{tierColumns(aiChoiceRequired).map(({ label, icon: Icon }) => (
+				{TIER_COLUMNS.map(({ label, icon: Icon }) => (
 					<span key={label} className="flex items-center gap-1.5">
 						<Icon className="size-3.5 shrink-0" />
 						{label}
@@ -247,27 +227,23 @@ function TierHeader({ aiChoiceRequired }: { aiChoiceRequired: boolean }) {
 	);
 }
 
-function PurposeGroupsSkeleton({ aiChoiceRequired }: { aiChoiceRequired: boolean }) {
-	const columns = tierColumns(aiChoiceRequired);
+function PurposeGroupsSkeleton() {
 	return (
 		<div aria-busy="true">
 			<Section title={REVIEWS_GROUP.title} description={REVIEWS_GROUP.rule}>
 				<Card flush>
-					<TierHeader aiChoiceRequired={aiChoiceRequired} />
+					<TierHeader />
 					<div className="divide-y">
 						{REVIEWS_GROUP.purposes.map((purpose) => (
 							<div key={purpose} className="flex items-center gap-3 px-4 py-3">
 								<div
-									className={cn(
-										"grid flex-1 grid-cols-1 items-center gap-x-4 gap-y-2",
-										rowGrid(aiChoiceRequired),
-									)}
+									className={cn("grid flex-1 grid-cols-1 items-center gap-x-4 gap-y-2", ROW_GRID)}
 								>
 									<div className="flex items-center gap-3">
 										<Skeleton className="size-8 shrink-0 rounded-md" />
 										<Skeleton className="h-4 w-32" />
 									</div>
-									{columns.map((column) => (
+									{TIER_COLUMNS.map((column) => (
 										<Skeleton key={column.label} className="h-4 w-full max-w-28" />
 									))}
 								</div>
@@ -299,17 +275,29 @@ interface PurposeViewInput {
 	bindings: ModelAssignment[];
 	availableModels: AvailableLlmModel[];
 	practicesEnabled: boolean;
-	aiChoiceRequired: boolean;
 }
 
 function purposeView(
 	purpose: ModelPurpose,
-	{ bindings, availableModels, practicesEnabled, aiChoiceRequired }: PurposeViewInput,
+	{ bindings, availableModels, practicesEnabled }: PurposeViewInput,
 ): PurposeView {
 	const own = bindings.filter((binding) => binding.purpose === purpose);
 	const off = purpose !== "CONVERSATION" && !practicesEnabled;
-	const cells = tierColumns(aiChoiceRequired).map((column) => {
-		const binding = off ? undefined : servingBinding(own, column.tier);
+	// With reviews off, list every saved tier. Not declared is never a member's choice.
+	const columns: readonly TierColumn[] = off
+		? [
+				...TIER_COLUMNS,
+				{
+					tier: "UNDECLARED",
+					label: DATA_HANDLING_DEFS.UNDECLARED.label,
+					icon: DATA_HANDLING_DEFS.UNDECLARED.icon,
+				},
+			]
+		: TIER_COLUMNS;
+	const cells = columns.map((column) => {
+		const binding = off
+			? own.find((candidate) => candidate.dataHandlingTier === column.tier)
+			: servingBinding(own, column.tier);
 		return { column, binding, model: modelOf(binding, availableModels) };
 	});
 	return {
@@ -420,7 +408,7 @@ function PurposeGroupSection({
 	return (
 		<Section title={group.title} description={description}>
 			<Card flush className="overflow-hidden">
-				<TierHeader aiChoiceRequired={rowProps.aiChoiceRequired} />
+				<TierHeader />
 				<Accordion
 					multiple
 					value={openValue}
@@ -447,19 +435,28 @@ function PurposeGroupSection({
 }
 
 // Screen readers need the tier label because table headers may not be read with cells.
-function TierCellView({ cell }: { cell: TierCell }) {
+function TierCellView({ cell, off }: { cell: TierCell; off: boolean }) {
 	const { column, binding, model } = cell;
 	const ColumnIcon = column.icon;
-	const fallback = column.tier === "CLOUD" && binding?.dataHandlingTier === "IN_HOUSE";
+	// A fallback, or the one review model: the cell says so when its tier is not the column's.
+	const otherTier = binding !== undefined && binding.dataHandlingTier !== column.tier;
 	return (
-		<span className="flex min-w-0 items-center gap-2 text-sm font-normal">
+		<span
+			className={cn(
+				"flex min-w-0 items-center gap-2 text-sm font-normal",
+				off && binding !== undefined && "text-muted-foreground",
+			)}
+		>
 			{/* Below `md` the header is gone, so each cell names its column with the icon. */}
 			<ColumnIcon className="size-3.5 shrink-0 text-muted-foreground md:hidden" aria-hidden />
-			<span className="sr-only">{column.label}: </span>
+			<span className={column.tier === "UNDECLARED" ? "shrink-0" : "sr-only"}>
+				{column.label}:{" "}
+			</span>
 			{binding !== undefined && (
 				<>
 					<CellModel model={model} />
-					{fallback && <DataHandlingMark tier="IN_HOUSE" />}
+					{off && <span className="sr-only"> (not used while practice reviews are off)</span>}
+					{otherTier && <DataHandlingMark tier={binding.dataHandlingTier} />}
 				</>
 			)}
 			{binding === undefined && (
@@ -497,7 +494,6 @@ function PurposeRow({
 	linked,
 	rowRef,
 	availableModels,
-	aiChoiceRequired,
 	ownProviderAllowed,
 	pendingWrites,
 	saveRevisions,
@@ -521,10 +517,7 @@ function PurposeRow({
 				className="items-center gap-3 px-4 py-3 hover:no-underline"
 			>
 				<span
-					className={cn(
-						"grid min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-2",
-						rowGrid(aiChoiceRequired),
-					)}
+					className={cn("grid min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-2", ROW_GRID)}
 				>
 					<span className="flex min-w-0 items-center gap-3">
 						<ModelKindMark purpose={purpose} size="md" label="none" />
@@ -533,12 +526,18 @@ function PurposeRow({
 						</span>
 					</span>
 					{cells.map((cell) => (
-						<span key={cell.column.label} className="min-w-0">
-							<TierCellView cell={cell} />
+						<span
+							key={cell.column.label}
+							className={cn(
+								"min-w-0",
+								cell.column.tier === "UNDECLARED" && "md:col-span-2 md:col-start-2 md:row-start-2",
+							)}
+						>
+							<TierCellView cell={cell} off={off} />
 						</span>
 					))}
 					{/* Last below `md` too, so the badge never squeezes the title beside it. */}
-					<span className="flex empty:hidden md:justify-end">
+					<span className="flex empty:hidden md:col-start-4 md:row-start-1 md:justify-end">
 						{status && <StatusBadge def={PURPOSE_STATUS_DEFS[status]} />}
 					</span>
 				</span>
@@ -554,8 +553,9 @@ function PurposeRow({
 						const target: BindingTarget = { purpose, tier };
 						const key = bindingTargetKey(target);
 						const binding = bindings.find((candidate) => candidate.dataHandlingTier === tier);
-						// Keep an unused assignment editable so the admin can clear it.
-						if (tier === "UNDECLARED" && aiChoiceRequired && binding === undefined) {
+						// No AI choice allows an undeclared model, so it serves no conversation. Keep an unused
+						// assignment editable so the admin can clear it.
+						if (tier === "UNDECLARED" && purpose === "CONVERSATION" && binding === undefined) {
 							return null;
 						}
 						return (
@@ -564,7 +564,6 @@ function PurposeRow({
 								target={target}
 								binding={binding}
 								availableModels={servingModels}
-								aiChoiceRequired={aiChoiceRequired}
 								ownProviderAllowed={ownProviderAllowed}
 								practiceReviewsOff={off}
 								pendingWrite={pendingWrites.get(key)}

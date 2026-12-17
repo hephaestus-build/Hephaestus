@@ -137,7 +137,7 @@ public final class ConsumerSubjectMath {
         }
         return switch (kind) {
             case GITHUB -> buildSubjectPrefix("github", "?/?") + ".>";
-            case GITLAB, SLACK, OUTLINE ->
+            case GITLAB, SLACK, OUTLINE, FIGMA ->
                 throw new UnsupportedOperationException("Installation-aware subject filter not yet supported for kind="
                         + kind + " (only GITHUB publishes installation events today)");
         };
@@ -156,6 +156,7 @@ public final class ConsumerSubjectMath {
             case GITLAB -> Optional.of("gitlab");
             case OUTLINE -> Optional.of("outline");
             case SLACK -> Optional.of("slack");
+            case FIGMA -> Optional.empty();
         };
     }
 

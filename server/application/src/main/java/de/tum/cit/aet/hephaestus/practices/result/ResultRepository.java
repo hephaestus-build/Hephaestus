@@ -178,6 +178,53 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("versionId") String versionId,
             @Param("ids") Collection<UUID> ids);
 
+    /**
+     * The latest review of the same item that the team mentor produced for {@code teamId} and that sealed before
+     * {@code reviewId}. A scan and a trial in between are skipped.
+     */
+    @Query(value = """
+        SELECT p.id AS id, p.sealed_at AS sealedAt FROM review c
+          JOIN review p ON p.workspace_id = c.workspace_id AND p.item_id = c.item_id AND p.id <> c.id
+        WHERE c.workspace_id = :workspaceId AND c.id = :reviewId AND c.sealed_at IS NOT NULL
+          AND p.audience = 'TEAM' AND p.audience_team_id = :teamId
+          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM' AND p.origin <> 'TRIAL'
+          AND p.sealed_at < c.sealed_at
+        ORDER BY p.sealed_at DESC, p.id DESC
+        LIMIT 1
+        """, nativeQuery = true)
+    Optional<SealedReview> findPreviousTeamReview(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
+
+    /**
+     * Every review of the item of {@code reviewId} that the team mentor produced for {@code teamId}, that review
+     * included, sealed or not. A scan and a trial are left out.
+     */
+    @Query(value = """
+        SELECT p.id FROM review c
+          JOIN review p ON p.workspace_id = c.workspace_id AND p.item_id = c.item_id
+        WHERE c.workspace_id = :workspaceId AND c.id = :reviewId
+          AND p.audience = 'TEAM' AND p.audience_team_id = :teamId
+          AND p.feedback_producer = 'TEAM' AND p.kind = 'ITEM' AND p.origin <> 'TRIAL'
+        """, nativeQuery = true)
+    List<UUID> findTeamReviewsOfItem(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
+
+    /** When the team mentor's review of {@code teamId} sealed; empty for another review or one not yet sealed. */
+    @Query(value = """
+        SELECT r.sealed_at FROM review r
+        WHERE r.workspace_id = :workspaceId AND r.id = :reviewId AND r.sealed_at IS NOT NULL
+          AND r.audience = 'TEAM' AND r.audience_team_id = :teamId
+          AND r.feedback_producer = 'TEAM' AND r.kind = 'ITEM' AND r.origin <> 'TRIAL'
+        """, nativeQuery = true)
+    Optional<Instant> findTeamReviewSeal(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("reviewId") UUID reviewId);
+
+    interface SealedReview {
+        UUID getId();
+
+        Instant getSealedAt();
+    }
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT r FROM Result r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Result> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);

@@ -195,7 +195,6 @@ export function commandList({
 				"Practice reviews",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices/reviews/overview", params }),
-				["approval", "feedback awaiting approval"],
 			);
 			page(
 				"practice-setup",
@@ -242,6 +241,12 @@ export function commandList({
 				"Team setup",
 				"Administration",
 				linkOptions({ to: "/w/$workspaceSlug/admin/teams", params }),
+			);
+			page(
+				"team-projects",
+				"Team projects",
+				"Administration",
+				linkOptions({ to: "/w/$workspaceSlug/admin/team-projects", params }),
 			);
 			if (isOwner) {
 				page(

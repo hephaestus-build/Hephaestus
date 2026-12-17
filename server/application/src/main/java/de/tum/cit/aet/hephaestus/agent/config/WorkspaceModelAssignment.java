@@ -68,7 +68,7 @@ public class WorkspaceModelAssignment implements ModelBindingSource {
     @Column(name = "purpose", nullable = false, length = 32)
     private ModelPurpose purpose;
 
-    // UNDECLARED serves members without a choice; it must not override an explicit privacy tier.
+    // Only team practice reviews can use an UNDECLARED assignment.
     @Enumerated(EnumType.STRING)
     @ColumnDefault("'UNDECLARED'")
     @Column(name = "data_handling_tier", nullable = false, length = 24)

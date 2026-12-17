@@ -6,6 +6,8 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
@@ -49,11 +51,16 @@ class ConversationAccessIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     private ConversationRepository conversationRepository;
 
+    @Autowired
+    private AccountDirectory accounts;
+
     private User member;
 
     @BeforeEach
     void setUp() {
         member = persistUser("mentor");
+        // Hephaestus answers nobody who has not chosen an AI.
+        accounts.setAiChoice(accountId(member), AiChoice.CLOUD);
     }
 
     private Workspace workspace(String slug) {
@@ -61,7 +68,7 @@ class ConversationAccessIntegrationTest extends AbstractWorkspaceIntegrationTest
         ensureOwnerMembership(workspace);
         workspace = workspaces.save(workspace);
         var connection = connections.save(LlmCatalogTestFixtures.connection(slug));
-        var model = models.save(LlmCatalogTestFixtures.model(connection, slug, "ask-model"));
+        var model = models.save(LlmCatalogTestFixtures.cloudModel(connection, slug, "ask-model"));
         bindings.save(LlmCatalogTestFixtures.conversationBinding(workspace, model));
         return workspace;
     }

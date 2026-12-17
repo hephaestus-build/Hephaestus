@@ -8,7 +8,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record FeedbackModeRollupDTO(
         int off,
         int onRequest,
-        int approveFirst,
         int automatic,
         int automaticWorkCopyOff,
         FeedbackMode defaultMode,

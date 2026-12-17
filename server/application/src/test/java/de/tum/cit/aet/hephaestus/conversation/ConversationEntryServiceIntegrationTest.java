@@ -3,11 +3,6 @@ package de.tum.cit.aet.hephaestus.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunRef;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRunStopReason;
-import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.conversation.adapter.ConversationPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -20,7 +15,6 @@ import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import jakarta.persistence.EntityManager;
 import java.sql.Types;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -73,9 +67,6 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     private ConversationTurnRepository turnRepository;
 
     @Autowired
-    private AgentRuns agentRuns;
-
-    @Autowired
     private ConversationContextPathBuilder paths;
 
     @Autowired
@@ -117,47 +108,6 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
     private JsonNode payload(ConversationEntry entry) {
         return Objects.requireNonNull(stored(entry).getPayload());
-    }
-
-    @Test
-    void shouldStopAQueuedDigestTurnAndItsRunWhenItsDigestIsErased() {
-        // A digest that an earlier release queued and never ran: no code creates one now, so the rows are built here.
-        AgentRunRef run = new TransactionTemplate(transactionManager)
-                .execute(status -> agentRuns.enqueue(
-                        workspace.getId(),
-                        AgentRunKind.DIGEST,
-                        AgentRunBand.BACKGROUND,
-                        "conversation:" + main.getId(),
-                        Duration.ofHours(1)));
-        // The deferred turn-run trigger needs the digest entry of a digest turn at commit, so both commit together.
-        ConversationEntry digest = new TransactionTemplate(transactionManager).execute(status -> {
-            ConversationTurn queued = turnRepository.saveAndFlush(new ConversationTurn(
-                    main,
-                    "weekly-digest:queued",
-                    ConversationTurn.Surface.SYSTEM,
-                    null,
-                    JsonNodeFactory.instance.arrayNode(),
-                    run.id(),
-                    Instant.now()));
-            return entries.append(
-                    workspace.getId(),
-                    main.getId(),
-                    new ConversationEntryDraft(
-                            ConversationEntry.Kind.DIGEST,
-                            ConversationEntry.Surface.SYSTEM,
-                            "Weekly digest",
-                            JsonNodeFactory.instance.objectNode(),
-                            queued.getId(),
-                            "weekly-digest:queued",
-                            null));
-        });
-        UUID turnId = Objects.requireNonNull(digest.getTurnId());
-
-        redaction.redact(List.of(digest.getId()));
-
-        assertThat(turnRepository.findById(turnId).orElseThrow().getStatus())
-                .isEqualTo(ConversationTurn.Status.STOPPED);
-        assertThat(agentRuns.find(run).orElseThrow().getStopReason()).isEqualTo(AgentRunStopReason.CANCELLED);
     }
 
     @Test
@@ -247,6 +197,44 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .hasSize(2)
                 .allSatisfy(copy -> assertThat(copy.isRedacted()).isTrue());
         assertThat(stored(asked.question()).getText()).isEqualTo("Deploy on Monday");
+    }
+
+    @Test
+    void shouldEraseTheReasoningOfARunningTurnWhenTheDeveloperEditsAMessageOfItsPathMeanwhile() {
+        ConversationTurnService.Submission asked = slackQuestion("Deploy on Friday", "2.3");
+        ConversationTurn running = claim(asked);
+        ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine");
+        ((ArrayNode) answer.path("message").path("content"))
+                .insert(
+                        0,
+                        JsonNodeFactory.instance
+                                .objectNode()
+                                .put("type", "thinking")
+                                .put("thinking", "Friday works."));
+
+        entries.editSlackMessage(workspace.getId(), main.getId(), "2.3", "Deploy on Monday");
+        ConversationEntry stored = ended(running, answer);
+
+        assertThat(payload(stored).toString()).doesNotContain("Friday").doesNotContain("\"thinking\"");
+        assertThat(stored.isRedacted()).isFalse();
+        assertThat(stored.getText()).isEqualTo("Fine");
+    }
+
+    @Test
+    void shouldKeepTheReasoningOfATurnWhenNoMessageOfItsPathWasEdited() {
+        ConversationTurnService.Submission asked = slackQuestion("Deploy on Friday", "2.4");
+        ObjectNode answer = ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine");
+        ((ArrayNode) answer.path("message").path("content"))
+                .insert(
+                        0,
+                        JsonNodeFactory.instance
+                                .objectNode()
+                                .put("type", "thinking")
+                                .put("thinking", "Friday works."));
+
+        ConversationEntry stored = ended(claim(asked), answer);
+
+        assertThat(payload(stored).toString()).contains("Friday works.");
     }
 
     @Test

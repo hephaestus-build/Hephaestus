@@ -792,6 +792,13 @@ class DatabaseRolesDatabaseTest {
                     Long.class);
             assertThat(asApplication.queryForObject("SELECT count(*) FROM auth_event WHERE id = ?", Long.class, id))
                     .isEqualTo(1L);
+            // The privacy journal reads each ID sequence that a fact can name, and erasure recovery moves it.
+            assertThat(asApplication.queryForObject("""
+                            SELECT count(*) > 0 AND bool_and(has_sequence_privilege(c.oid, 'SELECT')
+                                AND has_sequence_privilege(c.oid, 'UPDATE'))
+                            FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                            WHERE c.relkind = 'S' AND n.nspname = 'public'
+                            """, Boolean.class)).isTrue();
         }
     }
 

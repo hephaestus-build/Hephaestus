@@ -66,7 +66,43 @@ interface TeamDiscussionRepository extends Repository<TeamMessage, UUID> {
             @Param("teamId") UUID teamId,
             @Param("messageIds") Collection<UUID> messageIds);
 
+    /** A member's message of the team that still has its words and its author, with the review of its thread. */
+    @NativeQuery("""
+        SELECT m.id, t.review_id, m.thread_id, m.seq, m.author_account_id, m.body, m.created_at
+        FROM team_message m
+        JOIN team_thread t ON t.id = m.thread_id AND t.workspace_id = m.workspace_id AND t.team_id = m.team_id
+        WHERE m.workspace_id = :workspaceId AND m.team_id = :teamId AND m.id = :messageId AND m.kind = 'MEMBER'
+          AND m.redacted_at IS NULL AND m.body IS NOT NULL AND m.author_account_id IS NOT NULL
+        """)
+    Optional<QuestionRow> findQuestion(
+            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("messageId") UUID messageId);
+
+    /**
+     * The thread's messages before {@code seq} that show their words, newest first: a member's message with its words
+     * and its author, and a composed message of Hephaestus. A redacted message shows nothing.
+     */
+    @NativeQuery("""
+        SELECT m.id, m.seq, m.kind, m.body, m.created_at
+        FROM team_message m
+        WHERE m.workspace_id = :workspaceId AND m.team_id = :teamId AND m.thread_id = :threadId AND m.seq < :seq
+          AND m.redacted_at IS NULL AND m.body IS NOT NULL
+          AND ((m.kind = 'MEMBER' AND m.author_account_id IS NOT NULL) OR (m.kind <> 'MEMBER' AND m.status = 'COMPOSED'))
+        ORDER BY m.seq DESC
+        LIMIT :limit
+        """)
+    List<EarlierRow> findBefore(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") UUID teamId,
+            @Param("threadId") UUID threadId,
+            @Param("seq") long seq,
+            @Param("limit") int limit);
+
     record ThreadRow(UUID id, UUID teamId) {}
+
+    record QuestionRow(
+            UUID id, UUID reviewId, UUID threadId, long seq, long authorAccountId, String body, Instant createdAt) {}
+
+    record EarlierRow(UUID id, long seq, String kind, String body, Instant createdAt) {}
 
     record MessageRow(
             UUID id,

@@ -1,0 +1,79 @@
+name: Pinned images
+description: Loads digest-pinned Docker Hub images from the Actions cache, and pulls them with backoff on a miss; only main writes the cache
+inputs:
+  images:
+    description: Image references pinned by digest, one per line
+    required: true
+  cache:
+    description: "false for an image too large for the cache budget: every run pulls it with backoff"
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    # docs/contributor/ci-cd.mdx § Docker Hub images. Caches written on main are readable by every pull
+    # request, fork and merge group; after one fill no run asks a registry for these images.
+    - id: key
+      shell: bash
+      env:
+        IMAGES: ${{ inputs.images }}
+      run: |
+        set -euo pipefail
+        digest="$(printf '%s\n' "$IMAGES" | sed '/^[[:space:]]*$/d' | sort -u | sha256sum | cut -c1-16)"
+        echo "key=pinned-images-v1-$RUNNER_OS-$RUNNER_ARCH-$digest" >> "$GITHUB_OUTPUT"
+        echo "archive=$RUNNER_TEMP/pinned-images.tar" >> "$GITHUB_OUTPUT"
+    - id: restore
+      if: inputs.cache == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.archive }}
+        key: ${{ steps.key.outputs.key }}
+    - shell: bash
+      env:
+        IMAGES: ${{ inputs.images }}
+        ARCHIVE: ${{ steps.key.outputs.archive }}
+        HIT: ${{ steps.restore.outputs.cache-hit }}
+        SAVE: ${{ inputs.cache == 'true' && github.ref == 'refs/heads/main' }}
+      run: |
+        set -euo pipefail
+        mapfile -t images < <(printf '%s\n' "$IMAGES" | sed '/^[[:space:]]*$/d')
+        if [[ "$HIT" == true ]]; then
+          if docker load --quiet --input "$ARCHIVE" && docker image inspect "${images[@]}" > /dev/null 2>&1; then
+            rm -f "$ARCHIVE"
+            echo "Loaded ${#images[@]} pinned image(s) from the Actions cache"
+            exit 0
+          fi
+          rm -f "$ARCHIVE"
+          echo "::warning::The cached images could not be loaded under their pinned references; pulling them"
+        fi
+        for wait in 30 90 0; do
+          failed=0
+          for image in "${images[@]}"; do
+            docker image inspect "$image" > /dev/null 2>&1 || docker pull --quiet "$image" || failed=1
+          done
+          if [[ "$failed" == 0 ]]; then
+            break
+          fi
+          if [[ "$wait" == 0 ]]; then
+            echo "::error::A pinned image could not be pulled from the mirror or Docker Hub"
+            exit 1
+          fi
+          echo "::warning::A pinned image pull failed; the next attempt is in $wait s"
+          sleep "$wait"
+        done
+        if [[ "$SAVE" == true && "$HIT" != true ]]; then
+          # `docker save` drops the name of an image that a digest reference names, and a loaded image
+          # without a name answers to no reference. Saved by name and tag, it answers to the pinned one,
+          # but only in the containerd image store: the classic store loses the digest and pulls.
+          names=()
+          for image in "${images[@]}"; do
+            docker tag "$image" "${image%@*}"
+            names+=("${image%@*}")
+          done
+          docker save --output "$ARCHIVE" "${names[@]}"
+        fi
+    - if: inputs.cache == 'true' && github.ref == 'refs/heads/main' && steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.archive }}
+        key: ${{ steps.key.outputs.key }}

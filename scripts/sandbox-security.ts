@@ -52,6 +52,45 @@ export function containsCanary(bytes: Buffer, marker: string): boolean {
 	return false;
 }
 
+/** The replay's failures, which name a request by its method and path only. */
+async function replayFailures(artifacts: string): Promise<string[]> {
+	const text = await readFile(path.join(artifacts, "failures.json"), "utf8").catch(() => "[]");
+	const failures: unknown = JSON.parse(text);
+	assert.ok(Array.isArray(failures) && failures.every((failure) => typeof failure === "string"));
+	return failures;
+}
+
+// The frame of the runner's own source that its failed assertion names; each assertion there has one fixed message.
+const RUNNER_FRAME = /\/eval\/sandbox-security-runner\.ts:(?<line>\d+):\d+/u;
+
+/**
+ * The runner writes its report only after its own assertions pass. Without one, the error names where the runner
+ * stopped and the replay's failures: its raw output can carry the canary and stays in the retained evidence.
+ */
+export async function readQualification(
+	artifacts: string,
+	surface: string,
+): Promise<Record<string, unknown>> {
+	let report: string;
+	try {
+		report = await readFile(path.join(artifacts, "qualification.json"), "utf8");
+	} catch (error) {
+		if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
+			throw error;
+		}
+		const launcher = await readFile(path.join(artifacts, "launcher.log"), "utf8").catch(() => "");
+		const failures = await replayFailures(artifacts);
+		const line = RUNNER_FRAME.exec(launcher)?.groups?.line;
+		const where =
+			line === undefined ? "no runner line in its output" : `sandbox-security-runner.ts:${line}`;
+		throw new Error(
+			`Sandbox qualification: the ${surface} runner stopped before its checks, at ${where} (${launcher.split("\n").length} output lines)${failures.length === 0 ? "" : `. Replay failures: ${failures.join("; ")}`}`,
+			{ cause: error },
+		);
+	}
+	return asRecord(JSON.parse(report), "qualification");
+}
+
 async function audit(directory: string, marker: string): Promise<boolean> {
 	let found = false;
 	for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -305,15 +344,12 @@ async function qualify(image: string, applicationImage: string, reportPath?: str
 			}
 			// Do not attach the captured error: Node prints its raw streams with the cause.
 			const hit = await audit(artifacts, marker);
+			const posts = (await collector.count()) - previousPosts;
+			results.push({ case: surface, canaryHit: hit, posts });
+			const checks = await readQualification(artifacts, surface);
 			const requestHit = containsCanary(
 				await readFile(path.join(artifacts, "requests.json")),
 				marker,
-			);
-			const posts = (await collector.count()) - previousPosts;
-			results.push({ case: surface, canaryHit: hit, posts });
-			const checks = asRecord(
-				JSON.parse(await readFile(path.join(artifacts, "qualification.json"), "utf8")),
-				"qualification",
 			);
 			verifyCase(surface, completed, hit, requestHit, posts, checks);
 			process.stdout.write(`sandbox security: ${surface} passed\n`);

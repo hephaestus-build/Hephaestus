@@ -5,6 +5,10 @@ plugins {
 }
 
 repositories {
+    // The Maven Central mirror of server/settings.gradle.kts, for the same reason.
+    maven("https://maven-central.storage-download.googleapis.com/maven2/") {
+        name = "MavenCentralMirror"
+    }
     mavenCentral()
 }
 

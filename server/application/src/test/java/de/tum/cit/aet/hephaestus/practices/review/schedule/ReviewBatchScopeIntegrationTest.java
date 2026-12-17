@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.integration.core.item.Item;
 import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -141,7 +142,8 @@ class ReviewBatchScopeIntegrationTest extends BaseIntegrationTest {
                 properties,
                 Clock.fixed(now, ZoneOffset.UTC),
                 reviews,
-                spend);
+                spend,
+                ScanScopesFixtures.repositories());
 
         driver.advance(stopped);
 
