@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797492978047-1" author="hephaestus">
+        <sql>SET LOCAL lock_timeout = '5s'</sql>
+        <addColumn tableName="repository">
+            <column name="readers_generation" type="BIGINT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+        <rollback><dropColumn tableName="repository" columnName="readers_generation"/></rollback>
+    </changeSet>
+    <changeSet id="1797492978047-2" author="hephaestus">
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- Reconciliation can remove access without a webhook. The shared collaborator rows do not say
+-- which members relied on the removed permission. Invalidate before the monitor triggers run.
+CREATE FUNCTION public.invalidate_activity_listing() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'team_repository_permission' THEN
+        UPDATE public.repository SET readers_listed_at = NULL, readers_generation = readers_generation + 1
+        WHERE id = OLD.repository_id;
+    ELSIF TG_TABLE_NAME = 'team_membership' THEN
+        UPDATE public.repository AS r SET readers_listed_at = NULL, readers_generation = readers_generation + 1
+        WHERE r.id IN (SELECT p.repository_id FROM public.team_repository_permission AS p WHERE p.team_id = OLD.team_id);
+    ELSE
+        UPDATE public.repository SET readers_listed_at = NULL, readers_generation = readers_generation + 1
+        WHERE organization_id = OLD.organization_id;
+    END IF;
+    RETURN OLD;
+END
+$$;
+CREATE TRIGGER activity_team_access_removed BEFORE DELETE ON public.team_repository_permission
+    FOR EACH ROW EXECUTE FUNCTION public.invalidate_activity_listing();
+CREATE TRIGGER activity_team_member_removed BEFORE DELETE ON public.team_membership
+    FOR EACH ROW EXECUTE FUNCTION public.invalidate_activity_listing();
+CREATE TRIGGER activity_organization_member_removed BEFORE DELETE ON public.organization_membership
+    FOR EACH ROW EXECUTE FUNCTION public.invalidate_activity_listing();
+        ]]></sql>
+        <rollback>
+            <sql>
+                DROP TRIGGER activity_team_access_removed ON public.team_repository_permission;
+                DROP TRIGGER activity_team_member_removed ON public.team_membership;
+                DROP TRIGGER activity_organization_member_removed ON public.organization_membership;
+                DROP FUNCTION public.invalidate_activity_listing();
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

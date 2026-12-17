@@ -120,8 +120,11 @@ public interface RepositoryRepository extends JpaRepository<Repository, Long> {
 
     /** GitHub's ids of the repositories that an organization owns on one provider. */
     @Query("""
-            SELECT r.nativeId FROM Repository r
-            WHERE LOWER(r.organization.login) = LOWER(:login) AND r.provider.id = :providerId
+            SELECT r.nativeId FROM Repository r LEFT JOIN r.organization org
+            WHERE r.provider.id = :providerId
+              AND (LOWER(org.login) = LOWER(:login)
+                   OR LOCATE(CONCAT(LOWER(:login), '/'), LOWER(r.nameWithOwner)) = 1)
+            ORDER BY r.nativeId
             """)
     List<Long> findNativeIdsByOrganizationLogin(@Param("login") String login, @Param("providerId") Long providerId);
 

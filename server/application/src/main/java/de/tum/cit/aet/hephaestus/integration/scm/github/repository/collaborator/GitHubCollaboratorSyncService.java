@@ -106,7 +106,8 @@ public class GitHubCollaboratorSyncService {
     public record CollaboratorListing(
             Outcome outcome,
             List<ListedCollaborator> collaborators,
-            @Nullable Instant listedFrom, long generation) {
+            @Nullable Instant listedFrom,
+            long generation) {
 
         public enum Outcome {
             COMPLETE,
@@ -336,7 +337,8 @@ public class GitHubCollaboratorSyncService {
             return new CollaboratorListing(
                     internal ? CollaboratorListing.Outcome.NOT_LISTABLE : CollaboratorListing.Outcome.COMPLETE,
                     fetched,
-                    listedFrom, repository.getReadersGeneration());
+                    listedFrom,
+                    repository.getReadersGeneration());
         } catch (InstallationNotFoundException e) {
             // Re-throw to abort the entire sync operation
             observations.readersUnlisted(repositoryId);
@@ -409,8 +411,7 @@ public class GitHubCollaboratorSyncService {
         if (repository == null) {
             return new CollaboratorWrite(0, 0);
         }
-        // Stamping first takes the repository row lock: concurrent listings then replace the collaborators one after
-        // another, and each sees the rows that the one before it committed.
+        // Claim the generation before writing any user or collaborator.
         if (!observations.readersListed(repositoryId, listedFrom, generation)) return new CollaboratorWrite(0, 0);
         long providerId = Objects.requireNonNull(repository.getProvider().getId());
         Set<Long> syncedUserIds = new HashSet<>();

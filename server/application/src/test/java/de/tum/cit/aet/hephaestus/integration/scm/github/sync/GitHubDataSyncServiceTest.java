@@ -522,7 +522,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
-                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null, 0));
+                .thenReturn(
+                        new CollaboratorListing(CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null, 0));
 
         service.syncSyncTarget(syncTarget(null, null));
 

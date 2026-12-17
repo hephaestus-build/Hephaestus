@@ -309,7 +309,9 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
         AtomicInteger listingBackend = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<?> listing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                assertThat(observations.readersListed(repositoryId, Instant.now(), testRepository.getReadersGeneration())).isTrue();
+                assertThat(observations.readersListed(
+                                repositoryId, Instant.now(), testRepository.getReadersGeneration()))
+                        .isTrue();
                 listingBackend.set(
                         Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 stamped.countDown();

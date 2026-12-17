@@ -761,9 +761,25 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldStopCountingTeamReadersBeforeTheOrganizationIsLinked() {
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
+        String owner = "group-" + gitHubId;
+        jdbc.update("UPDATE repository SET name_with_owner = ? WHERE id = ?", owner + "/repo", repositoryId);
+        storedReader("former-" + repositoryId);
+        var removals = context.getBean(GitHubReaderRemovals.class);
+
+        removals.removedFromOrganization(providerId, readerId(1), owner + "-other");
+        assertThat(readersListed()).isTrue();
+        removals.removedFromOrganization(providerId, readerId(1), owner);
+        assertThat(readersListed()).isFalse();
+    }
+
+    @Test
     void shouldDiscardAListingWhenAccessEndsBetweenPages() {
         var removals = context.getBean(GitHubReaderRemovals.class);
-        long providerId = Objects.requireNonNull(IdentityProviderFixtures.gitHub(providers).getId());
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
         var sync = collaborators();
         serve(collaboratorsPage(
                 repositoryNativeId,

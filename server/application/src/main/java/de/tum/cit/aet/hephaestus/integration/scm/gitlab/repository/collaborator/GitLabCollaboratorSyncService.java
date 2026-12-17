@@ -160,8 +160,7 @@ public class GitLabCollaboratorSyncService {
             if (!admission.hold(read) || !workspaceLinkService.mayWriteRepository(scopeId, repository)) {
                 return null;
             }
-            // Stamping first takes the repository row lock: concurrent listings then replace the collaborators one
-            // after another, and each sees the rows that the one before it committed.
+            // Claim the generation before writing any user or collaborator.
             if (!observations.readersListed(repositoryId, listedFrom, repository.getReadersGeneration())) return 0;
             Set<Long> syncedUserIds = new HashSet<>();
             for (ListedCollaborator member : listed) {

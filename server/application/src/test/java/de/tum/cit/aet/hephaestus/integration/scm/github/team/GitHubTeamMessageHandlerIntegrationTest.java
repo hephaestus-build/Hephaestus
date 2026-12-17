@@ -281,14 +281,18 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
         applyInOneTransaction(loadPayload("team.repo.added_to_repository"));
         var permission = storedPermission(team).orElseThrow();
         long provider = required(gitProvider.getId());
-        var repository = repositoryRepository.findByNativeIdAndProviderId(998279771L, provider).orElseThrow();
+        var repository = repositoryRepository
+                .findByNativeIdAndProviderId(998279771L, provider)
+                .orElseThrow();
         transactionTemplate.executeWithoutResult(status -> assertThat(observations.readersListed(
                         required(repository.getId()), Instant.now(), repository.getReadersGeneration()))
                 .isTrue());
 
         permissionRepository.delete(permission);
 
-        var current = repositoryRepository.findByNativeIdAndProviderId(998279771L, provider).orElseThrow();
+        var current = repositoryRepository
+                .findByNativeIdAndProviderId(998279771L, provider)
+                .orElseThrow();
         assertThat(current.getReadersListedAt()).isNull();
         assertThat(current.getReadersGeneration()).isGreaterThan(repository.getReadersGeneration() + 1);
     }

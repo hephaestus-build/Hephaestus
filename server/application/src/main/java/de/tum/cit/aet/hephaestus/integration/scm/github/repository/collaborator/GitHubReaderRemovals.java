@@ -56,12 +56,10 @@ public class GitHubReaderRemovals {
      */
     public void teamAccessRemoved(@Nullable Long repositoryNativeId) {
         if (repositoryNativeId != null) {
-            providers
-                    .findId(IdentityProviderType.GITHUB, "https://github.com")
-                    .ifPresent(providerId -> {
-                        observations.invalidateReaderListings(providerId, List.of(repositoryNativeId), true);
-                        readers.recordRepositoryReadersStale(providerId, repositoryNativeId);
-                    });
+            providers.findId(IdentityProviderType.GITHUB, "https://github.com").ifPresent(providerId -> {
+                observations.invalidateReaderListings(providerId, List.of(repositoryNativeId), true);
+                readers.recordRepositoryReadersStale(providerId, repositoryNativeId);
+            });
         }
     }
 }
