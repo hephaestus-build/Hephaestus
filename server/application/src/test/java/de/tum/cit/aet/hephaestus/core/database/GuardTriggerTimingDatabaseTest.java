@@ -20,20 +20,41 @@ import org.junit.jupiter.api.Test;
  */
 @Tag("database")
 class GuardTriggerTimingDatabaseTest {
-    private static final Map<String, String> BEFORE_UPDATE_TRIGGERS = Map.of(
-            "account.account_status_narrows_authority",
-                    "raises the account generation by setting NEW.authority_generation",
-            "workspace.workspace_status_narrows_authority",
-                    "raises the workspace generation by setting NEW.authority_generation",
-            "workspace.trg_reserve_workspace_slug",
-                    "fires for a changed slug only, and a changed key column takes the stronger lock anyway",
-            "problem.problem_parent_touch", "locks the parent result before the problem row, parent first",
-            "llm_model.llm_model_own_call_pool", "gives the model its own call pool by setting NEW.call_pool_id",
-            "team_message.team_message_detach", "empties a detached message by setting NEW.body and NEW.redacted_at",
-            "workspace_llm_model.workspace_llm_model_own_call_pool",
-                    "gives the model its own call pool by setting NEW.call_pool_id",
-            "auth_event.trg_auth_event_block_mutation", "no foreign key references the table",
-            "config_audit_event.trg_config_audit_event_block_mutation", "no foreign key references the table");
+    private static final Map<String, String> BEFORE_UPDATE_TRIGGERS = Map.ofEntries(
+            Map.entry(
+                    "account.account_status_narrows_authority",
+                    "raises the account generation by setting NEW.authority_generation"),
+            Map.entry(
+                    "workspace.workspace_status_narrows_authority",
+                    "raises the workspace generation by setting NEW.authority_generation"),
+            Map.entry(
+                    "workspace.trg_reserve_workspace_slug",
+                    "fires for a changed slug only, and a changed key column takes the stronger lock anyway"),
+            Map.entry("problem.problem_parent_touch", "locks the parent result before the problem row, parent first"),
+            Map.entry(
+                    "llm_model.llm_model_own_call_pool",
+                    "gives the model its own call pool by setting NEW.call_pool_id"),
+            Map.entry(
+                    "team_message.team_message_detach",
+                    "empties a detached message by setting NEW.body and NEW.redacted_at"),
+            Map.entry(
+                    "workspace_llm_model.workspace_llm_model_own_call_pool",
+                    "gives the model its own call pool by setting NEW.call_pool_id"),
+            Map.entry("auth_event.trg_auth_event_block_mutation", "no foreign key references the table"),
+            Map.entry(
+                    "config_audit_event.trg_config_audit_event_block_mutation", "no foreign key references the table"),
+            Map.entry(
+                    "user.trg_user_keeps_erasure_tombstone",
+                    "keeps an erased person's tombstone by setting NEW.login and clearing the profile"),
+            Map.entry(
+                    "organization_membership.trg_organization_membership_skips_erased_user",
+                    "skips an erased person's row by returning NULL; no foreign key references the table"),
+            Map.entry(
+                    "team_membership.trg_team_membership_skips_erased_user",
+                    "skips an erased person's row by returning NULL; no foreign key references the table"),
+            Map.entry(
+                    "repository_collaborator.trg_repository_collaborator_skips_erased_user",
+                    "skips an erased person's row by returning NULL; no foreign key references the table"));
 
     /** BEFORE (2) ROW (1) triggers that fire on UPDATE (16), on parent tables; a partition repeats its parent's. */
     private static final String BEFORE_UPDATE_ROW_TRIGGERS = """

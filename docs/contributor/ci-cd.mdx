@@ -1715,7 +1715,8 @@ A commit from before an image was renamed or added published nothing under that 
   Then the drill proves the Slack path of a turn.
   It uses a Slack Web API fake in the same Pod network (`scripts/slack-fake.ts`).
   The server installs the app through its own OAuth callback against the fake.
-  A signed Events API message from the member's linked Slack identity must reach a turn in the same sandbox.
+  The drill checks that the server retires the app turn's sandbox and deletes its claim.
+  A signed Events API message from the member's linked Slack identity must start a turn in a new sandbox.
   The turn must end DONE, and the fake must receive the answer as `chat.postMessage` in the member's DM.
   This drill is the CI proof of a conversation answer in the app and in Slack. [End-to-end testing](./e2e-testing.mdx#conversation-turns) lists the stand-ins.
   After it, the same job runs `kubernetes-cluster.ts turn-removal` on the same release.

@@ -471,8 +471,8 @@ class MentorEffects {
     private void retract(List<Candidate> candidates, OwnerKind owner, long account) {
         Instant deadline = clock.instant().plus(ERASURE_DEADLINE);
         // A retract is dated when it is written, on the clock that a restore barrier is compared with. So one written
-        // after a lifted barrier runs, and a restore that repeats it repeats a delete, which is harmless. A future
-        // check() of a RETRACT must invert FOUND: the post being absent means the retract is done.
+        // after a lifted barrier runs, and a restore that repeats it repeats a delete, which is harmless. The restore
+        // check of a RETRACT inverts FOUND: the post being absent means the retract is done.
         Instant writtenAt = effects.databaseClock();
         for (Candidate original : candidates) {
             // A notice is never withdrawn: its key repeats, and a re-armed notice can stand for an earlier one that may

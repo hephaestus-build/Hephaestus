@@ -38,6 +38,14 @@ public class GitHubOrganizationProcessor {
         this.providerNamespaces = providerNamespaces;
     }
 
+    /** Memberships use the stored id of the organization on this provider. A membership event cannot create it. */
+    @Transactional(readOnly = true)
+    public @Nullable Long storedId(long nativeId, long providerId) {
+        return organizationRepository
+                .findIdByNativeIdAndProviderId(nativeId, providerId)
+                .orElse(null);
+    }
+
     /**
      * Process a GitHub organization DTO and persist it as an Organization entity.
      * Uses upsert pattern to handle both create and update scenarios.

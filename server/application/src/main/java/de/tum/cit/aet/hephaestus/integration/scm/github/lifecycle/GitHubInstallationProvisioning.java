@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationService;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.app.GitHubAppTokenService;
@@ -45,6 +46,7 @@ public class GitHubInstallationProvisioning {
 
     private final WorkspaceLocks workspaceLocks;
     private final UserRepository userRepository;
+    private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
 
     private final WorkspaceSlugService workspaceSlugService;
@@ -59,6 +61,7 @@ public class GitHubInstallationProvisioning {
             WorkspaceRoots workspaces,
             WorkspaceLocks workspaceLocks,
             UserRepository userRepository,
+            ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
             WorkspaceSlugService workspaceSlugService,
             PeopleRegistry people,
@@ -69,6 +72,7 @@ public class GitHubInstallationProvisioning {
         this.workspaces = workspaces;
         this.workspaceLocks = workspaceLocks;
         this.userRepository = userRepository;
+        this.erased = erased;
         this.identityProviders = identityProviders;
         this.workspaceSlugService = workspaceSlugService;
         this.people = people;
@@ -218,6 +222,12 @@ public class GitHubInstallationProvisioning {
             Long ownerAccountId;
             if (adminAccountId != null) {
                 ownerAccountId = adminAccountId;
+            } else if (accountId != null && erased.erased(githubProviderId(), accountId)) {
+                // An erased person's installation gets its workspace, but no human owner and no mirror profile (#6185).
+                log.info(
+                        "Created workspace without a human owner: reason=erasedOwner, installationId={}",
+                        installationId);
+                ownerAccountId = null;
             } else {
                 Long ownerUserId = syncGitHubUserForOwnership(installationId, accountId, login, accountKind, avatarUrl);
                 if (ownerUserId == null) {
@@ -293,18 +303,22 @@ public class GitHubInstallationProvisioning {
         return workspaces.create(slug, displayName, accountLogin, accountType, ownerAccountId);
     }
 
-    /** The account of a personal installation's GitHub user; an organization has no human owner account. */
+    /**
+     * The account of a personal installation's GitHub user. An organization has no human owner account, and neither has
+     * a person whose identity an erasure restricts or whose account is being erased.
+     */
     private @Nullable Long humanAccountOf(Long userId) {
         User owner = userRepository.findById(userId).orElseThrow();
         if (owner.getType() != User.Type.USER) {
             return null;
         }
-        return people.ensureHuman(
-                new PersonIdentity(
-                        Objects.requireNonNull(owner.getProvider().getId(), "Persisted SCM provider requires an id"),
-                        Long.toString(owner.getNativeId()),
-                        null),
-                owner.getName() == null ? owner.getLogin() : owner.getName());
+        var identity = new PersonIdentity(
+                Objects.requireNonNull(owner.getProvider().getId(), "Persisted SCM provider requires an id"),
+                Long.toString(owner.getNativeId()),
+                null);
+        return people.ensureHuman(identity, owner.getName() == null ? owner.getLogin() : owner.getName())
+                .account()
+                .orElse(null);
     }
 
     /**

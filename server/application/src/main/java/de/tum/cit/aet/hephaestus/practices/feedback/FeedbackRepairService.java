@@ -42,7 +42,6 @@ public class FeedbackRepairService implements FeedbackRepair {
     private final FeedbackVisibilityService visibility;
     private final FeedbackSendQueue queue;
     private final ObjectMapper mapper;
-    private final FeedbackRepairApproval approvals;
     private final FeedbackDeliveryPolicy policy;
     private final ReviewRepository reviews;
     private final ResultRepository results;
@@ -152,13 +151,11 @@ public class FeedbackRepairService implements FeedbackRepair {
                 ? mapper.convertValue(
                         observed, mapper.getTypeFactory().constructCollectionType(List.class, CopyReadback.class))
                 : List.of();
-        var stage = row.getState() == FeedbackState.AWAITING_APPROVAL
-                ? FeedbackRepairStatus.State.AWAITING_APPROVAL
-                : state.hasNonNull("stop")
-                                || row.getState() == FeedbackState.WITHHELD
-                                || row.getState() == FeedbackState.REJECTED
-                        ? FeedbackRepairStatus.State.STOPPED
-                        : readback.isEmpty() ? FeedbackRepairStatus.State.WAITING : FeedbackRepairStatus.State.READBACK;
+        var stage = state.hasNonNull("stop")
+                        || row.getState() == FeedbackState.WITHHELD
+                        || row.getState() == FeedbackState.REJECTED
+                ? FeedbackRepairStatus.State.STOPPED
+                : readback.isEmpty() ? FeedbackRepairStatus.State.WAITING : FeedbackRepairStatus.State.READBACK;
         return new FeedbackRepairStatus(row.getId(), stage, edits, readback);
     }
 
@@ -195,12 +192,6 @@ public class FeedbackRepairService implements FeedbackRepair {
         var state = (ObjectNode) row.getComposition().deepCopy();
         state.put("root", rootId.toString()).put("editOf", targetId.toString()).put("draftId", draftId);
         state.put("edits", edits + 1).put("latest", draft.id().toString());
-        var previous =
-                feedback.findByIdAndWorkspaceId(targetId, draft.workspaceId()).orElseThrow();
-        if (approvals.sameWords(previous, row)) {
-            String approvedId = previous.getComposition().path("approvalFrom").asString(targetId.toString());
-            state.put("approvalFrom", approvedId);
-        }
         row.setComposition(state);
         feedback.saveAndFlush(row);
         feedback.recordReplacement(draft.workspaceId(), draft.id(), targetId);

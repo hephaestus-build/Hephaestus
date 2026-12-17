@@ -30,8 +30,8 @@ class McpTrialOutput {
 
     McpSchema.CallToolResult result(TrialDTO trial, long account) {
         var workspace = WorkspaceContextHolder.getContext();
-        boolean detail = trials.mayReadDetail(workspace.id(), trial.id(), account);
+        var read = trials.forClient(workspace.id(), trial, account);
         access.requireCurrentAdmin(workspace.id(), workspace.slug(), account);
-        return McpTools.result(jsonMapper.convertValue(McpTrial.of(trial, detail), Map.class));
+        return McpTools.result(jsonMapper.convertValue(McpTrial.of(read), Map.class));
     }
 }

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestriction;
 import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionRepository;
+import de.tum.cit.aet.hephaestus.core.privacy.IdentityRestrictionService;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RowSweepAdmission;
 import de.tum.cit.aet.hephaestus.core.tenancy.TenancyBypass;
 import jakarta.persistence.EntityManager;
@@ -20,6 +21,7 @@ import jdk.jfr.Event;
 import jdk.jfr.Label;
 import jdk.jfr.Name;
 import org.jspecify.annotations.Nullable;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -47,16 +49,31 @@ public class DatabaseTestUtils {
 
     private final TransactionTemplate transactionTemplate;
     private final IdentityRestrictionRepository restrictions;
+    private final JdbcTemplate jdbc;
     private @Nullable String applicationTables;
 
     public DatabaseTestUtils(
-            PlatformTransactionManager transactionManager, IdentityRestrictionRepository restrictions) {
+            PlatformTransactionManager transactionManager,
+            IdentityRestrictionRepository restrictions,
+            JdbcTemplate jdbc) {
         this.restrictions = restrictions;
+        this.jdbc = jdbc;
         transactionTemplate = new TransactionTemplate(transactionManager);
         transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
+    /**
+     * Records an erasure restriction as an admitted erasure does: on the named provider row and on every equivalent
+     * one, because the erasure checks match a provider row exactly (#6185). Returns the named row's restriction.
+     */
     public UUID erase(long providerId, String userKey, @Nullable String teamKey) {
+        UUID named = restrict(providerId, userKey, teamKey);
+        for (long alias : IdentityRestrictionService.equivalentProviders(jdbc, providerId))
+            restrict(alias, userKey, teamKey);
+        return named;
+    }
+
+    private UUID restrict(long providerId, String userKey, @Nullable String teamKey) {
         var restriction = new IdentityRestriction();
         restriction.setProviderId(providerId);
         restriction.setProviderUserKey(userKey);

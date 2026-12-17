@@ -1,6 +1,6 @@
 display_information:
   name: Hephaestus
-  description: Hephaestus is an AI mentor that helps you grow in the engineering practices your team values. Ask about your feedback and recent work.
+  description: Hephaestus is an AI mentor. Ask about your team's practices in Slack. Ask in the app about your own work and feedback.
 
 features:
   app_home:
@@ -8,16 +8,16 @@ features:
     messages_tab_enabled: true
     messages_tab_read_only_enabled: false
   agent_view:
-    agent_description: Hephaestus is an AI mentor for the engineering practices your team values. In direct messages, it answers about your feedback and work.
+    agent_description: Hephaestus is an AI mentor. Ask about your team's ways of working here. Ask in the app about your own work and feedback.
     suggested_prompts:
-      - title: What needs attention?
-        message: What software project practice should I focus on next?
-      - title: Review my recent work
-        message: Review my recent pull requests, reviews, and issues.
-      - title: Check my reviews
-        message: How are my code reviews and review comments trending?
-      - title: Follow up
-        message: What feedback or project-practice issue should I revisit?
+      - title: Team practices
+        message: Which practices does our team follow?
+      - title: Working together
+        message: Which practices help us work together?
+      - title: Testing changes
+        message: What do our practices say about testing a change?
+      - title: Small changes
+        message: How can a team split a large change into smaller steps?
   bot_user:
     display_name: Hephaestus
     always_online: false

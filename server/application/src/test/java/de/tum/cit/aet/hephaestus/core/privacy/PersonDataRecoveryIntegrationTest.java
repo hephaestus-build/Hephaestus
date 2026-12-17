@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
@@ -3275,6 +3276,7 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 new RestoredOwnerContent(
                                         jdbc,
                                         beans.getBean(RestoredMessageDeletions.class),
+                                        beans.getBean(RestoredConversationDeletions.class),
                                         (owner, ids) -> {},
                                         beans.getBean(RestoredTeamWork.class),
                                         beans.getBean(RestoredTeamProjects.class)),

@@ -11,8 +11,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.dto.MemberReviewReadinessDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.ReviewReadinessBlocker;
-import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.workspace.spi.AiRefusalReason;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiReadiness;
@@ -48,7 +46,6 @@ public class MemberReviewReadinessService {
     private final MemberAiReadiness ai;
     private final PracticeRepository practices;
     private final PracticeItemOptions items;
-    private final WorkspaceReviewDefaultsProvider defaults;
 
     public MemberReviewReadinessDTO readiness(long workspaceId, long accountId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
@@ -59,11 +56,7 @@ public class MemberReviewReadinessService {
                 .distinct()
                 .sorted()
                 .toList();
-        var mode = defaults.rawDefaultFeedbackMode(workspaceId);
-        boolean approval = reviewing.stream()
-                .anyMatch(practice ->
-                        FeedbackModeResolver.effectiveModeOf(practice.practice(), mode) == FeedbackMode.APPROVE_FIRST);
-        return new MemberReviewReadinessDTO(blocker(workspace, accountId, !reviewing.isEmpty()), events, approval);
+        return new MemberReviewReadinessDTO(blocker(workspace, accountId, !reviewing.isEmpty()), events);
     }
 
     private @Nullable ReviewReadinessBlocker blocker(ReviewWorkspace workspace, long accountId, boolean anyPractice) {

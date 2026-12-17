@@ -620,7 +620,15 @@ The loop sends it again with large tool results reduced to their notes ([Tool re
 
 `ContextFolder` stages the turn's fixed documents at `/workspace/work` from the archive in its context response.
 It removes all contents of `/workspace/work` first.
-Pi session files stay outside that folder, as defined in the [workspace ABI](./agent/agent-workspace-abi.mdx#folder-layout).
+Pi builds the session in memory from the conversation ledger.
+After the server supplies a context, the sandbox serves no later run.
+This keeps scratch files and processes out of the next turn.
+
+In Slack the folder contains the workspace name and slug and the practice catalog.
+INDEX.md and FIELDS.md describe these documents.
+A grant can add only confirmed goals and agreements, earlier decisions, recent request status and results, and answer preferences.
+No current source supplies those records separately from excluded data.
+Slack turns have no item details or repository loads.
 
 Pi's `read` and `bash` tools then use local files.
 An indexed item document is fetched on its first read and staged as a complete file before Pi opens it.
@@ -772,7 +780,7 @@ The request has four parts, in this order:
 
 1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
    `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 15 KiB or less, because each model call sends them again.
-2. The tools. They are the same for each turn.
+2. The tools. Only app turns have `load_context`.
 3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.
 4. The situation (`ConversationSituation`). The loop adds it as the last message and never stores it.
 
@@ -787,10 +795,10 @@ A thread's path is the main conversation up to and including its parent entry, t
 
 A turn reads only the entries of the surfaces it can read (`ConversationTurn.Surface.readable()`, ADR 0123 decision 4).
 An app turn reads every surface.
-A Slack turn reads only Slack entries, and starts only at a summary written in Slack.
+A Slack turn reads only Slack entries.
 
-The path starts at the newest summary that the turn can read, at or before the leaf.
-For a thread, that is the newest summary at or before the parent.
+The path starts at the newest valid summary that Hephaestus wrote on the turn's own surface at or before the leaf.
+For a thread, that is the newest such summary at or before the parent.
 The path leaves out erased entries.
 An erased answer or tool result keeps a Pi skeleton, so no tool call loses its result.
 An erased question keeps its Pi entry id, so a summary that keeps the conversation from that question still finds its start.
@@ -921,7 +929,7 @@ The situation message gives these facts:
 
 A Slack turn's situation counts, dates and orders only Slack entries.
 It lists only threads with a Slack reply and does not say when a thread opened.
-Its documents give delivered conversation feedback without the words that an answer showed: that answer can be in the app.
+Its folder holds only the documents that [Context folder](#context-folder) lists for Slack.
 
 ### Context documents
 

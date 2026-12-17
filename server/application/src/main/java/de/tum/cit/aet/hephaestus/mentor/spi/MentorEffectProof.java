@@ -10,6 +10,12 @@ public interface MentorEffectProof {
     Optional<ObservationTarget> observationTarget(EffectRef claimed);
 
     /**
+     * What a restore check reads back for the effect, read-only and whatever its outcome; empty when the effect or a
+     * retract's original is gone.
+     */
+    Optional<RestoreReadback> restoreReadback(EffectRef ref);
+
+    /**
      * Whether the effect may render and write now, under the observation. It joins the caller's short, lock-capable
      * transaction and writes nothing: before render, and as the write fence's predicate inside {@code beginWrite}. There
      * it binds the stored owner and holds the guards of the request, the effect, the notice, the authority and the basis,

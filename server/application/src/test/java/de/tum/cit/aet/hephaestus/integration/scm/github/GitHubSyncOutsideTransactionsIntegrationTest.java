@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRep
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.framework.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.integration.core.graphql.FragmentMergingDocumentSource;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProofReason;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.StaleRepositoryMetadataException;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.issuetype.IssueTypeRepos
 import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
@@ -31,6 +33,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRep
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlSyncCoordinator;
@@ -43,6 +46,8 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.label.GitHubLabelProcess
 import de.tum.cit.aet.hephaestus.integration.scm.github.label.GitHubLabelSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.milestone.GitHubMilestoneProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.milestone.GitHubMilestoneSyncService;
+import de.tum.cit.aet.hephaestus.integration.scm.github.organization.GitHubOrganizationProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.github.organization.GitHubOrganizationSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositorySyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService.CollaboratorListing;
@@ -843,6 +848,139 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveAnErasedCollaboratorsRowUnchangedAndStoreNoRelationWhenGitHubListsThem() {
+        long providerId = Objects.requireNonNull(providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseThrow()
+                .getId());
+        long erasedNativeId = readerId(2);
+        long erasedUserId = Objects.requireNonNull(jdbc.queryForObject(
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                Long.class,
+                erasedNativeId,
+                providerId,
+                "late-edge-" + repositoryId));
+        // A relation that a sync racing the erasure stored: the erasure's frozen selection did not hold it.
+        jdbc.update(
+                "INSERT INTO repository_collaborator(repository_id,user_id,permission) VALUES (?,?,'WRITE')",
+                repositoryId,
+                erasedUserId);
+        jdbc.update(
+                "UPDATE \"user\" SET login='erased:'||id, name=NULL, email=NULL, avatar_url='', html_url='' WHERE id=?",
+                erasedUserId);
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                        + " VALUES (?,?,?,'','ERASED')",
+                UUID.randomUUID(),
+                providerId,
+                Long.toString(erasedNativeId));
+        String login = "collaborator-" + repositoryId;
+        String erased = """
+                {"permission":"ADMIN","node":{"id":"U_e%d","databaseId":%d,"login":"back-%d",
+                "avatarUrl":"https://avatars.example.com/e","name":"Erased Person","email":"erased@example.com",
+                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}
+                """.formatted(repositoryId, erasedNativeId, repositoryId);
+        serve(collaboratorsPage(
+                repositoryNativeId,
+                "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":2",
+                erased + "," + collaborator(login, 1)));
+
+        var sync = collaborators();
+        var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.COMPLETE);
+        assertThat(listing.collaborators())
+                .extracting(collaborator -> collaborator.user().databaseId())
+                .containsExactlyInAnyOrder(erasedNativeId, readerId(1));
+        int synced = sync.storeCollaborators(repositoryId, listing);
+
+        assertThat(synced).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+                        SELECT login='erased:'||id::text AND name IS NULL AND email IS NULL AND avatar_url='' AND html_url=''
+                        FROM "user" WHERE id=?
+                        """, Boolean.class, erasedUserId)).isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM repository_collaborator WHERE repository_id=? AND user_id=?",
+                        Long.class,
+                        repositoryId,
+                        erasedUserId))
+                .isZero();
+        assertThat(jdbc.queryForObject("""
+                        SELECT rc.permission FROM repository_collaborator rc JOIN "user" u ON u.id = rc.user_id
+                        WHERE rc.repository_id = ? AND u.login = ?
+                        """, String.class, repositoryId, login)).isEqualTo("WRITE");
+    }
+
+    @Test
+    void shouldNeitherCountNorKeepAnOrganizationMembershipTheDatabaseRefusedForAnErasure() {
+        long providerId = Objects.requireNonNull(providers
+                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
+                .orElseThrow()
+                .getId());
+        String organizationLogin = "erased-org-" + repositoryId;
+        long erasedNativeId = 9_600_000L + repositoryId;
+        long memberNativeId = 9_700_000L + repositoryId;
+        // A sync whose erasure check ran before the erasure committed reaches the database's refusal.
+        var organizations = organizationSync(mock(ErasedScmPeople.class));
+        serve(organizationListing(organizationLogin, erasedNativeId, memberNativeId));
+        Organization organization =
+                Objects.requireNonNull(organizations.syncOrganization(workspaceId, organizationLogin));
+        long organizationId = Objects.requireNonNull(organization.getId());
+        long erasedUserId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM \"user\" WHERE native_id=? AND provider_id=?", Long.class, erasedNativeId, providerId));
+        assertThat(memberships(organizationId)).contains(erasedUserId);
+        jdbc.update(
+                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                        + " VALUES (?,?,?,'','ERASED')",
+                UUID.randomUUID(),
+                providerId,
+                Long.toString(erasedNativeId));
+        assertThat(jdbc.update(
+                        "INSERT INTO organization_membership(organization_id,user_id,role) VALUES (?,?,'ADMIN')"
+                                + " ON CONFLICT (organization_id,user_id) DO UPDATE SET role=EXCLUDED.role",
+                        organizationId,
+                        erasedUserId))
+                .as("the trigger skips the row")
+                .isZero();
+
+        serve(organizationListing(organizationLogin, erasedNativeId, memberNativeId));
+        organizations.syncOrganization(workspaceId, organizationLogin);
+
+        long memberUserId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM \"user\" WHERE native_id=? AND provider_id=?", Long.class, memberNativeId, providerId));
+        assertThat(memberships(organizationId))
+                .as("the refused row is not kept, so stale removal deletes the stored one")
+                .containsExactly(memberUserId);
+    }
+
+    private static String organizationListing(String login, long... memberNativeIds) {
+        StringBuilder edges = new StringBuilder();
+        for (long nativeId : memberNativeIds) {
+            if (!edges.isEmpty()) edges.append(',');
+            edges.append("""
+                    {"role":"MEMBER","node":{"id":"U_%d","databaseId":%d,"login":"member-%d",
+                    "avatarUrl":"https://avatars.example.com/m","name":"A Member","email":null,
+                    "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}
+                    """.formatted(nativeId, nativeId, nativeId));
+        }
+        long organizationNativeId = (login.hashCode() & 0x7fffffffL) + 1L;
+        return """
+                {"data":{%s,"organization":{"__typename":"Organization","id":"O_%d","databaseId":%d,"login":"%s",
+                "name":"Erased Org","description":null,"avatarUrl":"https://avatars.example.com/o",
+                "url":"https://github.com/%s","email":null,"websiteUrl":null,
+                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z",
+                "membersWithRole":{"totalCount":%d,"pageInfo":{"hasNextPage":false,"endCursor":null},"edges":[%s]}}}}
+                """.formatted(
+                RATE_LIMIT, organizationNativeId, organizationNativeId, login, login, memberNativeIds.length, edges);
+    }
+
+    private List<Long> memberships(long organizationId) {
+        return jdbc.query(
+                "SELECT user_id FROM organization_membership WHERE organization_id=?",
+                (rs, row) -> rs.getLong(1),
+                organizationId);
+    }
+
+    @Test
     void shouldAskGitHubWithNoTransactionOpenAndStoreTheIssueTypes() {
         Organization organization = organization();
         serve(issueTypePage(false, "IT_bug-" + organization.getId(), "Bug"));
@@ -925,6 +1063,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         clients,
                         context.getBean(GitHubTeamProcessor.class),
                         context.getBean(GitHubUserProcessor.class),
+                        context.getBean(ErasedScmPeople.class),
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
@@ -967,9 +1106,26 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(RepositoryObservationStore.class),
                         clients,
                         context.getBean(GitHubUserProcessor.class),
+                        context.getBean(ErasedScmPeople.class),
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
+                        context.getBean(TransactionTemplate.class)));
+    }
+
+    private GitHubOrganizationSyncService organizationSync(ErasedScmPeople erasure) {
+        return transactional(
+                GitHubOrganizationSyncService.class,
+                new GitHubOrganizationSyncService(
+                        clients,
+                        context.getBean(GitHubOrganizationProcessor.class),
+                        context.getBean(GitHubUserProcessor.class),
+                        erasure,
+                        context.getBean(OrganizationMembershipRepository.class),
+                        context.getBean(GitHubSyncProperties.class),
+                        context.getBean(GitHubExceptionClassifier.class),
+                        context.getBean(GitHubGraphQlSyncCoordinator.class),
+                        context.getBean(IdentityProviderLookup.class),
                         context.getBean(TransactionTemplate.class)));
     }
 

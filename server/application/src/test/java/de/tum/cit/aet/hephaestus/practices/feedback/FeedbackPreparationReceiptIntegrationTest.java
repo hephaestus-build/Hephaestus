@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -493,15 +492,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldRequireApprovalWithoutQueueingAPostWhenTheCurrentPolicyRequiresIt() {
-        when(gate.requiresApproval(any())).thenReturn(true);
-        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false)));
-        assertThat(current().getState()).isEqualTo(FeedbackState.AWAITING_APPROVAL);
-        assertThat(children()).hasSize(1);
-        assertThat(sends.findById(feedbackId)).isEmpty();
-    }
-
-    @Test
     void shouldPrepareTheCheckedPackageWhenAnAnswerArrivesAfterComposition() {
         var concerns = twoProblems();
         var draft = twoNotes(feedbackId, concerns);
@@ -875,7 +865,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                             new FeedbackCheckFacts(0, 0, true, permittedNow, true, true, incorrect, true, true, false));
                 })
                 .when(gate)
-                .evaluate(any(), any(), anyBoolean());
+                .evaluate(any(), any());
     }
 
     private FeedbackDraft draftFor(Result result, FeedbackPackage composition) {
@@ -1222,13 +1212,12 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldShowTheDigestOnlyWhileStaffCanDecideTheFeedback() {
+    void shouldHideTheDigestOfPreparedAndHistoricallyWithheldFeedback() {
         permitStaffBasis();
-        when(gate.requiresApproval(any())).thenReturn(true);
         var awaiting = compositionDraft(FeedbackPackageFixtures.raised(supportingResult.getId()));
         store.prepareAll(workspace.getId(), reviewId, List.of(awaiting));
         assertThat(staffReads.detail(workspace.getId(), awaiting.id()).contentDigest())
-                .isEqualTo(digests.current(workspace.getId(), awaiting.id()));
+                .isNull();
 
         // Recreate a historical stop on the prepared rows.
         inTransaction(() -> {

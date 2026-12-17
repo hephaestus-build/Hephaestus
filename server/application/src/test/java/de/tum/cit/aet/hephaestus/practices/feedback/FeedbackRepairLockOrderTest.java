@@ -42,7 +42,6 @@ class FeedbackRepairLockOrderTest {
                 mock(FeedbackVisibilityService.class),
                 mock(FeedbackSendQueue.class),
                 JsonMapper.builder().build(),
-                mock(FeedbackRepairApproval.class),
                 mock(FeedbackDeliveryPolicy.class),
                 reviews,
                 results,

@@ -3,18 +3,39 @@ package de.tum.cit.aet.hephaestus.conversation;
 import java.util.Collection;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 @Service
 @RequiredArgsConstructor
 public class ConversationTurnContextStore {
     private final ConversationTurnService turns;
     private final ConversationBasis basis;
+    private final ConversationRepository conversations;
+    private final PersonalContextGrant personalContextGrant;
 
-    public ConversationTurn require(long workspaceId, UUID turnId) {
-        return turns.require(workspaceId, turnId);
+    /** Checks whether the person granted this turn's audience access to personal context. */
+    public interface PersonalContextGrant {
+        boolean allowsPersonalContext(
+                long workspaceId, long accountId, String requestId, ConversationAudience audience);
+    }
+
+    @Transactional
+    public boolean hasPersonalContextGrant(long workspaceId, UUID turnId) {
+        var turn = turns.require(workspaceId, turnId);
+        long accountId = turn.getAccountId();
+        return conversations
+                .findMainAudience(workspaceId, accountId)
+                .map(audience -> personalContextGrant.allowsPersonalContext(
+                        workspaceId, accountId, turn.getRequestId(), audience))
+                .orElse(false);
+    }
+
+    public @Nullable JsonNode admission(long workspaceId, UUID turnId) {
+        return turns.require(workspaceId, turnId).getAdmission();
     }
 
     /** Whether the turn reads the entries of every surface ({@link ConversationTurn.Surface#readsEverySurface}). */

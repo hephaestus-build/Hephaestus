@@ -255,6 +255,19 @@ void test("the host reads the context the worker serves", async () => {
 	}
 });
 
+void test("the host defaults to restricted access when the worker omits loadContext", async () => {
+	const served = contract("context.response.json");
+	assert.ok(isRecord(served));
+	const { loadContext: _loadContext, ...restricted } = served;
+	const worker = await fakeWorker([{ status: 200, body: restricted }]);
+	try {
+		const context = await worker.api.context();
+		assert.equal(context.loadContext, false);
+	} finally {
+		worker.close();
+	}
+});
+
 void test("a 409 without a stop means the attempt lost its lease, on every call", async () => {
 	const worker = await fakeWorker([{ status: 409 }, { status: 409 }, { status: 409 }]);
 	try {

@@ -221,6 +221,37 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    /** A restore reads back an effect's own post, and for its retract the post that the retract removes. */
+    @Test
+    void shouldNameThePostThatARestoreReadsBackForAnEffectAndForItsRetract() {
+        ask(message());
+        UUID notice = notice();
+        settle(notice, new EffectOutcome.Delivered("1700000001.000100"));
+        UUID retract = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                    owners.ofJob(account);
+                    return effects.retractPersonal(account);
+                }))
+                .getFirst()
+                .retract()
+                .effectId();
+        var row = effect(noticeKey());
+        var proofs = proofs(Duration.ZERO);
+
+        assertThat(proofs.restoreReadback(new EffectRef(notice))).hasValueSatisfying(read -> {
+            assertThat(read.kind()).isEqualTo(EffectKind.RETENTION_NOTICE);
+            assertThat(read.marker()).isEqualTo(row.get("marker"));
+            assertThat(read.providerRef()).isNull();
+            assertThat(read.route().fingerprint()).isEqualTo(row.get("route_fingerprint"));
+        });
+        assertThat(proofs.restoreReadback(new EffectRef(retract))).hasValueSatisfying(read -> {
+            assertThat(read.kind()).isEqualTo(EffectKind.RETRACT);
+            assertThat(read.marker()).isEqualTo(row.get("marker"));
+            assertThat(read.providerRef()).isEqualTo("1700000001.000100");
+            assertThat(read.route().fingerprint()).isEqualTo(row.get("route_fingerprint"));
+        });
+        assertThat(proofs.restoreReadback(new EffectRef(UUID.randomUUID()))).isEmpty();
+    }
+
     @Test
     void shouldRefuseAnEffectThatAlreadyHasAnOutcome() {
         String message = message();

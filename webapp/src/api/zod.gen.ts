@@ -1060,7 +1060,6 @@ export const zFeedbackAccountRef = z.object({
 export const zFeedbackCardCopyState = z.enum([
 	"NONE",
 	"STAGED",
-	"APPROVAL_REQUIRED",
 	"POSTING",
 	"READBACK_FAILED",
 	"POSTED",
@@ -1178,10 +1177,6 @@ export const zFeedbackDecisionReason = z.enum([
 
 export const zCreateFeedbackDecisionRequest = z.object({
 	action: zFeedbackDecisionAction,
-	contentDigest: z
-		.string()
-		.regex(/^[0-9a-f]{64}$/)
-		.optional(),
 	note: z.string().min(0).max(500).optional(),
 	reasonCode: zFeedbackDecisionReason.optional(),
 });
@@ -4204,18 +4199,6 @@ export const zCardCommand = z.discriminatedUnion("state", [
 ]);
 
 /**
- * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
- * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
- */
-export const zApprovalRequiredCard = z.object({
-	allowedCommands: z.array(zCardCommandKind),
-	copyState: z.enum(["APPROVAL_REQUIRED"]),
-	item: zItemRef,
-	pendingCommand: zCardCommand.optional(),
-	revision: z.string(),
-});
-
-/**
  * A composed copy whose first write did not start by its deadline; its words are kept.
  */
 export const zDeadlinePassedCard = z.object({
@@ -4716,10 +4699,6 @@ export const zReviewExcludedFile = z.object({
 });
 
 export const zReviewFeedbackCounts = z.object({
-	awaitingApproval: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	delivered: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -4874,11 +4853,6 @@ export const zReviewOrigin = z.string();
  * Feedback by delivery state. A count read from 1 to 4 reviews is null
  */
 export const zReviewOverviewFeedbackCounts = z.object({
-	awaitingApproval: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
 	delivered: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -5067,7 +5041,6 @@ export const zReviewReadinessBlocker = z.enum([
  * Whether and how the workspace reviews one member's work, from the rules that start and admit a review.
  */
 export const zMemberReviewReadiness = z.object({
-	approvalBeforePosting: z.boolean(),
 	blocker: zReviewReadinessBlocker.nullable(),
 	events: z.array(z.string()),
 });
@@ -6253,6 +6226,7 @@ export const zSlackUserWorkspacePreferences = z.object({
 	channelMessagesAllowed: z.boolean().optional(),
 	paused: z.boolean(),
 	personalContext: zSlackPersonalContext,
+	slackAccountConnected: z.boolean(),
 	slackTeamId: z.string(),
 	slackTeamName: z.string().optional(),
 	workspaceName: z.string(),
@@ -8988,7 +8962,6 @@ export const zWriteStartedCard = z.object({
 export const zFeedbackCard = z.discriminatedUnion("copyState", [
 	zNoCopyCard.extend({ copyState: z.literal("NONE") }),
 	zStagedCard.extend({ copyState: z.literal("STAGED") }),
-	zApprovalRequiredCard.extend({ copyState: z.literal("APPROVAL_REQUIRED") }),
 	zWriteStartedCard.extend({ copyState: z.literal("POSTING") }),
 	zWriteStartedCard.extend({ copyState: z.literal("READBACK_FAILED") }),
 	zPostedCard.extend({ copyState: z.literal("POSTED") }),

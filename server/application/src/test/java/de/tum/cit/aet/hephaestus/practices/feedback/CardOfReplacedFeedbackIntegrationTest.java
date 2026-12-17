@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
@@ -866,7 +865,7 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
                         Instant.now(),
                         new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false)))
                 .when(gate)
-                .evaluate(any(), any(), anyBoolean());
+                .evaluate(any(), any());
 
         run();
 

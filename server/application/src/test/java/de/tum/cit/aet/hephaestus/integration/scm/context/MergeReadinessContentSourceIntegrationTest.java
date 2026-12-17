@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agent.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -473,7 +474,13 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
 
         ((MergeReadinessContentSource) transactional.getProxy())
                 .contribute(
-                        new ConversationContextRequest(workspace.getId(), accountId(student), UUID.randomUUID(), null),
+                        new ConversationContextRequest(
+                                workspace.getId(),
+                                accountId(student),
+                                UUID.randomUUID(),
+                                null,
+                                Access.FULL,
+                                ConversationContextRequest.Sources.NONE),
                         files);
 
         assertThat(pages.get()).isEqualTo(2);
@@ -897,7 +904,12 @@ class MergeReadinessContentSourceIntegrationTest extends AbstractWorkspaceIntegr
         Map<String, byte[]> files = new HashMap<>();
         source.contribute(
                 new ConversationContextRequest(
-                        workspaceId, workspaceMembershipService.accountIdForUser(developerId), UUID.randomUUID(), null),
+                        workspaceId,
+                        workspaceMembershipService.accountIdForUser(developerId),
+                        UUID.randomUUID(),
+                        null,
+                        Access.FULL,
+                        ConversationContextRequest.Sources.NONE),
                 files);
         return objectMapper.readTree(Objects.requireNonNull(files.get(MergeReadinessContentSource.OUTPUT_KEY)));
     }

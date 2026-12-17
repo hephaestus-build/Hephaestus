@@ -47,6 +47,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -159,6 +160,45 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 .as("the complete listing grants the member and removes whom it no longer lists")
                 .containsExactly(tuple("student", RepositoryCollaborator.Permission.WRITE));
         verify(observations).readersListed(eq(11L), notNull(), eq(0L));
+    }
+
+    /** An erasure admitted between the first check and the mirror lookup leaves no row: the listing stays complete. */
+    @Test
+    void shouldKeepTheListingCompleteWhenAMemberIsErasedBetweenTheCheckAndTheLookup() {
+        Repository project = project();
+        when(observations.readersListed(eq(11L), notNull(), eq(0L))).thenReturn(true);
+        User student = user(21L, "student");
+        List<RepositoryCollaborator> stored = stored(project);
+        GitLabUserService users = mock(GitLabUserService.class);
+        when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(10L)))
+                .thenAnswer(invocation -> "student"
+                                .equals(invocation
+                                        .<GitLabUserLookup>getArgument(0)
+                                        .username())
+                        ? student
+                        : null);
+        // The late member is not erased at the first check, and erased by the time the lookup finds no row.
+        var lateChecks = new AtomicInteger();
+        when(users.isErased(any(GitLabUserLookup.class), eq(10L)))
+                .thenAnswer(invocation -> "late"
+                                .equals(invocation
+                                        .<GitLabUserLookup>getArgument(0)
+                                        .username())
+                        && lateChecks.incrementAndGet() > 1);
+        when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(page(STUDENT, """
+                {"user":{"id":"gid://gitlab/User/24","username":"late","name":"Late","avatarUrl":null,
+                 "webUrl":"https://gitlab.example.test/late","bot":false},
+                 "accessLevel":{"stringValue":"DEVELOPER","integerValue":30}}
+                """)));
+
+        var result = service(users).syncCollaboratorsForRepository(2L, project);
+
+        assertThat(result).isEqualTo(SyncResult.completed(1));
+        assertThat(lateChecks.get()).isEqualTo(2);
+        assertThat(stored)
+                .extracting(collaborator -> collaborator.getUser().getLogin())
+                .as("the student is granted and the erased member is left out")
+                .containsExactly("student");
     }
 
     @ParameterizedTest(name = "{index}: {0}")

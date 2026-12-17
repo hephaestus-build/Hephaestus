@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.RestoreReadback;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -113,6 +114,28 @@ public class MentorEffectProofs implements MentorEffectProof {
             return actions.leaseEpoch(open.getWorkspaceId(), action)
                     .map(lease -> new ObservationTarget(
                             claimed, route(open), open.getKind(), lease, open.getScopeReaderEpoch()));
+        }));
+    }
+
+    @Override
+    public Optional<RestoreReadback> restoreReadback(EffectRef ref) {
+        return Objects.requireNonNull(reads.execute(status -> {
+            @Nullable EffectOwner owner = effects.ownerOf(ref.effectId()).orElse(null);
+            if (owner == null) return Optional.<RestoreReadback>empty();
+            bind(owner);
+            String ownerKind = owner.getOwnerKind();
+            @Nullable
+            MentorEffect effect = effects.effectOf(ref.effectId(), ownerKind).orElse(null);
+            if (effect == null) return Optional.<RestoreReadback>empty();
+            Route route = route(effect);
+            if (effect.getKind() != EffectKind.RETRACT) {
+                return Optional.of(new RestoreReadback(effect.getKind(), route, effect.getMarker(), null));
+            }
+            // A retract has its original's owner, so the same binding reads the original.
+            return Optional.ofNullable(effect.getRetractsEffectId())
+                    .flatMap(original -> effects.effectOf(original, ownerKind))
+                    .map(original -> new RestoreReadback(
+                            EffectKind.RETRACT, route, original.getMarker(), original.getOutcomeProviderRef()));
         }));
     }
 

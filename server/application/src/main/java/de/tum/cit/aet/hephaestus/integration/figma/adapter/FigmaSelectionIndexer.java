@@ -58,6 +58,11 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             "shape", TEXT_KEYS,
             "text", TEXT_KEYS,
             "connector", Set.of("id", "kind", "parent", "text", "from", "to"));
+    /** A note names the table cell under its centre, when the plugin found exactly one. */
+    private static final Set<String> PLACED = Set.of("cell");
+
+    private static final Map<String, Set<String>> OPTIONAL_KEYS =
+            Map.of("sticky", PLACED, "shape", PLACED, "text", PLACED);
     /** A stamp carries no text and no relation, so leaving it out leaves the text and its relations whole. */
     private static final String STAMP = "STAMP";
 
@@ -96,15 +101,16 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         var byId = new HashMap<String, JsonNode>();
         for (JsonNode element : elements) {
             if (!element.isObject()) throw refused(SnapshotRefusal.MALFORMED);
-            @Nullable Set<String> keys = ELEMENT_KEYS.get(string(element, "kind"));
+            String kind = string(element, "kind");
+            @Nullable Set<String> keys = ELEMENT_KEYS.get(kind);
             if (keys == null) throw refused(SnapshotRefusal.UNSUPPORTED_CONTENT);
-            requireKeys(element, keys);
+            requireKeys(element, keys, OPTIONAL_KEYS.getOrDefault(kind, Set.of()));
             String id = string(element, "id");
             if (!ELEMENT_ID.matcher(id).matches()
                     || id.length() > SnapshotIndex.Element.MAX_ID_LENGTH
                     || byId.putIfAbsent(id, element) != null) throw refused(SnapshotRefusal.MALFORMED);
         }
-        var names = Names.of(elements);
+        var names = Names.of(elements, byId);
         var budget = new HeaderBudget();
         var indexed = new ArrayList<SnapshotIndex.Element>();
         var seen = new HashSet<String>();
@@ -147,13 +153,16 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
      * header. Read once for each element, before any element is built, so a long text costs its length once however
      * many connectors end at it or cells it heads.
      */
-    private record Names(Map<String, String> ends, Map<String, String> headers) {
-        static Names of(JsonNode elements) {
+    private record Names(Map<String, String> ends, Map<String, String> headers, Map<String, Integer> placed) {
+        static Names of(JsonNode elements, Map<String, JsonNode> byId) {
             var ends = new HashMap<String, String>();
             var headers = new HashMap<String, String>();
+            var placed = new HashMap<String, Integer>();
             for (JsonNode element : elements) {
                 String id = string(element, "id");
                 String kind = string(element, "kind");
+                @Nullable String cell = placedIn(element, byId);
+                if (cell != null) placed.merge(cell, 1, Integer::sum);
                 String words = switch (kind) {
                     case "section" -> string(element, "name");
                     case "table" -> "";
@@ -166,7 +175,7 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
                 String header = FigmaText.jsTrim(first);
                 if ("cell".equals(kind) && !header.isEmpty()) headers.put(id, header);
             }
-            return new Names(ends, headers);
+            return new Names(ends, headers, placed);
         }
 
         /** A connector end, by its element's first line. An end without an element holds no content. */
@@ -214,12 +223,47 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
             }
             case "cell" -> cell(element, id, parent, byId, names, budget);
             case "connector" -> connector(element, id, parent, byId, names);
-            default -> {
-                String name = textName(kind);
-                yield new SnapshotIndex.Element(
-                        id, "figma." + kind, name, parent, prefixed(name, string(element, "text")));
-            }
+            default -> note(element, id, kind, parent, byId, names, budget);
         };
+    }
+
+    /** A placed note: its name and the label of the cell it sits in, each line counted against the header budget. */
+    private static SnapshotIndex.Element note(
+            JsonNode element,
+            String id,
+            String kind,
+            @Nullable String parent,
+            Map<String, JsonNode> byId,
+            Names names,
+            HeaderBudget budget) {
+        String text = string(element, "text");
+        String name = textName(kind);
+        @Nullable String cellId = placedIn(element, byId);
+        @Nullable JsonNode cell = cellId == null ? null : byId.get(cellId);
+        if (cell != null) {
+            String tableId = string(cell, "parent");
+            @Nullable JsonNode table = byId.get(tableId);
+            if (table == null || !"table".equals(string(table, "kind"))) throw refused(SnapshotRefusal.MALFORMED);
+            name += " in "
+                    + cellLabel(
+                            table,
+                            tableId,
+                            count(cell, "row"),
+                            count(cell, "column"),
+                            names,
+                            FigmaText.lines(text).size(),
+                            budget);
+        }
+        return new SnapshotIndex.Element(id, "figma." + kind, name, parent, prefixed(name, text));
+    }
+
+    /** The cell a note names, which must be a cell of this document. */
+    private static @Nullable String placedIn(JsonNode element, Map<String, JsonNode> byId) {
+        if (!element.has("cell")) return null;
+        String cell = string(element, "cell");
+        @Nullable JsonNode placed = byId.get(cell);
+        if (placed == null || !"cell".equals(string(placed, "kind"))) throw refused(SnapshotRefusal.MALFORMED);
+        return cell;
     }
 
     private static String textName(String kind) {
@@ -251,8 +295,12 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
         String text = string(element, "text");
         String label = cellLabel(
                 table, parent, row, column, names, FigmaText.lines(text).size(), budget);
-        // An empty position whose capture is complete is the single line FigmaText.EMPTY, so a gap can be cited.
-        List<String> lines = text.isEmpty() ? List.of(FigmaText.EMPTY) : prefixed(label, text);
+        // An empty position whose capture is complete is one line that names it, so a gap can be cited. Notes on it are
+        // their own elements, and the line says how many there are.
+        int notes = names.placed().getOrDefault(id, 0);
+        List<String> lines = text.isEmpty() && notes > 0
+                ? List.of(label + ": (no text of its own; " + plural(notes, "note") + " on it)")
+                : prefixed(label, text);
         return new SnapshotIndex.Element(id, "figma.cell", label, parent, lines);
     }
 
@@ -312,8 +360,14 @@ public class FigmaSelectionIndexer implements SnapshotIndexer {
 
     /** Exactly these keys: a missing one is malformed, an unpublished one is an unknown field. */
     private static void requireKeys(JsonNode object, Set<String> keys) {
+        requireKeys(object, keys, Set.of());
+    }
+
+    /** The required keys, and any of the optional ones. */
+    private static void requireKeys(JsonNode object, Set<String> keys, Set<String> optional) {
         var names = Set.copyOf(object.propertyNames());
-        if (!keys.containsAll(names)) throw refused(SnapshotRefusal.UNKNOWN_FIELD);
+        if (!names.stream().allMatch(name -> keys.contains(name) || optional.contains(name)))
+            throw refused(SnapshotRefusal.UNKNOWN_FIELD);
         if (!names.containsAll(keys)) throw refused(SnapshotRefusal.MALFORMED);
     }
 

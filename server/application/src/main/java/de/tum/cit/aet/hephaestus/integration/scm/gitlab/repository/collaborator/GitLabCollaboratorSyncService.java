@@ -164,7 +164,12 @@ public class GitLabCollaboratorSyncService {
             if (!observations.readersListed(repositoryId, listedFrom, repository.getReadersGeneration())) return 0;
             Set<Long> syncedUserIds = new HashSet<>();
             for (ListedCollaborator member : listed) {
+                // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one
+                // (#6185).
+                if (userService.isErased(member.lookup(), providerId)) continue;
                 User user = userService.findOrCreateUser(member.lookup(), providerId);
+                // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
+                if (user == null && userService.isErased(member.lookup(), providerId)) continue;
                 if (user == null) {
                     status.setRollbackOnly();
                     return null;

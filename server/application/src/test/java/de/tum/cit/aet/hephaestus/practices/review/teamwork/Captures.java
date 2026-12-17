@@ -62,7 +62,7 @@ final class Captures {
                 fixture("figma-v2.json"),
                 List.of(
                         new Cited("10:2/1/1", "Gains × Use: Refunds arrive the same day"),
-                        new Cited("10:2/2/1", "(empty)")));
+                        new Cited("10:2/2/1", "Wider impact × Use: (empty)")));
     }
 
     static Capture apollon() {

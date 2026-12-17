@@ -56,7 +56,8 @@ public class SlackRosterIdentityResolver {
     public Optional<Long> humanAccountId(long workspaceId, String teamId, String subject, String name) {
         long providerId = providers.resolveProviderId("SLACK", "https://slack.com");
         if (suppression.isSuppressed(providerId, subject, teamId)) return Optional.empty();
-        long accountId = people.ensureHuman(new PersonIdentity(providerId, subject, teamId), name);
-        return memberships.ensureMember(workspaceId, accountId) ? Optional.of(accountId) : Optional.empty();
+        return people.ensureHuman(new PersonIdentity(providerId, subject, teamId), name)
+                .account()
+                .filter(accountId -> memberships.ensureMember(workspaceId, accountId));
     }
 }
