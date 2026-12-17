@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmTransportErrors;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -33,12 +34,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHReposito
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -62,6 +65,7 @@ public class GitHubCollaboratorSyncService {
 
     private final RepositoryRepository repositoryRepository;
     private final RepositoryCollaboratorRepository collaboratorRepository;
+    private final RepositoryObservationStore observations;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubUserProcessor userProcessor;
     private final GitHubSyncProperties syncProperties;
@@ -73,6 +77,7 @@ public class GitHubCollaboratorSyncService {
     public GitHubCollaboratorSyncService(
             RepositoryRepository repositoryRepository,
             RepositoryCollaboratorRepository collaboratorRepository,
+            RepositoryObservationStore observations,
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubUserProcessor userProcessor,
             GitHubSyncProperties syncProperties,
@@ -81,6 +86,7 @@ public class GitHubCollaboratorSyncService {
             TransactionTemplate transactionTemplate) {
         this.repositoryRepository = repositoryRepository;
         this.collaboratorRepository = collaboratorRepository;
+        this.observations = observations;
         this.graphQlClientProvider = graphQlClientProvider;
         this.userProcessor = userProcessor;
         this.syncProperties = syncProperties;
@@ -97,7 +103,10 @@ public class GitHubCollaboratorSyncService {
      * repository: every page arrived without errors, the cursor moved on, the repository was the one asked about on
      * every page, and the distinct users match GitHub's count.
      */
-    public record CollaboratorListing(Outcome outcome, List<ListedCollaborator> collaborators) {
+    public record CollaboratorListing(
+            Outcome outcome,
+            List<ListedCollaborator> collaborators,
+            @Nullable Instant listedFrom) {
 
         public enum Outcome {
             COMPLETE,
@@ -117,7 +126,7 @@ public class GitHubCollaboratorSyncService {
         }
 
         static CollaboratorListing stopped(Outcome outcome, List<ListedCollaborator> collaborators) {
-            return new CollaboratorListing(outcome, collaborators);
+            return new CollaboratorListing(outcome, collaborators, null);
         }
     }
 
@@ -136,8 +145,9 @@ public class GitHubCollaboratorSyncService {
             return CollaboratorListing.stopped(CollaboratorListing.Outcome.INCOMPLETE, List.of());
         }
 
-        String safeNameWithOwner = Objects.requireNonNull(sanitizeForLog(repository.getNameWithOwner()));
-        Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(repository.getNameWithOwner());
+        String nameWithOwner = repository.getNameWithOwner();
+        String safeNameWithOwner = Objects.requireNonNull(sanitizeForLog(nameWithOwner));
+        Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(nameWithOwner);
         if (parsedName.isEmpty()) {
             log.warn("Skipped collaborator sync: reason=invalidRepoNameFormat, repoName={}", safeNameWithOwner);
             return CollaboratorListing.stopped(CollaboratorListing.Outcome.INCOMPLETE, List.of());
@@ -145,6 +155,8 @@ public class GitHubCollaboratorSyncService {
         String owner = parsedName.get().owner();
         String name = parsedName.get().name();
 
+        // The shared listing can miss changes after the first page, so its proof dates from before that read.
+        Instant listedFrom = Instant.now();
         List<ListedCollaborator> fetched = new ArrayList<>();
         Set<Long> distinctReaders = new HashSet<>();
         try {
@@ -235,7 +247,6 @@ public class GitHubCollaboratorSyncService {
                 }
 
                 graphQlClientProvider.trackRateLimit(scopeId, graphQlResponse);
-
                 if (graphQlResponse.field("repository").getValue() == null) {
                     return stopped(
                             CollaboratorListing.Outcome.REPOSITORY_MISSING,
@@ -246,7 +257,9 @@ public class GitHubCollaboratorSyncService {
                 // A rename or transfer can put another repository behind the name between two pages.
                 Object pageRepositoryId =
                         graphQlResponse.field("repository.databaseId").getValue();
-                if (!(pageRepositoryId instanceof Number number) || number.longValue() != expectedNativeId) {
+                if (!(pageRepositoryId instanceof Number number)
+                        || number.longValue() != expectedNativeId
+                        || number.longValue() != repository.getNativeId()) {
                     return stopped(
                             CollaboratorListing.Outcome.INCOMPLETE, List.of(), safeNameWithOwner, "anotherRepository");
                 }
@@ -322,9 +335,11 @@ public class GitHubCollaboratorSyncService {
             }
             return new CollaboratorListing(
                     internal ? CollaboratorListing.Outcome.NOT_LISTABLE : CollaboratorListing.Outcome.COMPLETE,
-                    fetched);
+                    fetched,
+                    listedFrom);
         } catch (InstallationNotFoundException e) {
             // Re-throw to abort the entire sync operation
+            observations.readersUnlisted(repositoryId);
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
@@ -361,38 +376,42 @@ public class GitHubCollaboratorSyncService {
     }
 
     /**
-     * Stores the collaborators that a listing found in the shared mirror. Only a complete listing removes the stale
-     * ones: an aborted one (rate limit, error, pagination limit) would delete collaborators who still have access.
-     *
-     * @return the number of collaborators stored
+     * Only a complete listing replaces the shared mirror. Internal repositories also have a complete collaborator
+     * list, even though it cannot prove the full set of enterprise readers for a workspace.
      */
     public int storeCollaborators(Long repositoryId, CollaboratorListing listing) {
-        if (listing.outcome() == CollaboratorListing.Outcome.REPOSITORY_MISSING) {
+        if (listing.outcome() != CollaboratorListing.Outcome.COMPLETE
+                && listing.outcome() != CollaboratorListing.Outcome.NOT_LISTABLE) {
+            observations.readersUnlisted(repositoryId);
             return 0;
         }
-        boolean complete = listing.outcome() == CollaboratorListing.Outcome.COMPLETE
-                || listing.outcome() == CollaboratorListing.Outcome.NOT_LISTABLE;
         // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
+        Instant listedFrom = Objects.requireNonNull(listing.listedFrom());
         CollaboratorWrite written = Objects.requireNonNull(transactionTemplate.execute(
-                status -> writeCollaborators(repositoryId, listing.collaborators(), complete)));
+                status -> writeCollaborators(repositoryId, listing.collaborators(), listedFrom)));
         log.info(
-                "Completed collaborator sync: repoId={}, collaboratorCount={}, removedCount={}, complete={}",
+                "Completed collaborator sync: repoId={}, collaboratorCount={}, removedCount={}",
                 repositoryId,
                 written.synced(),
-                written.removed(),
-                complete);
+                written.removed());
         return written.synced();
     }
 
     private record CollaboratorWrite(int synced, int removed) {}
 
-    /** Stores the collaborators that GitHub listed, and removes the stale ones if the listing is complete. */
+    /**
+     * Replaces the stored collaborators with a complete listing, and records it as proof of who may read the
+     * repository.
+     */
     private CollaboratorWrite writeCollaborators(
-            Long repositoryId, List<ListedCollaborator> fetched, boolean complete) {
+            Long repositoryId, List<ListedCollaborator> fetched, Instant listedFrom) {
         Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) {
             return new CollaboratorWrite(0, 0);
         }
+        // Stamping first takes the repository row lock: concurrent listings then replace the collaborators one after
+        // another, and each sees the rows that the one before it committed.
+        observations.readersListed(repositoryId, listedFrom);
         long providerId = Objects.requireNonNull(repository.getProvider().getId());
         Set<Long> syncedUserIds = new HashSet<>();
         int synced = 0;
@@ -405,7 +424,7 @@ public class GitHubCollaboratorSyncService {
             syncedUserIds.add(user.getId());
             synced++;
         }
-        int removed = complete ? removeStaleCollaborators(repositoryId, syncedUserIds) : 0;
+        int removed = removeStaleCollaborators(repositoryId, syncedUserIds);
         return new CollaboratorWrite(synced, removed);
     }
 

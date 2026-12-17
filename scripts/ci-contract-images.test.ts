@@ -631,11 +631,11 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 		"./.github/actions/docker-hub-mirror",
 		"setup-toolchain sets up the mirror before a job reads Docker Hub",
 	);
+	const mirrorAction = await readFile(".github/actions/docker-hub-mirror/action.yml", "utf8");
 	// `docker logout docker.io` leaves the runner's https://index.docker.io/v1/ credential in place.
-	assert.match(
-		await readFile(".github/actions/docker-hub-mirror/action.yml", "utf8"),
-		/^\s*docker logout\s*$/mu,
-	);
+	assert.match(mirrorAction, /^\s*(?:run: )?docker logout\s*$/mu);
+	// A reload of dockerd's configuration empties its host-gateway address, which k3d needs.
+	assert.doesNotMatch(mirrorAction, /systemctl (?:reload|restart) docker|daemon\.json/u);
 	const sources = await workflowSources();
 	const build = parseDocument(sources.get(".github/workflows/reusable-docker-build.yml") ?? "");
 	const steps = build.getIn(["jobs", "build", "steps"]);
@@ -643,10 +643,7 @@ await test("CI reads Docker Hub images from the cache or through the mirror", as
 	const uses = steps.items.map((item) => (isMap(item) ? String(item.get("uses")) : ""));
 	const mirror = uses.indexOf("./.github/actions/docker-hub-mirror");
 	const buildx = uses.findIndex((value) => value.startsWith("docker/setup-buildx-action@"));
-	assert.ok(
-		mirror !== -1 && mirror < buildx,
-		"dockerd pulls the BuildKit image anonymously, through the mirror",
-	);
+	assert.ok(mirror !== -1 && mirror < buildx, "dockerd pulls the BuildKit image anonymously");
 	assert.equal(
 		step(build, ["jobs", "build"], "docker/setup-buildx-action").get("buildkitd-config"),
 		".github/actions/docker-hub-mirror/buildkitd.toml",

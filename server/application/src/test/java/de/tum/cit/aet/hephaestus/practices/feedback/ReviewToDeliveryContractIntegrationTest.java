@@ -2329,13 +2329,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A silent decision records its reason and writes nothing on the work (ADR 0160). The database stores each reason
-     * that has no handoff: a withheld Not met result of an author with no linked account, and a partial review, are
-     * recorded apart from nothing to say.
+     * that has no handoff: a withheld Not met result of an author with no linked account, one that a feedback setting
+     * withholds, and a partial review, are recorded apart from nothing to say.
      */
     @ParameterizedTest
     @EnumSource(
             value = ReviewOutcome.class,
-            names = {"NOTHING_TO_SAY", "NO_LINKED_AUTHOR", "REVIEW_PARTIAL"})
+            names = {"NOTHING_TO_SAY", "NO_LINKED_AUTHOR", "NOT_ENABLED", "REVIEW_PARTIAL"})
     void shouldRecordTheReasonAndWriteNothingOnTheWorkWhenTheMentorStaysSilent(ReviewOutcome silence) {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             workPlaceSealed(review);
@@ -2404,9 +2404,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Only a handoff that existed and expired reads as expired. An obvious pass and a review whose every result is
-     * private have no handoff: the seal wrote none, so the work place has nothing to say. A review
-     * with a public Not met result had one, so once it expires, and after retention deletes it, it reads as expired.
+     * Only a handoff that existed and expired reads as expired. An obvious pass has no handoff: the seal wrote none, so
+     * the work place has nothing to say. A Not met result that the practice's feedback mode or the workspace's work copy
+     * setting keeps off the work leaves no handoff either, and reads as withheld by that setting, never as a pass. A
+     * review with a public Not met result had one, so once it expires, and after retention deletes it, it reads as
+     * expired.
      */
     @Test
     void shouldReadNothingToSayWhenTheSealWroteNoHandoffAndExpiredOnlyWhenOneExpired() {
@@ -2420,9 +2422,17 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.OFF)) {
             var sealed = workPlaceSealed(review);
 
-            assertThat(handoffRows(review)).as("every result private").isZero();
+            assertThat(handoffRows(review)).as("the practice is Off").isZero();
             assertThat(workPlaces.prompt(sealed)).isEmpty();
-            assertThat(workPlaces.silence(sealed)).contains(WorkPlaceCompositions.Silence.NOTHING_TO_SAY);
+            assertThat(workPlaces.silence(sealed)).contains(WorkPlaceCompositions.Silence.NOT_ENABLED);
+        }
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            jdbc.update("UPDATE workspace SET work_copy_enabled=false WHERE id=?", review.workspaceId());
+            var sealed = workPlaceSealed(review);
+
+            assertThat(handoffRows(review)).as("work copies are off").isZero();
+            assertThat(workPlaces.prompt(sealed)).isEmpty();
+            assertThat(workPlaces.silence(sealed)).contains(WorkPlaceCompositions.Silence.NOT_ENABLED);
         }
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var sealed = workPlaceSealed(review);

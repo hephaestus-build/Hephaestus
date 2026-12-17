@@ -17,6 +17,7 @@ import {
 	job,
 	limitMinutes,
 	namedStep,
+	needsOf,
 	packagesLoadedBy,
 	parseDocument,
 	pathFilter,
@@ -35,6 +36,11 @@ import { isSet } from "./lib/env.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString, isRecord } from "./lib/json.ts";
 import { commandsOf, loadTasks } from "./lib/task-graph.ts";
+
+/** A YAML mapping as a plain object, so a test compares a whole permission set. */
+function mapping(value: unknown): unknown {
+	return isMap(value) ? value.toJSON() : value;
+}
 
 // Check scripts that are local tools, not verdicts: `check:ports` reports the ports of a developer's
 // stack, `check:push` is the pre-push hook, which runs checks that CI also runs, `check-install`
@@ -391,37 +397,58 @@ void describe("ci-contract: tooling", () => {
 		assert.equal(workflow.getIn(["jobs", "webapp-stories", "runs-on"]), "ubuntu-24.04");
 	});
 
-	void test("builds Storybook once and gives its TurboSnap stats to Chromatic", async () => {
-		const storybook = job(
+	void test("the gate builds Storybook, and only the visual review publishes it, comments and posts its status", async () => {
+		const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+		const stories = job(
 			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
 			"webapp-stories",
 		);
-		assert.equal((storybook.match(/vp run --filter webapp build-storybook/gu) ?? []).length, 1);
-		assert.match(storybook, /test -s webapp\/storybook-static\/preview-stats\.json/u);
-		assert.match(storybook, /storybookBuildDir: storybook-static/u);
-		assert.match(storybook, /onlyChanged: true/u);
-		assert.doesNotMatch(storybook, /surge/u);
-		assert.match(storybook, /render-preview-comment\.ts webapp\/storybook-static/u);
-		assert.match(
-			storybook,
-			/CHROMATIC_STORYBOOK_URL: \$\{\{ steps\.chromatic\.outputs\.storybookUrl \}\}/u,
-		);
-		assert.match(storybook, /github\.event\.pull_request\.base\.sha/u);
-		assert.match(
-			storybook,
-			/PREVIEW_COMMENT_PATH: \$\{\{ runner\.temp \}\}\/storybook-preview\.json/u,
-		);
-		assert.match(
-			storybook,
-			/name: Create Storybook status check\s+(?:#[^\n]*\s+)*if: github\.event_name == 'pull_request' && success\(\)/u,
-		);
-		assert.match(storybook, /target_url: process\.env\.CHROMATIC_BUILD_URL/u);
-	});
+		// The story tests run from source, so this build is the gate's only proof that Storybook builds.
+		assert.equal((stories.match(/vp run --filter webapp build-storybook/gu) ?? []).length, 1);
+		assert.match(stories, /test -s webapp\/storybook-static\/preview-stats\.json/u);
+		assert.deepEqual(mapping(quality.getIn(["jobs", "webapp-stories", "permissions"])), {
+			contents: "read",
+			checks: "write",
+		});
+		assert.doesNotMatch(stories, /CHROMATIC|chromaui|createCommitStatus|preview-comment/u);
+		assert.equal(quality.getIn(["on", "workflow_call", "secrets"]), undefined);
 
-	void test("the Storybook preview publishes its links with the continuation-aware publisher", async () => {
-		const source = await readFile(".github/workflows/ci-quality-gates.yml", "utf8");
+		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
+		assert.equal(
+			orchestrator.getIn(["jobs", "Visual-review", "uses"]),
+			"./.github/workflows/ci-visual-review.yml",
+		);
+		assert.ok(!needsOf(orchestrator, "all-ci-passed").includes("Visual-review"));
+		assert.equal(orchestrator.getIn(["jobs", "Quality", "secrets"]), undefined);
+		assert.deepEqual(mapping(orchestrator.getIn(["jobs", "Quality", "permissions"])), {
+			checks: "write",
+			contents: "read",
+			packages: "read",
+		});
+
+		const source = await readFile(".github/workflows/ci-visual-review.yml", "utf8");
+		const review = parseDocument(source);
+		assert.deepEqual(mapping(review.getIn(["jobs", "visual-review", "permissions"])), {
+			contents: "read",
+			"pull-requests": "write",
+			statuses: "write",
+		});
+		assert.match(source, /git worktree add "\$BASE_DIR" HEAD\^1/u);
+		assert.match(source, /"\$RUNNER_TEMP\/storybook-preview\.json" "\$REPORT" "\$HEAD_SHA"/u);
 		assert.match(source, /scripts\/publish-preview-comments\.ts/u);
 		assert.ok(source.includes("path: process.env.PREVIEW_COMMENT_PATH"));
+		assert.match(source, /const \{ previewStatus, readVisualReview \} = await import/u);
+		assert.match(source, /exitOnceUploaded: true/u);
+		// The CLI refuses snapshot options such as junitReport beside exitOnceUploaded.
+		assert.deepEqual(
+			Object.keys(
+				asRecord(
+					JSON.parse(await readFile("webapp/chromatic.config.json", "utf8")),
+					"Chromatic config",
+				),
+			).toSorted(),
+			["projectId", "storybookBaseDir", "zip"],
+		);
 	});
 
 	void test("separates pre-merge validation from post-merge artifact production", async () => {

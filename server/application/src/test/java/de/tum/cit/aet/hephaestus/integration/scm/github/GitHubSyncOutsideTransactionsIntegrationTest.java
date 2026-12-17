@@ -63,6 +63,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -555,19 +556,26 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
     }
 
-    /** A rename or transfer between two pages puts another repository behind the name; nothing of it counts. */
-    @Test
-    void shouldDiscardAListingWhenAPageIsAboutAnotherRepository() {
+    /** The returned id must match both the monitor and the shared repository, even if they disagree. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldDiscardAListingWhenAPageIsAboutAnotherRepository(boolean matchesMonitor) {
         String login = "elsewhere-" + repositoryId;
+        String former = storedReader("former-" + repositoryId);
+        long monitorId = repositoryNativeId + 1;
         serve(collaboratorsPage(
-                repositoryNativeId + 1,
+                matchesMonitor ? monitorId : repositoryNativeId,
                 "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":1",
                 collaborator(login, 1)));
 
-        CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        var sync = collaborators();
+        var listing = sync.listCollaborators(workspaceId, repositoryId, monitorId);
 
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
         assertThat(listing.collaborators()).isEmpty();
+        assertThat(sync.storeCollaborators(repositoryId, listing)).isZero();
+        assertThat(storedLogins()).containsExactly(former);
+        assertThat(readersListed()).isFalse();
     }
 
     /** Enterprise members outside the organization read an internal repository, and its collaborators omit them. */
@@ -589,6 +597,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.NOT_LISTABLE);
         assertThat(sync.storeCollaborators(repositoryId, listing)).isEqualTo(2);
+        assertThat(readersListed()).isTrue();
 
         // A stopped second page cannot prune the second collaborator from the mirror.
         serve(collaboratorsPage(
@@ -602,7 +611,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 """.formatted(RATE_LIMIT));
         var interrupted = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
         assertThat(interrupted.outcome()).isEqualTo(CollaboratorListing.Outcome.INCOMPLETE);
-        sync.storeCollaborators(repositoryId, interrupted);
+        assertThat(sync.storeCollaborators(repositoryId, interrupted)).isZero();
+        assertThat(readersListed()).isFalse();
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM repository_collaborator WHERE repository_id = ?",
                         Integer.class,
@@ -646,6 +656,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         CollaboratorListing listing = collaborators().listCollaborators(workspaceId, repositoryId, repositoryNativeId);
 
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.REPOSITORY_MISSING);
+        String former = storedReader("former-" + repositoryId);
+        assertThat(collaborators().storeCollaborators(repositoryId, listing)).isZero();
+        assertThat(storedLogins()).containsExactly(former);
+        assertThat(readersListed()).isFalse();
     }
 
     private String collaboratorsPage(long repositoryDatabaseId, String pageFields, String edges) {
@@ -669,6 +683,101 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "avatarUrl":"https://avatars.example.com/u","name":"A Collaborator","email":null,
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}
                 """.formatted(readerId(reader), readerId(reader), login);
+    }
+
+    /**
+     * A listing replaces the stored collaborators and proves who may read the repository only when it completes: on a
+     * page that says it is the last, without field errors, for the repository stored under this id. Anything less
+     * stores nothing and clears the proof that an earlier listing left, so its grants prove nothing.
+     */
+    @ParameterizedTest(name = "{index}: {0}")
+    @ValueSource(
+            strings = {"lastPage", "withoutPageInfo", "withFieldErrors", "anotherRepository", "withoutRepositoryId"})
+    void shouldStoreTheCollaboratorsAndTheirProofOnlyWhenTheListingCompletes(String shape) {
+        String former = storedReader("former-" + repositoryId);
+        String edge = """
+                {"permission":"READ","node":{"id":"U_%d","databaseId":%d,"login":"reader-%d",
+                "avatarUrl":"https://avatars.example.com/u","name":"A Reader","email":null,
+                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}
+                """.formatted(repositoryId, 9_100_000L + gitHubId, repositoryId);
+        String pageInfo =
+                shape.equals("withoutPageInfo") ? "" : "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},";
+        String errors = shape.equals("withFieldErrors")
+                ? ",\"errors\":[{\"message\":\"Something went wrong\",\"path\":[\"repository\",\"collaborators\"]}]"
+                : "";
+        String databaseId = switch (shape) {
+            case "anotherRepository" -> "\"databaseId\":" + (repositoryNativeId + 1) + ",";
+            case "withoutRepositoryId" -> "";
+            default -> "\"databaseId\":" + repositoryNativeId + ",";
+        };
+        serve("""
+                {"data":{%s,"repository":{%s"visibility":"PRIVATE","collaborators":{%s"totalCount":1,"edges":[%s]}}}%s}
+                """.formatted(RATE_LIMIT, databaseId, pageInfo, edge, errors));
+
+        var sync = collaborators();
+        sync.storeCollaborators(repositoryId, sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId));
+
+        boolean completes = shape.equals("lastPage");
+        assertThat(storedLogins()).as(shape).containsExactly(completes ? "reader-" + repositoryId : former);
+        assertThat(readersListed()).as(shape).isEqualTo(completes);
+    }
+
+    /**
+     * The collaborators of a first page stay unstored when the second page fails. Collaborator rows and their proof
+     * belong to the repository, so the proof is gone for every workspace that monitors it.
+     */
+    @Test
+    void shouldStoreNoCollaboratorOfAListingThatFailsOnItsSecondPage() {
+        String former = storedReader("former-" + repositoryId);
+        serve("""
+                {"data":{%s,"repository":{"databaseId":%d,"visibility":"PRIVATE","collaborators":{
+                "pageInfo":{"hasNextPage":true,"endCursor":"Y3Vyc29yOjE="},"totalCount":2,
+                "edges":[{"permission":"READ","node":{"id":"U_%d","databaseId":%d,"login":"first-page-%d",
+                "avatarUrl":"https://avatars.example.com/u","name":"A Reader","email":null,
+                "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}
+                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_200_000L + gitHubId, repositoryId));
+        serve("""
+                {"data":{%s,"repository":{"databaseId":%d,"visibility":"PRIVATE","collaborators":{
+                "pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":2,"edges":[]}}},
+                "errors":[{"message":"Something went wrong","path":["repository","collaborators"]}]}
+                """.formatted(RATE_LIMIT, repositoryNativeId));
+
+        var sync = collaborators();
+        sync.storeCollaborators(repositoryId, sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId));
+
+        assertThat(storedLogins()).containsExactly(former);
+        assertThat(readersListed()).isFalse();
+    }
+
+    /** A collaborator that an earlier complete listing stored, with that listing's proof. */
+    private String storedReader(String login) {
+        jdbc.update(
+                "INSERT INTO \"user\"(native_id,provider_id,login,type) SELECT ?,provider_id,?,'USER' FROM repository"
+                        + " WHERE id = ?",
+                9_300_000L + gitHubId,
+                login,
+                repositoryId);
+        jdbc.update(
+                "INSERT INTO repository_collaborator(repository_id,user_id,permission) SELECT ?,u.id,'READ' FROM \"user\" u"
+                        + " JOIN repository r ON r.provider_id = u.provider_id WHERE r.id = ? AND u.login = ?",
+                repositoryId,
+                repositoryId,
+                login);
+        jdbc.update("UPDATE repository SET readers_listed_at = statement_timestamp() WHERE id = ?", repositoryId);
+        return login;
+    }
+
+    private List<@Nullable String> storedLogins() {
+        return jdbc.queryForList(
+                "SELECT u.login FROM repository_collaborator rc JOIN \"user\" u ON u.id = rc.user_id"
+                        + " WHERE rc.repository_id = ? ORDER BY u.login",
+                String.class,
+                repositoryId);
+    }
+
+    private boolean readersListed() {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT readers_listed_at IS NOT NULL FROM repository WHERE id = ?", Boolean.class, repositoryId));
     }
 
     @Test
@@ -793,6 +902,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 new GitHubCollaboratorSyncService(
                         context.getBean(RepositoryRepository.class),
                         context.getBean(RepositoryCollaboratorRepository.class),
+                        context.getBean(RepositoryObservationStore.class),
                         clients,
                         context.getBean(GitHubUserProcessor.class),
                         context.getBean(GitHubSyncProperties.class),

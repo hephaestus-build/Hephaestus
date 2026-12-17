@@ -34,12 +34,12 @@ class GetPracticeTrialTool implements McpTool {
             """;
 
     private final PracticeTrialService trials;
-    private final JsonMapper jsonMapper;
+    private final McpTrialOutput output;
     private final McpSchema.Tool definition;
 
-    GetPracticeTrialTool(PracticeTrialService trials, JsonMapper jsonMapper) {
+    GetPracticeTrialTool(PracticeTrialService trials, McpTrialOutput output, JsonMapper jsonMapper) {
         this.trials = trials;
-        this.jsonMapper = McpTools.withNulls(jsonMapper);
+        this.output = output;
         this.definition = McpTools.readTool(
                 jsonMapper,
                 "get_practice_trial",
@@ -74,7 +74,6 @@ class GetPracticeTrialTool implements McpTool {
         long account = SecurityUtils.getCurrentAccountId()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED));
         var trial = trials.get(workspaceId, id, account);
-        return McpTools.result(
-                jsonMapper.convertValue(McpTrial.of(trial, trials.mayReadDetail(workspaceId, id, account)), Map.class));
+        return output.result(trial, account);
     }
 }

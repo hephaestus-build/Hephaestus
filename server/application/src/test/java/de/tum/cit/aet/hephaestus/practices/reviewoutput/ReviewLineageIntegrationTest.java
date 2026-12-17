@@ -22,8 +22,12 @@ import de.tum.cit.aet.hephaestus.practices.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -108,6 +112,82 @@ class ReviewLineageIntegrationTest extends BaseIntegrationTest {
                         && (edge.from().equals("problem:" + sibling.getId())
                                 || (edge.from().equals("problem:" + problem.getId())
                                         && edge.to().equals("feedback:" + wholeResult))));
+    }
+
+    @Test
+    void shouldListResultsInTheOrderTheGraphReachesThemWhateverOrderTheirRowsAreStoredIn() {
+        var now = Instant.now();
+        // Stored oldest first; the feedback rests on them newest first, so the binding order reverses the row order.
+        var results = new ArrayList<Result>();
+        for (int i = 0; i < 3; i++)
+            results.add(data.result(data.onOtherWork(scenario), ResultOutcome.NOT_MET, now.plusSeconds(i)));
+        var bound = results.reversed();
+        var developerId = requireNonNull(scenario.account().getId());
+        var first = bound.getFirst();
+        var piece = feedback.saveAndFlush(Feedback.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(first.getWorkspaceId())
+                .reviewId(first.getReviewId())
+                .itemId(first.getItemId())
+                .developerId(developerId)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.WITHHELD)
+                .stopReason(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED)
+                .createdAt(first.getRecordedAt())
+                .build());
+        for (int i = 0; i < bound.size(); i++)
+            basis.saveAndFlush(FeedbackBasis.builder()
+                    .id(UUID.randomUUID())
+                    .workspaceId(first.getWorkspaceId())
+                    .feedbackId(piece.getId())
+                    .resultId(bound.get(i).getId())
+                    .developerId(developerId)
+                    .ordinal(i)
+                    .build());
+
+        var graph = lineage.graph(
+                first.getWorkspaceId(),
+                new ReviewLineageFilterParams(LineageKind.FEEDBACK, null, null, null, null, piece.getId()),
+                reader());
+
+        assertThat(graph.nodes())
+                .filteredOn(node -> node.kind() == LineageKind.RESULT)
+                .extracting(node -> node.id())
+                .containsExactlyElementsOf(
+                        bound.stream().map(r -> "result:" + r.getId()).toList());
+    }
+
+    @Test
+    void shouldListAnItemsReviewsOrderedAtTheSameMomentInTheSameOrderEachTime() {
+        var orderedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        UUID firstSetup = data.setup(scenario), secondSetup = data.setup(scenario);
+        // Four current results of one item, with and without the person and in two setups, so they do not replace
+        // each other. Their reviews are ordered at the same moment, so only the id can decide the order.
+        var reviewIds = Stream.of(
+                        data.result(scenario, ResultOutcome.NOT_MET, orderedAt),
+                        data.resultWithoutPerson(scenario, ResultOutcome.NOT_MET, orderedAt),
+                        data.resultInSetup(scenario, ResultOutcome.NOT_MET, orderedAt, version(), firstSetup, true),
+                        data.resultInSetup(scenario, ResultOutcome.NOT_MET, orderedAt, version(), secondSetup, true))
+                .map(Result::getReviewId)
+                .toList();
+        // PostgreSQL orders uuids byte by byte, as their lowercase strings compare.
+        var newestIdFirst = reviewIds.stream()
+                .sorted(Comparator.comparing(UUID::toString).reversed())
+                .map(id -> "review:" + id)
+                .toList();
+        var filter =
+                new ReviewLineageFilterParams(LineageKind.ITEM, scenario.item().getId(), null, null, null, null);
+
+        for (int read = 0; read < 2; read++)
+            assertThat(lineage.graph(scenario.workspace().getId(), filter, reader())
+                            .nodes())
+                    .filteredOn(node -> node.kind() == LineageKind.REVIEW)
+                    .extracting(node -> node.id())
+                    .containsExactlyElementsOf(newestIdFirst);
+    }
+
+    private static String version() {
+        return "version-" + UUID.randomUUID();
     }
 
     private UUID feedbackFrom(Result result, @Nullable UUID problemId) {

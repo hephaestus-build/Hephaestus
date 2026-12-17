@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -37,6 +38,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
     private final ProcessingContextFactory contextFactory;
     private final GitHubUserProcessor userProcessor;
     private final RepositoryCollaboratorRepository collaboratorRepository;
+    private final RepositoryObservationStore observations;
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
     private final GitHubReaderRemovals readerRemovals;
@@ -45,6 +47,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
             ProcessingContextFactory contextFactory,
             GitHubUserProcessor userProcessor,
             RepositoryCollaboratorRepository collaboratorRepository,
+            RepositoryObservationStore observations,
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
             GitHubReaderRemovals readerRemovals,
@@ -59,6 +62,7 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         this.contextFactory = contextFactory;
         this.userProcessor = userProcessor;
         this.collaboratorRepository = collaboratorRepository;
+        this.observations = observations;
         this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
         this.readerRemovals = readerRemovals;
@@ -164,9 +168,14 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
 
     private void handleCollaboratorAdded(Repository repository, User user, String role) {
         RepositoryCollaborator.Permission permission = RepositoryCollaborator.Permission.fromGitHubValue(role);
+        Long repositoryId = repository.getId();
+        // A single grant is no complete listing, so the stored collaborators stop proving who may read the repository
+        // until the next one. Clearing first takes the repository row lock before any collaborator row, in the order
+        // that a listing takes them.
+        observations.readersUnlisted(repositoryId);
 
         // Check if collaborator already exists
-        var existingCollaborator = collaboratorRepository.findByRepositoryIdAndUserId(repository.getId(), user.getId());
+        var existingCollaborator = collaboratorRepository.findByRepositoryIdAndUserId(repositoryId, user.getId());
 
         if (existingCollaborator.isPresent()) {
             // Update permission if changed

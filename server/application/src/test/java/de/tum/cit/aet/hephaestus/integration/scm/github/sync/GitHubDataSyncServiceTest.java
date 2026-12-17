@@ -483,8 +483,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                         listingRead);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        CollaboratorListing listing =
-                new CollaboratorListing(CollaboratorListing.Outcome.COMPLETE, List.of(listed(11L), listed(12L)));
+        CollaboratorListing listing = new CollaboratorListing(
+                CollaboratorListing.Outcome.COMPLETE, List.of(listed(11L), listed(12L)), Instant.now());
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(listing);
 
@@ -507,7 +507,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
-                .thenReturn(new CollaboratorListing(outcome, List.of(listed(11L))));
+                .thenReturn(new CollaboratorListing(outcome, List.of(listed(11L)), null));
 
         service.syncSyncTarget(syncTarget(null, null));
 
@@ -522,7 +522,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
-                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of()));
+                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null));
 
         service.syncSyncTarget(syncTarget(null, null));
 
@@ -545,7 +545,8 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
         when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
-                .thenReturn(new CollaboratorListing(CollaboratorListing.Outcome.NOT_LISTABLE, List.of(listed(11L))));
+                .thenReturn(new CollaboratorListing(
+                        CollaboratorListing.Outcome.NOT_LISTABLE, List.of(listed(11L)), Instant.now()));
 
         service.syncSyncTarget(syncTarget(null, null));
 
