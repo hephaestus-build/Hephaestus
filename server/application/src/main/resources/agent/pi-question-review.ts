@@ -167,17 +167,22 @@ export function answerFormatProblem(answer: QuestionAnswer): string | null {
 	return null;
 }
 
+const EDGE_SPACE = /^\p{White_Space}+|\p{White_Space}+$/gu;
+const WORD = /\P{White_Space}+/gu;
+// One UTF-16 unit, as Java's String.charAt gives it.
 const wordCharacter = (character: string | undefined) =>
-	character !== undefined && /[\p{L}\p{N}]/u.test(character);
+	character !== undefined && /^[\p{L}\p{N}]$/u.test(character);
 
 /**
  * Whether the criteria hold a prerequisite verbatim, as whole words, with at least
  * {@link CANDIDATE_LIMITS.prerequisiteWords} words: a single word such as "the" names no subject. Admission applies the
  * same rule again (`CandidateEvidenceVerifier.prerequisiteQuoted`), because this result crosses the sandbox boundary.
+ * Both read a space as Unicode White_Space and a word character as a letter or a number, so that
+ * `prerequisite-quote-cases.json` holds on both sides.
  */
 export function prerequisiteQuoted(quote: string, criteria: string): boolean {
-	const text = quote.trim();
-	if ((text.match(/\S+/gu) ?? []).length < CANDIDATE_LIMITS.prerequisiteWords) {
+	const text = quote.replaceAll(EDGE_SPACE, "");
+	if ((text.match(WORD) ?? []).length < CANDIDATE_LIMITS.prerequisiteWords) {
 		return false;
 	}
 	for (let at = criteria.indexOf(text); at >= 0; at = criteria.indexOf(text, at + 1)) {

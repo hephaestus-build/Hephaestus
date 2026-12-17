@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
+import { z } from "../../../../../../docker/agents/practice-scripts/lib/core/practice-script.ts";
 import {
 	APPLICABILITY_UNSETTLED,
 	answerOf,
@@ -247,11 +249,15 @@ void test("the answer tool's arguments read as an answer only in their exact sha
 	assert.equal(answerOf({ ...answer("open"), nextStep: "  " })?.nextStep, null);
 });
 
-void test("a prerequisite is a quote of whole words from the criteria, never a single word", () => {
-	const { criteria } = FACTS;
-	assert.equal(prerequisiteQuoted("A pull request that changes behavior", criteria), true);
-	assert.equal(prerequisiteQuoted("  its risk and  ", criteria), true);
-	assert.equal(prerequisiteQuoted("behavior", criteria), false);
-	assert.equal(prerequisiteQuoted("request that chang", criteria), false);
-	assert.equal(prerequisiteQuoted("its goal, its check", criteria), false);
+void test("a prerequisite is a quote of whole words from the criteria, as admission reads it", () => {
+	const cases = z
+		.array(
+			z.object({ name: z.string(), criteria: z.string(), quote: z.string(), quoted: z.boolean() }),
+		)
+		.parse(
+			JSON.parse(readFileSync(new URL("prerequisite-quote-cases.json", import.meta.url), "utf8")),
+		);
+	for (const { name, criteria, quote, quoted } of cases) {
+		assert.equal(prerequisiteQuoted(quote, criteria), quoted, name);
+	}
 });

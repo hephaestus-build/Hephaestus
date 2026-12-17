@@ -39,7 +39,9 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class CandidateEvidenceVerifier {
-    private static final Pattern WORD = Pattern.compile("\\S+");
+    private static final Pattern WORD = Pattern.compile("\\P{IsWhite_Space}+");
+    private static final Pattern EDGE_SPACE = Pattern.compile("\\A\\p{IsWhite_Space}+|\\p{IsWhite_Space}+\\z");
+    private static final Pattern WORD_CHARACTER = Pattern.compile("[\\p{L}\\p{N}]");
 
     private final ClasspathSourceCatalogRegistry catalogs;
     private final Map<ItemKind, CitationVerifier> verifiers;
@@ -340,10 +342,11 @@ public class CandidateEvidenceVerifier {
      * A prerequisite holds as a quote of the criteria when the criteria hold it verbatim, as whole words, and it has at
      * least {@link CandidateLimits#PREREQUISITE_WORDS} words: a single word such as "the" names no subject. The runtime
      * applies the same rule before it derives Does not apply ({@code prerequisiteQuoted} in
-     * {@code pi-question-review.ts}).
+     * {@code pi-question-review.ts}). Both read a space as Unicode White_Space and a word character as a letter or a
+     * number, so that {@code prerequisite-quote-cases.json} holds on both sides.
      */
     static boolean prerequisiteQuoted(String quote, String criteria) {
-        var text = quote.strip();
+        var text = EDGE_SPACE.matcher(quote).replaceAll("");
         if (WORD.matcher(text).results().count() < CandidateLimits.PREREQUISITE_WORDS) return false;
         for (int at = criteria.indexOf(text); at >= 0; at = criteria.indexOf(text, at + 1)) {
             if (!wordCharacter(criteria, at - 1) && !wordCharacter(criteria, at + text.length())) return true;
@@ -352,7 +355,9 @@ public class CandidateEvidenceVerifier {
     }
 
     private static boolean wordCharacter(String text, int index) {
-        return index >= 0 && index < text.length() && Character.isLetterOrDigit(text.charAt(index));
+        return index >= 0
+                && index < text.length()
+                && WORD_CHARACTER.matcher(String.valueOf(text.charAt(index))).matches();
     }
 
     private static void requireConsulted(List<SourceKind> consulted, CapturedEvidence captured) {

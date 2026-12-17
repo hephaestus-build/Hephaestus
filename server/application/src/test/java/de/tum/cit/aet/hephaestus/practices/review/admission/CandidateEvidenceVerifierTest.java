@@ -682,22 +682,19 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(" ", definition)).isFalse();
     }
 
+    /** The runtime reads the same cases ({@code pi-question-review.spec.ts}), so both sides hold one rule. */
     @Test
-    void shouldHoldAPrerequisiteOnlyAsAQuoteOfWholeWordsFromTheCriteria() {
-        String criteria = "A pull request that changes behavior explains its goal.";
-
-        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("A pull request that changes behavior", criteria))
-                .isTrue();
-        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("  explains its goal ", criteria))
-                .isTrue();
-        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("behavior", criteria))
-                .as("a single word names no subject")
-                .isFalse();
-        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("request that chang", criteria))
-                .as("part of a word is no quote")
-                .isFalse();
-        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("its goal and risk", criteria))
-                .isFalse();
+    void shouldHoldAPrerequisiteOnlyAsAQuoteOfWholeWordsFromTheCriteria() throws Exception {
+        try (var input =
+                Objects.requireNonNull(getClass().getResourceAsStream("/agent/prerequisite-quote-cases.json"))) {
+            for (var fixture : MAPPER.readTree(input)) {
+                assertThat(CandidateEvidenceVerifier.prerequisiteQuoted(
+                                fixture.path("quote").asString(),
+                                fixture.path("criteria").asString()))
+                        .as(fixture.path("name").asString())
+                        .isEqualTo(fixture.path("quoted").asBoolean());
+            }
+        }
     }
 
     /**
