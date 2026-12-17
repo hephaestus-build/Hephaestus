@@ -147,10 +147,12 @@ public class GitLabDiscussionSyncService {
                                     read,
                                     () -> processDiscussion(
                                             discussionNode, pr, repository, provider, providerId, scopeId))
-                            .orElseGet(() -> new int[] {0, 0, 0});
+                            .orElseGet(() -> new int[] {0, 0, 1});
                     totals[0] += result[0];
                     totals[1] += result[1];
                     totals[2] += result[2];
+                    // A note that was not stored leaves the discussion unread, so capture cannot call it whole.
+                    if (result[2] > 0) everyNoteRead[0] = false;
                 } catch (ConcurrencyFailureException conflict) {
                     throw conflict;
                 } catch (Exception e) {
@@ -521,6 +523,7 @@ public class GitLabDiscussionSyncService {
             Long providerId,
             Long scopeId) {
         int diffNotes = 0;
+        int missed = 0;
         Map<String, Object> rootNote = findRootDiffNote(noteNodes);
         Map<String, Object> rootPosition = rootNote != null ? (Map<String, Object>) rootNote.get("position") : null;
 
@@ -545,6 +548,7 @@ public class GitLabDiscussionSyncService {
 
             String noteGlobalId = (String) noteNode.get("id");
             if (noteGlobalId == null) {
+                missed++;
                 continue;
             }
 
@@ -613,10 +617,12 @@ public class GitLabDiscussionSyncService {
             if (comment != null) {
                 diffNotes++;
                 previousComment = comment;
+            } else {
+                missed++;
             }
         }
 
-        return new int[] {diffNotes, 0, 0};
+        return new int[] {diffNotes, 0, missed};
     }
 
     /** Only an original inline comment is a review; discussion replies stay comments. */
@@ -649,6 +655,7 @@ public class GitLabDiscussionSyncService {
     private int[] processGeneralDiscussion(
             List<Map<String, Object>> noteNodes, PullRequest pr, Long providerId, Long scopeId) {
         int generalNotes = 0;
+        int missed = 0;
 
         for (Map<String, Object> noteNode : noteNodes) {
             // A system note is not a comment, but the ones that record a review decision are the only
@@ -663,6 +670,7 @@ public class GitLabDiscussionSyncService {
 
             String globalId = (String) noteNode.get("id");
             if (globalId == null) {
+                missed++;
                 continue;
             }
 
@@ -690,16 +698,19 @@ public class GitLabDiscussionSyncService {
 
                 if (issueCommentProcessor.processFromSync(syncData, pr, providerId, scopeId) != null) {
                     generalNotes++;
+                } else {
+                    missed++;
                 }
             } catch (ConcurrencyFailureException conflict) {
                 // Swallowed, it leaves the enclosing write rollback-only and its commit fails untyped.
                 throw conflict;
             } catch (Exception e) {
                 log.warn("Error processing general note: gid={}", globalId, e);
+                missed++;
             }
         }
 
-        return new int[] {0, generalNotes, 0};
+        return new int[] {0, generalNotes, missed};
     }
 
     void recordReviewDecisionFromSystemNote(Map<String, Object> noteNode, PullRequest pr, Long providerId) {
