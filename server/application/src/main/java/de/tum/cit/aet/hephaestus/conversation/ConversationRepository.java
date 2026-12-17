@@ -32,6 +32,16 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     boolean existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackUserIdNot(
             long workspaceId, String teamId, String channelId, String userId);
 
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.conversation.ConversationAudience(
+                c.slackTeamId, c.slackChannelId, c.slackUserId)
+            FROM Conversation c
+            WHERE c.workspaceId = :workspaceId AND c.accountId = :accountId AND c.parentConversationId IS NULL
+              AND c.slackTeamId IS NOT NULL AND c.slackChannelId IS NOT NULL AND c.slackUserId IS NOT NULL
+            """)
+    Optional<ConversationAudience> findMainAudience(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
+
     Optional<Conversation> findByWorkspaceIdAndParentEntryId(Long workspaceId, UUID parentEntryId);
 
     /** Moves the read marker of a main conversation to {@code at}, and never back. */

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agent.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.model.Review;
@@ -94,7 +95,13 @@ class RetainedReviewContextRegressionIntegrationTest extends BaseIntegrationTest
         var files = new LinkedHashMap<String, byte[]>();
 
         attempts.contribute(
-                new ConversationContextRequest(scenario.workspace().getId(), accountId, UUID.randomUUID(), null),
+                new ConversationContextRequest(
+                        scenario.workspace().getId(),
+                        accountId,
+                        UUID.randomUUID(),
+                        null,
+                        Access.FULL,
+                        ConversationContextRequest.Sources.NONE),
                 files);
 
         assertThat(files).containsOnlyKeys(ReviewAttemptsContentSource.OUTPUT_KEY);

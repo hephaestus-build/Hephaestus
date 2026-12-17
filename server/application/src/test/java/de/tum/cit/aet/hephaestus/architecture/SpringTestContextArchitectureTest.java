@@ -127,6 +127,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment(
                     "integration.slack.preferences.SlackUserPreferencesAfterDisconnectIntegrationTest", "slack-signed"),
             assignment("agent.conversation.host.SlackTurnReadsNoAppEntryIntegrationTest", "slack-signed"),
+            assignment("agent.conversation.host.SlackTurnDocumentsIntegrationTest", "slack-signed"),
             assignment("integration.slack.webhook.SlackMentorIngressIntegrationTest", "slack-signed"),
             assignment("notification.AccountSecurityEmailIntegrationTest", "email-capture"),
             assignment("notification.RoleChangeEmailIntegrationTest", "email-capture"),
@@ -476,6 +477,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "integration.slack.preferences.SlackPersonalContextGrantIntegrationTest",
             "integration.slack.preferences.SlackUserPreferencesAfterDisconnectIntegrationTest",
             "agent.conversation.host.SlackTurnReadsNoAppEntryIntegrationTest",
+            "agent.conversation.host.SlackTurnDocumentsIntegrationTest",
             "integration.slack.webhook.SlackMentorIngressIntegrationTest",
             "notification.AccountSecurityEmailIntegrationTest",
             "notification.RoleChangeEmailIntegrationTest",

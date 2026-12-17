@@ -194,7 +194,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Only a revoked sandbox ends the attempt.
   A handoff that binds a source that an erasure removed after the build read it also answers `503`, and the runtime builds the context again.
   The erasure's revocation of the sandboxes commits with it, so a later write of a turn there is refused.
-  A handoff that sends a repository's content, a fetch or the last handoff of a load, locks the sandbox `FOR NO KEY UPDATE` in step 5, not `FOR SHARE`, because it marks the sandbox (`AgentSandboxes.hold`).
+  A handoff that sends the turn context or a repository's content locks the sandbox `FOR NO KEY UPDATE` in step 5 to mark it for retirement (`AgentSandboxes.hold`).
   Two handoffs that shared the row and then updated it would deadlock.
 
   An eraser that only needs the order takes the fence without a revocation.

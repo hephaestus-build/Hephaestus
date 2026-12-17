@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackHistoryQuery;
@@ -107,7 +108,10 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
         new PreparedConversationFeedbackContentSource(query, copies, mock(ConversationConsentGate.class), mapper)
-                .contribute(new ConversationContextRequest(1, 5, thread, null), files);
+                .contribute(
+                        new ConversationContextRequest(
+                                1, 5, thread, null, Access.FULL, ConversationContextRequest.Sources.NONE),
+                        files);
         var document = mapper.readTree(files.get(PreparedConversationFeedbackContentSource.OUTPUT_KEY));
         var rows = document.path("preparedConversationFeedback");
         assertThat(rows).hasSize(2);
@@ -158,7 +162,10 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
         new PreparedConversationFeedbackContentSource(query, copies, mock(ConversationConsentGate.class), mapper)
-                .contribute(new ConversationContextRequest(1, 5, UUID.randomUUID(), null), files);
+                .contribute(
+                        new ConversationContextRequest(
+                                1, 5, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),
+                        files);
         var document = mapper.readTree(files.get(PreparedConversationFeedbackContentSource.OUTPUT_KEY));
         assertThat(document.path("preparedConversationFeedback")).hasSize(3);
         assertThat(document.path("waiting").asInt()).isEqualTo(4);
@@ -179,7 +186,10 @@ class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
         var mapper = new JsonMapper();
         var files = new LinkedHashMap<String, byte[]>();
         new PreparedConversationFeedbackContentSource(query, copies, mock(ConversationConsentGate.class), mapper)
-                .contribute(new ConversationContextRequest(1, 5, UUID.randomUUID(), null), files);
+                .contribute(
+                        new ConversationContextRequest(
+                                1, 5, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE),
+                        files);
         assertThat(mapper.readTree(files.get(PreparedConversationFeedbackContentSource.OUTPUT_KEY))
                         .path("preparedConversationFeedback"))
                 .isEmpty();

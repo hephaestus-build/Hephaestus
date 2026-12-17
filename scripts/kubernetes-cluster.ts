@@ -3482,24 +3482,29 @@ export async function turnRoll(
 				),
 			);
 			report(outcomeChecks(outcome));
-			// The conversation sandbox stays warm for the next TURN; its idle rule, not turn completion, reaps it.
-			const ended = await state();
-			report([
-				{
-					claim: "the completed turn kept its conversation sandbox",
-					failure:
-						ended.sandboxId === sandboxId && ended.claim === claim
-							? undefined
-							: "the sandbox row is gone or was replaced",
-				},
-				{
-					claim: "the completed turn kept its physical claim",
-					failure:
-						(await sandboxClaimIdentity(claim, sandboxId)) === claimUid
-							? undefined
-							: "the claim is gone or was replaced",
-				},
-			]);
+			// A conversation can switch surfaces. Even a turn that only ran bash can leave files outside its folder.
+			await until(
+				"the app turn's sandbox was not retired before the Slack turn",
+				5,
+				state,
+				(ended) => ended.sandboxId !== sandboxId && ended.claim !== claim,
+			);
+			await until(
+				"the app turn's physical sandbox claim was not deleted",
+				5,
+				async () =>
+					kubectl([
+						"-n",
+						SANDBOXES,
+						"get",
+						"sandboxclaim",
+						claim,
+						"--ignore-not-found",
+						"-o",
+						"name",
+					]),
+				(name) => name.trim() === "",
+			);
 			await slackTurn(base, token, slackSigningSecret);
 		},
 	);

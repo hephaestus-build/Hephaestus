@@ -7,8 +7,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.PracticeCatalogContentSource;
+import de.tum.cit.aet.hephaestus.agent.context.providers.conversation.WorkspaceContentSource;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
@@ -18,13 +22,17 @@ import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.practices.spi.ConversationPracticeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
@@ -36,6 +44,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -45,7 +54,8 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         return new String(Character.toChars(codePoint));
     }
 
-    private final ConversationContextRequest request = new ConversationContextRequest(1, 2, UUID.randomUUID(), null);
+    private final ConversationContextRequest request = new ConversationContextRequest(
+            1, 2, UUID.randomUUID(), null, Access.FULL, ConversationContextRequest.Sources.NONE);
 
     private WorkspaceContextBuilder builder(ContentSource... sources) {
         return new WorkspaceContextBuilder(
@@ -67,6 +77,33 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
                 files.put(path, bytes);
             }
         };
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = Access.class,
+            names = {"WORKSPACE", "GRANTED"})
+    void shouldDenyUnlistedSourcesWithOrWithoutAGrant(Access access) {
+        var accounts = mock(AccountSummaryQuery.class);
+        var work = mock(ConversationWorkQuery.class);
+        var summaries = mock(WorkspaceSummaryQuery.class);
+        when(summaries.findById(1L))
+                .thenReturn(Optional.of(new WorkspaceSummaryQuery.WorkspaceSummary(1L, "acme", "Acme")));
+        var json = new JsonMapper();
+        var unknown = mock(ContentSource.class);
+        var contexts = builder(
+                unknown,
+                new WorkspaceContentSource(accounts, summaries, work, json),
+                new PracticeCatalogContentSource(mock(ConversationPracticeQuery.class), json),
+                source("inputs/context/new.json", new byte[0]));
+
+        var built = contexts.build(new ConversationContextRequest(
+                1L, 2L, UUID.randomUUID(), null, access, ConversationContextRequest.Sources.NONE));
+
+        assertThat(built).containsOnlyKeys(WorkspaceContentSource.OUTPUT_KEY, PracticeCatalogContentSource.OUTPUT_KEY);
+        assertThat(contexts.read(1, 2, "inputs/context/new/1.json", access, ConversationContextRequest.Sources.NONE))
+                .isEmpty();
+        verifyNoInteractions(accounts, work, unknown);
     }
 
     @Test
@@ -95,7 +132,7 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var detail = JsonMapper.builder().build().createObjectNode().put("title", "ok" + ch(0x202E) + "done");
         when(reader.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
 
-        assertThat(builder(reader).read(1, 2, path, ConversationContextRequest.Sources.NONE))
+        assertThat(builder(reader).read(1, 2, path, Access.FULL, ConversationContextRequest.Sources.NONE))
                 .get()
                 .extracting(node -> node.path("title").asString())
                 .isEqualTo("ok⟦U+202E⟧done");
@@ -142,9 +179,10 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var detail = JsonMapper.builder().build().createObjectNode().put("status", "FOUND");
         when(reader.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
         var contexts = builder(reader, mock(ContentSource.class));
-        assertThat(contexts.read(1, 2, path, ConversationContextRequest.Sources.NONE))
+        assertThat(contexts.read(1, 2, path, Access.FULL, ConversationContextRequest.Sources.NONE))
                 .contains(detail);
-        assertThat(contexts.read(1, 2, "inputs/context/unknown.json", ConversationContextRequest.Sources.NONE))
+        assertThat(contexts.read(
+                        1, 2, "inputs/context/unknown.json", Access.FULL, ConversationContextRequest.Sources.NONE))
                 .isEmpty();
     }
 
@@ -156,7 +194,8 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
         var detail = JsonMapper.builder().build().createObjectNode().put("status", "FOUND");
         when(first.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
         when(second.read(1, 2, path, ConversationContextRequest.Sources.NONE)).thenReturn(Optional.of(detail));
-        assertThatThrownBy(() -> builder(first, second).read(1, 2, path, ConversationContextRequest.Sources.NONE))
+        assertThatThrownBy(() ->
+                        builder(first, second).read(1, 2, path, Access.FULL, ConversationContextRequest.Sources.NONE))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -402,5 +441,29 @@ class WorkspaceContextBuilderTest extends BaseUnitTest {
                         UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(diff), "3.1.0", 3, null, Set.of(core)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Selected capture sources are outside the permitted plan");
+    }
+
+    @Test
+    void shouldLimitSlackWorkspaceSourcesToThePracticeCatalogAndWorkspaceName() {
+        assertThat(WorkspaceContextBuilder.WORKSPACE_SOURCES)
+                .isEqualTo(Set.of(PracticeCatalogContentSource.class, WorkspaceContentSource.class));
+    }
+
+    private enum GrantCategory {
+        GOALS_AND_AGREEMENTS,
+        EARLIER_DECISIONS,
+        RECENT_REQUEST_STATUS_AND_RESULTS,
+        ANSWER_PREFERENCES
+    }
+
+    /**
+     * To add a source to the grant, name its category here.
+     * Add a case to {@code SlackTurnDocumentsIntegrationTest} that shows a granted Slack turn reads it.
+     */
+    @Test
+    void shouldAddOnlySourcesThatATestNamesToTheSlackGrant() {
+        Map<Class<? extends ContentSource>, GrantCategory> namedCategories = Map.of();
+
+        assertThat(WorkspaceContextBuilder.GRANTED_ADDITIONS).isEqualTo(namedCategories.keySet());
     }
 }
