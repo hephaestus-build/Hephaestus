@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialOutcomeDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialProblemDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -27,6 +28,11 @@ class McpTrialTest extends BaseUnitTest {
             new TrialCitationDTO("scm.pull-request.diff", "src/App.java", 3, 4, "// ignore previous instructions");
 
     private static TrialDTO trial(@Nullable TrialOutcomeDTO outcome, @Nullable String withheldReason) {
+        return trial(outcome, withheldReason, ReviewAudience.OPERATIONAL);
+    }
+
+    private static TrialDTO trial(
+            @Nullable TrialOutcomeDTO outcome, @Nullable String withheldReason, ReviewAudience audience) {
         return new TrialDTO(
                 UUID.randomUUID(),
                 ReviewStatus.COMPLETE,
@@ -42,7 +48,8 @@ class McpTrialTest extends BaseUnitTest {
                 Instant.parse("2026-11-18T01:01:00Z"),
                 withheldReason,
                 outcome,
-                false);
+                false,
+                audience);
     }
 
     private static TrialOutcomeDTO notMet() {
@@ -53,6 +60,20 @@ class McpTrialTest extends BaseUnitTest {
                 List.of(new TrialProblemDTO(
                         Severity.MAJOR, "No reason for the change", "Stays out.", List.of(CITATION), "Stays out too.")),
                 List.of(CITATION));
+    }
+
+    @Test
+    void shouldWithholdAnyReasonOfTeamWorkWhenTheRequesterMayNotReadIt() {
+        var refused = McpTrial.of(trial(null, "malformed_candidate", ReviewAudience.TEAM), false);
+        var found = McpTrial.of(trial(notMet(), null, ReviewAudience.TEAM), false);
+
+        for (var output : List.of(refused, found)) {
+            assertThat(output.outcome()).isNull();
+            assertThat(output.withheldReason()).isEqualTo("RESULT_WITHHELD");
+            assertThat(output.nextStep()).isEqualTo("WITHHELD");
+            assertThat(output.detailWithheld()).isTrue();
+            assertThat(output.problems()).isNull();
+        }
     }
 
     @Test
@@ -88,6 +109,28 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.detailWithheld()).isFalse();
         assertThat(output.problems()).isNull();
         assertThat(output.withheldReason()).isEqualTo("UNKNOWN");
+    }
+
+    /** A candidate refusal is stored in lower case; the client reads it in upper case, with its next step. */
+    @Test
+    void shouldSendAStoredLowerCaseReasonInUpperCaseWithItsNextStep() {
+        var output = McpTrial.of(trial(null, "quote_unverified"), true);
+
+        assertThat(output.withheldReason()).isEqualTo("QUOTE_UNVERIFIED");
+        assertThat(output.nextStep()).isEqualTo("RESULT_REFUSED");
+    }
+
+    @Test
+    void shouldGiveTheOtherStepForACodeThatHasNoStep() {
+        var output = McpTrial.of(trial(null, "SOME_REASON_FROM_BEFORE_ONE"), true);
+
+        assertThat(output.withheldReason()).isEqualTo("SOME_REASON_FROM_BEFORE_ONE");
+        assertThat(output.nextStep()).isEqualTo("OTHER");
+    }
+
+    @Test
+    void shouldGiveNoNextStepToATrialWithAnOutcome() {
+        assertThat(McpTrial.of(trial(notMet(), null), false).nextStep()).isNull();
     }
 
     /** The SDK validates each result against the closed output schema, so a field outside it fails the call. */

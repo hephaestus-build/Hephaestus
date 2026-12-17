@@ -45,8 +45,6 @@ de/tum/cit/aet/hephaestus/conversation/adapter/ConversationSlackReplyLocators.ja
 de/tum/cit/aet/hephaestus/conversation/adapter/ConversationToolResultCopyPersonDataStore.java scm.issue x1
 de/tum/cit/aet/hephaestus/conversation/adapter/ConversationToolResultCopyPersonDataStore.java scm.pull_request x1
 de/tum/cit/aet/hephaestus/core/action/DeliveryKeys.java SLACK x1
-de/tum/cit/aet/hephaestus/core/auth/AccountService.java GITHUB x1
-de/tum/cit/aet/hephaestus/core/auth/AccountService.java GITLAB x1
 de/tum/cit/aet/hephaestus/core/auth/config/AuthSecurityConfig.java GITHUB x1
 de/tum/cit/aet/hephaestus/core/auth/config/AuthSecurityConfig.java OUTLINE x1
 de/tum/cit/aet/hephaestus/core/auth/domain/AccountRepository.java GITHUB x1

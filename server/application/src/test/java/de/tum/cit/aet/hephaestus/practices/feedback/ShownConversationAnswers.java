@@ -21,21 +21,21 @@ import org.springframework.transaction.support.TransactionTemplate;
  * that a server of the previous release posts while an upgrade rolls; readers take them from the answer. The rows are
  * written as the developer of the piece, in the main conversation of the developer.
  */
-final class ShownConversationAnswers {
+public final class ShownConversationAnswers {
     /** The conversation, the completed turn, the answer that showed the words and its show_feedback result. */
-    record Shown(UUID conversation, UUID turn, UUID answer, UUID result) {}
+    public record Shown(UUID conversation, UUID turn, UUID answer, UUID result) {}
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final OwnerScope owners;
 
-    ShownConversationAnswers(JdbcTemplate jdbc, PlatformTransactionManager manager, OwnerScope owners) {
+    public ShownConversationAnswers(JdbcTemplate jdbc, PlatformTransactionManager manager, OwnerScope owners) {
         this.jdbc = jdbc;
         this.transaction = new TransactionTemplate(manager);
         this.owners = owners;
     }
 
-    Shown show(Feedback piece, String words) {
+    public Shown show(Feedback piece, String words) {
         return Objects.requireNonNull(transaction.execute(status -> {
             long workspace = piece.getWorkspaceId();
             long developer = piece.getDeveloperId();

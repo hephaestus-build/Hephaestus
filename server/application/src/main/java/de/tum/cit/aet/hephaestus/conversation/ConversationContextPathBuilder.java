@@ -36,6 +36,10 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>The path leaves out every entry whose sources are unknown ({@link ConversationEntryRepository#UNPROVEN}), and it
  * binds each entry that it releases, with the question, to the basis of the turn's attempt ({@link ConversationBasis}).
+ *
+ * <p>A turn reads only the entries of the surfaces it can read ({@link ConversationTurn.Surface#readable}), and only the
+ * summaries written on its own surface: a Slack turn's summary covers only Slack entries, and Pi starts the session at
+ * the newest summary in the path.
  */
 @Component
 @RequiredArgsConstructor
@@ -67,6 +71,7 @@ public class ConversationContextPathBuilder {
             UUID conversationId,
             long seq,
             ConversationEntry.Kind kind,
+            ConversationEntry.Surface surface,
             @Nullable UUID turnId,
             String piId,
             @Nullable String firstKeptEntryId,
@@ -89,9 +94,14 @@ public class ConversationContextPathBuilder {
                 .orElseThrow(() -> new EntityNotFoundException("ConversationTurn", turnId.toString()));
         Conversation conversation = conversation(workspaceId, turn.getConversationId());
         conversations.shareByIdAndWorkspaceId(conversation.rootId(), workspaceId);
-        List<Head> visible = visible(conversation);
+        Set<ConversationEntry.Surface> readable = turn.getSurface().readable();
+        ConversationEntry.Surface own = turn.getSurface().entrySurface();
         List<Head> before = new ArrayList<>();
-        for (Head head : visible) {
+        for (Head head : visible(conversation)) {
+            if (!readable.contains(head.surface())
+                    || (head.kind() == ConversationEntry.Kind.SUMMARY && head.surface() != own)) {
+                continue;
+            }
             if (turnId.equals(head.turnId())) {
                 break;
             }
@@ -179,6 +189,7 @@ public class ConversationContextPathBuilder {
                             row.getConversationId(),
                             row.getSeq(),
                             ConversationEntry.Kind.valueOf(row.getKind()),
+                            ConversationEntry.Surface.valueOf(row.getSurface()),
                             row.getTurnId(),
                             piId != null ? piId : row.getId().toString(),
                             row.getFirstKept(),

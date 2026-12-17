@@ -36,6 +36,12 @@ The tool runs on the request thread, so the workspace context and the authentica
 5. **Return a projection, never a DTO.** Build records that hold only the fields of the data contract.
    Leave out text that a developer or a provider wrote: titles, bodies, comments, branch names, display names, channel and collection names, and free-text error messages.
    Send a stored reason only when it is code-shaped; `McpProjections.code` turns anything else into `UNKNOWN`.
+   A field whose values are a small, fixed result code, such as a trial's status and outcome, lists them as a JSON Schema `enum`.
+   Build the list from the Java enum when the class loads, never as a copy.
+   The field's description says what each value means.
+   A long list of reason codes stays a plain string. Instead, add a derived code that says what the admin can do next, such as a trial's `nextStep`.
+   A `switch` without a `default` maps each enum value to its meaning, so a new value does not compile without one.
+   `McpTrialCodes` shows both. Its map of the `ReviewWithholdings` strings is a copy, so `McpTrialCodesTest` checks that every constant has a step.
 6. **Write the description for the model that chooses the tool.**
    Its first sentence says what the tool does and when to use it, because a client can cut a long description.
    Name the tool to call next, such as `get_review` after `list_reviews`.

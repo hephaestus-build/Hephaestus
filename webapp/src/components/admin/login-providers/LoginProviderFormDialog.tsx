@@ -33,7 +33,7 @@ const PROVIDER_TYPE_ITEMS: { value: ProviderType; label: string }[] = [
 	{ value: "GITLAB", label: "GitLab / self-hosted GitLab" },
 	{ value: "OIDC", label: "OpenID Connect (single sign-on)" },
 	{ value: "SLACK", label: "Slack / Sign in with Slack" },
-	{ value: "FIGMA", label: "Figma (connect-only)" },
+	{ value: "FIGMA", label: "Figma" },
 	{ value: "OUTLINE", label: "Outline (connect-only)" },
 ];
 
@@ -170,9 +170,8 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 			<DialogHeader>
 				<DialogTitle>{isEdit ? "Edit login provider" : "Add login provider"}</DialogTitle>
 				<DialogDescription>
-					Configure sign-in and connected-account providers. Slack, Outline, and Figma are
-					connect-only: they appear in User settings, under Connected accounts, not on the public
-					sign-in page.
+					Configure sign-in and connected-account providers. Slack and Outline appear only in User
+					settings under Connected accounts.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -232,7 +231,7 @@ function ProviderForm({ editing, pending, onCreate, onUpdate, onCancel }: Provid
 					)}
 					{type === "FIGMA" && editing && (
 						<FieldDescription>
-							Register this redirect URI in your Figma app.{" "}
+							People can sign in with Figma. Register this redirect URI in your Figma app.{" "}
 							<code className="break-all">{editing.redirectUri}</code>
 						</FieldDescription>
 					)}

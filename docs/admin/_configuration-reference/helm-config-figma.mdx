@@ -2,4 +2,5 @@
 
 | Key | Type | Default | Required in object | Constraints |
 | --- | --- | --- | --- | --- |
-| `config.figma.oauthClientId` | string | `""` | yes | Set the Figma app client ID to offer account linking. Store FIGMA_OAUTH_CLIENT_SECRET in the release Secret. Leave the ID empty to skip setup. |
+| `config.figma.allowAccountCreation` | boolean | `false` | yes | Allow a first Figma sign-in to create a Hephaestus account. When off, people must connect Figma to an existing account in User settings. |
+| `config.figma.oauthClientId` | string | `""` | yes | Set the Figma app client ID for sign-in and linking. Store FIGMA_OAUTH_CLIENT_SECRET in the release Secret. Leave the ID empty to skip setup. |

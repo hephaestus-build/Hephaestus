@@ -293,7 +293,7 @@ K3S_INSTALL_SHA256=${5:-}
 matches "$K3S_VERSION" 'v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+' || die "k3s-platform.yaml has no k3s pin"
 matches "$K3S_INSTALL_SHA256" '[a-f0-9]{64}' || die "k3s-platform.yaml has no SHA-256 for the k3s installer"
 # An instance without a login provider starts, but nobody can sign in to it. So a first install needs
-# the GitHub OAuth app, and a kept site.yaml must name a GitHub login provider or an enabled GitLab one.
+# the GitHub OAuth app. A kept site.yaml must name a provider that can create the first account.
 # Slack and Outline only link accounts. Helm reads site.yaml for the install, so Helm also reads it
 # here, through a chart whose only template names the provider: any YAML form that Helm accepts works.
 login_provider() {
@@ -305,7 +305,8 @@ login_provider() {
 {{- $config := .Values.config | default dict }}
 {{- $github := $config.github | default dict }}
 {{- $gitlab := $config.gitlab | default dict }}
-loginProvider: {{ if or $github.oauthClientId (and $gitlab.enabled $gitlab.oauthClientId) }}found{{ else }}none{{ end }}
+{{- $figma := $config.figma | default dict }}
+loginProvider: {{ if or $github.oauthClientId (and $gitlab.enabled $gitlab.oauthClientId) (and $figma.allowAccountCreation $figma.oauthClientId) }}found{{ else }}none{{ end }}
 TEMPLATE
 	# site.yaml holds no secret, so the parse error of Helm can be shown as it is.
 	if ! provider=$(helm template login-provider "$probe" -f "$1" 2>"$probe/error"); then
@@ -319,7 +320,7 @@ TEMPLATE
 if [ "$VERIFY" = false ] && [ "$RENDER" = false ] && [ "$RELEASE" = true ]; then
 	if [ -f "$HERE/site.yaml" ] && [ "$RENDER_SITE" = false ]; then
 		login_provider "$HERE/site.yaml" ||
-			die "site.yaml names no login provider, so nobody could sign in: set config.github.oauthClientId, or enable GitLab with config.gitlab.oauthClientId, in site.yaml (admin docs, First steps § 1), and run this again"
+			die "site.yaml names no login provider, so nobody could sign in: set config.github.oauthClientId, enable GitLab with config.gitlab.oauthClientId, or set config.figma.oauthClientId and enable config.figma.allowAccountCreation, in site.yaml (admin docs, First steps § 1), and run this again"
 	elif [ ! -f "$HERE/site.yaml" ]; then
 		[ -n "$GITHUB_CLIENT_ID" ] ||
 			die "a first install needs --github-client-id: without a login provider, nobody can sign in"

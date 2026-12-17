@@ -97,8 +97,11 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
         // The practice page's summary knows the same one card and no other. The person's practice page of the other
         // workspace knows only that workspace's card.
         var asked = List.of(own, anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced);
-        assertThat(cards.summaries(workspace.getId(), developerId, asked)).containsOnlyKeys(own);
-        assertThat(cards.summaries(otherWorkspace.getId(), developerId, asked)).containsOnlyKeys(anotherWorkspaces);
+        assertThat(cards.copies(workspace.getId(), developerId, asked, false).summaries())
+                .containsOnlyKeys(own);
+        assertThat(cards.copies(otherWorkspace.getId(), developerId, asked, false)
+                        .summaries())
+                .containsOnlyKeys(anotherWorkspaces);
     }
 
     private int status(UUID feedbackId) {

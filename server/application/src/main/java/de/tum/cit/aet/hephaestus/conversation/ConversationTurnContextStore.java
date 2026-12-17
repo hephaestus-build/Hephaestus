@@ -17,6 +17,11 @@ public class ConversationTurnContextStore {
         return turns.require(workspaceId, turnId);
     }
 
+    /** Whether the turn reads the entries of every surface ({@link ConversationTurn.Surface#readsEverySurface}). */
+    public boolean readsEverySurface(long workspaceId, UUID turnId) {
+        return turns.require(workspaceId, turnId).getSurface().readsEverySurface();
+    }
+
     /**
      * Binds the documents archive's sources in the handoff that releases it ({@link ConversationBasis#bindSources}).
      *

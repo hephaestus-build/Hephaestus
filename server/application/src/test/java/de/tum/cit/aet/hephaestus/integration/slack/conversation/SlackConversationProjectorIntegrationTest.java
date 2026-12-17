@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.core.action.ActionResult;
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.integration.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -1455,29 +1454,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private Result readableFeedbackSupport() {
         long workspaceId = workspace.getId();
         String team = "T" + workspaceId;
-        String channel = "CFEEDBACK";
-        String threadTs = "100.000001";
         var connection = new Connection(
                 workspace, IntegrationKind.SLACK, team, new ConnectionConfig.SlackConfig(team, null, null, Set.of()));
         ConnectionFixtures.reachState(connection, IntegrationState.ACTIVE);
         connections.saveAndFlush(connection);
-        var thread = new SlackThreadTestSupport(jdbc);
-        thread.seedChannel(workspaceId, team, channel, "ACTIVE");
-        thread.seedThread(workspaceId, channel, threadTs, threadTs, 1, "{" + account + "}");
-        thread.seedMessage(workspaceId, team, channel, threadTs, null, "The review explains a tradeoff.");
-        long threadId = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM slack_thread WHERE workspace_id=? AND slack_channel_id=? AND slack_thread_ts=?",
-                Long.class,
-                workspaceId,
-                channel,
-                threadTs));
-        var work = practiceRows.work(workspace, "slack-feedback-support", ThreadEvents.THREAD.value(), threadId);
-        var result = practiceRows.result(work, account, FEEDBACK_TEXT);
-        jdbc.update("""
-                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
-                VALUES (?,?,?,'READY', '{"dependencies":"COMPLETE","identities":[],"repositories":[],"copiedJobs":[]}')
-                """, UUID.randomUUID(), workspaceId, work.job().getId());
-        return result;
+        return new SlackThreadTestSupport(jdbc)
+                .readableFeedbackSupport(practiceRows, workspace, team, account, FEEDBACK_TEXT);
     }
 
     @ParameterizedTest

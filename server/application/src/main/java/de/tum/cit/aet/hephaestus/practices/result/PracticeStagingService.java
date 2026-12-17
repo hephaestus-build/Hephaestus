@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -120,7 +121,7 @@ public class PracticeStagingService implements PracticeStagingStore {
         if (!jobId.equals(row.getJobId())) throw conflict();
         if (row.getState() != ReviewItemState.STAGED) return;
         var receipt = snapshot(row);
-        row.withhold("COPY_AUTHORITY_UNAVAILABLE");
+        row.withhold(ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE);
         var payload = json.createObjectNode().put("digest", receipt.digest());
         payload.putNull("candidate");
         payload.putObject("evidence");
