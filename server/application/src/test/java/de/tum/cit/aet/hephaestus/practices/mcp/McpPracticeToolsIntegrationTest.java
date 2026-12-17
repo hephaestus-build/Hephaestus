@@ -3,9 +3,14 @@ package de.tum.cit.aet.hephaestus.practices.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership;
@@ -17,13 +22,19 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.modelcontextprotocol.server.McpStatelessSyncServer;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.lang.reflect.Modifier;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.awaitility.Awaitility;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -181,6 +192,92 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody()
                 .jsonPath("$.result.tools[?(@.name == 'list_practices')].outputSchema.required[0]")
                 .isEqualTo("practices");
+    }
+
+    /**
+     * A client reads from the published schema what each trial code means. The values come from the Java enums, and
+     * the descriptions name each one, so a new value cannot reach a client without its meaning.
+     */
+    @Test
+    void shouldListEveryTrialCodeWithItsMeaningWhenTheClientListsTheTrialTools() {
+        var stopReasons =
+                Arrays.stream(ReviewStopReason.values()).map(Enum::name).toList();
+        var withheldReasons = new ArrayList<String>(stopReasons);
+        Arrays.stream(CandidateRefusal.values())
+                .map(refusal -> refusal.wireValue().toUpperCase(Locale.ROOT))
+                .forEach(withheldReasons::add);
+        withheldReasons.addAll(withholdingCodes());
+        withheldReasons.add("UNKNOWN");
+
+        for (String name : List.of("try_practice", "get_practice_trial")) {
+            Map<?, ?> properties = (Map<?, ?>) Objects.requireNonNull(server.listTools().stream()
+                    .filter(tool -> tool.name().equals(name))
+                    .findFirst()
+                    .orElseThrow()
+                    .outputSchema()
+                    .get("properties"));
+
+            assertThat(values(properties, "status"))
+                    .as(name)
+                    .containsExactlyElementsOf(
+                            Arrays.stream(ReviewStatus.values()).map(Enum::name).toList());
+            assertThat(values(properties, "stopReason")).as(name).containsExactlyElementsOf(withNull(stopReasons));
+            assertThat(values(properties, "withheldReason"))
+                    .as(name)
+                    .containsExactlyInAnyOrderElementsOf(withNull(withheldReasons));
+            assertThat(values(properties, "outcome"))
+                    .as(name)
+                    .containsExactlyElementsOf(withNull(Arrays.stream(ResultOutcome.values())
+                            .map(Enum::name)
+                            .toList()));
+            assertThat(description(properties, "withheldReason")).as(name).contains(withheldReasons);
+            assertThat(description(properties, "status"))
+                    .as(name)
+                    .contains(
+                            Arrays.stream(ReviewStatus.values()).map(Enum::name).toList());
+            assertThat(description(properties, "outcome"))
+                    .as(name)
+                    .contains(Arrays.stream(ResultOutcome.values())
+                            .map(Enum::name)
+                            .toList());
+        }
+    }
+
+    /** The withheld reasons of {@link ReviewWithholdings}; a consent that is not in place reaches staff as a role. */
+    private static List<String> withholdingCodes() {
+        return Arrays.stream(ReviewWithholdings.class.getFields())
+                .filter(field -> Modifier.isStatic(field.getModifiers()) && field.getType() == String.class)
+                .map(field -> {
+                    try {
+                        return ((String) field.get(null)).toUpperCase(Locale.ROOT);
+                    } catch (IllegalAccessException unreadable) {
+                        throw new IllegalStateException(unreadable);
+                    }
+                })
+                .filter(code -> !code.equals(ReviewWithholdings.CONSENT_WITHHELD))
+                .distinct()
+                .filter(code -> Arrays.stream(ReviewStopReason.values())
+                        .noneMatch(stop -> stop.name().equals(code)))
+                .toList();
+    }
+
+    private static List<@Nullable Object> values(Map<?, ?> properties, String field) {
+        return new ArrayList<@Nullable Object>(
+                (List<?>) Objects.requireNonNull(property(properties, field).get("enum")));
+    }
+
+    private static String description(Map<?, ?> properties, String field) {
+        return (String) Objects.requireNonNull(property(properties, field).get("description"));
+    }
+
+    private static Map<?, ?> property(Map<?, ?> properties, String field) {
+        return (Map<?, ?>) Objects.requireNonNull(properties.get(field));
+    }
+
+    private static List<@Nullable String> withNull(List<String> codes) {
+        var values = new ArrayList<@Nullable String>(codes);
+        values.add(null);
+        return values;
     }
 
     /** Roles are checked on every call: a demotion after consent takes effect on the next call. */

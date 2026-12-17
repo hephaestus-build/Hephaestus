@@ -90,6 +90,22 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.withheldReason()).isEqualTo("UNKNOWN");
     }
 
+    /** A candidate refusal is stored in lower case; the client reads it as the upper-case code that the schema lists. */
+    @Test
+    void shouldSendAStoredLowerCaseReasonAsTheCodeThatTheSchemaLists() {
+        var output = McpTrial.of(trial(null, "quote_unverified"), true);
+
+        assertThat(output.withheldReason()).isEqualTo("QUOTE_UNVERIFIED");
+        assertThat(McpTrialCodes.WITHHELD_REASONS).containsKey("QUOTE_UNVERIFIED");
+    }
+
+    @Test
+    void shouldSendAnUnlistedCodeAsUnknownSoTheResultStillMatchesTheSchema() {
+        var output = McpTrial.of(trial(null, "SOME_REASON_FROM_BEFORE_ONE"), true);
+
+        assertThat(output.withheldReason()).isEqualTo("UNKNOWN");
+    }
+
     /** The SDK validates each result against the closed output schema, so a field outside it fails the call. */
     @Test
     void shouldWriteExactlyTheFieldsThatTheOutputSchemaRequires() {
