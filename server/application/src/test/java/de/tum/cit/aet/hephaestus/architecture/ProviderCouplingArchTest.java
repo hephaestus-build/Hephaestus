@@ -47,6 +47,24 @@ class ProviderCouplingArchTest {
     private static final Pattern KIND = Pattern.compile("\\bscm\\.[a-z_]+");
     private static final Pattern PROVIDER = Pattern.compile("\\b(?:" + String.join("|", PROVIDERS) + ")\\b");
 
+    /** javac inlines the inbox header names, so a bytecode check misses imports from adapter classes. */
+    @Test
+    void shouldKeepTheIntegrationCoreFreeOfAdapterImports() throws IOException {
+        String integration = "de.tum.cit.aet.hephaestus.integration.";
+        try (Stream<Path> files = Files.walk(INTEGRATION.resolve("core"))) {
+            var sources = files.filter(path -> path.toString().endsWith(".java")).toList();
+            assertThat(sources).isNotEmpty();
+            for (var unit : parse(sources)) {
+                assertThat(unit.getImports().stream()
+                                .map(statement -> statement.getQualifiedIdentifier().toString())
+                                .filter(name -> name.startsWith(integration))
+                                .toList())
+                        .as("Imports from %s", unit.getSourceFile().getName())
+                        .allMatch(name -> name.startsWith(integration + "core."));
+            }
+        }
+    }
+
     @Test
     void shouldAddNoProviderNameOutsideTheAdapters() throws IOException {
         var counts = new TreeMap<String, Integer>();

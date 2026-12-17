@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSignatureVerifier.VerificationResult;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WebhookSignatureVerifier.WebhookRequest;
@@ -22,9 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Receives an Outline change notification on the route its subscription was registered with. The signing secret is
- * derived from the route ({@link OutlineRouteCredential}). A verified delivery is stored with its route in
- * {@link #HEADER_ROUTE} for each workspace whose Outline subscription it names; the server drops it unless that
- * subscription registered the route.
+ * derived from the route ({@link OutlineRouteCredential}). The receiver records the verified route in
+ * {@link ProviderEvent#OUTLINE_ROUTE} and drops deliveries for subscriptions that registered another route.
  */
 @Hidden
 @RestController
@@ -33,9 +33,6 @@ import org.springframework.web.bind.annotation.RestController;
 public class OutlineWebhookController {
 
     public static final String PATH_PREFIX = "/webhooks/outline/";
-
-    /** The header the receiver writes from the verified route ({@code keyId/routeId}). */
-    public static final String HEADER_ROUTE = "Hephaestus-Route";
 
     private static final Logger log = LoggerFactory.getLogger(OutlineWebhookController.class);
 
@@ -77,6 +74,6 @@ public class OutlineWebhookController {
                 headers,
                 payload -> deriver.deriveSubject(payload, headers),
                 deriver.deriveDedupKey(body, headers),
-                Map.of(HEADER_ROUTE, keyId + "/" + routeId));
+                Map.of(ProviderEvent.OUTLINE_ROUTE, keyId + "/" + routeId));
     }
 }

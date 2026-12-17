@@ -184,11 +184,11 @@ class GitLabRouteAdmissionTest {
 
         @Test
         void shouldNotAdmitARouteThatNoLongerMatches() {
-            assertNotAdmitted(WORKSPACE_ID, h -> h.put(GitLabRouteCredential.HEADER_WORKSPACE, "4"));
-            assertNotAdmitted(WORKSPACE_ID, h -> h.put(GitLabRouteCredential.HEADER_GROUP_ID, "43"));
-            assertNotAdmitted(WORKSPACE_ID, h -> h.put(GitLabRouteCredential.HEADER_GROUP_PATH, "hephaestustest"));
+            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_WORKSPACE, "4"));
+            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_GROUP_ID, "43"));
+            assertNotAdmitted(WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_GROUP_PATH, "hephaestustest"));
             assertNotAdmitted(4L, h -> {});
-            assertNotAdmitted(WORKSPACE_ID, h -> h.remove(GitLabRouteCredential.HEADER_ORIGIN));
+            assertNotAdmitted(WORKSPACE_ID, h -> h.remove(ProviderEvent.ROUTE_ORIGIN));
 
             when(connection.getState()).thenReturn(IntegrationState.SUSPENDED);
             assertNotAdmitted(WORKSPACE_ID, h -> {});
@@ -201,7 +201,7 @@ class GitLabRouteAdmissionTest {
         void shouldNotAdmitTheSameGroupPathOnAnotherInstance() {
             when(connection.getConfig()).thenReturn(config("https://gitlab.example.com", GROUP_ID));
             assertNotAdmitted(
-                    WORKSPACE_ID, h -> h.put(GitLabRouteCredential.HEADER_ORIGIN, "https://gitlab.example.com"));
+                    WORKSPACE_ID, h -> h.put(ProviderEvent.ROUTE_ORIGIN, "https://gitlab.example.com"));
             assertNotAdmitted(WORKSPACE_ID, h -> {});
         }
 

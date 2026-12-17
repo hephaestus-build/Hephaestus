@@ -148,7 +148,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         // full real envelope (rather than a hand-built minimal one) exercises the actual JSON shape.
         ProviderEvent message = mock(ProviderEvent.class);
         when(message.payload()).thenReturn(rawBody);
-        when(message.header(OutlineWebhookController.HEADER_ROUTE)).thenReturn(ROUTE);
+        when(message.header("Hephaestus-Route")).thenReturn(ROUTE);
 
         handler.onMessage(message);
 

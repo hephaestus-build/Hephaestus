@@ -11,6 +11,7 @@ import com.nimbusds.jwt.SignedJWT;
 import de.tum.cit.aet.hephaestus.core.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.core.webhook.RoutingKeys;
 import de.tum.cit.aet.hephaestus.core.webhook.WebhookProperties;
+import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.ParseException;
@@ -55,29 +56,19 @@ public class GitLabRouteCredential {
     private static final Pattern POSITIVE_ID = Pattern.compile("[1-9][0-9]{0,18}");
     private static final int ROUTE_ID_LENGTH = 22;
 
-    /**
-     * Inbox routing headers the receiver writes from a verified route. The server reads them only on connection-scoped
-     * subjects, which only the receiver's connection endpoint publishes.
-     */
-    public static final String HEADER_WORKSPACE = "Hephaestus-Route-Workspace";
-
-    public static final String HEADER_ORIGIN = "Hephaestus-Route-Origin";
-    public static final String HEADER_GROUP_ID = "Hephaestus-Route-Group-Id";
-    public static final String HEADER_GROUP_PATH = "Hephaestus-Route-Group-Path";
-
     /** What a verified token proves about the hook that sent it. */
     public record Route(long connectionId, long workspaceId, String providerOrigin, long groupId, String groupPath) {
 
         /** The headers a delivery verified for this route is published with. */
         public Map<String, String> headers() {
             return Map.of(
-                    HEADER_WORKSPACE,
+                    ProviderEvent.ROUTE_WORKSPACE,
                     Long.toString(workspaceId),
-                    HEADER_ORIGIN,
+                    ProviderEvent.ROUTE_ORIGIN,
                     providerOrigin,
-                    HEADER_GROUP_ID,
+                    ProviderEvent.ROUTE_GROUP_ID,
                     Long.toString(groupId),
-                    HEADER_GROUP_PATH,
+                    ProviderEvent.ROUTE_GROUP_PATH,
                     groupPath);
         }
 

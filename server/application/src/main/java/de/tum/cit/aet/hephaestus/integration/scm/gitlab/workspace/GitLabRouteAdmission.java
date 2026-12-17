@@ -327,10 +327,10 @@ public class GitLabRouteAdmission implements RouteAdmission {
         try {
             long connectionId = Long.parseLong(tokens[2]);
             long workspaceId =
-                    Long.parseLong(Objects.requireNonNull(event.header(GitLabRouteCredential.HEADER_WORKSPACE)));
-            long groupId = Long.parseLong(Objects.requireNonNull(event.header(GitLabRouteCredential.HEADER_GROUP_ID)));
-            String origin = Objects.requireNonNull(event.header(GitLabRouteCredential.HEADER_ORIGIN));
-            String groupPath = Objects.requireNonNull(event.header(GitLabRouteCredential.HEADER_GROUP_PATH));
+                    Long.parseLong(Objects.requireNonNull(event.header(ProviderEvent.ROUTE_WORKSPACE)));
+            long groupId = Long.parseLong(Objects.requireNonNull(event.header(ProviderEvent.ROUTE_GROUP_ID)));
+            String origin = Objects.requireNonNull(event.header(ProviderEvent.ROUTE_ORIGIN));
+            String groupPath = Objects.requireNonNull(event.header(ProviderEvent.ROUTE_GROUP_PATH));
             return Optional.of(new GitLabRouteCredential.Route(connectionId, workspaceId, origin, groupId, groupPath));
         } catch (RuntimeException e) {
             return Optional.empty();
