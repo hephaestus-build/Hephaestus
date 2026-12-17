@@ -17,6 +17,7 @@ import {
 	isLatencySample,
 	latencyBudget,
 	queueTierFailures,
+	DRAFT_TIER_STEP,
 	pullRequestTier,
 	QUEUE_TIER_STEP,
 	renderLatencyBudget,
@@ -128,14 +129,15 @@ void test("PR latency includes the shards and database checks while browser runs
 	);
 });
 
-/** A run's `Changes` job, with the step that records the queue tier ending as `conclusion`. */
-const changes = (conclusion: string) => ({
+/** A run's `Changes` job, with the steps that record the queue and the draft tier ending as given. */
+const changes = (queue: string, draft = "skipped") => ({
 	jobs: [
 		{
 			name: "Changes",
 			steps: [
 				{ name: "Read the opt-in labels", conclusion: "success" },
-				{ name: QUEUE_TIER_STEP, conclusion },
+				{ name: QUEUE_TIER_STEP, conclusion: queue },
+				{ name: DRAFT_TIER_STEP, conclusion: draft },
 			],
 		},
 	],
@@ -158,6 +160,20 @@ void test("a pull request run's tier comes from its own record, whatever its lab
 	assert.equal(
 		pullRequestTier({
 			jobs: [{ name: "Other", steps: [{ name: QUEUE_TIER_STEP, conclusion: "success" }] }],
+		}),
+		"unknown",
+	);
+});
+
+void test("a draft-tier run is its own tier, never the fast tier", () => {
+	// A draft skips `review` and the integration suites but still runs Unit, which alone would
+	// satisfy the fast-tier cohort.
+	assert.equal(pullRequestTier(changes("skipped", "success")), "draft");
+	assert.equal(isFastTier([{ name: "Server tests / Unit" }]), true);
+	// A run from before the draft record cannot tell a draft from a ready pull request.
+	assert.equal(
+		pullRequestTier({
+			jobs: [{ name: "Changes", steps: [{ name: QUEUE_TIER_STEP, conclusion: "skipped" }] }],
 		}),
 		"unknown",
 	);

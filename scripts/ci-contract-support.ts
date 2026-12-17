@@ -315,6 +315,8 @@ export interface TierRun {
 	readonly releaseCandidate?: string;
 	/** The opt-in step's light-tier decision for a layer of a stack. */
 	readonly light?: string;
+	/** The live draft read; undefined is a read that failed before it wrote the output. */
+	readonly draft?: string;
 }
 
 /** A `detect-changes` tier output for one event and run. */
@@ -326,6 +328,7 @@ export function evaluateTierOutput(source: string, event: string, run: TierRun =
 		...(run.full === undefined ? {} : { full: run.full }),
 		...(run.images === undefined ? {} : { images: run.images }),
 		...(run.light === undefined ? {} : { light: run.light }),
+		...(run.draft === undefined ? {} : { draft: run.draft }),
 	};
 	const context: unknown = JSON.parse(
 		JSON.stringify({
