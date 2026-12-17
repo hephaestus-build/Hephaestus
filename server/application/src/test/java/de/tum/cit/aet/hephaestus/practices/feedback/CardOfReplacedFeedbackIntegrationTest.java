@@ -9,6 +9,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
@@ -617,6 +618,148 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         var row = feedback.findById(unread).orElseThrow();
         assertThat(row.getState()).isEqualTo(FeedbackState.READY);
         assertThat(row.getDeliveredAt()).isNull();
+    }
+
+    /** The person took the copy off the work from a card that shows only the copy, and puts it back from there. */
+    @Test
+    void shouldPutTheWithdrawnCopyBackFromACardThatShowsOnlyTheCopy() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        var first = posted();
+        withEvidence(first);
+        narrowTheMode();
+        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+
+        withdrawAndRestore(first);
+
+        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertNoWords(card(first));
+    }
+
+    /**
+     * The words missed their deadline, and the post of them was refused. Then the practice stops showing feedback on the
+     * page unasked, so the card shows only the copy. The person never read those words there, so the card offers no post
+     * of them, and one sent anyway is refused and writes nothing.
+     */
+    @Test
+    void shouldOfferNoPostOfMissedWordsOnACardThatShowsOnlyTheCopy() {
+        var first = missed();
+        withEvidence(first);
+        accepted(send(first, UUID.randomUUID(), card(first).path("revision").asString(), "POST_EXACT"));
+        jdbc.update("UPDATE agent_action SET expires_at = now() - interval '1 second' WHERE id = ?", newestSend());
+        ActionTestSupport.endStale(context, newestSend());
+        assertThat(allowed(card(first))).containsExactly("POST_EXACT");
+        narrowTheMode();
+
+        var shown = onThePage(first);
+        var card = card(first);
+
+        assertThat(shown.path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertThat(shown.path("copy").path("state").asString()).isEqualTo("DEADLINE_PASSED");
+        assertThat(card.path("copyState").asString()).isEqualTo("DEADLINE_PASSED");
+        assertThat(allowed(card)).isEmpty();
+        assertNoWords(card);
+        long writes = writes();
+        assertThat(rejected(send(first, UUID.randomUUID(), card.path("revision").asString(), "POST_EXACT")))
+                .isEqualTo("card-command.rejected.not-allowed-now");
+        assertThat(writes()).isEqualTo(writes);
+        assertThat(children()).noneSatisfy(copy -> assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED));
+    }
+
+    /** A newer send of another copy lane does not outrun the send of the replaced card's copy, so the card stays. */
+    @Test
+    void shouldKeepTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfAnotherLane() {
+        var first = replacedWhileItsSendWaits();
+
+        newerGeneration(developerId, false);
+
+        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("STAGED");
+    }
+
+    /** A send of another person does not outrun the send of the replaced card's copy, so the card stays. */
+    @Test
+    void shouldKeepTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfAnotherPerson() {
+        var first = replacedWhileItsSendWaits();
+
+        newerGeneration(anotherMember("Other developer"), true);
+
+        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("STAGED");
+    }
+
+    /** A send that started its write is not outrun by a newer generation: its write may reach the work. */
+    @Test
+    void shouldKeepTheReplacedCardWhoseSendStartedItsWriteWhenANewerGenerationFollows() {
+        var first = replacedWhileItsSendWaits();
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'WRITE_STARTED', write_started_at = ?"
+                        + " WHERE workspace_id = ? AND feedback_id = ?",
+                Timestamp.from(AT),
+                workspace.getId(),
+                feedbackId);
+
+        newerGeneration(developerId, true);
+
+        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("POSTING");
+    }
+
+    /** Practice-page feedback whose copy waits for its send, replaced by feedback on other work before anyone answered. */
+    private UUID replacedWhileItsSendWaits() {
+        prepare(true);
+        var first = page();
+        withEvidence(first);
+        replaceUnanswered(first, otherWork());
+        return first;
+    }
+
+    /**
+     * A posted copy of the same work, of {@code developer}, planned with the generation after that of the first copy, in
+     * its copy lane or in another one. The send plans its marker, then writes the copy.
+     */
+    private void newerGeneration(long developer, boolean sameLane) {
+        String marker = Objects.requireNonNull(children().getFirst().getWriteMarker());
+        int generation = Integer.parseInt(marker.replaceAll(".* gen=([0-9]+) .*", "$1"));
+        String lane = marker.replaceAll(".* lane=([0-9a-f]{40}) .*", "$1");
+        String other = lane.equals("a".repeat(40)) ? "b".repeat(40) : "a".repeat(40);
+        String newer = marker.replace(" gen=" + generation + " ", " gen=" + (generation + 1) + " ")
+                .replace("lane=" + lane, "lane=" + (sameLane ? lane : other));
+        UUID review = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO"
+                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
+                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
+                review,
+                workspace.getId(),
+                itemId,
+                Timestamp.from(AT),
+                Timestamp.from(AT));
+        var onWork = feedback.saveAndFlush(Feedback.builder()
+                .id(FeedbackIds.onWork(workspace.getId(), review, developer))
+                .workspaceId(workspace.getId())
+                .reviewId(review)
+                .itemId(itemId)
+                .developerId(developer)
+                .destination(FeedbackDestination.ON_WORK)
+                .state(FeedbackState.DELIVERED)
+                .body("Name the failure case.")
+                .createdAt(AT)
+                .deliveredAt(AT)
+                .build());
+        summary(onWork, FeedbackCopyState.PLANNED);
+        jdbc.update(
+                "UPDATE feedback_copy SET write_marker = ? WHERE workspace_id = ? AND feedback_id = ?",
+                newer,
+                workspace.getId(),
+                onWork.getId());
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'POSTED', write_started_at = ?, external_ref = ?, posted_at = ?"
+                        + " WHERE workspace_id = ? AND feedback_id = ?",
+                Timestamp.from(AT),
+                "copy-" + onWork.getId(),
+                Timestamp.from(AT),
+                workspace.getId(),
+                onWork.getId());
     }
 
     /**
