@@ -36,6 +36,7 @@ import type {
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
 	AnswerFirstAgreementResponse,
+	ApprovalRequiredCard,
 	AskTeamQuestionResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
@@ -55,6 +56,7 @@ import type {
 	CreateSupportShareResponse,
 	CreateTeamProjectJoinLinkResponse,
 	CreateWorkspaceResponse,
+	DeadlinePassedCard,
 	DeclineGitHubInstallationResponse,
 	DismissRestoreNoticeResponse,
 	DoneCardCommand,
@@ -72,6 +74,7 @@ import type {
 	GetConversationResponse,
 	GetConversationThreadResponse,
 	GetDataExportStatusResponse,
+	GetFeedbackCardResponse,
 	GetFirstAgreementResponse,
 	GetHostPairingResponse,
 	GetHostReviewResponse,
@@ -180,8 +183,10 @@ import type {
 	MakeMyProductFeedbackPrivateResponse,
 	MarkConversationReadResponse,
 	MovePracticeResponse,
+	NoCopyCard,
 	NotReviewedScanReportItem,
 	PendingCardCommand,
+	PostedCard,
 	PreviewSupportShareResponse,
 	ReadResponse,
 	ReadSupportShareResponse,
@@ -216,6 +221,7 @@ import type {
 	SetReviewScheduleEnabledResponse,
 	SetTeamProjectWorkEndResponse,
 	SetTeamWorkRetentionResponse,
+	StagedCard,
 	StartPracticeTrialResponse,
 	StartScanResponse,
 	SubmitConversationTurnResponse,
@@ -242,6 +248,8 @@ import type {
 	UpdateSlackUserPreferencesResponse,
 	UpdateStatusResponse,
 	UpdateTokenResponse,
+	WithdrawnCard,
+	WithheldCard,
 	WithheldScanReportItem,
 	WorkspaceCreateLlmConnectionResponse,
 	WorkspaceCreateLlmModelResponse,
@@ -249,6 +257,7 @@ import type {
 	WorkspaceListLlmModelsResponse,
 	WorkspaceUpdateLlmConnectionResponse,
 	WorkspaceUpdateLlmModelResponse,
+	WriteStartedCard,
 } from "./types.gen.js";
 
 const authEventViewSchemaResponseTransformer = (data: any) => {
@@ -2572,6 +2581,13 @@ const practicePageCleanWorkSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const feedbackCopySummarySchemaResponseTransformer = (data: any) => {
+	if (data.deadline) {
+		data.deadline = new Date(data.deadline);
+	}
+	return data;
+};
+
 const practicePageEvidenceSchemaResponseTransformer = (data: any) => {
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.recordedAt = new Date(data.recordedAt);
@@ -2584,6 +2600,9 @@ const practicePageFeedbackSchemaResponseTransformer = (data: any) => {
 	);
 	if (data.closedAt) {
 		data.closedAt = new Date(data.closedAt);
+	}
+	if (data.copy) {
+		data.copy = feedbackCopySummarySchemaResponseTransformer(data.copy);
 	}
 	data.evidence = data.evidence.map((item: any) =>
 		practicePageEvidenceSchemaResponseTransformer(item),
@@ -2602,6 +2621,289 @@ export const getOwnPracticePageFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnPracticePageFeedbackResponse> => {
 	data = data.map((item: any) => practicePageFeedbackSchemaResponseTransformer(item));
+	return data;
+};
+
+const feedbackCardSchemaResponseTransformer = (data: any) => {
+	data = ((
+		value:
+			| ({
+					copyState: "NONE";
+			  } & NoCopyCard)
+			| ({
+					copyState: "STAGED";
+			  } & StagedCard)
+			| ({
+					copyState: "APPROVAL_REQUIRED";
+			  } & ApprovalRequiredCard)
+			| ({
+					copyState: "POSTING" | "READBACK_FAILED";
+			  } & WriteStartedCard)
+			| ({
+					copyState: "POSTED";
+			  } & PostedCard)
+			| ({
+					copyState: "WITHDRAWN";
+			  } & WithdrawnCard)
+			| ({
+					copyState: "DEADLINE_PASSED";
+			  } & DeadlinePassedCard)
+			| ({
+					copyState: "WITHHELD";
+			  } & WithheldCard),
+	) => {
+		if (value.copyState === "NONE") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.confirmedAt) {
+						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.settledAt) {
+						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					}
+				}
+			}
+		}
+		if (value.copyState === "STAGED") {
+			if (value) {
+				if (value.deadlineAt) {
+					value.deadlineAt = new Date(value.deadlineAt);
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.confirmedAt) {
+						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.settledAt) {
+						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					}
+				}
+			}
+		}
+		if (value.copyState === "APPROVAL_REQUIRED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.confirmedAt) {
+						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.settledAt) {
+						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					}
+				}
+			}
+		}
+		if (value.copyState === "POSTING") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.confirmedAt) {
+						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.settledAt) {
+						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.startedAt) {
+					value.startedAt = new Date(value.startedAt);
+				}
+			}
+		}
+		if (value.copyState === "READBACK_FAILED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.confirmedAt) {
+						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.settledAt) {
+						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.startedAt) {
+					value.startedAt = new Date(value.startedAt);
+				}
+			}
+		}
+		if (value.copyState === "POSTED") {
+			if (value) {
+				if (value.copies) {
+					for (const entry1 of value.copies) {
+						if (entry1) {
+							if (entry1.postedAt) {
+								entry1.postedAt = new Date(entry1.postedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.confirmedAt) {
+						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.settledAt) {
+						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.postedAt) {
+					value.postedAt = new Date(value.postedAt);
+				}
+			}
+		}
+		if (value.copyState === "WITHDRAWN") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.confirmedAt) {
+						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.settledAt) {
+						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.withdrawnAt) {
+					value.withdrawnAt = new Date(value.withdrawnAt);
+				}
+			}
+		}
+		if (value.copyState === "DEADLINE_PASSED") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.confirmedAt) {
+						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.settledAt) {
+						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					}
+				}
+			}
+		}
+		if (value.copyState === "WITHHELD") {
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.confirmedAt) {
+						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.pendingCommand) {
+					if (value.pendingCommand.settledAt) {
+						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
+					}
+				}
+			}
+		}
+		return value;
+	})(data);
+	return data;
+};
+
+export const getFeedbackCardResponseTransformer = async (
+	data: any,
+): Promise<GetFeedbackCardResponse> => {
+	data = feedbackCardSchemaResponseTransformer(data);
 	return data;
 };
 

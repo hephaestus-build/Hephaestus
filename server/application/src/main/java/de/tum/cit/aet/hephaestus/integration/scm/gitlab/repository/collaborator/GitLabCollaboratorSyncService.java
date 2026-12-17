@@ -5,7 +5,9 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSync
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.adaptPageSize;
 import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants.extractNumericId;
 
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -121,6 +123,8 @@ public class GitLabCollaboratorSyncService {
         Optional<ProjectMembers> listing;
         try {
             listing = listProjectMembers(scopeId, projectPath, EFFECTIVE_RELATIONS);
+        } catch (ProviderReply.ThrottleException throttle) {
+            return SyncResult.abortedRateLimit(0);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.info("Collaborator sync interrupted: projectPath={}", safeProjectPath);
@@ -194,13 +198,13 @@ public class GitLabCollaboratorSyncService {
                 int pageSize = adaptPageSize(LARGE_PAGE_SIZE, remaining);
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
-                ClientGraphQlResponse response = client.documentName(GET_PROJECT_MEMBERS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("relations", relations)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_PROJECT_MEMBERS_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("relations", relations)
+                                .variable("first", pageSize)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "collaborators for " + safeProjectPath, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -265,7 +269,7 @@ public class GitLabCollaboratorSyncService {
                 previousCursor = cursor;
                 page++;
             }
-        } catch (InterruptedException e) {
+        } catch (InterruptedException | ProviderReply.ThrottleException e) {
             throw e;
         } catch (Exception e) {
             log.warn("Collaborator sync failed: projectPath={}", safeProjectPath, e);

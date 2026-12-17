@@ -159,9 +159,10 @@ public class FeedbackReadService {
                 .toList();
     }
 
-    public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId) {
+    public List<FeedbackCheckDTO> reviewChecks(long workspaceId, UUID reviewId, long readerAccountId) {
         var content = teamContent.read(workspaceId);
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
+                .filter(row -> !row.isTrialOfAnother(readerAccountId))
                 .orElseThrow(() -> new EntityNotFoundException("Review", reviewId.toString()));
         content.require(review);
         var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, review.getId());

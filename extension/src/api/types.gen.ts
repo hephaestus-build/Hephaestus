@@ -2478,6 +2478,17 @@ export type FeedbackCard =
 			copyState: "WITHHELD";
 	  } & WithheldCard);
 
+export type FeedbackCardCopyState =
+	| "NONE"
+	| "STAGED"
+	| "APPROVAL_REQUIRED"
+	| "POSTING"
+	| "READBACK_FAILED"
+	| "POSTED"
+	| "WITHDRAWN"
+	| "DEADLINE_PASSED"
+	| "WITHHELD";
+
 export type FeedbackCheck = {
 	allowed: boolean;
 	checkedAt: string;
@@ -2550,6 +2561,14 @@ export type FeedbackCopyState =
 	| "FAILED"
 	| "WITHHELD"
 	| "RETRACTED";
+
+/**
+ * What a practice-page card says about its copy on the work before the person opens the copy.
+ */
+export type FeedbackCopySummary = {
+	deadline: string | null;
+	state: FeedbackCardCopyState;
+};
 
 export type FeedbackDecision = {
 	action: FeedbackDecisionAction;
@@ -5563,6 +5582,7 @@ export type PracticePageFeedback = {
 	cleanWork: Array<PracticePageCleanWork>;
 	closedAt: string | null;
 	closedBy: FeedbackClosedBy | null;
+	copy: FeedbackCopySummary | null;
 	evidence: Array<PracticePageEvidence>;
 	groupName: string | null;
 	groupSlug: string | null;

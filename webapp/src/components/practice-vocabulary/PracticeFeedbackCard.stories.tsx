@@ -1,3 +1,4 @@
+import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -10,6 +11,8 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
+import type { CopySummary } from "./copy-on-the-work";
+import { CopyOnTheWork, NoCopyOnTheWork } from "./CopyOnTheWork";
 import { text, work } from "./feedback-text";
 import {
 	PracticeFeedbackCard,
@@ -18,6 +21,12 @@ import {
 } from "./PracticeFeedbackCard";
 
 const card = NEW_FEEDBACK_CARD;
+/** An open card whose page read knows the copy on the work in this state. */
+const withCopy = (copySummary: CopySummary): PracticeFeedbackCardEntry => ({
+	...card,
+	state: "open",
+	copySummary,
+});
 /** One clean piece of work, reviewed on the day given, in the reader's own time zone. */
 const clean = (number: number, day: string) => ({
 	ref: pullRequest(number),
@@ -1231,6 +1240,177 @@ export const Loading = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("article")).toBeNull();
 		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/**
+ * The copy of this feedback on the work, under the work reviewed, behind a control that starts
+ * closed. Its commands sit above the card's link, so a press on one does not open the practice.
+ */
+export const WithCopyOnTheWork = meta.story({
+	args: {
+		card: withCopy({ copyState: "POSTED" }),
+		copy: (
+			<CopyOnTheWork
+				state={{
+					status: "ready",
+					copy: {
+						revision: "rev-1",
+						allowedCommands: ["WITHDRAW"],
+						copyState: "POSTED",
+						item: pullRequest(42),
+						postedAt: inStoryYear("09-10T09:00"),
+						copies: [
+							{
+								id: "c-1",
+								kind: "REVIEW",
+								postedAt: inStoryYear("09-10T09:00"),
+								externalUrl: "https://github.com/acme/shop/pull/42#pullrequestreview-1",
+							},
+						],
+						problems: [],
+					},
+				}}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async ({ args, canvas, userEvent: user }) => {
+		// Closed at first, so nothing of the copy is mounted, and so nothing of it is read.
+		await expect(canvas.queryByRole("region", { name: "Copy on the work" })).toBeNull();
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
+		await expect(section.getByText("The copy is on the work.")).toBeVisible();
+		// Open, only the copy's own read speaks.
+		await expect(canvas.getAllByText("The copy is on the work.")).toHaveLength(1);
+		await user.click(section.getByRole("button", { name: "Withdraw" }));
+		const dialog = await screen.findByRole("alertdialog");
+		await expect(dialog).toBeVisible();
+		await expect(within(dialog).getByText(/1 copy on #42/u)).toBeVisible();
+		await expect(args.onLearnMore).not.toHaveBeenCalled();
+	},
+});
+
+/** The copy's own read is under way: a skeleton, with the rest of the card in place. */
+export const CopyOnTheWorkLoading = meta.story({
+	args: {
+		card: withCopy({ copyState: "STAGED" }),
+		copy: <CopyOnTheWork state={{ status: "loading" }} onConfirm={fn()} />,
+	},
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		await expect(await canvas.findByRole("region", { name: "Copy on the work" })).toBeVisible();
+	},
+});
+
+/** The copy's read failed: the card's own words stay, and the copy says it could not load. */
+export const CopyOnTheWorkFailed = meta.story({
+	args: {
+		card: withCopy({ copyState: "STAGED" }),
+		copy: (
+			<CopyOnTheWork
+				state={{
+					status: "error",
+					error: { status: 503, title: "Service Unavailable" },
+					onRetry: fn(),
+					pending: false,
+				}}
+				onConfirm={fn()}
+			/>
+		),
+	},
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		await expect(await canvas.findByText("We could not load the copy on the work")).toBeVisible();
+	},
+});
+
+/** The copy's read found none for this feedback: the opened control says so. */
+export const CopyOnTheWorkAbsent = meta.story({
+	args: { card: withCopy({ copyState: "POSTED" }), copy: <NoCopyOnTheWork /> },
+	play: async ({ canvas, userEvent: user }) => {
+		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
+		await expect(await canvas.findByText("There is no copy on the work to show.")).toBeVisible();
+	},
+});
+
+/** Closed, the control says the state of the copy in one line, and nothing of the copy is mounted. */
+const saysWhenClosed =
+	(line: string) =>
+	async ({ canvas }: { canvas: StoryContext["canvas"] }) => {
+		const control = canvas.getByRole("button", { name: "Copy on the work" });
+		await expect(control).toHaveAttribute("aria-expanded", "false");
+		await expect(control).toHaveAccessibleDescription(line);
+		await expect(canvas.getByText(line)).toBeVisible();
+		await expect(canvas.queryByRole("region", { name: "Copy on the work" })).toBeNull();
+	};
+
+/** The deadline that a closed card may not hide: after it, the copy is not posted. */
+export const CopyStaged = meta.story({
+	args: {
+		card: withCopy({ copyState: "STAGED", deadlineAt: inStoryYear("09-10T14:00") }),
+		copy: <NoCopyOnTheWork />,
+	},
+	play: saysWhenClosed(
+		"The copy is ready. Hephaestus posts it on the work. If posting has not started by 10 September, 2:00 pm, the copy is not posted.",
+	),
+});
+
+export const CopyStagedWithoutADeadline = meta.story({
+	args: { card: withCopy({ copyState: "STAGED" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy is ready. Hephaestus posts it on the work."),
+});
+
+export const CopyPosting = meta.story({
+	args: { card: withCopy({ copyState: "POSTING" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("Hephaestus is posting the copy on the work."),
+});
+
+export const CopyReadbackFailed = meta.story({
+	args: { card: withCopy({ copyState: "READBACK_FAILED" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed(
+		"Hephaestus could not confirm that the copy is on the work. An admin can check it again.",
+	),
+});
+
+export const CopyPosted = meta.story({
+	args: { card: withCopy({ copyState: "POSTED" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy is on the work."),
+});
+
+export const CopyWithdrawn = meta.story({
+	args: { card: withCopy({ copyState: "WITHDRAWN" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("You took the copy off the work."),
+});
+
+export const CopyDeadlinePassed = meta.story({
+	args: { card: withCopy({ copyState: "DEADLINE_PASSED" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy was not posted in time."),
+});
+
+export const CopyWithheld = meta.story({
+	args: { card: withCopy({ copyState: "WITHHELD" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy was not posted on the work."),
+});
+
+export const CopyNeverPut = meta.story({
+	args: { card: withCopy({ copyState: "NONE" }), copy: <NoCopyOnTheWork /> },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Copy on the work" })).toBeNull();
+		await expect(canvas.queryByText(/no copy/iu)).toBeNull();
+	},
+});
+
+export const CopyStateUnknown = meta.story({
+	args: { card: withCopy({ copyState: "UNKNOWN" }), copy: <NoCopyOnTheWork /> },
+	play: saysWhenClosed("The copy on the work has a state that this page cannot show."),
+});
+
+/** The empty case: the page read knows no copy for this reader, so the card says nothing about one. */
+export const WithoutACopy = meta.story({
+	args: { card: { ...card, state: "open" }, copy: <NoCopyOnTheWork /> },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("button", { name: "Copy on the work" })).toBeNull();
 	},
 });
 

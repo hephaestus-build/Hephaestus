@@ -28,17 +28,22 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The review tools say what a read does not show, so an empty practice list never reads as a review of nothing. */
 @Tag("unit")
 class ReviewToolsContentStateTest {
     private static final long WORKSPACE = 10L;
+    private static final long ACCOUNT = 20L;
     private static final Instant AT = Instant.parse("2026-11-29T10:00:00Z");
 
     @AfterEach
     void clearTheWorkspace() {
         WorkspaceContextHolder.clearContext();
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -53,7 +58,12 @@ class ReviewToolsContentStateTest {
                 new WorkspaceContext(WORKSPACE, "workspace", "Workspace", null, null, Set.of()));
         var reviews = mock(ReviewSummaryQueryService.class);
         var hidden = detail(summary(ReviewContentState.HIDDEN));
-        when(reviews.detail(WORKSPACE, hidden.id())).thenReturn(hidden);
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
+                        .header("alg", "none")
+                        .subject(Long.toString(ACCOUNT))
+                        .build()));
+        when(reviews.detailForRequester(WORKSPACE, hidden.id(), ACCOUNT)).thenReturn(hidden);
         var tool = new GetReviewTool(reviews, JsonMapper.builder().build());
 
         var result = (GetReviewTool.Result) Objects.requireNonNull(

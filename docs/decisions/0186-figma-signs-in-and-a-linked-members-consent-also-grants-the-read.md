@@ -5,9 +5,11 @@
 **Authors:** Felix T.J. Dietrich
 **Accepted by:** the coordinator, on 2026-12-15, after an Opus review and an adversarial Sonnet review
 
-**Amends:** [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md), [ADR 0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md)
+**Amends:** [ADR 0175](0175-an-editor-host-pairs-in-one-click-the-member-approves-the-request-by-its-id-and-picks-the-code-the-host-shows.md)
 
 **Builds on:** [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md)
+
+**Relates to:** [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md) rules 1 and 4 include Figma sign-in and identity links.
 
 ## Context
 
@@ -71,7 +73,7 @@ Figma's OAuth is OAuth 2.0. `GET /v1/me` returns the user's `id`, `handle`, `img
 - **ADR 0088, rule 1.** Figma joins GitHub, GitLab and OIDC as a provider that signs in. Unlike them, it creates an account only when its operator setting allows it.
 - **ADR 0175, "Already priced and declined".** The entry "Figma OAuth, or a new identity provider" no longer holds for Figma OAuth. Its reason was a sign-in outside the Hephaestus account. A Figma sign-in is now one of the account's identities, under ADR 0088 rules 3 and 4. The code pick, the `FIGMA_PLUGIN` session and its refresh do not change.
 
-Both ADRs carry this ADR in their `**Amended by:**` lines. This section is the one record of the change.
+ADR 0175 lists this change in its `**Amended by:**` line. ADR 0088 keeps the same record in its history.
 
 ## Consequences
 
@@ -80,7 +82,7 @@ Both ADRs carry this ADR in their `**Amended by:**` lines. This section is the o
 - Bad: a member of a workspace with its own Figma app consents once more, for that app.
 - Bad: the security of a Figma account now guards a Hephaestus sign-in, as GitHub's does.
 - Bad: the login provider gains a setting that the others do not have.
-- Bad: ADR 0088 already has two update blocks. This change lives in this ADR and in its `**Amended by:**` line, as ADR 0185 did for ADR 0095. A later ADR that restates ADR 0088 should fold it in.
+- ADR 0088 already had two update blocks. ADR 0187 incorporates this change in rules 1 and 4.
 
 ## Confirmation
 
