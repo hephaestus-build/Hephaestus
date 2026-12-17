@@ -532,6 +532,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         // Assignees
         if (dto.assignees() != null) {
             for (GitHubUserDTO assigneeDto : dto.assignees()) {
+                if (assigneeDto == null || erased(assigneeDto, Objects.requireNonNull(context.providerId()))) continue;
                 User assignee = findOrCreateUser(assigneeDto, Objects.requireNonNull(context.providerId()));
                 if (assignee != null) {
                     issue.getAssignees().add(assignee);

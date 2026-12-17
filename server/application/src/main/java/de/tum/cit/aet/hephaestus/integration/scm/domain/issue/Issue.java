@@ -33,10 +33,14 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.DynamicUpdate;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 @Entity
+// An UPDATE names only the changed columns: a save never writes back a person link that the erasure cleared after
+// this row was read (#6188).
+@DynamicUpdate
 @Table(
         name = "issue",
         uniqueConstraints = {

@@ -442,7 +442,8 @@ public class GitHubPullRequestReviewCommentSyncService {
                         thread.setState(PullRequestReviewThread.State.RESOLVED);
                         // Set resolvedBy user if available (already converted to DTO)
                         GitHubUserDTO resolvedByDto = threadDto.resolvedBy();
-                        if (resolvedByDto != null) {
+                        // An erased resolver is linked to nothing again (#6188).
+                        if (resolvedByDto != null && !userProcessor.erased(providerId, resolvedByDto.getDatabaseId())) {
                             User resolvedBy = userProcessor.ensureExists(
                                     resolvedByDto,
                                     Objects.requireNonNull(pullRequest
@@ -611,7 +612,9 @@ public class GitHubPullRequestReviewCommentSyncService {
                         GHUser graphQlResolvedBy = graphQlThread.getResolvedBy();
                         if (graphQlResolvedBy != null) {
                             GitHubUserDTO resolvedByDto = GitHubUserDTO.fromUser(graphQlResolvedBy);
-                            if (resolvedByDto != null) {
+                            // An erased resolver is linked to nothing again (#6188).
+                            if (resolvedByDto != null
+                                    && !userProcessor.erased(providerId, resolvedByDto.getDatabaseId())) {
                                 User resolvedBy = userProcessor.ensureExists(
                                         resolvedByDto,
                                         Objects.requireNonNull(pullRequest

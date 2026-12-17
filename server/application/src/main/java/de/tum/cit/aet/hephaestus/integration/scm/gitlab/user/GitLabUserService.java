@@ -204,6 +204,15 @@ public class GitLabUserService {
     }
 
     /**
+     * Whether a webhook's native user ID names an erased person. An item refresh links them as no assignee or requested
+     * reviewer again (#6188). The database triggers refuse such a row too, but a skipped row would stay in the session's
+     * collection.
+     */
+    public boolean erased(long providerId, @Nullable Long nativeId) {
+        return nativeId != null && erased.erased(providerId, nativeId);
+    }
+
+    /**
      * Whether a roster listing names an erased person (#6185). A roster sync leaves that person out before it stores
      * anything, so the listing stays complete without them and stale removal ends what they held.
      */

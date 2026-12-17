@@ -23,6 +23,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.SQLDelete;
+import org.hibernate.jdbc.Expectation;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,6 +34,11 @@ import org.jspecify.annotations.Nullable;
  */
 @Entity
 @Table(name = "pull_request_requested_reviewers")
+// Two writers legitimately delete these rows: a refresh that drops a reviewer and the erasure sweep (#6185). An already
+// deleted row is not an error. The entity has no version, so no optimistic lock check is skipped.
+@SQLDelete(
+        sql = "DELETE FROM pull_request_requested_reviewers WHERE pull_request_id = ? AND user_id = ?",
+        verify = Expectation.None.class)
 @Getter
 @NoArgsConstructor
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)

@@ -102,11 +102,15 @@ public class GitHubPullRequestReviewThreadMessageHandler
 
         // The sender resolved or reopened the thread, not the pull request. A listener tells Hephaestus's own change
         // from a person's by it. An event without a sender, or a context without its provider, names no actor, so the
-        // listener takes it as a person's.
+        // listener takes it as a person's. An erased sender is such a person, who resolves the thread as nobody
+        // (#6188).
         Long providerId = context.providerId();
-        User sender = event.sender() == null || providerId == null
+        var senderDto = event.sender();
+        User sender = senderDto == null
+                        || providerId == null
+                        || userProcessor.erased(providerId, senderDto.getDatabaseId())
                 ? null
-                : userProcessor.ensureExists(event.sender(), providerId);
+                : userProcessor.ensureExists(senderDto, providerId);
         context = context.withActorUserId(sender == null ? null : sender.getId());
 
         // Delegate thread state changes to processor

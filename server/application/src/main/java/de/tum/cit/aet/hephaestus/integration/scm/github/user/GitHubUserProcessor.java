@@ -101,6 +101,15 @@ public class GitHubUserProcessor {
         return user;
     }
 
+    /**
+     * Whether the native ID names an erased person. An item refresh links them as no assignee, requested reviewer or
+     * thread resolver again (#6188). The database triggers refuse such a row too, but a skipped row would stay in the
+     * session's collection.
+     */
+    public boolean erased(long providerId, @Nullable Long nativeId) {
+        return nativeId != null && erased.erased(providerId, nativeId);
+    }
+
     public @Nullable User ensureExists(GitHubUserDTO dto, Long providerId) {
         return findOrCreate(dto, providerId);
     }
