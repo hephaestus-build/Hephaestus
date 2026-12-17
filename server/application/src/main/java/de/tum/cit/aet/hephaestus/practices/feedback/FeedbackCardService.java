@@ -122,16 +122,12 @@ public class FeedbackCardService {
         if (!held(carded, status.state(), developerId, facts)) throw unknown(feedbackId);
         // A card whose words the page does not show shows only its copy: none of the copy's words or problems either.
         boolean copyOnly = (carded.replaced() && !carded.kept())
-                || !pageWords
-                        .withWords(workspaceId, List.of(carded.page()))
-                        .contains(feedbackId);
+                || !pageWords.withWords(workspaceId, List.of(carded.page())).contains(feedbackId);
         FeedbackCardDTO card = row == null
                 ? new FeedbackCardDTO.NoCopy(carded.item())
                 : card(row, carded.item(), status, facts, copyOnly);
         return new Read(
-                withCommands(card, status.state(), row, carded.replaced(), developerId, facts),
-                developerId,
-                row);
+                withCommands(card, status.state(), row, carded.replaced(), developerId, facts), developerId, row);
     }
 
     /**
@@ -194,7 +190,8 @@ public class FeedbackCardService {
      * whether newer feedback replaced it, and whether the page keeps it whatever its copy says: current feedback, and
      * replaced feedback that the page keeps for its answer.
      */
-    private record Carded(Feedback page, ItemRefDTO item, @Nullable Feedback row, boolean replaced, boolean kept) {}
+    private record Carded(
+            Feedback page, ItemRefDTO item, @Nullable Feedback row, boolean replaced, boolean kept) {}
 
     /** The cards, and the replaced feedback among them that the caller did not ask about. */
     private record CardedRead(Map<UUID, Carded> cards, List<Feedback> discovered) {}

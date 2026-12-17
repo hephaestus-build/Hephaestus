@@ -207,16 +207,14 @@ public class PracticePageFeedbackService {
      * The cards that show their words. A card leaves once it has been closed for longer than {@link #CLOSED_CARD_STAYS},
      * unless its ID is in {@code stays}: its copy on the work stays.
      */
-    private List<Card> page(
-            long workspaceId, List<PracticePageWords.Worded> worded, Instant now, Set<UUID> stays) {
+    private List<Card> page(long workspaceId, List<PracticePageWords.Worded> worded, Instant now, Set<UUID> stays) {
         if (worded.isEmpty()) {
             return List.of();
         }
         var feedback = worded.stream().map(PracticePageWords.Worded::feedback).toList();
         var ids = feedback.stream().map(Feedback::getId).toList();
         var evidence = worded.stream()
-                .collect(Collectors.toMap(
-                        piece -> piece.feedback().getId(), PracticePageWords.Worded::evidence));
+                .collect(Collectors.toMap(piece -> piece.feedback().getId(), PracticePageWords.Worded::evidence));
         var changed = basis.practiceChangedAt(evidence);
         var resolutions = basis.workResolutions(workspaceId, feedback, evidence, changed, now);
         var answers = responses.findCurrentForFeedbackIds(workspaceId, ids).stream()
