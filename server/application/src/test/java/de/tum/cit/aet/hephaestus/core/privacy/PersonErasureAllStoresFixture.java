@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.activity.ActivityFact;
+import de.tum.cit.aet.hephaestus.testconfig.LoginProviderRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
@@ -957,11 +958,7 @@ final class PersonErasureAllStoresFixture {
                 "joined_at",
                 now);
         String registrationId = "team-erasure-" + UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO login_provider(registration_id, type, display_name, base_url, client_id,
-                                       client_secret, scopes, enabled, seeded_from_env)
-            VALUES (?, 'OIDC', 'Test provider', ?, 'test-client', 'unused', 'openid', false, false)
-            """, registrationId, "https://example.invalid/" + registrationId);
+        LoginProviderRows.insertDisabled(jdbc, registrationId);
         row(
                 "project_team_placement",
                 "workspace_id",

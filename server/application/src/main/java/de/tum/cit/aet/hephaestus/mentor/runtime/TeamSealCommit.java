@@ -266,9 +266,12 @@ class TeamSealCommit {
 
     /**
      * Records the team feedback as delivered, and the post last: the thread is the commit's last lock. The packet's
-     * read already recorded the basis.
+     * read already recorded the basis. The post checks, after {@link #writeGuidance}, that every row it rests on still
+     * stands by the rule that admits a team message's source. A guidance revision that this commit replaced or retired
+     * still stands, because it keeps its text.
      *
      * @throws IllegalStateException when the post is not the request's, or the discussion holds other feedback
+     * @throws TeamPlacePosts.SourceNotStanding when a row that the post rests on no longer stands
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void committed(MentorRequest request, MentorAttempt attempt, Outcome.TeamReviewed reviewed) {

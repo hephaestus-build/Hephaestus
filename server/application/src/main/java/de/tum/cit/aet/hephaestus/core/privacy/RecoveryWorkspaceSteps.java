@@ -33,11 +33,12 @@ class RecoveryWorkspaceSteps {
         int skippedStops = 0;
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SLACK_PARTICIPANT_WITHDRAWN)) {
             long workspaceId = RecoveryOrder.id(fact, "workspaceId");
-            if (purges.holds(workspaceId))
+            if (!purges.holds(workspaceId)) continue;
+            for (String slackUserId : RecoveryOrder.slackUserIds(fact))
                 participants.withdrawAgain(
                         workspaceId,
                         RecoveryOrder.text(fact, "slackTeamId"),
-                        RecoveryOrder.text(fact, "slackUserId"),
+                        slackUserId,
                         RecoveryOrder.instant(fact, "decidedAt"));
         }
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.REPOSITORY_REMOVED)) {

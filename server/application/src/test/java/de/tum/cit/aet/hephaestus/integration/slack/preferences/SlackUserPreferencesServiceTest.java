@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.slack.preferences;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -131,13 +132,13 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(1L);
 
         when(participantConsentService.recordChannelMessageOptOut(
-                        eq(1L), eq("T1"), eq("U1"), eq(ACCOUNT_ID), any(Instant.class)))
-                .thenReturn(true);
+                        eq(1L), eq("T1"), eq(List.of("U1")), eq(ACCOUNT_ID), any(Instant.class)))
+                .thenReturn(List.of("U1"));
 
         SlackUserWorkspacePreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false);
 
         verify(participantConsentService)
-                .recordChannelMessageOptOut(eq(1L), eq("T1"), eq("U1"), eq(ACCOUNT_ID), any(Instant.class));
+                .recordChannelMessageOptOut(eq(1L), eq("T1"), eq(List.of("U1")), eq(ACCOUNT_ID), any(Instant.class));
         assertThat(dto.channelMessagesAllowed()).isFalse();
     }
 
@@ -149,8 +150,8 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
         when(accountIdentityQuery.activeLinksForAccount(ACCOUNT_ID))
                 .thenReturn(List.of(link(SLACK_PROVIDER_ID, "U1", "T1")));
         when(participantConsentService.recordChannelMessageOptOut(
-                        eq(1L), eq("T1"), eq("U1"), eq(ACCOUNT_ID), any(Instant.class)))
-                .thenReturn(false);
+                        eq(1L), eq("T1"), eq(List.of("U1")), eq(ACCOUNT_ID), any(Instant.class)))
+                .thenReturn(List.of());
         when(participantConsentService.channelMessagesAllowed(1L, "U1")).thenReturn(true);
 
         SlackUserWorkspacePreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false);
@@ -170,7 +171,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
 
         verify(participantConsentService).recordChannelMessageOptIn(eq(1L), eq("T1"), eq("U1"), any(Instant.class));
         verify(participantConsentService, never())
-                .recordChannelMessageOptOut(anyLong(), anyString(), anyString(), any(), any());
+                .recordChannelMessageOptOut(anyLong(), anyString(), anyList(), any(), any());
     }
 
     @Test

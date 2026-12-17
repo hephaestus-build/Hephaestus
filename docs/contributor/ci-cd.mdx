@@ -1856,12 +1856,30 @@ Most of their cost is the start of the test contexts that they bring.
 The [tier and path rules](#two-verification-tiers) select the `review` shard and the numbered shards.
 
 The numbered shards split every other integration class by the seconds that it took.
-Gradle sorts the classes from the longest to the shortest and puts each class on the shard with the least total so far.
+Classes with the same Spring test context use one boot of that context in a JVM.
+Thus, Gradle keeps the classes of one context in one group, which costs their seconds and one boot.
+Gradle splits a group that is larger than half of the mean shard by class.
+Each shard that holds a part of that group pays its boot one time.
+
+A class that closes its context with `@DirtiesContext` is a group of its own, as is a class without a recorded context.
+Gradle sorts the groups from the longest to the shortest and puts each group on the shard with the least total so far.
 A class without recorded seconds, such as a new class, goes to shard `hash(class) mod n + 1`.
 A `@Nested` class stays with its top-level class.
 This is the idea of Develocity's [Test Distribution](https://docs.develocity.ai/test-distribution/), which balances partitions with historical test times, without its server.
 
 The number of shards and the default seconds live in `server/application/integration-test-durations.json`.
+The file also records the context of each class and the mean seconds of one boot of each context.
+The seconds of a class with a context do not include its boot.
+
+`TestContextKeyReporter` writes the context of each class into its JUnit report.
+The context key is the smallest name of the test classes whose merged configurations Spring's context cache finds equal.
+Thus, the key is the same in each JVM of one commit.
+
+The first class of each JVM does this grouping for all test classes, after the class ends, so the class's time does not include it.
+The boot of the first class of each JVM also includes the warm-up of the JVM, which every shard pays once.
+Thus, that boot counts in the measured seconds of its shard, but not in the boot of its context.
+The report line also tells if the class booted its context, so a full run can show that each boot matches a new key.
+
 The CI matrix lists `review` and each numbered shard, and `scripts/ci-contract*.test.ts` pins the matrix to the file.
 To change the number of shards, change `shards` in the file and the three matrices.
 
@@ -1878,14 +1896,19 @@ A test that relies on a row of an earlier test would then fail in some unrelated
 When a shard drifts towards its timeout, refresh the seconds from a recent merge group with
 `node scripts/integration-test-durations.ts refresh <run-id>`.
 The command keeps the mean of each class's committed and measured seconds and drops classes that no longer ran.
+It does the same for the boot of each context.
 
 A weekly maintainer job runs `node scripts/integration-test-durations.ts drift`.
 The command measures the last ten green merge groups that kept the reports of every numbered shard.
 It exits with code 3 when the file names less than 95% of the measured classes.
-It also exits with code 3 when the slowest numbered shard takes more than 10% over the median shard.
+It also exits with code 3 when the slowest numbered shard, boots included, takes more than 10% over the median shard.
 For shard balance, it counts only the runs that started after the file last changed.
 
 With `--write`, the command also rebuilds the file from the mean seconds of each class over the measured runs.
+A report from before `TestContextKeyReporter` has no context line.
+For such a report, the rebuild takes the context of the class from a newer run or from the committed file.
+It then removes the boot from the seconds of the class.
+
 The job then opens a pull request with the file.
 When selected, the Architecture check verifies the partition on the pull request.
 A merge group with selected server suites runs every shard with the new partition.
@@ -1894,7 +1917,7 @@ A merge group with selected server suites runs every shard with the new partitio
 It also checks that `review` includes each integration test in the `architecture` package.
 If a test is missing, restore the package pattern in `reviewShardTests`.
 When server suites are selected, the merge group runs every shard, so a partition never removes a test from that run.
-Each shard's job summary lists its classes and their seconds.
+Each shard's job summary lists its classes, their seconds and their context boots.
 To repeat a failure locally, run its class with `--tests`, or run the shard with `HEPHAESTUS_INTEGRATION_SHARD=<n>`.
 
 ## Recovery tests

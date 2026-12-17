@@ -596,7 +596,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                         SELECT jsonb_exists(refs, 'decidedAt') AND (refs - 'decidedAt') = jsonb_build_object(
                             'workspaceId', CAST(? AS bigint),
                             'slackTeamId', CAST(? AS text),
-                            'slackUserId', CAST(? AS text),
+                            'slackUserIds', jsonb_build_array(CAST(? AS text)),
                             'scope', 'MONITORED_CHANNELS')
                         FROM privacy_journal
                         WHERE kind='SLACK_PARTICIPANT_WITHDRAWN' AND refs->>'workspaceId'=?

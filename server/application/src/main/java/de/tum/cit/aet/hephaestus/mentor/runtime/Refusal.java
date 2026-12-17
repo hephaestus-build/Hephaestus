@@ -17,7 +17,9 @@ public enum Refusal {
     /** The route that the attempt froze no longer routes: its model, connection or the scope's AI choice moved. */
     NOT_ADMITTED,
     /** Every reply that the calls gave failed its check, so nothing may be posted. */
-    ANSWER_INVALID;
+    ANSWER_INVALID,
+    /** A row that the post rests on stopped standing after the commit checked its basis, so nothing may be posted. */
+    BASIS_CHANGED;
 
     /**
      * What a final refusal of the gateway ends the attempt with. A spent budget or epoch is a limit, and a review that
