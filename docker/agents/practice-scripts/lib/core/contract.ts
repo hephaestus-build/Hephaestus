@@ -38,6 +38,7 @@ export const REASONS = [
 	"off-format",
 	"refused",
 	"error",
+	"unchecked-answer",
 ] as const;
 export type Reason = (typeof REASONS)[number];
 

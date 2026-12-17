@@ -290,6 +290,7 @@
   "work.reason.turn-open": "Die Antwort wird noch erstellt.",
   "work.reason.unauthorized": "Für diese Aktion ist eine Berechtigung erforderlich.",
   "work.reason.unavailable": "Das Skript war nicht verfügbar.",
+  "work.reason.unchecked-answer": "Eine Antwort auf eine Frage der Praktik hat ihre Prüfung auch nach einer Korrektur nicht bestanden.",
   "work.reason.uncorroborated": "Hephaestus konnte das Feedback anhand der Quellen nicht bestätigen.",
   "work.reason.undeclared-source-cited": "Das Ergebnis nennt eine Quelle außerhalb der Praktik.",
   "work.reason.unfinished-run-cited": "Das Ergebnis verweist auf einen laufenden Vorgang.",

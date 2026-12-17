@@ -33,6 +33,10 @@ export const PRACTICE_SCRIPT_STOP_REASON_DEFS = {
 		sentence: "it decided without evidence that it asked for and did not get",
 		result: "Decided without its evidence",
 	},
+	UNCHECKED_ANSWER: {
+		sentence: "an answer to a practice question failed its check after one correction",
+		result: "Answer failed its check",
+	},
 } satisfies Record<PracticeScriptStopReason, { sentence: string; result: string }>;
 
 /** What the server proved about a review session that ended without a candidate observation; it says more than the stop reason. */

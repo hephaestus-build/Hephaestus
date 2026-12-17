@@ -161,6 +161,7 @@
 			"refused",
 			"too-large",
 			"unavailable",
+			"unchecked-answer",
 			"unread-evidence"
 		],
 		"provider_retries": "count",

@@ -115,6 +115,7 @@ public enum WorkReason {
     INVALID_SCRIPT(Conclusion.FAILED),
     INVALID_CANDIDATE(Conclusion.FAILED),
     UNREAD_EVIDENCE(Conclusion.FAILED),
+    UNCHECKED_ANSWER(Conclusion.FAILED),
 
     // Feedback and delivery
     VOLUME_CAPPED(Conclusion.WITHHELD),
