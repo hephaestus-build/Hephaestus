@@ -1066,4 +1066,24 @@ void describe("ci-contract: server", () => {
 			assert.equal(requiresReport(file), expected, file);
 		}
 	});
+
+	// A merge group on a new Gradle version downloads the distribution before any cache can hold it,
+	// so one slow read must not fail the build.
+	void test("the Gradle wrapper retries a slow or failed distribution download", async () => {
+		for (const file of [
+			"server/gradle/wrapper/gradle-wrapper.properties",
+			"android/gradle/wrapper/gradle-wrapper.properties",
+		]) {
+			const text = await readFile(file, "utf8");
+			const properties = new Map(
+				text
+					.split("\n")
+					.filter((line) => line.includes("="))
+					.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+			);
+			assert.ok(Number(properties.get("retries")) >= 3, `${file} retries`);
+			assert.ok(Number(properties.get("retryBackOffMs")) >= 1000, `${file} retryBackOffMs`);
+			assert.ok(Number(properties.get("networkTimeout")) >= 30_000, `${file} networkTimeout`);
+		}
+	});
 });
