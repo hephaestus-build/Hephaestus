@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionStopReason;
@@ -400,7 +399,7 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         // doAnswer, since when(…) would call the stub that it replaces.
         doAnswer(call -> new FeedbackCheck(call.getArgument(1), false, reason, Instant.now(), FACTS))
                 .when(gate)
-                .evaluate(any(), any(), anyBoolean());
+                .evaluate(any(), any());
     }
 
     /** Waits until another transaction waits for this one, as the confirmation waits for the seal's lane. */

@@ -807,35 +807,6 @@ export const AppliesWhenClauseSchema = {
 	},
 } as const;
 
-export const ApprovalRequiredCardSchema = {
-	type: "object",
-	description:
-		"A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an\n admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).",
-	properties: {
-		allowedCommands: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CardCommandKind",
-			},
-		},
-		copyState: {
-			type: "string",
-			enum: ["APPROVAL_REQUIRED"],
-		},
-		item: {
-			$ref: "#/components/schemas/ItemRef",
-		},
-		pendingCommand: {
-			$ref: "#/components/schemas/CardCommand",
-		},
-		revision: {
-			type: "string",
-			description: "Digest of every row the card read. A command names it.",
-		},
-	},
-	required: ["allowedCommands", "copyState", "item", "revision"],
-} as const;
-
 export const AskTeamQuestionRequestSchema = {
 	type: "object",
 	description:
@@ -3272,10 +3243,6 @@ export const CreateFeedbackDecisionRequestSchema = {
 		action: {
 			$ref: "#/components/schemas/FeedbackDecisionAction",
 		},
-		contentDigest: {
-			type: "string",
-			pattern: "^[0-9a-f]{64}$",
-		},
 		note: {
 			type: "string",
 			maxLength: 500,
@@ -4646,7 +4613,6 @@ export const FeedbackBasisSchema = {
 export const FeedbackCardSchema = {
 	discriminator: {
 		mapping: {
-			APPROVAL_REQUIRED: "#/components/schemas/ApprovalRequiredCard",
 			DEADLINE_PASSED: "#/components/schemas/DeadlinePassedCard",
 			NONE: "#/components/schemas/NoCopyCard",
 			POSTED: "#/components/schemas/PostedCard",
@@ -4664,9 +4630,6 @@ export const FeedbackCardSchema = {
 		},
 		{
 			$ref: "#/components/schemas/StagedCard",
-		},
-		{
-			$ref: "#/components/schemas/ApprovalRequiredCard",
 		},
 		{
 			$ref: "#/components/schemas/WriteStartedCard",
@@ -4691,7 +4654,6 @@ export const FeedbackCardCopyStateSchema = {
 	enum: [
 		"NONE",
 		"STAGED",
-		"APPROVAL_REQUIRED",
 		"POSTING",
 		"READBACK_FAILED",
 		"POSTED",
@@ -8355,11 +8317,6 @@ export const MemberReviewReadinessSchema = {
 	description:
 		"Whether and how the workspace reviews one member's work, from the rules that start and admit a review.",
 	properties: {
-		approvalBeforePosting: {
-			type: "boolean",
-			description:
-				"Whether a workspace admin approves feedback from at least one of those practices before it is posted on the work",
-		},
 		blocker: {
 			anyOf: [
 				{
@@ -8383,7 +8340,7 @@ export const MemberReviewReadinessSchema = {
 			},
 		},
 	},
-	required: ["approvalBeforePosting", "blocker", "events"],
+	required: ["blocker", "events"],
 } as const;
 
 export const MembershipRoleSourceSchema = {
@@ -15545,10 +15502,6 @@ export const ReviewFeedbackSchema = {
 export const ReviewFeedbackCountsSchema = {
 	type: "object",
 	properties: {
-		awaitingApproval: {
-			type: "integer",
-			format: "int32",
-		},
 		delivered: {
 			type: "integer",
 			format: "int32",
@@ -15578,16 +15531,7 @@ export const ReviewFeedbackCountsSchema = {
 			format: "int32",
 		},
 	},
-	required: [
-		"awaitingApproval",
-		"delivered",
-		"failed",
-		"ready",
-		"rejected",
-		"replaced",
-		"unconfirmed",
-		"withheld",
-	],
+	required: ["delivered", "failed", "ready", "rejected", "replaced", "unconfirmed", "withheld"],
 } as const;
 
 export const ReviewFeedbackDetailSchema = {
@@ -16248,10 +16192,6 @@ export const ReviewOverviewFeedbackCountsSchema = {
 	type: "object",
 	description: "Feedback by delivery state. A count read from 1 to 4 reviews is null",
 	properties: {
-		awaitingApproval: {
-			type: ["null", "integer"],
-			format: "int32",
-		},
 		delivered: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -16281,16 +16221,7 @@ export const ReviewOverviewFeedbackCountsSchema = {
 			format: "int32",
 		},
 	},
-	required: [
-		"awaitingApproval",
-		"delivered",
-		"failed",
-		"ready",
-		"rejected",
-		"replaced",
-		"unconfirmed",
-		"withheld",
-	],
+	required: ["delivered", "failed", "ready", "rejected", "replaced", "unconfirmed", "withheld"],
 } as const;
 
 export const ReviewOverviewResultCountsSchema = {

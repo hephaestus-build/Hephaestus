@@ -247,7 +247,8 @@ public class FeedbackCardService {
             // A newer review's copy of the same work and person takes the copy lane's next generation, so posting the
             // older words would supersede it (G26).
             case FeedbackCardDTO.DeadlinePassed _ ->
-                feedback.findSuperseding(workspaceId, row.getId(), row.getDeveloperId()).isEmpty()
+                feedback.findSuperseding(workspaceId, row.getId(), row.getDeveloperId())
+                                .isEmpty()
                         ? List.of(CardCommandKind.POST_EXACT)
                         : List.of();
             // The person undoes only their own withdrawals, never an admin's, before or after theirs (G25).
@@ -443,7 +444,8 @@ public class FeedbackCardService {
                                         .map(FeedbackSend::getExpiresAt)
                                         .orElse(null));
             case WITHHELD -> {
-                if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason)) yield Status.of(FeedbackCardCopyState.NONE);
+                if (reason == null || !FeedbackStopReason.PERSON_ACTIONABLE.contains(reason))
+                    yield Status.of(FeedbackCardCopyState.NONE);
                 yield reason == FeedbackStopReason.DEADLINE_PASSED
                         ? Status.of(FeedbackCardCopyState.DEADLINE_PASSED)
                         : new Status(FeedbackCardCopyState.WITHHELD, null, reason.name());

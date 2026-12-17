@@ -64,7 +64,7 @@ class CardCommandReverseIntegrationTest extends AbstractCardCommandIntegrationTe
                         Instant.now(),
                         new FeedbackCheckFacts(0, 0, true, true, true, allowed, false, true, true, false)))
                 .when(gate)
-                .evaluate(any(), eq(FeedbackCheckStage.EGRESS), eq(true));
+                .evaluate(any(), eq(FeedbackCheckStage.EGRESS));
     }
 
     /** The person's own withdrawal takes main's restore path, so the same copies come back in place (G15). */

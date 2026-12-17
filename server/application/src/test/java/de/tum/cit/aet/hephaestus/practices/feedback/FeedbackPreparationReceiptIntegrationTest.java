@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -864,7 +863,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                             new FeedbackCheckFacts(0, 0, true, permittedNow, true, true, incorrect, true, true, false));
                 })
                 .when(gate)
-                .evaluate(any(), any(), anyBoolean());
+                .evaluate(any(), any());
     }
 
     private FeedbackDraft draftFor(Result result, FeedbackPackage composition) {

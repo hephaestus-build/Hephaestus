@@ -36,7 +36,6 @@ import type {
 	AdoptPracticeResponse,
 	AllowMyProductFeedbackPublicResponse,
 	AnswerFirstAgreementResponse,
-	ApprovalRequiredCard,
 	AskTeamQuestionResponse,
 	AssignMemberRoleResponse,
 	BindPracticeGroupResponse,
@@ -2637,9 +2636,6 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 					copyState: "STAGED";
 			  } & StagedCard)
 			| ({
-					copyState: "APPROVAL_REQUIRED";
-			  } & ApprovalRequiredCard)
-			| ({
 					copyState: "POSTING" | "READBACK_FAILED";
 			  } & WriteStartedCard)
 			| ({
@@ -2684,29 +2680,6 @@ const feedbackCardSchemaResponseTransformer = (data: any) => {
 					value.deadlineAt = new Date(value.deadlineAt);
 				}
 			}
-			if (value) {
-				if (value.item) {
-					if (value.item.removedAt) {
-						value.item.removedAt = new Date(value.item.removedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.pendingCommand) {
-					if (value.pendingCommand.confirmedAt) {
-						value.pendingCommand.confirmedAt = new Date(value.pendingCommand.confirmedAt);
-					}
-				}
-			}
-			if (value) {
-				if (value.pendingCommand) {
-					if (value.pendingCommand.settledAt) {
-						value.pendingCommand.settledAt = new Date(value.pendingCommand.settledAt);
-					}
-				}
-			}
-		}
-		if (value.copyState === "APPROVAL_REQUIRED") {
 			if (value) {
 				if (value.item) {
 					if (value.item.removedAt) {
