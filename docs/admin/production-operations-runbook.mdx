@@ -253,7 +253,7 @@ Retry delivery after the provider can answer the check.
 | `HephaestusOutboxUncertain` | An outbox action ended uncertain, so its write can have reached the provider. It does not send again. | Read `action.ended.uncertain`: `action.id` names the action and `action.reason` the cause. Check at the provider whether the write arrived, for example in the mail log. If the message mattered, tell the person by another channel. If a Slack channel shows **Activation failed**, select **Retry activation**: the retry reads back the earlier announcement before it can post another one. | No new count of `action_ended_total{state="UNCERTAIN"}` in one hour. |
 | `HephaestusOutboxRecordFailing` | The outbox could not record the result or the end of an action. | Find the action ID in the log line `Stale action could not end` or `Action result could not be recorded`. The executor tries again. A repeated failure for one action is a defect: report the log line to the maintainers. Do not edit the row. | `action.record.failed` stops increasing. |
 
-A Slack channel that shows **Activation failed** has no confirmed announcement, so Hephaestus reads none of its messages.
+A Slack channel that shows **Activation failed** has no confirmed announcement with the current text, so Hephaestus reads none of its messages.
 Check `action_ended_total{kind="SLACK_CONSENT"}` and the stop reason of the action.
 Restore the Slack connection, the bot membership and the history permissions, then select **Retry activation**.
 If the retry still cannot confirm the announcement, remove the channel and add it again, as [Monitor a Slack channel](/user/integrations#monitor-a-slack-channel) describes.

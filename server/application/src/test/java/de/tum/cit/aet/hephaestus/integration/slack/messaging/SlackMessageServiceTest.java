@@ -730,6 +730,58 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldFindTheRestoreMarkerWhenTheRecordedTeamBotWroteIt() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.start();
+            api.enqueue(json("""
+                {"ok":true,"messages":[
+                  {"user":"UOTHER","ts":"110.000001","text":"marker"},
+                  {"user":"UBOT","ts":"111.000002","text":"marker"}
+                ]}
+                """));
+            when(credentialProvider.resolveRestoreTeam(7L, "T1"))
+                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("test-token", null))));
+            var config = SlackMessageService.nativeConfig(
+                    new SlackProperties(api.url("/").toString()));
+
+            try (var local = serviceWithLocalSlack(config)) {
+                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+                        .isEqualTo(new SlackMessageService.Matches(List.of("111.000002"), false));
+            }
+        }
+    }
+
+    @Test
+    void shouldKeepRestoreHistoryIncompleteWhenAMatchingPostHasNoAuthor() throws Exception {
+        try (MockWebServer api = new MockWebServer()) {
+            api.start();
+            api.enqueue(json("""
+                {"ok":true,"messages":[{"ts":"110.000001","text":"marker"}]}
+                """));
+            when(credentialProvider.resolveRestoreTeam(7L, "T1"))
+                    .thenReturn(Optional.of(new BoundBot("UBOT", new BearerToken("test-token", null))));
+            var config = SlackMessageService.nativeConfig(
+                    new SlackProperties(api.url("/").toString()));
+
+            try (var local = serviceWithLocalSlack(config)) {
+                assertThat(local.readRestoreMessages(7L, "T1", "C1", null, "100.0", m -> "marker".equals(m.getText())))
+                        .isEqualTo(new SlackMessageService.Matches(List.of(), true));
+            }
+        }
+    }
+
+    @Test
+    void shouldRefuseRestoreHistoryWhenTheRecordedTeamHasNoCredential() {
+        when(credentialProvider.resolveRestoreTeam(7L, "TOLD")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.readRestoreMessages(7L, "TOLD", "C1", null, "100.0", m -> true))
+                .isInstanceOfSatisfying(
+                        SlackSendException.class,
+                        error -> assertThat(error.slackError()).isEqualTo("no_active_slack_connection"));
+        verify(credentialProvider, never()).resolve(any(IntegrationRef.class));
+    }
+
+    @Test
     void consentReadbackFindsAnAnnouncementAfterTheFirstPage() throws Exception {
         try (MockWebServer api = new MockWebServer()) {
             var pages = new AtomicInteger();
