@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
@@ -17,10 +18,13 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Transactional
@@ -42,6 +46,17 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
     private @Nullable EntityManager entityManager;
 
     private record Fixture(long providerId, long authorId, long repositoryId, PullRequestChange.Numbering numbering) {}
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void shouldRejectAWriteOutsideTheCallersTransaction() {
+        var fixture = new Fixture(1L, 2L, 3L, PullRequestChange.Numbering.STABLE);
+        Instant now = Instant.now();
+        var change = change(fixture, 4001L, now, new PullRequestChange.Revision("feature", "main", "head", "base"));
+
+        assertThatThrownBy(() -> change.upsert(pullRequests, now))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
 
     // Exercise the SQL guard directly, as when another transaction inserts after an empty lookup.
     @ParameterizedTest
