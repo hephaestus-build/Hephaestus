@@ -13,6 +13,7 @@ class CardCommandNotYetAvailableIntegrationTest extends AbstractCardCommandInteg
     @ValueSource(strings = {"REQUEST_NEW_COPY", "EXCLUDE_PROBLEM", "INCLUDE_PROBLEM"})
     void shouldRefuseACommandThatIsNotYetAvailableAndWriteNothing(String command) {
         var page = posted();
+        bind(feedback.findById(page).orElseThrow(), supportingResult);
         var card = card(page);
         var problems = card.path("problems");
         assertThat(problems.isEmpty()).isFalse();

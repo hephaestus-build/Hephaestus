@@ -152,6 +152,27 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertStatedProblem(card.path("problems"), result.getId());
     }
 
+    /** The same staged copy as above, on a card whose evidence the page does not show: the card shows no words. */
+    @Test
+    void shouldReadStagedWithoutWordsOrProblemsOnACopyOnlyCard() {
+        var result = negativeResult();
+        var page = copyOnlyPage(reviewId, FeedbackState.DELIVERED, AT);
+        var onWork = onWork(reviewId, FeedbackState.READY, null, null);
+        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
+        copy(onWork, FeedbackCopyKind.LINE_NOTE, 1, FeedbackCopyState.PLANNED);
+        bind(onWork, result);
+        Instant deadline = AT.plus(Duration.ofHours(2));
+        sendQueue.queueBySeal(onWork, deadline);
+
+        var card = read(page);
+
+        assertThat(card.path("copyState").asString()).isEqualTo("STAGED");
+        assertThat(Instant.parse(card.path("deadlineAt").asString())).isEqualTo(deadline);
+        assertThat(card.path("words").path("summary").isMissingNode()).isTrue();
+        assertThat(card.path("words").path("notes").isEmpty()).isTrue();
+        assertThat(card.path("problems").isEmpty()).isTrue();
+    }
+
     @Test
     void shouldReadStagedWithoutADeadlineWhenTheSendHasNone() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
@@ -867,7 +888,7 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Test
     void shouldReadApprovalRequiredForAPracticeThatDoesNotApproveFirstWhenAnotherOfTheCopyDoes() {
         var automatic = negativeResult();
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
+        var page = copyOnlyPage(reviewId, FeedbackState.DELIVERED, AT);
         bind(page, automatic);
         var onWork = onWork(reviewId, FeedbackState.AWAITING_APPROVAL, null, null);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
@@ -1347,8 +1368,18 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         return id;
     }
 
-    /** A practice-page feedback, which names no item in production: its review does (§ 11 G9). */
+    /**
+     * A practice-page feedback with a result the page shows as its evidence, so its card is a full card: it shows the
+     * words and problems of its copy. A practice-page feedback names no item in production: its review does (§ 11 G9).
+     */
     private Feedback page(UUID review, FeedbackState state, @Nullable Instant deliveredAt) {
+        var page = copyOnlyPage(review, state, deliveredAt);
+        bind(page, negativeResult());
+        return page;
+    }
+
+    /** A practice-page feedback without evidence the page shows, so its card is copy-only. */
+    private Feedback copyOnlyPage(UUID review, FeedbackState state, @Nullable Instant deliveredAt) {
         return save(row(UUID.randomUUID(), review, FeedbackDestination.PRACTICE_PAGE, state, null)
                 .itemId(null)
                 .deliveredAt(deliveredAt));
