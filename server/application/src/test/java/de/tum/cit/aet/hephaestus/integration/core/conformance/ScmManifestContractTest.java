@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackNotSentException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackTarget;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SummaryHandle;
@@ -51,7 +52,10 @@ import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import reactor.core.publisher.Mono;
 
-abstract class ScmManifestContractTest extends ConnectedManifestContractTest {
+abstract class ScmManifestContractTest extends ItemReadContractTest implements EventIntakeContract {
+    @Override
+    public abstract IntegrationManifest manifest();
+
     private final ConnectionService connections = mock(ConnectionService.class);
     private final RepositoryRepository repositories = mock(RepositoryRepository.class);
     private final ScmItemAccess items = mock(ScmItemAccess.class);
@@ -155,7 +159,7 @@ abstract class ScmManifestContractTest extends ConnectedManifestContractTest {
     }
 
     @Override
-    protected List<ItemDescriptor> descriptors() {
+    public List<ItemDescriptor> descriptors() {
         return List.of(
                 new PullRequestItemDescriptor(),
                 new IssueItemDescriptor(),

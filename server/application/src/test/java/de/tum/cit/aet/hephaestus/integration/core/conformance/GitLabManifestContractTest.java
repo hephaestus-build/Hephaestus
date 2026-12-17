@@ -41,12 +41,12 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
     }
 
     @Override
-    protected IntegrationManifest manifest() {
+    public IntegrationManifest manifest() {
         return new GitLabManifest(true);
     }
 
     @Override
-    Webhook webhook() {
+    public Webhook webhook() {
         return new Webhook(
                 new GitLabSubjectParser(), "gitlab.?connection.11.issue", "issue", ScmItemEvents.ISSUE_OPENED);
     }

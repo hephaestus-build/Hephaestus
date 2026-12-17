@@ -24,20 +24,20 @@ import java.util.Optional;
 import java.util.Set;
 import tools.jackson.databind.ObjectMapper;
 
-class SlackManifestContractTest extends ReadOnlyManifestContractTest {
+class SlackManifestContractTest extends ReadOnlyManifestContractTest implements EventIntakeContract {
 
     @Override
-    protected IntegrationManifest manifest() {
+    public IntegrationManifest manifest() {
         return new SlackManifest(true);
     }
 
     @Override
-    protected List<ItemDescriptor> descriptors() {
+    public List<ItemDescriptor> descriptors() {
         return List.of(new ThreadItemDescriptor());
     }
 
     @Override
-    Webhook webhook() {
+    public Webhook webhook() {
         return new Webhook(new SlackSubjectParser(), "slack.T1.C1.message", "message", null);
     }
 

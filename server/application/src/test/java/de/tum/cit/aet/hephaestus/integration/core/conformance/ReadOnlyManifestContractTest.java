@@ -9,7 +9,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** Reading an item does not make the provider a writer for feedback on that item. */
-abstract class ReadOnlyManifestContractTest extends ConnectedManifestContractTest {
+abstract class ReadOnlyManifestContractTest extends ItemReadContractTest {
     @Test
     void shouldRefuseAProviderCopyEvenWhenTheItemSupportsConversation() {
         var manifest = manifest();

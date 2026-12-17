@@ -33,12 +33,12 @@ class GitHubManifestContractTest extends ScmManifestContractTest {
     }
 
     @Override
-    protected IntegrationManifest manifest() {
+    public IntegrationManifest manifest() {
         return new GitHubManifest();
     }
 
     @Override
-    Webhook webhook() {
+    public Webhook webhook() {
         return new Webhook(
                 new GitHubSubjectParser(), "github.owner.repo.issues", "repository.issues", ScmItemEvents.ISSUE_OPENED);
     }

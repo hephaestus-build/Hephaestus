@@ -32,20 +32,20 @@ import tools.jackson.databind.ObjectMapper;
  * Constructed as enabled: the suite's rules are about wiring a disabled deployment lacks, not about
  * whether the bean is registered — it is, either way.
  */
-class OutlineManifestContractTest extends ReadOnlyManifestContractTest {
+class OutlineManifestContractTest extends ReadOnlyManifestContractTest implements EventIntakeContract {
 
     @Override
-    protected IntegrationManifest manifest() {
+    public IntegrationManifest manifest() {
         return new OutlineManifest(true);
     }
 
     @Override
-    protected List<ItemDescriptor> descriptors() {
+    public List<ItemDescriptor> descriptors() {
         return List.of(new DocumentItemDescriptor());
     }
 
     @Override
-    Webhook webhook() {
+    public Webhook webhook() {
         return new Webhook(
                 new OutlineSubjectParser(), "outline.sub.documents~publish", "document", DocumentEvents.PUBLISHED);
     }
