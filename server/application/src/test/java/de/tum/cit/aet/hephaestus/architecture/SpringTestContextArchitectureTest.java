@@ -138,6 +138,11 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("agent.handler.PublicReviewEligibilityIntegrationTest", "review-feedbackgate"),
             assignment("practices.feedback.FeedbackPreparationReceiptIntegrationTest", "review-preparation-receipt"),
             assignment("practices.feedback.TeamReviewJobPathsIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardOfReplacedFeedbackIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardCommandNotYetAvailableIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardCommandPostExactIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardCommandReverseIntegrationTest", "review-preparation-receipt"),
+            assignment("practices.feedback.CardReadStatesIntegrationTest", "feedback-card-evidence"),
             assignment("practices.feedback.FeedbackHistoryQueryIntegrationTest", "review-feedbackhistoryquery"),
             assignment("practices.feedback.FeedbackPrivateHistoryIntegrationTest", "review-privatehistory"),
             assignment("practices.feedback.FeedbackReviewControllerIntegrationTest", "review-feedbackreviewcontroller"),
@@ -356,6 +361,10 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " provider merge facts controlled"),
             Map.entry("feedback-source-facts", "real feedback rows and delivery with controlled current source facts"),
             Map.entry(
+                    "feedback-card-evidence",
+                    "real card reads, egress gate and practice modes with controlled current source facts and shown"
+                            + " result evidence"),
+            Map.entry(
                     "requested-source-reuse",
                     "real requested-review reuse with runtime, custody and current source facts controlled"),
             Map.entry(
@@ -546,6 +555,10 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             "practices.feedback.FeedbackGateIntegrationTest",
             "practices.feedback.FeedbackPreparationReceiptIntegrationTest",
             "practices.feedback.TeamReviewJobPathsIntegrationTest",
+            "practices.feedback.CardOfReplacedFeedbackIntegrationTest",
+            "practices.feedback.CardCommandNotYetAvailableIntegrationTest",
+            "practices.feedback.CardCommandPostExactIntegrationTest",
+            "practices.feedback.CardCommandReverseIntegrationTest",
             "practices.feedback.FeedbackHistoryQueryIntegrationTest",
             "practices.feedback.FeedbackPrivateHistoryIntegrationTest",
             "practices.feedback.FeedbackReviewControllerIntegrationTest",

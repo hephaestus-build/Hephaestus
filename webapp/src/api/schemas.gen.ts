@@ -10779,6 +10779,27 @@ export const PracticeLevelSchema = {
 	enum: ["ITEM", "MEMBER"],
 } as const;
 
+export const PracticePageCardSchema = {
+	description:
+		"One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only\n the work and the copy on it, when the page cannot show the words but the copy is still live.",
+	discriminator: {
+		mapping: {
+			COPY_ONLY: "#/components/schemas/PracticePageCopyOnly",
+			FEEDBACK: "#/components/schemas/PracticePageFeedback",
+			REPLACED: "#/components/schemas/PracticePageFeedback",
+		},
+		propertyName: "kind",
+	},
+	oneOf: [
+		{
+			$ref: "#/components/schemas/PracticePageFeedback",
+		},
+		{
+			$ref: "#/components/schemas/PracticePageCopyOnly",
+		},
+	],
+} as const;
+
 export const PracticePageCleanWorkSchema = {
 	type: "object",
 	properties: {
@@ -10799,6 +10820,33 @@ export const PracticePageCleanWorkSchema = {
 		},
 	},
 	required: ["item", "recordedAt", "resultId", "reviewId"],
+} as const;
+
+export const PracticePageCopyOnlySchema = {
+	type: "object",
+	description:
+		"A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:\n only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice\n no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.",
+	properties: {
+		copy: {
+			$ref: "#/components/schemas/FeedbackCopySummary",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		kind: {
+			type: "string",
+			enum: ["COPY_ONLY"],
+		},
+		preparedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["copy", "id", "item", "kind", "preparedAt"],
 } as const;
 
 export const PracticePageEvidenceSchema = {
@@ -10828,6 +10876,8 @@ export const PracticePageEvidenceSchema = {
 
 export const PracticePageFeedbackSchema = {
 	type: "object",
+	description:
+		"A card whose words the page shows. <code>REPLACED</code> is replaced feedback that the page keeps for its answer: the\n card shows its words and that answer, and offers no answer controls.",
 	properties: {
 		body: {
 			type: ["string", "null"],
@@ -10885,6 +10935,10 @@ export const PracticePageFeedbackSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		kind: {
+			type: "string",
+			enum: ["FEEDBACK", "REPLACED"],
+		},
 		nextStep: {
 			type: ["string", "null"],
 		},
@@ -10937,6 +10991,7 @@ export const PracticePageFeedbackSchema = {
 		"groupSlug",
 		"headline",
 		"id",
+		"kind",
 		"nextStep",
 		"practiceName",
 		"practiceSlug",

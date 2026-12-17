@@ -170,6 +170,29 @@ export interface PracticeFeedbackCardEntry {
 	copySummary?: CopySummary;
 }
 
+/**
+ * A card whose words the page cannot show: newer feedback replaced it before the reader answered
+ * it, its practice no longer sends feedback to the page, or its evidence is gone. Its copy on the
+ * work is still live, so the card keeps the work and that copy, and nothing else. It is never new
+ * and takes no answer.
+ */
+export interface CopyOnlyFeedbackCardEntry {
+	kind: "copy-only";
+	feedbackId: string;
+	/** The work that the copy is on. */
+	work: ItemRef;
+	/** Immutable preparation time, which the footer states. */
+	preparedAt: Date;
+	copySummary: CopySummary;
+}
+
+/** Whether the card shows only its copy on the work. */
+export function isCopyOnly(
+	card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry,
+): card is CopyOnlyFeedbackCardEntry {
+	return "kind" in card;
+}
+
 /** The card props that let one piece of feedback be rated and answered. */
 export interface FeedbackRatingProps {
 	usefulness?: FeedbackUsefulness;
@@ -262,7 +285,8 @@ function CopyDisclosure({
 }
 
 export interface PracticeFeedbackCardProps extends FeedbackRatingProps {
-	card: PracticeFeedbackCardEntry;
+	/** A card that shows only its copy on the work draws none of the rating, answer or open handlers. */
+	card: PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry;
 	/** Opens the practice's own words; without it, like its siblings, the button is not drawn. */
 	onLearnMore?: () => void;
 	onOpenPractice?: (slug: string) => void;
@@ -381,10 +405,76 @@ function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {
  * was written and how the reader rates it. Thin rules separate
  * them: above and below the band, and above the footer. Students in the first interview round found
  * the earlier card dense and its parts hard to tell apart; these zones answer that. A withdrawn card
- * keeps the head and the footer only, with the notice in between.
+ * keeps the head and the footer only, with the notice in between. A card whose words the page
+ * cannot show keeps only its work, its copy on the work and the footer.
  */
+export function PracticeFeedbackCard(props: PracticeFeedbackCardProps) {
+	const { card } = props;
+	return isCopyOnly(card) ? (
+		<CopyOnlyCard
+			card={card}
+			copy={props.copy}
+			copyWhileClosed={props.copyWhileClosed}
+			className={props.className}
+		/>
+	) : (
+		<WordedCard {...props} card={card} />
+	);
+}
 
-export function PracticeFeedbackCard({
+/** The heading of a card that shows only its copy on the work. */
+const COPY_ONLY_HEADING = "This page no longer shows this feedback";
+
+/**
+ * Only the work and the copy on it: no words, evidence, next step, meter, state badge or answer.
+ * The copy's control and its commands are the same as on every other card.
+ */
+function CopyOnlyCard({
+	card: { work, preparedAt, copySummary },
+	copy,
+	copyWhileClosed,
+	className,
+}: Pick<PracticeFeedbackCardProps, "copy" | "copyWhileClosed" | "className"> & {
+	card: CopyOnlyFeedbackCardEntry;
+}) {
+	const headingId = useId();
+	const shownTimestamp = `Created ${formatDayTime(preparedAt, new Date(useNow()))}`;
+	return (
+		<article
+			aria-labelledby={headingId}
+			className={cn("flex flex-col overflow-hidden", CARD_EDGE, className)}
+		>
+			<div className="flex flex-col gap-3 p-4">
+				<p className="text-sm text-muted-foreground">
+					On{" "}
+					<InlineLink href={work.url ?? undefined} external>
+						{work.label}
+					</InlineLink>
+				</p>
+				<h3 id={headingId} className="max-w-3xl text-lg leading-snug font-semibold">
+					{COPY_ONLY_HEADING}
+				</h3>
+				<p className="max-w-3xl text-sm text-foreground">Only its copy on the work shows here.</p>
+			</div>
+			<CopyDisclosure summary={copySummary} whileClosed={copyWhileClosed}>
+				{copy}
+			</CopyDisclosure>
+			<div
+				className={cn(
+					"flex flex-wrap items-center gap-x-4 gap-y-2 border-t px-4 py-2.5 text-xs",
+					INNER_RULE,
+				)}
+			>
+				<span className="inline-flex items-center gap-1.5 text-muted-foreground">
+					<ClockIcon className="size-3.5 shrink-0" aria-hidden />
+					<time dateTime={preparedAt.toISOString()}>{shownTimestamp}</time>
+				</span>
+			</div>
+		</article>
+	);
+}
+
+function WordedCard({
 	card: {
 		practiceSlug,
 		practiceName,
@@ -420,7 +510,7 @@ export function PracticeFeedbackCard({
 	copy,
 	copyWhileClosed,
 	className,
-}: PracticeFeedbackCardProps) {
+}: PracticeFeedbackCardProps & { card: PracticeFeedbackCardEntry }) {
 	const headingId = useId();
 	const responseId = useId();
 	const shownTimestamp = formatTimestamp(timestamp, state, new Date(useNow()));
