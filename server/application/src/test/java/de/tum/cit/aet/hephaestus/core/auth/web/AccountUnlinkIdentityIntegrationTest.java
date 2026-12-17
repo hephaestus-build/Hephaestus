@@ -250,6 +250,48 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .containsExactly(persistedId(oidc.getId()));
     }
 
+    @Test
+    void figmaShowsTheLinkDateAndCanBeDisconnectedWithoutLosingTheOnlySignIn() {
+        var account = accountRepository.save(new Account("Figma member"));
+        var github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "gh-figma");
+        var figma = seedLink(account, IdentityProviderType.FIGMA, "https://figma.example", "stable-id");
+        String token = tokenFor(account);
+        webTestClient
+                .get()
+                .uri("/user/identities")
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBodyList(AccountWebController.IdentityViewDTO.class)
+                .value(views -> assertThat(views)
+                        .filteredOn(view -> view.providerType().equals("FIGMA"))
+                        .singleElement()
+                        .satisfies(view -> {
+                            assertThat(view.linkedAt()).isNotNull();
+                            assertThat(view.linkConfirmation()).isNull();
+                            assertThat(view.displayName()).isNull();
+                            assertThat(view.avatarUrl()).isNull();
+                        }));
+        webTestClient
+                .delete()
+                .uri("/user/identities/{id}", github.getId())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409);
+        webTestClient
+                .delete()
+                .uri("/user/identities/{id}", figma.getId())
+                .headers(h -> h.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isNoContent();
+        assertThat(identityRepository.findActiveByAccountId(persistedId(account.getId())))
+                .extracting(Identity::getId)
+                .containsExactly(github.getId());
+    }
+
     /** No mirror names an OIDC identity, so its login provider names it, and the issuer keeps its path. */
     @Test
     void shouldNameAnOidcIdentityByItsProviderAndReportItsExactIssuer() {

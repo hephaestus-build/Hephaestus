@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
 import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.provenance.ProvenanceRecord;
@@ -626,9 +627,11 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .map(draft -> Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
                     store.prepareAll(workspace.getId(), reviewId, List.of(draft));
                     assertThat(current(draft.id()).getStopReason()).isEqualTo(FeedbackStopReason.NOT_COMPOSED);
-                    var detail = mapper.writeValueAsString(staffReads.detail(workspace.getId(), draft.id()));
                     tx.setRollbackOnly();
-                    return detail;
+                    if (draft.destination() == FeedbackDestination.CONVERSATION) {
+                        return conversationNotFound(draft.id());
+                    }
+                    return mapper.writeValueAsString(staffReads.detail(workspace.getId(), draft.id()));
                 })))
                 .toList();
     }
@@ -742,6 +745,10 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
             assertThat(receipt.pieces()).hasSize(2);
             var details = drafts.stream()
                     .map(draft -> {
+                        if (draft.destination() == FeedbackDestination.CONVERSATION) {
+                            assertThat(current(draft.id()).getCreatedAt()).isEqualTo(receipt.preparedAt());
+                            return conversationNotFound(draft.id());
+                        }
                         var row = staffReads.detail(workspace.getId(), draft.id());
                         assertThat(row.createdAt()).isEqualTo(receipt.preparedAt());
                         return mapper.writeValueAsString(row);
@@ -1241,11 +1248,13 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         return Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(tx -> {
             store.prepareAll(workspace.getId(), reviewId, List.of(draft));
             assertThat(current(draft.id()).getStopReason()).isEqualTo(draft.stopReason());
+            tx.setRollbackOnly();
+            if (draft.destination() == FeedbackDestination.CONVERSATION) {
+                return mapper.writeValueAsBytes(conversationNotFound(draft.id()));
+            }
             assertThat(staffReads.detail(workspace.getId(), draft.id()).contentDigest())
                     .isNull();
-            var detail = staffBytes(draft.id());
-            tx.setRollbackOnly();
-            return detail;
+            return staffBytes(draft.id());
         }));
     }
 
@@ -1260,6 +1269,17 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         assertThat(actualText.getBytes(StandardCharsets.UTF_8)).isEqualTo(actual);
         assertThat(expectedText.getBytes(StandardCharsets.UTF_8)).isEqualTo(expected);
         assertThat(actualText).isEqualTo(expectedText);
+    }
+
+    private String conversationNotFound(UUID id) {
+        var refusal =
+                catchThrowableOfType(EntityNotFoundException.class, () -> staffReads.detail(workspace.getId(), id));
+        assertThat(refusal).isNotNull();
+        var message = Objects.requireNonNull(refusal.getMessage());
+        assertThatThrownBy(() -> staffReads.detail(workspace.getId(), UUID.randomUUID()))
+                .isExactlyInstanceOf(EntityNotFoundException.class)
+                .hasMessage(message);
+        return message;
     }
 
     private byte[] staffBytes(UUID id) {

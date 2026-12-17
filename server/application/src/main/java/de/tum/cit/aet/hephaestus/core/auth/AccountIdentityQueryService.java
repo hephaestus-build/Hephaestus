@@ -132,6 +132,14 @@ public class AccountIdentityQueryService implements AccountIdentityQuery, Identi
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Long> resolveHolderAccountId(Long providerId, String subject, String teamId) {
+        return identityRepository.findByExactKey(providerId, subject, teamId).stream()
+                .findFirst()
+                .map(link -> link.getAccount().getId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Long> resolveActiveAccountId(Long providerId, String subject, @Nullable String teamId) {
         if (subject.isBlank()) {
             return Optional.empty();

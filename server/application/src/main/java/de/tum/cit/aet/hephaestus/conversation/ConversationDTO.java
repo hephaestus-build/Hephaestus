@@ -24,7 +24,8 @@ public record ConversationDTO(
 
         @Schema(
                 description =
-                        "The conversation tree generation. A removal advances it and invalidates older partial answers.")
+                        "The conversation tree generation. A removal advances it and invalidates older partial answers.",
+                requiredMode = RequiredMode.REQUIRED)
         long scopeEpoch,
 
         @Schema(description = "Queued and running turns in the conversation and its threads, oldest first") @NonNull

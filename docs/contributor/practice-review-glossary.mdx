@@ -246,6 +246,7 @@ An item event that waits has one of these reasons:
 
 - `QUIET_WINDOW`: the event waits in its item's quiet window.
 - `REVIEW_IN_PROGRESS`: an earlier review of the item still measures a practice that the window selects. An earlier event review that has not started also holds the window. If its sources moved, the window replaces it instead. The window closes again one window later, until that review starts, ends, or its claim replaces it.
+- `CONSENT_WITHHELD`: the source does not have active consent to let Hephaestus read the work. A review at a newer occasion in the window coalesces this event. The event keeps this reason if it expires.
 
 A practice with the withheld membership reason `REPLACED` was in a review that a newer review of the item replaces.
 A queued review that a newer event stopped at claim writes it. A claim also writes it for each practice of a queued event review when a newer review takes over every practice. A practice start writes it only when a newer review of the item measured the practice or can still measure it.

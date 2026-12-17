@@ -8,7 +8,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { Browser, Page } from "playwright";
+import type { Browser, BrowserContext, BrowserContextOptions, Page } from "playwright";
 
 import {
 	awaitOutcome,
@@ -408,14 +408,35 @@ class ThemeError extends Error {
 	override name = "ThemeError";
 }
 
-async function capture(
-	browser: Browser,
-	url: string,
-	shot: Shot,
-	file: string,
-	checkedDark: Set<Build>,
-): Promise<string | undefined> {
-	const dark = shot.variant.endsWith("-dark");
+/**
+ * Fixes the date that a page reads, and leaves its other clocks alone. Do not use `context.clock` for
+ * this: it also replaces `performance.now` and `requestAnimationFrame`, and each new document counts
+ * them from the time of the context's clock call, not from its own navigation. An animation that takes
+ * its `startTime` from a frame, as UI SDK's drawer does, then starts that much later than
+ * `document.timeline`. Runs in the page, so it closes over nothing.
+ */
+function fixDate(time: number) {
+	const RealDate = Date;
+	globalThis.Date = new Proxy(RealDate, {
+		construct: (target, args, newTarget) => {
+			const given = args.length === 0 ? [time] : args;
+			const date: unknown = Reflect.construct(target, given, newTarget);
+			if (!(date instanceof RealDate)) {
+				throw new TypeError("Date did not construct a date");
+			}
+			return date;
+		},
+		apply: () => new RealDate(time).toString(),
+		get: (target, key, receiver): unknown =>
+			key === "now" ? () => time : Reflect.get(target, key, receiver),
+	});
+}
+
+/** The browser context that one picture is taken in. */
+export async function openCaptureContext<Context extends Pick<BrowserContext, "addInitScript">>(
+	browser: { newContext: (options: BrowserContextOptions) => Promise<Context> },
+	dark: boolean,
+) {
 	const context = await browser.newContext({
 		viewport: DEFAULT_SIZE,
 		deviceScaleFactor: 1,
@@ -424,9 +445,21 @@ async function capture(
 		locale: "en-US",
 		reducedMotion: "reduce",
 	});
+	await context.addInitScript(fixDate, FIXED_TIME.getTime());
+	await context.addInitScript(listenToStorybook, WATCHED_EVENTS);
+	return context;
+}
+
+async function capture(
+	browser: Browser,
+	url: string,
+	shot: Shot,
+	file: string,
+	checkedDark: Set<Build>,
+): Promise<string | undefined> {
+	const dark = shot.variant.endsWith("-dark");
+	const context = await openCaptureContext(browser, dark);
 	try {
-		await context.clock.setFixedTime(FIXED_TIME);
-		await context.addInitScript(listenToStorybook, WATCHED_EVENTS);
 		const page = await context.newPage();
 		const query = new URLSearchParams({
 			id: shot.id,

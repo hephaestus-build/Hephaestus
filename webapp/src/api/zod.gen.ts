@@ -1335,7 +1335,6 @@ export const zFeedbackCheck = z.object({
 
 export const zFeedbackCopy = z.object({
 	body: z.string().nullable(),
-	conversationEntryId: z.uuid().nullable(),
 	endLine: z
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
@@ -1946,6 +1945,8 @@ export const zIdentityView = z.object({
 	displayName: z.string().optional(),
 	id: z.int(),
 	lastLoginAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	linkConfirmation: z.string().optional(),
+	linkedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	providerType: z.string(),
 	subject: z.string(),
 	username: z.string().optional(),
@@ -2238,7 +2239,7 @@ export const zConversationTurn = z.object({
 	partial: zConversationTurnPartial.optional(),
 	phase: zConversationTurnPhase.optional(),
 	requestId: z.string(),
-	scopeEpoch: z.int().optional(),
+	scopeEpoch: z.int(),
 	status: zConversationTurnStatus,
 	surface: zConversationTurnSurface,
 	waitingFor: zConversationTurnWaitingFor.optional(),
@@ -2253,7 +2254,7 @@ export const zConversation = z.object({
 	lastAnswerAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	latestSeq: z.int(),
-	scopeEpoch: z.int().optional(),
+	scopeEpoch: z.int(),
 	threads: z.array(zConversationThreadSummary),
 });
 

@@ -747,7 +747,7 @@ void test("posts an error, not success, if a story could not render", () => {
 	assert.deepEqual(previewStatus(parseVisualReview(capped, reportHead)), {
 		state: "error",
 		description:
-			"Visual diff incomplete: 6 of 612 affected stories (cap); 1 unstable; 1 could not render. Evidence, not approval.",
+			"Visual diff incomplete: 1 changed, 1 added, 1 removed in 6 of 612 affected, capped; 1 unstable; 1 could not render. Evidence, not approval.",
 	});
 });
 
@@ -761,8 +761,36 @@ void test("posts success with the cap when the review covers only part of the se
 	};
 	assert.deepEqual(previewStatus(parseVisualReview(report, reportHead)), {
 		state: "success",
-		description: "Visual diff: 150 of 612 affected stories (cap). Evidence, not approval.",
+		description: "Visual diff: 0 changed in 150 of 612 affected, capped. Evidence, not approval.",
 	});
+});
+
+void test("names the changes that a capped review found", () => {
+	const report = {
+		...emptyReview(),
+		affected: 4728,
+		selected: 150,
+		changed: Array.from({ length: 109 }, (_, index) => ({
+			...storyRow(`button--changed-${index}`),
+			changes: [{ variant: "desktop-light", changedPixels: 150 }],
+		})),
+		unchanged: 41,
+		cap: { limit: 150, omitted: 4578, globalInputs: ["webapp/src/styles/theme-tokens.css"] },
+	};
+	const { description } = previewStatus(parseVisualReview(report, reportHead));
+	assert.equal(
+		description,
+		"Visual diff: 109 changed in 150 of 4728 affected, capped. Evidence, not approval.",
+	);
+	const added = {
+		...report,
+		added: [{ ...storyRow("button--new"), presence: "added" }],
+		unchanged: 40,
+	};
+	assert.equal(
+		previewStatus(parseVisualReview(added, reportHead)).description,
+		"Visual diff: 109 changed, 1 added in 150 of 4728 affected, capped. Evidence, not approval.",
+	);
 });
 
 void test("posts success for a preview-only review", () => {

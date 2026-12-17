@@ -538,6 +538,8 @@ An empty allow-list approves nobody, folder owners included.
 `.github/CODEOWNERS` is the one record of who owns a folder.
 A person on a line of that file, who is not in `REVIEW_POLICY_MAINTAINERS`, owns the paths that the line decides.
 As on GitHub, the last line that matches a path decides it.
+
+A line that names no person takes ownership away. It matches a path in upper or lower case, as the file system of macOS does.
 The policy reads only `*` and literal paths from the root. Another pattern stops every owner approval.
 
 The workflow approves an owner's pull request when all these conditions are true:
@@ -550,6 +552,8 @@ The workflow approves an owner's pull request when all these conditions are true
   `CODEOWNERS`, `package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.cjs`, `binding.gyp` or `vite.config.ts`.
   `.pnpmfile.js` and `.pnpmfile.mjs` count too, as do the other JavaScript and TypeScript names of a Vite config.
   An install or `vp run` executes some of these from a workspace package.
+- No changed file is named `gradlew` or `gradlew.bat`, or is in a `gradle/wrapper` folder.
+  CI runs these files, and downloads and runs what the wrapper names. A version catalog stays the owner's.
 
 The name check ignores case.
 
@@ -557,6 +561,8 @@ No maintainer approves an owner's change, so CI runs the code of an owned folder
 Such a job writes no cache.
 A run on `main` publishes caches that later runs restore, and the release is built from its commit.
 `scripts/ci-contract.test.ts` holds each job that runs `ios/`, `android/` or `evals/` to this rule.
+The test reads a job and the commands of its tasks, not their imports.
+A script that imports code of an owned folder must keep this rule itself.
 
 The approval does not replace `CI Status Gate`.
 The ruleset does not require a code owner's review.
@@ -859,6 +865,7 @@ The required checks are job names, so a display name does not change them.
 | `ci-visual-review.yml` | Called by cicd.yml on a pull request from this repository | Publishes the Storybook preview, diffs the affected stories and posts the preview comment and status, outside CI Status Gate |
 | `cache-toolchain.yml`                 | Main push changing install inputs or setup                                    | Seeds trusted Linux x64, Linux arm64 and Windows install caches without repeating quality gates                                                                                                                                  |
 | `cache-gradle.yml`                    | Main push changing Gradle inputs, daily, or dispatch                          | The only Gradle cache producer: builds what the server jobs restore                                                                                                                                                              |
+| `cache-images.yml` | Main push changing the image actions or the job, daily, or dispatch | Writes the cache entries of the digest-pinned Docker Hub images that jobs run |
 | `ci-browser-tests.yml`              | Called by cicd.yml | Webapp and extension browser suites from the packaged server |
 | `ci-build.yml`                        | Called by cicd.yml                                                            | Runs the OpenAPI, schema, database and PostgreSQL drill gates against the server artifact packaged by cicd.yml                                                                                                                        |
 | `ci-tests.yml`                        | Called by cicd.yml                                                            | The server unit, architecture and integration suites, on the package job's compiled classes                                                                                                                                     |
@@ -1452,7 +1459,10 @@ CI then reads Docker Hub images in three ways:
 1. The `pinned-images` action loads the digest-pinned images that a job runs from the Actions cache.
    Only a run on `main` writes that cache.
    Every pull request, fork and merge group can read it.
-   Semgrep fills it on every push to `main`. Quality fills it only on a version bump.
+   The `cache-images.yml` job fills it daily, on dispatch, and when a push to `main` changes the two actions or the job itself.
+   It writes one entry per image list, so `scripts/ci-contract-images.test.ts` keeps its lists equal to those of the jobs.
+   A change to a pinned reference therefore changes the job, and the push fills the new entry.
+   A cached image loads under its pinned reference only with Docker's containerd image store, which hosted runners use.
    On a miss, the action pulls each image and tries again after 30 s and 90 s.
 2. The image build gives BuildKit `mirror.gcr.io`, Google's pull-through cache of Docker Hub, through the action's `buildkitd.toml`.
    BuildKit reads the mirror first and Docker Hub second.
@@ -2307,8 +2317,10 @@ Chromatic hosts the Storybook and its `visual-review/index.html` page.
 The **Visual review** job supplies the images.
 Use the [review steps](./local-development.mdx#review-a-ui-change) to open the page and check the changes.
 
-**Preview / Storybook** shows success with the diff counts, the story limit, or the preview-only message.
+**Preview / Storybook** shows success with the diff counts or the preview-only message.
+If the review reached the story limit, the counts name what it found in the stories that it diffed.
 The counts include unstable stories.
+
 If a story could not render, the diff is not complete, and the status shows an error with the counts.
 If the preview or diff fails, the status shows an error with the cause.
 The visual review gives evidence to the reviewer.
