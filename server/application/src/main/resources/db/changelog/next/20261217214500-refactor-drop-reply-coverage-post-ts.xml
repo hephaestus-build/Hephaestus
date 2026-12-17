@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797543900000-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <columnExists tableName="reply_coverage" columnName="post_ts"/>
+        </preConditions>
+        <comment>Reply coverage records the delivery key that answers a source; nothing records or reads the Slack post timestamp any more. No release shipped the column.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'</sql>
+        <dropColumn tableName="reply_coverage" columnName="post_ts"/>
+        <rollback>
+            <addColumn tableName="reply_coverage">
+                <column name="post_ts" type="TEXT"/>
+            </addColumn>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797543900000-2" author="hephaestus">
+        <preConditions onFail="MARK_RAN">
+            <indexExists tableName="reply_coverage" indexName="idx_reply_coverage_delivery"/>
+        </preConditions>
+        <comment>Only the removed post-timestamp queries looked up reply coverage by delivery key; every remaining query uses the primary key.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'</sql>
+        <dropIndex tableName="reply_coverage" indexName="idx_reply_coverage_delivery"/>
+        <rollback>
+            <createIndex tableName="reply_coverage" indexName="idx_reply_coverage_delivery">
+                <column name="workspace_id"/>
+                <column name="delivery_key"/>
+            </createIndex>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

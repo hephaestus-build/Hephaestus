@@ -665,8 +665,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(coverage(message))
                 .containsEntry("delivery_key", answerKey(message))
                 .containsEntry("request_id", request)
-                .containsEntry("account_id", account)
-                .containsEntry("post_ts", null);
+                .containsEntry("account_id", account);
     }
 
     @Test
@@ -675,7 +674,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         UUID request = ask(message);
         AttemptLease lease = held();
         String other = "slack:v1:" + "a".repeat(40);
-        cover(message, request, other, null);
+        cover(message, request, other);
         double before = alreadyAnswered();
 
         assertThat(commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
@@ -696,7 +695,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     void shouldStartNoAttemptForAQuestionThatAnotherPostAnswers() {
         String message = message();
         UUID request = ask(message);
-        cover(message, request, "slack:v1:" + "b".repeat(40), null);
+        cover(message, request, "slack:v1:" + "b".repeat(40));
 
         var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
@@ -722,7 +721,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveAQuestionWithAHeldAttemptLiveAndEndItAtTheNextClaim() throws Exception {
         String message = message();
         UUID request = ask(message);
-        cover(message, request, "slack:v1:" + "6".repeat(40), null);
+        cover(message, request, "slack:v1:" + "6".repeat(40));
 
         var administrator = PostgreSQLTestContainer.administrator();
         try (var holder = DriverManager.getConnection(
@@ -864,11 +863,11 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A coverage row for the question's source, as another answer's commit would write it. */
-    private void cover(String message, UUID request, String key, @Nullable String postTs) {
+    private void cover(String message, UUID request, String key) {
         owner.update("""
-                INSERT INTO reply_coverage (workspace_id, source_key, account_id, request_id, delivery_key, post_ts)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """, workspace, source(message), account, request, key, postTs);
+                INSERT INTO reply_coverage (workspace_id, source_key, account_id, request_id, delivery_key)
+                VALUES (?, ?, ?, ?, ?)
+                """, workspace, source(message), account, request, key);
     }
 
     private Map<String, @Nullable Object> coverage(String message) {
