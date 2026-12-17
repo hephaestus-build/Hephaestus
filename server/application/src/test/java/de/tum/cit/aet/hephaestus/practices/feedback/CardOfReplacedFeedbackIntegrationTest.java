@@ -569,10 +569,19 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         replaceUnanswered(first, between);
         String marker = Objects.requireNonNull(children().getFirst().getWriteMarker());
         int generation = Integer.parseInt(marker.replaceAll(".* gen=([0-9]+) .*", "$1"));
-        var newer = onAnotherReview(FeedbackState.DELIVERED, FeedbackCopyState.POSTED);
+        // The send plans its copy with the lane's next marker and then writes it: a marker changes only while planned.
+        var newer = onAnotherReview(FeedbackState.DELIVERED, FeedbackCopyState.PLANNED);
         jdbc.update(
                 "UPDATE feedback_copy SET write_marker = ? WHERE workspace_id = ? AND feedback_id = ?",
                 marker.replace(" gen=" + generation + " ", " gen=" + (generation + 1) + " "),
+                workspace.getId(),
+                newer.getId());
+        jdbc.update(
+                "UPDATE feedback_copy SET state = 'POSTED', write_started_at = ?, external_ref = ?, posted_at = ?"
+                        + " WHERE workspace_id = ? AND feedback_id = ?",
+                Timestamp.from(AT),
+                "copy-" + newer.getId(),
+                Timestamp.from(AT),
                 workspace.getId(),
                 newer.getId());
         var newest = page(developerId, newer.getReviewId(), Instant.now());
