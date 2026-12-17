@@ -1367,12 +1367,12 @@ The [image selection rules](./ci-cd.mdx#the-preview-label) apply to drafts too.
 `Changes` reads the draft state from the pull request when it runs, as it reads the labels, and publishes the decision as `draft-tier`.
 Its step `Record that this run uses the draft tier` records the decision for the [latency report](#full-verification-latency).
 `CI Status Gate` still reports, so required checks resolve on a draft. A skipped leg does not fail it.
-`scripts/ci-contract-draft-tier.test.ts` evaluates the workflow conditions for a draft and a ready pull request, and checks the legs of each.
+`scripts/ci-contract-draft-tier.test.ts` evaluates the workflow conditions for a draft, a ready pull request and a merge group, and checks the legs of each.
 
 Marking the pull request ready for review (`ready_for_review`) starts an ordinary pull-request run.
 That run includes the server suites and the images that such a run builds ([The `ci:images` label](./ci-cd.mdx#the-preview-label)).
 `ci:full` on a draft leaves the draft tier and runs the queue tier's tests ([Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure)).
-Its image selection still follows the draft state, so it builds no image without `ci:images`.
+The image selection of that run still follows the draft state, so it builds no image without `ci:images`.
 A read of the pull request that fails also leaves the draft tier, and a release candidate never enters it.
 A draft that is a layer of a stack also runs the [light tier](#light-tier-for-stacked-layers), which skips more.
 
@@ -1380,7 +1380,7 @@ Because `Changes` reads the live draft state, a re-run of all jobs after `ready_
 Its image selection still follows the draft state of its event.
 Thus, it builds no image and runs no cluster leg unless the pull request carries `ci:images`.
 
-**Re-run failed jobs** keeps the `Changes` result of the first attempt, so it keeps the draft tier.
+If `Changes` passed, **Re-run failed jobs** keeps its result, so it keeps the draft tier.
 The merge group runs the suites and the images that a draft skips.
 It skips the [recovery drill](#recovery-tests) and the [release history drill](#release-history-drill), which run only on pull requests and nightly.
 A pull request that goes back to draft (`converted_to_draft`) starts no run. Its next push runs the draft tier.

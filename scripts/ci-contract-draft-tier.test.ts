@@ -152,7 +152,7 @@ function detect(
 		inputs: {},
 		steps: {
 			filter: { outputs: change },
-			// The opt-in step reads a pull request, so a merge group writes none of its outputs.
+			// The opt-in step runs only for a pull request, so a merge group has none of its outputs.
 			opt_in: { outputs: event === "pull_request" ? optIn(pullRequest) : {} },
 			release_candidate: { outputs: { "release-candidate": "false" } },
 			rename_only: { outputs: { "rename-only": "false" } },
@@ -431,13 +431,13 @@ void describe("ci-contract: draft tier", () => {
 	});
 
 	// The merge group is the only full gate, so every leg that a draft defers must run there.
-	void test("a merge group runs every leg that a draft leaves to its ready run", () => {
+	void test("a merge group runs every leg that a draft leaves to a later run", () => {
 		const group = simulate({ draft: false, full: "false" }, CHANGE, "merge_group");
 		assert.equal(group.outputs["draft-tier"], "false");
-		const missing = READY_ONLY.filter(
-			(leg) => leg !== "Build / Database migrations" && !group.legs.includes(leg),
+		assert.deepEqual(
+			[...READY_ONLY, ...QUEUE_ONLY].filter((leg) => !group.legs.includes(leg)),
+			[],
 		);
-		assert.deepEqual(missing, []);
 	});
 
 	void test("a failed pull-request read leaves the draft tier for the fuller tier", () => {
