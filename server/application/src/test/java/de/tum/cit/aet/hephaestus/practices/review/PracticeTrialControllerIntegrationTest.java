@@ -213,10 +213,10 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 "UPDATE review SET report=CAST(? AS jsonb) WHERE id=?",
                 """
                 {"schemaVersion":2,"candidates":[],"questions":[{"practiceId":%d,"itemId":%d,"answers":[
-                 {"key":"names-goal","answer":"YES","finding":"The description names the goal.","nextStep":null,
+                 {"key":"names-goal","answer":"YES","summary":"The description names the goal.","nextStep":null,
                   "citations":[{"path":"work/context/description.md","side":null,"startLine":1,"endLine":2}],
                   "corrected":false,"refused":null},
-                 {"key":"names-risk","answer":null,"finding":null,"nextStep":null,"citations":[],
+                 {"key":"names-risk","answer":null,"summary":null,"nextStep":null,"citations":[],
                   "corrected":true,"refused":"EVIDENCE"}]}]}
                 """.formatted(scenario.practice().getId(), scenario.item().getId()),
                 answered);

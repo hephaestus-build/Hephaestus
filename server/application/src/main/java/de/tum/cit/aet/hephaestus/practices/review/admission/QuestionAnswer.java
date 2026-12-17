@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
 public record QuestionAnswer(
         String key,
         @Nullable Answer answer,
-        @Nullable @Size(max = 160) String finding,
+        @Nullable @Size(max = 160) String summary,
         @Nullable @Size(max = 1000) String nextStep,
         @Size(max = 8) List<@Valid Location> citations,
         boolean corrected,
@@ -55,7 +55,7 @@ public record QuestionAnswer(
         citations = List.copyOf(citations);
         if ((answer == null) == (refused == null))
             throw new IllegalArgumentException("An answer is kept, or the check that stopped it, never both");
-        if (answer != null && (finding == null || finding.isBlank()))
-            throw new IllegalArgumentException("An answer names its finding");
+        if (answer != null && (summary == null || summary.isBlank()))
+            throw new IllegalArgumentException("An answer has a summary");
     }
 }

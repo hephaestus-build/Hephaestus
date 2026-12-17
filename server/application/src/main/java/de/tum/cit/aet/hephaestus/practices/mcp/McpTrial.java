@@ -120,7 +120,7 @@ record McpTrial(
                                 answer.refused() == null
                                         ? null
                                         : answer.refused().name(),
-                                mayReadDetail ? answer.finding() : null,
+                                mayReadDetail ? answer.summary() : null,
                                 mayReadDetail
                                         ? answer.citations().stream()
                                                 .map(line -> new Lines(line.path(), line.startLine(), line.endLine()))

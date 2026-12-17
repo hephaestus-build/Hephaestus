@@ -290,7 +290,7 @@ public class PracticeTrialService {
                         answer.key(),
                         questionText(definition, answer.key()),
                         answer.answer(),
-                        answer.finding(),
+                        answer.summary(),
                         answer.nextStep(),
                         answer.citations().stream()
                                 .map(line -> new TrialAnswerCitationDTO(
