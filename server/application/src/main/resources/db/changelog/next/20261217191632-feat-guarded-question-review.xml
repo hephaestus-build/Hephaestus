@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="DRAFT-practice-definition-questions-1" author="hephaestus">
+    <changeSet id="1797534992704-1" author="hephaestus">
         <comment>A practice definition can carry one to three ordered questions, each with a key and one line of text. A practice that scans files has none. A definition without questions keeps its stored form. A rollback restores the check without questions: a practice with questions must drop them before its next change.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION practice_definition_complete(d jsonb) RETURNS boolean
@@ -311,7 +311,7 @@ $$;
 ]]></sql>
         </rollback>
     </changeSet>
-    <changeSet id="DRAFT-practice-definition-questions-2" author="hephaestus">
+    <changeSet id="1797534992704-2" author="hephaestus">
         <comment>A script run can stop because an answer to a practice question failed its host check after its one correction.</comment>
         <sql>ALTER TABLE review_job_script_run DROP CONSTRAINT ck_review_job_script_run_reason</sql>
         <sql>ALTER TABLE review_job_script_run ADD CONSTRAINT ck_review_job_script_run_reason CHECK (stop_reason IS NULL OR stop_reason IN ('UNAVAILABLE','BUDGET','DEADLINE','TOO_LARGE','OFF_FORMAT','REFUSED','ERROR','CANCELLED','INVALID_SCRIPT','INVALID_CANDIDATE','UNREAD_EVIDENCE','UNCHECKED_ANSWER'))</sql>
