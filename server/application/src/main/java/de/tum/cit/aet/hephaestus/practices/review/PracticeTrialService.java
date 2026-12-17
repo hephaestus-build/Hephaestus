@@ -166,11 +166,12 @@ public class PracticeTrialService {
     }
 
     /**
-     * The one rule of the web read and the MCP read. For team work that the requester may not read, any outcome or
-     * reason becomes {@code RESULT_WITHHELD}: a refusal code would hint at the outcome.
+     * The one rule of the web read and the MCP read. For team work that the requester may not read, a trial that has an
+     * outcome, a refusal reason, or an outcome that was removed goes out the same way: {@code RESULT_WITHHELD}, no
+     * outcome and no removal flag. A refusal code or the removal flag would show which of these the trial was.
      */
     private static TrialDTO withTeamRule(TrialDTO trial, boolean teamWork, boolean mayRead) {
-        boolean hasResult = trial.outcome() != null || trial.withheldReason() != null;
+        boolean hasResult = trial.outcome() != null || trial.withheldReason() != null || trial.outcomeRemoved();
         if (mayRead || !teamWork || !hasResult) return trial;
         return new TrialDTO(
                 trial.id(),
@@ -187,7 +188,7 @@ public class PracticeTrialService {
                 trial.completedAt(),
                 ReviewStopReason.RESULT_WITHHELD.name(),
                 null,
-                trial.outcomeRemoved());
+                false);
     }
 
     /**
