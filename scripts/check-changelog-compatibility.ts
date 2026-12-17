@@ -92,14 +92,18 @@ function changeSets(file: string, xml: string): ChangeSet[] {
 }
 
 /**
- * Each table that raw SQL creates. `IF NOT EXISTS` can leave a released table in place, so that form adds no table.
+ * Each table in the public schema that raw SQL creates unconditionally. `IF NOT EXISTS`, and a create in a `DO` block
+ * or a function body, can leave a released table in place, so they add no table. A string literal creates nothing.
  * PostgreSQL folds an unquoted name to lower case.
  */
 const createdTables = (sql: string): string[] =>
 	[
-		...withoutComments(sql).matchAll(
-			/\bcreate\s+(?:unlogged\s+)?table\s+(?!if\s+not\s+exists\b)(?:"?\w+"?\.)?"?(?<table>\w+)"?/giu,
-		),
+		...withoutComments(sql)
+			.replaceAll(/\$(?<tag>\w*)\$[\s\S]*?\$\k<tag>\$/gu, "")
+			.replaceAll(/'(?:[^']|'')*'/gu, "")
+			.matchAll(
+				/\bcreate\s+(?:unlogged\s+)?table\s+(?!if\s+not\s+exists\b)(?:"?public"?\.)?"?(?<table>\w+)(?!\w)(?!"?\.)/giu,
+			),
 	].map((match) => (match.groups?.table ?? "").toLowerCase());
 
 /** What new change sets add: the previous release knows none of it, so it never writes it. */
@@ -371,9 +375,9 @@ const sqlProblems = (changes: Element): string[] => [
 ];
 
 /**
- * The change sets in the new changelogs that the previous release cannot run beside. The guard reads each change set
- * alone, except that a drop is exempt for an object that an earlier new change set adds. A later change set never
- * repairs an earlier one. Changelogs run in file name order, as Liquibase's includeAll runs them.
+ * The change sets in the new changelogs that the previous release cannot run beside. A rule does not apply to an
+ * object that the new changelogs add. Only the drop rule reads the order: a drop is exempt only for an object that an
+ * earlier new change set adds. Changelogs run in file name order, as Liquibase's includeAll runs them.
  */
 export function violations({ changelogs, contractions }: CompatibilityInput): string[] {
 	const unreadable = [...changelogs.keys()]

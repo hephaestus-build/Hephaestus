@@ -261,7 +261,7 @@ void test("permits dropping a column, an index or the table that new raw SQL cre
 			`<sql>CREATE TABLE public.reply_coverage (workspace_id BIGINT NOT NULL, post_ts TEXT);
 CREATE INDEX idx_reply_coverage_delivery ON public.reply_coverage (workspace_id);</sql>`,
 		),
-		changeSet("2", `<sql>create unlogged table "probe" (id UUID)</sql>`),
+		changeSet("2", `<sql>create unlogged table "public"."probe" (id UUID)</sql>`),
 		changeSet("3", `<dropColumn tableName="reply_coverage" columnName="post_ts"/>`),
 		changeSet(
 			"4",
@@ -296,6 +296,43 @@ CREATE INDEX idx_chat_thread_owner ON chat_thread (owner_id);
 		"new.xml change set 5: dropColumn llm_model.name, which the previous release still uses. Drop only an object in the pending contractions of the latest release.",
 		"new.xml change set 6: dropTable problem_lineage, which the previous release still uses. Drop only an object in the pending contractions of the latest release.",
 	]);
+});
+
+void test("rejects dropping a released table that another schema, a temporary table, a DO block or a literal creates", () => {
+	const xml = changelog(
+		changeSet(
+			"1",
+			`<sql>CREATE TABLE archive.workspace (id BIGINT);
+CREATE TABLE "archive"."problem" (id BIGINT);
+CREATE TEMP TABLE llm_model (id BIGINT);
+/* CREATE TABLE chat_thread (id BIGINT) */
+DO $body$ BEGIN IF to_regclass('public.problem_lineage') IS NULL THEN CREATE TABLE problem_lineage (id UUID); END IF; END $body$;
+SELECT 'CREATE TABLE consent_notice (id BIGINT)';
+CREATE TABLE team_message.copy (id BIGINT);</sql>`,
+		),
+		changeSet("2", `<dropTable tableName="workspace"/>`),
+		changeSet("3", `<dropTable tableName="problem"/>`),
+		changeSet("4", `<dropTable tableName="llm_model"/>`),
+		changeSet("5", `<dropTable tableName="chat_thread"/>`),
+		changeSet("6", `<dropTable tableName="problem_lineage"/>`),
+		changeSet("7", `<dropTable tableName="consent_notice"/>`),
+		changeSet("8", `<dropTable tableName="team_message"/>`),
+	);
+	assert.deepEqual(
+		check(xml),
+		[
+			"workspace",
+			"problem",
+			"llm_model",
+			"chat_thread",
+			"problem_lineage",
+			"consent_notice",
+			"team_message",
+		].map(
+			(table, index) =>
+				`new.xml change set ${index + 2}: dropTable ${table}, which the previous release still uses. Drop only an object in the pending contractions of the latest release.`,
+		),
+	);
 });
 
 void test("rejects dropping a released column that a later change set adds again", () => {
