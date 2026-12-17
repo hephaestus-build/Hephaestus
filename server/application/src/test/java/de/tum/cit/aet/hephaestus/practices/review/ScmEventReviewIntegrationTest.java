@@ -483,6 +483,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
         assertThat(refusal.eventReason()).isEqualTo(reason);
         assertThat(refusal.getBody().getDetail()).isEqualTo("Hephaestus does not review work by bots.");
+        assertThat(refusal.getBody().getProperties()).containsEntry("label", ReviewRefusal.BOT_WORK.label());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }
@@ -570,6 +571,8 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.OUT_OF_REVIEW_SCOPE);
         assertThat(refusal.getBody().getDetail())
                 .isEqualTo("This work or this person is outside the workspace’s review scope.");
+        assertThat(refusal.getBody().getProperties())
+                .containsEntry("label", ReviewRefusal.OUT_OF_REVIEW_SCOPE.label());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }

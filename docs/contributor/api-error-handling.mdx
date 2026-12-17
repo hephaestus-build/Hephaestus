@@ -291,6 +291,20 @@ The request conflicts with a review batch that is already open.
 
 The request conflicts with the current review schedule.
 
+### review-refused
+
+Hephaestus cannot start the review or the trial that the request asks for.
+The answer is 422.
+The `label` code names the refusal as `review.refused.<refusal>`, and `detail` gives its text.
+`ReviewRefusal` lists every code, and the `copy/mentoring.*.json` catalogs give its text.
+The OpenAPI description of each endpoint lists the codes that it can answer.
+
+- A refusal about the reviewed person's own AI choice has its own code, `review.refused.own-ai-choice`, only for that person.
+  Everyone else gets `review.refused.no-practice`, or `review.refused.cannot-try` for a trial, exactly as for any other cause.
+- `review.refused.cannot-try` carries `withheldReason`.
+- `review.refused.default-branch-only` carries `supportedRef`.
+- A practice version, a practice or an item that another workspace owns answers 404, as one that does not exist.
+
 ### session-refused
 
 A request to the editor host API carries the Hephaestus session cookie. The host API takes a host session token only.
@@ -355,6 +369,20 @@ A trial cannot run this practice version on this item, and the gate stays closed
 - `trial.refused.not-reviewed-by-hephaestus`: the version's reviewer is not Hephaestus, such as a copy of a stopped practice.
 - `trial.refused.unoffered-capabilities`: the version asks for a review event or an About role that the item kind does not offer.
 - `trial.refused.uncapturable-reads`: Hephaestus cannot capture a read of the version for the item, or the version pins an older source contract.
+
+### work-unreadable
+
+Hephaestus cannot read the work that a review request or a trial names.
+The `label` code is `work-unreadable.<capture-code>`, and `detail` gives its text.
+The answer never contains the internal capture message.
+
+- 422 for a condition that stays: `item-removed`, `item-not-visible`, `version-unavailable` and `source-too-large`.
+  A request on an occasion can also answer `occasion-evidence-unavailable`.
+- 503 for a condition that another attempt can pass: `source-not-ready`, `capture-failed` and `checkout-unverified`.
+  `Retry-After` gives the seconds to wait.
+  It is the interval at which the item event ledger offers the same work again (`hephaestus.item-event-ledger.pending-retry-after`).
+- A consent that is not in place answers as `item-not-visible`.
+  Staff do not read a person's own choices (ADR 0125 decision 1).
 
 ### unknown-outline-collection
 

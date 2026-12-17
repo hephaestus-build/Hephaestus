@@ -15,17 +15,20 @@ public sealed interface GateDecision permits GateDecision.Run, GateDecision.Skip
         }
     }
 
-    /** @param trialRefusal why a trial cannot run, or null for a skip that is no trial refusal */
+    /**
+     * @param refusal what a refused request reads
+     * @param trialRefusal why a trial cannot run, or null for a skip that is no trial refusal; a trial reads it instead
+     */
     record Skip(
-            String reason,
+            ReviewRefusal refusal,
             ReviewRequestReason eventReason,
             @Nullable TrialRefusal trialRefusal) implements GateDecision {
-        public Skip(String reason, ReviewRequestReason eventReason) {
-            this(reason, eventReason, null);
+        public Skip(ReviewRefusal refusal, ReviewRequestReason eventReason) {
+            this(refusal, eventReason, null);
         }
 
         static Skip trial(TrialRefusal refusal) {
-            return new Skip(refusal.label().text(), ReviewRequestReason.NO_ACTIVE_PRACTICE, refusal);
+            return new Skip(ReviewRefusal.NO_PRACTICE, ReviewRequestReason.NO_ACTIVE_PRACTICE, refusal);
         }
     }
 }

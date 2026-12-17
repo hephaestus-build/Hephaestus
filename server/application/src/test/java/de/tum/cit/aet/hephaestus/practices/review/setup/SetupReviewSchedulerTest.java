@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchProperties;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchScopeQuery;
@@ -177,7 +178,8 @@ class SetupReviewSchedulerTest {
     @Test
     void shouldGoOnToTheNextRepositoryWhenOneIsIneligible() {
         when(requests.request(any(), any()))
-                .thenThrow(new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, "no"))
+                .thenThrow(new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.SETUP_NOT_REPOSITORY))
                 .thenAnswer(call -> start(call.getArgument(0)));
 
         scheduler.run(DUE.plusSeconds(60));
@@ -199,7 +201,8 @@ class SetupReviewSchedulerTest {
     @Test
     void shouldAskNoOtherRepositoryWhenTheSetupIsRefused() {
         when(requests.request(any(), any()))
-                .thenThrow(new ReviewRequestRejected(ReviewRequestRejected.Reason.SETUP_UNSUPPORTED, "no"));
+                .thenThrow(new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.SETUP_UNSUPPORTED, ReviewRefusal.SETUP_WITHOUT_BUDGET));
 
         scheduler.run(DUE.plusSeconds(60));
 

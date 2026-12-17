@@ -209,6 +209,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.REVIEW_REFUSED.uri().toString())
+                .jsonPath("$.label.code")
+                .isEqualTo("review.refused.version-ended")
                 .jsonPath("$.detail")
                 .isEqualTo("This version was withdrawn or has expired, so it cannot be reviewed.");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
@@ -675,6 +679,57 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(trials.mayReadDetail(workspace(), trial, admin())).isFalse();
     }
 
+    /**
+     * A practice version or an item of another workspace answers as one that does not exist (ADR 0084), and so does a
+     * version of another practice: the answer tells nothing of where it is.
+     */
+    @Test
+    void shouldAnswerAVersionOrAnItemOfAnotherWorkspaceAsOneThatDoesNotExist() {
+        long board = board(submit(student, team, null));
+        var other = data.scenario();
+        var unknownPractice =
+                missing(start(Map.of("practiceSlug", "no-such-practice", "itemId", Long.toString(board))));
+        for (long version : List.of(
+                Objects.requireNonNull(other.practice().getCurrentVersion().getId()),
+                Long.MAX_VALUE,
+                versionOfAnotherPractice())) {
+            var body = new HashMap<>(trialOf(board, null));
+            body.put("practiceVersionId", Long.toString(version));
+            assertThat(missing(start(body)))
+                    .usingRecursiveComparison()
+                    .ignoringFields("properties.requestId")
+                    .isEqualTo(unknownPractice);
+        }
+
+        var unknownItem = missing(start(trialOf(Long.MAX_VALUE, null)));
+        assertThat(missing(start(trialOf(Objects.requireNonNull(other.item().getId()), null))))
+                .usingRecursiveComparison()
+                .ignoringFields("properties.requestId")
+                .isEqualTo(unknownItem);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+    }
+
+    private long versionOfAnotherPractice() {
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                workspace(),
+                "other-" + UUID.randomUUID().toString().substring(0, 8),
+                BOARD,
+                DefinitionTestFixtures.teamBoard(),
+                null,
+                0,
+                course.account().getId()));
+        return Objects.requireNonNull(practice.getCurrentVersion().getId());
+    }
+
+    private static ProblemDetail missing(WebTestClient.ResponseSpec response) {
+        return Objects.requireNonNull(response.expectStatus()
+                .isNotFound()
+                .expectBody(ProblemDetail.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
     /** A team kind with no reviewable descriptor, and work that is neither GitHub, GitLab nor a team's, are refused. */
     @Test
     void shouldRefuseEveryOtherKindOfWorkAndAVersionOfWorkThatHasNone() {
@@ -684,6 +739,10 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                     .expectStatus()
                     .isEqualTo(422)
                     .expectBody()
+                    .jsonPath("$.type")
+                    .isEqualTo(ProblemType.REVIEW_REFUSED.uri().toString())
+                    .jsonPath("$.label.code")
+                    .isEqualTo("review.refused.trial-kind-unreadable")
                     .jsonPath("$.detail")
                     .isEqualTo("A trial can read a GitHub or GitLab pull request, merge request or issue, or a team's"
                             + " submitted work.");
@@ -693,6 +752,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody()
+                .jsonPath("$.label.code")
+                .isEqualTo("review.refused.version-not-nameable")
                 .jsonPath("$.detail")
                 .isEqualTo("Only a team's submitted work has versions to name.");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))

@@ -71,7 +71,7 @@ class ReviewRequestAdmission {
                     ReviewRequestRejected.Reason.WORKSPACE_INACTIVE, "The workspace is inactive.");
         gate.refusal(workspace, request.origin()).ifPresent(skip -> {
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.reason(), skip.eventReason());
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, skip.refusal(), skip.eventReason());
         });
         if (request.origin() == ReviewOrigin.TRIAL
                 && reviews.countByWorkspaceIdAndOriginAndStatusIn(

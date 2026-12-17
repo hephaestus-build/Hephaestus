@@ -62,7 +62,7 @@ public class ReviewGate {
                 .filter(p -> runnable(p, descriptor, item.state(), origin, occasions, carried.contains(p.getId())))
                 .toList();
         if (matched.isEmpty())
-            return new GateDecision.Skip("No practice can review this item.", ReviewRequestReason.NO_ACTIVE_PRACTICE);
+            return new GateDecision.Skip(ReviewRefusal.NO_PRACTICE, ReviewRequestReason.NO_ACTIVE_PRACTICE);
         return new GateDecision.Run(
                 workspace, matched, workspace.reviewSettings().rolloutRevision(), origin);
     }
@@ -91,10 +91,10 @@ public class ReviewGate {
     Optional<GateDecision.Skip> refusal(ReviewWorkspace workspace, ReviewOrigin origin) {
         if (!workspace.active())
             return Optional.of(
-                    new GateDecision.Skip("The workspace is inactive.", ReviewRequestReason.WORKSPACE_INACTIVE));
+                    new GateDecision.Skip(ReviewRefusal.WORKSPACE_INACTIVE, ReviewRequestReason.WORKSPACE_INACTIVE));
         if (!Boolean.TRUE.equals(workspace.features().practicesEnabled()))
             return Optional.of(
-                    new GateDecision.Skip("Practice reviews are disabled.", ReviewRequestReason.PRACTICES_DISABLED));
+                    new GateDecision.Skip(ReviewRefusal.PRACTICES_DISABLED, ReviewRequestReason.PRACTICES_DISABLED));
         boolean enabled = Boolean.TRUE.equals(
                 origin == ReviewOrigin.EVENT
                         ? workspace.features().eventReviewsEnabled()
@@ -102,8 +102,8 @@ public class ReviewGate {
         if (!enabled)
             return Optional.of(new GateDecision.Skip(
                     origin == ReviewOrigin.EVENT
-                            ? "Reviews from work activity are disabled."
-                            : "Requested reviews are disabled.",
+                            ? ReviewRefusal.EVENT_REVIEWS_DISABLED
+                            : ReviewRefusal.REQUESTED_REVIEWS_DISABLED,
                     ReviewRequestReason.GATE_WITHHELD));
         return Optional.empty();
     }

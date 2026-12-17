@@ -56,14 +56,11 @@ class TrialTargets {
                 && (!item.kind().value().startsWith("scm.")
                         || descriptor.map(d -> d.roles().isEmpty()).orElse(true)))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                    "A trial can read a GitHub or GitLab pull request, merge request or issue, or a team's submitted"
-                            + " work.");
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.TRIAL_KIND_UNREADABLE);
         if (!teamWork) {
             if (versionId != null)
                 throw new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                        "Only a team's submitted work has versions to name.");
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.VERSION_NOT_NAMEABLE);
             return false;
         }
         long teamItem = Objects.requireNonNull(item.sourceId());
@@ -117,8 +114,7 @@ class TrialTargets {
         if (named == null)
             return teams.newestAvailableVersion(workspaceId, teamItem)
                     .orElseThrow(() -> new ReviewRequestRejected(
-                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                            "The team has no submitted version of this work that can still be read."));
+                            ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_READABLE_VERSION));
         if (!Objects.equals(
                 submittedVersions.itemsOf(workspaceId, List.of(named)).get(named), teamItem))
             throw unknownVersion(named);
@@ -136,9 +132,6 @@ class TrialTargets {
     /** The answer of a team review request for a version that ended, so a trial of it answers alike. */
     static ReviewRequestRejected ended(@Nullable Throwable cause) {
         return new ReviewRequestRejected(
-                ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
-                "This version was withdrawn or has expired, so it cannot be reviewed.",
-                null,
-                cause);
+                ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.VERSION_ENDED, null, cause);
     }
 }

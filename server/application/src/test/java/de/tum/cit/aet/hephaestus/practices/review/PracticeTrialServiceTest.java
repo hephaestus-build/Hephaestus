@@ -9,7 +9,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceAdminAssurance;
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.core.web.LabelDTO;
+import de.tum.cit.aet.hephaestus.core.web.MentoringCopy;
+import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemCaptureProblemAdvice;
+import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
@@ -20,6 +25,8 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
+import java.time.Duration;
+import java.util.Objects;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -32,6 +39,15 @@ import tools.jackson.databind.json.JsonMapper;
 class PracticeTrialServiceTest {
     private static final long WORKSPACE = 1;
     private static final long ITEM = 42;
+    private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new ItemEventLedgerProperties(
+            Duration.ofHours(1),
+            Duration.ofDays(7),
+            1,
+            Duration.ofDays(30),
+            Duration.ofMinutes(2),
+            Duration.ofMinutes(10),
+            Duration.ofMinutes(30),
+            Duration.ofMinutes(60)));
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final PracticeDrafts drafts = mock(PracticeDrafts.class);
@@ -73,6 +89,9 @@ class PracticeTrialServiceTest {
                     assertThat(rejected.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
                     assertThat(rejected.getBody().getDetail())
                             .isEqualTo("This version was withdrawn or has expired, so it cannot be reviewed.");
+                    assertThat(rejected.getBody().getType()).isEqualTo(ProblemType.REVIEW_REFUSED.uri());
+                    assertThat(rejected.getBody().getProperties())
+                            .containsEntry("label", ReviewRefusal.VERSION_ENDED.label());
                 })
                 .hasCause(ended);
     }
@@ -84,6 +103,7 @@ class PracticeTrialServiceTest {
         when(reviews.request(any())).thenThrow(removed);
 
         assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3)).isSameAs(removed);
+        assertWorkUnreadable(removed, "work-unreadable.item-removed");
     }
 
     @Test
@@ -93,6 +113,16 @@ class PracticeTrialServiceTest {
         when(reviews.request(any())).thenThrow(unavailable);
 
         assertThatThrownBy(() -> service.start(WORKSPACE, request(), 3)).isSameAs(unavailable);
+        assertWorkUnreadable(unavailable, "work-unreadable.version-unavailable");
+    }
+
+    /** The client reads a capture failure that the service passes on as work that Hephaestus cannot read. */
+    private static void assertWorkUnreadable(ItemCaptureException capture, String code) {
+        var answer = ADVICE.handle(capture);
+        var body = Objects.requireNonNull(answer.getBody());
+        assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(body.getType()).isEqualTo(ProblemType.WORK_UNREADABLE.uri());
+        assertThat(body.getProperties()).containsEntry("label", new LabelDTO(code, null, MentoringCopy.text(code)));
     }
 
     private static StartTrialRequestDTO request() {
