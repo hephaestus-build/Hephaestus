@@ -45,9 +45,20 @@ function LoginRoute() {
 		clearAccountDeletedNotice();
 	}, []);
 
+	const pairing = /^\/pair(?:[?#]|$)/u.test(safeReturnTo(returnTo));
+	const options =
+		pairing && providers.status === "ready"
+			? {
+					...providers,
+					providers: [...providers.providers].sort(
+						(a, b) => Number(b.providerType === "FIGMA") - Number(a.providerType === "FIGMA"),
+					),
+				}
+			: providers;
+
 	return (
 		<LoginPage
-			options={providers}
+			options={options}
 			error={error}
 			notice={accountDeletionNotice}
 			onSignIn={(registrationId) => login(registrationId, returnTo)}

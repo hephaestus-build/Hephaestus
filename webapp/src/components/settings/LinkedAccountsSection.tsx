@@ -45,7 +45,7 @@ import { LINK_ONLY_PROVIDER_TYPES } from "@/lib/sign-in-providers";
  * rather than derived from the link-only set: the server counts no other type, so an identity of a
  * type not listed here never holds the account's last sign-in.
  */
-const SIGN_IN_PROVIDER_TYPES = new Set(["GITHUB", "GITLAB", "OIDC"]);
+const SIGN_IN_PROVIDER_TYPES = new Set(["GITHUB", "GITLAB", "OIDC", "FIGMA"]);
 
 const signsIn = (identity: IdentityView) =>
 	SIGN_IN_PROVIDER_TYPES.has(identity.providerType.toUpperCase());
@@ -64,7 +64,6 @@ type LinkableProvider = IdentityProviderView & { registrationId: string };
  * has to earn the click on its own — the account it links to is not a way into Hephaestus.
  */
 const LINK_ONLY_RATIONALE: Record<string, string> = {
-	FIGMA: "Connect the Figma account you use for your project. You can disconnect it here later.",
 	SLACK: "Connect Slack to manage your channel-message preference and talk to Hephaestus in a DM.",
 	OUTLINE: "Connect Outline so the documents you write there are recognized as your work.",
 };
@@ -188,7 +187,7 @@ export function LinkedAccountsSection({
 		return !linkedProviderTypes.has(type);
 	});
 
-	// Slack, Outline and Figma link an identity but are never a way in, so they cannot be offered among the
+	// Slack and Outline link an identity but are never a way in, so they cannot be offered among the
 	// sign-in providers — they get their own explained CTA instead. An instance can run SEVERAL of
 	// a type (Outline is unique on (type, base_url), one row per deployment), so this is a list and
 	// never a single `find(...)` match; each unconnected one is named by its display name.
@@ -202,7 +201,7 @@ export function LinkedAccountsSection({
 	);
 
 	const signInCount = identities.filter(signsIn).length;
-	// A GitHub, GitLab or OIDC provider offered below would let the last one go; Slack and Outline would not.
+	// A sign-in provider offered below would let the last one go; Slack and Outline would not.
 	const canConnectSignIn = signInProviders.some(
 		(provider) =>
 			SIGN_IN_PROVIDER_TYPES.has(provider.providerType?.toUpperCase() ?? "") &&
@@ -454,7 +453,7 @@ function UnlinkControl({
 					<AlertDialogDescription>
 						{isLinkOnly
 							? `Hephaestus will stop attributing your ${provider} activity to this account. You can reconnect ${provider} at any time from User settings.`
-							: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can reconnect it at any time by signing in with ${provider} again.`}
+							: `You’ll no longer be able to sign in to Hephaestus with this ${provider} account. You can connect it again in User settings.`}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

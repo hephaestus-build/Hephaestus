@@ -44,13 +44,14 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
    - **Figma.** An instance can have one Figma login provider at Figma's fixed URL.
      A workspace app can grant a read to a signed-in account that holds or explicitly links the same Figma identity.
      That app cannot sign anyone in.
-     First sign-in can create an account only if the operator enables this option. It defaults to off.
+     Only the instance app signs people in. A first sign-in creates an account only if the operator sets `config.figma.allowAccountCreation` to `true`. The default is `false`.
      Refusal writes no account or identity. Figma data cannot create an unclaimed account.
      [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md) owns consent, grants and pairing.
 
    Enforced by: `AuthBeginControllerLinkTest#shouldRejectLoginModeWhenTheProviderIsLinkOnly`, `HephaestusAuthSuccessHandlerTest#linkOnlyProviderLoginRedirectsToAuthErrorWithoutCookie`, `LoginProviderServiceTest#deleteRefusesTheLastSignInProviderEvenWhenALinkOnlyProviderRemains` and `uq_login_provider_type_base_url`.
    `OidcSignInIntegrationTest` and `LoginProviderServiceTest#shouldRefuseToChangeTheIssuerOfAnOidcProvider` cover OIDC.
-   These checks do not cover Figma. [ADR 0186 lists the required tests](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md#confirmation).
+   Enforced by: `LoginProviderClientRegistrationRepositoryTest#shouldOfferOnlyTheEnabledInstanceFigmaAppForSignIn` and
+   `AccountProvisioningIntegrationTest#shouldRefuseAnUnknownFigmaSubjectWithoutCreatingAnything`, `#shouldRejectAWorkspaceAppCallbackEvenWithTheSameSubject` and `#shouldSignInTheLinkedAccountOnlyWhileTheInstanceAppIsEnabled`.
 
 2. **Hephaestus issues its own session tokens.** It runs neither Keycloak nor Spring Authorization Server.
    It publishes keys at `/.well-known/jwks.json` and has no OIDC discovery document of its own.
@@ -64,8 +65,10 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
 
    - OIDC uses `(provider_id, sub, '')`. Issuers on different paths of one host are separate. A tenant claim cannot split an issuer.
      Only `registration:subject` can match the OIDC bootstrap admin list. A username can change.
-   - **Figma.** Use `(provider_id, Figma user ID, '')`. The subject can match the bootstrap list. The handle is for display only.
+   - **Figma.** Use `(provider_id, Figma user ID, '')`. Only the subject can match the bootstrap list. The handle is for display only.
      Discard the email and image. A link needs a separate link consent in the same browser. Pairing approval cannot link an identity.
+     A disconnected identity needs an explicit link before it can sign in again.
+     Enforced by: `AccountProvisioningIntegrationTest#shouldLinkOnlyTheStableFigmaSubjectToTheAuthenticatedAccount` and `#shouldCreateOnlyWithPermissionAndBootstrapBySubjectAlone`.
 
    Enforced by: `uk_identity_provider_key`, `AccountProvisioningIntegrationTest#twoIdentitiesSharingOneEmailResolveToSeparateAccounts` and `AuthBeginControllerLinkTest#link_withStaleSignIn_asksToConfirmAccessAndWritesNoIntent`.
    `AccountRepository.findByPrimaryEmail` serves development sign-in. The `prod` profile refuses it (`DevLoginServiceTest#enabledUnderProd_failsClosedAtConstruction`).
@@ -137,7 +140,10 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
 `OidcSignInIntegrationTest` checks provider identity, token validation and explicit linking.
 `WorkspaceContextFilterIntegrationTest` checks workspace access independently of sign-in.
 The rules above name the other checks. Review covers dependency changes, email lookups and raw token use.
-ADR 0186 defines the Figma sign-in checks. The current server does not yet implement Figma sign-in.
+
+`AccountProvisioningIntegrationTest#shouldRollBackTheIdentityTouchWhenSessionIssuanceFails` checks the transaction for Figma sign-in.
+`AccountUnlinkIdentityIntegrationTest#figmaShowsTheLinkDateAndCannotBeDisconnectedAsTheLastSignIn` checks the last sign-in method.
+[ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md#confirmation) also requires checks for member grants and plugin pairing.
 
 ## Revisit trigger
 
