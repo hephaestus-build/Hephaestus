@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObs
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubExceptionClassifier.Category;
@@ -68,6 +69,7 @@ public class GitHubCollaboratorSyncService {
     private final RepositoryObservationStore observations;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubUserProcessor userProcessor;
+    private final ErasedScmPeople erased;
     private final GitHubSyncProperties syncProperties;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
@@ -80,6 +82,7 @@ public class GitHubCollaboratorSyncService {
             RepositoryObservationStore observations,
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubUserProcessor userProcessor,
+            ErasedScmPeople erased,
             GitHubSyncProperties syncProperties,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
@@ -89,6 +92,7 @@ public class GitHubCollaboratorSyncService {
         this.observations = observations;
         this.graphQlClientProvider = graphQlClientProvider;
         this.userProcessor = userProcessor;
+        this.erased = erased;
         this.syncProperties = syncProperties;
         this.exceptionClassifier = exceptionClassifier;
         this.graphQlSyncHelper = graphQlSyncHelper;
@@ -418,7 +422,10 @@ public class GitHubCollaboratorSyncService {
         int synced = 0;
         for (ListedCollaborator entry : fetched) {
             User user = userProcessor.findOrCreate(entry.user(), providerId);
-            if (user == null) {
+            // An erased person is resolved and excluded: no relation, and stale removal deletes a stored one (#6185).
+            if (user == null
+                    || erased.erased(
+                            providerId, Objects.requireNonNull(entry.user().getDatabaseId()))) {
                 continue;
             }
             upsertCollaborator(repository, user, entry.permission());

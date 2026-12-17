@@ -274,7 +274,8 @@ public class AccountProvisioningService {
         }
 
         if (linkingAccountId != null) {
-            long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject));
+            long sourceId = people.ensureHuman(verifiedIdentity, displayName(principal, subject))
+                    .requireAccountId();
             requireActiveAccountForWrite(linkingAccountId);
             if (sourceId != linkingAccountId) {
                 people.absorbUnclaimed(new VerifiedAccountClaim(linkingAccountId, sourceId, verifiedIdentity));

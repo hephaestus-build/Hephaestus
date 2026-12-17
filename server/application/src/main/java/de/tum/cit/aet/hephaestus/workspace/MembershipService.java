@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.spi.WorkspaceOwnerChangeAssurance;
 import de.tum.cit.aet.hephaestus.core.auth.web.CurrentAccount;
@@ -20,9 +22,11 @@ import de.tum.cit.aet.hephaestus.workspace.exception.OwnerRoleFollowsNoProviderE
 import java.time.Clock;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -60,27 +64,57 @@ public class MembershipService {
     // Only the server role changes roles over HTTP; the other roles never reach a gated change.
     private final ObjectProvider<WorkspaceOwnerChangeAssurance> ownerChangeAssurance;
 
+    /**
+     * The account of a human provider user, created unclaimed if needed. A refusal throws, and does not mark the
+     * caller's transaction rollback-only: an optional caller, such as a default admin, catches it and commits the
+     * rest of its work (#6185).
+     */
+    @Transactional(noRollbackFor = HumanAccountRefusedException.class)
     public long accountIdForUser(long scmUserId) {
         var actor = providers
                 .actor(scmUserId)
                 .filter(GitProviderRegistry.ActorProfile::human)
                 .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
-        return accountIdFor(actor);
+        return humanFor(actor).requireAccountId();
     }
 
-    private long accountIdFor(GitProviderRegistry.ActorProfile actor) {
+    private HumanAccount humanFor(GitProviderRegistry.ActorProfile actor) {
         return people.getObject()
                 .ensureHuman(
                         new PersonIdentity(actor.providerId(), actor.providerUserKey(), null), actor.displayName());
     }
 
+    /**
+     * Adds each provider member who is not a member yet. A person who takes no account, such as an erased one, is
+     * skipped, and a grant their stored account still holds ends: this is the one change besides additions that a
+     * partial listing may make (#6185).
+     */
     public int ensureMemberships(Workspace workspace, Set<Long> scmUserIds) {
         int inserted = 0;
         for (long scmUserId : scmUserIds) {
             var actor = providers.actor(scmUserId).filter(GitProviderRegistry.ActorProfile::human);
             if (actor.isEmpty()) continue;
-            inserted += memberships.insertIfAbsent(
-                    workspace.getId(), accountIdFor(actor.get()), Membership.WorkspaceRole.MEMBER.name(), false);
+            switch (humanFor(actor.get())) {
+                case HumanAccount.Ensured ensured ->
+                    inserted += memberships.insertIfAbsent(
+                            workspace.getId(), ensured.accountId(), Membership.WorkspaceRole.MEMBER.name(), false);
+                case HumanAccount.Refused refused -> {
+                    // A disabled identity is skipped and keeps whatever grant it has; only an erasure ends one. An
+                    // owner keeps the role, as everywhere in provider sync: the erasure's own membership step removes
+                    // an erased owner's membership.
+                    Long accountId = refused.existingAccountId();
+                    if (refused.reason() == HumanAccount.Refusal.DISABLED || accountId == null) continue;
+                    lockForMembershipChange(workspace.getId());
+                    memberships
+                            .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
+                            .filter(member ->
+                                    member.getLeftAt() == null && member.getRole() != Membership.WorkspaceRole.OWNER)
+                            .ifPresent(member -> {
+                                member.departByProvider(clock.instant());
+                                recordProviderDeparture(member);
+                            });
+                }
+            }
         }
         return inserted;
     }
@@ -89,10 +123,21 @@ public class MembershipService {
         Workspace current = lockForMembershipChange(workspace.getId());
         boolean initialImport = workspaces.isInitialMemberImport(workspace.getId());
         Map<Long, Membership.WorkspaceRole> desired = new HashMap<>();
+        Set<Long> untouched = new HashSet<>();
         for (var entry : providerRoles.entrySet()) {
             var actor = providers.actor(entry.getKey()).filter(GitProviderRegistry.ActorProfile::human);
             if (actor.isEmpty()) continue;
-            desired.merge(accountIdFor(actor.get()), entry.getValue(), Membership.WorkspaceRole::highest);
+            // An erased person is left out, so the departure below ends a grant they still hold. A disabled identity
+            // keeps its grant unchanged. Everyone else's grants still apply (#6185).
+            Membership.WorkspaceRole role = entry.getValue();
+            switch (humanFor(actor.get())) {
+                case HumanAccount.Ensured ensured ->
+                    desired.merge(ensured.accountId(), role, Membership.WorkspaceRole::highest);
+                case HumanAccount.Refused refused -> {
+                    if (refused.reason() == HumanAccount.Refusal.DISABLED && refused.existingAccountId() != null)
+                        untouched.add(refused.existingAccountId());
+                }
+            }
         }
         for (var entry : desired.entrySet()) {
             var existing = memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), entry.getKey());
@@ -112,6 +157,7 @@ public class MembershipService {
         for (var member : memberships.findByWorkspace_Id(workspace.getId())) {
             if (member.getRole() != Membership.WorkspaceRole.OWNER
                     && !desired.containsKey(member.getAccountId())
+                    && !untouched.contains(member.getAccountId())
                     && member.getLeftAt() == null) {
                 member.departByProvider(clock.instant());
                 recordProviderDeparture(member);
@@ -121,13 +167,39 @@ public class MembershipService {
         workspaces.save(current);
     }
 
+    /**
+     * Applies one person's provider role, or their departure for a {@code null} role. A departure never creates an
+     * account. An erased person departs too; a disabled identity is skipped and keeps its grant (#6185).
+     */
     public void applyProviderGrant(Workspace workspace, Long scmUserId, Membership.@Nullable WorkspaceRole role) {
         lockForMembershipChange(workspace.getId());
-        long accountId = accountIdForUser(scmUserId);
+        var actor = providers
+                .actor(scmUserId)
+                .filter(GitProviderRegistry.ActorProfile::human)
+                .orElseThrow(() -> new InvalidInputException("A human provider account is required."));
+        Optional<Long> account;
+        // An erased person departs: their effective role is none, whatever the provider lists.
+        Membership.@Nullable WorkspaceRole granted = role;
+        if (role == null) {
+            account =
+                    people.getObject().findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null));
+        } else {
+            switch (humanFor(actor)) {
+                case HumanAccount.Ensured ensured -> account = Optional.of(ensured.accountId());
+                case HumanAccount.Refused refused -> {
+                    // A disabled identity is skipped with its grant unchanged; an erased person departs.
+                    if (refused.reason() == HumanAccount.Refusal.DISABLED) return;
+                    account = Optional.ofNullable(refused.existingAccountId());
+                    granted = null;
+                }
+            }
+        }
+        if (account.isEmpty()) return;
+        long accountId = account.get();
         var existing = memberships.findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId);
         if (existing.isPresent() && existing.get().getRole() == Membership.WorkspaceRole.OWNER) return;
         if (existing.filter(Membership::endedByPerson).isPresent()) return;
-        if (role == null) {
+        if (granted == null) {
             existing.filter(member -> member.getLeftAt() == null).ifPresent(member -> {
                 member.departByProvider(clock.instant());
                 recordProviderDeparture(member);
@@ -136,11 +208,11 @@ public class MembershipService {
             var member = existing.get();
             var before = snapshot(member);
             boolean rejoining = member.getLeftAt() != null;
-            applyProviderRole(member, role, rejoining);
+            applyProviderRole(member, granted, rejoining);
             member.setLeftAt(null);
             if (rejoining) recordProviderGrant(member, false);
             else recordProviderRoleChange(member, before, false);
-        } else recordProviderGrant(createMembership(workspace, accountId, role), false);
+        } else recordProviderGrant(createMembership(workspace, accountId, granted), false);
     }
 
     /**

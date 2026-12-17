@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabEventType;
@@ -59,6 +60,7 @@ public class GitLabMemberMessageHandler extends AbstractIntegrationMessageHandle
     private final TeamMembershipRepository teamMembershipRepository;
     private final GitLabRouteWrites routeWrites;
     private final GitLabUserService gitLabUserService;
+    private final ErasedScmPeople erased;
     private final WorkspaceSummaryQuery workspaces;
 
     @Nullable
@@ -72,6 +74,7 @@ public class GitLabMemberMessageHandler extends AbstractIntegrationMessageHandle
             TeamMembershipRepository teamMembershipRepository,
             GitLabRouteWrites routeWrites,
             GitLabUserService gitLabUserService,
+            ErasedScmPeople erased,
             WorkspaceSummaryQuery workspaces,
             @Nullable OrganizationMembershipListener membershipListener,
             EventPayloadDeserializer deserializer,
@@ -89,6 +92,7 @@ public class GitLabMemberMessageHandler extends AbstractIntegrationMessageHandle
         this.teamMembershipRepository = teamMembershipRepository;
         this.routeWrites = routeWrites;
         this.gitLabUserService = gitLabUserService;
+        this.erased = erased;
         this.workspaces = workspaces;
         this.membershipListener = membershipListener;
     }
@@ -128,9 +132,13 @@ public class GitLabMemberMessageHandler extends AbstractIntegrationMessageHandle
     void applyReportedMembership(
             long userId, GitLabRouteAdmission.AdmittedRoute route, GitLabRouteAdmission.ReportedMembership membership) {
         long providerId = route.providerId();
-        GitLabGroupMemberResponse highest = membership.members().stream()
-                .max(Comparator.comparingInt(GitLabMemberMessageHandler::accessLevel))
-                .orElse(null);
+        // An erased person is handled as one GitLab reports no access for: no membership is stored, and a stored one
+        // is removed with the grant it gave (#6185).
+        GitLabGroupMemberResponse highest = erased.erased(providerId, userId)
+                ? null
+                : membership.members().stream()
+                        .max(Comparator.comparingInt(GitLabMemberMessageHandler::accessLevel))
+                        .orElse(null);
         if (membership.groupId() == route.groupId()) {
             Organization org = organizationRepository
                     .findByNativeIdAndProviderId(membership.groupId(), providerId)
@@ -158,7 +166,11 @@ public class GitLabMemberMessageHandler extends AbstractIntegrationMessageHandle
                 return;
             }
             OrganizationMemberRole role = GitLabGroupMemberSyncService.mapAccessLevel(highest.accessLevel());
-            membershipRepository.upsertMembership(org.getId(), user.getId(), role);
+            if (membershipRepository.upsertMembership(org.getId(), user.getId(), role) == 0) {
+                // The database refused the row: an erasure committed after the check above.
+                removeMember(org, user);
+                return;
+            }
             log.info("Added/updated group member: orgId={}, userId={}, role={}", org.getId(), user.getId(), role);
             if (membershipListener != null) {
                 membershipListener.onMemberAdded(new MembershipChangedEvent(

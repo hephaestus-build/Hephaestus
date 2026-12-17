@@ -401,7 +401,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseTheResultsOfTheAbsorbingAccountWhenAnAbsorptionMovesThemBeforeTheRedelivery() throws Exception {
         var slackIdentity = new PersonIdentity(slackProviderId, OPTING_OUT_SLACK_USER, TEAM);
-        long unclaimed = people.ensureHuman(slackIdentity, "Slack author");
+        long unclaimed = people.ensureHuman(slackIdentity, "Slack author").requireAccountId();
         jdbcTemplate.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')", workspaceId, unclaimed);
         when(identityResolver.resolveAccountId(workspaceId, TEAM, OPTING_OUT_SLACK_USER))
