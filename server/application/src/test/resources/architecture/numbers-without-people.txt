@@ -315,7 +315,6 @@ ReviewDTO.activeJobCount
 ReviewDTO.jobCount
 ReviewDetailDTO.activeJobCount
 ReviewDetailDTO.jobCount
-ReviewFeedbackCountsDTO.awaitingApproval
 ReviewFeedbackCountsDTO.delivered
 ReviewFeedbackCountsDTO.failed
 ReviewFeedbackCountsDTO.ready
@@ -336,7 +335,6 @@ ReviewJobDTO.attempt
 ReviewJobDTO.exitCode
 ReviewMethodDTO.epoch
 ReviewOverviewDTO.resultsMarkedIncorrect  # results
-ReviewOverviewFeedbackCountsDTO.awaitingApproval  # feedback
 ReviewOverviewFeedbackCountsDTO.delivered  # feedback
 ReviewOverviewFeedbackCountsDTO.failed  # feedback
 ReviewOverviewFeedbackCountsDTO.ready  # feedback

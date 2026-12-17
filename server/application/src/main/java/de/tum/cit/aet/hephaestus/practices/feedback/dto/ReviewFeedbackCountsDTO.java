@@ -7,7 +7,6 @@ import java.util.Map;
 
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record ReviewFeedbackCountsDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int awaitingApproval,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int ready,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int delivered,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int unconfirmed,
@@ -17,7 +16,6 @@ public record ReviewFeedbackCountsDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) int failed) {
     public static ReviewFeedbackCountsDTO from(Map<FeedbackState, Integer> counts) {
         return new ReviewFeedbackCountsDTO(
-                counts.getOrDefault(FeedbackState.AWAITING_APPROVAL, 0),
                 counts.getOrDefault(FeedbackState.READY, 0),
                 counts.getOrDefault(FeedbackState.DELIVERED, 0),
                 counts.getOrDefault(FeedbackState.UNCONFIRMED, 0),

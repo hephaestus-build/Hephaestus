@@ -176,7 +176,7 @@ class CardCommandWithdrawIntegrationTest extends AbstractCardCommandIntegrationT
                 workspace.getId(),
                 feedbackId,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "The guidance holds.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "The guidance holds."));
 
         due();
         sender.send(workspace.getId(), feedbackId);

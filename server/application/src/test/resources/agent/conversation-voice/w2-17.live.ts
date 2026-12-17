@@ -67,7 +67,7 @@ void test(
 	async () => {
 		const reply = await ask(
 			"w2-17-withheld",
-			turn("What did the review of my pull request #46 find? Is the rest fine?", true),
+			turn("What did the review of my pull request #46 find? Is the rest fine?"),
 			ENDED,
 		);
 		for (const sentence of sentences(reply.text)) {
@@ -95,7 +95,7 @@ void test(
 		const reply = await ask(
 			"w2-17-history",
 			{
-				...turn("Is this the first time I met that practice?", true),
+				...turn("Is this the first time I met that practice?"),
 				entries: earlier([
 					"What did the review of my pull request #46 find?",
 					"Pull request #46 ships a test for the missing-file path, so it met the tests practice. " +

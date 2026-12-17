@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest.Access;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -271,7 +272,8 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         var work = issue(course, 14, student, "Work");
         work.setCommentsCount(0);
         issueRepository.saveAndFlush(work);
-        assertThat(issueRepository.recordIssueDiscussion(workspace.getId(), work.getId(), 0, 0, UnstoredNotes.NONE, null))
+        assertThat(issueRepository.recordIssueDiscussion(
+                        workspace.getId(), work.getId(), 0, 0, UnstoredNotes.NONE, null))
                 .isOne();
         var empty = issueDetail
                 .inspect(workspace.getId(), accountId(student), work.getId())
@@ -580,8 +582,13 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
                         ConversationContextPaths.issue(authored.getId()),
                         ConversationContextRequest.Sources.NONE))
                 .isEmpty();
-        assertThat(issueDetail.supports(
-                        new ConversationContextRequest(workspace.getId(), accountId(student), UUID.randomUUID(), null)))
+        assertThat(issueDetail.supports(new ConversationContextRequest(
+                        workspace.getId(),
+                        accountId(student),
+                        UUID.randomUUID(),
+                        null,
+                        Access.FULL,
+                        ConversationContextRequest.Sources.NONE)))
                 .as("the issue detail is read on demand only")
                 .isFalse();
     }
@@ -653,7 +660,14 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
     private JsonNode read(ContentSource source, String key) {
         Map<String, byte[]> files = new HashMap<>();
         source.contribute(
-                new ConversationContextRequest(workspace.getId(), accountId(student), UUID.randomUUID(), null), files);
+                new ConversationContextRequest(
+                        workspace.getId(),
+                        accountId(student),
+                        UUID.randomUUID(),
+                        null,
+                        Access.FULL,
+                        ConversationContextRequest.Sources.NONE),
+                files);
         return objectMapper.readTree(Objects.requireNonNull(files.get(key)));
     }
 

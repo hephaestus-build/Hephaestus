@@ -478,7 +478,7 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.findGitHubIdsByNameIgnoringCase(java.lang.String)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.isIndexedByAnyWorkspace(long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.updateLastSyncAt(java.lang.Long, java.time.Instant)
-de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findByOrgLoginAndPermissions(java.lang.String, java.lang.Long, java.util.List)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(java.lang.String, java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findReadByAll(java.util.Collection, long, java.util.Collection, java.util.Collection, long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository.findByTeam_IdAndUser_Id(java.lang.Long, java.lang.Long)
@@ -495,6 +495,7 @@ de.tum.cit.aet.hephaestus.integration.scm.github.installation.adoption.GitHubIns
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabRateLimitTracker
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabPreflightService
 de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabSuspendedWebhookCleanup.reconcile()
+de.tum.cit.aet.hephaestus.integration.scm.privacy.ScmRestrictedIdentitySweep
 de.tum.cit.aet.hephaestus.integration.scm.sync.backfill.HistoricalBackfillScheduler
 de.tum.cit.aet.hephaestus.integration.scm.workspace.ExcludedRepositoryWithdrawalService
 de.tum.cit.aet.hephaestus.integration.scm.workspace.ManualMonitorGrants

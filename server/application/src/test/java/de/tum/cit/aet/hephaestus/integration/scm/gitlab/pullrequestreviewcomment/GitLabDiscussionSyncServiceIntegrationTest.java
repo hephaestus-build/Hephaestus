@@ -322,7 +322,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     void shouldClearTheGapWhenTheLastUnstoredIssueNoteIsDeleted(UnstoredNotes missing) {
         fixture(IdentityProviderType.GITLAB);
         long id = issue("ISSUE", 1, null);
-        assertThat(issues.recordIssueDiscussion(workspaceId, id, 0, 0, missing, null)).isOne();
+        assertThat(issues.recordIssueDiscussion(workspaceId, id, 0, 0, missing, null))
+                .isOne();
         var parent = issues.findDiscussionTarget(workspaceId, id).orElseThrow();
         var clients = mock(GitLabGraphQlClientProvider.class);
         var end = Map.of("hasNextPage", false);

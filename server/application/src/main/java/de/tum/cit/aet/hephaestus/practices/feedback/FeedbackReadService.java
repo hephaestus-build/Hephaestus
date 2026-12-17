@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.exception.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckDTO;
 import de.tum.cit.aet.hephaestus.practices.feedback.dto.FeedbackCheckFactsDTO;
@@ -41,7 +39,6 @@ public class FeedbackReadService {
     private final FeedbackCopyRepository copies;
     private final FeedbackSendQueue sends;
     private final FeedbackDecisionRepository decisions;
-    private final FeedbackContentDigest digests;
     private final ProductReferenceQuery references;
     private final ReviewRepository reviews;
     private final FeedbackQueryRepository queries;
@@ -134,9 +131,7 @@ public class FeedbackReadService {
                 activeSend,
                 history(workspaceId, id),
                 checks(row),
-                readable && FeedbackDecisionService.acceptsApprovalDecision(row.getState())
-                        ? digests.current(workspaceId, id)
-                        : null);
+                null);
     }
 
     public List<FeedbackDecisionDTO> decisionHistory(long workspaceId, UUID id) {

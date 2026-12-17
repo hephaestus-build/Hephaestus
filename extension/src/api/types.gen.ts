@@ -361,21 +361,6 @@ export type AppliesWhenClause = {
 };
 
 /**
- * A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
- * admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
- */
-export type ApprovalRequiredCard = {
-	allowedCommands: Array<CardCommandKind>;
-	copyState: "APPROVAL_REQUIRED";
-	item: ItemRef;
-	pendingCommand?: CardCommand;
-	/**
-	 * Digest of every row the card read. A command names it.
-	 */
-	revision: string;
-};
-
-/**
  * A member's question to Hephaestus about a team review. The team reads it under the member's name
  */
 export type AskTeamQuestionRequest = {
@@ -1734,7 +1719,6 @@ export type CreateCheckInRequest = {
 
 export type CreateFeedbackDecisionRequest = {
 	action: FeedbackDecisionAction;
-	contentDigest?: string;
 	note?: string;
 	reasonCode?: FeedbackDecisionReason;
 };
@@ -2460,9 +2444,6 @@ export type FeedbackCard =
 			copyState: "STAGED";
 	  } & StagedCard)
 	| ({
-			copyState: "APPROVAL_REQUIRED";
-	  } & ApprovalRequiredCard)
-	| ({
 			copyState: "POSTING" | "READBACK_FAILED";
 	  } & WriteStartedCard)
 	| ({
@@ -2481,7 +2462,6 @@ export type FeedbackCard =
 export type FeedbackCardCopyState =
 	| "NONE"
 	| "STAGED"
-	| "APPROVAL_REQUIRED"
 	| "POSTING"
 	| "READBACK_FAILED"
 	| "POSTED"
@@ -4407,10 +4387,6 @@ export type McpTokenResponse = {
  * Whether and how the workspace reviews one member's work, from the rules that start and admit a review.
  */
 export type MemberReviewReadiness = {
-	/**
-	 * Whether a workspace admin approves feedback from at least one of those practices before it is posted on the work
-	 */
-	approvalBeforePosting: boolean;
 	/**
 	 * The first reason, in the enum's order, why no review of the member's work runs now; null when work activity can start one. Repository coverage and a practice's state filters depend on the work and are not judged here.
 	 */
@@ -7401,7 +7377,6 @@ export type ReviewFeedback = {
 };
 
 export type ReviewFeedbackCounts = {
-	awaitingApproval: number;
 	delivered: number;
 	failed: number;
 	ready: number;
@@ -7624,7 +7599,6 @@ export type ReviewOverview = {
  * Feedback by delivery state. A count read from 1 to 4 reviews is null
  */
 export type ReviewOverviewFeedbackCounts = {
-	awaitingApproval: null | number;
 	delivered: null | number;
 	failed: null | number;
 	ready: null | number;
@@ -8704,6 +8678,11 @@ export type SlackUserWorkspacePreferences = {
 	 */
 	paused: boolean;
 	personalContext: SlackPersonalContext;
+	/**
+	 * whether the person's Slack account is connected to their account now; after a
+	 * disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them
+	 */
+	slackAccountConnected: boolean;
 	slackTeamId: string;
 	slackTeamName?: string;
 	workspaceName: string;
@@ -20342,6 +20321,41 @@ export type UpdateConnectionStatusResponses = {
 
 export type UpdateConnectionStatusResponse =
 	UpdateConnectionStatusResponses[keyof UpdateConnectionStatusResponses];
+
+export type DeleteConversationData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/conversation";
+};
+
+export type DeleteConversationErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeleteConversationError = DeleteConversationErrors[keyof DeleteConversationErrors];
+
+export type DeleteConversationResponses = {
+	/**
+	 * The conversation is deleted
+	 */
+	204: void;
+};
+
+export type DeleteConversationResponse =
+	DeleteConversationResponses[keyof DeleteConversationResponses];
 
 export type GetConversationData = {
 	body?: never;

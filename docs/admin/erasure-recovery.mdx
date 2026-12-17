@@ -31,6 +31,8 @@ Within a kind, facts replay in the order that the journal recorded them.
 Each step is idempotent, so a restart with the same manifest is safe.
 After the last step, the journal holds each replayed fact, so a later restart replays nothing.
 
+After the facts, the restricted-identity sweep removes the GitHub or GitLab profiles and memberships of erased people that the restored data holds again.
+
 These conditions stop startup before the first step:
 
 - A missing or invalid manifest, or a manifest earlier than version 6
@@ -38,6 +40,7 @@ These conditions stop startup before the first step:
 - A fact of a kind that this release cannot reapply
 
 An erasure that cannot complete also stops startup.
+A sweep that cannot remove all of that data also stops startup.
 
 ## Before you start
 
@@ -91,6 +94,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
 | `ENTRY_DELETED` | `workspaceId`, `entryId`: a conversation message, or a team member's question that its author took back. A question also has `accountId`, its author | `conversation.message_deleted` |
+| `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, and `entryIds` when you have the fact's object: a developer's whole conversation in a workspace. With `entryIds`, recovery erases those entries. Without them, it erases every entry of the conversation created at or before `through` | the fact's object in the journal bucket, or `conversation.deleted`: it gives `through` as `conversation.deleted_through`, and does not carry `entryIds` |
 | `RECORD_DELETED` | `recordId` | the fact's object in the journal bucket |
 | `TEAM_VERSION_WITHDRAWN` | `workspaceId`, `versionId` | the journal event |
 | `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy` | the journal event |
@@ -120,6 +124,15 @@ The log events never carry the words of a message, a goal or a document.
 Rules for these kinds:
 
 - `CONNECTION_ERASED`: include each disconnect that a provider caused, such as a Slack app uninstall.
+- `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
+  A fact that you build from the log events has no `entryIds`.
+  A replay by time can leave two kinds of message in place:
+
+  - messages of another account that the developer claimed between the recovery point and the delete
+  - messages that a server with its clock ahead of the database stamped after `through`.
+
+  Each ID in `entryIds` takes about 39 bytes, and recovery reads a manifest of 16 MiB at most.
+  If your manifest is larger, remove `entryIds` from the largest of these facts.
 - `RECORD_DELETED`: each personal goal that its owner forgot. Cross-check the `recordId` with `privacy.journal.target.ids`.
 - `TEAM_WORK_END_CHANGED` covers each set or clear of a default project end and of the end of one team project.
   If you have a journal bucket, list its objects under the configured journal prefix.
@@ -726,6 +739,8 @@ It does not quote the manifest or the identities.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
    - For `ERASURE_INCOMPLETE` on a disconnect, turn on the integration of that connection for the recovery run. Without it, nothing can erase its data.
    - For `ERASURE_INCOMPLETE` on a message deletion, check that the entry ID names a message that a developer wrote. A manifest that names another entry stops the recovery.
+   - For `ERASURE_INCOMPLETE` after `person_data.restricted_sweep.deferred` records, the sweep could not repair the store that `person_data.store` names.
+     Correct the cause that `error.type` names, then restart the recovery Pod. The sweep repairs only the data that is still left.
    - For another reason, correct the manifest, or complete the unfinished erasure.
 3. Replace the Secret with the corrected manifest.
 4. Delete the recovery Pod, so that the Deployment starts it again with the corrected manifest.

@@ -136,6 +136,9 @@ Until then, the Slack page of the workspace shows **Permissions missing** and na
 
 The manifest's `display_information.description` and `features.agent_view.agent_description` say that Hephaestus is an AI mentor, so a person knows that it is AI.
 Slack shows both before a person writes to the app.
-An app made from an earlier manifest keeps its earlier wording, also the earlier mentor wording.
-To update it, copy both fields from the [current manifest](./slack-app-manifest-template.yml) into the app settings.
-A description change needs no new scope and no reinstall.
+The suggested prompts ask about team practices and ways of working.
+For personal work and feedback, the descriptions direct people to the app.
+
+An installed Slack app keeps its earlier descriptions and prompts.
+Copy both descriptions and `features.agent_view.suggested_prompts` from the [current manifest](./slack-app-manifest-template.yml) into the app settings.
+These text changes need no new scope or reinstall.

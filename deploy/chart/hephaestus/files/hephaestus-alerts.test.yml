@@ -161,6 +161,47 @@ tests:
               summary: A request for the person data copy fence has waited more than ten minutes
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: a sweep that repairs an erased person's data fires, a sweep that repairs nothing stays silent
+    interval: 5m
+    input_series:
+      - series: 'person_data_reerased_total{job="hephaestus"}'
+        values: "0x6 1x12"
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HephaestusPersonDataReerased
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: HephaestusPersonDataReerased
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The restricted-identity sweep removed SCM data that a sync stored again for an erased person
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 90m
+        alertname: HephaestusPersonDataReerased
+        exp_alerts: []
+
+  - name: a sweep that misses two passes fires, while another server keeps sweeping it stays silent
+    interval: 5m
+    input_series:
+      - series: 'person_data_restricted_sweep_last_success_seconds{job="hephaestus",instance="a"}'
+        values: "0+300x12"
+      - series: 'person_data_restricted_sweep_last_success_seconds{job="hephaestus",instance="b"}'
+        values: "0 300 600 0 300 600 0 300 _x5"
+    alert_rule_test:
+      - eval_time: 35m
+        alertname: HephaestusPersonDataSweepStale
+        exp_alerts: []
+      - eval_time: 50m
+        alertname: HephaestusPersonDataSweepStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: The restricted-identity sweep has not finished a pass for more than 30 minutes
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a reply delete blocked by a missing credential key for an hour fires
     interval: 5m
     input_series:

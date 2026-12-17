@@ -138,7 +138,7 @@ await test("generated card alternatives convert dates, also an alternative that 
 			await transform({ copyState: "POSTED", copies: [{ postedAt: at }], ...shared() }),
 			{ copyState: "POSTED", copies: [{ postedAt: new Date(at) }], ...dated() },
 		);
-		for (const copyState of ["NONE", "APPROVAL_REQUIRED", "DEADLINE_PASSED", "WITHHELD"]) {
+		for (const copyState of ["NONE", "DEADLINE_PASSED", "WITHHELD"]) {
 			assert.deepEqual(
 				await transform({ copyState, ...shared() }),
 				{ copyState, ...dated() },

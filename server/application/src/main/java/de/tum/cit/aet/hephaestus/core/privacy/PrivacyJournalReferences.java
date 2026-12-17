@@ -118,6 +118,8 @@ final class PrivacyJournalReferences {
         return switch (name) {
             case "rowKeys", "replyDigests" ->
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
+            case "entryIds" ->
+                elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
             case "identities" ->
                 elements(value).stream()
                         .map(identity -> strict.forType(PersonDataRecovery.NativeIdentity.class)
@@ -188,6 +190,8 @@ final class PrivacyJournalReferences {
             case SLACK_REPLIES_SETTLED -> Set.of("accountId");
             // A team member's taken-back question names its author; a deleted conversation message names nobody.
             case ENTRY_DELETED -> Set.of("accountId");
+            // An operator who writes the fact from the log events has no ids.
+            case CONVERSATION_DELETED -> Set.of("entryIds");
             case SLACK_CHANNEL_ERASED -> Set.of("erasedAt", "copiesErasedThrough", "collected");
             case SESSION_REVOKED ->
                 Set.of("keepTokenId", "keepSessionId", "sessionId", "browserSessionId", "tokenId", "grantId");
@@ -256,6 +260,8 @@ final class PrivacyJournalReferences {
             case "target" -> value instanceof String;
             case "receiptDigest" ->
                 value instanceof String digest && SHA256.matcher(digest).matches();
+            // Empty when the delete only hid what was erased before it.
+            case "entryIds" -> value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
             // A settled fact names at least one reply, by digest only.
             case "replyDigests" ->
                 value instanceof List<?> digests

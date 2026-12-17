@@ -456,7 +456,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         long provider = providers.resolveProviderId("SLACK", "https://" + registration + ".example");
         String subject = "U" + UUID.randomUUID().toString().substring(0, 8);
         var identity = new PersonIdentity(provider, subject, "T1");
-        long source = people.ensureHuman(identity, "Slack developer");
+        long source = people.ensureHuman(identity, "Slack developer").requireAccountId();
         long target = persistedId(accountRepository
                 .saveAndFlush(new Account("Claiming developer"))
                 .getId());

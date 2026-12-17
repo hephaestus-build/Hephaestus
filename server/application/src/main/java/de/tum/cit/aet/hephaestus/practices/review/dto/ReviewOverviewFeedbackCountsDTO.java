@@ -11,9 +11,6 @@ import org.jspecify.annotations.Nullable;
                 "Feedback by delivery state. A count read from 1 to " + (SmallCounts.MINIMUM - 1) + " reviews is null")
 public record ReviewOverviewFeedbackCountsDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
-        Integer awaitingApproval,
-
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable
         Integer ready,
 
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) @Nullable

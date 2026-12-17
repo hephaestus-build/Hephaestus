@@ -71,7 +71,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "t.id = ANY(:users)",
                         "id,created_at,updated_at,avatar_url,email,html_url,login,name,type,native_id,provider_id",
                         "id",
-                        "login='erased-'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
+                        "login='erased:'||t.id::text,name=NULL,email=NULL,avatar_url='',html_url=''",
                         700),
                 new JdbcPersonDataStore(
                         jdbc,

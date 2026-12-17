@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.user;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -59,16 +60,19 @@ public class GitLabUserService {
             @Nullable Boolean bot) {}
 
     private final UserRepository userRepository;
+    private final ErasedScmPeople erased;
     private final GitLabProperties gitLabProperties;
     private final ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider;
     private final ObjectProvider<GitLabGraphQlResponseHandler> responseHandler;
 
     public GitLabUserService(
             UserRepository userRepository,
+            ErasedScmPeople erased,
             GitLabProperties gitLabProperties,
             ObjectProvider<GitLabGraphQlClientProvider> graphQlClientProvider,
             ObjectProvider<GitLabGraphQlResponseHandler> responseHandler) {
         this.userRepository = userRepository;
+        this.erased = erased;
         this.gitLabProperties = gitLabProperties;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -199,20 +203,25 @@ public class GitLabUserService {
         return upsertLookup(lookup, providerId);
     }
 
-    private @Nullable User upsertLookup(GitLabUserLookup lookup, Long providerId) {
-        if (lookup == null || lookup.globalId() == null || lookup.username() == null) {
-            return null;
-        }
+    /**
+     * Whether a roster listing names an erased person (#6185). A roster sync leaves that person out before it stores
+     * anything, so the listing stays complete without them and stale removal ends what they held.
+     */
+    public boolean isErased(GitLabUserLookup lookup, Long providerId) {
+        Long nativeId = nativeId(lookup);
+        return nativeId != null && erased.erased(providerId, nativeId);
+    }
 
-        long nativeId;
-        try {
-            nativeId = GitLabSyncConstants.extractNumericId(lookup.globalId());
-        } catch (IllegalArgumentException e) {
-            log.warn("Skipped user resolution: reason=invalidGlobalId, gid={}", lookup.globalId());
-            return null;
-        }
-
-        String username = lookup.username();
+    private @Nullable User upsertLookup(@Nullable GitLabUserLookup lookup, Long providerId) {
+        Long nativeId = nativeId(lookup);
+        if (nativeId == null) return null;
+        // An erased person's row keeps its tombstone, and their stale login must not rename another person's row
+        // (#6185).
+        if (erased.erased(providerId, nativeId))
+            return userRepository
+                    .findByNativeIdAndProviderId(nativeId, providerId)
+                    .orElse(null);
+        String username = Objects.requireNonNull(Objects.requireNonNull(lookup).username());
         if (userRepository.tryAcquireLoginLock(username, providerId)) {
             userRepository.freeLoginConflicts(username, nativeId, providerId);
         }
@@ -238,5 +247,18 @@ public class GitLabUserService {
                 );
 
         return userRepository.findByNativeIdAndProviderId(nativeId, providerId).orElse(null);
+    }
+
+    /** The native ID a lookup names, or null when it names no readable user. */
+    private static @Nullable Long nativeId(@Nullable GitLabUserLookup lookup) {
+        if (lookup == null || lookup.globalId() == null || lookup.username() == null) {
+            return null;
+        }
+        try {
+            return GitLabSyncConstants.extractNumericId(lookup.globalId());
+        } catch (IllegalArgumentException e) {
+            log.warn("Skipped user resolution: reason=invalidGlobalId, gid={}", lookup.globalId());
+            return null;
+        }
     }
 }

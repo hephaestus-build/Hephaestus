@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.membership.TeamMembershipRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
@@ -67,6 +68,9 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
     private GitHubUserProcessor userProcessor;
 
     @Autowired
+    private ErasedScmPeople erased;
+
+    @Autowired
     private IdentityProviderLookup identityProviders;
 
     @Autowired
@@ -109,6 +113,7 @@ class GitHubMembershipMessageHandlerIntegrationTest extends BaseIntegrationTest 
         setupTestData();
         handler = new GitHubMembershipMessageHandler(
                 userProcessor,
+                erased,
                 identityProviders,
                 teamRepository,
                 teamMembershipRepository,

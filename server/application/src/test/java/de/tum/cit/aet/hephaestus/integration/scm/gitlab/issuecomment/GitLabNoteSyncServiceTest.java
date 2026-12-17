@@ -161,7 +161,8 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue)).isOne();
 
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE), any());
+        verify(issues, never())
+                .recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE), any());
         verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.REFUSED, null);
     }
 

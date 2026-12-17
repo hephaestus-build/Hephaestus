@@ -76,8 +76,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
@@ -85,8 +83,6 @@ import de.tum.cit.aet.hephaestus.practices.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
@@ -230,12 +226,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ActionExecutor executor;
-
-    @Autowired
-    private FeedbackDecisionService decisions;
-
-    @Autowired
-    private FeedbackContentDigest digests;
 
     @Autowired
     private InstanceSettingsService settings;
@@ -721,82 +711,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Case 7a: an Approve first draft that still waits for approval when the gate opens posts nothing. Its Results
-     * and its feedback rows stay, and the Mentor gets no event for it. ADR 0121, amendment of 2026-12-06, item 4, also
-     * closes it with its own stop reason. That stop reason is not in the code yet, so this test does not assert the
-     * draft's state.
-     */
-    @Test
-    void shouldPostNothingForAnApproveFirstDraftThatStillWaitsWhenTheGateOpens() {
-        try (var review = claimedReview(FeedbackMode.APPROVE_FIRST, ReviewOrigin.REQUEST)) {
-            UUID draft = legacyDraft(review);
-            drain();
-            assertThat(posts(review)).as("waiting for approval").isEmpty();
-
-            openTheGate(review);
-            drain();
-            drain();
-
-            assertThat(posts(review)).isEmpty();
-            assertThat(resultOutcomes(review)).containsExactly("NOT_MET");
-            assertThat(feedback(review))
-                    .extracting(Feedback::id)
-                    .as("the draft and its private feedback stay")
-                    .contains(draft);
-            assertThat(feedback(review)).noneMatch(row -> row.state().equals("DELIVERED"));
-            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
-            assertThat(events(review)).isEmpty();
-            assertThat(intake.admit(review.developerId(), 20)).isZero();
-            assertThat(requests(review)).isEmpty();
-        }
-    }
-
-    /**
-     * Case 7b: a write that an approval started before the gate opens keeps its receipt and its readback after it. The
-     * flip writes it no second time, and the Mentor gets no event for it.
-     */
-    @Test
-    void shouldKeepTheReceiptAndReadbackOfAWriteThatStartedBeforeTheGateOpens() {
-        try (var review = claimedReview(FeedbackMode.APPROVE_FIRST, ReviewOrigin.REQUEST)) {
-            UUID draft = legacyDraft(review);
-            drain();
-            decisions.decide(
-                    review.workspaceId(),
-                    draft,
-                    review.developerId(),
-                    new FeedbackDecisionInput(
-                            FeedbackDecisionAction.APPROVE, null, null, digests.current(review.workspaceId(), draft)));
-            drain();
-            drain();
-            var posted = posts(review);
-            assertThat(posted)
-                    .singleElement()
-                    .satisfies(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
-            var receipt = receipt(review, draft);
-            assertThat(receipt)
-                    .containsExactly(FeedbackIds.copy(draft, FeedbackCopyKind.SUMMARY, 0) + " POSTED "
-                            + posted.getFirst().id());
-            var readback = readback(review, draft);
-            assertThat(readback).as("the send read its copy back").isNotNull();
-
-            openTheGate(review);
-            drain();
-            drain();
-
-            assertThat(posts(review)).as("no second write").isEqualTo(posted);
-            assertThat(receipt(review, draft)).isEqualTo(receipt);
-            assertThat(readback(review, draft)).isEqualTo(readback);
-            assertThat(feedback(review))
-                    .singleElement()
-                    .satisfies(row -> assertThat(row.state()).isEqualTo("DELIVERED"));
-            assertThat(producer(review)).containsExactly("LEGACY", "GATE_CLOSED", "LEGACY");
-            assertThat(events(review)).isEmpty();
-            assertThat(intake.admit(review.developerId(), 20)).isZero();
-            assertThat(requests(review)).isEmpty();
-        }
-    }
-
-    /**
      * The switch of the review pass alone moves no individual's review: with the pass on and the producer gate closed,
      * the review stays LEGACY, its own run's feedback reaches the work once, and the Mentor gets no event, opens no
      * request and calls no model.
@@ -840,26 +754,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 .pieces()
                 .getFirst()
                 .feedbackId();
-    }
-
-    private List<@Nullable String> receipt(ClaimedReview review, UUID feedbackId) {
-        return owner.queryForList(
-                "SELECT id || ' ' || state || ' ' || external_ref FROM feedback_copy"
-                        + " WHERE workspace_id = ? AND feedback_id = ?",
-                String.class,
-                review.workspaceId(),
-                feedbackId);
-    }
-
-    /** The provider readback that the send recorded, with the time it read. */
-    private @Nullable String readback(ClaimedReview review, UUID feedbackId) {
-        return owner.queryForObject(
-                "SELECT CASE WHEN jsonb_typeof(composition->'readback') = 'array'"
-                        + " THEN (composition->'readback')::text || ' ' || (composition->>'readAt') END"
-                        + " FROM feedback WHERE workspace_id = ? AND id = ?",
-                String.class,
-                review.workspaceId(),
-                feedbackId);
     }
 
     /**

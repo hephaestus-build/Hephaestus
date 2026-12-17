@@ -36,7 +36,6 @@ const SUMMARY_STATE = new Map<string, CopyState>(
 	Object.entries({
 		NONE: "NONE",
 		STAGED: "STAGED",
-		APPROVAL_REQUIRED: "UNKNOWN",
 		POSTING: "POSTING",
 		READBACK_FAILED: "READBACK_FAILED",
 		POSTED: "POSTED",
@@ -56,8 +55,7 @@ export function toCopySummary({ state, deadline }: FeedbackCopySummary): CopySum
 
 /**
  * The card read as the copy on the work. The server decides the state and the commands; this only
- * reshapes them. A state that this build does not know, an open code, reads as unknown. So does
- * `APPROVAL_REQUIRED`: Approve first ended, so the page says nothing about an approval.
+ * reshapes them. A state that this build does not know reads as unknown.
  */
 export function toCopyOnTheWork(card: FeedbackCard): CopyOnTheWork & CopyCommands {
 	const commands: CopyCommands = {
@@ -111,9 +109,6 @@ export function toCopyOnTheWork(card: FeedbackCard): CopyOnTheWork & CopyCommand
 		}
 		case "WITHHELD": {
 			return { ...commands, copyState: "WITHHELD", item, reason: card.reason };
-		}
-		case "APPROVAL_REQUIRED": {
-			return { ...commands, copyState: "UNKNOWN", item };
 		}
 		default: {
 			// An open code that a newer server sends.

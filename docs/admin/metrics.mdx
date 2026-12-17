@@ -304,7 +304,7 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 | `agent_sandbox_sandboxes`                | Gauge     | `kind`, `state`, `claim` | Sandbox rows at the start of the last reaper pass, by kind, state (`requested`, `ready` or `deleting`) and claim. `claim` is `running` while the claim is listed and its Pod has not ended. It is `finished` when the claim reports that its Pod exited. It is `missing` when the claim is not listed: not created yet, being deleted, or gone. Each server with the sandbox client samples it. Take the maximum over the servers |
 | `agent_sandbox_dispatch_failure_total`   | Counter   | none      | Dispatch passes that failed to request the sandbox of a due run, and failed requests of the new sandbox after a `carries_source` take-back. It tries again at the next pass |
 | `agent_sandbox_reaper_failure_total`       | Counter   | none      | Sandbox reaper passes or claim deletes that failed. It tries each again next pass |
-| `agent_sandbox_revoked_total`            | Counter   | `reason`  | Sandboxes that the server took back early. `unisolated` means the network policy did not hold. `draft_requeued` means a report draft returned its lease. `foreign_address` means a sandbox token arrived from a different address than its first call. `unbound` means a call to an upgraded server found a sandbox that a server of the previous release had made ready without its address. `run_held` means its claim put the run on a hold, such as a full model pool, so the slot goes back at once. `carries_source` means a turn fetched an issue or loaded a repository in it, so the next turn gets a new sandbox: one for each such turn |
+| `agent_sandbox_revoked_total`            | Counter   | `reason`  | Sandboxes that the server took back early. `unisolated` means the network policy did not hold. `draft_requeued` means a report draft returned its lease. `foreign_address` means a sandbox token arrived from a different address than its first call. `unbound` means a call to an upgraded server found a sandbox that a server of the previous release had made ready without its address. `run_held` means its claim put the run on a hold, such as a full model pool, so the slot goes back at once. `carries_source` means a turn received its context or repository content, so the next attempt gets a new sandbox |
 | `agent_sandbox_ended_total`              | Counter   | `kind`, `reason` | Sandboxes whose claim the server deleted, by how the sandbox ended. `reason` is `completed`, `error`, `oom_killed`, `evicted`, `running`, `deleted`, `unread` or `other`. [Log records § Sandbox ends](./log-records#sandbox-ends) defines each reason |
 | `conversation_turn_duration_seconds`       | Histogram | none      | An attempt, from its claim to its end                                   |
 | `agent_run_first_token_seconds`          | Histogram | `kind`, `start` | From the run start to the first part of the answer. `kind="turn"`, `start="cold"` or `"warm"`         |
@@ -323,6 +323,13 @@ An unconfirmed result has reason `credential`, `provider`, `rate_limited`, `tran
 
 Web and Slack turns both count.
 An attempt that ends before any part of an answer records no first-token time.
+
+A turn that receives context now almost always starts in a new sandbox, even if the sandbox started before the question.
+Expect few samples of `agent_run_first_token_seconds{kind="turn",start="warm"}`.
+Compare `conversation_turn_queue_wait_seconds` with `agent_run_first_token_seconds`.
+The queue time includes any wait for a new sandbox before the first attempt starts.
+The [first-token objective](./observability#service-level-objectives) is 10 seconds from the run start for 95 % of turns.
+Watch the `HephaestusConversationFirstTokenBudgetBurnFast` and `HephaestusConversationFirstTokenBudgetBurnSlow` alerts.
 
 `conversation_turn_cost_usd` has `_count`, `_sum` and `_max` series.
 An attempt records a cost only when it made a model call and each of its ended calls has a price.
@@ -479,6 +486,17 @@ The runbook is [The recovery completes with unknown releases](./erasure-recovery
 `HephaestusPersonErasureStuck` reports a wait longer than the delete retry allows.
 `HephaestusSlackCredentialKeyMissing` reports deletes that a missing credential key blocks for an hour.
 `HephaestusCopyFenceStuck` reports a copy fence wait that does not end.
+
+The restricted-identity sweep removes the GitHub or GitLab profile and memberships that a provider sync stored again for an erased person.
+It runs every 15 minutes, after each sync transaction that checked a person against the erasures, and in erasure recovery before access opens.
+
+| Prometheus name | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `person_data_reerased_total` | Counter | none | Erased identities whose restored profile or memberships the sweep removed |
+| `person_data_restricted_sweep_last_success_seconds` | Gauge | none | Seconds since this server's sweep last finished a pass. A pass that leaves a store for the next pass does not finish |
+
+`HephaestusPersonDataReerased` reports each repair.
+`HephaestusPersonDataSweepStale` reports 30 minutes without a pass on any server.
 
 ## Privacy-job metrics
 

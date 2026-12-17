@@ -10398,6 +10398,48 @@ paths:
       tags:
       - Connections
   /workspaces/{workspaceSlug}/conversation:
+    delete:
+      description: "Erases every message of the conversation and its threads, every\
+        \ summary that read them, and every answer that Hephaestus derived from them.\
+        \ A question Hephaestus has not answered yet is not answered. Messages in\
+        \ Slack stay in Slack. A team discussion is not part of the conversation.\
+        \ Deleting an empty conversation changes nothing."
+      operationId: deleteConversation
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "204":
+          description: The conversation is deleted
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The current conversation tree epoch after the deletion
+              schema:
+                type: integer
+                format: int64
+              style: simple
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete the developer's whole conversation in this workspace
+      tags:
+      - Conversation
     get:
       operationId: getConversation
       parameters:
@@ -22025,32 +22067,6 @@ components:
           type: string
         merged:
           type: boolean
-    ApprovalRequiredCard:
-      type: object
-      description: |-
-        A workspace admin approves this practice's feedback before it is posted. The card states only that fact: what an
-         admin has not yet decided, or decided, stays with the admins (<code>FeedbackState.VISIBLE_TO_DEVELOPER</code>).
-      properties:
-        allowedCommands:
-          type: array
-          items:
-            $ref: "#/components/schemas/CardCommandKind"
-        copyState:
-          type: string
-          enum:
-          - APPROVAL_REQUIRED
-        item:
-          $ref: "#/components/schemas/ItemRef"
-        pendingCommand:
-          $ref: "#/components/schemas/CardCommand"
-        revision:
-          type: string
-          description: Digest of every row the card read. A command names it.
-      required:
-      - allowedCommands
-      - copyState
-      - item
-      - revision
     AskTeamQuestionRequest:
       type: object
       description: A member's question to Hephaestus about a team review. The team
@@ -24203,9 +24219,6 @@ components:
       properties:
         action:
           $ref: "#/components/schemas/FeedbackDecisionAction"
-        contentDigest:
-          type: string
-          pattern: "^[0-9a-f]{64}$"
         note:
           type: string
           maxLength: 500
@@ -25337,7 +25350,6 @@ components:
     FeedbackCard:
       discriminator:
         mapping:
-          APPROVAL_REQUIRED: "#/components/schemas/ApprovalRequiredCard"
           DEADLINE_PASSED: "#/components/schemas/DeadlinePassedCard"
           NONE: "#/components/schemas/NoCopyCard"
           POSTED: "#/components/schemas/PostedCard"
@@ -25350,7 +25362,6 @@ components:
       oneOf:
       - $ref: "#/components/schemas/NoCopyCard"
       - $ref: "#/components/schemas/StagedCard"
-      - $ref: "#/components/schemas/ApprovalRequiredCard"
       - $ref: "#/components/schemas/WriteStartedCard"
       - $ref: "#/components/schemas/PostedCard"
       - $ref: "#/components/schemas/WithdrawnCard"
@@ -25361,7 +25372,6 @@ components:
       enum:
       - NONE
       - STAGED
-      - APPROVAL_REQUIRED
       - POSTING
       - READBACK_FAILED
       - POSTED
@@ -28500,10 +28510,6 @@ components:
       description: "Whether and how the workspace reviews one member's work, from\
         \ the rules that start and admit a review."
       properties:
-        approvalBeforePosting:
-          type: boolean
-          description: Whether a workspace admin approves feedback from at least one
-            of those practices before it is posted on the work
         blocker:
           anyOf:
           - $ref: "#/components/schemas/ReviewReadinessBlocker"
@@ -28526,7 +28532,6 @@ components:
           items:
             type: string
       required:
-      - approvalBeforePosting
       - blocker
       - events
     MembershipRoleSource:
@@ -34415,9 +34420,6 @@ components:
     ReviewFeedbackCounts:
       type: object
       properties:
-        awaitingApproval:
-          type: integer
-          format: int32
         delivered:
           type: integer
           format: int32
@@ -34440,7 +34442,6 @@ components:
           type: integer
           format: int32
       required:
-      - awaitingApproval
       - delivered
       - failed
       - ready
@@ -34971,11 +34972,6 @@ components:
       description: Feedback by delivery state. A count read from 1 to 4 reviews is
         null
       properties:
-        awaitingApproval:
-          type:
-          - "null"
-          - integer
-          format: int32
         delivered:
           type:
           - "null"
@@ -35012,7 +35008,6 @@ components:
           - integer
           format: int32
       required:
-      - awaitingApproval
       - delivered
       - failed
       - ready
@@ -37559,6 +37554,11 @@ components:
                  person holds a personal context grant there, so the screen can turn it off
         personalContext:
           $ref: "#/components/schemas/SlackPersonalContext"
+        slackAccountConnected:
+          type: boolean
+          description: |-
+            whether the person's Slack account is connected to their account now; after a
+                 disconnect they can still turn off the use of their channel messages, and must connect Slack again to allow them
         slackTeamId:
           type: string
         slackTeamName:
@@ -37570,6 +37570,7 @@ components:
       required:
       - paused
       - personalContext
+      - slackAccountConnected
       - slackTeamId
       - workspaceName
       - workspaceSlug

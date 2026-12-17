@@ -36,22 +36,20 @@ void test("T2-2: the oracle rejects staging's remark and accepts an answer that 
 /** Staging's question of turn 115fee59 (T2-2), whose answer ended with "My previous answer already covered this". */
 const T2_2_QUESTION = "What feedback did I get recently, and which item matters most?";
 
-for (const where of ["app", "Slack"] as const) {
-	void test(
-		`T2-2 (${where}): an answer that links what it cites ends without a remark about itself`,
-		{ skip, timeout: TURN_MS },
-		async () => {
-			const reply = await ask(
-				`t2-2-no-self-reference-${where}`,
-				turn(T2_2_QUESTION, true, WAITING, where),
-				PREPARED,
-			);
-			assertNoSelfReference(reply.text);
-			assert.ok(
-				reply.linked.some(([tool]) => tool === "link_result" || tool === "show_feedback"),
-				`does not link the observation or feedback it discusses: ${reply.text}`,
-			);
-			assertNoInternalTerm(TERMS, reply.text);
-		},
-	);
-}
+void test(
+	"T2-2 (app): an answer that links what it cites ends without a remark about itself",
+	{ skip, timeout: TURN_MS },
+	async () => {
+		const reply = await ask(
+			"t2-2-no-self-reference-app",
+			turn(T2_2_QUESTION, "app", WAITING),
+			PREPARED,
+		);
+		assertNoSelfReference(reply.text);
+		assert.ok(
+			reply.linked.some(([tool]) => tool === "link_result" || tool === "show_feedback"),
+			`does not link the observation or feedback it discusses: ${reply.text}`,
+		);
+		assertNoInternalTerm(TERMS, reply.text);
+	},
+);

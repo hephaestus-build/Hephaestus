@@ -117,7 +117,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
     @ParameterizedTest
     @EnumSource(
             value = FeedbackRepairStatus.State.class,
-            names = {"STOPPED", "AWAITING_APPROVAL"})
+            names = {"STOPPED"})
     void shouldEndTheSessionWhenPublicationHasNoProviderReadback(FeedbackRepairStatus.State state) {
         var fixture = new Fixture(state);
 

@@ -45,6 +45,8 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -288,20 +290,19 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(allowed(card)).isEmpty();
     }
 
-    /** A hidden card's revision does not change when an admin decides (G7, G21). */
+    /** Past approval states give the same hidden card and revision (G7, G21). */
     @Test
-    void shouldKeepTheRevisionOfAnApprovalRequiredCardWhenAnAdminRejects() {
+    void shouldKeepTheRevisionWhenOnlyTheStoredApprovalStateDiffers() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
         var onWork = onWork(reviewId, FeedbackState.AWAITING_APPROVAL, null, null);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
-        approveFirst(onWork);
         var before = read(page);
+        assertHidden(before, "NONE");
 
-        // The card reads the rejection from the row's state.
         jdbc.update("UPDATE feedback SET state='REJECTED' WHERE id=?", onWork.getId());
 
         var after = read(page);
-        assertHidden(after, "APPROVAL_REQUIRED");
+        assertHidden(after, "NONE");
         assertThat(after.path("revision")).isEqualTo(before.path("revision"));
     }
 
@@ -849,20 +850,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(words.path("notes").size()).isZero();
     }
 
-    /** ADR 0122 decision 9: the exact words post on the person's confirmation only in Automatic mode. */
-    @Test
-    void shouldOfferNoPostExactForAMissedCopyThatAnAdminApprovesFirst() {
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.WITHHELD, FeedbackStopReason.DEADLINE_PASSED, null);
-        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
-        approveFirst(onWork);
-
-        var card = read(page);
-
-        assertThat(card.path("copyState").asString()).isEqualTo("DEADLINE_PASSED");
-        assertThat(allowed(card)).isEmpty();
-    }
-
     @Test
     void shouldLeaveOutTheSummaryOfStagedWordsWithoutOne() {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
@@ -902,38 +889,17 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertNotesOnly(card.path("words"));
     }
 
-    @Test
-    void shouldReadApprovalRequiredWhileTheCopyAwaitsApproval() {
+    /** Approve first ended: a stored draft that waited for approval, or that an admin rejected, states no copy. */
+    @ParameterizedTest
+    @EnumSource(
+            value = FeedbackState.class,
+            names = {"AWAITING_APPROVAL", "REJECTED"})
+    void shouldReadNoneForAStoredApprovalState(FeedbackState state) {
         var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.AWAITING_APPROVAL, null, null);
-        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
-        approveFirst(onWork);
-
-        assertHidden(read(page), "APPROVAL_REQUIRED");
-    }
-
-    /** One copy states every practice of the review: the copy waits when any of them approves first (F3). */
-    @Test
-    void shouldReadApprovalRequiredForAPracticeThatDoesNotApproveFirstWhenAnotherOfTheCopyDoes() {
-        var automatic = negativeResult();
-        var page = copyOnlyPage(reviewId, FeedbackState.DELIVERED, AT);
-        bind(page, automatic);
-        var onWork = onWork(reviewId, FeedbackState.AWAITING_APPROVAL, null, null);
-        copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.PLANNED);
-        bind(onWork, automatic);
-        approveFirst(onWork);
-
-        assertHidden(read(page), "APPROVAL_REQUIRED");
-    }
-
-    @Test
-    void shouldReadApprovalRequiredAfterAnAdminRejectedTheCopy() {
-        var page = page(reviewId, FeedbackState.DELIVERED, AT);
-        var onWork = onWork(reviewId, FeedbackState.REJECTED, null, null);
+        var onWork = onWork(reviewId, state, null, null);
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
-        approveFirst(onWork);
 
-        assertHidden(read(page), "APPROVAL_REQUIRED");
+        assertHidden(read(page), "NONE");
     }
 
     @Test
@@ -1256,16 +1222,6 @@ class CardReadStatesIntegrationTest extends AbstractFeedbackIntegrationTest {
         copy(onWork, FeedbackCopyKind.SUMMARY, 0, FeedbackCopyState.WITHHELD);
 
         assertHidden(read(page), "NONE");
-    }
-
-    /** Sets the feedback mode of the practice behind a fresh result bound to the row to approve first. */
-    private void approveFirst(Feedback row) {
-        var result = negativeResult();
-        bind(row, result);
-        jdbc.update(
-                "UPDATE practice SET feedback_mode='APPROVE_FIRST' WHERE workspace_id=? AND id=?",
-                workspace.getId(),
-                result.getPracticeId());
     }
 
     private void assertHidden(JsonNode card, String copyState) {

@@ -544,7 +544,12 @@ public class GitLabTeamSyncService {
 
             Set<Long> syncedMemberIds = new HashSet<>();
             for (ListedMember listed : listedByNativeId.values()) {
+                // An erased person is resolved and excluded: no membership, the listing stays complete, and stale
+                // removal deletes a membership that a sync stored again (#6185).
+                if (gitLabUserService.isErased(listed.lookup(), providerId)) continue;
                 User user = gitLabUserService.findOrCreateUser(listed.lookup(), providerId);
+                // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
+                if (user == null && gitLabUserService.isErased(listed.lookup(), providerId)) continue;
                 if (user == null) {
                     status.setRollbackOnly();
                     log.warn("Skipped team membership changes: reason=userNotResolved, teamSlug={}", team.getSlug());
@@ -558,10 +563,10 @@ public class GitLabTeamSyncService {
             // dropping them as stale. Collaborator rows change only from the owning scope's
             // complete project listing, so a failed collaborator sync leaves its last complete
             // answer in place rather than an empty one.
-            for (RepositoryCollaborator collaborator : collaboratorRepository.findByOrgLoginAndPermissions(
+            for (User collaborator : collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(
                     groupFullPath, providerId, TEAM_COLLABORATOR_PERMISSIONS)) {
-                if (syncedMemberIds.add(collaborator.getUser().getId())) {
-                    applyMembership(team, collaborator.getUser(), TeamMembership.Role.MEMBER, existingMemberships);
+                if (syncedMemberIds.add(collaborator.getId())) {
+                    applyMembership(team, collaborator, TeamMembership.Role.MEMBER, existingMemberships);
                 }
             }
             removeStaleTeamMemberships(team, syncedMemberIds);

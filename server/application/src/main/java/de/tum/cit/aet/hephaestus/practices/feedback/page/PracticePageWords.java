@@ -93,8 +93,8 @@ public class PracticePageWords {
                 .toList();
         if (unread.isEmpty()) return pieces;
         var checks = record
-                ? store.checkAll(workspaceId, unread, false)
-                : gate.evaluateAll(workspaceId, unread, FeedbackCheckStage.EGRESS, false);
+                ? store.checkAll(workspaceId, unread)
+                : gate.evaluateAll(workspaceId, unread, FeedbackCheckStage.EGRESS);
         return pieces.stream()
                 .filter(piece -> piece.getState() != FeedbackState.READY
                         || Optional.ofNullable(checks.get(piece.getId()))

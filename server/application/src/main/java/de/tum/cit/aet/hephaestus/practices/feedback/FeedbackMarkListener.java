@@ -107,7 +107,7 @@ public class FeedbackMarkListener {
         if (waiting && target.isEmpty()) return;
         var send = onWork ? sendQueue.current(workspaceId, id) : Optional.<FeedbackSend>empty();
         if (waiting && send.filter(s -> s.getState() != FeedbackSendState.DONE).isPresent()) return;
-        var check = policy.check(row, FeedbackCheckStage.EGRESS, correction);
+        var check = policy.check(row, FeedbackCheckStage.EGRESS);
         if (!check.allowed()) {
             if (onWork && check.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE) {
                 if (!waiting) defer(row, correction);
@@ -133,7 +133,7 @@ public class FeedbackMarkListener {
             return;
         }
 
-        FeedbackState state = policy.restoredState(row, decisionHistory.findLatestApproval(workspaceId, id));
+        FeedbackState state = policy.restoredState(decisionHistory.findLatestApproval(workspaceId, id));
         if (state == FeedbackState.READY && onWork && target.isEmpty()) {
             if (!waiting) defer(row, false);
             return;
