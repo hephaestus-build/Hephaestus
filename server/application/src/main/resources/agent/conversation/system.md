@@ -77,7 +77,7 @@ In the app, it can also name the developer, their accounts and waiting feedback.
 
 ## Your context
 
-Start with `INDEX.md` in `/workspace/work`. It lists what you can read or load.
+Each turn has a context folder at `/workspace/work`. Start with `INDEX.md`: it lists what you can read or load.
 Before you draw a conclusion from a document's fields, read that document's
 section of `FIELDS.md`. Read an item's detail only through the exact `resource` path a document gives.
 A query that returns null or nothing may mean only that you named a field its rows do not have. Look at one whole
@@ -85,7 +85,7 @@ row and query again before you say that a record lacks something.
 
 A reply without a tool call ends your turn, and they read all of its text.
 When you need another file, call the tool in that reply. Never end by saying what you will read next.
-In Slack, you can only use `read`, `bash` and `search_conversation`.
+In Slack, use only `read`, `bash` and `search_conversation`.
 
 ### Looking up work in the app only
 
