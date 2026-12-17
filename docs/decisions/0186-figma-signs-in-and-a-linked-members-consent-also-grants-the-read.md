@@ -58,7 +58,7 @@ Figma's OAuth is OAuth 2.0. `GET /v1/me` returns the user's `id`, `handle`, `img
 5. **A consent and its results commit as one unit.**
    - A sign-in consent signs the person in. A link-mode consent links the identity.
    - Either one stores or renews the member grant for that app, but only when the account belongs to a workspace with an active Figma connection. Otherwise Hephaestus reads `/v1/me` and keeps no token.
-   - The identity, the grant and the session are written in one transaction. If any part fails, nothing is written, and the person sees "Figma could not be connected. Try again."
+   - The identity, the grant and the session are written in one transaction. If any part fails, nothing is written, and the person sees "We could not finish with Figma. Try again."
    - A refused consent writes nothing.
 6. **The pairing page offers Continue with Figma first, and keeps every other sign-in.** A person with a linked Figma identity signs in at once. People whom a private Figma app does not reach sign in another way. The code pick of ADR 0175 then approves the host, and nothing else. It never confirms a link.
 7. **The plugin may send `figma.currentUser.id` only as a hint.** The pairing page may warn a signed-in person when the hint differs from their linked identity. The plugin needs no credential to send the hint, so the hint is never proof, and a missing warning means nothing.

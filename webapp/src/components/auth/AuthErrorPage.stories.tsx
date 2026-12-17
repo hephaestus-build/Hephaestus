@@ -27,7 +27,7 @@ export const NoAccount = meta.story({
 export const ConnectionFailed = meta.story({
 	args: { code: "connection_failed" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("Figma could not be connected");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not finish with Figma");
 	},
 });
 

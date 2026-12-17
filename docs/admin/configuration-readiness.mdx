@@ -88,7 +88,9 @@ It needs at least 32 printable, non-space ASCII characters, and must differ from
 ## Login
 
 `auth.state-cookie-key` checks `HEPHAESTUS_AUTH_STATE_COOKIE_KEY`, a Base64-encoded 32-byte key that seals the OAuth state.
-`auth.login-provider` checks that at least one GitHub, GitLab, Figma or OpenID Connect sign-in provider is enabled in the provider catalog of the instance.
+`auth.login-provider` checks that at least one GitHub, GitLab or OpenID Connect sign-in provider is enabled in the provider catalog of the instance.
+A Figma provider satisfies it only while `config.figma.allowAccountCreation` is `true`.
+With that setting off, nobody can create the first account with Figma.
 Environment provider entries only seed the catalog.
 Slack and Outline only link accounts, so they do not satisfy this check.
 
@@ -110,6 +112,7 @@ Setting it back to `false` keeps sign-in available to connected accounts.
 After the first start, edit the credentials or disable the provider in **Login providers**.
 If you disable the provider, Hephaestus keeps the connections. People who use only Figma cannot sign in until you enable it again.
 You cannot disable or delete the last enabled sign-in provider.
+A Figma provider counts as a sign-in provider only while account creation is on.
 
 ### Recent sign-in for sensitive actions
 

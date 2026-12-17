@@ -31,6 +31,12 @@ describe("callbackErrorMessage", () => {
 		expect(callbackErrorMessage("no_account")).toContain("User settings");
 	});
 
+	it("says that Figma did not finish, for a sign-in and for a connection", () => {
+		expect(callbackErrorMessage("connection_failed")).toBe(
+			"We could not finish with Figma. Try again.",
+		);
+	});
+
 	it("tells a blocked person why the sign-in stopped", () => {
 		expect(callbackErrorMessage("account_blocked")).toBe(
 			"An instance admin blocked this account, so it cannot sign in. Ask your instance admin to unblock it.",

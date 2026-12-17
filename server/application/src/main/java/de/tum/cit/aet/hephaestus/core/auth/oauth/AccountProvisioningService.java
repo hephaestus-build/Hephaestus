@@ -102,8 +102,7 @@ public class AccountProvisioningService {
         // another server replaced this row could be another type's.
         if (oidc) requireIssuerOf(provider, principal);
         AuthIntentCookie.Intent.Mode mode = (intent != null) ? intent.mode() : AuthIntentCookie.Intent.Mode.LOGIN;
-        var seed = auth.loginProviders().get(registrationId);
-        boolean allowCreation = seed != null && seed.type() == provider.getType() && seed.allowAccountCreation();
+        boolean allowCreation = auth.allowsAccountCreation(provider);
         // Resolving a new provider commits its namespace separately. A refused first sign-in must write nothing.
         boolean lookupOnly =
                 provider.getType().linksDirectly() && mode != AuthIntentCookie.Intent.Mode.LINK && !allowCreation;
@@ -169,6 +168,9 @@ public class AccountProvisioningService {
         Account account;
         if (existing == null) {
             if (!allowCreation) throw new OAuth2AuthenticationException("no_account");
+            // Not AccountJitCreator: it files the identity in the people registry and claims any unclaimed account
+            // that holds it, so a Figma ID could take over recorded activity. Figma data never makes or claims an
+            // unclaimed account, so this path saves the account and its identity itself.
             // No roster or contact details. Create the active account and its sign-in identity together.
             account = accountRepository.saveAndFlush(new Account(provider.getDisplayName() + " account"));
             existing = newIdentity(account, key.providerId(), key.subject(), null);

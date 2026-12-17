@@ -539,10 +539,10 @@ public class LoginProviderService implements SystemSecretOwner {
         return trimmed;
     }
 
-    // Link-only providers cannot prevent lockout; count only providers that can start a sign-in.
+    // Link-only providers cannot prevent lockout; count only providers that can sign in a first account.
     private void requireNotLastEnabled(String registrationId, String verb) {
         List<LoginProvider> enabled = repository.findByEnabledTrueOrderByDisplayNameAsc().stream()
-                .filter(p -> p.getType() != null && p.getType().signsIn())
+                .filter(authProperties::canSignInFirstAccount)
                 .toList();
         boolean isLast = enabled.stream().allMatch(p -> p.getRegistrationId().equals(registrationId));
         if (!enabled.isEmpty() && isLast) {

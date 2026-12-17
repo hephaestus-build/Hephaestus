@@ -139,12 +139,13 @@ public class AccountService {
      * <ul>
      *   <li><b>Ownership</b> — only a link the account actually owns can be removed (404
      *       otherwise), so one user can never detach another's identity.
-     *   <li><b>Last-identity lockout</b> — the account's only remaining sign-in method cannot be
-     *       removed (409); to drop the last identity a user deletes the account instead.
+     *   <li><b>Last-identity lockout</b> — the account's last identity of any type, and its last
+     *       sign-in identity, cannot be removed (409); to drop them a user deletes the account instead.
      * </ul>
      *
-     * Reversible: re-linking only requires signing in with that provider again. The current session
-     * is account-scoped (not identity-scoped), so unlinking never logs the user out.
+     * Reversible: the person connects the provider again in User settings. A GitHub or GitLab sign-in
+     * restores the link too; a sign-in with a provider that links directly (Figma) never does. The
+     * current session is account-scoped (not identity-scoped), so unlinking never logs the user out.
      */
     @Transactional
     public void unlinkIdentity(Long accountId, Long identityId) {
@@ -161,14 +162,20 @@ public class AccountService {
                         "We could not find that connected account. It may"
                                 + " have been deleted. Reload the page to see"
                                 + " what is current."));
-        if (active.size() == 1
-                || (isSignInIdentity(target)
-                        && active.stream()
-                                .filter(identity -> !identity.getId().equals(identityId))
-                                .noneMatch(this::isSignInIdentity))) {
+        boolean lastSignIn = isSignInIdentity(target)
+                && active.stream()
+                        .filter(identity -> !identity.getId().equals(identityId))
+                        .noneMatch(this::isSignInIdentity);
+        if (lastSignIn) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "You cannot disconnect your only sign-in method. Connect another provider"
+                            + " first, or delete your account.");
+        }
+        if (active.size() == 1) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "You cannot disconnect your only connected account. Connect another account"
                             + " first, or delete your account.");
         }
         accountRepository.retainPublicActivityObjections(accountId);
@@ -187,6 +194,7 @@ public class AccountService {
                 accountId, AccountSecurityChangedEvent.Kind.IDENTITY_UNLINKED, clock.instant()));
     }
 
+    /** Counts by type, whether or not the provider is enabled now, as GitHub and GitLab always have. */
     private boolean isSignInIdentity(Identity identity) {
         String type = providers.providerTypeName(identity.getProviderId());
         return LoginProvider.ProviderType.signingIn().stream()

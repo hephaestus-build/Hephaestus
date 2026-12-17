@@ -51,6 +51,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
+    private static final String EXTENSION_ID = "ijkajblcbajjpjbknfgdiiiljipafiko";
+    private static final String EXTENSION_CALLBACK = "https://" + EXTENSION_ID + ".chromiumapp.org/callback";
+    private static final String EXTENSION_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
     @Autowired
     private SystemSecrets systemSecrets;
 
@@ -192,32 +196,116 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldRejectAWorkspaceAppCallbackEvenWithTheSameSubject() throws Exception {
         figma();
+        // A real, enabled row of the same type with the pinned scopes. Only the instance app is approved.
+        seedProvider("workspace-app", LoginProvider.ProviderType.FIGMA);
+        var workspaceApp =
+                loginProviderRepository.findByRegistrationId("workspace-app").orElseThrow();
+        workspaceApp.setScopes("current_user:read file_content:read file_versions:read");
+        workspaceApp = loginProviderRepository.saveAndFlush(workspaceApp);
+        assertThat(workspaceApp.isEnabled()).isTrue();
+        assertThat(registrations.isApproved(workspaceApp)).isFalse();
         var account = persistedId(
                 accountRepository.saveAndFlush(new Account("Existing")).getId());
         var principal = new LinkedAccountPrincipal("stable-id", "Member");
         service.resolveOrProvision(
                 "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(account, null));
         var before = signInRows();
-        var token = new ProviderBoundToken(principal, principal.getAuthorities(), "workspace-app", rowVersion("figma"));
+        var token = new ProviderBoundToken(
+                principal, principal.getAuthorities(), "workspace-app", rowVersion("workspace-app"));
         var response = new MockHttpServletResponse();
         handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, token);
         assertThat(response.getCookie(auth.cookieName())).isNull();
+        assertThat(response.getRedirectedUrl()).endsWith("/auth/error?code=unknown_provider");
         assertThat(signInRows()).isEqualTo(before);
     }
 
     @Test
-    void shouldCreateOnlyWithPermissionAndBootstrapBySubjectAlone(
+    void shouldHandOffAFigmaSignInToTheInstalledClientWithoutASessionCookie(@Autowired AuthIntentCookie intentCookie)
+            throws Exception {
+        var row = figma();
+        var account = persistedId(
+                accountRepository.saveAndFlush(new Account("Extension user")).getId());
+        var principal = new LinkedAccountPrincipal("handoff-id", "Old handle");
+        service.resolveOrProvision(
+                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(account, null));
+        var intent = new MockHttpServletResponse();
+        intentCookie.write(
+                intent,
+                AuthIntentCookie.Intent.client(new AuthIntentCookie.Intent.ClientRequest(
+                        EXTENSION_ID, EXTENSION_CALLBACK, EXTENSION_CHALLENGE, "state-1")));
+        var request = new MockHttpServletRequest();
+        request.setCookies(intent.getCookies());
+        var token = new ProviderBoundToken(
+                principal, principal.getAuthorities(), row.getRegistrationId(), rowVersion(row.getRegistrationId()));
+        var response = new MockHttpServletResponse();
+
+        handler.onAuthenticationSuccess(request, response, token);
+
+        assertThat(response.getRedirectedUrl())
+                .startsWith(EXTENSION_CALLBACK + "?code=")
+                .endsWith("&state=state-1");
+        assertThat(response.getCookie(auth.cookieName())).isNull();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM client_sign_in_handoff WHERE account_id = ?", Long.class, account))
+                .isOne();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM issued_jwt WHERE account_id = ?", Long.class, account))
+                .isZero();
+    }
+
+    @Test
+    void shouldCreateOneAccountWhenTwoFirstFigmaSignInsShareAnId(
             @Autowired AccountJitCreator creator,
             @Autowired PersonDataWriteFence fence,
             @Autowired ApplicationEventPublisher events,
-            @Autowired VerifiedEmailResolver emails) {
+            @Autowired VerifiedEmailResolver emails)
+            throws Exception {
         figma();
+        var enabled = creatingFigmaAccounts(creator, fence, events, emails, List.of());
+        var subject = "racing-" + UUID.randomUUID();
+        var version = rowVersion("figma");
+        var start = new CyclicBarrier(2);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var attempts = List.of(
+                    executor.submit(() -> firstFigmaSignIn(enabled, subject, version, start)),
+                    executor.submit(() -> firstFigmaSignIn(enabled, subject, version, start)));
+            var first = attempts.get(0).get(30, TimeUnit.SECONDS);
+            var second = attempts.get(1).get(30, TimeUnit.SECONDS);
+            assertThat(persistedId(second.getId())).isEqualTo(persistedId(first.getId()));
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM identity WHERE provider_user_key = ?", Long.class, subject))
+                    .isOne();
+            assertThat(identityRepository.findByAccount_Id(persistedId(first.getId())))
+                    .singleElement()
+                    .satisfies(identity ->
+                            assertThat(identity.getProviderUserKey()).isEqualTo(subject));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private Account firstFigmaSignIn(
+            AccountProvisioningService creating, String subject, String version, CyclicBarrier start) throws Exception {
+        var principal = new LinkedAccountPrincipal(subject, "Transient");
+        var token = new ProviderBoundToken(principal, principal.getAuthorities(), "figma", version);
+        start.await(10, TimeUnit.SECONDS);
+        return providerBinding
+                .provision(token, () -> creating.resolveOrProvision("figma", subject, principal, null))
+                .account();
+    }
+
+    /** The service as an operator that allows account creation configures it. */
+    private AccountProvisioningService creatingFigmaAccounts(
+            AccountJitCreator creator,
+            PersonDataWriteFence fence,
+            ApplicationEventPublisher events,
+            VerifiedEmailResolver emails,
+            List<String> bootstrapAdmins) {
         var seed = new AuthProperties.LoginProviderSeed(
                 LoginProvider.ProviderType.FIGMA, "https://www.figma.com", "client", "secret", "Figma", true);
-        var properties = AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed));
         var bootstrap = mock(AuthProperties.class);
-        when(bootstrap.bootstrapAdmins()).thenReturn(List.of("figma:@Transient", "figma:admin-id"));
-        var enabled = new AccountProvisioningService(
+        when(bootstrap.bootstrapAdmins()).thenReturn(bootstrapAdmins);
+        return new AccountProvisioningService(
                 accountRepository,
                 identityRepository,
                 providers,
@@ -229,7 +317,18 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 events,
                 fence,
                 people,
-                properties);
+                AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed)));
+    }
+
+    @Test
+    void shouldCreateOnlyWithPermissionAndBootstrapBySubjectAlone(
+            @Autowired AccountJitCreator creator,
+            @Autowired PersonDataWriteFence fence,
+            @Autowired ApplicationEventPublisher events,
+            @Autowired VerifiedEmailResolver emails) {
+        figma();
+        var enabled =
+                creatingFigmaAccounts(creator, fence, events, emails, List.of("figma:@Transient", "figma:admin-id"));
         for (String id : List.of("regular-id", "admin-id")) {
             var principal = new LinkedAccountPrincipal(id, "Transient");
             var token = new ProviderBoundToken(principal, principal.getAuthorities(), "figma", rowVersion("figma"));

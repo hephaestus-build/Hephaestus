@@ -149,8 +149,13 @@ public class HephaestusAuthSuccessHandler extends SimpleUrlAuthenticationSuccess
         try {
             completed = providerBinding.provision(token, () -> {
                 var result = provisioningService.resolveOrProvision(registrationId, subject, principal, intent);
-                if (result.account().getStatus() != Account.Status.ACTIVE)
+                if (result.account().getStatus() != Account.Status.ACTIVE) {
+                    log.warn(
+                            "auth.success: rejecting login for non-ACTIVE accountId={} status={}",
+                            result.account().getId(),
+                            result.account().getStatus());
                     throw new OAuth2AuthenticationException("account_inactive");
+                }
                 long accountId = Objects.requireNonNull(result.account().getId());
                 if (intent != null && intent.mode() == AuthIntentCookie.Intent.Mode.LINK)
                     return new Completion(result, null, null);

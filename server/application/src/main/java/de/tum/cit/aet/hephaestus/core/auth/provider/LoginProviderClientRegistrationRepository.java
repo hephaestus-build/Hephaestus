@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.core.auth.provider;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.core.auth.spi.IdentityProviderCatalog;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PinnedOAuthApp;
 import de.tum.cit.aet.hephaestus.core.security.OutlineOriginPolicy;
@@ -41,6 +42,7 @@ public class LoginProviderClientRegistrationRepository
 
     private final String callbackBase;
     private final PinnedOAuthApp.Registration app;
+    private final AuthProperties authProperties;
     public static final String PINNED_PROVIDER = "hephaestus.pinned-provider";
 
     /** Marks a registration whose ID token Hephaestus validates against the issuer's discovered key set. */
@@ -68,8 +70,10 @@ public class LoginProviderClientRegistrationRepository
             ScmServerEndpointPolicy scmEndpoints,
             SystemSecrets secrets,
             OidcDiscovery discovery,
-            PinnedOAuthApp.Registration app) {
+            PinnedOAuthApp.Registration app,
+            AuthProperties authProperties) {
         this.app = app;
+        this.authProperties = authProperties;
         this.loginProviderRepository = loginProviderRepository;
         this.discovery = discovery;
         this.secrets = secrets;
@@ -118,7 +122,8 @@ public class LoginProviderClientRegistrationRepository
 
     @Override
     public boolean hasEnabledPrimarySignInProvider() {
-        return loginProviderRepository.existsByEnabledTrueAndTypeIn(LoginProvider.ProviderType.signingIn());
+        return loginProviderRepository.findByEnabledTrueOrderByDisplayNameAsc().stream()
+                .anyMatch(authProperties::canSignInFirstAccount);
     }
 
     boolean isPinnedSlot(@Nullable String id) {

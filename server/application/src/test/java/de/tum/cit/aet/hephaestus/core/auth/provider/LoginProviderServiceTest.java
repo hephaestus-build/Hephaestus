@@ -676,6 +676,66 @@ class LoginProviderServiceTest extends BaseUnitTest {
         verify(repository, never()).delete(any());
     }
 
+    private static LoginProvider enabledProvider(String registrationId, LoginProvider.ProviderType type) {
+        LoginProvider provider = new LoginProvider();
+        provider.setRegistrationId(registrationId);
+        provider.setType(type);
+        provider.setEnabled(true);
+        return provider;
+    }
+
+    private static AuthProperties.LoginProviderSeed figmaSeed(boolean allowAccountCreation) {
+        return new AuthProperties.LoginProviderSeed(
+                LoginProvider.ProviderType.FIGMA,
+                "https://figma.example",
+                "client",
+                "secret",
+                "Figma",
+                allowAccountCreation);
+    }
+
+    /** The guard and the readiness check share one rule: Figma holds an instance open only while it may create. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCountFigmaAsTheLastSignInProviderOnlyWhileItMayCreateAccounts(boolean allowAccountCreation) {
+        LoginProvider figma = enabledProvider("figma", LoginProvider.ProviderType.FIGMA);
+        when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(figma));
+        when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(figma));
+        var service = service(Map.of("figma", figmaSeed(allowAccountCreation)));
+
+        if (allowAccountCreation) {
+            assertThatThrownBy(() -> service.delete("figma")).isInstanceOf(ResponseStatusException.class);
+            verify(repository, never()).delete(any());
+        } else {
+            service.delete("figma");
+            verify(repository).delete(figma);
+        }
+    }
+
+    @Test
+    void shouldRefuseToDeleteGitHubWhenFigmaRemainsButMayNotCreateAccounts() {
+        LoginProvider github = enabledProvider("github", LoginProvider.ProviderType.GITHUB);
+        LoginProvider figma = enabledProvider("figma", LoginProvider.ProviderType.FIGMA);
+        when(repository.findByRegistrationIdForUpdate("github")).thenReturn(Optional.of(github));
+        when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(figma, github));
+
+        assertThatThrownBy(() -> service(Map.of("figma", figmaSeed(false))).delete("github"))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(repository, never()).delete(any());
+    }
+
+    @Test
+    void shouldDeleteGitHubWhenFigmaRemainsAndMayCreateAccounts() {
+        LoginProvider github = enabledProvider("github", LoginProvider.ProviderType.GITHUB);
+        LoginProvider figma = enabledProvider("figma", LoginProvider.ProviderType.FIGMA);
+        when(repository.findByRegistrationIdForUpdate("github")).thenReturn(Optional.of(github));
+        when(repository.findByEnabledTrueOrderByDisplayNameAsc()).thenReturn(List.of(figma, github));
+
+        service(Map.of("figma", figmaSeed(true))).delete("github");
+
+        verify(repository).delete(github);
+    }
+
     @Test
     void shouldDeleteGitHubWhenAnOidcProviderStillSignsPeopleIn() {
         LoginProvider github = new LoginProvider();
