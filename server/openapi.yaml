@@ -28076,6 +28076,10 @@ components:
         slug:
           type: string
           description: Unique slug within the connection
+        toolChoiceTestError:
+          $ref: "#/components/schemas/ToolChoiceTestError"
+          description: Why the tool-choice test that this save ran did not finish;
+            null when it finished or none ran
         updatedAt:
           type: string
           format: date-time
@@ -28105,6 +28109,9 @@ components:
       description: "A synthetic probe result, not a claim about the quality of the\
         \ model's answers."
       properties:
+        error:
+          $ref: "#/components/schemas/ToolChoiceTestError"
+          description: Why the test did not finish; null when it finished
         forcedToolChoice:
           type: boolean
           description: forced_tool_choice; null when the probe could not establish
@@ -38974,6 +38981,17 @@ components:
       - DAY
       - WEEK
       - MONTH
+    ToolChoiceTestError:
+      type: string
+      description: "Extensible enum: a client accepts a value that the examples do\
+        \ not name."
+      examples:
+      - PROBE_UNAVAILABLE
+      - BUDGET
+      - AUTH
+      - TIMEOUT
+      - PROVIDER_ERROR
+      - NO_CALL
     TotalCount:
       type: object
       description: How many rows match
@@ -40849,6 +40867,10 @@ components:
         slug:
           type: string
           description: Unique slug within the workspace
+        toolChoiceTestError:
+          $ref: "#/components/schemas/ToolChoiceTestError"
+          description: Why the tool-choice test that this save ran did not finish;
+            null when it finished or none ran
         updatedAt:
           type: string
           format: date-time

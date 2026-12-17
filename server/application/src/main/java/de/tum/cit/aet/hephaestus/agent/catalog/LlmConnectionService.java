@@ -34,6 +34,7 @@ public class LlmConnectionService implements SystemSecretOwner {
     private final LlmConnectionAudit llmConnectionAudit;
     private final SystemSecrets secrets;
     private final TransactionTemplate transactions;
+    private final LlmModelToolChoiceTests toolChoiceTests;
 
     @Transactional(readOnly = true)
     public List<LlmConnection> list() {
@@ -84,8 +85,17 @@ public class LlmConnectionService implements SystemSecretOwner {
                 slug -> connectionRepository.findBySlug(slug).isPresent());
     }
 
-    @Transactional
+    /**
+     * Saves the connection. A new key clears the tool-choice result of each of its models in the same transaction, and
+     * the models are tested again with the new key only after that commit.
+     */
     public LlmConnection update(Long id, UpdateLlmConnectionRequestDTO request) {
+        LlmConnection saved = Objects.requireNonNull(transactions.execute(status -> save(id, request)));
+        if (request.replacesApiKey()) toolChoiceTests.retestInstanceConnection(id);
+        return saved;
+    }
+
+    private LlmConnection save(Long id, UpdateLlmConnectionRequestDTO request) {
         LlmConnection connection = connectionRepository
                 .findByIdForUpdate(id)
                 .orElseThrow(() -> new EntityNotFoundException("LlmConnection", id));

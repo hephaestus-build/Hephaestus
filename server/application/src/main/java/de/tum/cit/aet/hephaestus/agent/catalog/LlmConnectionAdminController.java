@@ -50,7 +50,6 @@ public class LlmConnectionAdminController {
     private final LlmConnectionProbeService probeService;
     private final LlmModelLimitDiscovery limitDiscovery;
     private final SystemSecrets secrets;
-    private final LlmModelToolChoiceTests toolChoiceTests;
 
     @GetMapping
     @Operation(summary = "List LLM connections", operationId = "adminListLlmConnections")
@@ -90,8 +89,6 @@ public class LlmConnectionAdminController {
     public ResponseEntity<LlmConnectionDTO> update(
             @PathVariable Long id, @Valid @RequestBody UpdateLlmConnectionRequestDTO request) {
         LlmConnection saved = connectionService.update(id, request);
-        // The update cleared the models' results with the old key, so they are tested again with the new one.
-        if (request.replacesApiKey()) toolChoiceTests.retestInstanceConnection(id);
         return ResponseEntity.ok(LlmConnectionDTO.from(saved, secrets));
     }
 

@@ -4066,6 +4066,10 @@ export type LlmModel = {
 	 */
 	slug: string;
 	/**
+	 * Why the tool-choice test that this save ran did not finish; null when it finished or none ran
+	 */
+	toolChoiceTestError?: ToolChoiceTestError;
+	/**
 	 * Last update timestamp
 	 */
 	updatedAt?: Date;
@@ -4083,6 +4087,10 @@ export type LlmModel = {
  * A synthetic probe result, not a claim about the quality of the model's answers.
  */
 export type LlmModelCapabilities = {
+	/**
+	 * Why the test did not finish; null when it finished
+	 */
+	error?: ToolChoiceTestError;
 	/**
 	 * forced_tool_choice; null when the probe could not establish support
 	 */
@@ -9638,6 +9646,11 @@ export type TeamWorkRetention = {
 export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
 
 /**
+ * Extensible enum: a client accepts a value that the examples do not name.
+ */
+export type ToolChoiceTestError = string;
+
+/**
  * How many rows match
  */
 export type TotalCount = {
@@ -11020,6 +11033,10 @@ export type WorkspaceLlmModel = {
 	 * Unique slug within the workspace
 	 */
 	slug: string;
+	/**
+	 * Why the tool-choice test that this save ran did not finish; null when it finished or none ran
+	 */
+	toolChoiceTestError?: ToolChoiceTestError;
 	/**
 	 * Last update timestamp
 	 */
