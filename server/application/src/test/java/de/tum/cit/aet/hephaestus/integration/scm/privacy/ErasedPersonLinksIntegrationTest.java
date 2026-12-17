@@ -312,12 +312,18 @@ class ErasedPersonLinksIntegrationTest extends BaseIntegrationTest {
                 .insert(
                         "pull_request_review_thread",
                         Map.of(
-                                "id", threadId,
-                                "native_id", threadId,
-                                "provider_id", Objects.requireNonNull(gitHub.getId()),
-                                "pull_request_id", pullRequestId,
-                                "node_id", "PRRT_6188_RESOLVER",
-                                "state", "UNRESOLVED"));
+                                "id",
+                                threadId,
+                                "native_id",
+                                threadId,
+                                "provider_id",
+                                Objects.requireNonNull(gitHub.getId()),
+                                "pull_request_id",
+                                pullRequestId,
+                                "node_id",
+                                "PRRT_6188_RESOLVER",
+                                "state",
+                                "UNRESOLVED"));
         erase(erasedUser);
 
         transactions.executeWithoutResult(status -> {

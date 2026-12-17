@@ -264,8 +264,8 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                 WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
                 ORDER BY u.id
                 """,
-                (rs, row) -> new Candidate(
-                        rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4), rs.getBoolean(5)),
+                (rs, row) ->
+                        new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4), rs.getBoolean(5)),
                 new SqlArrayValue("bigint", providers.toArray()),
                 new SqlArrayValue("bigint", nativeIds.toArray()));
         Set<Long> actors = actors(

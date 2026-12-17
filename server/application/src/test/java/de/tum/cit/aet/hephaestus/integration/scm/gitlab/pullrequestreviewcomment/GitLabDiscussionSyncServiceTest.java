@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionCl
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
@@ -44,6 +45,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClient;
@@ -207,6 +209,55 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr))
                 .isSameAs(conflict);
         assertConflictStoppedTheRead();
+    }
+
+    /** An erased resolver resolves the thread as nobody (#6188); another resolver stays. */
+    @Test
+    void shouldResolveAThreadAsNobodyWhenItsResolverIsErased() {
+        var erased = new GitLabUserLookup("gid://gitlab/User/90001", "ab12cde", null, null, null, null, false);
+        var other =
+                new GitLabUserLookup("gid://gitlab/User/90002", "erika.maria.sample", null, null, null, null, false);
+        when(issueCommentProcessor.isErased(any(), eq(PROVIDER_ID)))
+                .thenAnswer(call -> erased.equals(call.getArgument(0)));
+        Instant requestedAt = Instant.parse("2026-01-31T18:10:00Z");
+        Repository repository = new Repository();
+        repository.setId(7L);
+        repository.setProvider(provider);
+
+        service.applyThreadResolutions(
+                repository,
+                3,
+                new GitLabDiscussionSyncService.DiscussionRead(
+                        requestedAt,
+                        List.of(
+                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a1"), erased),
+                                new GitLabDiscussionSyncService.ThreadResolution(resolved("a2"), other))),
+                SCOPE_ID);
+
+        ArgumentCaptor<List<GitLabPullRequestReviewThreadProcessor.ThreadData>> threads = ArgumentCaptor.captor();
+        verify(threadProcessor)
+                .applyDiscussionRead(
+                        eq(repository), eq(3), eq(requestedAt), threads.capture(), eq(provider), eq(SCOPE_ID));
+        assertThat(threads.getValue())
+                .extracting(GitLabPullRequestReviewThreadProcessor.ThreadData::resolvedBy)
+                .containsExactly(null, reviewer);
+        verify(issueCommentProcessor, never()).findOrCreateUser(eq(erased), any());
+    }
+
+    private static GitLabPullRequestReviewThreadProcessor.ThreadData resolved(String discussion) {
+        return new GitLabPullRequestReviewThreadProcessor.ThreadData(
+                "gid://gitlab/Discussion/" + discussion,
+                true,
+                null,
+                "README.md",
+                1,
+                null,
+                null,
+                null,
+                null,
+                false,
+                null,
+                null);
     }
 
     @Test

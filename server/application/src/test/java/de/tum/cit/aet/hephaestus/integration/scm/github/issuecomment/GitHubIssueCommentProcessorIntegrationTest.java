@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHIssueCom
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
+import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -627,6 +628,58 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             // Verify comment is linked to the new issue
             assertNotNull(result.getIssue());
             assertThat(result.getIssue().getId()).isEqualTo(createdIssue.getId());
+        }
+
+        /** A stub names no erased person as assignee (#6188), in the session as in the database. */
+        @Test
+        void shouldAssignNoErasedPersonToAStub() {
+            long nativeId = 961_880_201L;
+            long erased = Objects.requireNonNull(jdbc.queryForObject(
+                    "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
+                    Long.class,
+                    nativeId,
+                    githubProvider.getId(),
+                    "erased-assignee"));
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                            + " VALUES (?,?,?,'','ERASED')",
+                    UUID.randomUUID(),
+                    githubProvider.getId(),
+                    Long.toString(nativeId));
+            GitHubIssueDTO issueDto = new GitHubIssueDTO(
+                    NEW_ISSUE_ID,
+                    NEW_ISSUE_ID,
+                    "node_id_" + NEW_ISSUE_ID,
+                    100,
+                    "New Issue from Comment Webhook",
+                    "Issue body",
+                    "open",
+                    null,
+                    "https://github.com/" + TEST_REPO_FULL_NAME + "/issues/100",
+                    0,
+                    Instant.now(),
+                    Instant.now(),
+                    null,
+                    false,
+                    null,
+                    List.of(new GitHubUserDTO(
+                            nativeId, nativeId, "erased-assignee", null, "https://github.com/erased", null, null)),
+                    Collections.emptyList(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+
+            Integer assigned = transactionTemplate.execute(status -> {
+                IssueComment comment = Objects.requireNonNull(processor.processWithParentCreation(
+                        createCommentDTO(TEST_COMMENT_ID, "Comment on new issue"), issueDto, createContext()));
+                return Objects.requireNonNull(comment.getIssue()).getAssignees().size();
+            });
+
+            assertThat(assigned).as("the session's stub names no assignee").isZero();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM issue_assignee WHERE user_id = ?", Long.class, erased))
+                    .isZero();
         }
 
         @Test

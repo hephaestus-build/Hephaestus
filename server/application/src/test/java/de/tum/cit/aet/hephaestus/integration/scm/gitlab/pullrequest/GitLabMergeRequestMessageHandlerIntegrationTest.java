@@ -594,7 +594,8 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
             erase(6L, reviewer);
             erase(NATIVE_AUTHOR_ID, assignee);
 
-            receive(loadPayload("merge_request.update.reviewers.derived"));
+            // A later version of the same hook, which the stored one cannot shadow as a redelivery.
+            receive(at("merge_request.update.reviewers.derived", "2026-01-31 19:06:00 +0100"));
 
             assertThat(links("pull_request_requested_reviewers", reviewer))
                     .as("the webhook asks the erased person for no review")
@@ -613,6 +614,65 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
                     .as("the sync asks the erased person for no review")
                     .isZero();
             assertThat(reviewerStates()).containsOnlyKeys("synced-approver");
+        }
+
+        /** A sync read that names an erased merger records no merger, and no merge fact changes (#6188). */
+        @Test
+        void shouldRecordNoErasedMergerFromASyncRead() throws Exception {
+            receive(loadPayload("merge_request.update.reviewers.derived"));
+            erase(NATIVE_AUTHOR_ID, mirrorUser(NATIVE_AUTHOR_ID));
+
+            Boolean changed = transactionTemplate.execute(status -> mergeRequestReadiness.fillUnknownMerge(
+                    pullRequestRepository
+                            .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
+                            .orElseThrow(),
+                    syncedUser(NATIVE_AUTHOR_ID, "ab12cde"),
+                    null,
+                    null,
+                    persistedId(savedProvider)));
+
+            assertThat(changed).as("an erased merger is no merge fact").isFalse();
+            assertThat(merger()).isNull();
+        }
+
+        /**
+         * The merge hook has no merger check of its own: the database refuses the erased merger that its upsert writes
+         * (#6188). The row is read before the commit, which wakes the restricted-identity sweep, so the sweep cannot
+         * have cleared it.
+         */
+        @Test
+        void shouldNameNoErasedMergerOnAMergeHook() throws Exception {
+            receive(loadPayload("merge_request.update.reviewers.derived"));
+            erase(NATIVE_AUTHOR_ID, mirrorUser(NATIVE_AUTHOR_ID));
+            String json =
+                    new ClassPathResource("gitlab/merge_request.merge.json").getContentAsString(StandardCharsets.UTF_8);
+            ObjectNode payload = (ObjectNode) objectMapper.readTree(json);
+            ((ObjectNode) payload.get("object_attributes"))
+                    .put("merge_user_id", NATIVE_AUTHOR_ID)
+                    .put("updated_at", "2026-01-31 19:10:00 +0100");
+            GitLabMergeRequestEventDTO merge = objectMapper.treeToValue(payload, GitLabMergeRequestEventDTO.class);
+
+            transactionTemplate.executeWithoutResult(status -> {
+                handleOnRoute(merge, Instant.now());
+                assertThat(jdbcTemplate.queryForObject(
+                                "SELECT updated_at = CAST(? AS timestamptz) FROM issue"
+                                        + " WHERE repository_id = ? AND number = ?",
+                                Boolean.class,
+                                "2026-01-31T18:10:00Z",
+                                savedRepo.getId(),
+                                MR2_IID))
+                        .as("the hook was applied")
+                        .isTrue();
+                assertThat(merger()).as("the hook names no merger").isNull();
+            });
+        }
+
+        private @Nullable Long merger() {
+            return jdbcTemplate.queryForObject(
+                    "SELECT merged_by_id FROM issue WHERE repository_id = ? AND number = ?",
+                    Long.class,
+                    savedRepo.getId(),
+                    MR2_IID);
         }
 
         private long mirrorUser(long nativeId) {
