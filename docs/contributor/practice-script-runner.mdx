@@ -190,7 +190,7 @@ The runner reviews by questions only when the brief supplies every relevant sour
 Otherwise, the review stops with `too-large`.
 A scan practice has no questions.
 
-An answer is `yes`, `no`, `open` or `inapplicable`, with a one-line finding and at least one citation.
+An answer is `yes`, `no`, `open` or `inapplicable`, with a one-line summary and at least one citation.
 A `no` names the change that makes it `yes` in `nextStep`. An `open` names the evidence that settles it.
 The host checks each answer as soon as it arrives:
 
@@ -201,7 +201,7 @@ The host checks each answer as soon as it arrives:
 An answer that is missing, incomplete or refused gets the practice's one correction.
 The next session names the refusal.
 A second such answer stops the review: `off-format` for a missing or incomplete answer, `unchecked-answer` for a refused one.
-Later sessions see only the checked findings and citations of earlier answers.
+Later sessions see only the checked summaries and citations of earlier answers.
 
 The first answer that is not `yes` ends the questions, and the host derives the outcome:
 
@@ -210,14 +210,20 @@ The first answer that is not `yes` ends the questions, and the host derives the 
 | All `yes` | `MET`, citing the lines of every answer |
 | `no` | `NOT_MET` with one problem: its basis is a duty whose `criterionQuote` is the question's text |
 | `open` | `COULD_NOT_DETERMINE`, with the question as the open question |
-| `inapplicable` at the first question, with a `prerequisite` quoted verbatim from the criteria | `DOES_NOT_APPLY`. The finding is `ruledOutBy`. |
+| `inapplicable` at the first question, with a `prerequisite` quoted verbatim from the criteria | `DOES_NOT_APPLY`. The summary is `ruledOutBy`. |
 | `inapplicable` at a later question, or without a verified prerequisite | `COULD_NOT_DETERMINE` |
 
 The derived result goes through `submit_result`'s own path, and admission checks it as any result.
-A refusal there stops the review with `unchecked-answer`.
+If the runner refuses the derived result, the review stops with `unchecked-answer`.
+If admission refuses it, the result stays the draft, and staging withholds it with the refusal code of admission.
+
+A `NOT_MET` that names a question says that the work lacks something.
+Thus, the absence rule of admission applies to it, through the source of each citation of its duty problem.
+If the capture of that source left out content, admission withholds the result with `source_unavailable` or `absence_unbounded`.
+The left-out content could hold the answer.
 
 For a trial, the stage request carries the answers, and the trial's report keeps them (`TrialReport` version 2).
-A stored answer keeps its key, answer, finding, next step, correction and the path and lines it cites.
+A stored answer keeps its key, answer, summary, next step, correction and the path and lines it cites.
 It keeps no quoted text.
 A version 1 report has no answers.
 Other reviews keep no answers.
