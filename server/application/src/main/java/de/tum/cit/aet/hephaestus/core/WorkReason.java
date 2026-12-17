@@ -64,6 +64,7 @@ public enum WorkReason {
     STALE_REVISION(Conclusion.CANCELLED),
     REQUEST_SETTLED(Conclusion.NOTHING_TO_DO),
     NOT_OWNER(Conclusion.WITHHELD),
+    DIVERTED(Conclusion.WITHHELD),
     EVENT_MISMATCH(Conclusion.WITHHELD),
     AUTHOR_NOT_CONSENTING(Conclusion.WITHHELD),
     AUTHOR_NOT_MEMBER(Conclusion.WITHHELD),
