@@ -287,6 +287,7 @@ function feedback(
 		groupSlug: practice.group.slug,
 		headline: text.headline,
 		id,
+		kind: "FEEDBACK",
 		nextStep: text.nextStep,
 		practiceName: practice.name,
 		practiceSlug: practice.slug,
@@ -389,6 +390,7 @@ const conversation: Conversation = {
 	lastAnswerAt: minutesAgo(3),
 	lastReadAt: minutesAgo(3),
 	latestSeq: 2,
+	scopeEpoch: 0,
 	threads: [],
 };
 

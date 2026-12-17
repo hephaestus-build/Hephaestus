@@ -187,6 +187,8 @@ import type {
 	NotReviewedScanReportItem,
 	PendingCardCommand,
 	PostedCard,
+	PracticePageCopyOnly,
+	PracticePageFeedback,
 	PreviewSupportShareResponse,
 	ReadResponse,
 	ReadSupportShareResponse,
@@ -1173,6 +1175,9 @@ export const getHostPairingResponseTransformer = async (
 const identityViewSchemaResponseTransformer = (data: any) => {
 	if (data.lastLoginAt) {
 		data.lastLoginAt = new Date(data.lastLoginAt);
+	}
+	if (data.linkedAt) {
+		data.linkedAt = new Date(data.linkedAt);
 	}
 	return data;
 };
@@ -2575,52 +2580,204 @@ export const getOwnDeliveredWorkFeedbackResponseTransformer = async (
 	return data;
 };
 
-const practicePageCleanWorkSchemaResponseTransformer = (data: any) => {
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-const feedbackCopySummarySchemaResponseTransformer = (data: any) => {
-	if (data.deadline) {
-		data.deadline = new Date(data.deadline);
-	}
-	return data;
-};
-
-const practicePageEvidenceSchemaResponseTransformer = (data: any) => {
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.recordedAt = new Date(data.recordedAt);
-	return data;
-};
-
-const practicePageFeedbackSchemaResponseTransformer = (data: any) => {
-	data.cleanWork = data.cleanWork.map((item: any) =>
-		practicePageCleanWorkSchemaResponseTransformer(item),
-	);
-	if (data.closedAt) {
-		data.closedAt = new Date(data.closedAt);
-	}
-	if (data.copy) {
-		data.copy = feedbackCopySummarySchemaResponseTransformer(data.copy);
-	}
-	data.evidence = data.evidence.map((item: any) =>
-		practicePageEvidenceSchemaResponseTransformer(item),
-	);
-	data.preparedAt = new Date(data.preparedAt);
-	if (data.readAt) {
-		data.readAt = new Date(data.readAt);
-	}
-	if (data.response) {
-		data.response = feedbackResponseSchemaResponseTransformer(data.response);
-	}
+const practicePageCardSchemaResponseTransformer = (data: any) => {
+	data = ((
+		value:
+			| ({
+					kind: "FEEDBACK" | "REPLACED";
+			  } & PracticePageFeedback)
+			| ({
+					kind: "COPY_ONLY";
+			  } & PracticePageCopyOnly),
+	) => {
+		if (value.kind === "FEEDBACK") {
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.removedAt) {
+									entry1.item.removedAt = new Date(entry1.item.removedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.recordedAt) {
+								entry1.recordedAt = new Date(entry1.recordedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.closedAt) {
+					value.closedAt = new Date(value.closedAt);
+				}
+			}
+			if (value) {
+				if (value.copy) {
+					if (value.copy.deadline) {
+						value.copy.deadline = new Date(value.copy.deadline);
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.removedAt) {
+									entry1.item.removedAt = new Date(entry1.item.removedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.recordedAt) {
+								entry1.recordedAt = new Date(entry1.recordedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.preparedAt) {
+					value.preparedAt = new Date(value.preparedAt);
+				}
+			}
+			if (value) {
+				if (value.readAt) {
+					value.readAt = new Date(value.readAt);
+				}
+			}
+			if (value) {
+				if (value.response) {
+					if (value.response.createdAt) {
+						value.response.createdAt = new Date(value.response.createdAt);
+					}
+				}
+			}
+		}
+		if (value.kind === "REPLACED") {
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.removedAt) {
+									entry1.item.removedAt = new Date(entry1.item.removedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.cleanWork) {
+					for (const entry1 of value.cleanWork) {
+						if (entry1) {
+							if (entry1.recordedAt) {
+								entry1.recordedAt = new Date(entry1.recordedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.closedAt) {
+					value.closedAt = new Date(value.closedAt);
+				}
+			}
+			if (value) {
+				if (value.copy) {
+					if (value.copy.deadline) {
+						value.copy.deadline = new Date(value.copy.deadline);
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.item) {
+								if (entry1.item.removedAt) {
+									entry1.item.removedAt = new Date(entry1.item.removedAt);
+								}
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.evidence) {
+					for (const entry1 of value.evidence) {
+						if (entry1) {
+							if (entry1.recordedAt) {
+								entry1.recordedAt = new Date(entry1.recordedAt);
+							}
+						}
+					}
+				}
+			}
+			if (value) {
+				if (value.preparedAt) {
+					value.preparedAt = new Date(value.preparedAt);
+				}
+			}
+			if (value) {
+				if (value.readAt) {
+					value.readAt = new Date(value.readAt);
+				}
+			}
+			if (value) {
+				if (value.response) {
+					if (value.response.createdAt) {
+						value.response.createdAt = new Date(value.response.createdAt);
+					}
+				}
+			}
+		}
+		if (value.kind === "COPY_ONLY") {
+			if (value) {
+				if (value.copy) {
+					if (value.copy.deadline) {
+						value.copy.deadline = new Date(value.copy.deadline);
+					}
+				}
+			}
+			if (value) {
+				if (value.item) {
+					if (value.item.removedAt) {
+						value.item.removedAt = new Date(value.item.removedAt);
+					}
+				}
+			}
+			if (value) {
+				if (value.preparedAt) {
+					value.preparedAt = new Date(value.preparedAt);
+				}
+			}
+		}
+		return value;
+	})(data);
 	return data;
 };
 
 export const getOwnPracticePageFeedbackResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnPracticePageFeedbackResponse> => {
-	data = data.map((item: any) => practicePageFeedbackSchemaResponseTransformer(item));
+	data = data.map((item: any) => practicePageCardSchemaResponseTransformer(item));
 	return data;
 };
 

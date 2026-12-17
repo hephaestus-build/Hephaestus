@@ -211,6 +211,7 @@ public class ConversationTurnContexts {
     Optional<Fetched> document(TurnAttempt turn, String path) {
         requireNoTransaction();
         Set<Long> repositories = new TreeSet<>();
+        boolean everySurface = everySurface(turn);
         var sources = new ConversationContextRequest.Sources() {
             @Override
             public void outlineDocument(long documentId, String file) {
@@ -221,6 +222,11 @@ public class ConversationTurnContexts {
             @Override
             public void repository(long repositoryId, String file) {
                 repositories.add(repositoryId);
+            }
+
+            @Override
+            public boolean everySurface() {
+                return everySurface;
             }
         };
         return ContextFolderPaths.requestedDocument(path)
@@ -315,6 +321,10 @@ public class ConversationTurnContexts {
                 .toList();
     }
 
+    private boolean everySurface(TurnAttempt turn) {
+        return turns.readsEverySurface(turn.workspaceId(), turn.turnId());
+    }
+
     private ZoneId zone(TurnAttempt turn) {
         return accounts.timeZone(turn.accountId()).orElse(AccountDirectory.DEFAULT_TIME_ZONE);
     }
@@ -322,6 +332,7 @@ public class ConversationTurnContexts {
     /** The turn's context documents, each time in them in the developer's zone ({@link ContextTimes}). */
     private Map<String, byte[]> build(
             TurnAttempt turn, UUID questionEntryId, ZoneId zone, List<ConversationBasis.Source> sources) {
+        boolean everySurface = everySurface(turn);
         Map<String, byte[]> built = contextBuilder.build(new ConversationContextRequest(
                 turn.workspaceId(),
                 turn.accountId(),
@@ -338,6 +349,11 @@ public class ConversationTurnContexts {
                     public void repository(long repositoryId, String file) {
                         sources.add(new ConversationBasis.Source(
                                 BasisSourceEdge.SourceKind.REPOSITORY, repositoryId, file));
+                    }
+
+                    @Override
+                    public boolean everySurface() {
+                        return everySurface;
                     }
                 }));
         Map<String, byte[]> local = new LinkedHashMap<>();

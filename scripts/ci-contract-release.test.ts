@@ -1338,6 +1338,7 @@ void test("the visual review never decides a gate, and a fork or bot branch gets
 	const gate = namedStep(stories, ["jobs", "webapp-stories"], "Evaluate stories checks");
 	assert.equal(gate.get("if"), "always()");
 	assert.deepEqual(Object.keys(asRecord(gate.toJSON(), "gate").env ?? {}).toSorted(), [
+		"DRAFT_TIER",
 		"LIGHT_TIER",
 		"STORYBOOK_TESTS",
 	]);

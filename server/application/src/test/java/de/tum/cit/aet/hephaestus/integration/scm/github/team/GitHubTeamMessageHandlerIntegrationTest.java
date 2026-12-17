@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
@@ -14,6 +15,8 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRep
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.integration.core.handler.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
@@ -21,12 +24,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.permission.TeamRepositoryPermissionRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
+import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.integration.scm.github.team.dto.GitHubTeamEventDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -47,6 +52,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private RepositoryObservationStore observations;
 
     @Autowired
     private GitHubTeamMessageHandler handler;
@@ -92,6 +100,10 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     // Repository access events read GitHub's current access; a plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
+    private final RepositoryAccessNarrowing readers = mock(RepositoryAccessNarrowing.class);
+
+    @Autowired
+    private IdentityProviderLookup providerLookup;
 
     private IdentityProvider gitProvider;
     private Organization testOrganization;
@@ -263,6 +275,29 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldEndTheSharedListingWhenReconciliationDropsATeamPermission() throws Exception {
+        Team team = storeFixtureTeam();
+        githubReportsRepositoryRole("pull");
+        applyInOneTransaction(loadPayload("team.repo.added_to_repository"));
+        var permission = storedPermission(team).orElseThrow();
+        long provider = required(gitProvider.getId());
+        var repository = repositoryRepository
+                .findByNativeIdAndProviderId(998279771L, provider)
+                .orElseThrow();
+        transactionTemplate.executeWithoutResult(status -> assertThat(observations.readersListed(
+                        required(repository.getId()), Instant.now(), repository.getReadersGeneration()))
+                .isTrue());
+
+        permissionRepository.delete(permission);
+
+        var current = repositoryRepository
+                .findByNativeIdAndProviderId(998279771L, provider)
+                .orElseThrow();
+        assertThat(current.getReadersListedAt()).isNull();
+        assertThat(current.getReadersGeneration()).isGreaterThan(repository.getReadersGeneration() + 1);
+    }
+
+    @Test
     void shouldGrantNothingWhenAnOldAdditionArrivesAfterTheAccessIsGone() throws Exception {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole(null);
@@ -283,6 +318,21 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
         // The team may still reach the repository through a parent team; the next sync reads the whole team.
         assertThat(storedPermission(team)).isPresent();
+    }
+
+    /**
+     * GitHub confirms the team lost the repository, and the mirror holds no permission row to delete. The repository's
+     * reader proof still ends, so a listing that names the team's members does not stand.
+     */
+    @Test
+    void shouldEndTheReaderProofWhenGitHubConfirmsATeamLostTheRepositoryWithoutAMirrorRow() throws Exception {
+        Team team = storeFixtureTeam();
+        githubReportsRepositoryRole(null);
+
+        applyInOneTransaction(loadPayload("team.repo.removed_from_repository"));
+
+        assertThat(storedPermission(team)).isEmpty();
+        verify(readers).recordRepositoryReadersStale(required(gitProvider.getId()), 998279771L);
     }
 
     @Test
@@ -345,6 +395,7 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 repositoryRepository,
                 permissionRepository,
                 accessReader,
+                new GitHubReaderRemovals(readers, repositoryRepository, providerLookup, observations),
                 deserializer,
                 transactionTemplate);
         accessHandler.dispatchTeamEvent(

@@ -294,6 +294,7 @@ export function turn(
 		createdAt: minutesBefore(1),
 		attempt: overrides.status === "QUEUED" ? 0 : 1,
 		maxAttempts: 2,
+		scopeEpoch: 0,
 		...overrides,
 	};
 }

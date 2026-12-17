@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agent.config.MentorReviewRouteAdapter;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -48,7 +49,7 @@ class MentorReviewCallAdapterTest {
     private static final long WORKSPACE = 3L;
     private static final UUID ATTEMPT = UUID.fromString("2d0b4f8e-5a3c-4f3b-9a51-0c7d6e9f1b22");
     private static final Instant DEADLINE = Instant.parse("2026-12-06T10:10:00Z");
-    private static final FrozenRoute ROUTE = FrozenRoute.workspace(WORKSPACE, 11L, 12L);
+    private static final FrozenRoute ROUTE = FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L);
     private static final SealedReviewRef REVIEW = new SealedReviewRef(
             WORKSPACE, UUID.fromString("8a3f0f4c-7d0e-4c55-9d43-1b2d9f2f4a10"), UUID.randomUUID(), "admission");
     private static final ReviewScope SCOPE = new ReviewScope.Personal(7L);
@@ -224,11 +225,17 @@ class MentorReviewCallAdapterTest {
     }
 
     /**
-     * With "Provider default", or on the Messages API, no effort of the call lowers the model's reasoning: a lean call
-     * would be cut the same way, so it answers cut and makes no call.
+     * With "Provider default", at the effort none already, or on the Messages API, no effort of the call lowers the
+     * model's reasoning: a lean call would be cut the same way, so it answers cut and makes no call.
      */
     @ParameterizedTest
-    @CsvSource({"OPENAI_COMPLETIONS, ", "OPENAI_RESPONSES, ", "ANTHROPIC_MESSAGES, HIGH"})
+    @CsvSource({
+        "OPENAI_COMPLETIONS, ",
+        "OPENAI_RESPONSES, ",
+        "OPENAI_COMPLETIONS, NONE",
+        "OPENAI_RESPONSES, NONE",
+        "ANTHROPIC_MESSAGES, HIGH"
+    })
     void shouldMakeNoLeanCallWhenNoEffortLowersTheReasoning(LlmApiProtocol protocol, @Nullable ReasoningEffort effort) {
         routed(protocol, true, effort);
 

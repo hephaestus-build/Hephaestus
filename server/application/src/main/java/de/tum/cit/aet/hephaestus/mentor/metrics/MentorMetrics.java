@@ -9,6 +9,23 @@ public final class MentorMetrics {
     public static final String AUTHORITY_BUSY = "mentor.authority.busy";
 
     /**
+     * Seconds since the oldest mentor review work of a stage began to wait, by {@code stage}: {@code event}, a sealed
+     * review whose event the intake has not opened, and {@code attempt}, a queued review attempt that no runner has
+     * claimed. 0 when none waits, NaN before the first read. A failed read keeps the last value and
+     * counts as {@link #REVIEW_WAITING_READ_FAILED}.
+     */
+    public static final String REVIEW_WAITING = "mentor.review.waiting";
+
+    /** Reads of {@link #REVIEW_WAITING} that failed: the gauge then shows the last value that a read gave. */
+    public static final String REVIEW_WAITING_READ_FAILED = "mentor.review.waiting.read.failed";
+
+    /** Sealed reviews that the review intake took, by {@code disposition} and {@code reason}. */
+    public static final String REVIEW_EVENT = "mentor.review.event";
+
+    /** Review requests that ended, by {@code state}, {@code end_reason} and the {@code work} outcome code. */
+    public static final String REVIEW_REQUEST_ENDED = "mentor.review.request.ended";
+
+    /**
      * A step of the mentor's review pass that failed for one owner, by {@code step}: {@code intake}, {@code timeouts},
      * {@code run} or {@code team}. The next pass runs the step again.
      */

@@ -134,8 +134,10 @@ de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.ownedAmong([L
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.redactWithCopies([Ljava.util.UUID;, [Ljava.util.UUID;, java.lang.String, boolean, boolean, boolean)
 de.tum.cit.aet.hephaestus.conversation.ConversationEntryRepository.unredactedAmong([Ljava.util.UUID;)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.findMemberWorkspaceIds(long)
+de.tum.cit.aet.hephaestus.conversation.ConversationRepository.holdsExclusively(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.lockScope(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.shareHistory(java.lang.String)
+de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryLockScope(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRepository.tryShare(java.lang.String)
 de.tum.cit.aet.hephaestus.conversation.ConversationRetentionSweeper
 de.tum.cit.aet.hephaestus.conversation.ConversationTurnRepository.commitWithoutFlushWait()
@@ -466,7 +468,8 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullReq
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.deleteEmptyReconciled(long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.lockByNativeIdAndProviderId(long, long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.clearReadersListed(long)
-de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.invalidateReaderListings(long, java.util.List, boolean)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant, long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.restrictPublicAccess(long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.count()
@@ -542,6 +545,8 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorPlaceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewPass
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaiting
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewWaitingRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamOwnerRepository

@@ -14,19 +14,23 @@ It can also export a practice as [practice files](/user/practice-files), check a
 A new practice starts as a draft.
 The client can put it in use only after a trial of the current draft version returns a result.
 If you see `TRIAL_REQUIRED`, run `try_practice` on that version and wait for the result.
-For a practice in use, a change to the criteria saves the whole edit as a proposal.
+For a practice in use, a change to the criteria, the name or **Why it matters** saves the whole edit as a proposal.
+The reviewer reads all three. Other guidance can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
+To try a draft on a team's board, you must belong to that team.
+A board practice reviews a team's boards only when the team's review setup offers it.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.
 To stop it, set it to reviewed by nobody. It stays in use.
 A practice in use cannot become a draft again.
 The client never reads observations, feedback, conversations or secrets.
 A practice export can include the practice's own script file.
-For a trial that its admin started, the client reads the status, the reasons and the outcome.
-It also reads the problems, with their cited paths, lines and quoted work, but only when every person to whom the review attributes the work chose **Cloud**.
-For a team's submitted board, a team AI rule must permit it instead.
+For a trial you started, the client reads the status and the reasons.
+For a team's board, it reads the outcome, problems and citations only while you belong to the team and the course permits AI review of team work.
+For a pull request, merge request or issue, the client reads the outcome.
+It also reads the problems, with their cited paths, lines and quoted work, only when every person to whom the review attributes the work chose **Cloud**.
 A trial records no observation and sends no feedback.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue, timing and health tools.
@@ -63,7 +67,8 @@ Instance admin access without a membership does not count.
    claude mcp add --transport http hephaestus https://<instance host>/api/workspaces/<workspace slug>/mcp
    ```
 
-2. Start the client's sign-in. The client opens a browser.
+2. Start the client's sign-in. In Claude Code, type `/mcp`, select the server, then select **Authenticate**. The client opens a browser.
+   The client must identify itself with a client metadata document. Hephaestus does not register clients itself.
 3. Sign in to Hephaestus if you are not signed in.
 4. Read the consent page. It shows the host that publishes the client's metadata, the name that the client gives itself, the workspace, and what the client may read and change.
 5. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
@@ -102,7 +107,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, review status, review health, the review queue, and review timing. |
-| `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or team board, and read what the trial found. |
+| `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or a board of your team, and read what the trial found. |
 
 The client asks for its scopes, and the consent page lists each one.
 A client that you allowed only to read asks again when it first tries a change.
@@ -129,7 +134,9 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
   `DOES_NOT_APPLY` means that a fact in the evidence excludes the practice from this work. This is a result, so do not run the trial again for it.
   `COULD_NOT_DETERMINE` means that the evidence cannot answer a question that matters.
 - **Next step.** When a trial ends without an outcome, `stopReason` and `withheldReason` say why, and `nextStep` says what to do. No reason judges the work.
-- **Withheld detail.** When `detailWithheld` is true, the problems and citations stay out of the result. The outcome still goes out.
+- **Withheld detail.** When `detailWithheld` is true, the problems and citations stay out of the result.
+  For a pull request, merge request or issue, the outcome still goes out.
+  For a team's board that you may not read, the outcome and the reason stay out too: `withheldReason` is `RESULT_WITHHELD`, and `nextStep` is `WITHHELD`.
 
 To try a practice on a team's board, give the board's item id. The board's `versionId` is optional. Without it, the trial reads the newest submitted version that can still be read.
 `practiceVersionId` still names the practice version to try, such as a draft or a proposal. Without it, the trial runs the current version.

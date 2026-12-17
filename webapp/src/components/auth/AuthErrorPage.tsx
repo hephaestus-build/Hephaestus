@@ -46,15 +46,30 @@ const ERROR_COPY = new Map<string, { title: string; description: string }>([
 				"An instance admin blocked this account, so it cannot sign in. Ask your instance admin to unblock it.",
 		},
 	],
+	[
+		"identity_processing_suppressed",
+		{
+			title: "This account cannot be connected",
+			description:
+				"An erasure request prevents us from connecting this account. Ask your instance admin for help.",
+		},
+	],
+	[
+		"provider_already_linked",
+		{
+			title: "Another account is already connected",
+			description:
+				"Disconnect the current account for this service in User settings before connecting a different one.",
+		},
+	],
 	["already_linked", ALREADY_CONNECTED],
 	["identity_already_linked", ALREADY_CONNECTED],
 	[
 		"link_requires_auth",
 		{
-			// Slack and Outline are both link-only: they can only be attached to an existing session.
 			title: "Sign in before connecting that account",
 			description:
-				"Open Hephaestus, sign in as you usually do, then connect Slack or Outline from User settings.",
+				"Open Hephaestus, sign in as you usually do, then connect the account from User settings.",
 		},
 	],
 	[

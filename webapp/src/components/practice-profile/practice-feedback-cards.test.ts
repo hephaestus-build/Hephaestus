@@ -50,6 +50,7 @@ const evidence = (n: number, recordedAt: string): PracticePageEvidence => ({
 });
 
 const feedback: PracticePageFeedback = {
+	kind: "FEEDBACK",
 	unverifiedHistory: false,
 	copy: null,
 	id: "f1",

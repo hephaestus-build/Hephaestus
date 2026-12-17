@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.agent.sandbox.claim.ConversationSandboxRevocati
 import de.tum.cit.aet.hephaestus.agent.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.conversation.ConversationContextFence;
+import de.tum.cit.aet.hephaestus.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLeaseLostException;
 import de.tum.cit.aet.hephaestus.conversation.ConversationLedgerEvents;
@@ -636,7 +637,10 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var idleSourceCopy = sandbox(source);
         var query = new ConversationEntryService.SearchQuery(
                 null, ConversationEntryService.SearchScope.ALL, null, null, 20);
-        var hits = held.read(activeRun, turn -> entries.search(workspaceId, turn.conversationId(), query));
+        var hits = held.read(
+                activeRun,
+                turn -> entries.search(
+                        workspaceId, turn.conversationId(), query, Set.of(ConversationEntry.Surface.values())));
         assertThat(hits).anyMatch(hit -> hit.entryId().equals(removed.getId()));
 
         var mapper = beans.getBean(ObjectMapper.class);

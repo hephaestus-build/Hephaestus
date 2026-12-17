@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.servlet.http.Cookie;
@@ -18,11 +19,13 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.preauth.PreAuthenticatedAuthenticationToken;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
@@ -58,25 +61,83 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 for (RequestMethod method : methods) {
                     if (method == RequestMethod.OPTIONS) continue;
                     String path = pattern.replaceAll("\\{[^}]+}", "anonymous-probe");
-                    var request = new MockHttpServletRequest(method.name(), path);
-                    request.setServletPath(path);
-                    var chain = filterChains.stream()
-                            .filter(candidate -> candidate.matches(request))
-                            .findFirst()
-                            .orElseThrow();
-                    var authorization = chain.getFilters().stream()
-                            .filter(AuthorizationFilter.class::isInstance)
-                            .map(AuthorizationFilter.class::cast)
-                            .findFirst()
-                            .orElseThrow();
-                    var result = authorization.getAuthorizationManager().authorize(() -> anonymous, request);
-                    if ((result == null || result.isGranted()) && !AnonymousEndpointAllowlist.HANDLERS.contains(name)) {
+                    if (allows(method, path, anonymous) && !AnonymousEndpointAllowlist.HANDLERS.contains(name)) {
                         violations.add(method + " " + pattern + " -> " + name);
                     }
                 }
             }
         });
         assertThat(violations).isEmpty();
+    }
+
+    // Independent of the chain so a new exemption must also be justified here.
+    private static final Set<String> HOST_WITHOUT_TOKEN = Set.of(
+            // The editor has no session when it asks to pair.
+            "POST /api/host/pairings",
+            // Member approval and the PKCE verifier authorize redemption.
+            "POST /api/host/pairings/{pairingId}/session",
+            // The refresh secret renews a session even after the access token expires.
+            "POST /api/host/session/refresh",
+            // The refresh secret identifies and ends the session.
+            "POST /api/host/session/logout");
+
+    @Test
+    void shouldRequireExactlyOneScopeOnEveryHostRouteExceptPairingAndSessionManagement() {
+        var unscoped = new PreAuthenticatedAuthenticationToken("host", null, List.of());
+        var exempt = new HashSet<String>();
+        var scoped = new HashSet<String>();
+        for (var mapping : handlers.getHandlerMethods().keySet()) {
+            for (String pattern : mapping.getPatternValues()) {
+                if (!pattern.matches("/api/(workspaces/[^/]+/)?host(/.*)?")) continue;
+                var methods = new HashSet<>(mapping.getMethodsCondition().getMethods());
+                assertThat(methods).as(pattern).isNotEmpty();
+                if (methods.contains(RequestMethod.GET)) methods.add(RequestMethod.HEAD);
+                String path = pattern.replaceAll("\\{[^}]+}", "scope-probe");
+                for (var method : methods) {
+                    String route = method + " " + pattern;
+                    if (HOST_WITHOUT_TOKEN.contains(route)) {
+                        exempt.add(route);
+                        assertThat(allows(method, path, unscoped)).as(route).isTrue();
+                        continue;
+                    }
+                    scoped.add(route);
+                    assertThat(allows(method, path, unscoped)).as(route).isFalse();
+                    var grants = new HashSet<HostScope>();
+                    for (var scope : HostScope.values()) {
+                        var token = new PreAuthenticatedAuthenticationToken(
+                                "host", null, List.of(new SimpleGrantedAuthority("SCOPE_" + scope.value())));
+                        boolean allowed = allows(method, path, token);
+                        if (method == RequestMethod.HEAD) {
+                            assertThat(allowed).as(route).isEqualTo(allows(RequestMethod.GET, path, token));
+                        }
+                        if (allowed) grants.add(scope);
+                    }
+                    assertThat(grants).as(route).hasSize(1);
+                }
+            }
+        }
+        assertThat(exempt).containsExactlyInAnyOrderElementsOf(HOST_WITHOUT_TOKEN);
+        assertThat(scoped)
+                .contains("GET /api/host/teams", "HEAD /api/host/teams")
+                .anyMatch(route -> route.startsWith("POST /api/workspaces/"));
+    }
+
+    private boolean allows(RequestMethod method, String path, Authentication token) {
+        var request = new MockHttpServletRequest(method.name(), path);
+        request.setServletPath(path);
+        var authorization =
+                filterChains.stream()
+                        .filter(chain -> chain.matches(request))
+                        .findFirst()
+                        .orElseThrow()
+                        .getFilters()
+                        .stream()
+                        .filter(AuthorizationFilter.class::isInstance)
+                        .map(AuthorizationFilter.class::cast)
+                        .findFirst()
+                        .orElseThrow();
+        var result = authorization.getAuthorizationManager().authorize(() -> token, request);
+        return result == null || result.isGranted();
     }
 
     @Test

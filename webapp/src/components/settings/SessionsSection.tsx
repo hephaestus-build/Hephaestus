@@ -123,7 +123,6 @@ const SESSION_ICONS = {
 const SCOPE_TEXT: Record<string, string> = {
 	"host:submit": "submit work",
 	"host:feedback:read": "read feedback",
-	"host:mentor:converse": "talk with the mentor",
 };
 
 function describeScopes(scopes: string[]): string | undefined {

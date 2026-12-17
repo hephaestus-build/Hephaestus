@@ -72,7 +72,7 @@ class PracticeProfileOneReaderArchitectureTest extends HephaestusArchitectureTes
                 .map(JavaClass::getSimpleName)
                 .distinct()
                 .toList();
-        assertThat(callers).containsExactlyInAnyOrder("PracticePageFeedbackService", "ProfileFeedbackQuery");
+        assertThat(callers).containsExactlyInAnyOrder("PracticePageWords", "ProfileFeedbackQuery");
 
         var projectionReaders = classes.stream()
                 .flatMap(type -> type.getMethodCallsFromSelf().stream())

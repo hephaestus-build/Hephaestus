@@ -844,12 +844,32 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 scenario.workspace().getId(),
                 other.getId());
         var operator = new Scenario(scenario.workspace(), other, scenario.practice(), scenario.item());
-        boolean privateDestination = destination != FeedbackDestination.ON_WORK;
         var list = get(operator, "/practices/reviews/feedback?reviewId=" + result.getReviewId())
                 .expectStatus()
                 .isOk()
-                .expectBody()
-                .jsonPath("$.content[0].id")
+                .expectBody();
+        if (destination == FeedbackDestination.CONVERSATION) {
+            list.jsonPath("$.totalElements").isEqualTo(0).jsonPath("$.content").isEmpty();
+            get(operator, "/practices/reviews/feedback/" + feedbackId)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+            get("/conversation/entries")
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.content[0].id")
+                    .isEqualTo(message.toString())
+                    .jsonPath("$.content[0].text")
+                    .isEqualTo(body);
+            get(operator, "/conversation/entries/" + message + "/thread")
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+            return;
+        }
+        boolean privateDestination = destination != FeedbackDestination.ON_WORK;
+        list.jsonPath("$.content[0].id")
                 .isEqualTo(feedbackId.toString())
                 .jsonPath("$.content[0].textHidden")
                 .isEqualTo(privateDestination);
@@ -891,19 +911,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                     .expectBody()
                     .jsonPath("$")
                     .isEmpty();
-        } else if (destination == FeedbackDestination.CONVERSATION) {
-            get("/conversation/entries")
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.content[0].id")
-                    .isEqualTo(message.toString())
-                    .jsonPath("$.content[0].text")
-                    .isEqualTo(body);
-            get(operator, "/conversation/entries/" + message + "/thread")
-                    .expectStatus()
-                    .isNotFound()
-                    .expectBody(Void.class);
         }
     }
 

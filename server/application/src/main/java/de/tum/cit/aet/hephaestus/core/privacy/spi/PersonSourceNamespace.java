@@ -16,11 +16,16 @@ public record PersonSourceNamespace(String providerType, String serverUrl) {
             throw new IllegalArgumentException("A source namespace requires its exact provider type and origin");
     }
 
+    /** These identities belong to a person without a workspace source or a team key. */
+    public static boolean memberOnly(String kind) {
+        return "FIGMA".equals(kind);
+    }
+
     public static Optional<PersonSourceNamespace> from(String kind, @Nullable String configuredUrl) {
+        if (memberOnly(kind)) return Optional.empty();
         String url = switch (kind) {
             case "GITHUB", "GITLAB", "OUTLINE" -> configuredUrl;
             case "SLACK" -> "https://slack.com";
-            case "FIGMA" -> null; // No workspace source or mirrored people (ADR 0185).
             default -> throw new IllegalArgumentException("Unsupported source provider type");
         };
         return Optional.ofNullable(url).map(value -> new PersonSourceNamespace(kind, value));
