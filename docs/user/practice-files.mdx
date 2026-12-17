@@ -189,6 +189,40 @@ REVIEW FOCUS: each changeset is a release note for an operator or a user.
 | `reviewedBy` | **Reviewed by** (`by`, `humanReason`, `limits`) | Required. Without `limits`, there are none. |
 | `lineNotes` | Line notes | `false` |
 | `scan` | Scan settings | The practice has no scan. |
+| `questions` | None. The practice editor keeps them as they are ([Ask questions](#ask-questions)). | The practice asks no questions. |
 | `guidance` | **Why it matters** (`whyItMatters`), **What good looks like** (`whatGoodLooksLike`), **Going well** (`goingWell`), and the description of the visual (`visualAlt`) | No guidance text. `visualAlt` is required with `visual.svg`. |
 
 Hephaestus refuses a key that is not in this table, and a `format` that it does not know.
+
+## Ask questions
+
+A practice can ask one to three questions about the work, in order.
+Give each question a `key` and one line of `text`:
+
+```yaml
+questions:
+  - { key: names-goal, text: Does the description name the goal of the change? }
+  - { key: names-check, text: Does the description say how the change was checked? }
+```
+
+Write each question so that yes means the work does what the practice asks.
+A key has lowercase letters, digits and hyphens. Each key is unique in its practice.
+
+Hephaestus asks each question on its own and checks the answer against the lines that it cites.
+The first answer that is not yes decides the outcome:
+
+| Answer | Outcome |
+| --- | --- |
+| Every question is answered yes | Met |
+| A question is answered no | Not met. The problem names that question as what the work misses. |
+| A question stays open | Could not determine |
+| The first question shows that the work lacks what the criteria require before the practice applies | Does not apply. The answer must quote those words of the criteria. Otherwise, the outcome is Could not determine. |
+
+When an answer fails its check, Hephaestus asks again once for the whole practice.
+When a second answer fails, the review ends without a result for the practice, and shows **Answer failed its check**.
+Every source that the practice reads must fit whole in the review. If one does not, the review ends without a result.
+A practice that scans files cannot ask questions.
+
+A change to the questions is a change to what the practice judges, so it makes a new version.
+`get_practice_trial` gives each answer, and whether it needed the second attempt.
+It gives the finding and the cited lines of each answer under the same rules as the problems of the trial.
