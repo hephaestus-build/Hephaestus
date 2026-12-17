@@ -370,10 +370,10 @@ Hephaestus never sends an open question as feedback.
 | **Feedback** | Guidance that Hephaestus writes from observations for a developer. | message, feedbacks |
 | **Practice feedback** | The full name for feedback when the surrounding text does not establish its context. | message, AI feedback, feedback item, ledger unit, AI mentoring, AI code review |
 | **Destination** | Where feedback is intended to appear: on the work, on the practice page, or in conversation. | channel, location, surface |
-| **Delivery** | Whether feedback is awaiting approval, ready, delivered, withheld, rejected, replaced, failed or unconfirmed. | surface |
+| **Delivery** | Whether feedback is ready, delivered, withheld, replaced, failed or unconfirmed. Feedback stored under Approve first can also read awaiting approval or rejected. | surface |
 | **Partly delivered** | At least one copy appeared on the work, while another copy failed or is not confirmed yet. Admins see it in its own row beside the delivered feedback. A copy that was withheld beside a posted one is not this case: that feedback reads Delivered. | delivered, partial delivery |
 | **Copy** | One appearance of feedback: a summary, line note, file note or conversation answer. | placement |
-| **Decision** | An admin action on feedback: approve, reject, withdraw or restore. |  |
+| **Decision** | An admin action on feedback: withdraw or restore. A stored approve or reject decision stays as history. |  |
 | **Response** | The developer's answer to feedback. Resolution and usefulness are separate dimensions. |  |
 | **Disagreement** | A response that says the feedback is wrong. It can carry a note. Only the developer reads it. | dispute, disputed |
 | **Withdrawn** | Feedback that an admin removed from the developer's practice page because its words were wrong. | deleted, retracted, invalidated |
@@ -412,6 +412,7 @@ Removing a usefulness answer does not remove the developer's disagreement.
 | **Blocked account** | An account that an instance admin blocked. It has no sessions and cannot sign in until an instance admin unblocks it. | suspended account, banned, deactivated |
 | **Member** | An account with membership in a workspace. |  |
 | **Identity** | A provider login linked to an account. |  |
+| **Figma account** | A sign-in identity that Hephaestus recognizes by its Figma user ID. Use **Continue with Figma** for sign-in and **Connect Figma** to add it to an existing account. | Figma handle as an identifier |
 | **Review setup** | Proposed (ADR 0165, ADR 0167): a named choice of practices for one kind of work and one audience. Each review keeps a copy of the setup that it used. | review template, rubric |
 | **Team project** | Proposed (ADR 0165): members of one workspace and the work they share. Its current members can read that work's reviews. A provider team is a different thing. |  |
 | **Team project join link** | A link that a workspace admin makes for one team project. It stops working 30 days after it was made. A signed-in person who has it joins that team by their own act. A person who is not a member of the workspace becomes one, with the member role. This does not apply where the workspace's members come from a GitHub or GitLab member list. An admin's removal of a person from the workspace refuses their join through every link that existed at the removal. A removal from one team refuses only that team's older link. | team invite, team code |

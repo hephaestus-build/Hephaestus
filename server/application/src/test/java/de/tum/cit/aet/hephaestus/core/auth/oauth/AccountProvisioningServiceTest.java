@@ -14,6 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
@@ -103,7 +104,8 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
                 Clock.fixed(NOW, ZoneOffset.UTC),
                 events,
                 writeFence,
-                people);
+                people,
+                AuthPropertiesFixture.defaults());
     }
 
     @Test
@@ -471,10 +473,17 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
         provider.setRegistrationId("figma");
         provider.setBaseUrl("https://figma.example");
         when(loginProviderRepository.findByRegistrationId("figma")).thenReturn(Optional.of(provider));
+        when(gitProviderRegistry.findProviderId("FIGMA", "https://figma.example"))
+                .thenReturn(Optional.of(PROVIDER_ID));
         when(writeFence.holdForWrite(List.of(new PersonIdentity(PROVIDER_ID, "42", null))))
                 .thenReturn(false);
         assertThatThrownBy(() ->
                         service.resolveOrProvision("figma", "42", principal(), AuthIntentCookie.Intent.link(42L, null)))
+                .isInstanceOfSatisfying(
+                        OAuth2AuthenticationException.class,
+                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo("identity_processing_suppressed"));
+        assertThatThrownBy(() ->
+                        service.resolveOrProvision("figma", "42", new LinkedAccountPrincipal("42", "Alice"), null))
                 .isInstanceOfSatisfying(
                         OAuth2AuthenticationException.class,
                         ex -> assertThat(ex.getError().getErrorCode()).isEqualTo("identity_processing_suppressed"));

@@ -86,7 +86,7 @@ public class LoginProvider {
 
         /** Whether a person can sign in through the type, so that a provider of it keeps an instance open. */
         public boolean signsIn() {
-            return this == GITHUB || this == GITLAB || this == OIDC;
+            return this == GITHUB || this == GITLAB || this == OIDC || operatorPinned();
         }
 
         public static Set<ProviderType> signingIn() {

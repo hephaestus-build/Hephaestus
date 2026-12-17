@@ -283,6 +283,11 @@ await test("selects the tooling scope for the Figma plugin, whose gates and test
 	]);
 	const globs = await filterGlobs("tooling");
 	assert.ok(globs.includes("figma-plugin/**"), "the CI tooling filter must run the plugin's gates");
+	const webapp = await filterGlobs("webapp");
+	for (const file of ["figma-plugin/src/review-view.ts", "figma-plugin/src/ui.html"]) {
+		assert.deepEqual(scopesFor([file]), ["agents", "webapp"], file);
+		assert.ok(webapp.includes(file), file);
+	}
 });
 
 await test("selects the tooling scope for the evals, whose tests run with the tooling", async () => {

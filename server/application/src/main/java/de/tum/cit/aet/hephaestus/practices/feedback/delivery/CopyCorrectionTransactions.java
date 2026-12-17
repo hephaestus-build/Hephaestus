@@ -100,7 +100,7 @@ public class CopyCorrectionTransactions {
         if (visibility.withdrawn(workspaceId, feedbackId)
                 || copies.incorrectCopyIds(workspaceId, feedbackId).contains(copyId))
             return CorrectionAdmission.SKIPPED;
-        var check = store.check(row, true);
+        var check = store.check(row);
         if (check.allowed()) return CorrectionAdmission.ADMITTED;
         copies.refuseRestore(
                 workspaceId,

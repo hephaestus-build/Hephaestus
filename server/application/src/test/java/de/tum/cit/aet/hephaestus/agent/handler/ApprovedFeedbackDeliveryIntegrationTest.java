@@ -26,13 +26,13 @@ class ApprovedFeedbackDeliveryIntegrationTest extends AbstractFeedbackIntegratio
                 workspace.getId(),
                 parent.getId(),
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The context changed.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "The context changed."));
         assertThat(sends.findById(parent.getId()).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.RETRACT);
         decisionService.decide(
                 workspace.getId(),
                 parent.getId(),
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "The basis is confirmed.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "The basis is confirmed."));
         assertThat(decisions.findByWorkspaceIdAndFeedbackIdOrderByDecidedAtDescIdDesc(
                         workspace.getId(), parent.getId()))
                 .hasSize(2);

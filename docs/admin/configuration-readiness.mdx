@@ -89,17 +89,30 @@ It needs at least 32 printable, non-space ASCII characters, and must differ from
 
 `auth.state-cookie-key` checks `HEPHAESTUS_AUTH_STATE_COOKIE_KEY`, a Base64-encoded 32-byte key that seals the OAuth state.
 `auth.login-provider` checks that at least one GitHub, GitLab or OpenID Connect sign-in provider is enabled in the provider catalog of the instance.
+A Figma provider satisfies it only while `config.figma.allowAccountCreation` is `true`.
+With that setting off, nobody can create the first account with Figma.
 Environment provider entries only seed the catalog.
-Slack, Outline, and Figma only link accounts, so they do not satisfy this check.
+Slack and Outline only link accounts, so they do not satisfy this check.
 
-### Link a Figma account
+### Sign in with Figma [#link-a-figma-account]
 
 Set `config.figma.oauthClientId` in the Helm values.
 Add `FIGMA_OAUTH_CLIENT_SECRET` to the release Secret and upgrade the release.
+
 In **Instance administration** under **Login providers**, copy the redirect URI for Figma.
 Register that URI in the Figma app with the scopes `current_user:read`, `file_content:read`, and `file_versions:read`.
 If two instances use the same app, register the URI from each instance.
+Only the instance app signs people in.
+
+By default, people must first connect Figma in [User settings](../user/user-settings#connected-accounts).
+To let people create an account when they first sign in with Figma, set `config.figma.allowAccountCreation` to `true` and upgrade the release.
+This setting applies only to Figma.
+Setting it back to `false` keeps sign-in available to connected accounts.
+
 After the first start, edit the credentials or disable the provider in **Login providers**.
+If you disable the provider, Hephaestus keeps the connections. People who use only Figma cannot sign in until you enable it again.
+You cannot disable or delete the last enabled sign-in provider.
+A Figma provider counts as a sign-in provider while account creation is on, or while an active account has connected Figma.
 
 ### Recent sign-in for sensitive actions
 

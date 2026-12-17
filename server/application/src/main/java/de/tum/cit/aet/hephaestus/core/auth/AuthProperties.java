@@ -87,6 +87,25 @@ public record AuthProperties(
                         .toList();
     }
 
+    /**
+     * Whether the operator allows a first sign-in through the provider to create an account. Read at every sign-in, not
+     * only when the provider is seeded.
+     */
+    public boolean allowsAccountCreation(LoginProvider provider) {
+        var seed = loginProviders.get(provider.getRegistrationId());
+        return seed != null && seed.type() == provider.getType() && seed.allowAccountCreation();
+    }
+
+    /**
+     * Whether a person with no account can sign in through the provider. A provider of a type that links directly
+     * (Figma) only signs in a connected account, unless the operator allows it to create one. Readiness counts
+     * a provider by this rule.
+     */
+    public boolean canSignInFirstAccount(LoginProvider provider) {
+        var type = provider.getType();
+        return type != null && type.signsIn() && (!type.linksDirectly() || allowsAccountCreation(provider));
+    }
+
     /** Public API URLs use the configured API origin, never a request Host or forwarded host. */
     public String apiBaseUrl() {
         return UriComponentsBuilder.fromUri(issuer)
@@ -118,7 +137,8 @@ public record AuthProperties(
             @DefaultValue("") String baseUrl,
             @DefaultValue("") String clientId,
             @DefaultValue("") String clientSecret,
-            @DefaultValue("") String displayName) {
+            @DefaultValue("") String displayName,
+            @DefaultValue("false") boolean allowAccountCreation) {
         /** Incomplete credentials must not expose a login provider that cannot exchange tokens. */
         public boolean configured() {
             return !isBlank(clientId) && !isBlank(clientSecret);

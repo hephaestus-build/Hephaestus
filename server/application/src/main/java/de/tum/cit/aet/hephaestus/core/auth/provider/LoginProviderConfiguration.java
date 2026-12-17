@@ -41,7 +41,8 @@ public class LoginProviderConfiguration {
                 scmEndpoints,
                 secrets,
                 oidcDiscovery,
-                app.registration(seed == null ? null : seed.baseUrl()));
+                app.registration(seed == null ? null : seed.baseUrl()),
+                authProperties);
     }
 
     @Bean

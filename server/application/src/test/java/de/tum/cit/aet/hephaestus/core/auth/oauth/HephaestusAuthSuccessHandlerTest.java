@@ -40,10 +40,13 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -193,7 +196,8 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
     @EnumSource(
             value = Account.Status.class,
             names = {"BLOCKED", "DELETING", "DELETED"})
-    void nonActiveAccountIsRefusedAtLoginWithNoCookie(Account.Status status) throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void nonActiveAccountIsRefusedAtLoginWithNoCookie(Account.Status status, CapturedOutput output) throws Exception {
         Account account = account(status);
         when(provisioningService.resolveOrProvision(any(), any(), any(), any())).thenReturn(provision(account, false));
 
@@ -205,6 +209,10 @@ class HephaestusAuthSuccessHandlerTest extends BaseUnitTest {
         assertThat(response.getRedirectedUrl()).isEqualTo("/auth/error?code=account_inactive");
         // A refused login must NOT be audited as a successful LOGIN.
         verify(authEventWriter, never()).write(any());
+        // The refusal leaves a server-side signal that names the account and its status, and nothing else.
+        assertThat(output.getAll())
+                .contains("auth.success: rejecting login for non-ACTIVE accountId=42 status=" + status)
+                .doesNotContain("sub-1");
     }
 
     @Test

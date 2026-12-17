@@ -90,9 +90,9 @@ class ListTeamProjectsTool implements McpTool {
                 jsonMapper,
                 "list_team_projects",
                 "List team projects",
-                "Lists the team projects of this workspace, 5 to a page, with the review setup and the open"
-                        + " submission items of each team: use it to find a team's board to try a practice on, or the"
-                        + " practices that the team's review setup names. items[].itemId is the itemId for try_practice"
+                "Lists the team projects of this workspace, 5 to a page, with each team's review setup and open"
+                        + " submission items. Use it to find a team's board to try a practice on, or the practices"
+                        + " that the team's review setup names. items[].itemId is the itemId for try_practice"
                         + " on a team's item; without a versionId, try_practice takes the item's newest version."
                         + " try_practice runs on a team's item only when you are a current member of that team. An"
                         + " item whose versions all ended stays listed, and try_practice then refuses it with its"

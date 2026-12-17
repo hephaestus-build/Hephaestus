@@ -470,6 +470,21 @@ Three facts keep the grant away from instance administration:
 
 **Confirmation.** `PracticeTrialControllerIntegrationTest` fails when an admin who runs a trial on another person's work gets trial output for any AI choice of that person, or when that person does not get it after choosing **Cloud**. `ReviewRequestRejectedTest` fails when the refusal of a trial on another person's work names the AI choice.
 
+## Update — 2026-12-17: a trial says what each code means and what to do next
+
+**Decision.** A trial result describes its codes. The output schema lists the values of `status`, `outcome` and the new field `nextStep` from the Java enums, and describes each value.
+`nextStep` says what the admin can do after a stop or withheld reason, such as to start the trial again or to try other work.
+`stopReason` and `withheldReason` stay plain codes. A candidate refusal, stored in lower case, goes out in upper case.
+
+**Reason.** A client could not tell which statuses are final, which outcomes are results, or what to do after a reason.
+
+**Data contract.** `nextStep` is derived from `stopReason` and `withheldReason`, so it adds no data class and holds no text from the work.
+A consent that is not in place reads as `ROLE_UNAVAILABLE`, and it gets the step of that reason. No step names a person or a person's choice, and no step says how to get around a rule.
+
+**Confirmation.** `McpTrialCodesTest` fails when a published list differs from its Java enum.
+It fails when a status, outcome or step has no description.
+It also fails when a stop reason, candidate refusal or `ReviewWithholdings` constant has no step.
+
 ## Update — 2026-12-17: a client lists team projects
 
 **What happened.** An admin's client runs the practice-improvement loop for team boards.
@@ -501,7 +516,7 @@ While the team mentor is off, the handler answers 404, and the tool refuses with
 - **What the setup names.** `practiceSlugs` names the practices of the setup, also a practice that Hephaestus does not review.
   `list_practices` gives each one's `reviewedBy`.
   A review request of the team checks only the setup's practices that Hephaestus reviews at that time.
-  It is refused only when Hephaestus reviews none of them ([ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md), decision 10).
+  It is refused only when Hephaestus reviews none of them, and the reason names the stopped practices (`SetupReviewRequests`).
 - **Page size.** A page holds 5 teams, not the handler's default of 50, and each team lists its 20 most recently created items.
   `moreItems` says when a team has more, so a client never claims that it saw every board. The item read fetches one more item for each team to tell, in the same query.
   A setup can offer 20 practices, so a full page of 50 teams does not fit `McpResultSize.BUDGET_BYTES` ([Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)).

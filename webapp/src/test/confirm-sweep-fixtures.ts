@@ -459,7 +459,6 @@ const teamReview = {
 	coverage: [],
 	createdAt: CREATED,
 	feedback: {
-		awaitingApproval: 0,
 		delivered: 0,
 		failed: 0,
 		ready: 0,

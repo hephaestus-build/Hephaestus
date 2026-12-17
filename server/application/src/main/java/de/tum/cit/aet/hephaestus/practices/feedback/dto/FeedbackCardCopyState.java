@@ -4,7 +4,6 @@ package de.tum.cit.aet.hephaestus.practices.feedback.dto;
 public enum FeedbackCardCopyState {
     NONE,
     STAGED,
-    APPROVAL_REQUIRED,
     POSTING,
     READBACK_FAILED,
     POSTED,

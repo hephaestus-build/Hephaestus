@@ -45,7 +45,7 @@ class GetPracticeTrialTool implements McpTool {
                 "get_practice_trial",
                 "Read a trial",
                 "Reads a trial you started: its status and, once it ended, what the practice found."
-                        + " Call it again while the status is not terminal." + McpTrial.DESCRIPTION,
+                        + " Call it again while the status is not final." + McpTrial.DESCRIPTION,
                 INPUT_SCHEMA,
                 McpTrial.SCHEMA);
     }

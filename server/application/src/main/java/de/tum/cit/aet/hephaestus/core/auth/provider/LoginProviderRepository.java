@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.core.auth.provider;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -37,8 +36,6 @@ public interface LoginProviderRepository extends JpaRepository<LoginProvider, Lo
 
     /** Enabled providers, ordered for a stable login-page display. */
     List<LoginProvider> findByEnabledTrueOrderByDisplayNameAsc();
-
-    boolean existsByEnabledTrueAndTypeIn(Collection<LoginProvider.ProviderType> types);
 
     /** Every row, locked, for the system key rotation ({@code SystemKeyRotation}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
