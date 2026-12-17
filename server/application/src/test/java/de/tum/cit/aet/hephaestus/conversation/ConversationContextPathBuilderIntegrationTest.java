@@ -85,6 +85,17 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                         ConversationTurn.Surface.APP, text, UUID.randomUUID().toString(), null, null));
     }
 
+    private int slackMessages;
+
+    private ConversationTurnService.Submission askInSlack(String text) {
+        String ts = ++slackMessages + ".0";
+        return turns.submit(
+                workspace.getId(),
+                main.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.SLACK, text, "slack:T:D:" + ts, ts, null));
+    }
+
     /** The path a host is seeded with for the next question of the main conversation. */
     private List<ObjectNode> mainPath() {
         return paths.forTurn(workspace.getId(), nextTurn().getId(), BERLIN).entries();
@@ -187,6 +198,66 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
         assertThat(path.get(0)).endsWith(" Kept question");
         assertThat(path.get(1)).isEqualTo("Kept answer");
         assertThat(path.get(2)).isEqualTo("summary:Old talk");
+    }
+
+    @Test
+    void shouldStartAnAppTurnFromTheAppSummaryAndNotFromASlackOne() {
+        run(ask(main, "App question"), ConversationTurn.Status.DONE, "App answer");
+        ConversationTurnService.Submission inSlack = askInSlack("Slack question");
+        ConversationTurn slackTurn = run(inSlack, ConversationTurn.Status.DONE, "Slack answer");
+        entries.append(
+                workspace.getId(),
+                main.getId(),
+                summary(
+                        "Slack talk",
+                        ConversationLedgerFixtures.piIdOf(entries.require(
+                                workspace.getId(), inSlack.question().getId())),
+                        slackTurn.getId(),
+                        ConversationEntry.Surface.SLACK));
+
+        List<String> path = texts(mainPath());
+
+        assertThat(path).hasSize(4).noneMatch(text -> text.startsWith("summary:"));
+        assertThat(path.get(0)).endsWith(" App question");
+        assertThat(path.get(1)).isEqualTo("App answer");
+    }
+
+    @Test
+    void shouldStartASlackTurnFromTheSlackSummaryAndLeaveEveryAppEntryOut() {
+        ConversationTurnService.Submission old = askInSlack("Old Slack question");
+        run(old, ConversationTurn.Status.DONE, "Old Slack answer");
+        run(ask(main, "App question"), ConversationTurn.Status.DONE, "App answer");
+        ConversationTurnService.Submission kept = askInSlack("Kept Slack question");
+        ConversationTurn keptTurn = run(kept, ConversationTurn.Status.DONE, "Kept Slack answer");
+        entries.append(
+                workspace.getId(),
+                main.getId(),
+                summary(
+                        "Slack talk",
+                        ConversationLedgerFixtures.piIdOf(entries.require(
+                                workspace.getId(), kept.question().getId())),
+                        keptTurn.getId(),
+                        ConversationEntry.Surface.SLACK));
+        ConversationTurn appTurn = run(ask(main, "Later app question"), ConversationTurn.Status.DONE, "Later answer");
+        entries.append(
+                workspace.getId(),
+                main.getId(),
+                summary(
+                        "App talk",
+                        ConversationLedgerFixtures.piIdOf(entries.require(
+                                workspace.getId(), old.question().getId())),
+                        appTurn.getId(),
+                        ConversationEntry.Surface.APP));
+        askInSlack("Next Slack question");
+        ConversationTurn next = claims.claimNext().orElseThrow();
+
+        ConversationContextPathBuilder.TurnContext context = paths.forTurn(workspace.getId(), next.getId(), BERLIN);
+
+        assertThat(texts(context.entries()))
+                .hasSize(3)
+                .noneMatch(text -> text.contains("app") || text.contains("App") || text.contains("Old"));
+        assertThat(texts(context.entries()).get(0)).endsWith(" Kept Slack question");
+        assertThat(texts(context.entries()).get(2)).isEqualTo("summary:Slack talk");
     }
 
     @Test
@@ -650,9 +721,15 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
 
     /** A summary that a turn's attempt wrote, with a basis that read nothing. */
     private static ConversationEntryDraft summary(String text, String firstKeptEntryId, UUID turnId) {
+        return summary(text, firstKeptEntryId, turnId, ConversationEntry.Surface.APP);
+    }
+
+    /** A summary that an attempt of a turn on this surface wrote, with a basis that read nothing. */
+    private static ConversationEntryDraft summary(
+            String text, String firstKeptEntryId, UUID turnId, ConversationEntry.Surface surface) {
         return new ConversationEntryDraft(
                         ConversationEntry.Kind.SUMMARY,
-                        ConversationEntry.Surface.APP,
+                        surface,
                         text,
                         ConversationLedgerFixtures.compaction(
                                 ConversationLedgerFixtures.piId(), text, firstKeptEntryId),

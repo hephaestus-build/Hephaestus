@@ -17,8 +17,11 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountIdentityQuery;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
+import de.tum.cit.aet.hephaestus.core.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
@@ -173,10 +176,19 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountIdentityQuery accountIdentities;
 
+    @Autowired
+    private AccountMembershipQuery accountMemberships;
+
+    @Autowired
+    private AccountSummaryQuery accountSummaries;
+
     private final JsonMapper mapper = JsonMapper.builder().build();
 
     private SlackInteractivityHandler handler;
     private SlackConversationIdentityResolver identityResolver;
+    private SlackWorkspaceResolver workspaceResolver;
+    private ConnectionService connections;
+    private GitProviderRegistry providers;
     private long slackProviderId;
     private long workspaceId;
     private long meMemberId;
@@ -203,7 +215,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         memberships.createMembership(workspace, otherMemberId, Membership.WorkspaceRole.MEMBER);
         practice = savePractice(workspace);
 
-        SlackWorkspaceResolver workspaceResolver = mock(SlackWorkspaceResolver.class);
+        workspaceResolver = mock(SlackWorkspaceResolver.class);
         when(workspaceResolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
         identityResolver = mock(SlackConversationIdentityResolver.class);
         when(identityResolver.resolveAccountId(anyLong(), anyString(), anyString()))
@@ -220,16 +232,23 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         when(identityResolver.resolveLinkHolderAccountId(any(), anyString()))
                 .thenAnswer(invocation -> accountIdentities.resolveHolderAccountId(
                         slackProviderId, invocation.getArgument(1), invocation.getArgument(0)));
-        ConnectionService connections = mock(ConnectionService.class);
+        connections = mock(ConnectionService.class);
         when(connections.findSlackConfig(workspaceId))
                 .thenReturn(Optional.of(new ConnectionConfig.SlackConfig(TEAM, null, null, Set.of())));
-        GitProviderRegistry providers = mock(GitProviderRegistry.class);
+        providers = mock(GitProviderRegistry.class);
         when(providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL))
                 .thenReturn(Optional.of(slackProviderId));
+        when(providers.resolveProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL))
+                .thenReturn(slackProviderId);
 
-        handler = new SlackInteractivityHandler(
+        handler = handlerWith(identityResolver);
+    }
+
+    /** The opt-out path from the App Home action to the erasure, with every Slack identity lookup on {@code resolver}. */
+    private SlackInteractivityHandler handlerWith(SlackConversationIdentityResolver resolver) {
+        return new SlackInteractivityHandler(
                 workspaceResolver,
-                identityResolver,
+                resolver,
                 mock(SlackAppHomeService.class),
                 new SlackParticipantConsentService(
                         participantConsentRepository,
@@ -243,14 +262,52 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                                 providers,
                                 contextFence,
                                 events,
-                                identityResolver),
+                                resolver),
                         personWriteFence,
-                        identityResolver),
+                        resolver),
                 journal,
                 mock(PersonDataCopyFence.class),
                 event -> {},
                 mock(SlackInteractiveReplyAdapter.class),
                 mock(SlackConversationService.class));
+    }
+
+    /**
+     * The person disconnected Slack on the settings page and then turns channel messages off in the App Home. The
+     * disconnect disables the link but leaves it on the account, so the opt-out still erases the conversation results
+     * about that account, and only those.
+     */
+    @Test
+    void shouldEraseTheConversationResultsWhenThePersonDisconnectedSlackBeforeTheOptOut() {
+        var identity = new Identity();
+        identity.setAccount(accounts.findById(meMemberId).orElseThrow());
+        identity.setProviderId(slackProviderId);
+        identity.setProviderUserKey(OPTING_OUT_SLACK_USER);
+        identity.setTeamKey(TEAM);
+        identity.setLinkedVia(Identity.LinkedVia.MANUAL);
+        identity.setDisabledAt(Instant.now());
+        identities.saveAndFlush(identity);
+        handler = handlerWith(new SlackConversationIdentityResolver(
+                providers, accountIdentities, accountMemberships, accountSummaries));
+        insertMessage("me.1", meMemberId, OPTING_OUT_SLACK_USER);
+        long threadId = insertThreadWithParticipants("root.1", meMemberId, otherMemberId);
+        SlackThreadTestSupport.BoundConversation meConv = seedBoundConversation(threadId, meMemberId);
+        SlackThreadTestSupport.BoundConversation otherConv = seedBoundConversation(threadId, otherMemberId);
+
+        handleBlockActions(optOut(OPTING_OUT_SLACK_USER));
+
+        assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "me.1"))
+                .isFalse();
+        assertThat(participantIds(threadId)).containsExactly(otherMemberId);
+        assertThat(feedbackRepository.findById(meConv.feedbackId())).isEmpty();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM result WHERE workspace_id = ? AND person_account_id = ?",
+                        Long.class,
+                        workspaceId,
+                        meMemberId))
+                .isZero();
+        assertThat(practiceResultRepository.findById(otherConv.resultId())).isPresent();
+        assertThat(feedbackRepository.findById(otherConv.feedbackId())).isPresent();
     }
 
     @Test

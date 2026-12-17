@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.agent.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.agent.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -52,7 +53,28 @@ class MentorReviewRouteAdapterTest {
     @Test
     void shouldAdmitAPersonsReviewOnTheirOwnRoute() {
         assertThat(routes.admitReview(new ReviewScope.Personal(ACCOUNT), REVIEW))
-                .isEqualTo(new RouteAdmission.Admitted(FrozenRoute.workspace(WORKSPACE, 11L, 12L)));
+                .isEqualTo(new RouteAdmission.Admitted(
+                        FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L)));
+    }
+
+    /**
+     * A workspace may bind the instance's model, and the workspace still pays: the route freezes the instance's catalog,
+     * and only that catalog's model with these ids still routes.
+     */
+    @Test
+    void shouldFreezeTheInstanceCatalogForAnInstanceModelThatTheWorkspacePaysFor() {
+        var person = new ReviewScope.Personal(ACCOUNT);
+        var instance = binding(UsageFundingSource.INSTANCE, 11L, 12L);
+        when(routing.binding(WORKSPACE, ModelPurpose.PRACTICE_REVIEW, ACCOUNT)).thenReturn(Optional.of(instance));
+
+        assertThat(routes.admitReview(person, REVIEW))
+                .isEqualTo(
+                        new RouteAdmission.Admitted(FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, 11L, 12L)));
+        assertThat(routes.routes(person, REVIEW, FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, 11L, 12L)))
+                .isTrue();
+        assertThat(routes.routes(person, REVIEW, FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L)))
+                .as("the workspace's model with the same ids")
+                .isFalse();
     }
 
     /** A team's review on the course-approved model is admitted on that model. */
@@ -61,7 +83,8 @@ class MentorReviewRouteAdapterTest {
         when(routing.isTeamModel(WORKSPACE, workspace)).thenReturn(true);
 
         assertThat(routes.admitReview(TEAM, REVIEW))
-                .isEqualTo(new RouteAdmission.Admitted(FrozenRoute.workspace(WORKSPACE, 21L, 22L)));
+                .isEqualTo(new RouteAdmission.Admitted(
+                        FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 21L, 22L)));
     }
 
     /**
@@ -73,7 +96,7 @@ class MentorReviewRouteAdapterTest {
         when(routing.isTeamModel(WORKSPACE, workspace)).thenReturn(false);
 
         assertThat(routes.admitReview(TEAM, REVIEW)).isEqualTo(new RouteAdmission.Refused("NOT_TEAM_MODEL"));
-        assertThat(routes.current(TEAM, REVIEW, FrozenRoute.workspace(WORKSPACE, 21L, 22L)))
+        assertThat(routes.current(TEAM, REVIEW, FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 21L, 22L)))
                 .isEmpty();
         assertThat(routes.admitReview(new ReviewScope.Team(WORKSPACE + 1, TEAM.teamId()), REVIEW))
                 .isEqualTo(new RouteAdmission.Refused("NOT_TEAM_MODEL"));
@@ -108,7 +131,9 @@ class MentorReviewRouteAdapterTest {
         assertThat(routes.admitReview(new ReviewScope.Personal(ACCOUNT), REVIEW))
                 .isEqualTo(new RouteAdmission.Refused("TEAM_AI_NOT_PERMITTED"));
         assertThat(routes.current(
-                        new ReviewScope.Personal(ACCOUNT), REVIEW, FrozenRoute.workspace(WORKSPACE, 11L, 12L)))
+                        new ReviewScope.Personal(ACCOUNT),
+                        REVIEW,
+                        FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L)))
                 .isEmpty();
         verify(routing, never()).binding(anyLong(), any(), any());
     }
@@ -126,16 +151,23 @@ class MentorReviewRouteAdapterTest {
                 .isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
     }
 
-    /** A call reads the route again and goes ahead only while it still routes to the model the attempt froze. */
+    /**
+     * A call reads the route again and goes ahead only while it still routes to the model the attempt froze, in the same
+     * catalog: the instance's and a workspace's catalogs number their models apart.
+     */
     @Test
     void shouldReadTheCurrentRouteOnlyWhileItIsStillTheFrozenOne() {
         var person = new ReviewScope.Personal(ACCOUNT);
 
-        assertThat(routes.current(person, REVIEW, FrozenRoute.workspace(WORKSPACE, 11L, 12L)))
+        assertThat(routes.current(person, REVIEW, FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L)))
                 .hasValueSatisfying(found -> assertThat(found.ref().scope()).isEqualTo(UsageFundingSource.WORKSPACE));
-        assertThat(routes.current(person, REVIEW, FrozenRoute.workspace(WORKSPACE, 11L, 99L)))
+        assertThat(routes.current(person, REVIEW, FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 99L)))
                 .isEmpty();
-        assertThat(routes.current(person, REVIEW, FrozenRoute.workspace(WORKSPACE + 1, 11L, 12L)))
+        assertThat(routes.current(person, REVIEW, FrozenRoute.workspace(WORKSPACE, ModelCatalog.INSTANCE, 11L, 12L)))
+                .as("the instance's model with the same ids")
+                .isEmpty();
+        assertThat(routes.current(
+                        person, REVIEW, FrozenRoute.workspace(WORKSPACE + 1, ModelCatalog.WORKSPACE, 11L, 12L)))
                 .isEmpty();
     }
 
@@ -147,7 +179,7 @@ class MentorReviewRouteAdapterTest {
     @Test
     void shouldStillRouteOnlyWhileEveryRuleStillReachesTheFrozenModel() {
         var person = new ReviewScope.Personal(ACCOUNT);
-        var frozen = FrozenRoute.workspace(WORKSPACE, 11L, 12L);
+        var frozen = FrozenRoute.workspace(WORKSPACE, ModelCatalog.WORKSPACE, 11L, 12L);
         assertThat(routes.routes(person, REVIEW, frozen)).isTrue();
 
         when(routing.binding(WORKSPACE, ModelPurpose.PRACTICE_REVIEW, ACCOUNT)).thenReturn(Optional.empty());
@@ -177,10 +209,14 @@ class MentorReviewRouteAdapterTest {
     }
 
     private WorkspaceModelAssignment binding(long model, long connection) {
+        return binding(UsageFundingSource.WORKSPACE, model, connection);
+    }
+
+    private WorkspaceModelAssignment binding(UsageFundingSource scope, long model, long connection) {
         var binding = mock(WorkspaceModelAssignment.class);
         when(models.connectionRef(binding))
-                .thenReturn(
-                        new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, connection, model, WORKSPACE));
+                .thenReturn(new LlmModelResolver.ConnectionRef(
+                        scope, connection, model, scope == UsageFundingSource.WORKSPACE ? WORKSPACE : null));
         when(models.resolveIfAvailable(binding))
                 .thenReturn(new ResolvedLlmModel(
                         "https://models.invalid",

@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Sender;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.mcp.McpTrialFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialCitationDTO;
 import de.tum.cit.aet.hephaestus.practices.review.dto.TrialDTO;
@@ -48,11 +49,13 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * An admin tries a draft practice on a team's board (ADR 0118, amendment of 2026-12-09): the trial reads one submitted
- * version as a team review does, only the admin who started it reads it, and it records nothing.
+ * version as a team review does, only its requester reads the detail while a member and the team AI rule permits it, and it records nothing.
  */
 class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind BOARD = new ItemKind("team.board");
@@ -74,7 +77,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private LlmModelResolver resolver;
 
     @Autowired
-    private ObjectMapper mapper;
+    private JsonMapper mapper;
 
     @Autowired
     private WebTestClient http;
@@ -124,6 +127,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace());
         team = team();
         student = member(team);
+        join(team, requester());
     }
 
     @Test
@@ -326,6 +330,116 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(first.versionId().toString());
     }
 
+    @Test
+    void shouldAnswerANonMemberAsForAnUnknownVersionBeforeReadingTheBoard() {
+        var ours = submit(student, team, null);
+        var other = team();
+        var theirs = submit(member(other), other, null);
+        var unknown = notFound(trialOf(board(ours), UUID.randomUUID()));
+
+        assertThat(notFound(trialOf(board(theirs), theirs.versionId()))).isEqualTo(unknown);
+        assertThat(notFound(trialOf(board(theirs), null))).isEqualTo(unknown);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+    }
+
+    private byte[] notFound(Map<String, String> request) {
+        var body = Objects.requireNonNull(start(request)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(ObjectNode.class)
+                .returnResult()
+                .getResponseBody());
+        assertThat(body.path("detail").asString()).contains("submitted version");
+        body.remove("requestId");
+        return mapper.writeValueAsBytes(body);
+    }
+
+    @Test
+    void shouldWithholdTheOutcomeWhenTheRequesterLeavesWhileTheTrialRuns() {
+        var running = started(trialOf(board(submit(student, team, null)), null));
+        leave();
+        assertWithheld(completed(running));
+    }
+
+    @Test
+    void shouldCheckMembershipAgainEvenBetweenTheReadAndTheMcpResponse() {
+        UUID id = completed(started(trialOf(board(submit(student, team, null)), null)));
+        var loaded = trials.get(workspace(), id, requester());
+        var visible = web(id);
+        assertThat(visible.has("audience")).isFalse();
+        assertThat(visible.toString()).contains(QUOTE, "board.json", "NOT_MET");
+        assertThat(mcp(loaded).toString()).contains(QUOTE, "board.json", "NOT_MET");
+
+        leave();
+
+        assertMcpWithheld(mcp(loaded));
+        assertWithheld(id);
+        join(team, requester());
+        assertThat(web(id).toString()).contains(QUOTE);
+        assertThat(mcp(trials.get(workspace(), id, requester())).toString()).contains(QUOTE);
+    }
+
+    @Test
+    void shouldWithholdTheSameFieldsWhenTheCourseStopsPermittingTeamWork() {
+        UUID id = completed(started(trialOf(board(submit(student, team, null)), null)));
+        var loaded = trials.get(workspace(), id, requester());
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
+
+        assertMcpWithheld(mcp(loaded));
+        assertWithheld(id);
+    }
+
+    private void leave() {
+        assertThat(jdbc.update(
+                        "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
+                        workspace(),
+                        team,
+                        requester()))
+                .isOne();
+    }
+
+    private long requester() {
+        return Objects.requireNonNull(course.account().getId());
+    }
+
+    private JsonNode web(UUID id) {
+        return Objects.requireNonNull(readTrial(id, ReviewIntegrationData.memberToken(course))
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
+    private JsonNode mcp(TrialDTO loaded) {
+        return McpTrialFixtures.response(mapper, loaded, trials.mayReadDetail(workspace(), loaded.id(), requester()));
+    }
+
+    private void assertWithheld(UUID id) {
+        assertWithheldBody(web(id));
+        assertThat(trials.mayReadDetail(workspace(), id, requester())).isFalse();
+        assertMcpWithheld(mcp(trials.get(workspace(), id, requester())));
+        assertThat(jdbc.queryForObject("SELECT report IS NOT NULL FROM review WHERE id = ?", Boolean.class, id))
+                .isTrue();
+    }
+
+    private static void assertMcpWithheld(JsonNode body) {
+        assertWithheldBody(body);
+        assertThat(body.path("detailWithheld").asBoolean()).isTrue();
+        assertThat(body.path("problems").isNull()).isTrue();
+        assertThat(body.path("citations").isNull()).isTrue();
+    }
+
+    private static void assertWithheldBody(JsonNode body) {
+        assertThat(body.path("status").asString()).isEqualTo("COMPLETE");
+        assertThat(body.path("withheldReason").asString()).isEqualTo("RESULT_WITHHELD");
+        assertThat(body.path("outcomeRemoved").asBoolean(true)).isFalse();
+        assertThat(body.hasNonNull("outcome")).isFalse();
+        assertThat(body.toString())
+                .doesNotContain(QUOTE, "board.json", "NOT_MET", "The board has no step", "The board quotes");
+    }
+
     /** A refusal must not show whether another team's version exists: it reads as a version that does not exist. */
     @Test
     void shouldAnswerAVersionOfAnotherTeamsBoardAsAnUnknownVersion() {
@@ -352,7 +466,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheBoardFromEveryModelAndTheDetailFromTheClientWhileTheTeamAiRuleIsOff() {
         var version = submit(student, team, null);
-        long admin = Objects.requireNonNull(course.account().getId());
+        long admin = requester();
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
 
         UUID trial = started(trialOf(board(version), null)).id();
@@ -525,13 +639,17 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         long id = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
                 .getId());
         memberships.createMembership(course.workspace(), id, WorkspaceRole.MEMBER);
+        join(teamId, id);
+        return id;
+    }
+
+    private void join(UUID teamId, long id) {
         jdbc.update(
                 "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
                         + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
                 workspace(),
                 teamId,
                 id);
-        return id;
     }
 
     private long admin() {

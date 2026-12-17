@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.core.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.integration.core.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
+import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.productfeedback.drafting.ProductFeedbackDraftCalls;
@@ -377,7 +378,7 @@ class ProxyRoutingServiceTest extends BaseUnitTest {
         UUID attempt = UUID.randomUUID();
         var call = routed(new ProxyRouting.BilledAttempt(UsageSourceType.MENTOR_ATTEMPT, attempt, 4, null, 1L));
         Runnable handoff = () -> {};
-        when(mentorFence.send(attempt, 4, 1L, 1L, handoff))
+        when(mentorFence.send(attempt, 4, ModelCatalog.WORKSPACE, 1L, 1L, handoff))
                 .thenReturn(MentorDispatchFence.Admission.SENT)
                 .thenReturn(MentorDispatchFence.Admission.ENDED)
                 .thenReturn(MentorDispatchFence.Admission.BUSY);

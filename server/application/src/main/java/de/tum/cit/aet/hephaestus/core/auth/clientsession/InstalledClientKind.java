@@ -66,7 +66,7 @@ public enum InstalledClientKind {
     /** What a session of the kind may do; empty for a kind whose token carries the account's roles. */
     public List<HostScope> scopes() {
         return switch (this) {
-            case FIGMA_PLUGIN -> List.of(HostScope.SUBMIT, HostScope.READ_FEEDBACK, HostScope.MENTOR_CONVERSATION);
+            case FIGMA_PLUGIN -> List.of(HostScope.SUBMIT, HostScope.READ_FEEDBACK);
             case BROWSER_EXTENSION, MCP_CLIENT -> List.of();
         };
     }

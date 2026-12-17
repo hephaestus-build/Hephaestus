@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.core.auth.spi.HostSessions;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import java.time.Clock;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -74,11 +75,19 @@ class ClientHostSessions implements HostSessions {
         } catch (RuntimeException malformed) {
             return Optional.empty();
         }
+        if (!(jwt.getClaims().get("scope") instanceof String scope)) return Optional.empty();
+        var claimed = List.of(scope.split(" +"));
         return sessions.findById(sessionId)
                 .filter(session -> session.getAccountId() == accountId
                         && session.getRevokedAt() == null
                         && session.getSessionExpiresAt().isAfter(clock.instant())
                         && session.getClientKind().isEditorHost())
-                .map(session -> new Verified(sessionId, accountId, session.getClientKind()));
+                .map(session -> {
+                    var kind = session.getClientKind();
+                    var scopes = kind.scopes().stream()
+                            .filter(grant -> claimed.contains(grant.value()))
+                            .toList();
+                    return new Verified(sessionId, accountId, kind, scopes);
+                });
     }
 }

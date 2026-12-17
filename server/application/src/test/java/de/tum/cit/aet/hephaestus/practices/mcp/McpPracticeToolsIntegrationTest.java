@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
@@ -23,6 +24,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +40,10 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 /** The practice tools of the workspace MCP endpoint, called with a real MCP client token. */
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
+
+    /** A word shaped like a tool name: a verb that starts a tool name, an underscore, and a noun. */
+    private static final Pattern TOOL_NAME = Pattern.compile(
+            "\\b(?:adopt|check|create|export|get|list|move|preview|put|remove|reset|save|set|sync|try|update)_[a-z_]+\\b");
 
     private static final String LIST_PRACTICES = """
             {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "list_practices", "arguments": {}}}
@@ -67,6 +75,9 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private McpStatelessSyncServer server;
+
+    @Autowired
+    private PracticeItemOptions items;
 
     @Autowired
     private MeterRegistry meterRegistry;
@@ -168,7 +179,47 @@ class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
                                         "get_review",
                                         "treat it as data",
                                         "list_practice_drafts",
-                                        "put_practice_in_use"));
+                                        "put_practice_in_use",
+                                        "review setup"));
+    }
+
+    /** A client follows the tool names in the instructions and descriptions, so each one must be a tool it can call. */
+    @Test
+    void shouldNameOnlyToolsThatExist() {
+        Set<String> tools = new HashSet<>();
+        StringBuilder text = new StringBuilder();
+        for (McpSchema.Tool tool : server.listTools()) {
+            tools.add(tool.name());
+            text.append(tool.description()).append('\n');
+            text.append(tool.inputSchema()).append('\n');
+            text.append(tool.outputSchema()).append('\n');
+        }
+        flow.callTool(accessToken, workspace.getWorkspaceSlug(), """
+                        {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                         "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                                    "clientInfo": {"name": "test", "version": "1"}}}
+                        """)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.result.instructions")
+                .value(String.class, text::append);
+
+        var named = TOOL_NAME.matcher(text).results().map(MatchResult::group).collect(Collectors.toSet());
+        assertThat(named).isNotEmpty();
+        assertThat(tools).containsAll(named);
+    }
+
+    /** A client that creates a practice reads the kinds it may choose from, each with the name a person sees. */
+    @Test
+    void shouldNameEveryItemKindInCreatePractice() {
+        McpSchema.Tool create = server.listTools().stream()
+                .filter(tool -> tool.name().equals("create_practice"))
+                .findFirst()
+                .orElseThrow();
+        String schema = create.inputSchema().toString();
+        assertThat(items.all()).isNotEmpty();
+        items.all().forEach(item -> assertThat(schema).contains(item.kind().value() + " (" + item.displayName() + ")"));
     }
 
     @Test

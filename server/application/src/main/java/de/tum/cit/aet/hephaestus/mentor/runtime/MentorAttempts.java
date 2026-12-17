@@ -443,6 +443,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
         return new FrozenRoute(
                 FrozenRoute.Payer.valueOf(payer.name()),
                 attempt.getRouteWorkspaceId(),
+                Objects.requireNonNull(attempt.getRouteModelCatalog()),
                 Objects.requireNonNull(attempt.getRouteModelId()),
                 Objects.requireNonNull(attempt.getRouteConnectionId()),
                 personal);
@@ -563,11 +564,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
     /**
      * {@link #current} for the model call of a personal review attempt that the proxy names by its id and lease epoch:
      * the credential takes the lease token from the attempt row. A new claim always takes a new epoch, so the epoch
-     * alone names one claim. The payer is the review's workspace. False when the attempt holds no lease.
+     * alone names one claim. The payer is the review's workspace, named by the workspace route. False when the attempt
+     * holds no lease.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean currentReview(
-            long account, UUID attemptId, long leaseEpoch, long modelId, long connectionId, long workspaceId) {
+    public boolean currentReview(long account, UUID attemptId, long leaseEpoch, FrozenRoute route) {
         owners.ofJob(account);
         @Nullable
         MentorAttempt held =
@@ -579,10 +580,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
                         attemptId,
                         leaseEpoch,
                         token,
-                        modelId,
-                        connectionId,
+                        route.catalog(),
+                        route.modelId(),
+                        route.connectionId(),
                         AttemptCredential.PayerKind.WORKSPACE,
-                        workspaceId));
+                        Objects.requireNonNull(route.workspaceId())));
     }
 
     /**

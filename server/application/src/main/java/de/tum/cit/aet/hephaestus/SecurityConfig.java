@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus;
 import de.tum.cit.aet.hephaestus.agent.conversation.web.ConversationController;
 import de.tum.cit.aet.hephaestus.config.CorsProperties;
 import de.tum.cit.aet.hephaestus.core.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.core.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.core.auth.web.PublicActivityReadRequestMatcher;
@@ -239,15 +240,15 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /**
-     * The host routes that a host calls without an access token (ADR 0166 rule 7): creating a pairing request, redeeming
-     * it, and refreshing or ending a session by its refresh secret in the body. Exact patterns, so no other method or
-     * path shape inherits the exemption.
-     */
+    /** Exact methods and paths so no other route inherits an exemption (ADR 0175). */
     private static final RequestMatcher HOST_WITHOUT_TOKEN = new OrRequestMatcher(
+            // The editor asks to pair before it has a session.
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/pairings"),
+            // The member approves the pairing and the editor proves it holds the PKCE verifier.
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/pairings/{pairingId}/session"),
+            // The refresh secret renews a session even when the access token has expired.
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/session/refresh"),
+            // The refresh secret lets the editor end its session after the access token expires.
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/session/logout"));
 
     /** The host API: the account's own routes, and the routes of a workspace. */
@@ -278,15 +279,29 @@ public class SecurityConfig {
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(hostCorsConfigurationSource()))
-                .exceptionHandling(errors ->
-                        errors.authenticationEntryPoint((request, response, exception) -> refuseGrant(response)))
+                .exceptionHandling(errors -> errors.authenticationEntryPoint(
+                                (request, response, exception) -> refuseGrant(response))
+                        .accessDeniedHandler(new ProblemSecurityResponses()))
                 .authorizeHttpRequests(requests -> {
                     if (authenticator == null) {
                         requests.anyRequest().denyAll();
                         return;
                     }
                     requests.requestMatchers(HOST_WITHOUT_TOKEN).permitAll();
-                    requests.anyRequest().authenticated();
+                    var api = ApiPath.matchers();
+                    String team = "/workspaces/{workspaceSlug}/host/teams/{teamId}";
+                    for (var method : List.of(HttpMethod.GET, HttpMethod.HEAD)) {
+                        requests.requestMatchers(api.matcher(method, "/host/teams"), api.matcher(method, team))
+                                .hasAuthority(HostScope.SUBMIT.authority());
+                        requests.requestMatchers(api.matcher(method, team + "/reviews/{reviewId}"))
+                                .hasAuthority(HostScope.READ_FEEDBACK.authority());
+                    }
+                    requests.requestMatchers(
+                                    api.matcher(HttpMethod.POST, team + "/previews"),
+                                    api.matcher(HttpMethod.POST, team + "/submissions"),
+                                    api.matcher(HttpMethod.POST, team + "/reviews"))
+                            .hasAuthority(HostScope.SUBMIT.authority());
+                    requests.anyRequest().denyAll();
                 })
                 // Before CORS, which answers a preflight itself and ends it: a preflight with the cookie is refused
                 // too.
@@ -309,7 +324,7 @@ public class SecurityConfig {
         var configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(List.of("*"));
         configuration.setAllowCredentials(false);
-        configuration.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "HEAD", "POST", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
         configuration.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER));
         configuration.setMaxAge(Duration.ofHours(1));
@@ -353,7 +368,7 @@ public class SecurityConfig {
      * answers 401. A workspace's host route answers like an unknown team (404) unless it names, under the current slug
      * of its workspace, a team that the account is a member of: this runs before the workspace context filter, so that
      * filter never redirects an old slug or tells a host which workspaces exist. A standing session becomes the
-     * request's principal, with the scopes of its kind as authorities.
+     * request's principal, with the scopes granted by both the token and the client kind.
      */
     private static final class HostSessionAuthenticationFilter extends OncePerRequestFilter {
         private static final String BEARER = "bearer ";
@@ -391,8 +406,8 @@ public class SecurityConfig {
                     context.setAuthentication(new PreAuthenticatedAuthenticationToken(
                             principal,
                             null,
-                            principal.clientKind().scopes().stream()
-                                    .map(scope -> new SimpleGrantedAuthority("SCOPE_" + scope.value()))
+                            granted.scopes().stream()
+                                    .map(scope -> new SimpleGrantedAuthority(scope.authority()))
                                     .toList()));
                     SecurityContextHolder.setContext(context);
                     try {
