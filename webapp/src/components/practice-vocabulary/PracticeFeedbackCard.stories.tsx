@@ -1527,7 +1527,10 @@ export const CopyOnlyWithdrawn = meta.story({
 		await expect(canvas.getByText("You took the copy off the work.")).toBeVisible();
 		await user.click(canvas.getByRole("button", { name: "Copy on the work" }));
 		const section = within(await canvas.findByRole("region", { name: "Copy on the work" }));
-		await expect(section.getByRole("button", { name: "Post these exact words" })).toBeVisible();
+		// The person never read the words on this card, so the restore speaks of the copy.
+		await expect(
+			section.getByRole("button", { name: "Put the copy back on the work" }),
+		).toBeVisible();
 		// The page no longer shows this feedback, so the section says nothing of the page keeping it.
 		await expect(section.queryByText(/practice page keeps/u)).toBeNull();
 	},
@@ -1582,7 +1585,9 @@ export const CopyOnlyRefused = meta.story({
 		await expect(
 			section.getByText("The work was merged, closed or updated first, so nothing was posted."),
 		).toBeVisible();
-		await expect(section.queryByRole("button", { name: "Post these exact words" })).toBeNull();
+		await expect(
+			section.queryByRole("button", { name: "Put the copy back on the work" }),
+		).toBeNull();
 	},
 });
 

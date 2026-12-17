@@ -3441,8 +3441,19 @@ describe("the copy on the work of a feedback card", () => {
 		within(article).getByText("You took the copy off the work.");
 		const section = await copySection(COPY_ONLY);
 		expect(section.queryByText(/practice page keeps/u)).toBeNull();
+		// The reader never saw the words on this card, so the restore speaks of the copy.
+		expect(section.queryByRole("button", { name: "Post these exact words" })).toBeNull();
 
-		await confirm(section, "Post these exact words");
+		await userEvent.click(
+			await section.findByRole("button", { name: "Put the copy back on the work" }),
+		);
+		const dialog = await screen.findByRole("alertdialog", {
+			name: "Put the copy back on the work?",
+		});
+		expect(within(dialog).queryByText(/words/u)).toBeNull();
+		await userEvent.click(
+			within(dialog).getByRole("button", { name: "Put the copy back on the work" }),
+		);
 
 		await waitFor(() => expect(wire.posts).toHaveLength(1), SETTLE_WAIT);
 		expect(wire.posts[0]?.body).toMatchObject({ revision: "rev-2", command: "POST_EXACT" });

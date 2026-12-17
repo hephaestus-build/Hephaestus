@@ -491,6 +491,27 @@ export const CopyOnlyWithdrawn = meta.story({
 	},
 });
 
+/**
+ * Put the copy back from a card that shows only its copy. The person never read the words on this
+ * card, so the button and its preview speak of the copy, not of words.
+ */
+export const CopyOnlyPutBack = meta.story({
+	args: CopyOnlyWithdrawn.input.args,
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.queryByRole("button", { name: "Post these exact words" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Put the copy back on the work" }));
+		const dialog = await screenDialog("Put the copy back on the work?");
+		await expect(
+			dialog.getByText(
+				"Hephaestus posts the same copy on the work again. The card shows whether it is on it.",
+			),
+		).toBeVisible();
+		await expect(dialog.queryByText(/words/u)).toBeNull();
+		await userEvent.click(dialog.getByRole("button", { name: "Put the copy back on the work" }));
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" }, REVISION);
+	},
+});
+
 /** Withdraw from a card that shows only its copy: the preview says what leaves the work, and nothing of the page. */
 export const CopyOnlyWithdraw = meta.story({
 	args: {

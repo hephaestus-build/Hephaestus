@@ -33,6 +33,24 @@ export const COMMAND_LABEL: Record<CopyCommand, string> = {
 };
 
 /**
+ * A card that shows only its copy offers POST_EXACT only to undo the person's withdrawal. The person
+ * never read the words on that card, so its label and preview speak of the copy.
+ */
+export const RESTORE_COPY = {
+	label: "Put the copy back on the work",
+	preview: {
+		title: "Put the copy back on the work?",
+		result: "Hephaestus posts the same copy on the work again. The card shows whether it is on it.",
+		reverse: "Later, you may be able to withdraw it again. The card shows it when you can.",
+	},
+};
+
+/** The label of a command's button and of its confirmation. */
+export function commandLabel(command: CopyCommand, copyOnly: boolean): string {
+	return command === "POST_EXACT" && copyOnly ? RESTORE_COPY.label : COMMAND_LABEL[command];
+}
+
+/**
  * What a withdrawal leaves on a card that shows the feedback's words. A card that shows only its copy
  * leaves it out: the page no longer shows that feedback.
  */

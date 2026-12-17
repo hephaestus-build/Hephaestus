@@ -14,9 +14,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatDayTime } from "@/lib/dates";
 
 import {
-	COMMAND_LABEL,
 	COMMAND_PREVIEW,
 	PAGE_KEEPS_FEEDBACK,
+	RESTORE_COPY,
+	commandLabel,
 	type CopyCommandChoice,
 	type CopyCommandOutcome,
 	type CopyCommands,
@@ -185,7 +186,7 @@ function ReadyCopy({
 				<div className="flex flex-wrap gap-2">
 					{allowedCommands.map((command) => (
 						<Button key={command} variant="outline" onClick={() => choose({ command })}>
-							{COMMAND_LABEL[command]}
+							{commandLabel(command, copyOnly)}
 						</Button>
 					))}
 				</div>
@@ -212,14 +213,17 @@ function previewOf(copy: CopyCard, choice: CopyCommandChoice, copyOnly: boolean)
 	if (choice.command === "EXCLUDE_PROBLEM" || choice.command === "INCLUDE_PROBLEM") {
 		return problemPreview(choice.command, copy.copyState === "POSTED");
 	}
-	const preview = COMMAND_PREVIEW[choice.command];
+	const preview =
+		choice.command === "POST_EXACT" && copyOnly
+			? RESTORE_COPY.preview
+			: COMMAND_PREVIEW[choice.command];
 	return {
 		...preview,
 		result:
 			choice.command === "WITHDRAW" && !copyOnly
 				? `${preview.result} ${PAGE_KEEPS_FEEDBACK}`
 				: preview.result,
-		confirm: COMMAND_LABEL[choice.command],
+		confirm: commandLabel(choice.command, copyOnly),
 	};
 }
 
