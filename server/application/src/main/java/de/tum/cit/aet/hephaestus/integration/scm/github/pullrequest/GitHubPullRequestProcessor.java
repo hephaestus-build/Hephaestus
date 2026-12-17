@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
@@ -221,58 +222,36 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         String baseRefName = dto.base() != null ? dto.base().ref() : null;
         String baseRefOid = dto.base() != null ? dto.base().sha() : null;
 
-        // Use atomic upsert to handle concurrent inserts
         Instant now = Instant.now();
-        int written = pullRequestRepository.upsertCore(
-                dbId,
-                providerId,
-                dto.number(),
-                Objects.requireNonNullElse(sanitize(dto.title()), ""),
-                sanitize(dto.body()),
-                convertState(dto.state()).name(),
-                null, // stateReason not used for PRs
+        var change = new PullRequestChange(
+                new PullRequestChange.Identity(
+                        providerId, dbId, repository.getId(), dto.number(), PullRequestChange.Numbering.STABLE),
+                dto.title(),
+                dto.body(),
+                convertState(dto.state()),
                 dto.htmlUrl(),
                 dto.locked(),
-                dto.closedAt(),
-                dto.commentsCount(),
-                now,
                 dto.createdAt(),
                 dto.updatedAt(),
+                dto.closedAt(),
                 author != null ? author.getId() : null,
-                repository.getId(),
                 milestone != null ? milestone.getId() : null,
-                dto.mergedAt(),
                 dto.isDraft(),
-                dto.isMerged(),
-                dto.commits(),
-                dto.additions(),
-                dto.deletions(),
-                dto.changedFiles(),
-                dto.reviewDecision() != null ? dto.reviewDecision().name() : null,
-                dto.mergeStateStatus() != null ? dto.mergeStateStatus().name() : null,
-                dto.isMergeable(),
-                headRefName,
-                baseRefName,
-                headRefOid,
-                baseRefOid,
-                mergedBy != null ? mergedBy.getId() : null,
-                null,
-                /* sameItemOnly= */ false);
-
-        // Fetch the PR to get a managed entity and handle relationships
-        PullRequest pr = pullRequestRepository
-                .findByRepositoryIdAndNumber(repository.getId(), dto.number())
-                .orElseThrow(() -> new IllegalStateException("PullRequest not found after upsert: repositoryId="
-                        + repository.getId()
-                        + ", number="
-                        + dto.number()));
+                new PullRequestChange.Merge(
+                        dto.isMerged(), dto.mergedAt(), mergedBy != null ? mergedBy.getId() : null, null),
+                new PullRequestChange.Revision(headRefName, baseRefName, headRefOid, baseRefOid),
+                new PullRequestChange.Counts(
+                        dto.commentsCount(), dto.commits(), dto.additions(), dto.deletions(), dto.changedFiles()),
+                new PullRequestChange.Readiness(dto.reviewDecision(), dto.mergeStateStatus(), dto.isMergeable()));
+        var result = change.upsert(pullRequestRepository, now);
+        PullRequest pr = result.stored();
 
         // The upsert keeps the selected row's native id on a natural-key conflict: a promoted
         // issue, a
         // stale row, or a comment stub inserted after the lookup above. This row is the one it
         // locked.
         boolean identityChanged = adoptCanonicalNativeId(pr, dbId, providerId);
-        if (written == 0) {
+        if (!result.written()) {
             return identityChanged ? pullRequestRepository.save(pr) : pr;
         }
 
