@@ -216,8 +216,6 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.content[0].feedback.awaitingApproval")
-                .isEqualTo(1)
                 .jsonPath("$.content[0].feedback.ready")
                 .isEqualTo(2)
                 .jsonPath("$.content[0].feedback.delivered")

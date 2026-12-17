@@ -154,7 +154,8 @@ public class PracticeTrialService {
 
     /**
      * Checks a loaded trial again as the response is built, because the requester can leave the team or the team mentor
-     * can be turned off after the load. A team trial whose detail the client may not read loses its outcome too.
+     * can be turned off after the load. For team work that the client may not read, any outcome or reason becomes
+     * {@code RESULT_WITHHELD}: a refusal code would hint at the outcome.
      */
     public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
         boolean detail = mayReadDetail(workspaceId, loaded.id(), accountId);
@@ -163,7 +164,8 @@ public class PracticeTrialService {
                 .map(review -> review.getAudience() == ReviewAudience.TEAM)
                 // A trial that is gone by now gives nothing it found.
                 .orElse(true);
-        var trial = !detail && teamWork && loaded.outcome() != null ? withoutOutcome(loaded) : loaded;
+        boolean hasResult = loaded.outcome() != null || loaded.withheldReason() != null;
+        var trial = !detail && teamWork && hasResult ? withoutOutcome(loaded) : loaded;
         return new ClientTrial(trial, detail);
     }
 

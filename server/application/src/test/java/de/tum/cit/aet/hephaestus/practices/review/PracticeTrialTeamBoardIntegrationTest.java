@@ -390,6 +390,25 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertWithheld(id);
     }
 
+    /** A refusal code of team work hints at the outcome, so it leaves with the outcome. */
+    @Test
+    void shouldWithholdTheRefusalOfATeamTrialFromAnAdminOutsideTheTeam() {
+        var running = started(trialOf(board(submit(student, team, null)), null));
+        jdbc.update(
+                "UPDATE review_item SET state = 'WITHHELD', reason = 'malformed_candidate' WHERE review_id = ?",
+                running.id());
+        jdbc.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", running.id());
+        var loaded = trials.get(workspace(), running.id(), requester());
+        assertThat(loaded.outcome()).isNull();
+        assertThat(loaded.withheldReason()).isEqualTo("malformed_candidate");
+
+        leave();
+
+        var body = mcp(loaded);
+        assertMcpWithheld(body);
+        assertThat(body.toString()).doesNotContainIgnoringCase("malformed_candidate");
+    }
+
     private void leave() {
         assertThat(jdbc.update(
                         "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
@@ -427,6 +446,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private static void assertMcpWithheld(JsonNode body) {
         assertWithheldBody(body);
         assertThat(body.path("detailWithheld").asBoolean()).isTrue();
+        assertThat(body.path("nextStep").asString()).isEqualTo("WITHHELD");
         assertThat(body.path("problems").isNull()).isTrue();
         assertThat(body.path("citations").isNull()).isTrue();
     }

@@ -90,12 +90,38 @@ class McpTrialTest extends BaseUnitTest {
         assertThat(output.withheldReason()).isEqualTo("UNKNOWN");
     }
 
+    /** A candidate refusal is stored in lower case; the client reads it in upper case, with its next step. */
+    @Test
+    void shouldSendAStoredLowerCaseReasonInUpperCaseWithItsNextStep() {
+        var output = McpTrial.of(trial(null, "quote_unverified"), true);
+
+        assertThat(output.withheldReason()).isEqualTo("QUOTE_UNVERIFIED");
+        assertThat(output.nextStep()).isEqualTo("RESULT_REFUSED");
+    }
+
+    @Test
+    void shouldGiveTheOtherStepForACodeThatHasNoStep() {
+        var output = McpTrial.of(trial(null, "SOME_REASON_FROM_BEFORE_ONE"), true);
+
+        assertThat(output.withheldReason()).isEqualTo("SOME_REASON_FROM_BEFORE_ONE");
+        assertThat(output.nextStep()).isEqualTo("OTHER");
+    }
+
+    @Test
+    void shouldGiveNoNextStepToATrialWithAnOutcome() {
+        assertThat(McpTrial.of(trial(notMet(), null), false).nextStep()).isNull();
+    }
+
+    /** A team trial that the service already withheld reads as withheld, and the detail stays out with it. */
     @Test
     void shouldSayThatTheDetailStaysOutWithAWithheldTeamOutcome() {
         var output = McpTrial.of(trial(null, "RESULT_WITHHELD"), false);
 
+        assertThat(output.outcome()).isNull();
         assertThat(output.withheldReason()).isEqualTo("RESULT_WITHHELD");
+        assertThat(output.nextStep()).isEqualTo("WITHHELD");
         assertThat(output.detailWithheld()).isTrue();
+        assertThat(output.problems()).isNull();
         assertThat(output.outcomeRemoved()).isFalse();
     }
 

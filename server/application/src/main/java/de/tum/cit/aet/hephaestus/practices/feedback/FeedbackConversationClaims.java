@@ -78,7 +78,7 @@ class FeedbackConversationClaims implements ConversationClaims {
                 && copy.getLastError() == null)
             return Optional.of(new CopyWriteFence(feedbackId, copy.getId(), conversationTurnId, held));
         if (row.getState() != FeedbackState.READY
-                || !store.check(row, true).allowed()
+                || !store.check(row).allowed()
                 || copy.getState() != FeedbackCopyState.PLANNED
                 || copies.claimConversation(workspaceId, feedbackId, copy.getId(), conversationTurnId) != 1)
             return Optional.empty();

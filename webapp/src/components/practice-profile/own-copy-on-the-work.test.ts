@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { FeedbackCard, ItemRef } from "@/api/types.gen";
+import type { FeedbackCard, FeedbackCopySummary, ItemRef } from "@/api/types.gen";
 
 import { toCopyOnTheWork, toCopySummary } from "./own-copy-on-the-work";
 
@@ -94,7 +94,7 @@ describe("the page's summary of a card's copy", () => {
 		"reads the summary state %s as one this page cannot show",
 		(state) => {
 			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- An open code that a newer server sends, which the generated union cannot name.
-			const summary = toCopySummary({ state: state as "APPROVAL_REQUIRED", deadline: null });
+			const summary = toCopySummary({ state, deadline: null } as unknown as FeedbackCopySummary);
 
 			expect(summary.copyState).toBe("UNKNOWN");
 		},

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 
@@ -145,7 +144,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
 
     @BeforeEach
     void allowEveryDelivery() {
-        when(gate.evaluate(any(), any(), anyBoolean()))
+        when(gate.evaluate(any(), any()))
                 .thenAnswer(call -> new FeedbackCheck(
                         call.getArgument(1),
                         true,
@@ -452,7 +451,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
     void shouldLeaveTheNextClaimUsableAfterAClaimFailsWithItsOwnerBound() {
         var ada = recipient();
         var bo = recipient();
-        when(gate.evaluate(argThat(row -> row != null && row.getDeveloperId() == ada.account()), any(), anyBoolean()))
+        when(gate.evaluate(argThat(row -> row != null && row.getDeveloperId() == ada.account()), any()))
                 .thenThrow(new IllegalStateException("The delivery check failed."));
 
         assertThatThrownBy(() -> claims.claimConversationCopy(WORKSPACE, ada.account(), ada.feedback(), ada.turn(), 1))

@@ -39,6 +39,9 @@ public final class ReviewWithholdings {
     /** The submitted version that the assignment reads was withdrawn, erased or expired, or its item removed. */
     public static final String VERSION_UNAVAILABLE = "VERSION_UNAVAILABLE";
 
+    /** Admission could not confirm the custody of the copy that a result would cite. It is a failure, not a policy. */
+    public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
+
     /**
      * Capture could not read the work, because a person whose work it reads has not allowed it: an AI choice of No AI,
      * a suppression or an inactive account. It names no person and says nothing about the work or its evidence. It is

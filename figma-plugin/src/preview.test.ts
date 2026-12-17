@@ -200,6 +200,23 @@ await test("previewOf: falls back to the position when a header's first line is 
 	assert.equal(previewOf(blankFirstLine).rows.at(-1)?.text, "Row 2 × Awareness: Find the shop");
 });
 
+await test("previewOf: names the cell that a placed note sits in", () => {
+	const placed: SelectionDocument = {
+		...GRID,
+		elements: [
+			...GRID.elements,
+			{ id: "2:2", kind: "sticky", parent: null, text: "Asks a friend", cell: "2:1/1/1" },
+			{ id: "2:3", kind: "text", parent: null, text: "Phase notes", cell: "2:1/0/1" },
+		],
+	};
+	assert.deepStrictEqual(
+		previewOf(placed)
+			.rows.slice(-2)
+			.map(({ text }) => text),
+		["Sticky note in Goal × Awareness: Asks a friend", "Text in Row 1, column 2: Phase notes"],
+	);
+});
+
 await test("previewOf: shows every line of a connector label on one line", () => {
 	const document: SelectionDocument = {
 		normalizer: "figma-selection/1",
