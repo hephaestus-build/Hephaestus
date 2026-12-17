@@ -152,6 +152,47 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldGiveTheWebListAndTheToolTheSameReviewSetupForEachTeam() {
+        UUID offered = team(course, "Cups");
+        UUID bare = team(course, "Saucers");
+        teamSetups.offer(workspace(course), offered, List.of(practice(course), practice(course)), UUID.randomUUID());
+
+        JsonNode web = webTeams();
+
+        // The web leaves out a null property, as every route does, and the tool writes it as null.
+        assertThat(webSetup(web, offered)).isEqualTo(row(offered).path("reviewSetup"));
+        assertThat(webSetup(web, offered).propertyNames()).containsExactlyInAnyOrder("setupId", "practiceSlugs");
+        assertThat(webSetup(web, offered).path("practiceSlugs").size()).isEqualTo(2);
+        assertThat(webSetup(web, bare).isMissingNode()).isTrue();
+        assertThat(row(bare).path("reviewSetup").isNull()).isTrue();
+    }
+
+    private static JsonNode webSetup(JsonNode web, UUID team) {
+        return web.valueStream()
+                .filter(row -> row.path("id").asString().equals(team.toString()))
+                .findFirst()
+                .orElseThrow()
+                .path("reviewSetup");
+    }
+
+    /** The web list of the workspace's team projects, as the signed-in admin reads it. */
+    private JsonNode webTeams() {
+        return Objects.requireNonNull(webTestClient
+                        .get()
+                        .uri(
+                                "/workspaces/{slug}/admin/team-projects?size=100",
+                                course.workspace().getWorkspaceSlug())
+                        .header(HttpHeaders.COOKIE, cookieName + "=" + cookie)
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getResponseBody())
+                .path("content");
+    }
+
+    @Test
     void shouldGiveNoReviewSetupToATeamThatIsOfferedNone() {
         UUID team = team(course, "Saucers");
 

@@ -128,6 +128,8 @@ These tools stand for the handlers of the team project routes.
 | `set_team_review_setup` | `TeamReviewSetupController.offer` | `teamId` and `practiceSlugs`, 1 to 20 slugs of practices in use. |
 | `remove_team_review_setup` | `TeamReviewSetupController.withdraw` | `teamId`. |
 
+`list_team_projects` takes each team's review setup from the same list as the web page, so both show the same setup.
+
 The handler of `set_team_review_setup` needs a request key, and a client does not send one.
 The tool calls `TeamReviewSetupService.set`, which holds the team and runs the checks of a new offer.
 If the team's setup already names the same practices, that setup stays, and the call writes nothing.

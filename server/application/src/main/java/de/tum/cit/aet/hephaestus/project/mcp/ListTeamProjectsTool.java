@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.core.mcp.McpTools;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
-import de.tum.cit.aet.hephaestus.practices.spi.TeamReviewSetups;
 import de.tum.cit.aet.hephaestus.project.TeamProjectController;
 import de.tum.cit.aet.hephaestus.project.TeamProjectService;
 import de.tum.cit.aet.hephaestus.project.dto.TeamProjectDTO;
@@ -82,14 +81,11 @@ class ListTeamProjectsTool implements McpTool {
             """;
 
     private final TeamProjectService teamProjects;
-    private final TeamReviewSetups setups;
     private final TeamItems items;
     private final McpSchema.Tool definition;
 
-    ListTeamProjectsTool(
-            TeamProjectService teamProjects, TeamReviewSetups setups, TeamItems items, JsonMapper jsonMapper) {
+    ListTeamProjectsTool(TeamProjectService teamProjects, TeamItems items, JsonMapper jsonMapper) {
         this.teamProjects = teamProjects;
-        this.setups = setups;
         this.items = items;
         this.definition = McpTools.readTool(
                 jsonMapper,
@@ -129,7 +125,6 @@ class ListTeamProjectsTool implements McpTool {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, MENTOR_OFF, mentorOff);
         }
         List<UUID> teamIds = found.content().stream().map(TeamProjectDTO::id).toList();
-        var offered = setups.standingOf(workspaceId, teamIds);
         var submitted = items.newestSubmissions(workspaceId, teamIds);
         // One more than a row shows, so the same read says whether the team has more.
         Map<UUID, List<Item>> itemsByTeam = items.newestStandingItems(workspaceId, teamIds, ITEMS_PER_TEAM + 1).stream()
@@ -139,7 +134,7 @@ class ListTeamProjectsTool implements McpTool {
                                 item -> new Item(String.valueOf(item.itemId()), item.kind()), Collectors.toList())));
         List<Team> rows = found.content().stream()
                 .map(team -> {
-                    var setup = offered.get(team.id());
+                    var setup = team.reviewSetup();
                     var newest = itemsByTeam.getOrDefault(team.id(), List.of());
                     return new Team(
                             team.id().toString(),
