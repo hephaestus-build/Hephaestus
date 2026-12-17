@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.HostCoverage;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -39,6 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
@@ -444,9 +446,13 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         withdraw(first);
         assertThat(web(cleared).path("outcomeRemoved").asBoolean()).isTrue();
         assertThat(web(ended).path("outcomeRemoved").asBoolean()).isTrue();
+        assertThat(web(refused).path("status").asString()).isEqualTo("PARTIAL");
+        assertThat(web(refused).path("stopReason").asString()).isEqualTo(ReviewStopReason.EXECUTION_INCOMPLETE.name());
 
         leave();
 
+        // Admission ends a refused trial as PARTIAL; the trial that found an outcome ends as COMPLETE.
+        assertThat(web(cleared).path("status").asString()).isEqualTo("COMPLETE");
         var expected = withoutIdentity(web(refused));
         assertWithheldBody(expected);
         for (UUID id : List.of(cleared, ended, kept)) {
@@ -460,6 +466,37 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** A trial that has not ended, or that was cancelled, was not completed, so it never reads as complete. */
+    @Test
+    void shouldKeepTheStatusOfATrialThatDidNotEndWhileWithholdingWhatItFoundFromAnAdminOutsideTheTeam() {
+        var running = started(trialOf(board(submit(student, team, null)), null)).id();
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running);
+        var cancelled = started(trialOf(board(submit(student, team, null)), null)).id();
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, cancelled);
+        jdbc.update(
+                "UPDATE review SET status = 'CANCELLED', stop_reason = 'CANCELLED', completed_at = now() WHERE id = ?",
+                cancelled);
+        String runningStatus = web(running).path("status").asString();
+        assertThat(runningStatus).isNotEqualTo("COMPLETE");
+        assertThat(web(running).path("withheldReason").asString()).isEqualTo(REFUSAL);
+
+        leave();
+
+        var openBody = web(running);
+        assertThat(openBody.path("status").asString()).isEqualTo(runningStatus);
+        assertThat(openBody.hasNonNull("withheldReason")).isFalse();
+        assertThat(openBody.path("outcomeRemoved").asBoolean(true)).isFalse();
+        var cancelledBody = web(cancelled);
+        assertThat(cancelledBody.path("status").asString()).isEqualTo("CANCELLED");
+        assertThat(cancelledBody.path("stopReason").asString()).isEqualTo("CANCELLED");
+        assertThat(cancelledBody.hasNonNull("withheldReason")).isFalse();
+        for (JsonNode body : List.of(openBody, cancelledBody)) {
+            assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+        }
+        assertThat(mcp(trials.get(workspace(), running, requester())).path("nextStep").isNull())
+                .isTrue();
+    }
+
     /** What differs between two trials of the same practice, even when they read the same. */
     private static JsonNode withoutIdentity(JsonNode body) {
         var copy = ((ObjectNode) body).deepCopy();
@@ -467,11 +504,18 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         return copy;
     }
 
-    /** A trial of the board that ended with a candidate refusal and no outcome. */
+    /**
+     * A trial of the board that ended with a candidate refusal and no outcome. Admission withholds the member, and
+     * {@code ReviewTermination.complete} closes such a review as PARTIAL with the reason that
+     * {@code ReviewTermination.unmeasuredReason} gives, which these columns copy.
+     */
     private UUID refused() {
         var running = started(trialOf(board(submit(student, team, null)), null));
         jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running.id());
-        jdbc.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", running.id());
+        jdbc.update(
+                "UPDATE review SET status = 'PARTIAL', stop_reason = ?, completed_at = now() WHERE id = ?",
+                ReviewTermination.unmeasuredReason(Set.of(REFUSAL)).name(),
+                running.id());
         return running.id();
     }
 
