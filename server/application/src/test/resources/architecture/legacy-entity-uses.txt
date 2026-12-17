@@ -116,7 +116,7 @@ de.tum.cit.aet.hephaestus.integration.scm.github.lifecycle.GitHubSuspensionResum
 de.tum.cit.aet.hephaestus.integration.scm.github.organization.GitHubOrganizationSyncService -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x1
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubPullRequestProcessor -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x2
 de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentProcessor -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x7
-de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x4
+de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x2
 de.tum.cit.aet.hephaestus.integration.scm.github.repository.GitHubRepositorySyncService -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x10
 de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubCollaboratorSyncService -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x1
 de.tum.cit.aet.hephaestus.integration.scm.github.subissue.GitHubSubIssueSyncService -> de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider x3

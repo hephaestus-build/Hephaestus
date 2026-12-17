@@ -487,12 +487,12 @@ The runbook is [The recovery completes with unknown releases](./erasure-recovery
 `HephaestusSlackCredentialKeyMissing` reports deletes that a missing credential key blocks for an hour.
 `HephaestusCopyFenceStuck` reports a copy fence wait that does not end.
 
-The restricted-identity sweep removes the GitHub or GitLab profile and memberships that a provider sync stored again for an erased person.
+The restricted-identity sweep removes the GitHub or GitLab profile, memberships and item links that a provider sync stored again for an erased person.
 It runs every 15 minutes, after each sync transaction that checked a person against the erasures, and in erasure recovery before access opens.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `person_data_reerased_total` | Counter | none | Erased identities whose restored profile or memberships the sweep removed |
+| `person_data_reerased_total` | Counter | none | Erased identities whose restored profile, memberships or item links the sweep removed |
 | `person_data_restricted_sweep_last_success_seconds` | Gauge | none | Seconds since this server's sweep last finished a pass. A pass that leaves a store for the next pass does not finish |
 
 `HephaestusPersonDataReerased` reports each repair.

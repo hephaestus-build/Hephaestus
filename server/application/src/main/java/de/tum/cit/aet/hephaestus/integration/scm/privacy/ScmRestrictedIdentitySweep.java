@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.integration.scm.privacy;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ErasureRequestRows;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestrictedRowRepair;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.StillMatchingErasure;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationCoreConnectionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ScmPersonWriteListener;
 import de.tum.cit.aet.hephaestus.integration.scm.metrics.ScmMetrics;
 import io.micrometer.core.instrument.Counter;
@@ -32,6 +35,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -46,13 +50,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Removes the SCM data that a provider sync stored again for an erased identity (#6185). The database triggers keep
- * every write that starts after an erasure commits from storing the person's profile or memberships. A write whose
- * trigger ran before the erasure committed can still land: a late membership of an existing user, or a new mirror row
- * that the erasure did not freeze. This sweep removes it with the erasure's own stores, at most one schedule interval
- * after the write commits.
+ * every write that starts after an erasure commits from storing the person's profile, memberships or item links
+ * (#6188). A write whose trigger ran before the erasure committed can still land: a late membership or item link of an
+ * existing user, or a new mirror row that the erasure did not freeze. This sweep removes it with the erasure's own
+ * stores when a pass sees it.
  *
  * <p>An erased identity's rows that an ERASING or FAILED request froze stay that request's to erase, so its receipts
  * stay true. Every other row of the identity is repaired, also while the request runs or stopped. The profile and each
@@ -69,6 +74,12 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     private static final Pattern NATIVE_ID = Pattern.compile("[0-9]{1,19}");
     static final List<String> MEMBERSHIPS =
             List.of("organization_membership", "team_membership", "repository_collaborator");
+    /** The item event actor store. The integration core owns its table, so the sweep finds its rows by the store. */
+    static final String ACTOR = "item_event";
+    /** The stores that link a person to an item: assignee, reviewer, merger, thread resolver and actor (#6188). */
+    static final List<String> LINKS = List.of(
+            "issue_assignee", "pull_request_requested_reviewers", "issue_merger", "pull_request_review_thread", ACTOR);
+
     private static final RetryPolicy CONFLICTS = RetryPolicy.builder()
             .includes(ConcurrencyFailureException.class)
             .maxRetries(3)
@@ -93,7 +104,8 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
 
     public ScmRestrictedIdentitySweep(
             JdbcTemplate jdbc,
-            ScmPersonDataCatalog catalog,
+            ScmPersonDataCatalog scmCatalog,
+            IntegrationCoreConnectionPersonDataCatalog coreCatalog,
             ErasureRequestRows requests,
             PlatformTransactionManager transactions,
             MeterRegistry meters,
@@ -102,13 +114,22 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         this.requests = requests;
         this.transactions = new TransactionTemplate(transactions);
         this.clock = clock;
-        this.stores = catalog.contributors().stream()
-                .filter(store -> store.store().equals(PROFILE) || MEMBERSHIPS.contains(store.store()))
+        // Only the two catalogs that own the repaired stores: some other catalogs depend on the SCM writers that notify
+        // this sweep, so taking every catalog would make a bean cycle.
+        this.stores = Stream.<PersonDataCatalog>of(scmCatalog, coreCatalog)
+                .flatMap(catalog -> catalog.contributors().stream())
+                .filter(store -> store.store().equals(PROFILE)
+                        || MEMBERSHIPS.contains(store.store())
+                        || LINKS.contains(store.store()))
                 .collect(Collectors.toUnmodifiableMap(PersonDataContributor::store, Function.identity()));
-        if (stores.size() != 1 + MEMBERSHIPS.size())
-            throw new IllegalStateException("The SCM catalog lacks a store that the restricted-identity sweep repairs");
+        if (stores.size() != 1 + MEMBERSHIPS.size() + LINKS.size())
+            throw new IllegalStateException("A catalog lacks a store that the restricted-identity sweep repairs");
+        if (!stores.values().stream().allMatch(StillMatchingErasure.class::isInstance))
+            throw new IllegalStateException(
+                    "A store that the restricted-identity sweep repairs is not a plain store that rechecks its rows");
         this.reerased = Counter.builder(ScmMetrics.PERSON_DATA_REERASED)
-                .description("Erased identities whose restored SCM profile or memberships the sweep removed")
+                .description(
+                        "Erased identities whose restored SCM profile, memberships or item links the sweep removed")
                 .register(meters);
         // A replica that just started has not failed a pass; the alert compares the freshest replica.
         this.lastSuccess = new AtomicReference<>(clock.instant());
@@ -176,7 +197,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         try {
             int repaired = 0;
             var deferred = new AtomicInteger();
-            for (Candidate candidate : candidates()) {
+            for (Candidate candidate : candidates(deferred)) {
                 if (repair(candidate, deferred)) repaired++;
             }
             reerased.increment(repaired);
@@ -195,14 +216,23 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
         }
     }
 
-    private record Candidate(long userId, long providerId, long nativeId, boolean profile) {}
+    private record Candidate(long userId, long providerId, long nativeId, boolean profile, boolean mirrorData) {
+        PersonScope scope() {
+            return new PersonScope(null, List.of(identity()), List.of(userId));
+        }
+
+        PersonIdentity identity() {
+            return new PersonIdentity(providerId, Long.toString(nativeId), null);
+        }
+    }
 
     /**
-     * Each mirror row of an erased identity that shows data: a login other than its tombstone, a profile field, or a
-     * membership. The restrictions come from core; {@code person_identity_erased} decides each row, as the triggers
-     * do. A subject names a mirror row only when it is a native ID: decimal digits that fit a {@code bigint}.
+     * Each mirror row of an erased identity that shows data: a login other than its tombstone, a profile field, a
+     * membership, an item link, or an item event that names it as actor. The restrictions come from core;
+     * {@code person_identity_erased} decides each row, as the triggers do. A subject names a mirror row only when it is
+     * a native ID: decimal digits that fit a {@code bigint}.
      */
-    private List<Candidate> candidates() {
+    private List<Candidate> candidates(AtomicInteger deferred) {
         var providers = new ArrayList<Long>();
         var nativeIds = new ArrayList<Long>();
         for (PersonIdentity identity : requests.erasedWithoutTeam()) {
@@ -215,34 +245,78 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
             }
         }
         if (providers.isEmpty()) return List.of();
-        return jdbc.query(
+        List<Candidate> erased = jdbc.query(
                 """
                 SELECT DISTINCT u.id, u.provider_id, u.native_id,
                   (u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
-                    OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '') AS profile
-                FROM unnest(CAST(? AS bigint[]), CAST(? AS bigint[])) AS e(provider_id, native_id)
-                JOIN "user" u ON u.provider_id = e.provider_id AND u.native_id = e.native_id
-                WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
-                  AND ((u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
+                    OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '') AS profile,
+                  ((u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
                         OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '')
                     OR EXISTS (SELECT 1 FROM organization_membership m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM team_membership m WHERE m.user_id = u.id)
-                    OR EXISTS (SELECT 1 FROM repository_collaborator m WHERE m.user_id = u.id))
+                    OR EXISTS (SELECT 1 FROM repository_collaborator m WHERE m.user_id = u.id)
+                    OR EXISTS (SELECT 1 FROM issue_assignee m WHERE m.user_id = u.id)
+                    OR EXISTS (SELECT 1 FROM pull_request_requested_reviewers m WHERE m.user_id = u.id)
+                    OR EXISTS (SELECT 1 FROM issue m WHERE m.merged_by_id = u.id)
+                    OR EXISTS (SELECT 1 FROM pull_request_review_thread m WHERE m.resolved_by_id = u.id)) AS mirror_data
+                FROM unnest(CAST(? AS bigint[]), CAST(? AS bigint[])) AS e(provider_id, native_id)
+                JOIN "user" u ON u.provider_id = e.provider_id AND u.native_id = e.native_id
+                WHERE public.person_identity_erased(u.provider_id, u.native_id::text, '')
                 ORDER BY u.id
                 """,
-                (rs, row) -> new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4)),
+                (rs, row) ->
+                        new Candidate(rs.getLong(1), rs.getLong(2), rs.getLong(3), rs.getBoolean(4), rs.getBoolean(5)),
                 new SqlArrayValue("bigint", providers.toArray()),
                 new SqlArrayValue("bigint", nativeIds.toArray()));
+        Set<Long> actors = actors(
+                erased.stream()
+                        .filter(candidate -> !candidate.mirrorData())
+                        .map(Candidate::userId)
+                        .toList(),
+                deferred);
+        return erased.stream()
+                .filter(candidate -> candidate.mirrorData() || actors.contains(candidate.userId()))
+                .toList();
+    }
+
+    /**
+     * The users that an item event names as actor, read for all of them at once. The table belongs to the integration
+     * core, so its own store finds the rows. A read that fails counts as a deferred store repair: this pass still
+     * repairs every other candidate and fails, and the next pass reads again.
+     */
+    private Set<Long> actors(List<Long> userIds, AtomicInteger deferred) {
+        if (userIds.isEmpty()) return Set.of();
+        PersonDataContributor store = Objects.requireNonNull(stores.get(ACTOR));
+        try {
+            var scope = new PersonScope(null, List.of(), userIds);
+            var selection = store.select(scope);
+            if (selection.rows().isEmpty()) return Set.of();
+            // The export reads the selected rows by key: a row whose actor was cleared since then names nobody.
+            return store.export(selection, scope).stream()
+                    .map(row -> row.path("actor_user_id"))
+                    .filter(JsonNode::isIntegralNumber)
+                    .map(JsonNode::longValue)
+                    .collect(Collectors.toUnmodifiableSet());
+        } catch (RuntimeException failure) {
+            log.atWarn()
+                    .addKeyValue("event.name", "person_data.restricted_sweep.deferred")
+                    .addKeyValue("person_data.store", ACTOR)
+                    .addKeyValue("error.type", failure.getClass().getSimpleName())
+                    .log("Left a restricted identity's rows for the next sweep pass");
+            deferred.incrementAndGet();
+            return Set.of();
+        }
     }
 
     /** Whether a committed transaction changed one of the candidate's rows; counts each store it left unrepaired. */
     private boolean repair(Candidate candidate, AtomicInteger deferred) {
-        var identity = new PersonIdentity(candidate.providerId(), Long.toString(candidate.nativeId()), null);
-        var scope = new PersonScope(null, List.of(identity), List.of(candidate.userId()));
+        var identity = candidate.identity();
+        var scope = candidate.scope();
         // The profile is a redaction, which a request's step counts by key whatever the row holds: repairing a frozen
         // profile leaves the request's receipt true, so the sweep repairs it too.
         boolean changed = candidate.profile() && erase(PROFILE, candidate.userId(), scope, null, deferred);
         for (String store : MEMBERSHIPS) changed |= erase(store, candidate.userId(), scope, identity, deferred);
+        for (String store : LINKS) changed |= erase(store, candidate.userId(), scope, identity, deferred);
         return changed;
     }
 
@@ -273,7 +347,8 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                 var outside = new PersonDataSelection(store.select(scope).rows().stream()
                         .filter(row -> !frozenHere.contains(row))
                         .toList());
-                return store.erase(outside, scope);
+                // Selected by person, erased by row key: the row must still name the person when it is erased.
+                return StillMatchingErasure.class.cast(store).eraseStillMatching(outside, scope);
             })));
             return erased > 0;
         } catch (RuntimeException failure) {

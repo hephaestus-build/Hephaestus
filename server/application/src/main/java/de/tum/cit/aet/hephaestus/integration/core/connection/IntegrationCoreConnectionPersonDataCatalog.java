@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataStores;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.StillMatchingJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
 import java.util.List;
@@ -121,7 +122,7 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                         "id",
                         "triggered_by_account_id=NULL,progress=NULL,error_summary=NULL",
                         400),
-                new JdbcPersonDataStore(
+                new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
                         "item_event",

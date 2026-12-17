@@ -263,7 +263,10 @@ public class GitLabDiscussionSyncService {
         List<GitLabPullRequestReviewThreadProcessor.ThreadData> threads = new ArrayList<>();
         for (ThreadResolution thread : read.threads()) {
             GitLabUserLookup resolvedBy = thread.resolvedBy();
-            User resolver = Boolean.TRUE.equals(thread.thread().resolved()) && resolvedBy != null
+            // An erased resolver is linked to nothing again (#6188).
+            User resolver = Boolean.TRUE.equals(thread.thread().resolved())
+                            && resolvedBy != null
+                            && !issueCommentProcessor.isErased(resolvedBy, providerId)
                     ? issueCommentProcessor.findOrCreateUser(resolvedBy, providerId)
                     : null;
             threads.add(thread.thread().withResolvedBy(resolver));

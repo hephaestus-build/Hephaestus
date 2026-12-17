@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequ
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestReviewThreadConnection;
-import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHUser;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.dto.GitHubReviewThreadDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
@@ -440,17 +439,8 @@ public class GitHubPullRequestReviewCommentSyncService {
                     // Map resolved state and resolvedBy user
                     if (threadDto.isResolved()) {
                         thread.setState(PullRequestReviewThread.State.RESOLVED);
-                        // Set resolvedBy user if available (already converted to DTO)
-                        GitHubUserDTO resolvedByDto = threadDto.resolvedBy();
-                        if (resolvedByDto != null) {
-                            User resolvedBy = userProcessor.ensureExists(
-                                    resolvedByDto,
-                                    Objects.requireNonNull(pullRequest
-                                            .requireRepository()
-                                            .getProvider()
-                                            .getId()));
-                            thread.setResolvedBy(resolvedBy);
-                        }
+                        User resolvedBy = resolver(threadDto.resolvedBy(), providerId);
+                        if (resolvedBy != null) thread.setResolvedBy(resolvedBy);
                     } else {
                         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
                     }
@@ -608,25 +598,20 @@ public class GitHubPullRequestReviewCommentSyncService {
                     // Map resolved state and resolvedBy user
                     if (graphQlThread.getIsResolved()) {
                         thread.setState(PullRequestReviewThread.State.RESOLVED);
-                        GHUser graphQlResolvedBy = graphQlThread.getResolvedBy();
-                        if (graphQlResolvedBy != null) {
-                            GitHubUserDTO resolvedByDto = GitHubUserDTO.fromUser(graphQlResolvedBy);
-                            if (resolvedByDto != null) {
-                                User resolvedBy = userProcessor.ensureExists(
-                                        resolvedByDto,
-                                        Objects.requireNonNull(pullRequest
-                                                .requireRepository()
-                                                .getProvider()
-                                                .getId()));
-                                thread.setResolvedBy(resolvedBy);
-                            }
-                        }
+                        User resolvedBy = resolver(GitHubUserDTO.fromUser(graphQlThread.getResolvedBy()), providerId);
+                        if (resolvedBy != null) thread.setResolvedBy(resolvedBy);
                     } else {
                         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
                     }
 
                     return threadRepository.save(thread);
                 });
+    }
+
+    /** The resolver of a new thread. An erased person resolves it as nobody (#6188). */
+    private @Nullable User resolver(@Nullable GitHubUserDTO dto, Long providerId) {
+        if (dto == null || userProcessor.erased(providerId, dto.getDatabaseId())) return null;
+        return userProcessor.ensureExists(dto, providerId);
     }
 
     /** The documents select only {@code fullDatabaseId}; GitHub deprecated the 32-bit {@code databaseId}. */

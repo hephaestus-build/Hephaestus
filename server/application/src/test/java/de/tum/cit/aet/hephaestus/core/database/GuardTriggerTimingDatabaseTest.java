@@ -54,7 +54,22 @@ class GuardTriggerTimingDatabaseTest {
                     "skips an erased person's row by returning NULL; no foreign key references the table"),
             Map.entry(
                     "repository_collaborator.trg_repository_collaborator_skips_erased_user",
-                    "skips an erased person's row by returning NULL; no foreign key references the table"));
+                    "skips an erased person's row by returning NULL; no foreign key references the table"),
+            Map.entry(
+                    "issue_assignee.trg_issue_assignee_skips_erased_user",
+                    "skips an erased person's row by returning NULL; no foreign key references the table"),
+            Map.entry(
+                    "pull_request_requested_reviewers.trg_pull_request_requested_reviewers_skips_erased_user",
+                    "skips an erased person's row by returning NULL; no foreign key references the table"),
+            Map.entry(
+                    "issue.trg_issue_merger_skips_erased_user",
+                    "clears an erased merger by setting NEW.merged_by_id; no writer names an unchanged key column"),
+            Map.entry(
+                    "pull_request_review_thread.trg_review_thread_resolver_skips_erased_user",
+                    "clears an erased resolver by setting NEW.resolved_by_id; no writer names an unchanged key column"),
+            Map.entry(
+                    "item_event.trg_item_event_actor_skips_erased_user",
+                    "clears an erased actor by setting NEW.actor_user_id; no writer names an unchanged key column"));
 
     /** BEFORE (2) ROW (1) triggers that fire on UPDATE (16), on parent tables; a partition repeats its parent's. */
     private static final String BEFORE_UPDATE_ROW_TRIGGERS = """

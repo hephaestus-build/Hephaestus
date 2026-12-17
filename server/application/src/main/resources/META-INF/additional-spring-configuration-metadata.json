@@ -130,7 +130,7 @@
     {
       "name": "hephaestus.privacy.restricted-sweep.cron",
       "type": "java.lang.String",
-      "description": "Cron expression for the sweep that removes the GitHub or GitLab profile and memberships that a provider sync stored again for an erased person. Uses six fields: second, minute, hour, day of month, month and day of week.",
+      "description": "Cron expression for the sweep that removes the GitHub or GitLab profile, memberships and item links that a provider sync stored again for an erased person. Uses six fields: second, minute, hour, day of month, month and day of week.",
       "defaultValue": "0 */15 * * * *",
       "sourceType": "de.tum.cit.aet.hephaestus.integration.scm.privacy.ScmRestrictedIdentitySweep"
     },

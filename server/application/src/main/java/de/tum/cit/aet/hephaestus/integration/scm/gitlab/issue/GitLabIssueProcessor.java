@@ -798,10 +798,11 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
         Set<User> newAssignees = new HashSet<>();
         for (SyncAssigneeData data : syncAssignees) {
-            User user = findOrCreateUser(
-                    GitLabUserLookup.of(
-                            data.globalId(), data.username(), data.name(), data.avatarUrl(), data.webUrl(), data.bot()),
-                    providerId);
+            GitLabUserLookup lookup = GitLabUserLookup.of(
+                    data.globalId(), data.username(), data.name(), data.avatarUrl(), data.webUrl(), data.bot());
+            // An erased person is assigned to nothing again (#6188).
+            if (isErased(lookup, providerId)) continue;
+            User user = findOrCreateUser(lookup, providerId);
             if (user != null) {
                 newAssignees.add(user);
             }

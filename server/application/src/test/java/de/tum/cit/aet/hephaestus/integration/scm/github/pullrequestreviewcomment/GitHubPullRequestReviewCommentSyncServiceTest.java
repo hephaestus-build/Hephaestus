@@ -25,12 +25,14 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequ
 import de.tum.cit.aet.hephaestus.integration.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.dto.GitHubReviewThreadDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.integration.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
@@ -38,15 +40,17 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
     private static final long ROOT_COMMENT_ID = 2494208170L;
     private static final long PROVIDER_ID = 7L;
     private static final long THREAD_ID = 11L;
+    private static final long RESOLVER_ID = 6188L;
 
     private final PullRequestReviewThreadRepository threads = mock(PullRequestReviewThreadRepository.class);
     private final GitHubPullRequestReviewCommentProcessor comments =
             mock(GitHubPullRequestReviewCommentProcessor.class);
+    private final GitHubUserProcessor users = mock(GitHubUserProcessor.class);
     private final GitHubPullRequestReviewCommentSyncService service = new GitHubPullRequestReviewCommentSyncService(
             threads,
             mock(GitHubGraphQlClientProvider.class),
             comments,
-            mock(GitHubUserProcessor.class),
+            users,
             mock(GitHubSyncProperties.class),
             mock(GitHubExceptionClassifier.class),
             mock(GitHubGraphQlSyncCoordinator.class),
@@ -80,6 +84,25 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         verify(threads, never()).save(any());
     }
 
+    /** The REST and GraphQL thread reads share the resolver check. */
+    @Test
+    void shouldStoreNoErasedResolverOnANewThread() {
+        var resolver = new GitHubUserDTO(
+                RESOLVER_ID, RESOLVER_ID, "resolver", null, "https://github.com/resolver", null, null);
+        when(users.erased(PROVIDER_ID, RESOLVER_ID)).thenReturn(true);
+        when(threads.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        service.processThread(read("PRRT_new", true, resolver), pullRequest(), 1L, SyncResult.Status.COMPLETED);
+
+        var saved = ArgumentCaptor.forClass(PullRequestReviewThread.class);
+        verify(threads).save(saved.capture());
+        assertThat(saved.getValue().getState()).isEqualTo(PullRequestReviewThread.State.RESOLVED);
+        assertThat(saved.getValue().getResolvedBy())
+                .as("an erased person resolves as nobody")
+                .isNull();
+        verify(users, never()).ensureExists(any(), any());
+    }
+
     private PullRequestReviewThread storedThread(@Nullable String nodeId) {
         var thread = new PullRequestReviewThread();
         thread.setId(THREAD_ID);
@@ -103,12 +126,16 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
     }
 
     private static GitHubReviewThreadDTO read(String nodeId, boolean resolved) {
+        return read(nodeId, resolved, null);
+    }
+
+    private static GitHubReviewThreadDTO read(String nodeId, boolean resolved, @Nullable GitHubUserDTO resolvedBy) {
         var comment = new GHPullRequestReviewComment();
         comment.setId("PRRC_root");
         comment.setFullDatabaseId(BigInteger.valueOf(ROOT_COMMENT_ID));
         var comments = new GHPullRequestReviewCommentConnection();
         comments.setNodes(List.of(comment));
         return new GitHubReviewThreadDTO(
-                nodeId, "README.md", 1, null, "RIGHT", null, resolved, false, false, null, comments);
+                nodeId, "README.md", 1, null, "RIGHT", null, resolved, false, false, resolvedBy, comments);
     }
 }
