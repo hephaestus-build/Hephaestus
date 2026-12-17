@@ -273,7 +273,7 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                     assertThat(refusal.getBody().getDetail())
                             .isEqualTo("Select eligible practices from this workspace.");
                 });
-        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(
                         review.workspace(), review.ref().itemId()))
                 .isEmpty();
     }
