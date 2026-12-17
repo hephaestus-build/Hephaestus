@@ -431,8 +431,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     /** A trial of the board that ended with a candidate refusal and no outcome. */
     private UUID refused() {
         var running = started(trialOf(board(submit(student, team, null)), null));
-        jdbc.update(
-                "UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running.id());
+        jdbc.update("UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running.id());
         jdbc.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", running.id());
         return running.id();
     }

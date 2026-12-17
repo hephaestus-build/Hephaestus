@@ -117,19 +117,17 @@ public class PracticeTrialService {
                         .orElse(null);
         // A trial of a version that ended shows nothing it found, as the results of a team review of it go.
         boolean teamWork = review.getAudience() == ReviewAudience.TEAM;
+        boolean mayReadTeam = !teamWork || targets.mayReadTeamDetail(workspaceId, review, accountId);
         boolean removed = review.getReport() == null || targets.readEndedVersion(workspaceId, review);
-        boolean withheld = teamWork && !removed && !targets.mayReadTeamDetail(workspaceId, review, accountId);
         var reason = member == null ? null : ReviewWithholdings.shownToStaff(member.getReason());
-        var report = removed || withheld
-                ? null
-                : json.treeToValue(Objects.requireNonNull(review.getReport()), TrialReport.class);
+        var report = removed ? null : json.treeToValue(Objects.requireNonNull(review.getReport()), TrialReport.class);
         var candidate = report == null || report.candidates().isEmpty()
                 ? null
                 : report.candidates().getFirst();
         boolean outcomeRemoved = removed
                 && review.getStatus().isTerminal()
                 && (member == null || member.getState() == ReviewItemState.TRIED);
-        return new TrialDTO(
+        var trial = new TrialDTO(
                 review.getId(),
                 review.getStatus(),
                 review.getStopReason(),
@@ -144,9 +142,10 @@ public class PracticeTrialService {
                 review.getItemVersion(),
                 review.getCreatedAt(),
                 review.getCompletedAt(),
-                withheld ? ReviewStopReason.RESULT_WITHHELD.name() : reason,
+                reason,
                 candidate == null ? null : outcome(candidate),
                 outcomeRemoved);
+        return withTeamRule(trial, teamWork, mayReadTeam);
     }
 
     /** A loaded trial as an MCP client may read it, and whether the client also gets its problems and citations. */
@@ -154,8 +153,7 @@ public class PracticeTrialService {
 
     /**
      * Checks a loaded trial again as the response is built, because the requester can leave the team or the team mentor
-     * can be turned off after the load. For team work that the client may not read, any outcome or reason becomes
-     * {@code RESULT_WITHHELD}: a refusal code would hint at the outcome.
+     * can be turned off after the load. {@link #withTeamRule} decides what stays out.
      */
     public ClientTrial forClient(long workspaceId, TrialDTO loaded, long accountId) {
         boolean detail = mayReadDetail(workspaceId, loaded.id(), accountId);
@@ -164,12 +162,16 @@ public class PracticeTrialService {
                 .map(review -> review.getAudience() == ReviewAudience.TEAM)
                 // A trial that is gone by now gives nothing it found.
                 .orElse(true);
-        boolean hasResult = loaded.outcome() != null || loaded.withheldReason() != null;
-        var trial = !detail && teamWork && hasResult ? withoutOutcome(loaded) : loaded;
-        return new ClientTrial(trial, detail);
+        return new ClientTrial(withTeamRule(loaded, teamWork, detail), detail);
     }
 
-    private static TrialDTO withoutOutcome(TrialDTO trial) {
+    /**
+     * The one rule of the web read and the MCP read. For team work that the requester may not read, any outcome or
+     * reason becomes {@code RESULT_WITHHELD}: a refusal code would hint at the outcome.
+     */
+    private static TrialDTO withTeamRule(TrialDTO trial, boolean teamWork, boolean mayRead) {
+        boolean hasResult = trial.outcome() != null || trial.withheldReason() != null;
+        if (mayRead || !teamWork || !hasResult) return trial;
         return new TrialDTO(
                 trial.id(),
                 trial.status(),
