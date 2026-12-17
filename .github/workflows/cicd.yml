@@ -768,6 +768,8 @@ jobs:
               - '.github/workflows/ci-kubernetes.yml'
               - '.github/workflows/kubernetes-nightly.yml'
               - '.github/actions/setup-kubernetes-tools/**'
+              # The cluster's runner sets up Docker through this action.
+              - '.github/actions/docker-hub-mirror/**'
               - '.github/ci-tools/{helm,k3d,kind,kubeconform,gateway-api}.json'
             # The upgrade from the latest release's chart to this one (chart-upgrade.yml).
             chart-upgrade:
@@ -776,6 +778,7 @@ jobs:
               - 'scripts/lib/chart-*.ts'
               - 'scripts/kubernetes-cluster.ts'
               - '.github/workflows/chart-upgrade.yml'
+              - '.github/actions/docker-hub-mirror/**'
             # What the release evidence reads: the images as built, their SBOMs, and the scripts that
             # generate and verify the bundle.
             release-evidence:
