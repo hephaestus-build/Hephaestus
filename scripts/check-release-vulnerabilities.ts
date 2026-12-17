@@ -44,7 +44,7 @@ const isJustificationCategory = (value: unknown): value is JustificationCategory
 
 /**
  * An exception binds to the exact platform manifest (`digest`) it was reviewed against. Only a
- * code-absence claim may also name a reviewed component inventory captured from that manifest and the
+ * code-absence or a never-called claim may also name a reviewed component inventory captured from that manifest and the
  * official Go advisory it was reviewed against; it then follows byte-identical Go binaries into a
  * rebuilt image, and only while the advisory's published bytes are the reviewed ones.
  */
