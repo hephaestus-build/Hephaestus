@@ -29,6 +29,9 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
             """)
     Optional<Conversation> findMain(@Param("workspaceId") Long workspaceId, @Param("accountId") Long accountId);
 
+    boolean existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackUserIdNot(
+            long workspaceId, String teamId, String channelId, String userId);
+
     Optional<Conversation> findByWorkspaceIdAndParentEntryId(Long workspaceId, UUID parentEntryId);
 
     /** Moves the read marker of a main conversation to {@code at}, and never back. */
@@ -44,19 +47,6 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     @Query("SELECT c.lastReadAt FROM Conversation c WHERE c.id = :id AND c.workspaceId = :workspaceId")
     @Nullable
     Instant findLastReadAt(@Param("id") UUID id, @Param("workspaceId") Long workspaceId);
-
-    /** The main conversations projected into this Slack DM, most recently active first. */
-    @Query("""
-            SELECT c FROM Conversation c
-            WHERE c.workspaceId = :workspaceId AND c.parentConversationId IS NULL
-              AND c.slackTeamId = :teamId AND c.slackUserId = :userId AND c.slackChannelId = :channelId
-            ORDER BY c.lastActivityAt DESC, c.id
-            """)
-    List<Conversation> findMainsBySlackIdentity(
-            @Param("workspaceId") Long workspaceId,
-            @Param("teamId") String teamId,
-            @Param("userId") String userId,
-            @Param("channelId") String channelId);
 
     List<Conversation> findByWorkspaceIdAndParentConversationId(Long workspaceId, UUID parentConversationId);
 

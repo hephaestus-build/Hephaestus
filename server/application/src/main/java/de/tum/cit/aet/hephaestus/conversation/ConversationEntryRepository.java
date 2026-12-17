@@ -383,17 +383,6 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     Optional<ConversationEntry> findByWorkspaceIdAndConversationIdAndSlackTs(
             Long workspaceId, UUID conversationId, String slackTs);
 
-    /** The entries with this Slack {@code ts} in a main conversation and its threads. */
-    @Query("""
-            SELECT e FROM ConversationEntry e
-            WHERE e.workspaceId = :workspaceId AND e.slackTs = :slackTs
-              AND e.conversationId IN (
-                  SELECT c.id FROM Conversation c
-                  WHERE c.workspaceId = :workspaceId AND (c.id = :mainId OR c.parentConversationId = :mainId))
-            """)
-    List<ConversationEntry> findInTreeBySlackTs(
-            @Param("workspaceId") Long workspaceId, @Param("mainId") UUID mainId, @Param("slackTs") String slackTs);
-
     /**
      * Stores Pi's entry for a question. A deleted question keeps no copy of its words, so a redacted row is skipped.
      * An edited question keeps Pi's entry with its current text, never the words the host read before the edit.
