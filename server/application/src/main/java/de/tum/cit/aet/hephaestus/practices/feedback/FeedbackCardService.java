@@ -127,7 +127,9 @@ public class FeedbackCardService {
                 ? new FeedbackCardDTO.NoCopy(carded.item())
                 : card(row, carded.item(), status, facts, copyOnly);
         return new Read(
-                withCommands(card, status.state(), row, carded.replaced(), developerId, facts), developerId, row);
+                withCommands(card, status.state(), row, carded.replaced() || copyOnly, developerId, facts),
+                developerId,
+                row);
     }
 
     /**
@@ -403,20 +405,21 @@ public class FeedbackCardService {
     /**
      * The card's revision and what the person can command now (CARD-COMMANDS § 11 G16). Nothing is allowed while a send
      * of the copy is pending or running, or a command is open, or on a replaced row: the revision that replaced it takes
-     * its decisions. The card of a replaced practice-page feedback only takes the copy off the work and puts it back.
+     * its decisions. A wordless card, of a replaced feedback or one that shows only its copy, only takes the copy off the
+     * work and puts it back.
      */
     private FeedbackCardDTO withCommands(
             FeedbackCardDTO card,
             FeedbackCardCopyState state,
             @Nullable Feedback row,
-            boolean replaced,
+            boolean wordless,
             long developerId,
             Facts facts) {
         var pending =
                 row == null ? Optional.<CardCommand>empty() : commands.findPending(row.getWorkspaceId(), row.getId());
         boolean idle = row != null && pending.isEmpty() && facts.openSend(row).isEmpty();
         var allowed =
-                row != null && idle ? offered(state, row, replaced, developerId, facts) : List.<CardCommandKind>of();
+                row != null && idle ? offered(state, row, wordless, developerId, facts) : List.<CardCommandKind>of();
         // Only what the card shows, so the revision of a hidden card keeps an admin's decision from the person (G21).
         String revision = revision(String.join(
                 "|",
@@ -429,10 +432,12 @@ public class FeedbackCardService {
 
     /**
      * The command that each card allows while nothing runs on its copy (§ 4.3, § 11 G15, G22 and G25). A replaced row
-     * allows none: the revision that replaced it takes its decisions.
+     * allows none: the revision that replaced it takes its decisions. With {@code wordless}, the card of a replaced
+     * feedback or one that shows only its copy, the person never read the words on the card, so it posts none of them:
+     * it only takes the copy off the work and puts back what the person took off.
      */
     private List<CardCommandKind> offered(
-            FeedbackCardCopyState state, Feedback row, boolean replaced, long developerId, Facts facts) {
+            FeedbackCardCopyState state, Feedback row, boolean wordless, long developerId, Facts facts) {
         if (row.getState() == FeedbackState.REPLACED) return List.of();
         long workspaceId = row.getWorkspaceId();
         return switch (state) {
@@ -447,9 +452,9 @@ public class FeedbackCardService {
                         : List.of();
             // ADR 0122 decision 9: the exact words post on their own only in Automatic mode.
             // A newer review's copy of the same work and person takes the copy lane's next generation, so posting the
-            // older words would supersede it (G26). A replaced card posts no words that never reached the work.
+            // older words would supersede it (G26). A wordless card posts no words that never reached the work.
             case DEADLINE_PASSED ->
-                !replaced
+                !wordless
                                 && !facts.approvalRequired().contains(row.getId())
                                 && feedback.findSuperseding(workspaceId, row.getId(), row.getDeveloperId())
                                         .isEmpty()
