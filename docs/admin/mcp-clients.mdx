@@ -18,7 +18,9 @@ For a practice in use, a change to the criteria, the name or **Why it matters** 
 The reviewer reads all three. Other guidance can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
-It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
+`list_practice_proposals` lists each proposal and draft that waits for you, with your own trial of it.
+A proposal stays in the list until you make it current, or until the practice's definition matches it again, also after another change to the practice.
+The client can try a draft on a pull request, merge request, issue or submitted version of a team's board.
 To find a team's board, the client lists the team projects with `list_team_projects`: each team's name, when the team last submitted, the practices that the team's review setup names, and the ids of the team's open submission items, such as boards.
 It lists the 20 most recently created items of each team and says when a team has more.
 An item whose versions all ended stays listed, and a trial on it is refused with the reason.

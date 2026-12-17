@@ -203,10 +203,14 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private UUID finishTrial(String versionId) {
-        return insertTrial(versionId, false);
+        return insertTrial(versionId, false, accountId);
     }
 
     private UUID insertTrial(String versionId, boolean running) {
+        return insertTrial(versionId, running, accountId);
+    }
+
+    private UUID insertTrial(String versionId, boolean running, long requester) {
         var item = jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',43) RETURNING id",
                 Long.class,
@@ -216,7 +220,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,
                     completed_at,version_kind,audience)
                 VALUES (?,?,?,'ITEM','v1','TRIAL',?,?,now(),CASE WHEN ? THEN NULL ELSE now() END,'ITEM_REVISION','OPERATIONAL')
-                """, id, workspace.getId(), item, accountId, running ? "RUNNING" : "COMPLETE", running);
+                """, id, workspace.getId(), item, requester, running ? "RUNNING" : "COMPLETE", running);
         jdbc.update("""
                 INSERT INTO review_practice(review_id,practice_id,workspace_id,practice_version_id,status,level)
                 SELECT ?,practice_id,workspace_id,id,'DONE','ITEM' FROM practice_version WHERE workspace_id=? AND id=?
@@ -591,6 +595,101 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .hasSize(2)
                 .last()
                 .isEqualTo("UPDATED");
+    }
+
+    @Test
+    void shouldListAProposalWithYourTrialAndKeepItAfterThePracticeStops() {
+        var live = createAndActivate(
+                Map.of("slug", "mcp-proposed", "kind", "scm.pull_request", "definition", definition()));
+        String proposed = structured(call(
+                        writeToken,
+                        "update_practice",
+                        Map.of(
+                                "slug", "mcp-proposed",
+                                "expectedVersionId",
+                                        live.path("expectedVersionId").asString(),
+                                "definition", Map.of("criteria", "Name the risk."))))
+                .path("proposedVersionId")
+                .asString();
+        UUID trial = finishTrial(proposed);
+
+        JsonNode row = proposal(proposed);
+        assertThat(row.propertyNames())
+                .containsExactlyInAnyOrder(
+                        "slug", "state", "versionNumber", "versionId", "expectedVersionId", "tried", "ownTrialId");
+        assertThat(row.path("slug").asString()).isEqualTo("mcp-proposed");
+        assertThat(row.path("state").asString()).isEqualTo("ACTIVE");
+        assertThat(row.path("expectedVersionId").asString())
+                .isEqualTo(live.path("expectedVersionId").asString());
+        assertThat(row.path("tried").asBoolean()).isTrue();
+        assertThat(row.path("ownTrialId").asString()).isEqualTo(trial.toString());
+
+        Map<String, Object> reviewedBy = JSON.convertValue(
+                live.path("definition").path("reviewedBy"), new TypeReference<Map<String, Object>>() {});
+        reviewedBy.put("by", "NOBODY");
+        reviewedBy.put("humanReason", null);
+        JsonNode stopped = structured(call(
+                writeToken,
+                "update_practice",
+                Map.of(
+                        "slug", "mcp-proposed",
+                        "expectedVersionId", live.path("expectedVersionId").asString(),
+                        "definition", Map.of("reviewedBy", reviewedBy))));
+        assertThat(stopped.path("proposedVersionId").isNull()).isTrue();
+
+        JsonNode after = proposal(proposed);
+        assertThat(after.path("expectedVersionId").asString())
+                .isEqualTo(stopped.path("expectedVersionId").asString())
+                .isNotEqualTo(live.path("expectedVersionId").asString());
+        assertThat(after.path("versionNumber").asInt())
+                .isLessThan(stopped.path("versionNumber").asInt());
+    }
+
+    @Test
+    void shouldSayOnlyThatAnotherAdminTriedAProposal() {
+        var live = createAndActivate(
+                Map.of("slug", "mcp-their-trial", "kind", "scm.pull_request", "definition", definition()));
+        String proposed = structured(call(
+                        writeToken,
+                        "update_practice",
+                        Map.of(
+                                "slug", "mcp-their-trial",
+                                "expectedVersionId",
+                                        live.path("expectedVersionId").asString(),
+                                "definition", Map.of("criteria", "Name the owner."))))
+                .path("proposedVersionId")
+                .asString();
+        long otherAdmin = McpAuthorizationFlow.accountId(
+                flow.signIn("mcp-other-admin-" + UUID.randomUUID().toString().substring(0, 8)));
+        insertTrial(proposed, false, otherAdmin);
+
+        JsonNode row = proposal(proposed);
+
+        assertThat(row.path("tried").asBoolean()).isTrue();
+        assertThat(row.path("ownTrialId").isNull()).isTrue();
+    }
+
+    @Test
+    void shouldListNoProposalOfAnotherWorkspace() {
+        structured(call(writeToken, "save_practice_draft", Map.of("slug", "mcp-own-draft", "files", draftFolder())));
+        Workspace other = otherWorkspace();
+        drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", draftFolder());
+
+        JsonNode listed = structured(call(writeToken, "list_practice_proposals", Map.of()));
+
+        assertThat(slugs(listed.path("proposals"))).containsExactly("mcp-own-draft");
+        assertThat(listed.path("proposals").path(0).path("state").asString()).isEqualTo("DRAFT");
+        assertThat(listed.path("hasMore").asBoolean()).isFalse();
+    }
+
+    /** The row of list_practice_proposals for one version, which must be listed. */
+    private JsonNode proposal(String versionId) {
+        JsonNode listed = structured(call(writeToken, "list_practice_proposals", Map.of()));
+        return listed.path("proposals")
+                .valueStream()
+                .filter(row -> row.path("versionId").asString().equals(versionId))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("not listed: " + versionId + " in " + listed));
     }
 
     @Test
