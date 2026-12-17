@@ -102,14 +102,6 @@ export function verticalCounts(files: readonly JavaSource[]): Map<string, number
 		const owner = ownerOf(file);
 		owners.set(name, owner);
 		const pkg = parent(name);
-		if (file.endsWith("package-info.java")) {
-			if (/@(?:org\.springframework\.modulith\.)?ApplicationModule\b/u.test(source)) {
-				modules.set(pkg, pkg);
-			}
-			if (/@(?:org\.springframework\.modulith\.)?NamedInterface\b/u.test(source)) {
-				exposed.add(pkg);
-			}
-		}
 		for (const [, value] of source.matchAll(table)) {
 			if (value !== undefined) {
 				tables.set(value.toLowerCase(), owner);
@@ -122,6 +114,17 @@ export function verticalCounts(files: readonly JavaSource[]): Map<string, number
 			}
 			return " ";
 		});
+		// A type-level interface exposes only the annotated type. A nested type
+		// does not expose its enclosing entity. The formatter aligns top-level annotations.
+		if (
+			file.endsWith("package-info.java") &&
+			/@(?:org\.springframework\.modulith\.)?ApplicationModule\b/u.test(code)
+		) {
+			modules.set(pkg, pkg);
+		}
+		if (/^@(?:org\.springframework\.modulith\.)?NamedInterface\b/mu.test(code)) {
+			exposed.add(file.endsWith("package-info.java") ? pkg : name);
+		}
 		return { source: code, owner, pkg, literals };
 	});
 	const index = { modules, exposed, counts, owners, hit };
@@ -194,7 +197,7 @@ function countImports(
 		if (from !== undefined && to !== undefined && from !== to) {
 			const edge = `${from.slice(prefix.length)} -> ${to.slice(prefix.length)}`;
 			counts.set(`module ${edge}`, 1);
-			if (to !== targetPackage && !exposed.has(targetPackage)) {
+			if (to !== targetPackage && !exposed.has(targetPackage) && !exposed.has(type)) {
 				hit(`internal-import ${edge}`);
 			}
 		}

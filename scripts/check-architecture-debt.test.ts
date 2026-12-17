@@ -59,6 +59,27 @@ void test("source links include inlined constants, internal imports, repository 
 	assert.equal(counts.get("sql workspaces -> accounts person"), 1);
 });
 
+void test("one published operation leaves its repository and enclosing types private", () => {
+	const counts = verticalCounts([
+		{ relative: "workspace/package-info.java", source: "@ApplicationModule" },
+		{ relative: "account/package-info.java", source: "@ApplicationModule" },
+		{ relative: "account/db/Link.java", source: '@NamedInterface("link")\npublic class Link {}' },
+		{
+			relative: "account/db/Row.java",
+			source: 'public class Row {\n    @NamedInterface("id") record Id(long id) {} }',
+		},
+		{ relative: "account/db/Store.java", source: '/** @NamedInterface("store") */ class Store {}' },
+		{
+			relative: "workspace/Entry.java",
+			source: ["Link", "Row", "Store"]
+				.map((name) => `import de.tum.cit.aet.hephaestus.account.db.${name};`)
+				.join("\n"),
+		},
+	]);
+	assert.equal(counts.get("internal-import workspace -> account"), 2);
+	assert.equal(counts.get("allowed workspaces -> accounts"), 3);
+});
+
 function check(source: string, base?: string) {
 	const [result] = baselineCount("calls.txt", `${DEBT_MARKER}\n${source}`, base);
 	assert.ok(result);

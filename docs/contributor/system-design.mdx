@@ -246,7 +246,7 @@ The same file includes the source dependencies. The architecture tier keeps a sn
 The snapshot records one revision. The push gate compares both revisions with the same rules.
 
 - `module` records each direction between declared modules once. A new direction fails the gate, so a clean module cannot join a cycle.
-- `internal-import` counts imports into subpackages without a named interface. This includes open modules.
+- `internal-import` counts imports below a module root unless a named interface exposes the package or type. This includes open modules.
 - `allowed` and `debt` count distinct imported source types per caller file and pair of target owners.
   Both counts can only fall or stay the same. See `scripts/lib/server-ownership.ts` for the target directions and the most specific path rules.
 - `repository` counts calls to mutation methods on named repository variables across owners.
