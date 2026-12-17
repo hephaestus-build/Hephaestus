@@ -20322,6 +20322,41 @@ export type UpdateConnectionStatusResponses = {
 export type UpdateConnectionStatusResponse =
 	UpdateConnectionStatusResponses[keyof UpdateConnectionStatusResponses];
 
+export type DeleteConversationData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/conversation";
+};
+
+export type DeleteConversationErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type DeleteConversationError = DeleteConversationErrors[keyof DeleteConversationErrors];
+
+export type DeleteConversationResponses = {
+	/**
+	 * The conversation is deleted
+	 */
+	204: void;
+};
+
+export type DeleteConversationResponse =
+	DeleteConversationResponses[keyof DeleteConversationResponses];
+
 export type GetConversationData = {
 	body?: never;
 	path: {

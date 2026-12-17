@@ -35,6 +35,13 @@ public final class HeldTransaction {
     /** Runs {@code work} in a transaction on another thread and returns once it holds its locks. */
     public static HeldTransaction holdIn(TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work)
             throws InterruptedException {
+        return holdIn(transactions, jdbc, work, () -> {});
+    }
+
+    /** As {@link #holdIn}; {@code last} runs in the held transaction once it is released, before it commits. */
+    public static HeldTransaction holdIn(
+            TransactionTemplate transactions, JdbcTemplate jdbc, Runnable work, Runnable last)
+            throws InterruptedException {
         CountDownLatch holding = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         AtomicInteger pid = new AtomicInteger();
@@ -48,6 +55,7 @@ public final class HeldTransaction {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException(interrupted);
             }
+            last.run();
         }));
         assertThat(holding.await(PATIENCE_SECONDS, TimeUnit.SECONDS)).isTrue();
         return new HeldTransaction(pid.get(), release, done, jdbc);

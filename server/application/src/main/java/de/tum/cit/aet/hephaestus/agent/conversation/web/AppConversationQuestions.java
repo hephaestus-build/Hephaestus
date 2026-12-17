@@ -55,9 +55,18 @@ class AppConversationQuestions {
         UUID conversationId = main.getId();
         UUID parentEntryId = request.parentEntryId();
         if (parentEntryId != null) {
-            timeline.requireOwnedEntry(workspaceId, account, parentEntryId);
-            conversationId =
-                    conversations.openThread(workspaceId, parentEntryId).getId();
+            // A repeat returns its first submission also when the thread takes no new reply any more.
+            conversationId = timeline.threadHolding(
+                            workspaceId,
+                            account,
+                            parentEntryId,
+                            request.requestId().toString())
+                    .orElseGet(() -> {
+                        timeline.requireOwnedEntry(workspaceId, account, parentEntryId);
+                        return conversations
+                                .openThread(workspaceId, parentEntryId)
+                                .getId();
+                    });
         }
         return turns.submit(
                 workspaceId,

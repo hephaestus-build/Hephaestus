@@ -36,7 +36,8 @@ public class ConversationHistoryRemoval {
         // The sandbox listener revokes before commit. The ledger delivers this change only on commit.
         events.publishEvent(new ConversationLedgerEvents.ScopeChanged(workspaceId, accountId));
         Instant now = clock.instant();
-        List<ConversationTurn> affected = turns.lockForHistoryRemoval(workspaceId, accountId, entryIds);
+        List<UUID> queued = turns.findQueuedAsking(workspaceId, accountId, entryIds.toArray(UUID[]::new));
+        List<ConversationTurn> affected = turns.lockForHistoryRemoval(workspaceId, accountId, queued);
         affected.forEach(turn -> turn.stopIfActive(now));
         turns.flush();
         // The receipt of a taken-back attempt settles the claims written up to this time, by the database's clock,
@@ -54,5 +55,15 @@ public class ConversationHistoryRemoval {
         conversations.advanceScopeEpoch(workspaceId, accountId);
         events.publishEvent(new ConversationTurnWaits.SlotsChanged(workspaceId));
         return true;
+    }
+
+    /**
+     * Moves the account's scope epoch when entries leave the app and none of them had words left to remove, so every
+     * open reader reads the conversation again.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void readAgain(long workspaceId, long accountId) {
+        events.publishEvent(new ConversationLedgerEvents.ScopeChanged(workspaceId, accountId));
+        conversations.advanceScopeEpoch(workspaceId, accountId);
     }
 }

@@ -102,6 +102,10 @@
 		]
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/conversation",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/conversation/entries/{entryId}",
 		"access": "internal"
 	},

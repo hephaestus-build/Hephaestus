@@ -10398,6 +10398,48 @@ paths:
       tags:
       - Connections
   /workspaces/{workspaceSlug}/conversation:
+    delete:
+      description: "Erases every message of the conversation and its threads, every\
+        \ summary that read them, and every answer that Hephaestus derived from them.\
+        \ A question Hephaestus has not answered yet is not answered. Messages in\
+        \ Slack stay in Slack. A team discussion is not part of the conversation.\
+        \ Deleting an empty conversation changes nothing."
+      operationId: deleteConversation
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "204":
+          description: The conversation is deleted
+          headers:
+            X-Conversation-Scope-Epoch:
+              description: The current conversation tree epoch after the deletion
+              schema:
+                type: integer
+                format: int64
+              style: simple
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Delete the developer's whole conversation in this workspace
+      tags:
+      - Conversation
     get:
       operationId: getConversation
       parameters:

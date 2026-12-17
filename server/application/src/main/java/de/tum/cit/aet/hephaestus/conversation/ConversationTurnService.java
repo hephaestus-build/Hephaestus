@@ -156,7 +156,7 @@ public class ConversationTurnService {
                 .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
         ConversationService.holdWrite(writeFence, owner);
-        Conversation conversation = entryService.lock(workspaceId, conversationId);
+        Conversation conversation = entryService.lockWithTree(workspaceId, conversationId);
         Optional<ConversationTurn> earlier = turns.findByWorkspaceIdAndRequestId(workspaceId, requestId);
         if (earlier.isPresent()) {
             ConversationTurn turn = earlier.get();
