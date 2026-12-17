@@ -1533,6 +1533,33 @@ tests:
               summary: A server's evidence cleanup has not succeeded for ten minutes, so erased evidence can remain in a folder, archive or sandbox
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: three discussion failures on one provider fire, internal notes and page limits do not
+    interval: 1m
+    input_series:
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="gitlab",outcome="internal_note"}'
+        values: "0+2x40"
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="github",outcome="partial_more_pages"}'
+        values: "0+1x40"
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="github",outcome="count_mismatch"}'
+        values: "0x10 1x30"
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="gitlab",outcome="note_not_stored"}'
+        values: "0x10 2x30"
+      - series: 'evidence_discussion_reads_total{job="hephaestus",provider="gitlab",outcome="provider_error"}'
+        values: "0x20 1x20"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HephaestusDiscussionReadsFailing
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: HephaestusDiscussionReadsFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              provider: gitlab
+            exp_annotations:
+              summary: At least three discussion reads for one provider failed in an hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: a checkout that a server cannot build again fires, cache hits and rebuilds do not
     interval: 1m
     input_series:

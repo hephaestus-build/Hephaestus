@@ -5,15 +5,20 @@ import static de.tum.cit.aet.hephaestus.integration.scm.GraphQlResponseStubValid
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
@@ -21,6 +26,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionCl
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -126,7 +132,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountOnlyVisibleNotesAndRememberAnInternalNoteOnTheLastPage() {
+    void shouldKeepTheProviderTotalAndRememberAnInternalNoteOnTheLastPage() {
         var repository = repository();
         var issue = new Issue();
         issue.setId(8L);
@@ -140,8 +146,79 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, issue)).isOne();
 
-        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 1, true);
+        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.INTERNAL);
         verify(issueCommentProcessor).processFromSync(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldRecordRefusalInsteadOfCertifyingTheVisibleNotes() {
+        var issue = parent();
+        scriptedResponses.add(page(true));
+        scriptedResponses.add(page(false));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment()).thenReturn(null);
+
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue)).isOne();
+
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE));
+        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.REFUSED);
+    }
+
+    @Test
+    void shouldNotRecordTheLastPageWhenTheCountExceedsTheNodes() {
+        scriptedResponses.add(page(false));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
+
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent())).isOne();
+
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any());
+    }
+
+    @Test
+    void shouldNotRecordAMatchingCountWhenThePageLimitStopsTheRead() {
+        var odd = notesPage(0, List.of(), "odd");
+        var even = notesPage(0, List.of(), "even");
+        for (int i = 0; i < GitLabSyncConstants.MAX_PAGINATION_PAGES; i++)
+            scriptedResponses.add(i % 2 == 0 ? odd : even);
+
+        service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
+
+        verify(requestSpec, times(GitLabSyncConstants.MAX_PAGINATION_PAGES)).execute();
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any());
+    }
+
+    @Test
+    void shouldNotRecordAMatchingCountWhenTheLastPageFails() {
+        scriptedResponses.add(notesPage(0, List.of(), "next"));
+        scriptedResponses.add(GraphQlResponses.of(null, List.of(GraphQlResponses.error("Unavailable", "project"))));
+
+        service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
+
+        verify(requestSpec, times(2)).execute();
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any());
+    }
+
+    @Test
+    void shouldRememberAnInternalNoteWithoutClosingAStoppedRead() {
+        var hidden = Map.of("id", "gid://gitlab/Note/502", "internal", true, "system", false);
+        scriptedResponses.add(notesPage(1, List.of(hidden), "next"));
+
+        service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
+
+        verify(issues).recordUnstoredNote(SCOPE_ID, 7L, 3, Issue.class, UnstoredNotes.INTERNAL);
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any());
+    }
+
+    private static Issue parent() {
+        var issue = new Issue();
+        issue.setId(8L);
+        issue.setNumber(3);
+        issue.setCommentsCount(2);
+        return issue;
+    }
+
+    private static ClientGraphQlResponse notesPage(int count, List<?> nodes, String cursor) {
+        var page = Map.of("count", count, "nodes", nodes, "pageInfo", Map.of("hasNextPage", true, "endCursor", cursor));
+        return GraphQlResponses.of(Map.of("project", Map.of("issue", Map.of("notes", page))), List.of());
     }
 
     private Repository repository() {
@@ -158,7 +235,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
     /** One page of issue #3's notes, holding one user comment. */
     private static ClientGraphQlResponse page(boolean hasNextPage) {
         List<Map<String, Object>> nodes = List.of(Map.of(
-                "id", "gid://gitlab/Note/501",
+                "id", hasNextPage ? "gid://gitlab/Note/501" : "gid://gitlab/Note/502",
                 "body", "Please add a regression test.",
                 "system", false,
                 "internal", false,

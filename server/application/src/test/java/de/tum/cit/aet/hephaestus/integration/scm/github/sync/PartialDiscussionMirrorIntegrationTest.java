@@ -414,7 +414,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             answerRecordingTheTransaction(
                     spec, GraphQlResponses.of(Map.of("repository", Map.of("pullRequest", incomplete)), List.of()));
             reader.read(workspaceId, target);
-            assertThat(pullRequests.isDiscussionReadWhole(id)).isFalse();
+            assertThat(jdbc.queryForObject("SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id)).isFalse();
         }
 
         var complete = Map.of("comments", empty, "reviews", empty, "reviewThreads", empty);
@@ -422,7 +422,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 spec, GraphQlResponses.of(Map.of("repository", Map.of("pullRequest", complete)), List.of()));
         reader.read(workspaceId, target);
 
-        assertThat(pullRequests.isDiscussionReadWhole(id)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id)).isTrue();
         assertThat(threadCapture(id).completeness())
                 .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.COMPLETE);
         assertThat(askedInTransaction).isNotEmpty().containsOnly(false);
@@ -519,10 +519,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
         assertThat(outcome).isEqualTo(expected);
         var storedPull = pullRequests.findById(id).orElseThrow();
-        assertThat(storedPull.getDiscussionHoldsInternalNote()).isNull();
+        assertThat(storedPull.getDiscussionUnstoredNotes()).isNull();
         if (expected == Outcome.NOTE_NOT_STORED)
             assertThat(storedPull.getDiscussionReadWhole()).isFalse();
-        assertThat(pullRequests.isDiscussionReadWhole(id)).isEqualTo(complete);
+        assertThat(jdbc.queryForObject("SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id)).isEqualTo(complete);
         assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
                 .containsExactlyElementsOf(storedComments == 1 ? List.of("Run both examples") : List.of());
         assertThat(jdbc.queryForList("SELECT body FROM pull_request_review WHERE pull_request_id=?", String.class, id))
@@ -564,8 +564,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"WHOLE", "PARTIAL_MORE_PAGES", "NOTE_NOT_STORED"})
-    void shouldSupplyTheGitHubIssueCountOnlyAfterTheLastCommentPage(Outcome expected) {
+    @CsvSource({"WHOLE, false", "WHOLE, true", "PARTIAL_MORE_PAGES, false", "NOTE_NOT_STORED, false"})
+    void shouldSupplyTheGitHubIssueCountOnlyAfterTheLastCommentPage(Outcome expected, boolean known) {
         boolean complete = expected == Outcome.WHOLE;
         var repository = context.getBean(RepositoryRepository.class)
                 .findByIdWithOrganization(repositoryId)
@@ -581,6 +581,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         issue.setCreatedAt(AT.toInstant());
         issue.setUpdatedAt(AT.toInstant());
         issue.setHtmlUrl("https://example.com/repo/issues/42");
+        if (known) issue.setCommentsCount(1);
         var saved = issues.saveAndFlush(issue);
         long id = saved.getId();
         var comment = message(base + 1, "Run both examples");
@@ -599,7 +600,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyElementsOf(complete ? List.of("Run both examples") : List.of());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var stored = issues.findByIdWithRepository(id).orElseThrow();
-            assertThat(stored.getDiscussionHoldsInternalNote()).isNull();
+            assertThat(stored.getDiscussionUnstoredNotes()).isNull();
             if (!complete) assertThat(stored.getCommentsCount()).isNull();
             else assertThat(stored.getCommentsCount()).isOne();
             var metadata = JsonMapper.builder().build().createObjectNode();

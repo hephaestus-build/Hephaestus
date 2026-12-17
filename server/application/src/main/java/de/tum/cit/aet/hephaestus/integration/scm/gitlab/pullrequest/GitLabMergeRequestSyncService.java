@@ -672,7 +672,7 @@ public class GitLabMergeRequestSyncService {
         if (pr != null
                 && iid != null
                 && (!Boolean.TRUE.equals(pr.getDiscussionReadWhole())
-                        || Boolean.TRUE.equals(pr.getDiscussionHoldsInternalNote())
+                        || pr.hasUnstoredNotes()
                         || readsDiscussions(
                                 fields.userNotesCount(),
                                 syncApprovers != null && !syncApprovers.isEmpty(),

@@ -172,11 +172,11 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """ + MONITORED_DISCUSSION)
     int supplyCommentCount(@Param("workspaceId") long workspaceId, @Param("id") long id, @Param("count") int count);
 
-    /** Only a whole read can exclude internal notes. Count the visible notes that the mirror can store. */
+    /** Store the provider total, including notes that are absent from the mirror, only after the last page. */
     @Modifying
     @Transactional
     @Query("""
-        UPDATE Issue i SET i.commentsCount = :count, i.discussionHoldsInternalNote = :internal
+        UPDATE Issue i SET i.commentsCount = :count, i.discussionUnstoredNotes = :unstored
         WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NOT DISTINCT FROM :previous AND
         """ + MONITORED_DISCUSSION)
     int recordIssueDiscussion(
@@ -184,20 +184,22 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             @Param("id") long id,
             @Param("previous") @Nullable Integer previous,
             @Param("count") int count,
-            @Param("internal") boolean internal);
+            @Param("unstored") Issue.UnstoredNotes unstored);
 
-    /** A webhook proves presence. Only a whole read can clear it. */
+    /** A webhook or partial read can report a gap. Only a whole read can clear it or downgrade a refusal. */
     @Modifying
     @Transactional
     @Query("""
-        UPDATE Issue i SET i.discussionHoldsInternalNote = TRUE
-        WHERE i.repository.id = :repositoryId AND i.number = :number AND TYPE(i) = :workType AND
+        UPDATE Issue i SET i.discussionUnstoredNotes = :unstored
+        WHERE (i.discussionUnstoredNotes IS NULL OR i.discussionUnstoredNotes <> REFUSED)
+            AND i.repository.id = :repositoryId AND i.number = :number AND TYPE(i) = :workType AND
         """ + MONITORED_DISCUSSION)
-    int recordInternalNote(
+    int recordUnstoredNote(
             @Param("workspaceId") long workspaceId,
             @Param("repositoryId") long repositoryId,
             @Param("number") int number,
-            @Param("workType") Class<? extends Issue> workType);
+            @Param("workType") Class<? extends Issue> workType,
+            @Param("unstored") Issue.UnstoredNotes unstored);
 
     /** The manual backfill repairs counts only within the workspace's monitored provider scope. */
     @Query("""

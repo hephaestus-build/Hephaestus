@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
-import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmItemEvents;
@@ -39,19 +38,19 @@ public record ScmCaptureContext(
 
     @Nullable
     String discussionLimitation(PullRequest pull) {
-        return discussionLimitation(
-                pull,
-                Boolean.TRUE.equals(pull.getDiscussionReadWhole()) ? null : ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE);
+        var integration = pinned.integration();
+        return ScmDiscussionSource.limitation(
+                integration == null ? null : integration.kind(),
+                pull.getDiscussionReadWhole(),
+                pull.getDiscussionUnstoredNotes());
     }
 
-    /** A complete mirror can still omit notes that feedback readers cannot see. */
     @Nullable
     String discussionLimitation(Issue issue, @Nullable String gap) {
         var integration = pinned.integration();
-        if (integration != null && integration.kind() == IntegrationKind.GITHUB) return gap;
-        var internal = issue.getDiscussionHoldsInternalNote();
-        if (Boolean.TRUE.equals(internal)) return ScmCapturedWork.INTERNAL_NOTE;
-        return internal == null && gap == null ? ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE : gap;
+        var reason = ScmDiscussionSource.limitation(
+                integration == null ? null : integration.kind(), gap == null, issue.getDiscussionUnstoredNotes());
+        return gap != null && ScmCapturedWork.DISCUSSION_NOT_READ_WHOLE.equals(reason) ? gap : reason;
     }
 
     public boolean pullRequest() {

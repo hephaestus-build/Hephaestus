@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
@@ -79,6 +80,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -304,6 +306,27 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(eventListener.inRepository(ScmDomainEvent.CommentUpdated.class, savedRepo.getId()))
                     .hasSize(1);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, NONE, INTERNAL", "false, NONE, INTERNAL", "true, REFUSED, REFUSED", "false, REFUSED, REFUSED"})
+    void shouldRecordAnInternalNoteWebhookWithoutClearingARefusal(
+            boolean mergeRequest, UnstoredNotes before, UnstoredNotes after) throws Exception {
+        long id = mergeRequest ? savedPr.getId() : savedIssue.getId();
+        if (mergeRequest)
+            assertThat(pullRequestRepository.recordMergeRequestDiscussion(workspaceId, id, true, before))
+                    .isOne();
+        else assertThat(issueRepository.recordIssueDiscussion(workspaceId, id, null, 0, before)).isOne();
+        String file = mergeRequest ? "note.mergerequest.create" : "note.issue.create";
+        var payload = (ObjectNode) objectMapper.readTree(new ClassPathResource("gitlab/" + file + ".json")
+                .getContentAsString(StandardCharsets.UTF_8));
+        ((ObjectNode) payload.get("object_attributes")).put("internal", true);
+
+        handleOnRoute(objectMapper.treeToValue(payload, GitLabNoteEventDTO.class));
+
+        assertThat(issueRepository.findById(id).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(after);
+        assertThat(commentRepository.findAll()).isEmpty();
     }
 
     @Nested

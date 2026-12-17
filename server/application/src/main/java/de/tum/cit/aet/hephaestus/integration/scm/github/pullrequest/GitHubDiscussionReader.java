@@ -79,7 +79,8 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                         issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
                 if (issue == null || !target.equals(Target.of(issue))) return Outcome.NOT_ADMITTED;
                 if (!storeComments(workspaceId, issue, messages)) return Outcome.NOTE_NOT_STORED;
-                return issues.supplyCommentCount(workspaceId, target.id(), messages.totalCount()) == 1
+                return issue.getCommentsCount() != null
+                                || issues.supplyCommentCount(workspaceId, target.id(), messages.totalCount()) == 1
                         ? Outcome.WHOLE
                         : Outcome.NOT_ADMITTED;
             }));

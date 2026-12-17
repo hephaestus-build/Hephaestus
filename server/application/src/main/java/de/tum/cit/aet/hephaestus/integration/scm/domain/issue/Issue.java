@@ -87,9 +87,26 @@ public class Issue extends BaseGitServiceEntity {
 
     private @Nullable Integer commentsCount;
 
-    /** GitLab alone reports internal notes. Null means no whole read has established their absence or presence. */
-    @Column(name = "discussion_holds_internal_note", insertable = false, updatable = false)
-    private @Nullable Boolean discussionHoldsInternalNote;
+    /** Null until GitLab reports a missing note or a whole read accounts for every note. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "discussion_unstored_notes", length = 16, insertable = false, updatable = false)
+    private @Nullable UnstoredNotes discussionUnstoredNotes;
+
+    public boolean hasUnstoredNotes() {
+        return discussionUnstoredNotes != null && discussionUnstoredNotes != UnstoredNotes.NONE;
+    }
+
+    public enum UnstoredNotes {
+        NONE,
+        INTERNAL,
+        REFUSED;
+
+        /** Failure to store a visible note takes precedence over a note hidden from feedback readers. */
+        public static UnstoredNotes observed(boolean internal, boolean refused) {
+            if (refused) return REFUSED;
+            return internal ? INTERNAL : NONE;
+        }
+    }
 
     /**
      * Timestamp of the last successful sync for this issue/PR and its associated data.

@@ -534,7 +534,7 @@ It produces no result for that practice.
 Other practices can run when their required sources are available.
 
 Before capture, Hephaestus checks discussion coverage for the sources that the review needs.
-If the read did not reach the end or GitLab internal note coverage is unknown, Hephaestus reads from the provider before capture.
+Hephaestus reads from the provider if the last read stopped early or GitLab note coverage is unknown.
 For GitHub work and GitLab issues, this read covers one page.
 
 For a pull request or a submitted review, GitHub supplies comments, reviews and threads.
@@ -546,34 +546,37 @@ For a GitLab merge request, each such attempt runs the full discussion sync.
 The sync waits when GitLab limits the rate and reads successive pages up to its page limit.
 A failed read, a stop at a rate limit or a missing page or reply leaves the discussion partial.
 
-Some readers of feedback cannot see internal notes on a GitLab issue or merge request.
-Hephaestus skips these notes and records `INTERNAL_NOTE` as the limitation on the partial discussion.
-Admission can then withhold feedback as `source_unavailable` to prevent a false claim that nobody discussed a topic.
-
-For GitLab, `discussion_holds_internal_note` is null until a read establishes coverage or a webhook reports an internal note.
-True means that the discussion contains an internal note. Only a whole read that finds none sets it to false.
-Once the read reaches the end and stores all visible notes, neither capture nor backfill repair repeats it because of an internal note.
-Webhooks and the scheduled sync keep this information current.
-
-GitHub has no internal notes. Capture ignores this column for GitHub.
-
-`discussion_read_whole` on a pull request is false when the last provider read did not reach the end of its threads, reviews or comments.
-The review-thread, inline-comment and general-comment sources are then `PARTIAL`, with the limitation `DISCUSSION_NOT_READ_WHOLE`.
-`appliesWhen` stays undecided on a partial source, and a practice that declares such a source `COMPLETE` records a readiness refusal.
-
-A null value means that no provider discussion read is recorded, as for work known only from webhooks.
-It has the same partial limitation: absence stays undecided until a whole provider read is recorded.
-Complete coverage requires a true value. For GitLab, it also requires `discussion_holds_internal_note` to be false.
+On a pull request, `discussion_read_whole` records whether the provider read reached the end of the threads, reviews and comments.
+False means that the read stopped early. Null means that no read was recorded.
+Either value leaves the review-thread, inline-comment and general-comment sources partial with `DISCUSSION_NOT_READ_WHOLE` unless a known note gap explains the limitation.
 A whole read does not prove that the discussion is still current.
 
-Issue comment coverage uses the provider's comment count and the number of stored comments.
-A GitHub issue webhook can supply the count.
-A GitLab issue webhook omits it, so capture requests the issue notes when the count is unknown.
-After a whole read, Hephaestus counts only visible comments. An internal note keeps the source partial even when that count is zero.
+For a GitLab issue or merge request, `discussion_unstored_notes` records what the mirror lacks.
+Some readers of feedback cannot see internal notes. Capture skips them to protect their contents.
+A claim that nobody discussed a topic could then be false.
+Admission can withhold the result as `source_unavailable` with the recorded limitation.
 
-The issue-comment source is `PARTIAL` with `COMMENT_COUNT_UNKNOWN` until the provider supplies a count.
-A known count greater than the mirror count records `COMMENTS_NOT_READ_WHOLE`.
-An explicit zero can establish complete empty coverage.
+| Stored value | Meaning for capture |
+| --- | --- |
+| Null | Coverage is unknown. A review that needs the discussion requests a read. |
+| `NONE` | A whole read stored every note that the review needs. |
+| `INTERNAL` | Capture reports `INTERNAL_NOTE`. |
+| `REFUSED` | A visible note could not be stored. Capture reports `NOTE_NOT_STORED`, even if the discussion also has an internal note. |
+
+A complete GitLab discussion needs both a read that reached the end and `NONE`.
+After a read reaches the end, a known note gap alone triggers neither another read before capture nor a backfill restart.
+A webhook can report an internal note. Only a later whole sync can clear a gap, even if the provider now reports zero notes.
+GitHub has no internal notes and leaves the column null. A refused GitHub node keeps the read incomplete.
+Only manual GitHub repair checks unfinished discussions.
+
+Issue comment coverage compares the provider total with the number of stored comments.
+A GitHub issue webhook can supply the total. A GitLab issue webhook omits it.
+Both GitLab sync and the read before capture use the provider total, including internal and refused notes.
+A known gap explains the difference without another request to GitLab.
+
+Without a known note gap, a missing count gives `COMMENT_COUNT_UNKNOWN` and a short mirror gives `COMMENTS_NOT_READ_WHOLE`.
+An explicit zero can establish complete empty coverage once the provider's other checks pass.
+`appliesWhen` stays undecided on a partial source. A practice that requires a complete source records a readiness refusal.
 
 The comparison includes stored Hephaestus feedback before capture excludes it from the evidence.
 The manual **Run backfill** action reopens completed issue history when monitored issues have unknown counts.

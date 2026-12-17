@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitFileChange;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
@@ -59,6 +60,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -244,11 +248,26 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         }
     }
 
+    @ParameterizedTest
+    @NullSource
+    @EnumSource(value = UnstoredNotes.class, names = {"INTERNAL", "REFUSED"})
+    void shouldKeepLinkedIssueCommentsPartialWithoutProofOfStorage(@Nullable UnstoredNotes notes) {
+        var work = issue(course, 14, student, "Work");
+        work.setCommentsCount(0);
+        issueRepository.saveAndFlush(work);
+        if (notes != null) assertThat(issueRepository.recordIssueDiscussion(
+                workspace.getId(), work.getId(), 0, 0, notes)).isOne();
+        var detail = issueDetail.inspect(workspace.getId(), accountId(student), work.getId()).path("issue");
+        assertThat(detail.path("commentsStatus").asString()).isEqualTo("PARTIAL");
+    }
+
     @Test
     void shouldDistinguishKnownEmptyIssueCommentsFromAStoredCountGap() {
         var work = issue(course, 14, student, "Work");
         work.setCommentsCount(0);
         issueRepository.saveAndFlush(work);
+        assertThat(issueRepository.recordIssueDiscussion(
+                workspace.getId(), work.getId(), 0, 0, UnstoredNotes.NONE)).isOne();
         var empty = issueDetail
                 .inspect(workspace.getId(), accountId(student), work.getId())
                 .path("issue");

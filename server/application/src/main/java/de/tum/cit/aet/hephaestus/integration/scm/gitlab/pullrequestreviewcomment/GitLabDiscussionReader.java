@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -70,18 +71,18 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
             return Outcome.COUNT_MISMATCH;
         return admission
                 .write(read, () -> {
-                    int visible = 0;
+                    boolean internal = false;
+                    boolean refused = false;
                     for (var node : nodes) {
-                        if (Boolean.TRUE.equals(node.get("internal"))) continue;
-                        if (!notes.processNoteNode(node, work, read.connection().providerId(), workspaceId))
-                            return Outcome.NOTE_NOT_STORED;
-                        visible++;
+                        if (Boolean.TRUE.equals(node.get("internal"))) internal = true;
+                        else if (!notes.processNoteNode(node, work, read.connection().providerId(), workspaceId))
+                            refused = true;
                     }
-                    boolean internal = visible < count;
+                    var unstored = UnstoredNotes.observed(internal, refused);
                     if (issues.recordIssueDiscussion(
-                                    workspaceId, target.id(), work.getCommentsCount(), visible, internal)
+                                    workspaceId, target.id(), work.getCommentsCount(), count, unstored)
                             != 1) return Outcome.NOT_ADMITTED;
-                    return internal ? Outcome.INTERNAL_NOTE : Outcome.WHOLE;
+                    return Outcome.forNotes(unstored);
                 })
                 .orElse(Outcome.NOT_ADMITTED);
     }

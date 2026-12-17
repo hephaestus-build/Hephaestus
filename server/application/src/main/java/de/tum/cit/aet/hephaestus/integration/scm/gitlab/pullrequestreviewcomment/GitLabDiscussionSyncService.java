@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource.Outcome;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
@@ -159,7 +160,7 @@ public class GitLabDiscussionSyncService {
                     totals[0] += result[0];
                     totals[1] += result[1];
                     totals[2] += result[2];
-                    if (result[2] > 0) notes.outcome = Outcome.NOTE_NOT_STORED;
+                    if (result[2] > 0) notes.refused = true;
                 } catch (ConcurrencyFailureException conflict) {
                     throw conflict;
                 } catch (Exception e) {
@@ -168,17 +169,21 @@ public class GitLabDiscussionSyncService {
                             safeContext,
                             e.getClass().getSimpleName());
                     totals[2]++;
-                    notes.outcome = Outcome.NOTE_NOT_STORED;
+                    notes.refused = true;
                 }
             }
         });
         Outcome outcome = pages == Outcome.WHOLE ? notes.outcome : pages;
         boolean whole = outcome == Outcome.WHOLE;
+        var unstored = UnstoredNotes.observed(notes.internal, notes.refused);
         boolean recorded = admission
                         .write(
                                 read,
                                 () -> pullRequests.recordMergeRequestDiscussion(
-                                        scopeId, Objects.requireNonNull(pr.getId()), whole, notes.internal))
+                                        scopeId,
+                                        Objects.requireNonNull(pr.getId()),
+                                        whole,
+                                        whole || unstored != UnstoredNotes.NONE ? unstored : null))
                         .orElse(0)
                 == 1;
         if (pages == Outcome.WHOLE && recorded) {
@@ -211,7 +216,7 @@ public class GitLabDiscussionSyncService {
         }
 
         if (!recorded) return new Sync(totalSynced, Outcome.NOT_ADMITTED);
-        return new Sync(totalSynced, whole && notes.internal ? Outcome.INTERNAL_NOTE : outcome);
+        return new Sync(totalSynced, whole ? Outcome.forNotes(unstored) : outcome);
     }
 
     /**
@@ -340,10 +345,11 @@ public class GitLabDiscussionSyncService {
                 workspaceId, Objects.requireNonNull(repository.getId()), since);
     }
 
-    /** A hidden note affects evidence even when sync stored every visible note. */
+    /** A missing note limits evidence independently of the page that the read reached. */
     private static final class NoteCoverage {
         private Outcome outcome = Outcome.WHOLE;
         private boolean internal;
+        private boolean refused;
 
         void observe(Map<String, Object> discussion) {
             if (!(discussion.get("notes") instanceof Map<?, ?> notes)

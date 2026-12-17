@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import java.time.Clock;
@@ -61,12 +62,17 @@ public class ScmWorkCapture {
     }
 
     Optional<ScmDiscussionSource.Target> missingDiscussion(Issue work, IntegrationKind kind) {
-        if (kind == IntegrationKind.GITLAB && work.getDiscussionHoldsInternalNote() == null)
-            return Optional.of(ScmDiscussionSource.Target.of(work));
-        boolean complete = work instanceof PullRequest pull
+        if (kind == IntegrationKind.GITLAB) {
+            var notes = work.getDiscussionUnstoredNotes();
+            if (notes == null) return Optional.of(ScmDiscussionSource.Target.of(work));
+            // GitLab counts even the notes that we could not store. Sync owns the next read of a known gap.
+            if (!(work instanceof PullRequest) && work.getCommentsCount() != null && notes != UnstoredNotes.NONE)
+                return Optional.empty();
+        }
+        boolean reachedEnd = work instanceof PullRequest pull
                 ? Boolean.TRUE.equals(pull.getDiscussionReadWhole())
                 : issueContent.commentsComplete(work);
-        return complete ? Optional.empty() : Optional.of(ScmDiscussionSource.Target.of(work));
+        return reachedEnd ? Optional.empty() : Optional.of(ScmDiscussionSource.Target.of(work));
     }
 
     /** The item kinds whose event reviews read only what their occasion retained. */

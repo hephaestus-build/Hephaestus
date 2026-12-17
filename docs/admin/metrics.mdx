@@ -156,7 +156,7 @@ The provider can stop a read with `rate_limited` or `provider_error`.
 The page limit gives `partial_more_pages`, and a difference between the count and the list gives `count_mismatch`.
 
 An internal GitLab note gives `internal_note`.
-Another note that the server could not store gives `note_not_stored`.
+A visible note that the server could not store gives `note_not_stored`. On GitLab, this outcome takes priority over `internal_note`.
 A read or write without access to the work gives `not_admitted`.
 
 ## Practice review outcome metrics

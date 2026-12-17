@@ -608,10 +608,8 @@ public class GitLabIssueSyncService {
         // A refused issue is not synced and has no notes to read: its number holds another issue.
         Issue issue = write instanceof GitLabItemWrite.Stored<Issue> stored ? stored.item() : null;
 
-        // A whole read can clear a previous internal note even when the new count is zero.
-        if (issue != null
-                && ((userNotesCount != null && userNotesCount > 0)
-                        || Boolean.TRUE.equals(issue.getDiscussionHoldsInternalNote()))) {
+        // A whole read can clear a previous gap even when the new count is zero.
+        if (issue != null && ((userNotesCount != null && userNotesCount > 0) || issue.hasUnstoredNotes())) {
             try {
                 noteSyncService.syncNotesForIssue(scopeId, repository, Integer.parseInt(iid), issue, read);
             } catch (ConcurrencyFailureException conflict) {

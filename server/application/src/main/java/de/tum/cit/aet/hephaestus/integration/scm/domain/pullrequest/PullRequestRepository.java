@@ -50,24 +50,21 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
     int recordCapturedDiscussionRead(
             @Param("workspaceId") long workspaceId, @Param("id") long id, @Param("whole") boolean whole);
 
-    /** A partial read can find an internal note but cannot establish that none remain. */
+    /** A partial read retains the previous gap unless it finds a more severe one. */
     @Modifying
     @Transactional
     @Query("""
         UPDATE PullRequest i SET i.discussionReadWhole = :whole,
-            i.discussionHoldsInternalNote = CASE WHEN :whole = TRUE OR :internal = TRUE
-                THEN :internal ELSE i.discussionHoldsInternalNote END
+            i.discussionUnstoredNotes = CASE WHEN :whole = TRUE THEN :unstored
+                WHEN i.discussionUnstoredNotes = REFUSED THEN i.discussionUnstoredNotes
+                ELSE COALESCE(:unstored, i.discussionUnstoredNotes) END
         WHERE i.id = :id AND
         """ + IssueRepository.MONITORED_DISCUSSION)
     int recordMergeRequestDiscussion(
             @Param("workspaceId") long workspaceId,
             @Param("id") long id,
             @Param("whole") boolean whole,
-            @Param("internal") boolean internal);
-
-    /** Whether a provider read of this work item reached the end of its discussion. Unknown coverage is not whole. */
-    @Query("SELECT COUNT(p) > 0 FROM PullRequest p WHERE p.id = :id AND p.discussionReadWhole = TRUE")
-    boolean isDiscussionReadWhole(@Param("id") long id);
+            @Param("unstored") Issue.@Nullable UnstoredNotes unstored);
 
     /** Whether this repository holds a work item without a recorded whole discussion read. */
     @WorkspaceAgnostic("GitHub and GitLab backfill repair jobs inspect the monitored repository's shared discussions")

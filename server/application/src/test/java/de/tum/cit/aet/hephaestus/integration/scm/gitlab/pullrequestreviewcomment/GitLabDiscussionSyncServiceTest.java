@@ -20,6 +20,7 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
@@ -108,7 +109,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient()
-                .when(pullRequests.recordMergeRequestDiscussion(anyLong(), anyLong(), anyBoolean(), anyBoolean()))
+                .when(pullRequests.recordMergeRequestDiscussion(anyLong(), anyLong(), anyBoolean(), any()))
                 .thenReturn(1);
         service = new GitLabDiscussionSyncService(
                 graphQlClientProvider,
@@ -252,11 +253,11 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, false);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE);
     }
 
     @Test
-    void shouldKeepTheDiscussionPartialWhenTheDiffCommentProcessorRefusesTheNote() {
+    void shouldFinishTheReadAndRecordTheRefusedDiffComment() {
         var pages = pageDrivenService();
         scriptedResponses.add(discussionPage(List.of(diffDiscussion("a1", "601")), false));
         when(threadProcessor.findOrCreateThread(any(), any(), any(), any())).thenReturn(new PullRequestReviewThread());
@@ -264,7 +265,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, false);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED);
     }
 
     @Test
@@ -278,17 +279,18 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
         verifyNoInteractions(reviewCommentProcessor);
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, true);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.INTERNAL);
     }
 
     @Test
     void shouldRecordTheDiscussionAsNotReadWholeWhenAPageNeverArrives() {
         GitLabDiscussionSyncService pages = pageDrivenService();
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(generalDiscussion("a1", "601")), true));
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, false);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, null);
     }
 
     @Test
@@ -301,11 +303,12 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
                 false,
                 "notes",
                 Map.of("pageInfo", Map.of("hasNextPage", true), "nodes", List.of(note("601", null))));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
         scriptedResponses.add(discussionPage(List.of(cut), false));
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, false);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, null);
     }
 
     /** The conflict ended the read on its page: the next page stays unread, no resolution is recorded, and GitLab is not blamed. */

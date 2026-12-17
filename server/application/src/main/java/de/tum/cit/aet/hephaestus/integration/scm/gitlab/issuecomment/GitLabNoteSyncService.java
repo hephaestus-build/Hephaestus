@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -180,7 +181,7 @@ public class GitLabNoteSyncService {
                 }
 
                 int synced = Objects.requireNonNull(transactions.execute(status -> {
-                    if (!admission.hold(read)) return 0;
+                    if (!admission.hold(read)) return -1;
                     int count = 0;
                     for (Map<String, Object> noteNode : nodes) {
                         if (processNoteNode(noteNode, parent, providerId, scopeId)) {
@@ -189,6 +190,7 @@ public class GitLabNoteSyncService {
                     }
                     return count;
                 }));
+                if (synced < 0) return totalSynced;
                 totalSynced += synced;
                 totalSkipped += nodes.size() - synced;
 
@@ -230,21 +232,17 @@ public class GitLabNoteSyncService {
                     e.getClass().getSimpleName());
         }
 
-        if (reachedEnd && totalSkipped == internal && totalSynced + internal == reportedTotalCount) {
-            int visible = totalSynced;
-            boolean hidden = internal > 0;
+        var unstored = UnstoredNotes.observed(internal > 0, totalSkipped > internal);
+        int received = totalSynced + totalSkipped;
+        if (reachedEnd && received == reportedTotalCount) {
             admission.runWrite(
                     read,
                     () -> issues.recordIssueDiscussion(
-                            scopeId,
-                            Objects.requireNonNull(parent.getId()),
-                            parent.getCommentsCount(),
-                            visible,
-                            hidden));
-        } else if (internal > 0) {
+                            scopeId, Objects.requireNonNull(parent.getId()), parent.getCommentsCount(), received, unstored));
+        } else if (unstored != UnstoredNotes.NONE) {
             admission.runWrite(
                     read,
-                    () -> issues.recordInternalNote(scopeId, read.repositoryId(), parent.getNumber(), Issue.class));
+                    () -> issues.recordUnstoredNote(scopeId, read.repositoryId(), parent.getNumber(), Issue.class, unstored));
         }
 
         if (reportedTotalCount >= 0 && totalSynced + totalSkipped < reportedTotalCount) {

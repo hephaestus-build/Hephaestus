@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.integration.scm.context;
 import de.tum.cit.aet.hephaestus.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextPaths;
 import de.tum.cit.aet.hephaestus.evidence.capture.ConversationContextRequest;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
@@ -50,6 +52,7 @@ public class IssueDetailSource implements ContentSource {
     private static final int MAX_RELATED = 10;
     private static final int MAX_CLOSING_PULL_REQUESTS = 5;
 
+    private final IdentityProviderLookup providers;
     private final ScmConversationWorkQuery work;
     private final ConversationContextQueryRepository queryRepository;
     private final IssueCommentRepository commentRepository;
@@ -193,11 +196,11 @@ public class IssueDetailSource implements ContentSource {
                     comments, author, comment.getAuthor(), words, comment.getCreatedAt(), comment.getHtmlUrl());
         }
         Integer expectedComments = issue.getCommentsCount();
-        node.put(
-                "commentsStatus",
-                commentsCut
-                        ? "TRUNCATED"
-                        : expectedComments == null || expectedComments > latest.size() ? "PARTIAL" : "COMPLETE");
+        var provider = providers.findById(scope.providerId()).orElse(null);
+        var kind = provider == null ? null : provider.kind();
+        var limitation = ScmDiscussionSource.limitation(
+                kind, expectedComments != null && expectedComments <= latest.size(), issue.getDiscussionUnstoredNotes());
+        node.put("commentsStatus", commentsCut ? "TRUNCATED" : limitation == null ? "COMPLETE" : "PARTIAL");
         node.put("commentsTotal", issue.getCommentsCount());
 
         PageRequest related = PageRequest.of(0, MAX_RELATED + 1);

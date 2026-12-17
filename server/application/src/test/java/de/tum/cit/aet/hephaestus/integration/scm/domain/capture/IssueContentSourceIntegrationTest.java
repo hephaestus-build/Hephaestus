@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueCommentRepository;
@@ -155,7 +156,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
             var unknown = capture(knownZero, workspace.getId(), providerType);
             assertThat(unknown.captureLimitations())
                     .containsEntry(IssueContentSource.COMMENTS, List.of("DISCUSSION_NOT_READ_WHOLE"));
-            assertThat(issues.recordIssueDiscussion(workspace.getId(), issue.getId(), 0, 0, false))
+            assertThat(issues.recordIssueDiscussion(workspace.getId(), issue.getId(), 0, 0, UnstoredNotes.NONE))
                     .isOne();
             entityManager.refresh(knownZero);
         }

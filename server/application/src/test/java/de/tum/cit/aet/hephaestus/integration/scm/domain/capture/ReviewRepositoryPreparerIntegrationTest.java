@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.integration.core.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
@@ -132,7 +133,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, "owner/repo", repository.getNativeId());
         monitors.save(monitor);
         long workspaceId = workspace.getId();
-        assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, pullRequest.getId(), true, false))
+        assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, pullRequest.getId(), true, UnstoredNotes.NONE))
                 .isOne();
         context = ScmCaptureFixtures.context(
                 JsonMapper.builder()

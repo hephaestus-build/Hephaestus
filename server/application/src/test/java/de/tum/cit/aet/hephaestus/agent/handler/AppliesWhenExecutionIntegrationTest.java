@@ -567,10 +567,10 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .definition()
                 .definition();
         var pending = pendingScm(definition, providerType, true);
-        // A GitLab discussion is whole for capture only when it is known to hold no internal note.
+        // A GitLab discussion needs proof that the mirror stored every note.
         if (providerType == IdentityProviderType.GITLAB)
             jdbc.update(
-                    "UPDATE issue SET discussion_holds_internal_note = FALSE WHERE id = ?",
+                    "UPDATE issue SET discussion_unstored_notes = 'NONE' WHERE id = ?",
                     pending.scenario().item().getSourceId());
         var job = jobs.findById(pending.jobId()).orElseThrow();
         try (var prepared = bundledHandler(job, inlineCommentPresent).prepareInputs(job)) {
@@ -637,7 +637,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         long repositoryId = Objects.requireNonNull(
                 Objects.requireNonNull(mirror.getRepository()).getId());
         boolean recordedWhole = Boolean.TRUE.equals(whole);
-        assertThat(mirroredPullRequests.isDiscussionReadWhole(id)).isEqualTo(recordedWhole);
+        assertThat(jdbc.queryForObject("SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id)).isEqualTo(recordedWhole);
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionRead(repositoryId))
                 .isEqualTo(!recordedWhole);
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionReadSince(
