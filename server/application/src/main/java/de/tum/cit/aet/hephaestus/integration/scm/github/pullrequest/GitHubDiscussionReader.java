@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSou
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubRepositoryNameParser;
@@ -74,11 +75,11 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         if (messages.comments().size() != messages.totalCount()) return Outcome.COUNT_MISMATCH;
         if (!pull) {
             return Objects.requireNonNull(transactions.execute(status -> {
-                var issue = issues.findByIdWithRepository(target.id()).orElse(null);
+                var issue = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
                 if (issue == null || !target.equals(Target.of(issue))) return Outcome.NOT_ADMITTED;
                 if (!storeComments(workspaceId, issue, messages)) return Outcome.NOTE_NOT_STORED;
-                issues.supplyCommentCount(target.id(), messages.totalCount());
-                return Outcome.WHOLE;
+                return issues.supplyCommentCount(workspaceId, target.id(), messages.totalCount()) == 1
+                        ? Outcome.WHOLE : Outcome.NOT_ADMITTED;
             }));
         }
         var decisions = response.field(root + ".reviews");
@@ -101,22 +102,32 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         if (submitted.reviews().size() != submitted.totalCount()
                 || inline.threads().size() != inline.totalCount()) return Outcome.COUNT_MISMATCH;
         return Objects.requireNonNull(transactions.execute(status -> {
-            var current = pulls.findByIdWithRepository(target.id()).orElse(null);
-            if (current == null || !target.equals(Target.of(current))) return Outcome.NOT_ADMITTED;
-            if (!storeComments(workspaceId, current, messages)) return Outcome.NOTE_NOT_STORED;
-            var context = ProcessingContext.forSync(workspaceId, current.requireRepository());
-            for (var review : submitted.reviews()) {
-                if (reviews.process(review, current.getId(), context) == null) return Outcome.NOTE_NOT_STORED;
-            }
-            for (var thread : inline.threads()) {
-                var replies = Objects.requireNonNull(thread.commentsConnection());
-                if (replies.getTotalCount() == 0) return Outcome.NOTE_NOT_STORED;
-                var stored = threads.processThread(thread, current, workspaceId, SyncResult.Status.COMPLETED);
-                if (!stored.whole() || stored.comments() != replies.getTotalCount()) return Outcome.NOTE_NOT_STORED;
-            }
-            pulls.recordDiscussionRead(current.getId(), true);
-            return Outcome.WHOLE;
+            var work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
+            if (!(work instanceof PullRequest current) || !target.equals(Target.of(current))) return Outcome.NOT_ADMITTED;
+            var outcome = storeDiscussion(workspaceId, current, messages, submitted, inline);
+            return pulls.recordCapturedDiscussionRead(workspaceId, target.id(), outcome == Outcome.WHOLE) == 1
+                    ? outcome : Outcome.NOT_ADMITTED;
         }));
+    }
+
+    private Outcome storeDiscussion(
+            long workspaceId,
+            PullRequest current,
+            EmbeddedCommentsDTO messages,
+            EmbeddedReviewsDTO submitted,
+            EmbeddedReviewThreadsDTO inline) {
+        if (!storeComments(workspaceId, current, messages)) return Outcome.NOTE_NOT_STORED;
+        var context = ProcessingContext.forSync(workspaceId, current.requireRepository());
+        for (var review : submitted.reviews()) {
+            if (reviews.process(review, current.getId(), context) == null) return Outcome.NOTE_NOT_STORED;
+        }
+        for (var thread : inline.threads()) {
+            var replies = Objects.requireNonNull(thread.commentsConnection());
+            if (replies.getTotalCount() == 0) return Outcome.NOTE_NOT_STORED;
+            var stored = threads.processThread(thread, current, workspaceId, SyncResult.Status.COMPLETED);
+            if (!stored.whole() || stored.comments() != replies.getTotalCount()) return Outcome.NOTE_NOT_STORED;
+        }
+        return Outcome.WHOLE;
     }
 
     private boolean storeComments(long workspaceId, Issue work, EmbeddedCommentsDTO messages) {

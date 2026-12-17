@@ -73,6 +73,19 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
         this.clock = clock;
     }
 
+    /** Keep only the fact that the discussion contains a note that feedback readers might not see. */
+    public void recordInternalNote(GitLabNoteEventDTO event, ProcessingContext context) {
+        var repository = context.repository();
+        var scope = context.scopeId();
+        if (repository == null || scope == null) return;
+        var issue = event.issue();
+        var mergeRequest = event.mergeRequest();
+        if ("Issue".equals(event.noteableType()) && issue != null && issue.iid() != null)
+            issueRepository.recordInternalNote(scope, Objects.requireNonNull(repository.getId()), issue.iid(), Issue.class);
+        if ("MergeRequest".equals(event.noteableType()) && mergeRequest != null && mergeRequest.iid() != null)
+            issueRepository.recordInternalNote(scope, Objects.requireNonNull(repository.getId()), mergeRequest.iid(), PullRequest.class);
+    }
+
     @Transactional
     @Nullable
     public IssueComment processIssueNote(GitLabNoteEventDTO event, ProcessingContext context) {

@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 @Transactional
 class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private EntityManager entityManager;
+
     @Autowired
     private IssueContentSource source;
 
@@ -108,6 +112,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         Instant now = Instant.now();
         upsert(repository, null, now);
         var issue = issues.findByRepositoryIdAndNumber(repository.getId(), 1).orElseThrow();
+        assertThat(issues.supplyCommentCount(otherWorkspace.getId(), issue.getId(), 1)).isZero();
+        entityManager.refresh(issue);
         assertThat(issue.getCommentsCount()).isNull();
         assertThat(issues.existsUnknownCommentCount(workspace.getId(), repository.getId()))
                 .isTrue();
@@ -144,6 +150,13 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
                     .isFalse();
         }
 
+        if (providerType == IdentityProviderType.GITLAB) {
+            var unknown = capture(knownZero, workspace.getId(), providerType);
+            assertThat(unknown.captureLimitations())
+                    .containsEntry(IssueContentSource.COMMENTS, List.of("DISCUSSION_NOT_READ_WHOLE"));
+            assertThat(issues.recordIssueDiscussion(workspace.getId(), issue.getId(), 0, 0, false)).isOne();
+            entityManager.refresh(knownZero);
+        }
         var empty = capture(knownZero, workspace.getId(), providerType);
         assertThat(empty.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.COMPLETE);
         assertThat(empty.captureLimitations()).isEmpty();

@@ -148,14 +148,56 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         long getCompleted();
     }
 
+    // A mirror id alone does not grant access. Check the path, native id and connected provider again at the write.
+    String MONITORED_DISCUSSION = """
+        i.deletedAt IS NULL AND EXISTS (
+            SELECT 1 FROM Repository r, RepositoryToMonitor m
+            WHERE r.id = i.repository.id AND m.workspace.id = :workspaceId AND m.nameWithOwner = r.nameWithOwner
+                AND monitor_covers_repository(m.workspace.id, m.nativeId, r.nativeId, r.provider.id) = true
+        )
+        """;
+
+    @Query("""
+        SELECT i FROM Issue i LEFT JOIN FETCH i.author JOIN FETCH i.repository repo JOIN FETCH repo.provider
+        WHERE i.id = :id AND
+        """ + MONITORED_DISCUSSION)
+    Optional<Issue> findDiscussionTarget(@Param("workspaceId") long workspaceId, @Param("id") long id);
+
     /** A webhook can omit the count. Keep any count that a concurrent sync supplied. */
     @Modifying
     @Transactional
     @Query("""
         UPDATE Issue i SET i.commentsCount = :count
-        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NULL AND i.deletedAt IS NULL
-        """)
-    void supplyCommentCount(@Param("id") long id, @Param("count") int count);
+        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NULL AND
+        """ + MONITORED_DISCUSSION)
+    int supplyCommentCount(@Param("workspaceId") long workspaceId, @Param("id") long id, @Param("count") int count);
+
+    /** Only a whole read can exclude internal notes. Count the visible notes that the mirror can store. */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.commentsCount = :count, i.discussionHoldsInternalNote = :internal
+        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NOT DISTINCT FROM :previous AND
+        """ + MONITORED_DISCUSSION)
+    int recordIssueDiscussion(
+            @Param("workspaceId") long workspaceId,
+            @Param("id") long id,
+            @Param("previous") @Nullable Integer previous,
+            @Param("count") int count,
+            @Param("internal") boolean internal);
+
+    /** A webhook proves presence. Only a whole read can clear it. */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.discussionHoldsInternalNote = TRUE
+        WHERE i.repository.id = :repositoryId AND i.number = :number AND TYPE(i) = :workType AND
+        """ + MONITORED_DISCUSSION)
+    int recordInternalNote(
+            @Param("workspaceId") long workspaceId,
+            @Param("repositoryId") long repositoryId,
+            @Param("number") int number,
+            @Param("workType") Class<? extends Issue> workType);
 
     /** The manual backfill repairs counts only within the workspace's monitored provider scope. */
     @Query("""

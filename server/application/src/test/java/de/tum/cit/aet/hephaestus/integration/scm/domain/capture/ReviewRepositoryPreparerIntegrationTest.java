@@ -127,12 +127,12 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         pr.setUpdatedAt(Instant.parse("2026-10-01T12:00:00.123Z"));
         pr.setHeadRefOid(HEAD);
         pullRequest = pullRequests.saveAndFlush(pr);
-        pullRequests.recordDiscussionRead(pullRequest.getId(), true);
         var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
                 workspaces, connectionRows, WorkspaceTestFixtures.gitLabPatWorkspace("owner"), serverUrl);
         var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, "owner/repo", repository.getNativeId());
         monitors.save(monitor);
         long workspaceId = workspace.getId();
+        assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, pullRequest.getId(), true, false)).isOne();
         context = ScmCaptureFixtures.context(
                 JsonMapper.builder()
                         .build()

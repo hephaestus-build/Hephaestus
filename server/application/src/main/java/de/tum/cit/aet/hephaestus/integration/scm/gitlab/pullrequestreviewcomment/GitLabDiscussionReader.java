@@ -7,7 +7,6 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSou
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabNoteSyncService;
@@ -30,7 +29,6 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
     private final GitLabDiscussionSyncService discussions;
     private final GitLabNoteSyncService notes;
     private final IssueRepository issues;
-    private final PullRequestRepository pulls;
 
     @Override
     public IntegrationKind kind() {
@@ -41,9 +39,7 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
     public Outcome read(long workspaceId, Target target) {
         if (clients.isRateLimitCritical(workspaceId)) return Outcome.RATE_LIMITED;
         // The merge request sync needs the repository and its provider after the query closes.
-        Issue work = target.pullRequest()
-                ? pulls.findByIdWithAuthorAndRepository(target.id()).orElse(null)
-                : issues.findByIdWithRepository(target.id()).orElse(null);
+        Issue work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
         if (work == null || !target.equals(Target.of(work))) return Outcome.NOT_ADMITTED;
         var repository = work.requireRepository();
         var read = admission.capture(workspaceId, repository).orElse(null);
@@ -74,13 +70,17 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
             return Outcome.COUNT_MISMATCH;
         return admission
                 .write(read, () -> {
+                    int visible = 0;
                     for (var node : nodes) {
-                        if (Boolean.TRUE.equals(node.get("internal"))) return Outcome.INTERNAL_NOTE;
+                        if (Boolean.TRUE.equals(node.get("internal"))) continue;
                         if (!notes.processNoteNode(node, work, read.connection().providerId(), workspaceId))
                             return Outcome.NOTE_NOT_STORED;
+                        visible++;
                     }
-                    issues.supplyCommentCount(target.id(), count);
-                    return Outcome.WHOLE;
+                    boolean internal = visible < count;
+                    if (issues.recordIssueDiscussion(workspaceId, target.id(), work.getCommentsCount(), visible, internal) != 1)
+                        return Outcome.NOT_ADMITTED;
+                    return internal ? Outcome.INTERNAL_NOTE : Outcome.WHOLE;
                 })
                 .orElse(Outcome.NOT_ADMITTED);
     }

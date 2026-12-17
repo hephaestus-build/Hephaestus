@@ -60,7 +60,9 @@ public class ScmWorkCapture {
         return retains(kind) && request.sources().stream().anyMatch(ScmDiscussionSource.PULL_REQUEST::contains);
     }
 
-    Optional<ScmDiscussionSource.Target> missingDiscussion(Issue work) {
+    Optional<ScmDiscussionSource.Target> missingDiscussion(Issue work, IntegrationKind kind) {
+        if (kind == IntegrationKind.GITLAB && work.getDiscussionHoldsInternalNote() == null)
+            return Optional.of(ScmDiscussionSource.Target.of(work));
         boolean complete = work instanceof PullRequest pull
                 ? Boolean.TRUE.equals(pull.getDiscussionReadWhole())
                 : issueContent.commentsComplete(work);

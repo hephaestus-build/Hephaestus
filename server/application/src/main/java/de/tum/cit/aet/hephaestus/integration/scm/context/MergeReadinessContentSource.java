@@ -280,7 +280,8 @@ public class MergeReadinessContentSource implements ContentSource {
      */
     private ObjectNode describe(long workspaceId, long developerId, long providerId, PullRequest pr, boolean change) {
         // Only a whole provider read can establish what is absent from a discussion.
-        boolean notReadWhole = !Boolean.TRUE.equals(pr.getDiscussionReadWhole());
+        boolean notReadWhole = !Boolean.TRUE.equals(pr.getDiscussionReadWhole())
+                || Boolean.TRUE.equals(pr.getDiscussionHoldsInternalNote());
         ObjectNode node = objectMapper.createObjectNode();
         node.put("pullRequestId", pr.getId());
         node.put("resource", resourceOf(pr.getId()));

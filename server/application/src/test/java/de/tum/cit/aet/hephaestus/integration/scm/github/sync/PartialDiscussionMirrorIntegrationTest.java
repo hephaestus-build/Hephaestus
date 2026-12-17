@@ -97,7 +97,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -459,8 +459,17 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldRequireTheWholeThreadBeforeCertifyingAllThreeDiscussionSources(boolean complete) {
+    @CsvSource({
+        "complete, WHOLE, 1, 1, 3",
+        "short, COUNT_MISMATCH, 0, 0, 0",
+        "reply, NOTE_NOT_STORED, 1, 1, 2",
+        "review, NOTE_NOT_STORED, 1, 0, 0",
+        "comment, NOTE_NOT_STORED, 0, 0, 0",
+        "empty_thread, NOTE_NOT_STORED, 1, 1, 0"
+    })
+    void shouldRequireTheWholeThreadBeforeCertifyingAllThreeDiscussionSources(
+            String scenario, Outcome expected, int storedComments, int storedReviews, int storedInline) {
+        boolean complete = expected == Outcome.WHOLE;
         var pull = openedPullRequest();
         long id = pull.getId();
         var review = message(base + 2, "Ready to merge");
@@ -477,8 +486,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                     return comment;
                 })
                 .toList();
-        var replies = pageOf(comments);
-        if (!complete) replies.put("totalCount", comments.size() + 1);
+        var message = message(base + 1, "Run both examples");
+        var replies = pageOf(scenario.equals("empty_thread") ? List.of() : comments);
+        if (scenario.equals("short")) replies.put("totalCount", comments.size() + 1);
+        if (scenario.equals("reply")) comments.getLast().remove("fullDatabaseId");
+        if (scenario.equals("review")) review.remove("fullDatabaseId");
+        if (scenario.equals("comment")) message.remove("fullDatabaseId");
         var thread = Map.of(
                 "id",
                 "thread_" + base,
@@ -498,31 +511,34 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 "GetPullRequestDiscussion",
                 "pullRequest",
                 Map.of(
-                        "comments", pageOf(List.of(message(base + 1, "Run both examples"))),
+                        "comments", pageOf(List.of(message)),
                         "reviews", pageOf(List.of(review)),
                         "reviewThreads", pageOf(List.of(thread))));
 
         var outcome = discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(pull));
 
-        assertThat(outcome).isEqualTo(complete ? Outcome.WHOLE : Outcome.COUNT_MISMATCH);
+        assertThat(outcome).isEqualTo(expected);
+        var storedPull = pullRequests.findById(id).orElseThrow();
+        assertThat(storedPull.getDiscussionHoldsInternalNote()).isNull();
+        if (expected == Outcome.NOTE_NOT_STORED) assertThat(storedPull.getDiscussionReadWhole()).isFalse();
         assertThat(pullRequests.isDiscussionReadWhole(id)).isEqualTo(complete);
         assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
-                .containsExactlyElementsOf(complete ? List.of("Run both examples") : List.of());
+                .containsExactlyElementsOf(storedComments == 1 ? List.of("Run both examples") : List.of());
         assertThat(jdbc.queryForList("SELECT body FROM pull_request_review WHERE pull_request_id=?", String.class, id))
-                .containsExactlyElementsOf(complete ? List.of("Ready to merge") : List.of());
-        assertThat(threads.findRecentIdsByPullRequestId(id, Pageable.unpaged())).hasSize(complete ? 1 : 0);
+                .containsExactlyElementsOf(storedReviews == 1 ? List.of("Ready to merge") : List.of());
+        assertThat(threads.findRecentIdsByPullRequestId(id, Pageable.unpaged())).hasSize(storedInline > 0 ? 1 : 0);
         assertThat(jdbc.queryForList(
                         "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
                         String.class,
                         id))
                 .containsExactlyElementsOf(
-                        complete ? List.of("Inline comment 3", "Inline comment 4", "Inline comment 5") : List.of());
+                        List.of("Inline comment 3", "Inline comment 4", "Inline comment 5").subList(0, storedInline));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM pull_request_review_comment WHERE pull_request_id=?"
                                 + " AND in_reply_to_id IS NOT NULL",
                         Long.class,
                         id))
-                .isEqualTo(complete ? 2L : 0L);
+                .isEqualTo(Math.max(0L, storedInline - 1L));
         var metadata = JsonMapper.builder().build().createObjectNode();
         metadata.put("repository_id", repositoryId);
         metadata.put("repository_full_name", repositoryName);
@@ -547,8 +563,9 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldSupplyTheGitHubIssueCountOnlyAfterTheLastCommentPage(boolean more) {
+    @CsvSource({"WHOLE", "PARTIAL_MORE_PAGES", "NOTE_NOT_STORED"})
+    void shouldSupplyTheGitHubIssueCountOnlyAfterTheLastCommentPage(Outcome expected) {
+        boolean complete = expected == Outcome.WHOLE;
         var repository = context.getBean(RepositoryRepository.class)
                 .findByIdWithOrganization(repositoryId)
                 .orElseThrow();
@@ -565,8 +582,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         issue.setHtmlUrl("https://example.com/repo/issues/42");
         var saved = issues.saveAndFlush(issue);
         long id = saved.getId();
-        var page = pageOf(List.of(message(base + 1, "Run both examples")));
-        if (more) {
+        var comment = message(base + 1, "Run both examples");
+        if (expected == Outcome.NOTE_NOT_STORED) comment.remove("fullDatabaseId");
+        var page = pageOf(List.of(comment));
+        if (expected == Outcome.PARTIAL_MORE_PAGES) {
             page.put("totalCount", 2);
             page.put("pageInfo", Map.of("hasNextPage", true));
         }
@@ -574,12 +593,13 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
 
         var outcome = discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(saved));
 
-        assertThat(outcome).isEqualTo(more ? Outcome.PARTIAL_MORE_PAGES : Outcome.WHOLE);
+        assertThat(outcome).isEqualTo(expected);
         assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
-                .containsExactlyElementsOf(more ? List.of() : List.of("Run both examples"));
+                .containsExactlyElementsOf(complete ? List.of("Run both examples") : List.of());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var stored = issues.findByIdWithRepository(id).orElseThrow();
-            if (more) assertThat(stored.getCommentsCount()).isNull();
+            assertThat(stored.getDiscussionHoldsInternalNote()).isNull();
+            if (!complete) assertThat(stored.getCommentsCount()).isNull();
             else assertThat(stored.getCommentsCount()).isOne();
             var metadata = JsonMapper.builder().build().createObjectNode();
             metadata.put("repository_id", repositoryId);
@@ -590,8 +610,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
             var kind = IssueContentSource.COMMENTS;
             var result = context.getBean(IssueContentSource.class).capture(capture, Set.of(kind));
             assertThat(result.completeness())
-                    .containsEntry(kind, more ? SourceCompleteness.PARTIAL : SourceCompleteness.COMPLETE);
-            if (more) assertThat(result.captureLimitations()).containsEntry(kind, List.of("COMMENT_COUNT_UNKNOWN"));
+                    .containsEntry(kind, complete ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+            if (!complete) assertThat(result.captureLimitations()).containsEntry(kind, List.of("COMMENT_COUNT_UNKNOWN"));
         });
     }
 

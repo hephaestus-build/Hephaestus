@@ -139,9 +139,10 @@ public class GitLabDiscussionSyncService {
         // diff notes, general notes, skipped
         int[] totals = new int[3];
         Instant requestedAt = readStart();
-        Outcome[] notes = {Outcome.WHOLE};
+        var notes = new NoteCoverage();
         Outcome pages = readDiscussions(scopeId, projectPath, mrIid, safeContext, nodes -> {
             for (Map<String, Object> discussionNode : nodes) {
+                notes.observe(discussionNode);
                 ThreadResolution resolution = threadResolution(discussionNode);
                 if (resolution != null) {
                     resolutions.add(resolution);
@@ -151,14 +152,14 @@ public class GitLabDiscussionSyncService {
                             read,
                             () -> processDiscussion(discussionNode, pr, repository, provider, providerId, scopeId));
                     if (stored.isEmpty()) {
-                        notes[0] = Outcome.NOT_ADMITTED;
+                        notes.outcome = Outcome.NOT_ADMITTED;
                         continue;
                     }
                     int[] result = stored.get();
                     totals[0] += result[0];
                     totals[1] += result[1];
                     totals[2] += result[2];
-                    if (result[2] > 0) notes[0] = Outcome.NOTE_NOT_STORED;
+                    if (result[2] > 0) notes.outcome = Outcome.NOTE_NOT_STORED;
                 } catch (ConcurrencyFailureException conflict) {
                     throw conflict;
                 } catch (Exception e) {
@@ -167,15 +168,14 @@ public class GitLabDiscussionSyncService {
                             safeContext,
                             e.getClass().getSimpleName());
                     totals[2]++;
-                    notes[0] = Outcome.NOTE_NOT_STORED;
+                    notes.outcome = Outcome.NOTE_NOT_STORED;
                 }
-                if (notes[0] == Outcome.WHOLE) notes[0] = noteCoverage(discussionNode);
             }
         });
-        Outcome outcome = pages == Outcome.WHOLE ? notes[0] : pages;
-        boolean recorded = admission.runWrite(
-                read,
-                () -> pullRequests.recordDiscussionRead(Objects.requireNonNull(pr.getId()), outcome == Outcome.WHOLE));
+        Outcome outcome = pages == Outcome.WHOLE ? notes.outcome : pages;
+        boolean whole = outcome == Outcome.WHOLE;
+        boolean recorded = admission.write(read, () -> pullRequests.recordMergeRequestDiscussion(
+                scopeId, Objects.requireNonNull(pr.getId()), whole, notes.internal)).orElse(0) == 1;
         if (pages == Outcome.WHOLE && recorded) {
             try {
                 admission.runWrite(
@@ -205,7 +205,8 @@ public class GitLabDiscussionSyncService {
                     totalSkipped);
         }
 
-        return new Sync(totalSynced, recorded ? outcome : Outcome.NOT_ADMITTED);
+        if (!recorded) return new Sync(totalSynced, Outcome.NOT_ADMITTED);
+        return new Sync(totalSynced, whole && notes.internal ? Outcome.INTERNAL_NOTE : outcome);
     }
 
     /**
@@ -334,17 +335,25 @@ public class GitLabDiscussionSyncService {
                 workspaceId, Objects.requireNonNull(repository.getId()), since);
     }
 
-    /** A note hidden from feedback readers cannot support a claim about what the whole discussion lacks. */
-    private static Outcome noteCoverage(Map<String, Object> discussion) {
-        if (!(discussion.get("notes") instanceof Map<?, ?> notes)
-                || !(notes.get("nodes") instanceof List<?> nodes)
-                || !(notes.get("pageInfo") instanceof Map<?, ?> page)
-                || !(page.get("hasNextPage") instanceof Boolean more)) return Outcome.PROVIDER_ERROR;
-        for (var node : nodes) {
-            if (node instanceof Map<?, ?> note && Boolean.TRUE.equals(note.get("internal")))
-                return Outcome.INTERNAL_NOTE;
+    /** A hidden note affects evidence even when sync stored every visible note. */
+    private static final class NoteCoverage {
+        private Outcome outcome = Outcome.WHOLE;
+        private boolean internal;
+
+        void observe(Map<String, Object> discussion) {
+            if (!(discussion.get("notes") instanceof Map<?, ?> notes)
+                    || !(notes.get("nodes") instanceof List<?> nodes)) {
+                outcome = Outcome.PROVIDER_ERROR;
+                return;
+            }
+            for (var node : nodes) {
+                if (node instanceof Map<?, ?> note && Boolean.TRUE.equals(note.get("internal"))) internal = true;
+            }
+            if (outcome != Outcome.WHOLE) return;
+            if (!(notes.get("pageInfo") instanceof Map<?, ?> page)
+                    || !(page.get("hasNextPage") instanceof Boolean more)) outcome = Outcome.PROVIDER_ERROR;
+            else if (more) outcome = Outcome.PARTIAL_MORE_PAGES;
         }
-        return more ? Outcome.PARTIAL_MORE_PAGES : Outcome.WHOLE;
     }
 
     /** The resolution a diff discussion's node states; null for a discussion that is not on the diff. */

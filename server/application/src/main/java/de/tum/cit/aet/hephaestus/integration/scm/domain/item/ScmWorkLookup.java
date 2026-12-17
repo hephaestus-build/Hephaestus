@@ -41,6 +41,7 @@ public class ScmWorkLookup {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("A discussion is fetched only outside a database transaction");
         Outcome outcome;
+        String error = "";
         try {
             outcome = discussions.stream()
                     .filter(source -> source.kind() == kind)
@@ -48,6 +49,7 @@ public class ScmWorkLookup {
                     .map(source -> source.read(workspaceId, target))
                     .orElse(Outcome.NOT_ADMITTED);
         } catch (RuntimeException failure) {
+            error = ", error=" + failure.getClass().getSimpleName();
             outcome = ProviderReply.causeOf(failure, ProviderReply.ThrottleException.class) != null
                     ? Outcome.RATE_LIMITED
                     : Outcome.PROVIDER_ERROR;
@@ -60,11 +62,12 @@ public class ScmWorkLookup {
                 .increment();
         (outcome == Outcome.WHOLE ? log.atInfo() : log.atWarn())
                 .log(
-                        "Discussion read before capture: provider={}, outcome={}, workspaceId={}, issueId={}",
+                        "Discussion read before capture: provider={}, outcome={}, workspaceId={}, issueId={}{}",
                         kind,
                         outcome,
                         workspaceId,
-                        target.id());
+                        target.id(),
+                        error);
     }
 
     Optional<Issue> find(ItemKind kind, long sourceId) {

@@ -491,7 +491,7 @@ public class ScmItemService implements ItemSource {
                         : item;
                 var work = workLookup.current(parent).work();
                 if (!authorize(parent, work).equals(integration)) throw invisible();
-                return workCapture.missingDiscussion(work);
+                return workCapture.missingDiscussion(work, integration.kind());
             });
             target.ifPresent(work -> workLookup.readDiscussion(item.workspaceId(), integration.kind(), work));
         }

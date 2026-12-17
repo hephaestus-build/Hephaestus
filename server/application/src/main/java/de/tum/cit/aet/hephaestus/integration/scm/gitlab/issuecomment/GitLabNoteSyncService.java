@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -42,6 +43,7 @@ public class GitLabNoteSyncService {
     private final GitLabProperties gitLabProperties;
     private final TransactionTemplate transactions;
     private final GitLabProjectAdmission admission;
+    private final IssueRepository issues;
 
     public GitLabNoteSyncService(
             GitLabGraphQlClientProvider graphQlClientProvider,
@@ -49,13 +51,15 @@ public class GitLabNoteSyncService {
             GitLabIssueCommentProcessor issueCommentProcessor,
             GitLabProperties gitLabProperties,
             TransactionTemplate transactions,
-            GitLabProjectAdmission admission) {
+            GitLabProjectAdmission admission,
+            IssueRepository issues) {
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.issueCommentProcessor = issueCommentProcessor;
         this.gitLabProperties = gitLabProperties;
         this.transactions = transactions;
         this.admission = admission;
+        this.issues = issues;
     }
 
     public int syncNotesForIssue(Long scopeId, Repository repository, int issueIid, Issue parent) {
@@ -102,6 +106,8 @@ public class GitLabNoteSyncService {
 
         int totalSynced = 0;
         int totalSkipped = 0;
+        int internal = 0;
+        boolean reachedEnd = false;
         String cursor = null;
         String previousCursor = null;
         int page = 0;
@@ -147,13 +153,13 @@ public class GitLabNoteSyncService {
                     break;
                 }
 
+                if (response == null || !response.getErrors().isEmpty()
+                        || !responseHandler.isWholePage(response, notesFieldPath)) break;
                 graphQlClientProvider.recordSuccess();
 
                 if (page == 0) {
                     try {
-                        Object countField = Objects.requireNonNull(response)
-                                .field(notesFieldPath + ".count")
-                                .getValue();
+                        Object countField = response.field(notesFieldPath + ".count").getValue();
                         if (countField instanceof Number number) {
                             reportedTotalCount = number.intValue();
                         }
@@ -163,13 +169,12 @@ public class GitLabNoteSyncService {
                 }
 
                 @SuppressWarnings("rawtypes")
-                List nodesRaw = Objects.requireNonNull(response)
-                        .field(notesFieldPath + ".nodes")
-                        .toEntityList(Map.class);
+                List nodesRaw = response.field(notesFieldPath + ".nodes").toEntityList(Map.class);
                 List<Map<String, Object>> nodes = (List<Map<String, Object>>) nodesRaw;
 
-                if (nodes == null || nodes.isEmpty()) {
-                    break;
+                if (nodes == null) break;
+                for (var node : nodes) {
+                    if (Boolean.TRUE.equals(node.get("internal"))) internal++;
                 }
 
                 int synced = Objects.requireNonNull(transactions.execute(status -> {
@@ -186,11 +191,11 @@ public class GitLabNoteSyncService {
                 totalSkipped += nodes.size() - synced;
 
                 // Pagination
-                GitLabPageInfo pageInfo = Objects.requireNonNull(response)
-                        .field(notesFieldPath + ".pageInfo")
-                        .toEntity(GitLabPageInfo.class);
+                GitLabPageInfo pageInfo = response.field(notesFieldPath + ".pageInfo").toEntity(GitLabPageInfo.class);
 
-                if (pageInfo == null || !pageInfo.hasNextPage()) {
+                if (pageInfo == null) break;
+                if (!pageInfo.hasNextPage()) {
+                    reachedEnd = true;
                     break;
                 }
                 cursor = pageInfo.endCursor();
@@ -216,7 +221,17 @@ public class GitLabNoteSyncService {
             throw conflict;
         } catch (Exception e) {
             graphQlClientProvider.recordFailure(e);
-            log.error("Note sync failed: context={}", safeContext, e);
+            log.error("Note sync failed: context={}, error={}", safeContext, e.getClass().getSimpleName());
+        }
+
+        if (reachedEnd && totalSkipped == internal && totalSynced + internal == reportedTotalCount) {
+            int visible = totalSynced;
+            boolean hidden = internal > 0;
+            admission.runWrite(read, () -> issues.recordIssueDiscussion(
+                    scopeId, Objects.requireNonNull(parent.getId()), parent.getCommentsCount(), visible, hidden));
+        } else if (internal > 0) {
+            admission.runWrite(read, () -> issues.recordInternalNote(
+                    scopeId, read.repositoryId(), parent.getNumber(), Issue.class));
         }
 
         if (reportedTotalCount >= 0 && totalSynced + totalSkipped < reportedTotalCount) {

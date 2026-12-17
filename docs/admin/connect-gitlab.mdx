@@ -103,6 +103,8 @@ The list shows the webhook that Hephaestus registered.
 On a GitLab without group webhooks, look in a monitored project instead ([GitLab without group webhooks](#gitlab-without-group-webhooks)).
 A change to a merge request then shows in the workspace without a wait for the scheduled sync.
 
+An internal note keeps the discussion of an issue or merge request partial (`INTERNAL_NOTE`), so Hephaestus withholds feedback from practices that require the whole discussion.
+
 ## Undo
 
 1. Set `config.gitlab.enabled` to `false` in `site.yaml`.

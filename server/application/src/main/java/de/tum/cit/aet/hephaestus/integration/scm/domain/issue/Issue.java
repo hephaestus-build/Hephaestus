@@ -87,6 +87,10 @@ public class Issue extends BaseGitServiceEntity {
 
     private @Nullable Integer commentsCount;
 
+    /** GitLab alone reports internal notes. Null means no whole read has established their absence or presence. */
+    @Column(name = "discussion_holds_internal_note", insertable = false, updatable = false)
+    private @Nullable Boolean discussionHoldsInternalNote;
+
     /**
      * Timestamp of the last successful sync for this issue/PR and its associated data.
      * <p>

@@ -14,6 +14,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -48,6 +50,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
     private static final String FULL_PATH = "hephaestustest/demo-repository";
     private static final String DOCUMENT = "GetIssueNotes";
 
+    private final IssueRepository issues = mock(IssueRepository.class);
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
 
     @Mock
@@ -82,7 +85,8 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
                         Duration.ZERO,
                         Duration.ofMinutes(5)),
                 new TransactionTemplate(transactionManager),
-                projectAdmission);
+                projectAdmission,
+                issues);
         lenient().when(graphQlClientProvider.forScope(SCOPE_ID)).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
@@ -119,6 +123,24 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
                 .isZero();
         assertThat(scriptedResponses).hasSize(1);
         verify(graphQlClientProvider).recordFailure(failure);
+    }
+
+    @Test
+    void shouldCountOnlyVisibleNotesAndRememberAnInternalNoteOnTheLastPage() {
+        var repository = repository();
+        var issue = new Issue();
+        issue.setId(8L);
+        issue.setCommentsCount(2);
+        scriptedResponses.add(page(true));
+        var hidden = Map.of("id", "gid://gitlab/Note/502", "internal", true, "system", false);
+        var last = Map.of("count", 2, "nodes", List.of(hidden), "pageInfo", Map.of("hasNextPage", false));
+        scriptedResponses.add(GraphQlResponses.of(Map.of("project", Map.of("issue", Map.of("notes", last))), List.of()));
+        when(issueCommentProcessor.processFromSync(any(), any(), any(), any())).thenReturn(new IssueComment());
+
+        assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, issue)).isOne();
+
+        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 1, true);
+        verify(issueCommentProcessor).processFromSync(any(), any(), any(), any());
     }
 
     private Repository repository() {

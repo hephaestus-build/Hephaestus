@@ -563,6 +563,12 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .definition()
                 .definition();
         var pending = pendingScm(definition, providerType, true);
+        if (providerType == IdentityProviderType.GITLAB) {
+            monitorScm(pending);
+            assertThat(mirroredPullRequests.recordMergeRequestDiscussion(
+                    pending.scenario().workspace().getId(),
+                    Objects.requireNonNull(pending.scenario().item().getSourceId()), true, false)).isOne();
+        }
         var job = jobs.findById(pending.jobId()).orElseThrow();
         try (var prepared = bundledHandler(job, inlineCommentPresent).prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();

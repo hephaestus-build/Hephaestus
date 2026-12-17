@@ -116,8 +116,7 @@ public class IssueContentSource {
 
         int commentCount = 0;
         if (selectedKinds.contains(COMMENTS)) {
-            CommentCapture commentCapture = reviewedComments(issueId, issue);
-            List<StoredComment> ordered = commentCapture.comments();
+            List<StoredComment> ordered = revisions.reviewedComments(issueId);
             ArrayNode commentsArr = objectMapper.createArrayNode();
             for (StoredComment c : ordered) {
                 ObjectNode cn = objectMapper.createObjectNode();
@@ -133,17 +132,15 @@ public class IssueContentSource {
                 commentsArr.add(cn);
             }
             commentCount = ordered.size();
-            if (!commentCapture.complete()) {
-                limitations.put(
-                        COMMENTS,
-                        List.of(
-                                issue.getCommentsCount() == null
-                                        ? ScmCapturedWork.COMMENT_COUNT_UNKNOWN
-                                        : ScmCapturedWork.COMMENTS_NOT_READ_WHOLE));
+            String gap = null;
+            if (!commentsComplete(issue)) {
+                gap = issue.getCommentsCount() == null
+                        ? ScmCapturedWork.COMMENT_COUNT_UNKNOWN : ScmCapturedWork.COMMENTS_NOT_READ_WHOLE;
             }
+            var limitation = capture.discussionLimitation(issue, gap);
+            if (limitation != null) limitations.put(COMMENTS, List.of(limitation));
             writeJson(files, "comments.json", commentsArr);
-            completeness.put(
-                    COMMENTS, commentCapture.complete() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+            completeness.put(COMMENTS, limitation == null ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
             contentStates.put(COMMENTS, ordered.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
         }
 
@@ -169,10 +166,6 @@ public class IssueContentSource {
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
     }
 
-    private CommentCapture reviewedComments(long issueId, Issue issue) {
-        return new CommentCapture(revisions.reviewedComments(issueId), commentsComplete(issue));
-    }
-
     // Missing counts cannot prove coverage. A larger provider count proves missing comments;
     // a smaller count does not prove the mirror is current.
     public boolean commentsComplete(Issue issue) {
@@ -180,8 +173,6 @@ public class IssueContentSource {
         Integer expected = issue.getCommentsCount();
         return expected != null && expected <= mirrored;
     }
-
-    private record CommentCapture(List<StoredComment> comments, boolean complete) {}
 
     private void writeJson(Map<String, byte[]> files, String name, Object node) {
         try {
