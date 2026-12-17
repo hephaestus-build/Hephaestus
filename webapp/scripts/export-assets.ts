@@ -12,10 +12,10 @@ import { parseArgs } from "node:util";
 import { type Browser, chromium, type Page } from "playwright";
 
 const { values } = parseArgs({ options: { only: { type: "string" } } });
-if (values.only !== undefined && values.only !== "extension") {
-	throw new Error("Usage: export:assets [--only extension]");
+if (values.only !== undefined && values.only !== "extension" && values.only !== "figma") {
+	throw new Error("Usage: export:assets [--only extension|figma]");
 }
-const extensionOnly = values.only === "extension";
+const all = values.only === undefined;
 
 const webappDirectory = path.resolve(import.meta.dirname, "..");
 const repositoryDirectory = path.resolve(webappDirectory, "..");
@@ -98,7 +98,7 @@ async function output(target: string): Promise<string> {
 
 await render();
 // Generated directories are replaced whole, so a file this run no longer produces does not linger.
-if (!extensionOnly) {
+if (all) {
 	await rm(docsBrandDirectory, { recursive: true, force: true });
 	await rm(readmeImageDirectory, { recursive: true, force: true });
 }
@@ -108,7 +108,7 @@ for (const [target, staged] of outputs) {
 }
 
 async function render(): Promise<void> {
-	if (!extensionOnly) {
+	if (all) {
 		await copyFile(
 			path.resolve(sourceDirectory, "hephaestus-mark.svg"),
 			await output(path.resolve(publicDirectory, "brand/hephaestus-mark.svg")),
@@ -119,8 +119,10 @@ async function render(): Promise<void> {
 	try {
 		const page = await browser.newPage();
 
-		await exportExtensionAssets(page);
-		if (!extensionOnly) {
+		if (all || values.only === "extension") {
+			await exportExtensionAssets(page);
+		}
+		if (all || values.only === "figma") {
 			const captureMark = async (
 				target: string,
 				size: number,
@@ -134,6 +136,10 @@ async function render(): Promise<void> {
 				);
 				await page.screenshot({ path: await output(target), omitBackground: !opaque });
 			};
+			await captureMark(path.resolve(docsBrandDirectory, "figma-plugin-icon-128.png"), 128);
+			if (!all) {
+				return;
+			}
 			const captureApplicationMark = async (target: string, size: number): Promise<void> =>
 				captureMark(target, size, true, false, applicationMarkSvg);
 

@@ -398,7 +398,7 @@ class AttemptCredentialWorkspaceIntegrationTest extends AbstractResultAdmissionI
                 attempt.workspaceId(), attempt.pending().scenario().item().getId());
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(SOURCE, fingerprint), null))
                 .when(productItems)
-                .read(eq(item), anySet(), any());
+                .read(eq(item), anySet(), any(), any());
     }
 
     /** A leased {@code review_compose} run of the subject in the workspace. */

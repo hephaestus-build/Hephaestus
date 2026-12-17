@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewItemState;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -158,8 +159,12 @@ public class ReviewFileCoverageService {
         return coverage(workspaceId, reviewId, readerAccountId);
     }
 
-    /** Whether the reader may read the review's coverage: a team review only through the guard. */
+    /**
+     * Whether the reader may read the review's coverage: a team review only through the guard, and a trial only for
+     * the admin who started it.
+     */
     private boolean readable(Review review, long readerAccountId) {
+        if (review.isTrialOfAnother(readerAccountId)) return false;
         return review.getAudience() != ReviewAudience.TEAM
                 || audience.mayReadReview(review.getWorkspaceId(), review.getId(), readerAccountId);
     }
@@ -169,10 +174,11 @@ public class ReviewFileCoverageService {
                 ReviewItemState.valueOf(row.getState()), review.getStatus().isTerminal());
         var stop = review.getStopReason();
         var stopReason = stop == null ? null : stop.name();
+        var stored = ReviewWithholdings.shownToStaff(row.getReason());
         var reason = switch (status) {
             case JUDGED, REUSED -> null;
-            case WITHHELD -> row.getReason();
-            case LISTED, NOT_REVIEWED -> row.getReason() != null ? row.getReason() : stopReason;
+            case WITHHELD -> stored;
+            case LISTED, NOT_REVIEWED -> stored != null ? stored : stopReason;
         };
         var result = row.getResultId();
         boolean shownResult = (status == ReviewPairStatus.JUDGED || status == ReviewPairStatus.REUSED)

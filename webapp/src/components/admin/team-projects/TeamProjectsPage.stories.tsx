@@ -14,6 +14,7 @@ const meta = preview.meta({
 			teams: [WAYFINDING, EMPTY_TEAM],
 			workspaceMembers: [ADA, ALAN, GRACE],
 		},
+		mentor: { enabled: true, pending: false, onChange: fn() },
 		onCreate: fn(),
 		onAddMember: fn(),
 		onRemoveMember: fn(),
@@ -28,14 +29,14 @@ const meta = preview.meta({
 	],
 });
 
-/** Each team with its members and counts, never its content, and the line that a removal acts at once. */
+/** Each team with its members, never its content, and the line that a removal acts at once. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText("A member you remove loses access to the team at once."),
 		).toBeVisible();
 		const wayfinding = canvas.getByRole("article", { name: "Team Wayfinding" });
-		await expect(wayfinding).toHaveTextContent("2 members · 2 reviews");
+		await expect(wayfinding).toHaveTextContent("2 members");
 		await expect(canvas.getByText("No members yet. Add one below.")).toBeVisible();
 	},
 });
@@ -103,5 +104,66 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", teams: [], workspaceMembers: [ADA] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "No team projects yet" })).toBeVisible();
+	},
+});
+
+/** With the team mentor off there are no team projects to create, and the page says how to start. */
+export const MentorOff = meta.story({
+	args: {
+		state: { status: "off" },
+		mentor: { enabled: false, pending: false, onChange: fn() },
+	},
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "The team mentor is off" })).toBeVisible();
+		await expect(canvas.queryByRole("textbox", { name: "Team project name" })).toBeNull();
+		const toggle = canvas.getByRole("switch", { name: "Team mentor" });
+		await expect(toggle).not.toBeChecked();
+		await userEvent.click(toggle);
+		await expect(args.mentor.onChange).toHaveBeenCalledWith(true);
+		// The switch shows the saved value until the route saves the change.
+		await expect(toggle).not.toBeChecked();
+	},
+});
+
+/** Turning the team mentor off is one click, the reverse of turning it on. */
+export const TurnMentorOff = meta.story({
+	play: async ({ args, canvas }) => {
+		const toggle = canvas.getByRole("switch", { name: "Team mentor" });
+		await expect(toggle).toBeChecked();
+		await userEvent.click(toggle);
+		await expect(args.mentor.onChange).toHaveBeenCalledWith(false);
+	},
+});
+
+/** While the setting saves, the switch takes no second change. */
+export const MentorSaving = meta.story({
+	args: { mentor: { enabled: true, pending: true, onChange: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("switch", { name: "Team mentor" })).toBeDisabled();
+	},
+});
+
+/** Before the workspace's setting is known, the page shows no switch rather than a guess. */
+export const SettingUnknown = meta.story({
+	args: { state: { status: "loading", rows: 2 }, mentor: undefined },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("switch")).toBeNull();
+	},
+});
+
+/** Each team shows its own change in flight and its own failure, whatever the other teams do. */
+export const ChangesToSeveralTeams = meta.story({
+	args: {
+		pendingTeamIds: new Set([WAYFINDING.id]),
+		failedTeamIds: new Set([EMPTY_TEAM.id]),
+	},
+	play: async ({ canvas }) => {
+		const wayfinding = within(canvas.getByRole("article", { name: "Team Wayfinding" }));
+		await expect(wayfinding.getByRole("button", { name: "Remove team project" })).toBeDisabled();
+		const empty = within(canvas.getByRole("article", { name: `Team ${EMPTY_TEAM.name}` }));
+		await expect(
+			empty.getByText("Your last change to this team was not saved. Try again."),
+		).toBeVisible();
+		await expect(empty.getByRole("button", { name: "Remove team project" })).toBeEnabled();
 	},
 });

@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.integration.core.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.integration.core.itemevent.ItemEventRepository;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import java.time.Clock;
 import java.time.Duration;
@@ -54,10 +56,7 @@ public class ItemEventService {
     }
 
     public UUID record(ItemEventInput input) {
-        var item = items.findByIdAndWorkspaceId(input.itemId(), input.workspaceId())
-                .orElseThrow(() -> new IllegalArgumentException("Item does not belong to workspace"));
-        if (!input.name().value().startsWith(item.getKind().value() + "."))
-            throw new IllegalArgumentException("Event does not belong to item kind");
+        requireEventItem(input.workspaceId(), input.itemId(), input.name());
         UUID id = UUID.randomUUID();
         String version = input.itemVersion();
         String evidence = input.evidence();
@@ -121,6 +120,50 @@ public class ItemEventService {
                 .orElseThrow();
         observeSource(input.workspaceId(), input.itemId(), input.name());
         return existing.getId();
+    }
+
+    /** Records an occasion that cannot be pinned now or identified for a later pin. */
+    public void recordWithheld(
+            ItemRef item,
+            ItemEventName name,
+            Instant occurredAt,
+            FoundBy foundBy,
+            @Nullable Long actorUserId,
+            @Nullable String sourceKey) {
+        long workspaceId = item.workspaceId();
+        requireEventItem(workspaceId, item.itemId(), name);
+        var next = OccasionSettlement.next(
+                        ItemEventState.RECORDED,
+                        OccasionSettlement.Role.NEWEST,
+                        OccasionSettlement.Outcome.OCCASION_UNAVAILABLE,
+                        null)
+                .orElseThrow();
+        if (!(next instanceof OccasionSettlement.Next.Decide withheld))
+            throw new IllegalStateException("An occasion without a version or fence must be withheld");
+        UUID id = UUID.randomUUID();
+        var reason = Objects.requireNonNull(withheld.reason());
+        // A row without a version or fence must be withheld from its first write.
+        int inserted = repository.insertSettledIfAbsent(new ItemEventRepository.SettledOccasion(
+                id,
+                workspaceId,
+                item.itemId(),
+                name.value(),
+                sourceKey,
+                occurredAt,
+                foundBy,
+                actorUserId,
+                withheld.state(),
+                reason,
+                clock.instant()));
+        if (inserted == 1 && evaluation != null)
+            evaluation.record(new EvaluationObservations.Silence(workspaceId, id, reason));
+    }
+
+    private void requireEventItem(long workspaceId, long itemId, ItemEventName name) {
+        var item = items.findByIdAndWorkspaceId(itemId, workspaceId)
+                .orElseThrow(() -> new IllegalArgumentException("Item does not belong to workspace"));
+        if (!name.value().startsWith(item.getKind().value() + "."))
+            throw new IllegalArgumentException("Event does not belong to item kind");
     }
 
     /** The occasion an earlier delivery of the same provider event recorded, whatever version it named. */

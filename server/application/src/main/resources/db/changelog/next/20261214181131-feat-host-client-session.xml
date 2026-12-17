@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796811262000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="person_data_request" columnName="selections_json"/>
+            <columnExists tableName="person_data_request" columnName="counts_json"/>
+            <columnExists tableName="person_data_request" columnName="completed_json"/>
+        </preConditions>
+        <comment>An editor host's session is a client session (ADR 0175), not a team grant. The host_grant table goes: its rows are credentials that no released server wrote, and a host pairs again. A person-data request keys its selections, counts and receipts by store, and a server that does not register a store fails a request that names it, so an open erasure loses the host_grant key and keeps every other store. A pairing request no longer names a team, so its team columns and the trigger that deleted approved requests at every team membership end go too. It names the kind of host and a device label instead. A pairing request lives 5 minutes, so the rows that exist are deleted, and no released server reads or writes any of them.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE person_data_request SET selections_json = (CAST(selections_json AS jsonb) - 'host_grant')::text WHERE selections_json IS NOT NULL AND jsonb_exists(CAST(selections_json AS jsonb), 'host_grant');
+UPDATE person_data_request SET counts_json = (CAST(counts_json AS jsonb) - 'host_grant')::text WHERE jsonb_exists(CAST(counts_json AS jsonb), 'host_grant');
+UPDATE person_data_request SET completed_json = (CAST(completed_json AS jsonb) - 'host_grant')::text WHERE jsonb_exists(CAST(completed_json AS jsonb), 'host_grant');
+DROP TRIGGER project_team_member_end_host_pairings ON public.project_team_member;
+DROP FUNCTION public.refuse_host_pairings_of_former_member();
+DROP TABLE public.host_grant;
+DELETE FROM public.host_pairing;
+ALTER TABLE public.host_pairing
+    DROP CONSTRAINT ck_host_pairing_team,
+    DROP CONSTRAINT sfk_host_pairing_team,
+    DROP CONSTRAINT ck_host_pairing_host_kind,
+    DROP COLUMN team_id,
+    DROP COLUMN workspace_id,
+    DROP COLUMN host_kind,
+    ADD COLUMN client_kind VARCHAR(32) NOT NULL,
+    ADD COLUMN device_label VARCHAR(64) NOT NULL,
+    ADD CONSTRAINT ck_host_pairing_client_kind CHECK (client_kind IN ('BROWSER_EXTENSION', 'FIGMA_PLUGIN', 'MCP_CLIENT'));
+]]></sql>
+        <rollback>
+            <stop>Restore the verified pre-upgrade database backup. The host_grant table held credentials that the rollback cannot recreate.</stop>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796811262000-2" author="hephaestus">
+        <comment>A client session of an editor host keeps the label that the host sent at pairing, the hash of the refresh secret that its last rotation replaced and the time of that rotation. Its kind joins the two kind checks that list the installed clients. NOT VALID adds each check without a table scan, so each table is locked only for a moment. The lock timeout fails the step fast behind a long transaction, so that it can run again.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE client_session ADD COLUMN device_label VARCHAR(64), ADD COLUMN previous_refresh_hash VARCHAR(64), ADD COLUMN rotated_at TIMESTAMP(6) WITH TIME ZONE, DROP CONSTRAINT ck_client_session_client_kind, ADD CONSTRAINT ck_client_session_client_kind CHECK (client_kind IN ('BROWSER_EXTENSION', 'FIGMA_PLUGIN', 'MCP_CLIENT')) NOT VALID</sql>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE client_sign_in_handoff DROP CONSTRAINT ck_client_sign_in_handoff_client_kind, ADD CONSTRAINT ck_client_sign_in_handoff_client_kind CHECK (client_kind IN ('BROWSER_EXTENSION', 'FIGMA_PLUGIN', 'MCP_CLIENT')) NOT VALID</sql>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE client_sign_in_handoff DROP CONSTRAINT ck_client_sign_in_handoff_client_kind, ADD CONSTRAINT ck_client_sign_in_handoff_client_kind CHECK (client_kind IN ('BROWSER_EXTENSION', 'MCP_CLIENT')) NOT VALID</sql>
+            <sql>SET LOCAL lock_timeout = '5s'; DELETE FROM client_session WHERE client_kind = 'FIGMA_PLUGIN'; ALTER TABLE client_session DROP COLUMN device_label, DROP COLUMN previous_refresh_hash, DROP COLUMN rotated_at, DROP CONSTRAINT ck_client_session_client_kind, ADD CONSTRAINT ck_client_session_client_kind CHECK (client_kind IN ('BROWSER_EXTENSION', 'MCP_CLIENT')) NOT VALID</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796811262000-3" author="hephaestus">
+        <comment>The new lists only add a value, so every stored row passes. Validation reads each table without blocking reads or writes.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE client_session VALIDATE CONSTRAINT ck_client_session_client_kind</sql>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE client_sign_in_handoff VALIDATE CONSTRAINT ck_client_sign_in_handoff_client_kind</sql>
+        <rollback>
+            <sql>SELECT 1</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

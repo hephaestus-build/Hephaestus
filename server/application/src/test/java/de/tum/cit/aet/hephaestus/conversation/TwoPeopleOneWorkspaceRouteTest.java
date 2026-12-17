@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.core.web.ApiPath;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
@@ -14,6 +16,7 @@ import de.tum.cit.aet.hephaestus.workspace.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -63,6 +66,9 @@ class TwoPeopleOneWorkspaceRouteTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private SqlRequestTrace requests;
+
+    @Autowired
+    private AccountRepository accounts;
 
     @Autowired
     private LlmConnectionRepository connections;
@@ -128,12 +134,19 @@ class TwoPeopleOneWorkspaceRouteTest extends AbstractWorkspaceIntegrationTest {
         // Hephaestus answers a question only in a workspace with a conversation model.
         var connection = connections.save(LlmCatalogTestFixtures.connection(slug));
         bindings.save(LlmCatalogTestFixtures.conversationBinding(
-                workspace, models.save(LlmCatalogTestFixtures.model(connection, slug, "bound-model"))));
+                workspace, models.save(LlmCatalogTestFixtures.cloudModel(connection, slug, "bound-model"))));
         long owner = accountId(developer);
+        // A conversation answers only within the person's own AI choice.
+        var account = accounts.findById(owner).orElseThrow();
+        account.setAiChoice(AiChoice.CLOUD);
+        account.setAiChoiceAt(Instant.parse("2026-01-01T00:00:00Z"));
+        accounts.saveAndFlush(account);
         var own = conversationOf(workspace.getId(), owner);
 
+        // The delete of the whole conversation last: no route finds a message after it.
         var routes = routes().stream()
                 .filter(route -> !route.path().endsWith("/events"))
+                .sorted(Comparator.comparing(Route::deletesTheConversation))
                 .toList();
         assertThat(routes).extracting(Route::method).contains(RequestMethod.GET, RequestMethod.POST);
         for (Route route : routes) {
@@ -238,6 +251,10 @@ class TwoPeopleOneWorkspaceRouteTest extends AbstractWorkspaceIntegrationTest {
         /** Whether the path names a message or a turn after the conversation. */
         boolean namesAnId() {
             return path.substring(CONVERSATION.length() - 1).contains("{");
+        }
+
+        boolean deletesTheConversation() {
+            return method == RequestMethod.DELETE && !namesAnId();
         }
     }
 

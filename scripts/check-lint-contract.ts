@@ -213,6 +213,11 @@ const fixtures: Fixture[] = [
 		source: "export const bad = <ThemeContext.Provider value={1} />;",
 	},
 	{
+		path: "src/components/lint-contract-panel.tsx",
+		code: "hephaestus(no-flat-query-props)",
+		source: "export type Props = { readonly isStatusLoading?: boolean } | { state: string };",
+	},
+	{
 		path: "src/lint-contract-query.ts",
 		code: "hephaestus(no-manual-query-key)",
 		source: 'const opts = { queryKey: ["manual"] }; void opts;',
@@ -349,13 +354,11 @@ function writeScratchProject(project: string, scope: "webapp" | "extension", cas
 		process.platform === "win32" ? "junction" : "dir",
 	);
 	if (scope === "webapp") {
-		const components = asRecord(
-			JSON.parse(readFileSync(path.join(WEBAPP, "components.json"), "utf8")),
-			"components.json",
+		// The rules find the theme as the stylesheet that imports Tailwind, so the fixtures see the real one.
+		writeFileSync(
+			path.join(project, "src/styles.css"),
+			`@import ${JSON.stringify(path.join(WEBAPP, "src/styles.css"))};\n`,
 		);
-		const tailwind = asRecord(components.tailwind, "components.tailwind");
-		components.tailwind = { ...tailwind, css: path.join(WEBAPP, String(tailwind.css)) };
-		writeFileSync(path.join(project, "components.json"), JSON.stringify(components));
 		// The rules read a component's variants from its source, so the fixtures see the real files.
 		mkdirSync(path.join(project, "src/components/ui"), { recursive: true });
 		for (const primitive of ["button.tsx", "card.tsx"]) {
@@ -484,6 +487,47 @@ export function spyOnLocalWindow(window: { fetch: () => string }) {
 
 export function stubOnLocalObject(vi: { stubGlobal: (name: string) => void }) {
 	vi.stubGlobal("fetch");
+}`,
+		},
+	]);
+});
+
+void test("webapp lint rejects inline workspace role comparisons", () => {
+	assertLintFixtures("webapp", [
+		...[
+			'membership.role === "OWNER"',
+			'membership?.role !== "ADMIN"',
+			'"MEMBER" === membership.role',
+		].map((comparison, index) => ({
+			path: `src/lint-contract-workspace-role-${index}.ts`,
+			code: "hephaestus(no-inline-workspace-role)",
+			source: `export function allowed(membership${index === 1 ? "?" : ""}: { role: string }) { return ${comparison}; }`,
+		})),
+		{
+			path: "src/lint-contract-workspace-role-bare.ts",
+			code: "hephaestus(no-inline-workspace-role)",
+			source: `export function allowed(role: string) { return role === "OWNER"; }`,
+		},
+		{
+			path: "src/lint-contract-workspace-role-named.ts",
+			code: "hephaestus(no-inline-workspace-role)",
+			source: `export function allowed(readerRole: string) { return readerRole === "OWNER"; }`,
+		},
+		{
+			path: "src/lib/workspace-roles.ts",
+			code: null,
+			source: `export function hasMinimumWorkspaceRole(role: string, minimum: string) {
+	const membership = { role };
+	return membership.role === "OWNER" || role === minimum;
+}`,
+		},
+		{
+			path: "src/lint-contract-workspace-role-valid.ts",
+			code: null,
+			source: `import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
+
+export function allowed(membership: { role: string; kind: string }) {
+	return membership.kind === "OWNER" && membership.role !== "presentation" && hasMinimumWorkspaceRole(membership.role, "OWNER");
 }`,
 		},
 	]);

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.spi;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The membership reasons for which Hephaestus withholds a practice on purpose, by a policy decision, not a failure.
@@ -37,6 +38,9 @@ public final class ReviewWithholdings {
     public static final String STALE_ROLLOUT_REVISION = ReviewStopReason.STALE_ROLLOUT_REVISION.name();
     /** The submitted version that the assignment reads was withdrawn, erased or expired, or its item removed. */
     public static final String VERSION_UNAVAILABLE = "VERSION_UNAVAILABLE";
+
+    /** Admission could not confirm the custody of the copy that a result would cite. It is a failure, not a policy. */
+    public static final String COPY_AUTHORITY_UNAVAILABLE = "COPY_AUTHORITY_UNAVAILABLE";
 
     /**
      * Capture could not read the work, because a person whose work it reads has not allowed it: an AI choice of No AI,
@@ -118,6 +122,14 @@ public final class ReviewWithholdings {
                     DELIBERATE.stream(),
                     Stream.of(ReviewStopReason.PERSON_DATA_ERASED.name(), ReviewStopReason.CANCELLED_BY_ADMIN.name()))
             .toList());
+
+    /**
+     * The reason as staff read it. What a person set for themselves is private (ADR 0125 decision 1), so a consent that is
+     * not in place reads as a role that no eligible person holds.
+     */
+    public static @Nullable String shownToStaff(@Nullable String stored) {
+        return CONSENT_WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
+    }
 
     private ReviewWithholdings() {}
 }

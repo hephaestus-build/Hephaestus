@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment;
 
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -128,13 +129,13 @@ public class GitLabNoteSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(documentName)
-                        .variable("fullPath", projectPath)
-                        .variable(iidVariableName, iidValue)
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(documentName)
+                                .variable("fullPath", projectPath)
+                                .variable(iidVariableName, iidValue)
+                                .variable("first", pageSize)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "notes for " + safeContext, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {

@@ -71,6 +71,14 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     Optional<UUID> lockLiveRequestOrSkip(
             @Param("account") long account, @Param("request") UUID request, @Param("version") int version);
 
+    /** Moves a queued attempt's due time on, with no lease and no claim; the claim holds the attempt's request. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET due_at = clock_timestamp() + make_interval(secs => :wait)
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt AND state = 'QUEUED'
+            """, nativeQuery = true)
+    int postpone(@Param("account") long account, @Param("attempt") UUID attempt, @Param("wait") double waitSeconds);
+
     /**
      * Leases a due attempt under a new epoch and token, capped at its work deadline, or nothing when another claim
      * holds it. A lapsed lease is taken again only while its claims last.
@@ -163,8 +171,9 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
     /**
      * The live request at this version, held against a Stop, an edit or a settle. Its question must still read as the
-     * version admitted it: an edit that authority refused moves the source's revision, not the version. The caller
-     * holds the source, so its revision is the current one. A request without an admitted revision matches nothing.
+     * version admitted it: an edit that authority refused or the guard diverted moves the source's revision, not the
+     * version. The caller holds the source, so its revision is the current one. A request without an admitted revision
+     * matches nothing.
      */
     @Query(value = """
             SELECT r.id AS "sharedRequest"
@@ -197,7 +206,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             WHERE a.account_id = :#{#c.accountId()} AND a.owner_kind = 'PERSONAL' AND r.owner_kind = 'PERSONAL'
                 AND a.id = :#{#c.attemptId()}
                 AND a.leased_until > clock_timestamp() AND a.deadline > clock_timestamp()
-                AND a.route_model_id = :#{#c.modelId()} AND a.route_connection_id = :#{#c.connectionId()}
+                AND a.route_model_catalog = :#{#c.catalog().name()} AND a.route_model_id = :#{#c.modelId()}
+                AND a.route_connection_id = :#{#c.connectionId()}
                 AND a.route_payer = :#{#c.payer().name()}
                 AND a.route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint)
             """, nativeQuery = true)
@@ -248,7 +258,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             SELECT EXISTS (
                 SELECT 1 FROM mentor_attempt
                 WHERE account_id = :#{#r.accountId()} AND owner_kind = 'PERSONAL' AND id = :attempt
-                    AND route_payer = 'PERSONAL_PURSE' AND route_model_id = :#{#r.modelId()}
+                    AND route_payer = 'PERSONAL_PURSE' AND route_model_catalog = 'INSTANCE'
+                    AND route_model_id = :#{#r.modelId()}
                     AND route_connection_id = :#{#r.connectionId()} AND route_tier = :#{#r.tier().name()}
                     AND route_price_id = :#{#r.priceId()}
                     AND route_context_window_tokens = :#{#r.contextWindowTokens()}
@@ -377,7 +388,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                 advice_outcome = CASE WHEN kind = 'REVIEW'
                     THEN COALESCE(CAST(:#{#d?.advice()?.name()} AS varchar), 'NOT_RUN') END,
                 contact_outcome = CASE WHEN kind = 'REVIEW'
-                    THEN COALESCE(CAST(:#{#d?.contact()?.name()} AS varchar), 'NOT_RUN') END
+                    THEN COALESCE(CAST(:#{#d?.contact()?.name()} AS varchar), 'NOT_RUN') END,
+                work_refusal = CASE WHEN kind = 'REVIEW' THEN CAST(:#{#d?.workRefusal()?.name()} AS varchar) END
             WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND state IN ('OPEN', 'RUNNING')
             """, nativeQuery = true)
     int settle(
@@ -453,7 +465,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
     @Modifying
     @Query(value = """
             UPDATE mentor_attempt SET route_payer = :#{#r.payer().name()},
-                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint), route_model_id = :#{#r.modelId()},
+                route_workspace_id = CAST(:#{#r.workspaceId()} AS bigint),
+                route_model_catalog = :#{#r.catalog().name()}, route_model_id = :#{#r.modelId()},
                 route_connection_id = :#{#r.connectionId()},
                 route_tier = CAST(:#{#r.personal()?.tier()?.name()} AS varchar),
                 route_price_id = CAST(:#{#r.personal()?.priceId()} AS bigint),
@@ -503,7 +516,8 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
                 SELECT 1 FROM mentor_attempt
                 WHERE account_id = :#{#c.accountId()} AND owner_kind = 'PERSONAL' AND id = :#{#c.attemptId()}
                     AND leased_until > clock_timestamp() AND deadline > clock_timestamp()
-                    AND route_model_id = :#{#c.modelId()} AND route_connection_id = :#{#c.connectionId()}
+                    AND route_model_catalog = :#{#c.catalog().name()} AND route_model_id = :#{#c.modelId()}
+                    AND route_connection_id = :#{#c.connectionId()}
                     AND route_payer = :#{#c.payer().name()}
                     AND route_workspace_id IS NOT DISTINCT FROM CAST(:#{#c.payerWorkspaceId()} AS bigint))
             """, nativeQuery = true)

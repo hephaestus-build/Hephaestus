@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { queryLoadState, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -122,11 +122,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		staleTime: TOKEN_STATUS_STALE_MS,
 		retry: false,
 	});
-	const {
-		data: tokenStatus,
-		isLoading: isTokenStatusLoading,
-		error: tokenStatusError,
-	} = tokenQuery;
+	const tokenState = queryLoadState(tokenQuery);
 
 	const invalidateConnections = async () =>
 		queryClient.invalidateQueries({ queryKey: connectionsQueryOptions.queryKey });
@@ -262,8 +258,7 @@ export function useOutlineIntegration(workspaceSlug: string) {
 		isLoading: connectionsQuery.isLoading || catalogQuery.isLoading,
 		connectionsError: connectionsQuery.error,
 		connectionsRetry: readRetry(connectionsQuery),
-		tokenStatusError,
-		tokenStatusRetry: readRetry(tokenQuery),
+		tokenState,
 		syncStatusHeaderProps: sync.syncStatusHeaderProps,
 		// The per-collection observability ledger — the same shared table SCM and Slack mount. Shown
 		// even when suspended, so an admin can see how far behind each collection got before sync stopped.
@@ -273,15 +268,15 @@ export function useOutlineIntegration(workspaceSlug: string) {
 			connected: hasConnection,
 			connectionState: outlineConnection?.state,
 			connectionLabel: outlineConnection?.displayName,
-			tokenStatus,
-			isTokenStatusLoading: hasConnection && isTokenStatusLoading,
-			isConnecting: connect.isPending,
-			isDisconnecting: disconnect.isPending,
+			tokenStatus: tokenQuery.data,
+			tokenState: isConnectionActive ? tokenState : undefined,
+			connectPending: connect.isPending,
+			disconnectPending: disconnect.isPending,
 			errorMessage: connectErrorMessage,
 			notEnabled,
 			onConnect: handleConnect,
 			onDisconnect: handleDisconnect,
-			isReplacingToken: replaceToken.isPending,
+			replaceTokenPending: replaceToken.isPending,
 			replaceTokenError:
 				replaceToken.error == null ? undefined : problemDetailOf(replaceToken.error),
 			onReplaceToken: async (token: string) => {

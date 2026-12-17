@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.relationship;
 
 import de.tum.cit.aet.hephaestus.relationship.MentoringFieldClass.Sink;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.UUID;
 
 /** One mentoring field. The sink checks its class before it encodes the value. */
@@ -37,7 +38,7 @@ public final class MentoringLogField {
             case UUID id -> id.toString();
             case Duration duration -> duration.toMillis();
             // A code is the constant's name, never its toString.
-            case Enum<?> code -> code.name();
+            case Enum<?> code -> key.type() == Enum.class ? code.name().toLowerCase(Locale.ROOT) : code.name();
             case Boolean flag -> flag;
             case Integer count -> count;
             case Long number -> number;

@@ -62,7 +62,8 @@ public class ConversationQuestionController {
             ConversationTurnService.Submission submission = questions.ask(workspaceId, account, request);
             return new ConversationSubmissionDTO(
                     timeline.turn(workspaceId, account, submission.turn().getId()),
-                    timeline.entry(workspaceId, account, submission.question().getId()));
+                    timeline.question(
+                            workspaceId, account, submission.question().getId()));
         });
     }
 

@@ -48,6 +48,12 @@ beforeEach(() => {
 					baseUrl: "https://gitlab.com",
 				},
 				{
+					registrationId: "figma",
+					displayName: "Figma",
+					providerType: "FIGMA",
+					baseUrl: "https://www.figma.com",
+				},
+				{
 					registrationId: "slack",
 					displayName: "Slack",
 					providerType: "SLACK",
@@ -83,6 +89,15 @@ function captureNavigation(): string[] {
 	return assigned;
 }
 
+it.each([
+	["identity_processing_suppressed", "This account cannot be connected"],
+	["provider_already_linked", "Another account is already connected"],
+])("explains a refused link for %s", async (code, name) => {
+	renderRouteAt(`/auth/error?code=${code}`);
+	const heading = await screen.findByRole("heading", { name }, ROUTE_RENDER_WAIT);
+	expect(heading.textContent).toBe(name);
+});
+
 describe("recent sign-in before linking", () => {
 	it("signs a still signed-in developer in again with a linked provider, back to where linking was headed", async () => {
 		renderRouteAt(stepUp(ONBOARDING));
@@ -93,6 +108,7 @@ describe("recent sign-in before linking", () => {
 		const lrz = await screen.findByRole("button", { name: "Continue with LRZ GitLab" });
 		expect(screen.queryByRole("button", { name: "Continue with GitLab.com" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Continue with GitHub" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Continue with Figma" })).toBeNull();
 		expect(screen.queryByRole("button", { name: "Continue with Slack" })).toBeNull();
 		const assigned = captureNavigation();
 		await userEvent.click(lrz);

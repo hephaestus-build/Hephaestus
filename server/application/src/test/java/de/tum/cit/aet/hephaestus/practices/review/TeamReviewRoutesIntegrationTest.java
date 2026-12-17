@@ -161,7 +161,6 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
         var detailed = Objects.requireNonNull(body).path("feedback");
         for (var counts : List.of(listed, detailed)) {
             assertThat(counts.path("delivered").asInt()).isOne();
-            assertThat(counts.path("awaitingApproval").asInt()).isZero();
             assertThat(counts.path("rejected").asInt()).isZero();
             assertThat(counts.path("withheld").asInt()).isZero();
         }
@@ -276,11 +275,55 @@ class TeamReviewRoutesIntegrationTest extends BaseIntegrationTest {
         assertUnavailable(only(history(a, team, 25), review));
     }
 
+    @Test
+    void shouldHideRestrictedAndUnownedSubmittedTitlesInHistoryAndDetail() {
+        UUID restricted = review(SEALED, CLOSED);
+        UUID unowned = reviewOfNewItem("team.unowned", c);
+        UUID readable = reviewOfNewItem("team.board", c);
+        assertThat(only(history(c, team, 25), restricted)
+                        .path("item")
+                        .path("title")
+                        .asString())
+                .isEqualTo("Cup return");
+
+        jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", a);
+
+        var page = history(c, team, 25);
+        for (UUID review : List.of(restricted, unowned)) {
+            assertUnavailable(only(page, review));
+            assertUnavailable(readDetail(c, review));
+        }
+        for (var review : List.of(only(page, readable), readDetail(c, readable))) {
+            assertThat(review.path("contentState").asString()).isEqualTo("SHOWN");
+            assertThat(review.path("item").path("title").asString()).isEqualTo("Cup return");
+        }
+    }
+
+    private UUID reviewOfNewItem(String kind, long submitter) {
+        long source = teams.teamItem(course, team, kind);
+        long reviewedItem = teams.item(course, kind, source);
+        UUID submitted = teams.version(course, source, submitter);
+        UUID review = reviewOf(
+                teams.result(scenario, "TEAM", team, "SUBMITTED_VERSION", reviewedItem, submitted.toString(), null));
+        seal(review, SEALED, CLOSED);
+        return review;
+    }
+
+    private JsonNode readDetail(long reader, UUID review) {
+        return Objects.requireNonNull(detail(reader, review)
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+    }
+
     private static void assertUnavailable(JsonNode review) {
         assertThat(review.path("contentState").asString()).isEqualTo("UNAVAILABLE");
         assertThat(review.path("practices").size()).isZero();
         assertThat(absent(review.path("results"))).isTrue();
         assertThat(review.path("coverage").size()).isZero();
+        assertThat(absent(review.path("progress"))).isTrue();
         assertThat(review.path("item").path("label").asString()).isEqualTo("Team work");
         assertThat(absent(review.path("item").path("title"))).isTrue();
     }

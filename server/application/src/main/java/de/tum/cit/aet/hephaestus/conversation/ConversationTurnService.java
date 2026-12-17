@@ -156,7 +156,7 @@ public class ConversationTurnService {
                 .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Conversation", conversationId.toString()));
         ConversationService.holdWrite(writeFence, owner);
-        Conversation conversation = entryService.lock(workspaceId, conversationId);
+        Conversation conversation = entryService.lockWithTree(workspaceId, conversationId);
         Optional<ConversationTurn> earlier = turns.findByWorkspaceIdAndRequestId(workspaceId, requestId);
         if (earlier.isPresent()) {
             ConversationTurn turn = earlier.get();
@@ -337,6 +337,11 @@ public class ConversationTurnService {
     public void recordFailure(
             ConversationTurn ended, @Nullable String cause, @Nullable String callKind, @Nullable Integer callStatus) {
         ended.recordFailure(cause, callKind, callStatus);
+    }
+
+    /** The kind of failure that a turn's sandbox reported in {@code cause} ({@link ConversationTurn#sandboxDetail}). */
+    public @Nullable String sandboxDetail(@Nullable String cause) {
+        return ConversationTurn.sandboxDetail(cause);
     }
 
     /**

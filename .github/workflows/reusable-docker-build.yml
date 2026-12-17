@@ -150,11 +150,15 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      # Before the builder starts: dockerd pulls its BuildKit image from Docker Hub.
+      - uses: ./.github/actions/docker-hub-mirror
+
       # Buildpacks use the Docker daemon directly; the Dockerfile images use this BuildKit builder.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver: docker-container
+          buildkitd-config: .github/actions/docker-hub-mirror/buildkitd.toml
 
       # Caller-selected registry, not GHCR-only; see ci-cd.mdx § Shared setup actions.
       - name: Log in to Container Registry
@@ -412,21 +416,11 @@ jobs:
               node scripts/resolve-image-scan-subject.ts
             image=$(sed -n 's/^image=//p' "$subject")
             digest=$(sed -n 's/^digest=//p' "$subject")
-            stem=$(sed -n 's/^report-stem=//p' "$subject")
             repository="$REGISTRY/hephaestus-build/$name"
-            if ! { trivy image --skip-db-update --scanners vuln --format json \
-                     --output "reports/$stem.json" "$repository@$digest" &&
-                   node scripts/scan-jvm-runtime.ts "$image" "$SCAN_PLATFORM" "$repository@$digest" \
-                     "reports/$stem.json" --pinned &&
-                   node scripts/check-release-vulnerabilities.ts "$image" "$SCAN_PLATFORM" "$digest" \
-                     "$repository" "reports/$stem.json" security/vulnerability-policy.json \
-                     "reports/$stem.policy.json"; }; then
+            # Trivy reads the layers from the registry; lib/image-scan.ts reads them again after a dropped
+            # connection. The server image's web app, inside its jar, is scanned with it (ADR 0100).
+            if ! node scripts/scan-built-image.ts "$image" "$SCAN_PLATFORM" "$digest" "$repository" reports; then
               refused+=("$name")
-            fi
-            # The server image carries the web app inside its jar, where the image scan cannot see it (ADR 0100).
-            if [ "$name" = server ] &&
-              ! node scripts/scan-web-app.ts "$image" "$SCAN_PLATFORM" "$digest" "$repository" "reports/$stem"; then
-              refused+=("$name web app")
             fi
           done
           if (( ${#refused[@]} > 0 )); then

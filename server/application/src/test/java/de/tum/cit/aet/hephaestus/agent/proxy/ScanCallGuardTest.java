@@ -439,6 +439,14 @@ class ScanCallGuardTest extends BaseUnitTest {
                 .thenReturn(callsAtEpoch);
     }
 
+    private void teamMentorAnswers(long callsAtEpoch) {
+        when(mentorCalls.source(MENTOR_ATTEMPT, 2))
+                .thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, UUID.randomUUID(), job.getReviewId())));
+        lenient()
+                .when(usage.countAttemptCalls(1L, UsageSourceType.MENTOR_ATTEMPT.name(), MENTOR_ATTEMPT, 2))
+                .thenReturn(callsAtEpoch);
+    }
+
     private void mentorRefused(HttpStatus status) {
         assertThatThrownBy(() -> guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .isInstanceOfSatisfying(
@@ -448,7 +456,7 @@ class ScanCallGuardTest extends BaseUnitTest {
 
     /**
      * A mentor attempt has no review job: its call is budgeted on the review its attempt answers, and is served while
-     * the epoch's calls stay within twice the one call that its runner makes.
+     * the epoch's calls stay within twice the two calls that its runner makes: the first and the lean one after a cut.
      */
     @Test
     void shouldServeAMentorCallOnItsOwnReviewWithoutAReviewJob() {
@@ -458,6 +466,16 @@ class ScanCallGuardTest extends BaseUnitTest {
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .isEmpty();
         verify(jobs, never()).findCall(any(), anyLong());
+    }
+
+    /** A person's lean call after a cut answer is served while the epoch holds the first call and one retried call. */
+    @Test
+    void shouldServeAPersonsLeanCallAfterTwoCallsOfItsEpoch() {
+        ordinaryReview();
+        mentorAnswers(1L, 2);
+
+        assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
+                .isEmpty();
     }
 
     @Test
@@ -487,18 +505,26 @@ class ScanCallGuardTest extends BaseUnitTest {
         mentorRefused(HttpStatus.PAYMENT_REQUIRED);
     }
 
-    /** A lapsed lease or a team's attempt is left to the ownership check and the request policy, which name it. */
+    /** A lapsed lease is left to the ownership check, which names it. */
     @Test
-    void shouldLeaveALapsedOrTeamMentorAttemptToTheRefusalThatNamesIt() {
+    void shouldLeaveALapsedMentorAttemptToTheRefusalThatNamesIt() {
         when(mentorCalls.source(MENTOR_ATTEMPT, 2)).thenReturn(Optional.empty());
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .isEmpty();
+        verify(jobs, never()).findCall(any(), anyLong());
+    }
 
-        when(mentorCalls.source(MENTOR_ATTEMPT, 2))
-                .thenReturn(Optional.of(new MentorCallSources.Source.Team(1L, UUID.randomUUID(), job.getReviewId())));
+    /** A team's epoch asks at most twice, so its calls are served within twice that, and no further. */
+    @Test
+    void shouldHoldATeamMentorAttemptToTwiceTheCallsOfItsEpoch() {
+        ordinaryReview();
+        int bound = ScanCallGuard.WORK_MARGIN * ScanCallGuard.TEAM_MENTOR_CALLS_PER_EPOCH;
+        teamMentorAnswers(bound - 1);
         assertThat(guard.acquire(mentorRoute(), "{}".getBytes(StandardCharsets.UTF_8)))
                 .isEmpty();
-        verify(jobs, never()).findCall(any(), anyLong());
+
+        teamMentorAnswers(bound);
+        mentorRefused(HttpStatus.FORBIDDEN);
     }
 
     private LlmUsageEventRepository.ReviewCalls reviewCalls() {

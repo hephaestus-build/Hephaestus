@@ -1,22 +1,17 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.LookupPresence;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
@@ -41,9 +36,6 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     @Autowired
     FeedbackMarkRecovery recovery;
-
-    @Autowired
-    FeedbackContentDigest digests;
 
     private UUID mark(UUID resultId) {
         UUID id = UUID.randomUUID();
@@ -170,23 +162,13 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     }
 
     @Test
-    void shouldPreserveAnAdministratorRejectionWhenTheMarkIsRemoved() {
-        when(gate.requiresApproval(any())).thenReturn(true);
+    void shouldKeepAStoredRejectionWhenTheMarkIsRemoved() {
         prepare(false);
-        store.decide(
-                workspace.getId(),
-                feedbackId,
-                developerId,
-                new FeedbackDecisionInput(
-                        FeedbackDecisionAction.REJECT,
-                        null,
-                        "Do not send this guidance.",
-                        digests.current(workspace.getId(), feedbackId)));
+        // An admin rejected the draft before Approve first ended: no request records a rejection now.
+        jdbc.update("UPDATE feedback SET state = 'REJECTED' WHERE id = ?", feedbackId);
         UUID id = mark(supportingResult.getId());
         remove(id);
         assertThat(current().getState()).isEqualTo(FeedbackState.REJECTED);
-        sender.send(workspace.getId(), feedbackId);
-        assertThat(provider.summaryCreates).isZero();
     }
 
     @Test

@@ -1,23 +1,24 @@
 package de.tum.cit.aet.hephaestus.project;
 
+import static de.tum.cit.aet.hephaestus.project.HostSessionClient.CHALLENGE;
+import static de.tum.cit.aet.hephaestus.project.HostSessionClient.PROBLEM;
+import static de.tum.cit.aet.hephaestus.project.HostSessionClient.VERIFIER;
+import static de.tum.cit.aet.hephaestus.project.HostSessionClient.problem;
+import static de.tum.cit.aet.hephaestus.project.HostSessionClient.stable;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
 import de.tum.cit.aet.hephaestus.core.auth.SessionRevocation;
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.Pkce;
 import de.tum.cit.aet.hephaestus.core.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.core.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import de.tum.cit.aet.hephaestus.project.dto.HostPairingDTO;
 import de.tum.cit.aet.hephaestus.project.dto.HostPairingRequestDTO;
+import de.tum.cit.aet.hephaestus.project.dto.HostSessionDTO;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
-import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspace.MembershipService;
-import de.tum.cit.aet.hephaestus.workspace.Workspace;
-import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
@@ -40,7 +41,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -51,16 +52,12 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Pairing an editor host (ADR 0175 rules 2, 3 and 8), H1c case table rows A24, B1, B2, B4, P, D and E, over real HTTP
- * with real sessions and the CSRF token, so the approval reads its own session again under the account lock. B3 and
- * P5 are {@link HostPairingRateLimitIntegrationTest}'s.
+ * Pairing an editor host (ADR 0175 rules 2, 3 and 8), case table rows D1 to D12 and D14, over real HTTP with real
+ * sessions and the CSRF token, so the approval reads its own session again under the account lock. The rate limits are
+ * {@link HostPairingRateLimitIntegrationTest}'s.
  */
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class HostPairingIntegrationTest extends RealAuthIntegrationTest {
-
-    private static final String CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
-    private static final ParameterizedTypeReference<Map<String, Object>> PROBLEM =
-            new ParameterizedTypeReference<>() {};
 
     @Autowired
     private WebTestClient http;
@@ -69,22 +66,16 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private WorkspaceRepository workspaces;
-
-    @Autowired
-    private MembershipService memberships;
-
-    @Autowired
     private SessionRevocation sessionRevocation;
 
     @Autowired
     private HostPairingService service;
 
     @Autowired
-    private TransactionTemplate transactions;
+    private HostPairingSweeper sweeper;
 
     @Autowired
-    private TeamProjectService teamProjects;
+    private TransactionTemplate transactions;
 
     @Autowired
     private BucketResolver buckets;
@@ -92,23 +83,21 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
 
-    private Workspace course;
+    private HostSessionClient host;
     private String cookie;
     private long student;
-    private UUID team;
 
     @BeforeEach
     void setUp() {
-        cookie = signIn("pairing-student");
+        host = new HostSessionClient(http, cookieName);
+        cookie = host.signIn("pairing-student");
         student = McpAuthorizationFlow.accountId(cookie);
-        course = workspace();
-        team = team(course, "Cup return", student);
     }
 
-    // B1
+    // D1
     @Test
     void shouldCreateAPendingRequestThatStoresOnlyTheHashOfItsCode() throws Exception {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create("Ada's Figma");
         String sha256 = HexFormat.of()
                 .formatHex(MessageDigest.getInstance("SHA-256")
                         .digest(pairing.userCode().getBytes(StandardCharsets.UTF_8)));
@@ -122,12 +111,12 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         var row = jdbc.queryForMap("SELECT * FROM host_pairing WHERE id = ?", pairing.pairingId());
         assertThat(row)
                 .containsEntry("status", "PENDING")
-                .containsEntry("host_kind", "FIGJAM")
+                .containsEntry("client_kind", "FIGMA_PLUGIN")
+                .containsEntry("device_label", "Ada's Figma")
                 .containsEntry("code_hash", sha256)
                 .containsEntry("code_challenge", CHALLENGE)
                 .containsEntry("approved_account_id", null)
-                .containsEntry("workspace_id", null)
-                .containsEntry("team_id", null);
+                .doesNotContainKeys("workspace_id", "team_id", "host_kind");
         assertThat(jdbc.queryForObject(
                         "SELECT expires_at - created_at = interval '5 minutes' FROM host_pairing WHERE id = ?",
                         Boolean.class,
@@ -135,14 +124,38 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
                 .isTrue();
     }
 
-    // B2
+    // D2
     @Test
     void shouldRefuseAnInvalidRequestAndStoreNothing() {
+        String longLabel = "x".repeat(65);
         for (var body : List.of(
-                Map.of("hostKind", "FIGJAM", "codeChallenge", CHALLENGE.substring(1), "codeChallengeMethod", "S256"),
-                Map.of("hostKind", "FIGJAM", "codeChallenge", CHALLENGE, "codeChallengeMethod", "plain"),
-                Map.of("hostKind", "VSCODE", "codeChallenge", CHALLENGE, "codeChallengeMethod", "S256"))) {
-            var problem = problem(http.post().uri("/host/pairings").bodyValue(body), HttpStatus.BAD_REQUEST);
+                HostSessionClient.body("BROWSER_EXTENSION", "Ada's Figma"),
+                HostSessionClient.body("MCP_CLIENT", "Ada's Figma"),
+                HostSessionClient.body("VSCODE", "Ada's Figma"),
+                HostSessionClient.body("FIGMA_PLUGIN", longLabel),
+                HostSessionClient.body("FIGMA_PLUGIN", ""),
+                HostSessionClient.body("FIGMA_PLUGIN", "    "),
+                Map.of("clientKind", "FIGMA_PLUGIN", "codeChallenge", CHALLENGE, "codeChallengeMethod", "S256"),
+                Map.of(
+                        "clientKind",
+                        "FIGMA_PLUGIN",
+                        "deviceLabel",
+                        "Ada",
+                        "codeChallenge",
+                        CHALLENGE.substring(1),
+                        "codeChallengeMethod",
+                        "S256"),
+                Map.of(
+                        "clientKind",
+                        "FIGMA_PLUGIN",
+                        "deviceLabel",
+                        "Ada",
+                        "codeChallenge",
+                        CHALLENGE,
+                        "codeChallengeMethod",
+                        "plain"))) {
+            var problem =
+                    problem(http.post().uri("/host/pairings").bodyValue(body).exchange(), HttpStatus.BAD_REQUEST);
             assertThat(problem.getOrDefault("type", "about:blank"))
                     .as("%s", body)
                     .isEqualTo("about:blank");
@@ -151,35 +164,38 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(pairings()).isZero();
     }
 
-    // B4, A9
     @Test
     void shouldRefuseAPairingRequestThatCarriesTheSessionCookie() {
         var problem = problem(
-                http.post().uri("/host/pairings").cookie(cookieName, cookie).bodyValue(body()), HttpStatus.BAD_REQUEST);
+                http.post()
+                        .uri("/host/pairings")
+                        .cookie(cookieName, cookie)
+                        .bodyValue(HostSessionClient.body("FIGMA_PLUGIN", "Ada"))
+                        .exchange(),
+                HttpStatus.BAD_REQUEST);
 
         assertThat(problem)
                 .containsEntry("type", ProblemType.SESSION_REFUSED.uri().toString());
         assertThat(pairings()).isZero();
     }
 
-    // A24: a host that pairs again may still send its ended grant; the two pairing routes never read it
+    // A10: a host that pairs again may still send its ended token; the two pairing routes never read it
     @Test
     void shouldIgnoreAnAuthorizationHeaderOnlyOnTheTwoPairingRoutes() {
         http.post()
                 .uri("/host/pairings")
-                .headers(h -> h.setBearerAuth("ended-grant"))
-                .bodyValue(body())
+                .headers(h -> h.setBearerAuth("ended-token"))
+                .bodyValue(HostSessionClient.body("FIGMA_PLUGIN", "Ada"))
                 .exchange()
                 .expectStatus()
                 .isCreated();
-        // This branch has no redemption handler yet, so the admitted route finds nothing; H1c-2b replaces this.
-        http.post()
-                .uri("/host/pairings/{id}/grant", UUID.randomUUID())
-                .headers(h -> h.setBearerAuth("ended-grant"))
-                .bodyValue(Map.of())
-                .exchange()
-                .expectStatus()
-                .isNotFound();
+        problem(
+                http.post()
+                        .uri("/host/pairings/{id}/session", UUID.randomUUID())
+                        .headers(h -> h.setBearerAuth("ended-token"))
+                        .bodyValue(Map.of("codeVerifier", VERIFIER))
+                        .exchange(),
+                HttpStatus.NOT_FOUND);
 
         String id = UUID.randomUUID().toString();
         for (var request : List.of(
@@ -187,28 +203,21 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
                 Map.entry(HttpMethod.DELETE, "/host/pairings"),
                 Map.entry(HttpMethod.POST, "/host/pairings/"),
                 Map.entry(HttpMethod.POST, "/host/pairings/" + id),
-                Map.entry(HttpMethod.GET, "/host/pairings/" + id + "/grant"),
-                Map.entry(HttpMethod.PUT, "/host/pairings/" + id + "/grant"),
-                Map.entry(HttpMethod.POST, "/host/pairings/" + id + "/grant/"))) {
-            var problem = problem(http.method(request.getKey()).uri(request.getValue()), HttpStatus.UNAUTHORIZED);
+                Map.entry(HttpMethod.GET, "/host/pairings/" + id + "/session"),
+                Map.entry(HttpMethod.PUT, "/host/pairings/" + id + "/session"),
+                Map.entry(HttpMethod.POST, "/host/pairings/" + id + "/session/"))) {
+            var problem = problem(
+                    http.method(request.getKey()).uri(request.getValue()).exchange(), HttpStatus.UNAUTHORIZED);
             assertThat(problem)
                     .as("%s", request)
                     .containsEntry("type", ProblemType.GRANT_INVALID.uri().toString());
         }
     }
 
-    // P1: the page reads the host kind, the time, three codes and the caller's current team projects: only teams of
-    // active workspaces where the caller is a member, and none that is removed
+    // D3: the page reads the kind, the label, the time and three codes; it names no team
     @Test
-    void shouldReadAPendingRequestWithItsCodesAndTheCallersCurrentTeams() {
-        Workspace elsewhere = workspace();
-        UUID elsewhereTeam = team(elsewhere, "Elsewhere", student);
-        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team(course, "Removed", student));
-        team(course, "Not mine");
-        Workspace suspended = workspace();
-        team(suspended, "Suspended", student);
-        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getId());
-        HostPairingDTO pairing = create();
+    void shouldReadAPendingRequestWithItsCodesAndNoTeams() {
+        HostPairingDTO pairing = host.create("Ada's Figma");
 
         var found = page(cookie, pairing.pairingId());
 
@@ -221,32 +230,21 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(found.get("codeChoices")).isEqualTo(choices(pairing));
         assertThat(found)
                 .containsEntry("pairingId", pairing.pairingId().toString())
-                .containsEntry("hostKind", "FIGJAM")
-                .containsEntry(
-                        "teams",
-                        List.of(
-                                Map.of(
-                                        "workspaceSlug", course.getWorkspaceSlug(),
-                                        "workspaceName", course.getDisplayName(),
-                                        "teamId", team.toString(),
-                                        "teamName", "Cup return"),
-                                Map.of(
-                                        "workspaceSlug", elsewhere.getWorkspaceSlug(),
-                                        "workspaceName", elsewhere.getDisplayName(),
-                                        "teamId", elsewhereTeam.toString(),
-                                        "teamName", "Elsewhere")));
+                .containsEntry("clientKind", "FIGMA_PLUGIN")
+                .containsEntry("deviceLabel", "Ada's Figma")
+                .doesNotContainKeys("teams", "hostKind");
     }
 
     // P2: one body for an unknown, an expired, an approved and a refused request
     @Test
     void shouldAnswerOneBodyForEveryRequestThatIsNotPending() {
-        HostPairingDTO expired = create();
+        HostPairingDTO expired = host.create();
         jdbc.update("UPDATE host_pairing SET expires_at = now() WHERE id = ?", expired.pairingId());
-        HostPairingDTO approved = create();
-        approval(cookie, approved.pairingId(), approved.userCode(), team)
+        HostPairingDTO approved = host.create();
+        host.approval(cookie, approved.pairingId(), approved.userCode())
                 .expectStatus()
                 .isNoContent();
-        HostPairingDTO refused = create();
+        HostPairingDTO refused = host.create();
         refusal(cookie, refused.pairingId()).expectStatus().isNoContent();
 
         var unknown = problem(read(cookie, UUID.randomUUID()), HttpStatus.NOT_FOUND);
@@ -259,10 +257,10 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         }
     }
 
-    // P3, P4: the codes and their order stay the same across reads, so a reload shows nothing new; a read is no guess
+    // P3, P4: the codes and their order stay the same across reads, and a read is no guess
     @Test
     void shouldShowTheSameCodesOnEveryReadAndSpendNoAttempt() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
 
         var first = page(cookie, pairing.pairingId());
         var second = page(cookie, pairing.pairingId());
@@ -272,19 +270,11 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(attemptsTaken(student)).isZero();
     }
 
-    // P6: the page needs the session; a host's team grant reaches nothing here
+    // P6: the page needs the member's session; a host's own session token reaches nothing here
     @Test
-    void shouldRefuseTheRequestPageWithoutASessionAndToATeamGrant() {
-        HostPairingDTO pairing = create();
-        String grant = UUID.randomUUID() + "." + UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO host_grant(id, workspace_id, team_id, account_id, host_kind, token_hash, created_at,"
-                        + " expires_at) VALUES (?, ?, ?, ?, 'FIGJAM', ?, now(), now() + interval '60 minutes')",
-                UUID.randomUUID(),
-                course.getId(),
-                team,
-                student,
-                HostGrantAuthenticator.hash(grant));
+    void shouldRefuseTheRequestPageWithoutASessionAndToAHostSession() {
+        HostPairingDTO pairing = host.create();
+        HostSessionDTO session = host.pair(cookie);
 
         http.get()
                 .uri("/user/host-pairings/{id}", pairing.pairingId())
@@ -293,16 +283,24 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
                 .isUnauthorized();
         http.get()
                 .uri("/user/host-pairings/{id}", pairing.pairingId())
-                .headers(h -> h.setBearerAuth(grant))
+                .headers(h -> h.setBearerAuth(session.accessToken()))
                 .exchange()
                 .expectStatus()
                 .isUnauthorized();
+        http.post()
+                .uri("/user/host-pairings/{id}/approval", pairing.pairingId())
+                .headers(h -> h.setBearerAuth(session.accessToken()))
+                .bodyValue(Map.of("userCode", pairing.userCode()))
+                .exchange()
+                .expectStatus()
+                .isUnauthorized();
+        assertThat(status(pairing)).isEqualTo("PENDING");
     }
 
-    // P7: the page supplies the code for approval. Redemption is covered in H1c-2b.
+    // P7: the page supplies the code for approval
     @Test
     void shouldApproveTheRequestWithTheCodeFromThePage() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
         var page = Objects.requireNonNull(read(cookie, pairing.pairingId())
                 .expectStatus()
                 .isOk()
@@ -314,28 +312,44 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
                 .findFirst()
                 .orElseThrow();
 
-        approval(cookie, pairing.pairingId(), code, team)
+        host.approval(cookie, pairing.pairingId(), code)
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
 
         assertThat(jdbc.queryForMap("SELECT * FROM host_pairing WHERE id = ?", pairing.pairingId()))
                 .containsEntry("status", "APPROVED")
-                .containsEntry("approved_account_id", student)
-                .containsEntry("team_id", team);
+                .containsEntry("approved_account_id", student);
         assertThat(attemptsTaken(student)).isZero();
+    }
+
+    // D4: the approval names the account only; it picks no team and no workspace
+    @Test
+    void shouldApproveAPendingRequestForTheAccountAndKeepTheRequestsEnd() {
+        HostPairingDTO pairing = host.create();
+        var created = jdbc.queryForMap("SELECT * FROM host_pairing WHERE id = ?", pairing.pairingId());
+
+        host.approval(cookie, pairing.pairingId(), pairing.userCode())
+                .expectStatus()
+                .isNoContent();
+
+        assertThat(jdbc.queryForMap("SELECT * FROM host_pairing WHERE id = ?", pairing.pairingId()))
+                .containsEntry("status", "APPROVED")
+                .containsEntry("approved_account_id", student)
+                .containsEntry("expires_at", created.get("expires_at"))
+                .doesNotContainKeys("workspace_id", "team_id");
     }
 
     // C5: five wrong picks, each on its own request, then the right pick waits too
     @Test
     void shouldRefuseEveryPickOnceTheAccountPickedFiveWrongCodes() {
         for (int i = 0; i < 5; i++) {
-            HostPairingDTO pairing = create();
-            problem(approval(cookie, pairing.pairingId(), wrongCode(pairing), team), HttpStatus.NOT_FOUND);
+            HostPairingDTO pairing = host.create();
+            problem(host.approval(cookie, pairing.pairingId(), wrongCode(pairing)), HttpStatus.NOT_FOUND);
         }
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
 
-        var limited = approval(cookie, pairing.pairingId(), pairing.userCode(), team)
+        var limited = host.approval(cookie, pairing.pairingId(), pairing.userCode())
                 .expectStatus()
                 .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
                 .expectHeader()
@@ -353,17 +367,16 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldReadAtMostFiveOfManyWrongPicksSentAtOnce() {
         int sent = 12;
-        var pending = IntStream.range(0, sent).mapToObj(i -> create()).toList();
+        var pending = IntStream.range(0, sent).mapToObj(i -> host.create()).toList();
         var before = pending.stream().map(this::pairingRow).toList();
         var start = new CountDownLatch(1);
         var picks = pending.stream()
-                .map(pairing -> approval(cookie, pairing.pairingId(), wrongCode(pairing), team, start))
+                .map(pairing -> approval(cookie, pairing.pairingId(), wrongCode(pairing), start))
                 .toList();
 
         List<Integer> statuses = parallel(picks, start);
 
         assertThat(statuses).containsOnly(404, 429);
-        // Exactly the five picks that took an attempt were read, and each was wrong.
         assertThat(statuses.stream().filter(status -> status == 404).count()).isEqualTo(5);
         assertThat(attemptsTaken(student)).isEqualTo(5);
         assertThat(pairings()).isEqualTo(sent - 5);
@@ -379,7 +392,7 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
     // CSRF: the refusal needs no code, so it must not pass without the CSRF token
     @Test
     void shouldRefuseARefusalWithoutTheCsrfToken() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
 
         http.post()
                 .uri("/user/host-pairings/{id}/refusal", pairing.pairingId())
@@ -390,67 +403,68 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(status(pairing)).isEqualTo("PENDING");
     }
 
-    // D1: the approval names the account, the workspace and the team, and keeps the request's end
-    @Test
-    void shouldApproveAPendingRequestForOneTeamOfTheCaller() {
-        HostPairingDTO pairing = create();
-        var created = jdbc.queryForMap("SELECT * FROM host_pairing WHERE id = ?", pairing.pairingId());
-
-        approval(cookie, pairing.pairingId(), pairing.userCode(), team)
-                .expectStatus()
-                .isNoContent();
-
-        assertThat(jdbc.queryForMap("SELECT * FROM host_pairing WHERE id = ?", pairing.pairingId()))
-                .containsEntry("status", "APPROVED")
-                .containsEntry("approved_account_id", student)
-                .containsEntry("workspace_id", course.getId())
-                .containsEntry("team_id", team)
-                .containsEntry("expires_at", created.get("expires_at"));
-    }
-
-    // D2: a wrong pick ends the request and spends the attempt, so a second pick finds nothing
+    // D5: a wrong pick ends the request and spends the attempt, so a second pick finds nothing
     @Test
     void shouldEndTheRequestOnAWrongPick() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
 
-        assertThat(problem(approval(cookie, pairing.pairingId(), wrongCode(pairing), team), HttpStatus.NOT_FOUND))
+        assertThat(problem(host.approval(cookie, pairing.pairingId(), wrongCode(pairing)), HttpStatus.NOT_FOUND))
                 .containsEntry("type", ProblemType.PAIRING_UNAVAILABLE.uri().toString());
 
         assertThat(pairings()).isZero();
-        problem(approval(cookie, pairing.pairingId(), pairing.userCode(), team), HttpStatus.NOT_FOUND);
+        problem(host.approval(cookie, pairing.pairingId(), pairing.userCode()), HttpStatus.NOT_FOUND);
         assertThat(attemptsTaken(student)).isEqualTo(2);
     }
 
-    // D3: another team of the workspace, a team of another workspace, a removed team. The pick is refused before the
-    // code is read, so neither the right nor a wrong code ends the request or spends an attempt
+    // D6: another tab signed in as another account after the page rendered
     @Test
-    void shouldRefuseATeamOfWhichTheCallerIsNoCurrentMember() {
-        HostPairingDTO pairing = create();
-        var refused = problem(approval(cookie, UUID.randomUUID(), pairing.userCode(), team), HttpStatus.NOT_FOUND);
-        UUID removed = team(course, "Removed", student);
-        jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", removed);
+    void shouldAnswerAccountChangedAndChangeNothingWhenAnotherAccountApproves() {
+        String classmate = host.signIn("pairing-classmate");
+        HostPairingDTO pairing = host.create();
+        long shown = McpAuthorizationFlow.accountId(cookie);
+        long attemptsBefore = attemptsTaken(McpAuthorizationFlow.accountId(classmate));
 
-        for (UUID other : List.of(team(course, "Not mine"), team(workspace(), "Elsewhere", student), removed)) {
-            for (String code : List.of(pairing.userCode(), wrongCode(pairing))) {
-                assertThat(stable(problem(approval(cookie, pairing.pairingId(), code, other), HttpStatus.NOT_FOUND)))
-                        .isEqualTo(stable(refused));
-            }
+        // The page rendered for the first account. The cookie is now the classmate's.
+        for (String code : List.of(pairing.userCode(), wrongCode(pairing))) {
+            assertThat(problem(host.approval(classmate, pairing.pairingId(), code, shown), HttpStatus.CONFLICT))
+                    .containsEntry("type", ProblemType.ACCOUNT_CHANGED.uri().toString());
         }
+
         assertThat(status(pairing)).isEqualTo("PENDING");
-        assertThat(attemptsTaken(student)).isOne();
+        assertThat(attemptsTaken(McpAuthorizationFlow.accountId(classmate))).isEqualTo(attemptsBefore);
+        assertThat(attemptsTaken(shown)).isZero();
+        host.approval(cookie, pairing.pairingId(), pairing.userCode())
+                .expectStatus()
+                .isNoContent();
     }
 
-    // D4: approved by another member, then refused to the caller and to that member again
+    // D6: the same check guards a refusal, which deletes the request
+    @Test
+    void shouldAnswerAccountChangedAndKeepTheRequestWhenAnotherAccountRefuses() {
+        String classmate = host.signIn("pairing-classmate");
+        HostPairingDTO pairing = host.create();
+
+        assertThat(problem(
+                        host.refusal(classmate, pairing.pairingId(), McpAuthorizationFlow.accountId(cookie)),
+                        HttpStatus.CONFLICT))
+                .containsEntry("type", ProblemType.ACCOUNT_CHANGED.uri().toString());
+
+        assertThat(status(pairing)).isEqualTo("PENDING");
+        assertThat(pairings()).isEqualTo(1);
+        assertThat(attemptsTaken(McpAuthorizationFlow.accountId(classmate))).isZero();
+    }
+
+    // D5: approved by another member, then refused to the caller and to that member again
     @Test
     void shouldRefuseARequestThatIsAlreadyApproved() {
-        String classmate = classmate();
-        HostPairingDTO pairing = create();
-        approval(classmate, pairing.pairingId(), pairing.userCode(), team)
+        String classmate = host.signIn("pairing-classmate");
+        HostPairingDTO pairing = host.create();
+        host.approval(classmate, pairing.pairingId(), pairing.userCode())
                 .expectStatus()
                 .isNoContent();
 
-        problem(approval(cookie, pairing.pairingId(), pairing.userCode(), team), HttpStatus.NOT_FOUND);
-        problem(approval(classmate, pairing.pairingId(), pairing.userCode(), team), HttpStatus.NOT_FOUND);
+        problem(host.approval(cookie, pairing.pairingId(), pairing.userCode()), HttpStatus.NOT_FOUND);
+        problem(host.approval(classmate, pairing.pairingId(), pairing.userCode()), HttpStatus.NOT_FOUND);
 
         assertThat(jdbc.queryForObject(
                         "SELECT approved_account_id FROM host_pairing WHERE id = ?", Long.class, pairing.pairingId()))
@@ -460,25 +474,23 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(attemptsTaken(McpAuthorizationFlow.accountId(classmate))).isZero();
     }
 
-    // D5
     @Test
     void shouldRefuseAnExpiredRequest() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
         jdbc.update("UPDATE host_pairing SET expires_at = now() WHERE id = ?", pairing.pairingId());
 
-        problem(approval(cookie, pairing.pairingId(), pairing.userCode(), team), HttpStatus.NOT_FOUND);
+        problem(host.approval(cookie, pairing.pairingId(), pairing.userCode()), HttpStatus.NOT_FOUND);
 
         assertThat(status(pairing)).isEqualTo("PENDING");
     }
 
-    // D6: an account that is not active holds no session, so only the service can show this answer
+    // D5: an account that is not active holds no session, so only the service can show this answer
     @Test
     void shouldRefuseAnApprovalByAnAccountThatIsNotActive() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
 
-        assertThatThrownBy(() -> service.approve(
-                        course.getId(), pairing.pairingId(), pairing.userCode(), team, student, UUID.randomUUID()))
+        assertThatThrownBy(() -> service.approve(pairing.pairingId(), pairing.userCode(), student, UUID.randomUUID()))
                 .isInstanceOfSatisfying(HostPairingRefusedException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
                     assertThat(refused.getBody().getType()).isEqualTo(ProblemType.ACCOUNT_NOT_ACTIVE.uri());
@@ -486,32 +498,31 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(status(pairing)).isEqualTo("PENDING");
     }
 
-    // D7
     @Test
     void shouldApproveARequestOnceWhenTwoMembersApproveAtOnce() {
-        String classmate = classmate();
-        HostPairingDTO pairing = create();
+        String classmate = host.signIn("pairing-classmate");
+        HostPairingDTO pairing = host.create();
         var start = new CountDownLatch(1);
 
         List<Integer> statuses = parallel(
                 List.of(
-                        approval(cookie, pairing.pairingId(), pairing.userCode(), team, start),
-                        approval(classmate, pairing.pairingId(), pairing.userCode(), team, start)),
+                        approval(cookie, pairing.pairingId(), pairing.userCode(), start),
+                        approval(classmate, pairing.pairingId(), pairing.userCode(), start)),
                 start);
 
         assertThat(statuses).containsExactlyInAnyOrder(204, 404);
         assertThat(status(pairing)).isEqualTo("APPROVED");
     }
 
-    // D8: a sign-out in progress holds the account, so the approval does not wait for it, writes nothing and asks to
-    // try again; the sign-out then ends the session. A busy account's wrong pick neither ends the request nor counts
+    // A sign-out in progress holds the account, so the approval does not wait for it, writes nothing and asks to try
+    // again. A busy account's wrong pick neither ends the request nor counts.
     @Test
     void shouldWriteNoApprovalWhileTheAccountSignsOut() throws Exception {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
 
         int answer = whileChanging(
                 this::signOutEverywhere,
-                approval(cookie, pairing.pairingId(), wrongCode(pairing), team, new CountDownLatch(0)),
+                approval(cookie, pairing.pairingId(), wrongCode(pairing), new CountDownLatch(0)),
                 false);
 
         assertThat(answer).isEqualTo(409);
@@ -519,16 +530,16 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(attemptsTaken(student)).isZero();
     }
 
-    // D8: the approval passed the session check before the sign-out committed; under the account lock it reads its
-    // session again and writes nothing
+    // The approval passed the session check before the sign-out committed; under the account lock it reads its
+    // session again and writes nothing.
     @Test
     void shouldWriteNoApprovalFromASessionThatEndedAfterItWasChecked() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
         UUID jti = sessionTokenId();
         String wrong = wrongCode(pairing);
         signOutEverywhere();
 
-        assertThatThrownBy(() -> service.approve(course.getId(), pairing.pairingId(), wrong, team, student, jti))
+        assertThatThrownBy(() -> service.approve(pairing.pairingId(), wrong, student, jti))
                 .isInstanceOfSatisfying(
                         HostPairingRefusedException.class,
                         refused -> assertThat(refused.getBody().getType())
@@ -537,63 +548,183 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(attemptsTaken(student)).isZero();
     }
 
-    // D9: the approval waits behind the member leaving the team by the real path, then writes nothing
+    // D6: the right verifier after approval opens one session of the approver and deletes the request
     @Test
-    void shouldWriteNoApprovalWhenItWaitedBehindTheMemberLeavingTheTeam() throws Exception {
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = TRUE WHERE id = ?", course.getId());
-        HostPairingDTO pairing = create();
+    void shouldRedeemAnApprovedRequestForOneSessionOfTheApprover() {
+        HostPairingDTO pairing = host.create("Ada's Figma");
+        host.approval(cookie, pairing.pairingId(), pairing.userCode())
+                .expectStatus()
+                .isNoContent();
 
-        int answer = whileChanging(
-                () -> teamProjects.leave(course.getId(), team, student),
-                approval(cookie, pairing.pairingId(), pairing.userCode(), team, new CountDownLatch(0)),
-                true);
+        HostSessionDTO session = Objects.requireNonNull(host.redeem(pairing.pairingId(), VERIFIER)
+                .expectStatus()
+                .isOk()
+                .expectHeader()
+                .cacheControl(CacheControl.noStore())
+                .expectBody(HostSessionDTO.class)
+                .returnResult()
+                .getResponseBody());
 
-        assertThat(answer).isEqualTo(404);
-        assertThat(status(pairing)).isEqualTo("PENDING");
-        assertThat(attemptsTaken(student)).isZero();
-    }
-
-    // D10: a workspace leave and an approval serialize at the workspace row, with no deadlock; the leave wins here
-    @Test
-    void shouldSerializeAWorkspaceLeaveAndAnApprovalAtTheWorkspace() throws Exception {
-        HostPairingDTO pairing = create();
-
-        int answer = whileChanging(
-                () -> memberships.leave(course.getId(), student),
-                approval(cookie, pairing.pairingId(), pairing.userCode(), team, new CountDownLatch(0)),
-                true);
-
-        assertThat(answer).isEqualTo(404);
+        assertThat(pairings()).isZero();
+        var row = jdbc.queryForMap("SELECT * FROM client_session WHERE account_id = ?", student);
+        assertThat(row)
+                .containsEntry("client_kind", "FIGMA_PLUGIN")
+                .containsEntry("device_label", "Ada's Figma")
+                .containsEntry("revoked_at", null);
         assertThat(jdbc.queryForObject(
-                        "SELECT left_at IS NOT NULL FROM membership WHERE workspace_id = ? AND account_id = ?",
+                        "SELECT session_expires_at - auth_time = interval '30 days' FROM client_session"
+                                + " WHERE account_id = ?",
                         Boolean.class,
-                        course.getId(),
                         student))
                 .isTrue();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM host_pairing WHERE status = 'APPROVED'", Long.class))
-                .isZero();
+        assertThat(Duration.between(Instant.now(), session.sessionExpiresAt()))
+                .isBetween(
+                        Duration.ofDays(30).minusMinutes(1), Duration.ofDays(30).plusMinutes(1));
+        host.get(session.accessToken(), "/host/teams").expectStatus().isOk().expectBody(Void.class);
     }
 
-    // D11: the workspace is suspended after the page read the request, while the approval runs; it writes nothing
+    // D7: pending, with the right verifier: a retry hint, and the row is unchanged
     @Test
-    void shouldWriteNoApprovalIntoAWorkspaceSuspendedMeanwhile() throws Exception {
-        HostPairingDTO pairing = create();
-        page(cookie, pairing.pairingId());
+    void shouldAskToRetryWhenTheRequestIsStillPending() {
+        HostPairingDTO pairing = host.create();
+        var before = pairingRow(pairing);
+
+        var pending = problem(host.redeem(pairing.pairingId(), VERIFIER), HttpStatus.CONFLICT);
+
+        assertThat(pending)
+                .containsEntry("type", ProblemType.PAIRING_PENDING.uri().toString());
+        assertThat(pairingRow(pairing)).isEqualTo(before);
+        assertThat(sessions()).isZero();
+    }
+
+    // D8: a wrong or missing verifier, an unknown, an expired and a second redemption give one 404; a wrong verifier
+    // ends an approved request
+    @Test
+    void shouldAnswerOneNotFoundForEveryRedemptionThatCannotSucceed() {
+        HostPairingDTO pending = host.create();
+        HostPairingDTO wrong = approved();
+        HostPairingDTO missing = approved();
+        HostPairingDTO expired = approved();
+        jdbc.update("UPDATE host_pairing SET expires_at = now() WHERE id = ?", expired.pairingId());
+        HostPairingDTO twice = approved();
+        host.redeem(twice.pairingId(), VERIFIER).expectStatus().isOk().expectBody(Void.class);
+
+        var unknown = problem(host.redeem(UUID.randomUUID(), VERIFIER), HttpStatus.NOT_FOUND);
+        var answers = List.of(
+                problem(host.redeem(pending.pairingId(), Pkce.newSecret()), HttpStatus.NOT_FOUND),
+                problem(host.redeem(wrong.pairingId(), Pkce.newSecret()), HttpStatus.NOT_FOUND),
+                problem(
+                        http.post()
+                                .uri("/host/pairings/{id}/session", missing.pairingId())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .bodyValue(Map.of())
+                                .exchange(),
+                        HttpStatus.NOT_FOUND),
+                problem(host.redeem(expired.pairingId(), VERIFIER), HttpStatus.NOT_FOUND),
+                problem(host.redeem(twice.pairingId(), VERIFIER), HttpStatus.NOT_FOUND));
+
+        assertThat(unknown)
+                .containsEntry("type", ProblemType.PAIRING_UNAVAILABLE.uri().toString());
+        assertThat(answers).allSatisfy(answer -> assertThat(stable(answer)).isEqualTo(stable(unknown)));
+        // A guessed verifier does not end a request that is still pending; on an approved one it does.
+        assertThat(status(pending)).isEqualTo("PENDING");
+        assertThat(exists(wrong)).isFalse();
+        assertThat(exists(missing)).isFalse();
+        assertThat(sessions()).isOne();
+    }
+
+    // D9: two redemptions at once open exactly one session
+    @Test
+    void shouldOpenOneSessionWhenTwoRedemptionsArriveAtOnce() {
+        HostPairingDTO pairing = approved();
+        var start = new CountDownLatch(1);
+        Callable<Integer> redemption = () -> {
+            await(start);
+            return host.redeem(pairing.pairingId(), VERIFIER)
+                    .returnResult(Void.class)
+                    .getStatus()
+                    .value();
+        };
+
+        List<Integer> statuses = parallel(List.of(redemption, redemption), start);
+
+        assertThat(statuses).containsExactlyInAnyOrder(200, 404);
+        assertThat(sessions()).isOne();
+    }
+
+    // D10: the approver signed out everywhere, or was blocked, after approving: the request cannot be redeemed
+    @Test
+    void shouldRedeemNothingAfterTheApproverSignedOutEverywhere() {
+        HostPairingDTO pairing = approved();
+
+        signOutEverywhere();
+
+        assertThat(exists(pairing)).isFalse();
+        problem(host.redeem(pairing.pairingId(), VERIFIER), HttpStatus.NOT_FOUND);
+        assertThat(sessions()).isZero();
+    }
+
+    @Test
+    void shouldRedeemNothingAndDeleteTheRequestWhenTheApproverWasBlocked() {
+        HostPairingDTO pairing = approved();
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
+
+        problem(host.redeem(pairing.pairingId(), VERIFIER), HttpStatus.NOT_FOUND);
+
+        assertThat(exists(pairing)).isFalse();
+        assertThat(sessions()).isZero();
+    }
+
+    // D10: the session covers every team of the person, so an approver without a team redeems too
+    @Test
+    void shouldRedeemForAnApproverWhoIsInNoTeam() {
+        HostPairingDTO pairing = approved();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM project_team_member", Long.class))
+                .isZero();
+
+        host.redeem(pairing.pairingId(), VERIFIER).expectStatus().isOk().expectBody(Void.class);
+
+        assertThat(sessions()).isOne();
+    }
+
+    // D12: a sign-out in progress holds the account, so the redemption does not wait, opens nothing and asks to retry
+    @Test
+    void shouldOpenNoSessionWhileTheAccountSignsOut() throws Exception {
+        HostPairingDTO pairing = approved();
 
         int answer = whileChanging(
-                () -> jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", course.getId()),
-                approval(cookie, pairing.pairingId(), wrongCode(pairing), team, new CountDownLatch(0)),
-                true);
+                this::signOutEverywhere,
+                () -> host.redeem(pairing.pairingId(), VERIFIER)
+                        .returnResult(Void.class)
+                        .getStatus()
+                        .value(),
+                false);
 
-        assertThat(answer).isEqualTo(404);
-        assertThat(status(pairing)).isEqualTo("PENDING");
-        assertThat(attemptsTaken(student)).isZero();
+        assertThat(answer).isEqualTo(409);
+        assertThat(sessions()).isZero();
     }
 
-    // E1
+    // D14: the sweep deletes the requests past their end and keeps the others
+    @Test
+    void shouldSweepOnlyExpiredRequests() {
+        HostPairingDTO expired = host.create();
+        HostPairingDTO live = host.create();
+        HostPairingDTO expiredApproved = approved();
+        jdbc.update(
+                "UPDATE host_pairing SET expires_at = now() - interval '1 minute' WHERE id IN (?, ?)",
+                expired.pairingId(),
+                expiredApproved.pairingId());
+
+        sweeper.sweepNow();
+
+        assertThat(exists(expired)).isFalse();
+        assertThat(exists(expiredApproved)).isFalse();
+        assertThat(exists(live)).isTrue();
+    }
+
     @Test
     void shouldDeleteARefusedRequest() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
 
         refusal(cookie, pairing.pairingId()).expectStatus().isNoContent();
 
@@ -603,12 +734,13 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseARequestWithAnAccountBearerToken() {
-        HostPairingDTO pairing = create();
-        String bearer = signIn("pairing-outsider");
+        HostPairingDTO pairing = host.create();
+        String bearer = host.signIn("pairing-outsider");
 
         http.post()
                 .uri("/user/host-pairings/{id}/refusal", pairing.pairingId())
                 .headers(headers -> headers.setBearerAuth(bearer))
+                .bodyValue(Map.of("expectedAccountId", McpAuthorizationFlow.accountId(bearer)))
                 .exchange()
                 .expectStatus()
                 .isNoContent()
@@ -620,11 +752,13 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldKeepTheRequestWhileTheAccountSignsOut() throws Exception {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
         var before = pairingRow(pairing);
-        var request = member(cookie, "/user/host-pairings/" + pairing.pairingId() + "/refusal");
 
-        var refused = whileChanging(this::signOutEverywhere, () -> problem(request, HttpStatus.CONFLICT), false);
+        var refused = whileChanging(
+                this::signOutEverywhere,
+                () -> problem(refusal(cookie, pairing.pairingId()), HttpStatus.CONFLICT),
+                false);
 
         assertThat(refused)
                 .containsEntry("type", ProblemType.CONCURRENT_MODIFICATION.uri().toString());
@@ -635,7 +769,7 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
     // The session passed HTTP authentication before the sign-out.
     @Test
     void shouldKeepTheRequestWhenItsRefusalComesFromAnEndedSession() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
         var before = pairingRow(pairing);
         UUID jti = sessionTokenId();
         signOutEverywhere();
@@ -651,7 +785,7 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldKeepTheRequestWhenItsRefusalComesFromAnInactiveAccount() {
-        HostPairingDTO pairing = create();
+        HostPairingDTO pairing = host.create();
         var before = pairingRow(pairing);
         UUID jti = sessionTokenId();
         jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
@@ -665,17 +799,14 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         assertThat(attemptsTaken(student)).isZero();
     }
 
-    // E2: the refusal needs no code; an unknown, an approved, an expired or a refused request gives one 404 and costs
-    // no attempt
+    // The refusal needs no code; an unknown, an approved, an expired or a refused request gives one 404 and costs no
+    // attempt.
     @Test
     void shouldRefuseToRefuseAnythingButAPendingRequest() {
-        HostPairingDTO approved = create();
-        approval(cookie, approved.pairingId(), approved.userCode(), team)
-                .expectStatus()
-                .isNoContent();
-        HostPairingDTO expired = create();
+        HostPairingDTO approved = approved();
+        HostPairingDTO expired = host.create();
         jdbc.update("UPDATE host_pairing SET expires_at = now() WHERE id = ?", expired.pairingId());
-        HostPairingDTO refused = create();
+        HostPairingDTO refused = host.create();
         refusal(cookie, refused.pairingId()).expectStatus().isNoContent();
 
         for (UUID id : List.of(UUID.randomUUID(), approved.pairingId(), expired.pairingId(), refused.pairingId())) {
@@ -716,7 +847,7 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
                             Long.class,
                             holder.get()))
                     == 0) {
-                if (answer.isDone() || System.nanoTime() > deadline) fail("the approval never waited for the change");
+                if (answer.isDone() || System.nanoTime() > deadline) fail("the request never waited for the change");
                 Thread.sleep(20); // NOPMD - poll interval of a bounded wait for PostgreSQL to report the lock wait
             }
             commit.countDown();
@@ -728,16 +859,13 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         }
     }
 
-    private HostPairingDTO create() {
-        return Objects.requireNonNull(http.post()
-                .uri("/host/pairings")
-                .bodyValue(body())
-                .exchange()
+    /** A request that the caller approved with the right code. */
+    private HostPairingDTO approved() {
+        HostPairingDTO pairing = host.create();
+        host.approval(cookie, pairing.pairingId(), pairing.userCode())
                 .expectStatus()
-                .isCreated()
-                .expectBody(HostPairingDTO.class)
-                .returnResult()
-                .getResponseBody());
+                .isNoContent();
+        return pairing;
     }
 
     /** Runs the requests on their own threads, opens {@code start}, and answers their statuses in order. */
@@ -767,10 +895,6 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    private static Map<String, String> body() {
-        return Map.of("hostKind", "FIGJAM", "codeChallenge", CHALLENGE, "codeChallengeMethod", "S256");
     }
 
     /** The approval page's read of the request. A GET needs no CSRF token. */
@@ -805,18 +929,10 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
                 .orElseThrow();
     }
 
-    private WebTestClient.ResponseSpec approval(String session, UUID pairing, String code, UUID teamId) {
-        return asMember(
-                session,
-                "/workspaces/" + course.getWorkspaceSlug() + "/host-pairings/" + pairing + "/approval",
-                Map.of("userCode", code, "teamId", teamId));
-    }
-
     /** An approval to send later on another thread, after {@code start} opens. */
-    private Callable<Integer> approval(String session, UUID pairing, String code, UUID teamId, CountDownLatch start) {
-        var request = member(
-                        session, "/workspaces/" + course.getWorkspaceSlug() + "/host-pairings/" + pairing + "/approval")
-                .bodyValue(Map.of("userCode", code, "teamId", teamId));
+    private Callable<Integer> approval(String session, UUID pairing, String code, CountDownLatch start) {
+        var request = host.member(session, "/user/host-pairings/" + pairing + "/approval")
+                .bodyValue(Map.of("userCode", code, "expectedAccountId", McpAuthorizationFlow.accountId(session)));
         return () -> {
             await(start);
             return request.exchange().returnResult(Void.class).getStatus().value();
@@ -824,96 +940,7 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private WebTestClient.ResponseSpec refusal(String session, UUID pairing) {
-        return member(session, "/user/host-pairings/" + pairing + "/refusal").exchange();
-    }
-
-    private WebTestClient.ResponseSpec asMember(String session, String uri, Map<String, ?> body) {
-        return member(session, uri).bodyValue(body).exchange();
-    }
-
-    private WebTestClient.RequestBodySpec member(String session, String uri) {
-        String csrf = TestAuthUtils.fetchCsrfToken(http);
-        return http.post()
-                .uri(uri)
-                .header(HttpHeaders.COOKIE, cookieName + "=" + session, "__Host-XSRF-TOKEN=" + csrf)
-                .header("X-XSRF-TOKEN", csrf)
-                .contentType(MediaType.APPLICATION_JSON);
-    }
-
-    private Map<String, Object> problem(WebTestClient.RequestHeadersSpec<?> request, HttpStatus status) {
-        return problem(request.exchange(), status);
-    }
-
-    private static Map<String, Object> problem(WebTestClient.ResponseSpec response, HttpStatus status) {
-        return Objects.requireNonNull(response.expectStatus()
-                .isEqualTo(status)
-                .expectBody(PROBLEM)
-                .returnResult()
-                .getResponseBody());
-    }
-
-    /** The problem without the per-request reference and instance, which differ by design. */
-    private static Map<String, Object> stable(Map<String, Object> problem) {
-        return Map.of(
-                "status", problem.get("status"),
-                "type", problem.get("type"),
-                "title", problem.get("title"),
-                "detail", problem.get("detail"));
-    }
-
-    private String signIn(String name) {
-        var session = http.post()
-                .uri("/auth/dev-login")
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of(
-                        "username", name + "-" + UUID.randomUUID().toString().substring(0, 8), "admin", false))
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .returnResult(Void.class)
-                .getResponseCookies()
-                .getFirst(cookieName);
-        return Objects.requireNonNull(session).getValue();
-    }
-
-    /** A second member of the course and of its team. */
-    private String classmate() {
-        String session = signIn("pairing-classmate");
-        long account = McpAuthorizationFlow.accountId(session);
-        memberships.createMembership(course, account, WorkspaceRole.MEMBER);
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                course.getId(),
-                team,
-                account);
-        return session;
-    }
-
-    /** A workspace where the student is a member. */
-    private Workspace workspace() {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(
-                "pairing-" + UUID.randomUUID().toString().substring(0, 8)));
-        memberships.createMembership(workspace, student, WorkspaceRole.MEMBER);
-        return workspace;
-    }
-
-    private UUID team(Workspace workspace, String name, long... members) {
-        UUID id = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, ?, now())",
-                id,
-                workspace.getId(),
-                name);
-        for (long account : members) {
-            jdbc.update(
-                    "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                            + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                    workspace.getId(),
-                    id,
-                    account);
-        }
-        return id;
+        return host.refusal(session, pairing);
     }
 
     private void signOutEverywhere() {
@@ -933,8 +960,19 @@ class HostPairingIntegrationTest extends RealAuthIntegrationTest {
                 jdbc.queryForObject("SELECT status FROM host_pairing WHERE id = ?", String.class, pairing.pairingId()));
     }
 
+    private boolean exists(HostPairingDTO pairing) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                        "SELECT count(*) FROM host_pairing WHERE id = ?", Long.class, pairing.pairingId()))
+                == 1;
+    }
+
     private long pairings() {
         return Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM host_pairing", Long.class));
+    }
+
+    private long sessions() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM client_session WHERE client_kind = 'FIGMA_PLUGIN'", Long.class));
     }
 
     /** Wrong codes counted for the account: what its attempt bucket no longer holds. */

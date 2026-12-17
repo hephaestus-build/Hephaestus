@@ -47,6 +47,7 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
         TIMESTAMPTZ last_read_at
         BIGINT scope_epoch "NOT NULL"
+        TIMESTAMPTZ cleared_through
     }
 
     ConversationEntry {

@@ -13,9 +13,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * The link through which a current workspace member joins a team project by their own act. A team has at most one.
- * It names no person. Staff revoke it, a team's removal deletes it, and a recovery start deletes every link, so a
- * restore cannot bring back one that staff revoked.
+ * The link through which a signed-in person joins a team project by their own act. A team has at most one. It stops
+ * working at {@code expiresAt}, which the database sets. It names no person. Staff revoke it, a team's removal deletes
+ * it, and a recovery start deletes every link, so a restore cannot bring back one that staff revoked.
  */
 @Entity
 @Table(
@@ -38,4 +38,7 @@ public class ProjectTeamJoinLink {
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
+
+    @Column(name = "expires_at", nullable = false)
+    private Instant expiresAt;
 }

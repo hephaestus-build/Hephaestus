@@ -13,7 +13,7 @@ import type {
 /**
  * Read an editor's pending pairing request
  *
- * Answers the host kind, when the request was made, the three codes to pick from, and the caller's current team projects. A read spends no attempt.
+ * Answers the host kind and label, when the request was made and the three codes to pick from. A read spends no attempt.
  */
 export const getHostPairing = <ThrowOnError extends boolean = false>(
 	options: Options<GetHostPairingData, ThrowOnError>,

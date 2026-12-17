@@ -7,8 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponseException;
 
 /**
- * A refused read, approval or refusal of a host pairing request (ADR 0175). Each body is the same for every cause it
- * covers, so it does not tell a wrong pick from an unknown, expired, approved or another team's request.
+ * A refused read, approval, refusal or redemption of a host pairing request (ADR 0175). Each body is the same for every
+ * cause it covers, so it does not tell a wrong pick or verifier from an unknown, expired or approved request.
  */
 final class HostPairingRefusedException extends ErrorResponseException {
     @Serial
@@ -24,6 +24,23 @@ final class HostPairingRefusedException extends ErrorResponseException {
                 ProblemType.PAIRING_UNAVAILABLE,
                 "Pairing request unavailable",
                 "This pairing request is not available. Start again in the editor.");
+    }
+
+    static HostPairingRefusedException pending() {
+        return new HostPairingRefusedException(
+                HttpStatus.CONFLICT,
+                ProblemType.PAIRING_PENDING,
+                "Pairing request pending",
+                "Approve this pairing request in Hephaestus to connect the editor.");
+    }
+
+    /** Another tab signed in as another account after the page showed the request. Nothing changed. */
+    static HostPairingRefusedException accountChanged() {
+        return new HostPairingRefusedException(
+                HttpStatus.CONFLICT,
+                ProblemType.ACCOUNT_CHANGED,
+                "Account changed",
+                "You are signed in as another account than this page showed. Open the pairing page again.");
     }
 
     static HostPairingRefusedException accountNotActive() {

@@ -3,3 +3,4 @@
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake | Verified transport events must be admitted in the receive transaction.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewIntakePass | The intake pass opens a request for a pending sealed review.
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewSealedIntake | The seal transaction records the reviewed account event before it commits.
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceAttempts | The work-place intake opens a request for a work place's pending sealed review.

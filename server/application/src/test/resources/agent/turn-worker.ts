@@ -250,7 +250,7 @@ export function contextOf(
 		entries,
 		prompt,
 		situation: SITUATION,
-		contextFolder: true,
+		loadContext: true,
 		systemPrompt,
 		documents: tarOf(DOCUMENTS).toString("base64"),
 		model: {

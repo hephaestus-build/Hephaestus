@@ -6,7 +6,7 @@
 
 **Supersedes:** [ADR 0050](0050-one-practice-standard-one-outcome.md), [ADR 0056](0056-one-practice-model-for-items-and-scans.md), [ADR 0065](0065-standing-counts-the-newest-observation-of-each-item.md)
 
-**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (standing skips observations sealed in feedback mode Off), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (proposed: one Reviews workflow).
+**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (standing skips observations sealed in feedback mode Off), [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow).
 The [amendment of 2026-12-07 to ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-07-a-new-practice-version-and-standing) keeps standing within one standard.
 
 **Builds on:** [ADR 0055](0055-practice-scripts-use-one-result-contract.md), [ADR 0064](0064-one-evidence-contract-for-every-producer.md), [ADR 0070](0070-1-0-is-a-cutover-release.md)
@@ -39,8 +39,9 @@ The [product vocabulary](../contributor/practice-feedback-language.mdx), the [re
    Enforced by: the trigger `practice_version_immutable`, `PracticeVersionTest` and `PracticeVersionServiceIntegrationTest#shouldChangeTheDigestWhenCriteriaChange`.
 2. **A definition has one closed shape.** Its fields are `name`, `reviewOn`, `appliesWhen`, `about`, `reads`, `reviewedBy`, `criteria`, `script`, `scan`, `lineNotes` and `guidance`. The item descriptor decides which events, states and roles are valid.
    Enforced by: `PracticeDefinition` (no additional properties), `ReviewOnTest` and `PracticeDefinitionValidatorTest#shouldRefuseEventsAndRolesThatTheExactItemDescriptorDoesNotOffer`.
-3. **The review digest covers only what changes a judgment:** `appliesWhen`, `about`, `reads`, `reviewedBy`, `criteria`, `script` and `scan`. An edit of the name, `reviewOn`, `lineNotes` or `guidance` keeps the digest.
-   Enforced by: `PracticeVersionServiceIntegrationTest#shouldKeepJudgmentEquivalenceAcrossGuidanceEventAndDeliveryEdits`.
+3. **The review digest covers only what changes a judgment:** `name`, `guidance.whyItMatters`, `appliesWhen`, `about`, `reads`, `reviewedBy`, `criteria`, `script` and `scan`. An edit of `reviewOn`, `lineNotes` or other guidance keeps the digest.
+   **Amended 2026-12-15.** The agent reads the name and the reason with the criteria. Version 7 of the digest includes both, so a change to either changes the standard. The upgrade refreshes the generated digest on each stored version. The version and its growth points keep their original comparability classes ([ADR 0130](0130-a-practice-has-a-portable-identity-and-growth-counts-independent-pieces-of-work.md)).
+   Enforced by: `PracticeVersionServiceIntegrationTest#shouldKeepTheDigestAcrossOtherGuidanceEventAndDeliveryEdits` and `PracticeVersionServiceIntegrationTest#shouldChangeTheDigestWhenOnlyTheReasonGivenToTheReviewerChanges`.
 4. **A state selection matches strictly.** An empty `reviewOn.state` selects every state. Values in one dimension are alternatives, and every selected dimension must match. A missing fact does not match.
    Enforced by: `FeedbackGateIntegrationTest#shouldAdmitAnyStateWhenTheVersionRequiresNone` and `#shouldRefuseChangedWorkAndClosedWorkAgainstThePersistedStateFilter`. No test names the missing-fact case.
 5. **An item is neutral, and its domain gives it meaning.** An item has a workspace, a kind such as `scm.pull_request`, and an adapter-owned identity. A file has a repository parent and a path. The domain defines its versions. Core code imports no provider or diff type.

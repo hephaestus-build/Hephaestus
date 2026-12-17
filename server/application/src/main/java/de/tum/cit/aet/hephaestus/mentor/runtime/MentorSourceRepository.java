@@ -13,7 +13,9 @@ import org.springframework.data.repository.query.Param;
 /**
  * The SQL of the mentor's rows, which are account-owned under row-level security: each statement names the account or
  * runs as the owner. Only {@link MentorIntake} writes them; the locks are {@code NOWAIT}, so a held row fails the
- * caller's transaction instead of waiting. The owner row waits, bounded by the caller's {@code lock_timeout}.
+ * caller's transaction instead of waiting. The owner row waits, bounded by the caller's {@code lock_timeout}. A member's
+ * question in a team review's discussion is the team's: its statements name the team's workspace and run with the
+ * team bound, under the team's owner row.
  */
 @WorkspaceAgnostic("The mentor's rows are account-owned; row-level security scopes them to the bound account")
 public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
@@ -161,6 +163,72 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
             @Param("request") UUID request,
             @Param("budget") double budgetSeconds);
 
+    /** The source that a member's team question already has, found by its thread and message. */
+    @Query(value = """
+            SELECT s.id AS id, s.account_id AS asker FROM mentor_source s
+            WHERE s.workspace_id = :workspace AND s.team_id = :team AND s.owner_kind = 'TEAM' AND s.transport = 'APP'
+                AND s.container_id = :thread AND s.native_message_id = :message
+            """, nativeQuery = true)
+    Optional<TeamSource> findTeamSource(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("thread") String thread,
+            @Param("message") String message);
+
+    /** The asker's questions to the team that can still be answered at {@code now}. */
+    @Query(value = """
+            SELECT count(*) FROM mentor_request
+            WHERE workspace_id = :workspace AND team_id = :team AND owner_kind = 'TEAM' AND kind = 'MESSAGE'
+                AND account_id = :asker AND state IN ('OPEN', 'RUNNING') AND deadline > :now
+            """, nativeQuery = true)
+    long waitingTeamQuestions(
+            @Param("workspace") long workspace,
+            @Param("team") UUID team,
+            @Param("asker") long asker,
+            @Param("now") Instant now);
+
+    /** A member's question to the team: the team owns it, the asker is named on it, and so is the asked review. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO mentor_source(id, account_id, workspace_id, container_id, native_message_id, producer, revision,
+                state, transport, owner_kind, team_id, review_id)
+            VALUES (:#{#q.source()}, :#{#q.asker()}, :#{#q.workspace()}, :#{#q.thread()}, :#{#q.message()}, 'MENTOR',
+                '1', 'LIVE', 'APP', 'TEAM', :#{#q.team()}, :#{#q.review()})
+            """, nativeQuery = true)
+    int insertTeamSource(@Param("q") TeamQuestion q);
+
+    /**
+     * Opens version 1 of a team question's request, with the asker's stamp. The audience is the app; its container is
+     * the thread.
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
+                audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
+                scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
+                owner_kind, team_id, workspace_id, review_id)
+            VALUES (:#{#q.request()}, :#{#q.asker()}, :#{#q.source()}, 1, 'OPEN', 'APP', :#{#q.thread()},
+                :#{#q.accountGeneration()}, :#{#q.readerEpoch()}, :#{#q.consentEpoch()},
+                'PERSONAL', :#{#q.opened()}, :#{#q.deadline()}, '1', :#{#q.sourceRef()}, 0, 'TEAM', :#{#q.team()},
+                :#{#q.workspace()}, :#{#q.review()})
+            """, nativeQuery = true)
+    int openTeamRequest(@Param("q") TeamQuestion q);
+
+    /** Queues a team question's interactive attempt, due when it opened, its work budget capped by its deadline. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
+                lease_epoch, due_at, deadline, created_at, owner_kind, team_id, workspace_id)
+            SELECT :attempt, r.account_id, r.id, r.version, 'INTERACTIVE', 'QUEUED', 0, 0, r.opened_at,
+                LEAST(r.deadline, r.opened_at + make_interval(secs => :budget)), r.opened_at, 'TEAM', r.team_id,
+                r.workspace_id
+            FROM mentor_request r
+            WHERE r.id = :#{#q.request()} AND r.workspace_id = :#{#q.workspace()} AND r.team_id = :#{#q.team()}
+                AND r.owner_kind = 'TEAM'
+            """, nativeQuery = true)
+    int queueTeamAttempt(
+            @Param("attempt") UUID attempt, @Param("q") TeamQuestion q, @Param("budget") double budgetSeconds);
+
     @Modifying
     @Query(
             value = "UPDATE mentor_source SET state = 'DELETED' WHERE id = :id AND account_id = :account"
@@ -199,6 +267,35 @@ public interface MentorSourceRepository extends Repository<MentorSource, UUID> {
 
         int getVersion();
     }
+
+    interface TeamSource {
+        UUID getId();
+
+        long getAsker();
+    }
+
+    /**
+     * The rows of a member's question in a team review's discussion: its source, its request and its attempt. The
+     * stamp's epochs are the asker's.
+     *
+     * @param thread the discussion's thread, the audience's container
+     * @param message the member's message, the source's native message
+     */
+    record TeamQuestion(
+            UUID source,
+            UUID request,
+            long asker,
+            long workspace,
+            UUID team,
+            UUID review,
+            String thread,
+            String message,
+            long accountGeneration,
+            long readerEpoch,
+            long consentEpoch,
+            Instant opened,
+            Instant deadline,
+            String sourceRef) {}
 
     record NewSource(
             UUID id,

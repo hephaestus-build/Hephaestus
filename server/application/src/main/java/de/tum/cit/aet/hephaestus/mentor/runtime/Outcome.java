@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
+import de.tum.cit.aet.hephaestus.conversation.spi.TeamPost;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisRef;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import java.util.List;
@@ -9,6 +10,12 @@ import org.jspecify.annotations.Nullable;
 public sealed interface Outcome {
     /** A question was answered from {@code basis}. */
     record Answered(@Nullable BasisRef basis) implements Outcome {}
+
+    /**
+     * A member's question in a team review's discussion was answered with {@code post}, which rests on everything that
+     * the call read. The commit writes it into the asked review's thread.
+     */
+    record TeamAnswered(TeamPost post) implements Outcome {}
 
     /** The fixed pointer to the app was posted; it has no basis. */
     record Continued() implements Outcome {}
@@ -36,6 +43,16 @@ public sealed interface Outcome {
         /** A decision that submits nothing for the work. */
         public Reviewed(ReviewDecision decision) {
             this(decision, List.of());
+        }
+    }
+
+    /**
+     * A team review's seal post, written in the commit's transaction with the decision, and the changes of the team's
+     * guidance from the same reply, which the commit writes before the post.
+     */
+    record TeamReviewed(ReviewDecision decision, TeamPost post, List<TeamGuidanceChange> guidance) implements Outcome {
+        public TeamReviewed {
+            guidance = List.copyOf(guidance);
         }
     }
 }

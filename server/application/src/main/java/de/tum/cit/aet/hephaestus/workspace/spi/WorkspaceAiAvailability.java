@@ -10,7 +10,10 @@ import org.jspecify.annotations.Nullable;
 public interface WorkspaceAiAvailability {
     List<Option> options(long workspaceId);
 
-    /** {@code models} are the ones that would serve this answer today, practice reviews first. */
+    /**
+     * {@code models} answer the person's own questions under this choice today. {@code practiceReviewsReady} is the
+     * workspace's: its review model serves every choice that permits AI.
+     */
     record Option(AiChoice choice, boolean practiceReviewsReady, boolean conversationReady, List<Model> models) {}
 
     /** Visible model facts; platform and operator are independent declarations. */

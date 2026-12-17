@@ -74,3 +74,21 @@ await test("previewer: keeps the choices while only the member's choices change"
 	assert.equal(result.changed, false);
 	assert.deepStrictEqual(result.document.limitations, [{ code: "EXCLUDED", count: 1 }]);
 });
+
+await test("previewer: sends the headers that the panel shows, also when a header cell is left out", () => {
+	const grid = [
+		["", "Do"],
+		["Pains", "slow"],
+		["Gains", "fast"],
+	];
+	const preview = createPreviewer();
+	preview([table(grid)], PLAIN);
+
+	const result = preview([table(grid)], { type: "preview", excluded: ["1:2/0/1"], headers: [] });
+	const sent = result.document.elements.find((element) => element.kind === "table");
+	const shown = result.offered.elements.find((element) => element.kind === "table");
+	assert.ok(sent?.kind === "table" && shown?.kind === "table");
+	assert.equal(shown.headerRow, true);
+	assert.equal(sent.headerRow, shown.headerRow);
+	assert.equal(sent.headerColumn, shown.headerColumn);
+});

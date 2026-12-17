@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -81,6 +82,9 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
     private UserRepository userRepository;
 
     @Mock
+    private ErasedScmPeople erased;
+
+    @Mock
     private GitLabWorkspaceLinkService workspaceLinkService;
 
     @Mock
@@ -122,6 +126,10 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
         lenient().when(responseHandler.isWholePage(any(), anyString())).thenReturn(true);
         // Default: this scope's reading of the group is authoritative for it.
         lenient().when(workspaceLinkService.mayWriteGroup(anyLong(), any())).thenReturn(true);
+        // Default: the database stores each membership row; it refuses only an erased person's.
+        lenient()
+                .when(organizationMembershipRepository.upsertMembership(anyLong(), anyLong(), any()))
+                .thenReturn(1);
 
         service = new GitLabGroupMemberSyncService(
                 graphQlClientProvider,
@@ -129,6 +137,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                 organizationRepository,
                 organizationMembershipRepository,
                 userRepository,
+                erased,
                 workspaceLinkService,
                 actorSelector,
                 gitLabProperties,
@@ -589,6 +598,7 @@ class GitLabGroupMemberSyncServiceTest extends BaseUnitTest {
                     organizationRepository,
                     organizationMembershipRepository,
                     userRepository,
+                    erased,
                     workspaceLinkService,
                     actorSelector,
                     gitLabProperties,

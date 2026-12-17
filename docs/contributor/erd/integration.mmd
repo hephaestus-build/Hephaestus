@@ -571,6 +571,8 @@ erDiagram
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
         TIMESTAMPTZ metadata_observed_at
+        TIMESTAMPTZ readers_listed_at
+        BIGINT readers_generation "NOT NULL"
     }
 
     RepositoryCollaborator {
@@ -761,6 +763,13 @@ erDiagram
         BIGINT team_id PK,FK
     }
 
+    TeamProjectWorkEnd {
+        BIGINT workspace_id PK,FK
+        UUID team_id PK,FK
+        DATE ends_on "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+    }
+
     TeamRepositoryPermission {
         VARCHAR(32) permission "NOT NULL"
         BIGINT repository_id PK,FK
@@ -844,6 +853,7 @@ erDiagram
     PullRequestReviewComment ||--|| PullRequestReviewThread : reviewed
     Connection ||--|| SlackBindingGuard : has
     TeamItemVersion ||--|| TeamContext : has
+    ProjectTeam ||--|| TeamProjectWorkEnd : has
     Workspace ||--|| TeamWorkRetention : has
 
     %% One-to-Many relationships

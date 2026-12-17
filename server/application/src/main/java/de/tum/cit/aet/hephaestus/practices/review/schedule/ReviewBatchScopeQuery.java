@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.review.schedule;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.practices.review.PracticeReviewCoverageService;
@@ -24,11 +25,12 @@ public class ReviewBatchScopeQuery {
     private final PracticeReviewCoverageService coverage;
     private final WorkspaceQueries workspaces;
     private final MonitoredRepositoryQuery monitored;
+    private final ScanScopes scanScopes;
 
     public List<Long> select(long ws, String kind, @Nullable Instant from, @Nullable Instant to, int limit) {
         // A schedule saved before its kind was a team's selects nothing (ADR 0167 decision 1).
         if (new ItemKind(kind).isTeamWork()) return List.of();
-        if (kind.equals("scm.repository")) {
+        if (scanScopes.contains(kind)) {
             var workspace = workspaces.findById(ws).orElseThrow();
             return monitored.repositories(ws).keySet().stream()
                     .sorted()

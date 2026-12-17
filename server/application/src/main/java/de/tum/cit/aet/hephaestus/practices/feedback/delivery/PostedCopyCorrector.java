@@ -16,11 +16,13 @@ import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.practices.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.practices.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -33,24 +35,31 @@ public class PostedCopyCorrector {
     private final FeedbackVisibilityService visibility;
     private final List<SummaryWriter> summaries;
     private final List<LineNoteWriter> notes;
-    private final FeedbackSendTransactions transactions;
+    private final CopyCorrectionTransactions transactions;
 
     /** Brings each posted copy to what its marks and the piece's withdrawal now ask. Other copies stay untouched. */
     public void correct(FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner) {
         var feedback = attempt.feedback();
         long workspaceId = feedback.getWorkspaceId();
         UUID feedbackId = feedback.getId();
-        @Nullable Boolean restoreAllowed = null;
         for (var copy : attempt.copies()) {
             if (copy.getState() != FeedbackCopyState.POSTED && copy.getState() != FeedbackCopyState.RETRACTED) continue;
             // Read for each copy: a mark can change while this send writes the copies before it.
             boolean remove = visibility.withdrawn(workspaceId, feedbackId)
                     || copies.incorrectCopyIds(workspaceId, feedbackId).contains(copy.getId());
-            if (remove == (copy.getState() == FeedbackCopyState.RETRACTED)) continue;
-            if (!owner.fence().beginWrite() || !transactions.admitCorrection(workspaceId, feedbackId, owner)) return;
-            if (!remove) {
-                if (restoreAllowed == null) restoreAllowed = transactions.mayRestore(workspaceId, feedbackId, owner);
-                if (!restoreAllowed) continue;
+            if (!remove && CopyCorrectionTransactions.restoreBlocked(copy)) continue;
+            // A restore whose answer was lost can have put the text back on the work.
+            if (remove == (copy.getState() == FeedbackCopyState.RETRACTED)
+                    && !(remove && copy.getReadback() == FeedbackCopyReadback.TRANSIENT)) continue;
+            // Each copy is admitted in the action's write fence, after its waits: access that narrows while an
+            // earlier copy is on the provider refuses a later restore.
+            var admission = new AtomicReference<@Nullable CorrectionAdmission>();
+            if (!owner.fence().beginWrite(() -> {
+                admission.set(transactions.admitCorrection(workspaceId, feedbackId, owner, copy.getId(), !remove));
+                return admission.get() == CorrectionAdmission.ADMITTED;
+            })) {
+                if (admission.get() == CorrectionAdmission.SKIPPED) continue;
+                return;
             }
             if (copy.getExternalRef() == null
                     || (copy.getKind() == FeedbackCopyKind.SUMMARY && copy.getWriteKey() == null)) {

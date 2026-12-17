@@ -20,6 +20,12 @@ If GitHub or GitLab already makes that account a member of a workspace, the work
 Connecting needs a recent sign-in.
 For Slack, connect the account of the Slack workspace where you want to send Hephaestus direct messages.
 
+For Figma, check the name in the confirmation.
+You can then select **Continue with Figma** to sign in, including when you connect the Figma plugin.
+If you disconnect Figma, sign in another way and connect it here again before you use it to sign in.
+Hephaestus keeps your Figma ID and shows **Figma account** with the date you connected it.
+It discards the name, email address, and profile image URL.
+
 To stop using an account, select **Disconnect** next to it.
 Disconnecting needs a recent sign-in.
 You cannot disconnect your only sign-in account.
@@ -31,13 +37,19 @@ You cannot disconnect your only sign-in account.
 
 ## Active sessions
 
-**Active sessions** lists the browsers and devices where you are signed in, also Chrome extension sessions.
+**Active sessions** lists the browsers and devices where you are signed in. It includes Chrome extension sessions and the editors that you connected, such as the Figma plugin.
 **This device** marks your current session.
+
+An editor's row names the product, such as **Figma plugin**, and quotes the name that the editor calls itself.
+The row also shows that the editor can submit work and read feedback for you.
+It can do this for every team project that you belong to, and for no team project that you left.
+An editor needs a new connection after 30 days without use, and after 90 days in all.
 
 - To sign out one session, select **Sign out** on its row.
 - To sign out every other session, select **Sign out N other sessions**, then **Sign out other sessions**.
 
 Signing out a session needs a recent sign-in.
+Hephaestus records every sign-out from this page in your sign-in history. If it cannot record one, it signs out nothing and asks you to try again.
 If Hephaestus asks you to confirm access, sign in again and repeat the action.
 Your current session stays signed in.
 To sign it out, use the account menu.
@@ -52,7 +64,7 @@ It is on until you turn it off, and it applies in every workspace.
 
 Turning it off does not stop reviews or remove comments already posted.
 Workspace admins see the observations of those reviews, with no name.
-Your Practice profile shows your feedback.
+Your feedback still reaches your Practice profile and your conversation with Hephaestus.
 
 ## Time zone
 
@@ -70,22 +82,25 @@ It does not change an answer that Hephaestus already gave.
 
 ## Your AI choice
 
-Your AI choice decides which AI models may review your work and answer you in Hephaestus.
+Your AI choice decides which AI models may answer your own questions to Hephaestus.
 You give one answer for every workspace on this instance, also in Slack.
 It does not pick a model.
 
+Practice reviews in a team workspace use the model that the workspace chose.
+If you choose **No AI**, Hephaestus stops new reviews and feedback about you.
+
 | Answer | What it allows |
 | --- | --- |
-| **In-house** | Only models that your organization declares it runs |
-| **Cloud** | In-house models, and models that your organization declares a cloud provider runs |
+| **In-house** | For your own questions, only models that your organization declares it runs |
+| **Cloud** | For your own questions, also models that your organization declares a cloud provider runs |
 | **No AI** | No new practice reviews about you, no new questions to Hephaestus, and no new feedback delivery |
 
 1. Under **Your AI choice**, select **In-house**, **Cloud**, or **No AI**.
 2. Select **Save AI choice**.
 
 No answer starts selected.
-Until you answer, a workspace that requires an answer uses no AI for you.
-A workspace that does not require one may use a model that does not declare how it handles data.
+Until you answer, Hephaestus does not answer your questions.
+You can join a team workspace and get its practice reviews without an answer.
 
 Hephaestus never changes your answer to allow more AI processing.
 It checks your saved answer on each request, also when a workspace adds models.
@@ -104,7 +119,7 @@ Research participation is a separate choice.
 
 User settings show no models.
 To see them, open **Your AI choice** in a workspace sidebar.
-Each answer’s card there shows the first model for a new request, its maker’s logo, and the service that receives requests.
+Each answer’s card there shows the first model for a new question to Hephaestus, its maker’s logo, and the service that receives requests.
 If more models are ready, the card shows their count.
 
 A workspace owner declares who operates each model.
@@ -178,7 +193,24 @@ To keep the collected data, select **Cancel** in the dialog.
 To allow new messages again, turn the switch on.
 This does not restore deleted data.
 
+After you disconnect Slack, you can still turn off **Use your channel messages** here.
+To allow your messages again, connect Slack again.
+
 In Slack, the Hephaestus App Home has the same controls: **Stop using my messages** and **Allow future messages**.
+
+### Your personal context in Slack direct messages
+
+**Use my personal context in Slack DMs with** *Slack workspace* records your consent.
+With it, Hephaestus may use your personal context when it answers your Slack direct messages.
+The text next to the switch names what that covers.
+It covers your confirmed goals and agreements, your earlier decisions, the status and results of your recent requests, and how you like answers.
+
+With the switch on or off, Hephaestus does not use any of these in Slack yet.
+In a direct message, Hephaestus uses only the Slack part of your conversation, your workspace's practices and your workspace's name.
+It does not look at your work, your feedback or your observations from Slack. To talk about those, ask in the app.
+
+Turning the switch off withdraws your consent.
+It also turns off when you leave the workspace, unlink Slack, or when the Hephaestus app is disconnected from Slack.
 
 ## Research participation
 
@@ -248,6 +280,7 @@ When a download expires, request a new export.
 Keep the file private.
 
 The file holds your account, connected sign-in identities, memberships, preferences, AI choice, and sign-in history.
+If your organization's sign-in gives Hephaestus an identifier for you, such as a student ID, the file holds it too.
 It also holds your goal, if you saved one.
 It also holds, for every workspace:
 
@@ -297,6 +330,14 @@ Deletion does not delete your original work on connected services.
 
 Ask a workspace admin to repair the connection, or a workspace owner to remove the requirement.
 An unavailable account does not block setup.
+
+### A banner says that Hephaestus was restored
+
+An admin restored Hephaestus from a backup.
+Settings, disagreements and mutes that you changed after the date on the banner may be lost.
+Check them, and change them again if you still want them.
+Select **Dismiss** to hide the banner on every device.
+Your browser also reads your data again, so a page can show older values until it has loaded.
 
 ### A card says Not set up in … yet
 

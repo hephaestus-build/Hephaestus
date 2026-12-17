@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.core.spi;
 
+import de.tum.cit.aet.hephaestus.core.exception.ProblemType;
 import java.io.Serial;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -7,8 +8,9 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.web.ErrorResponseException;
 
 /**
- * A refusal of {@link TeamSubmissions}, which stored nothing. Its problem detail names the reason, and for a refused
- * document the code of the refusal. It carries no submitted content.
+ * A refusal of {@link TeamSubmissions}, which stored nothing. Its problem type and its {@code reason} member name the
+ * reason, and for a refused document the {@code refusal} member names the code of the refusal. It carries no submitted
+ * content.
  */
 public final class TeamSubmissionRefusedException extends ErrorResponseException {
     @Serial
@@ -19,26 +21,36 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
          * The team mentor is off, the workspace or the account is not active, or the sender is not a current member of
          * the team. One answer for each, as for a team that does not exist.
          */
-        UNAVAILABLE(HttpStatus.NOT_FOUND, "This team project does not exist."),
+        UNAVAILABLE(ProblemType.UNKNOWN_TEAM, HttpStatus.NOT_FOUND, "This team project does not exist."),
         /** The team has no standing item with this id. */
-        ITEM_UNAVAILABLE(HttpStatus.NOT_FOUND, "This team item does not exist."),
+        ITEM_UNAVAILABLE(ProblemType.UNKNOWN_ITEM, HttpStatus.NOT_FOUND, "This team item does not exist."),
         /** No indexer reads this normalizer for this item kind, or the item has another kind. */
-        UNSUPPORTED_KIND(HttpStatus.UNPROCESSABLE_CONTENT, "Hephaestus cannot read this work for this kind of item."),
+        UNSUPPORTED_KIND(
+                ProblemType.UNSUPPORTED_KIND,
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Hephaestus cannot read this work for this kind of item."),
         /** The indexer refused the whole document; the refusal code says why. */
-        DOCUMENT_REFUSED(HttpStatus.UNPROCESSABLE_CONTENT, "Hephaestus cannot read this document."),
+        DOCUMENT_REFUSED(
+                ProblemType.DOCUMENT_REFUSED,
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "Hephaestus cannot read this document."),
         /** The title, the note or the live link is not one that can be stored, or the work holds nothing. */
-        INVALID_INPUT(HttpStatus.BAD_REQUEST, "This submission is not valid."),
+        INVALID_INPUT(ProblemType.INVALID_INPUT, HttpStatus.BAD_REQUEST, "This submission is not valid."),
         /** The request key already made a version from another draft, or a version that has ended. */
-        REQUEST_KEY_REUSED(HttpStatus.CONFLICT, "This request already submitted other work."),
+        REQUEST_KEY_REUSED(
+                ProblemType.REQUEST_KEY_REUSED, HttpStatus.CONFLICT, "This request already submitted other work."),
         /** The default project end passed more than its keep period ago, so the workspace keeps no new team work. */
-        RETENTION_ENDED(HttpStatus.CONFLICT, "This workspace no longer keeps new team work."),
+        RETENTION_ENDED(
+                ProblemType.RETENTION_ENDED, HttpStatus.CONFLICT, "This workspace no longer keeps new team work."),
         /** Another change held the team for too long; the same request can pass now. */
-        BUSY(HttpStatus.CONFLICT, "Another change is in progress. Try again.");
+        BUSY(ProblemType.SUBMISSION_BUSY, HttpStatus.CONFLICT, "Another change is in progress. Try again.");
 
+        private final ProblemType type;
         private final HttpStatus status;
         private final String detail;
 
-        Reason(HttpStatus status, String detail) {
+        Reason(ProblemType type, HttpStatus status, String detail) {
+            this.type = type;
             this.status = status;
             this.detail = detail;
         }
@@ -83,7 +95,7 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
     }
 
     private static ProblemDetail problem(Reason reason, String detail, @Nullable SnapshotRefusal refusal) {
-        var problem = ProblemDetail.forStatusAndDetail(reason.status, detail);
+        var problem = reason.type.problem(reason.status, reason.status.getReasonPhrase(), detail);
         problem.setProperty("reason", reason.name());
         if (refusal != null) problem.setProperty("refusal", refusal.name());
         return problem;

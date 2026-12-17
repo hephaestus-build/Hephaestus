@@ -94,7 +94,7 @@ const mockWorkspaces: WorkspaceOption[] = [
  * alternatives: a tier picker (an admin would pick the label that sounds best rather than the fact
  * the agreement states) and inferring the tier from the connection's hostname (a gateway can front
  * anything). "Not declared" stays saveable so an instance upgraded from before the declaration
- * keeps serving members who have not chosen; it is a warning, never a block.
+ * keeps running practice reviews; it is a warning, never a block.
  */
 const meta = preview.meta({
 	component: AdminLlmModelFormDialog,

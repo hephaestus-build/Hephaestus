@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.agent.handler;
 
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextPolicy;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCompositionTrace;
@@ -120,6 +122,13 @@ public final class FeedbackDraftBuilder {
                     .distinct()
                     .toList();
             var retained = communicated.isEmpty() ? allRefs.stream().distinct().toList() : communicated;
+            if (piece.destination() == FeedbackDestination.ON_WORK && piece.withheldReason() != null)
+                // A quiet review keeps basis edges in admission order, independent of how each result closed.
+                retained = piece.resultIds().stream()
+                        .flatMap(resultId -> allRefs.stream()
+                                .filter(ref -> resultId.equals(ref.resultId()))
+                                .distinct())
+                        .toList();
             var basis = new ArrayList<FeedbackBasisInput>();
             for (var ref : retained) basis.add(new FeedbackBasisInput(ref.resultId(), ref.problemId(), basis.size()));
             var copies = new ArrayList<FeedbackCopyInput>();
@@ -177,7 +186,8 @@ public final class FeedbackDraftBuilder {
                                     piece.page().title(),
                                     piece.page().body(),
                                     piece.page().nextStep()),
-                    composerModel(job)));
+                    composerModel(job),
+                    null));
         }
         return List.copyOf(drafts);
     }

@@ -8,10 +8,8 @@ export const VOLUME = "/workspace";
 export const PI_SDK = "/opt/pi-sdk";
 
 /**
- * Where a kind works: Pi's working directory and its agent directory. Both are on the sandbox's /workspace volume, which
- * lasts as long as the sandbox, so a conversation keeps its files from one turn to the next. A sandbox that received a
- * repository through a fetch or a load serves no later run: the server retires it when its run ends. The kind creates
- * them; the volume's size limit bounds them.
+ * Pi's working directory and agent directory are on the sandbox's size-limited /workspace volume.
+ * A sandbox that received a turn context serves no later attempt. A tool can leave files outside its folder.
  */
 export const WORKSPACE = "/workspace/work";
 export const AGENT_DIR = "/workspace/.pi";

@@ -60,7 +60,7 @@ export async function installReleaseSecurityTools(): Promise<void> {
 		await appendFile(githubPath, `${bin}\n`);
 		return;
 	}
-	// Grype matches the Java runtime that Syft catalogs (scan-jvm-runtime.ts), so it comes with Syft.
+	// Grype matches the Java runtime that Syft catalogs (lib/jvm-runtime.ts), so it comes with Syft.
 	for (const tool of ["syft", "grype", "trivy"] as const) {
 		if (tool !== "trivy" && process.env.INSTALL_SYFT === "false") {
 			continue;

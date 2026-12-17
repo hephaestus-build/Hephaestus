@@ -37,6 +37,7 @@ const ALPHA: Wire<SlackUserWorkspacePreferences> = {
 	channelMessagesAllowed: true,
 	activeMonitoredChannelCount: 2,
 	paused: false,
+	slackAccountConnected: true,
 	personalContext: { granted: false, termsVersion: SLACK_PERSONAL_CONTEXT_TERMS_VERSION },
 };
 

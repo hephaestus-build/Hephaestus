@@ -8,13 +8,16 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubEventType;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.ProcessingContextFactory;
+import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.dto.GitHubMemberEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import java.util.Objects;
@@ -35,16 +38,22 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
 
     private final ProcessingContextFactory contextFactory;
     private final GitHubUserProcessor userProcessor;
+    private final ErasedScmPeople erased;
     private final RepositoryCollaboratorRepository collaboratorRepository;
+    private final RepositoryObservationStore observations;
     private final ScopeIdResolver scopeIdResolver;
     private final GitHubAccessReader accessReader;
+    private final GitHubReaderRemovals readerRemovals;
 
     GitHubMemberMessageHandler(
             ProcessingContextFactory contextFactory,
             GitHubUserProcessor userProcessor,
+            ErasedScmPeople erased,
             RepositoryCollaboratorRepository collaboratorRepository,
+            RepositoryObservationStore observations,
             ScopeIdResolver scopeIdResolver,
             GitHubAccessReader accessReader,
+            GitHubReaderRemovals readerRemovals,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -55,9 +64,12 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
                 transactionTemplate);
         this.contextFactory = contextFactory;
         this.userProcessor = userProcessor;
+        this.erased = erased;
         this.collaboratorRepository = collaboratorRepository;
+        this.observations = observations;
         this.scopeIdResolver = scopeIdResolver;
         this.accessReader = accessReader;
+        this.readerRemovals = readerRemovals;
     }
 
     /**
@@ -138,7 +150,8 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
         }
 
         // Ensure user exists via processor
-        User user = userProcessor.ensureExists(memberDto, Objects.requireNonNull(context.providerId()));
+        long providerId = Objects.requireNonNull(context.providerId());
+        User user = userProcessor.ensureExists(memberDto, providerId);
         if (user == null) {
             log.warn("Skipped member event: reason=userNotFound, userNativeId={}", memberDto.getDatabaseId());
             return;
@@ -146,18 +159,29 @@ public class GitHubMemberMessageHandler extends AbstractIntegrationMessageHandle
 
         Repository repository = Objects.requireNonNull(context.repository());
 
-        if (current.role() != null) {
+        // An erased person gets no relation; a stored one is removed (#6185).
+        if (current.role() != null && !erased.erased(providerId, Objects.requireNonNull(memberDto.getDatabaseId()))) {
             handleCollaboratorAdded(repository, user, current.role());
         } else {
+            // Lock the repository before looking up the grant. A listing may still be writing it.
+            readerRemovals.removedFromRepository(
+                    Objects.requireNonNull(context.providerId()),
+                    memberDto.getDatabaseId(),
+                    event.repository() == null ? null : event.repository().id());
             handleCollaboratorRemoved(repository, user);
         }
     }
 
     private void handleCollaboratorAdded(Repository repository, User user, String role) {
         RepositoryCollaborator.Permission permission = RepositoryCollaborator.Permission.fromGitHubValue(role);
+        Long repositoryId = repository.getId();
+        // A single grant is no complete listing, so the stored collaborators stop proving who may read the repository
+        // until the next one. Clearing first takes the repository row lock before any collaborator row, in the order
+        // that a listing takes them.
+        observations.readersUnlisted(repositoryId);
 
         // Check if collaborator already exists
-        var existingCollaborator = collaboratorRepository.findByRepositoryIdAndUserId(repository.getId(), user.getId());
+        var existingCollaborator = collaboratorRepository.findByRepositoryIdAndUserId(repositoryId, user.getId());
 
         if (existingCollaborator.isPresent()) {
             // Update permission if changed

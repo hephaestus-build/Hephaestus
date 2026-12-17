@@ -75,12 +75,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     private static final Set<String> REQUESTED_BY = Set.of("ScanSummaryDTO.requestedBy");
 
     /**
-     * The list names the developer of feedback on the work. Its {@code disagreedAt} is always null until the next release
-     * removes the field, which {@code FeedbackReviewControllerIntegrationTest} holds.
-     */
-    private static final Set<String> FEEDBACK_LIST = Set.of("ReviewFeedbackDTO.person");
-
-    /**
      * Open against decision 4: the detail of feedback on the work names its developer (decision 12) beside the results
      * that the feedback rests on. The approval view of #5014 holds only the copy and its problems. {@code actor} is
      * the staff member who decided.
@@ -90,7 +84,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
 
     /** The responses that hold both, each with every field through which it may name a person. */
     private static final Map<String, Set<String>> SANCTIONED = Map.of(
-            "FeedbackReviewController.list", FEEDBACK_LIST,
             "FeedbackReviewController.detail", FEEDBACK_DETAIL,
             "FeedbackReviewController.recheck", FEEDBACK_DETAIL,
             "FeedbackReviewController.retry", FEEDBACK_DETAIL,
@@ -154,12 +147,11 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
     }
 
     /**
-     * The correction of one result keeps its {@code disagreed} filter (ADR 0125 decision 3, ADR 0164 decision 4). It is
-     * about a finding. A filter or an order by the author, or by a field that names the author, would turn it into a
-     * list of the people who disagreed.
+     * A filter or an order by the author, or by a field that names the author, would turn the result and problem lists
+     * into a list of people. No filter selects by a developer's answer either (ADR 0164, amendment of 2026-12-05).
      */
     @Test
-    void shouldGiveStaffNoWayToListOrGroupCorrectionsByAuthor() {
+    void shouldGiveStaffNoWayToSelectResultsOrProblemsByAuthorOrDisagreement() {
         assertThat(parameters(ReviewResultFilterParams.class))
                 .containsExactly(
                         "reviewId",
@@ -172,7 +164,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "currentness",
                         "markedIncorrect",
                         "accepted",
-                        "disagreed",
                         "from",
                         "to");
         assertThat(parameters(ReviewProblemFilterParams.class))
@@ -187,7 +178,6 @@ class StaffRoutesReturnNoAccountBesideAnOutcomeTest extends HephaestusArchitectu
                         "currentness",
                         "markedIncorrect",
                         "accepted",
-                        "disagreed",
                         "from",
                         "to",
                         "resultId",

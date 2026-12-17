@@ -12,6 +12,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObs
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspace.ResourceReaderRepository;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
@@ -66,6 +68,8 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         provider = new WorkspaceSyncTargetProvider(
                 workspaceRepository,
                 repositoryToMonitorRepository,
+                mock(ResourceReaderRepository.class),
+                mock(PersonDataWriteFence.class),
                 workspaceScopeFilter,
                 connectionService,
                 mock(ReviewScopeRepositoryRepository.class),
@@ -208,6 +212,8 @@ class WorkspaceSyncTargetProviderEnumerationTest extends BaseUnitTest {
         provider = new WorkspaceSyncTargetProvider(
                 workspaceRepository,
                 repositoryToMonitorRepository,
+                mock(ResourceReaderRepository.class),
+                mock(PersonDataWriteFence.class),
                 filter,
                 connectionService,
                 mock(ReviewScopeRepositoryRepository.class),

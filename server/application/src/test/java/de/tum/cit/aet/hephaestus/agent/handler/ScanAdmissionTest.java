@@ -17,23 +17,27 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CitableText;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.item.FileItemDescriptor;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.item.ScmCitationVerifier;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.ScanDefinition;
+import de.tum.cit.aet.hephaestus.practices.review.admission.CandidateEvidenceVerifier;
+import de.tum.cit.aet.hephaestus.practices.review.admission.ReviewOutputService;
+import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
@@ -225,8 +229,18 @@ class ScanAdmissionTest extends BaseUnitTest {
 
     private void admit(ObjectNode candidate, List<ReadReceipt> receipts) {
         var files = new EvidenceFileReads(files(), new FabricLayout(root.toString()), mock(ReviewJobRepository.class));
-        var verifier = new CandidateEvidenceVerifier(files, catalogs, List.of(new ScmCitationVerifier(mapper)));
-        var service = new ReviewOutputService(assignments, verifier, results, mapper, files, catalogs, membership);
+        var verifier = new CandidateEvidenceVerifier(catalogs, List.of(new ScmCitationVerifier(mapper)));
+        var service = new ReviewJobOutput(
+                assignments,
+                files,
+                mapper,
+                new ReviewOutputService(
+                        verifier,
+                        results,
+                        mapper,
+                        catalogs,
+                        membership,
+                        new ItemDescriptorRegistry(List.of(new FileItemDescriptor()))));
         var assigned = assignment();
         var entry = new SubmittedResultDTO(
                 assigned.practiceSlug(), "2", assigned.version().value(), candidate, receipts);

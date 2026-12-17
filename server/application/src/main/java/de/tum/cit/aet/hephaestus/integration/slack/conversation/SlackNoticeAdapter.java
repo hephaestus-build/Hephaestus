@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.slack.onboarding.SlackOnboardingService;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -67,7 +68,7 @@ class SlackNoticeAdapter implements ActionAdapter {
                                 notice.channelId(), notice.threadTs(), notice.messageTs(), null),
                         blocks,
                         notice.text()),
-                false,
+                Set.of(),
                 1);
     }
 }

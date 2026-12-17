@@ -217,6 +217,51 @@ export const UnavailableSignInProvider = meta.story({
  * Outline connect CTA. Outline is configured but unlinked, so a dedicated row offers it — and with
  * TWO Outline instances configured, BOTH are offered, each named by its display name.
  */
+export const ConnectFigma = meta.story({
+	args: {
+		identities: [github],
+		providers: [{ registrationId: "figma", providerType: "FIGMA", displayName: "Figma" }],
+	},
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Connect Figma" }));
+		await expect(args.onLink).toHaveBeenCalledWith("figma");
+	},
+});
+
+export const OnlyFigma = meta.story({
+	args: {
+		identities: [{ id: 5, providerType: "FIGMA", subject: "private-subject" }],
+		providers: [],
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/This is your only sign-in method/u)).toBeVisible();
+		await expect(
+			canvas.queryByRole("button", { name: "Disconnect Figma account" }),
+		).not.toBeInTheDocument();
+	},
+});
+
+export const ConnectedFigma = meta.story({
+	args: {
+		identities: [
+			github,
+			{
+				id: 5,
+				providerType: "FIGMA",
+				subject: "private-subject",
+				linkedAt: new Date("2026-10-24T11:00:00Z"),
+			},
+		],
+		providers: [],
+	},
+	play: async ({ canvas }) => {
+		canvas.getByRole("button", { name: "Disconnect Figma account" });
+		canvas.getByText("Figma account");
+		canvas.getByText(/^Connected (?!accounts)/u);
+		await expect(canvas.queryByText("private-subject")).not.toBeInTheDocument();
+	},
+});
+
 export const OutlineConnectCTA = meta.story({
 	args: {
 		identities: [github, gitlab],

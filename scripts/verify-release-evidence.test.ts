@@ -13,6 +13,7 @@ import {
 	indexContainsSubject,
 	validateImageBundleInventory,
 	validateWebAppInventory,
+	requiresPlatformEvidence,
 	requiresSignedEvidence,
 	generationTime,
 	validateLicenseReport,
@@ -483,6 +484,15 @@ void it("signed evidence is required from the owned release boundary, including 
 	}
 	for (const tag of ["v0.86.2", "v0.86.2-rc.1", "v0.86.10", "v1.0.0"]) {
 		assert.equal(requiresSignedEvidence(tag), true);
+	}
+});
+
+void it("platform evidence is required from v1.0.0-rc.29, ordered by candidate number", () => {
+	for (const tag of ["v0.86.2", "v1.0.0-rc.3", "v1.0.0-rc.28"]) {
+		assert.equal(requiresPlatformEvidence(tag), false);
+	}
+	for (const tag of ["v1.0.0-rc.29", "v1.0.0-rc.100", "v1.0.0", "v1.0.1-rc.1", "v1.1.0"]) {
+		assert.equal(requiresPlatformEvidence(tag), true);
 	}
 });
 

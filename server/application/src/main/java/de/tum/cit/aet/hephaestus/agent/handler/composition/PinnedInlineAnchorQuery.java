@@ -13,6 +13,9 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 @ConditionalOnServerRole
 public class PinnedInlineAnchorQuery {
+    /** The change file that pins where a line note may sit, as staged evidence and a work-place handoff name it. */
+    public static final String CHANGE_PATH = "context/change.json";
+
     private final ReviewCompositionBasisRepository bases;
     private final ObjectMapper mapper;
 
@@ -20,10 +23,20 @@ public class PinnedInlineAnchorQuery {
         var retained = bases.findByWorkspaceIdAndJobId(job.getWorkspaceId(), job.getId())
                 .orElse(null);
         if (retained == null) return null;
-        var change = retained.getPayload().path("files").path("context/change.json");
+        var change = retained.getPayload().path("files").path(CHANGE_PATH);
         if (!change.isString()) return null;
         try {
-            return new PinnedInlineAnchors(mapper.readTree(Base64.getDecoder().decode(change.asString())));
+            return placement(Base64.getDecoder().decode(change.asString()));
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
+    /** The placement that a copied change file pins; null when the file is absent or unreadable. */
+    public @Nullable PinnedInlineAnchors placement(byte @Nullable [] change) {
+        if (change == null) return null;
+        try {
+            return new PinnedInlineAnchors(mapper.readTree(change));
         } catch (RuntimeException invalid) {
             return null;
         }

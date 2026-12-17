@@ -11,7 +11,10 @@ import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceStatusFixture;
+import java.util.Collection;
 import java.util.Set;
+import java.util.stream.Collectors;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /** Shared test fixtures for workspace + matching Connection rows. */
@@ -83,6 +86,36 @@ public final class WorkspaceTestFixtures {
         connection.setDisplayName(workspace.getAccountLogin());
         ReflectionTestUtils.setField(connection, "state", IntegrationState.ACTIVE);
         connectionRepository.save(connection);
+    }
+
+    /**
+     * Records a complete collaborator listing of every repository the workspace monitors, except {@code restricted},
+     * that names each current member with a role that reads code: Reporter on GitLab, read on GitHub. Member Activity
+     * reads only the repositories that every member may read (ADR 0125 decision 11). A member without an identity on a
+     * repository's provider gets no row, as at the provider. The test owns the rows and listing time of
+     * {@code restricted}.
+     */
+    public static void everyMemberReads(JdbcTemplate jdbc, long workspaceId, Collection<Long> restricted) {
+        String excluded = restricted.stream().map(String::valueOf).collect(Collectors.joining(",", "{", "}"));
+        jdbc.update("""
+                INSERT INTO repository_collaborator (repository_id, user_id, permission)
+                SELECT DISTINCT r.id, u.id, CASE p.type WHEN 'GITLAB' THEN 'TRIAGE' ELSE 'READ' END
+                FROM repository_to_monitor m
+                JOIN repository r ON r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
+                JOIN identity_provider p ON p.id = r.provider_id
+                JOIN membership reader ON reader.workspace_id = m.workspace_id AND reader.left_at IS NULL
+                JOIN identity i ON i.account_id = reader.account_id AND i.team_key = '' AND i.disabled_at IS NULL
+                    AND i.provider_id = r.provider_id
+                JOIN "user" u ON u.provider_id = i.provider_id AND CAST(u.native_id AS text) = i.provider_user_key
+                WHERE m.workspace_id = ? AND NOT (r.id = ANY (CAST(? AS bigint[])))
+                ON CONFLICT DO NOTHING
+                """, workspaceId, excluded);
+        jdbc.update("""
+                UPDATE repository r SET readers_listed_at = statement_timestamp()
+                FROM repository_to_monitor m
+                WHERE m.workspace_id = ? AND r.name_with_owner = m.name_with_owner AND r.native_id = m.native_id
+                  AND NOT (r.id = ANY (CAST(? AS bigint[])))
+                """, workspaceId, excluded);
     }
 
     /**

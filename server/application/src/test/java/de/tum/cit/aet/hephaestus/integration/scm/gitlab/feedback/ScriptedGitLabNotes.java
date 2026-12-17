@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -59,7 +60,10 @@ public final class ScriptedGitLabNotes {
     private record MergeRequest(String project, int iid) {}
 
     private final Map<MergeRequest, Map<String, Object>> readiness = new ConcurrentHashMap<>();
+    private final Map<MergeRequest, Long> restoreProjects = new ConcurrentHashMap<>();
     private final Map<Integer, String> heads = new ConcurrentHashMap<>();
+    private final Map<Integer, Long> requestIds = new ConcurrentHashMap<>();
+    private final Set<Integer> unnamedRequests = ConcurrentHashMap.newKeySet();
     private final Set<Integer> merged = ConcurrentHashMap.newKeySet();
     private final Set<Integer> deletedBranches = ConcurrentHashMap.newKeySet();
     private final Set<Integer> unreadableRepositories = ConcurrentHashMap.newKeySet();
@@ -82,6 +86,20 @@ public final class ScriptedGitLabNotes {
         else heads.put(iid, sha);
     }
 
+    /**
+     * Gives the merge request at this number its global ID, as the mirror row's native ID. A new request that takes a
+     * deleted one's number has another ID. Unset, the ID is the number.
+     */
+    public void mergeRequestId(int iid, long id) {
+        requestIds.put(iid, id);
+    }
+
+    /** GitLab answers the merge request at this number without its global ID, until it is named again. */
+    public void withholdMergeRequestId(int iid, boolean withheld) {
+        if (withheld) unnamedRequests.add(iid);
+        else unnamedRequests.remove(iid);
+    }
+
     public void readiness(
             String project,
             int iid,
@@ -91,6 +109,7 @@ public final class ScriptedGitLabNotes {
             String head,
             String targetBranch,
             @Nullable String base) {
+        mergeRequestId(iid, mergeRequestId);
         Map<String, Object> mergeRequest = new HashMap<>();
         mergeRequest.put("id", "gid://gitlab/MergeRequest/" + mergeRequestId);
         mergeRequest.put("state", "opened");
@@ -205,6 +224,34 @@ public final class ScriptedGitLabNotes {
 
     GitLabGraphQlClientProvider provider() {
         return provider;
+    }
+
+    public void restoreProject(String project, int iid, long projectId) {
+        restoreProjects.put(new MergeRequest(project, iid), projectId);
+    }
+
+    HttpGraphQlClient restoreClient() {
+        return ScriptedGraphQlClient.of(request -> {
+            int number = iid(request);
+            Long projectId = restoreProjects.get(new MergeRequest(request.text("project"), number));
+            if (projectId == null || !request.document().contains("query WorkDeliveryMarkerPage("))
+                return Mono.error(new IllegalArgumentException("Unscripted GitLab restore read"));
+            var nodes = threads.on(mergeRequest(number)).stream()
+                    .map(note -> {
+                        var node = new HashMap<String, @Nullable Object>();
+                        node.put("id", note.id());
+                        node.put("body", note.body());
+                        node.put("author", Map.of("id", BOT));
+                        node.put("discussion", Map.of("id", "gid://gitlab/Discussion/d" + number(note.id())));
+                        node.put("position", projected(positions.get(note.id())));
+                        return node;
+                    })
+                    .toList();
+            var notes = Map.of("nodes", nodes, "pageInfo", Map.of("hasPreviousPage", false));
+            var project = Map.of("id", "gid://gitlab/Project/" + projectId, "target", Map.of("notes", notes));
+            return Mono.just(
+                    GraphQlResponses.of(Map.of("currentUser", Map.of("id", BOT), "project", project), List.of()));
+        });
     }
 
     WebClient.Builder rest() {
@@ -404,20 +451,26 @@ public final class ScriptedGitLabNotes {
     private Mono<ClientGraphQlResponse> answer(Request request) {
         return switch (request.document()) {
             case "GetFeedbackMergeRequestHead" -> {
-                String head = heads.get(iid(request));
-                yield head == null
-                        ? Mono.error(new IllegalStateException("GitLab did not answer"))
-                        : threads.resolve(Map.of(
-                                "project.mergeRequest.diffHeadSha",
-                                head,
-                                "project.mergeRequest.state",
-                                merged.contains(iid(request)) ? "merged" : "opened",
-                                "project.mergeRequest.sourceBranchExists",
-                                !deletedBranches.contains(iid(request)),
-                                "project.mergeRequest.sourceBranch",
-                                "source-" + iid(request),
-                                "project.mergeRequest.sourceProject.fullPath",
-                                "group/project"));
+                int iid = iid(request);
+                String head = heads.get(iid);
+                if (head == null) yield Mono.error(new IllegalStateException("GitLab did not answer"));
+                var fields = new HashMap<String, Object>();
+                if (!unnamedRequests.contains(iid))
+                    fields.put(
+                            "project.mergeRequest.id",
+                            "gid://gitlab/MergeRequest/" + requestIds.getOrDefault(iid, (long) iid));
+                fields.putAll(Map.of(
+                        "project.mergeRequest.diffHeadSha",
+                        head,
+                        "project.mergeRequest.state",
+                        merged.contains(iid) ? "merged" : "opened",
+                        "project.mergeRequest.sourceBranchExists",
+                        !deletedBranches.contains(iid),
+                        "project.mergeRequest.sourceBranch",
+                        "source-" + iid,
+                        "project.mergeRequest.sourceProject.fullPath",
+                        "group/project"));
+                yield threads.resolve(fields);
             }
             case "GetFeedbackBranchHead" -> {
                 String ref = request.text("ref");

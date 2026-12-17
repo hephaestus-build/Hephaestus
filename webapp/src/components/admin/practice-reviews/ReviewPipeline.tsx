@@ -2,7 +2,7 @@ import { type LucideIcon, MessageSquareTextIcon, ScanSearchIcon, WorkflowIcon } 
 import type { ReactNode } from "react";
 
 import { cn } from "cn";
-import type { ReviewBucket, ReviewOverview } from "@/api/types.gen";
+import type { ReviewBucket, ReviewOverview, ReviewStatusCounts } from "@/api/types.gen";
 import { deltaPhrase } from "@/components/activity/activity-buckets";
 import { STALE } from "@/components/activity/activity-tones";
 import { BucketBars } from "@/components/activity/BucketBars";
@@ -10,6 +10,13 @@ import { InlineLink } from "@/components/common/InlineLink";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	exactCount,
+	REVIEW_FIGURE_WITHHELD,
+	shownFigure,
+	type ShownSum,
+	shownSum,
+} from "@/lib/small-counts";
 
 import { CardTitleLink } from "./CardTitleLink";
 import { OutcomeMix, type OutcomeMixProps } from "./OutcomeMix";
@@ -64,8 +71,9 @@ interface StageDef {
 	title: string;
 	icon: LucideIcon;
 	noun: (count: number) => string;
-	perBucket: (bucket: ReviewBucket) => number;
-	total: (overview: ReviewOverview) => number;
+	perBucket: (bucket: ReviewBucket) => number | null;
+	/** `null` where the server withholds the stage's whole split. */
+	total: (overview: ReviewOverview) => ShownSum | null;
 	slots: (overview: ReviewOverview, scope?: OutcomeScope) => OutcomeSlot[];
 	flags?: (overview: ReviewOverview, scope: OutcomeScope) => OutcomeMixProps["flags"];
 }
@@ -81,13 +89,13 @@ const STAGES: readonly StageDef[] = [
 		noun: (count) => (count === 1 ? "review" : "reviews"),
 		perBucket: (bucket) => bucket.reviews,
 		// Every review requested in the range, whether it has finished or not.
-		total: (overview) => slotsTotal(reviewSlots(overview.reviews)),
-		slots: (overview, scope) => reviewSlots(overview.reviews, scope).filter(isFinished),
+		total: ({ reviews }) => slotsTotal(reviewSlots(reviews)),
+		slots: ({ reviews }, scope) => reviewSlots(reviews, scope).filter(isFinished),
 		// Reviews not finished yet have no outcome to count: they come last in the row, quiet, and
 		// the page re-reads while any are there. How many run and wait right now is the queue's.
-		flags: (overview, scope) => ({
+		flags: ({ reviews }, scope) => ({
 			label: OUTCOME_LEGEND_LABELS.openReviews,
-			slots: [openReviewsSlot(overview, scope)],
+			slots: [openReviewsSlot(reviews, scope)],
 		}),
 	},
 	{
@@ -96,16 +104,21 @@ const STAGES: readonly StageDef[] = [
 		icon: ScanSearchIcon,
 		noun: (count) => (count === 1 ? "observation" : "observations"),
 		perBucket: (bucket) => bucket.results,
-		total: (overview) => slotsTotal(resultSlots(overview.results)),
-		slots: (overview, scope) =>
-			resultSlots(overview.results, scope).map((slot) => ({
-				...slot,
-				label: slot.def.label.toLowerCase(),
-			})),
-		flags: (overview, scope) => ({
-			label: OUTCOME_LEGEND_LABELS.checkedResults,
-			slots: [markedIncorrectSlot(overview.resultsMarkedIncorrect, scope)],
-		}),
+		total: ({ results }) => results && slotsTotal(resultSlots(results)),
+		slots: ({ results }, scope) =>
+			results
+				? resultSlots(results, scope).map((slot) => ({
+						...slot,
+						label: slot.def.label.toLowerCase(),
+					}))
+				: [],
+		flags: ({ results, resultsMarkedIncorrect }, scope) =>
+			results
+				? {
+						label: OUTCOME_LEGEND_LABELS.checkedResults,
+						slots: [markedIncorrectSlot(resultsMarkedIncorrect, scope)],
+					}
+				: undefined,
 	},
 	{
 		key: "feedback",
@@ -113,8 +126,8 @@ const STAGES: readonly StageDef[] = [
 		icon: MessageSquareTextIcon,
 		noun: (count) => (count === 1 ? "piece of feedback" : "pieces of feedback"),
 		perBucket: (bucket) => bucket.feedback,
-		total: (overview) => slotsTotal(overviewFeedbackSlots(overview.feedback)),
-		slots: (overview, scope) => overviewFeedbackSlots(overview.feedback, scope),
+		total: ({ feedback }) => feedback && slotsTotal(overviewFeedbackSlots(feedback)),
+		slots: ({ feedback }, scope) => (feedback ? overviewFeedbackSlots(feedback, scope) : []),
 	},
 ];
 
@@ -199,7 +212,13 @@ function StageTile({
 	if (previous.status === "error" || previous.status === "none") {
 		delta = undefined;
 	} else if (previous.status === "ready" && !stale) {
-		delta = deltaPhrase(total, stage.total(previous.period.overview), previousName);
+		// A change is only said between two whole totals.
+		const now = exactCount(total);
+		const before = exactCount(stage.total(previous.period.overview));
+		delta =
+			now === undefined || before === undefined
+				? undefined
+				: deltaPhrase(now, before, previousName);
 	}
 	return (
 		<Card size="sm" className="w-full">
@@ -236,6 +255,8 @@ function StageTile({
 							count: stage.perBucket(bucket),
 						}))}
 						bucket={overview.bucket}
+						utc
+						withheldLabel={REVIEW_FIGURE_WITHHELD}
 						span={{ from: overview.from, to: overview.to }}
 						name={stage.title}
 						fill={VOLUME_FILL}
@@ -247,12 +268,12 @@ function StageTile({
 }
 
 /** Reviews of the range not finished yet, queued or running, opening the Reviews table at them. */
-function openReviewsSlot(overview: ReviewOverview, scope: OutcomeScope): OutcomeSlot {
+function openReviewsSlot(reviews: ReviewStatusCounts, scope: OutcomeScope): OutcomeSlot {
 	return {
 		key: "open",
 		def: REVIEW_STATUS_DEFS.RUNNING,
 		label: "not finished yet",
-		count: overview.reviews.queued + overview.reviews.running,
+		...shownSum([reviews.queued, reviews.running].map(shownFigure)),
 		target: {
 			list: "reviews",
 			search: { ...scopeSearch(scope), status: ["QUEUED", "RUNNING"] },
@@ -269,9 +290,10 @@ function FailedShare({
 	scope: OutcomeScope;
 	workspaceSlug?: string;
 }) {
-	const { failed } = reviews;
-	const finished = finishedCount(reviews);
-	if (failed === 0) {
+	const failed = reviews.failed ?? undefined;
+	const finished = exactCount(finishedCount(reviews));
+	// A share needs both whole; a withheld count is already named in the legend.
+	if (failed === undefined || failed === 0 || finished === undefined) {
 		return null;
 	}
 	const share = shareOf(failed, finished);

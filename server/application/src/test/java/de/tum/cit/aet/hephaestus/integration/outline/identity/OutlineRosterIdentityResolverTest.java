@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.GitProviderRegistry;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccount;
 import de.tum.cit.aet.hephaestus.core.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
@@ -42,9 +43,9 @@ class OutlineRosterIdentityResolverTest extends BaseUnitTest {
         when(connections.findInWorkspace(7L, 21L)).thenReturn(Optional.of(connection));
         when(providers.resolveProviderId("OUTLINE", "https://wiki.example.com")).thenReturn(3L);
         when(people.ensureHuman(new PersonIdentity(3L, "creator", "team-a"), "Ada"))
-                .thenReturn(55L);
+                .thenReturn(new HumanAccount.Ensured(55L));
         when(people.ensureHuman(new PersonIdentity(3L, "editor", "team-a"), "Grace"))
-                .thenReturn(56L);
+                .thenReturn(new HumanAccount.Ensured(56L));
         var document = new OutlineDocument();
         document.setWorkspaceId(7L);
         document.setConnectionId(21L);

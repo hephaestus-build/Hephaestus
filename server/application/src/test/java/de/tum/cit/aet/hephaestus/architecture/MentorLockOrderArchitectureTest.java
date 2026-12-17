@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.TeamAttemptLease;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -105,7 +106,7 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                     .isLessThan(attempt.getAsInt());
         });
         // The rule is not vacuous: the claim, the renew, the control pass, prepare, the commit and the dispatch fence
-        // lock both, and so do the team's claim, renew and control pass.
+        // lock both, and so do the team's claim, renew, control pass, prepare, commit and read hold.
         var attempts = classes.get(MentorAttempts.class);
         var teamAttempts = classes.get(MentorTeamAttempts.class);
         assertThat(both)
@@ -137,6 +138,16 @@ class MentorLockOrderArchitectureTest extends HephaestusArchitectureTest {
                                 .getFullName(),
                         teamAttempts
                                 .getMethod("control", ReviewScope.Team.class, MentorRequest.Kind.class, int.class)
+                                .getFullName(),
+                        teamAttempts
+                                .getMethod("prepare", TeamAttemptLease.class)
+                                .getFullName(),
+                        teamAttempts
+                                .getMethod("commit", TeamAttemptLease.class, Outcome.class)
+                                .getFullName(),
+                        // The read hold's locks, which holdForRead and currentReview share.
+                        teamAttempts
+                                .getMethod("hold", TeamAttemptLease.class, Collection.class)
                                 .getFullName());
     }
 

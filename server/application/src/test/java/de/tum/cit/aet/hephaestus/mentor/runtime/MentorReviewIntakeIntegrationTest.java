@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
@@ -52,8 +53,11 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private PlatformTransactionManager transactions;
 
+    /** No team: the team pass would end other tests' team rows in the shared database. */
+    private final MentorTeamAttempts teamAttempts = mock(MentorTeamAttempts.class);
+
     @Autowired
-    private MentorTeamAttempts teamAttempts;
+    private MentorWorkPlaceAttempts placeAttempts;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -258,13 +262,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
     /** V8: an author who withdrew consent before intake gets no request. */
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "feedback_delivery_enabled = false",
-                "ai_choice = NULL, ai_choice_at = NULL",
-                "ai_choice = 'NO_AI'",
-                "status = 'UNCLAIMED'"
-            })
+    @ValueSource(strings = {"ai_choice = NULL, ai_choice_at = NULL", "ai_choice = 'NO_AI'", "status = 'UNCLAIMED'"})
     void shouldRecordAnAuthorWhoDoesNotConsent(String change) {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, "now()");
@@ -276,6 +274,21 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("disposition", "RECORDED")
                 .containsEntry("reason", "AUTHOR_NOT_CONSENTING");
         assertThat(requests(review)).isEmpty();
+    }
+
+    /** Comments on the work govern only the copy on the work. An author who turned them off still gets a request. */
+    @Test
+    void shouldOpenARequestForAnAuthorWhoTurnedOffCommentsOnTheWork() {
+        Sealed review = seeds.sealed("MENTOR");
+        UUID event = seeds.event(review, "now()");
+        owner.update("UPDATE account SET feedback_delivery_enabled = false WHERE id = ?", account);
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event))
+                .containsEntry("disposition", "OPENED")
+                .containsEntry("reason", null);
+        assertThat(requests(review)).hasSize(1);
     }
 
     /** V11: an author who left the workspace or is hidden in it before intake gets no request. */
@@ -351,12 +364,22 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         UUID event = seeds.event(review, "now() - interval '3 hours'");
 
         new MentorReviewPass(
-                        new MentorReviewProperties(false), intake, attempts, teamAttempts, new SimpleMeterRegistry())
+                        new MentorReviewProperties(false),
+                        intake,
+                        attempts,
+                        teamAttempts,
+                        placeAttempts,
+                        new SimpleMeterRegistry())
                 .run();
         assertThat(row("mentor_event", event)).containsEntry("disposition", "PENDING");
 
         new MentorReviewPass(
-                        new MentorReviewProperties(true), intake, attempts, teamAttempts, new SimpleMeterRegistry())
+                        new MentorReviewProperties(true),
+                        intake,
+                        attempts,
+                        teamAttempts,
+                        placeAttempts,
+                        new SimpleMeterRegistry())
                 .run();
         assertThat(row("mentor_event", event))
                 .containsEntry("disposition", "RECORDED")

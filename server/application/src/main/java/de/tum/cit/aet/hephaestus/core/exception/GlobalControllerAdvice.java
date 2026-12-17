@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.core.exception;
 
 import de.tum.cit.aet.hephaestus.core.audit.spi.ConfigAuditUnavailableException;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.core.tenancy.TenancyViolationException;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
@@ -72,6 +73,12 @@ public class GlobalControllerAdvice extends ResponseEntityExceptionHandler {
                 HttpStatus.SERVICE_UNAVAILABLE,
                 "Privacy change pending",
                 "The change is in effect. Try again after we can store the recovery record.");
+    }
+
+    @ExceptionHandler(HumanAccountRefusedException.class)
+    ProblemDetail handleHumanAccountRefused(HumanAccountRefusedException exception) {
+        return problem(
+                HttpStatus.CONFLICT, "Identity unavailable", exception.refusal().message());
     }
 
     @ExceptionHandler(InvalidInputException.class)

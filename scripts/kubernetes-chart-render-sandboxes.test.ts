@@ -1091,6 +1091,21 @@ await test("external services and disabled sandboxes have no disruption budget",
 	);
 });
 
+// A conversation uses this same template regardless of the turn's grant. No workspace or repository cache is mounted.
+function assertSandboxStorage(pod: unknown, agent: unknown) {
+	// The image is read-only: the sandbox writes only to /workspace and /tmp, each bounded by the kind's disk limit.
+	assert.equal(get(agent, "securityContext", "readOnlyRootFilesystem"), true);
+	const disk = get(agent, "resources", "limits", "ephemeral-storage");
+	assert.deepEqual(get(pod, "volumes"), [
+		{ name: "workspace", emptyDir: { sizeLimit: disk } },
+		{ name: "tmp", emptyDir: { sizeLimit: disk } },
+	]);
+	assert.deepEqual(get(agent, "volumeMounts"), [
+		{ name: "workspace", mountPath: "/workspace" },
+		{ name: "tmp", mountPath: "/tmp" },
+	]);
+}
+
 await test("each sandbox kind has a cold-start template of one container, behind the namespace's own policies", () => {
 	const runc = rendered([...layersFor("small"), sandboxLayer]);
 	const templates = templatesOf(runc);
@@ -1126,17 +1141,7 @@ await test("each sandbox kind has a cold-start template of one container, behind
 		assert.equal(others.length, 0);
 		assert.equal(get(agent, "securityContext", "allowPrivilegeEscalation"), false);
 		assert.deepEqual(get(agent, "securityContext", "capabilities", "drop"), ["ALL"]);
-		// The image is read-only: the sandbox writes only to /workspace and /tmp, each bounded by the kind's disk limit.
-		assert.equal(get(agent, "securityContext", "readOnlyRootFilesystem"), true);
-		const disk = get(agent, "resources", "limits", "ephemeral-storage");
-		assert.deepEqual(get(pod, "volumes"), [
-			{ name: "workspace", emptyDir: { sizeLimit: disk } },
-			{ name: "tmp", emptyDir: { sizeLimit: disk } },
-		]);
-		assert.deepEqual(get(agent, "volumeMounts"), [
-			{ name: "workspace", mountPath: "/workspace" },
-			{ name: "tmp", mountPath: "/tmp" },
-		]);
+		assertSandboxStorage(pod, agent);
 		// HOME is writable: it is on /tmp.
 		const variable = (name: string) =>
 			get(
@@ -1162,6 +1167,7 @@ await test("each sandbox kind has a cold-start template of one container, behind
 	for (const template of templatesOf(gvisor)) {
 		const pod = get(template, "spec", "podTemplate", "spec");
 		assert.equal(get(pod, "runtimeClassName"), "gvisor");
+		assertSandboxStorage(pod, list(get(pod, "containers"))[0]);
 		// gVisor does not support user namespaces (google/gvisor#13303).
 		assert.equal(get(pod, "hostUsers"), undefined);
 		// gVisor ignores the sysctl; the sandbox nodes drop ICMP echo requests instead.

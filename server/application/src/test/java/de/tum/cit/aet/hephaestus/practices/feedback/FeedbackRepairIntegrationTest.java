@@ -7,10 +7,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.FeedbackRetentionProperties;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.settings.spi.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.FeedbackOwnCopyEditor;
@@ -26,11 +29,13 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepairStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -48,7 +53,23 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     @Autowired
     PersonDataWriteFence privacy;
 
+    @Autowired
+    FeedbackCopiedIdentities copiedIdentities;
+
+    @Autowired
+    FeedbackCopiedIdentityRepository copiedRows;
+
+    @Autowired
+    FeedbackRetentionProperties retention;
+
     private boolean readbackUnavailable;
+    private boolean movedByProvider;
+
+    /** Runs once, at the start of the next provider read. */
+    private @Nullable Runnable duringRead;
+
+    /** Where the provider shows an anchored note; {@code null} while it is where Hephaestus placed it. */
+    private @Nullable FeedbackAnchor movedTo;
 
     @Test
     void shouldKeepImmutableWordsAndEditTheSameProviderObjectWithOneNotification() {
@@ -89,6 +110,61 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 assertThat(copy.renderedBody()).contains("Provider rendered");
             });
         });
+    }
+
+    @Test
+    void shouldNameThePeopleOfTheCorrectedPieceOnItsEdit() {
+        var first = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var second = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
+        store.prepareAll(workspace.getId(), reviewId, List.of(draft(false).withCopiedPeople(List.of(first))));
+        transport(false).sender().send(workspace.getId(), feedbackId);
+
+        UUID revision = edit(changed("Cover the exception path.").withCopiedPeople(List.of(second)));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(feedbackId, revision)))
+                .hasEntrySatisfying(feedbackId, people -> assertThat(people).containsExactly(first))
+                .hasEntrySatisfying(revision, people -> assertThat(people).containsExactlyInAnyOrder(first, second));
+        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
+                .isTrue();
+    }
+
+    /**
+     * The edit can keep words of a person whom neither record names, so its record stays incomplete. It still names the
+     * people of the corrected piece and those whom it read, also when no receipt of the review's jobs names them any more.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCarryTheKnownPeopleOnAnEditWhenSomePeopleAreNotKnown(boolean correctedIsRecorded) {
+        var corrected = new PersonCopyIdentity("GITHUB", "https://github.com", "71", null);
+        var read = new PersonCopyIdentity("GITHUB", "https://github.com", "72", null);
+        store.prepareAll(
+                workspace.getId(),
+                reviewId,
+                List.of(draft(false).withCopiedPeople(correctedIsRecorded ? List.of(corrected) : null)));
+        if (!correctedIsRecorded)
+            // A person whom a receipt named when the corrected piece was prepared; no receipt names them now.
+            copiedRows.saveAndFlush(
+                    FeedbackCopiedIdentity.of(feedback.findById(feedbackId).orElseThrow(), corrected));
+        transport(false).sender().send(workspace.getId(), feedbackId);
+
+        UUID revision =
+                edit(changed("Cover the exception path.").withCopiedPeople(correctedIsRecorded ? null : List.of(read)));
+
+        assertThat(copiedIdentities.recorded(workspace.getId(), List.of(revision)))
+                .hasEntrySatisfying(
+                        revision,
+                        people -> assertThat(people)
+                                .containsExactlyInAnyOrderElementsOf(
+                                        correctedIsRecorded ? List.of(corrected) : List.of(corrected, read)));
+        assertThat(feedback.findById(revision).orElseThrow().isCopiedIdentitiesRecorded())
+                .isFalse();
+    }
+
+    private UUID edit(FeedbackDraft proposal) {
+        return repairs.prepare(proposal, feedbackId, "checked-one")
+                .pieces()
+                .getFirst()
+                .feedbackId();
     }
 
     @Test
@@ -260,14 +336,14 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 workspace.getId(),
                 revision,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.physical.get(UUID.fromString(ref))).contains("withdrawn");
         store.decide(
                 workspace.getId(),
                 revision,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore the current guidance.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.RESTORE, null, "Restore the current guidance."));
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.physical.get(UUID.fromString(ref))).isEqualTo("Cover the exception path.");
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
@@ -291,7 +367,7 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 workspace.getId(),
                 feedbackId,
                 developerId,
-                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance.", null));
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
         assertThat(visibility.withdrawn(workspace.getId(), revision)).isTrue();
         transport.sender().send(workspace.getId(), revision);
         assertThat(provider.updates).isZero();
@@ -302,8 +378,470 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 .isNull();
     }
 
+    /**
+     * ADR 0184 rule 5: once the first version of a note is past the retention period, a review no longer edits it. The
+     * edit check refuses, so the composer posts new feedback, and the posted note stays as it was.
+     */
+    @Test
+    void shouldRefuseANewQuietEditOnceTheLineageIsPastRetention() {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        pastRetention(feedbackId);
+
+        assertThatThrownBy(() -> repairs.check(changed("Cover the exception path."), feedbackId, "closed"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("past the retention period");
+        assertThatThrownBy(() -> repairs.prepare(changed("Cover the exception path."), feedbackId, "closed"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("past the retention period");
+        assertThat(provider.updates).isZero();
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+    }
+
+    /**
+     * An edit decided before the lineage closed and sent after it (approve-first) is not sent. It records its own
+     * reason, not a delivery failure, and the provider keeps the posted words.
+     */
+    @Test
+    void shouldWithholdAnEditSentAfterTheLineageClosed() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "late-send")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        pastRetention(feedbackId);
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(provider.updates).isZero();
+        assertThat(feedback.findById(revision).orElseThrow().getStopReason())
+                .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .allSatisfy(copy -> assertThat(copy.getWriteStartedAt()).isNull());
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+    }
+
+    /**
+     * A write that started before the lineage closed may already be on the provider. Its retry and receipt record it,
+     * so no post is lost track of; the bound counts this confirm time.
+     */
+    @Test
+    void shouldRecordAnEditWhoseWriteStartedBeforeTheLineageClosed() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "started-write")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.updateFailure = Failure.AFTER_CREATE;
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                        .getFirst()
+                        .getState())
+                .isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        pastRetention(feedbackId);
+        ActionTestSupport.due(jdbc, executionLane(revision));
+        provider.updateFailure = Failure.NONE;
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                        .getFirst()
+                        .getState())
+                .isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(feedback.findById(revision).orElseThrow().getStopReason())
+                .isNotEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /** A replay of an edit that was accepted before the lineage closed is no new edit, and the check returns it again. */
+    @Test
+    void shouldReplayAnAcceptedEditAfterTheLineageClosed() {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        var proposal = changed("Cover the exception path.");
+        var receipt = repairs.prepare(proposal, feedbackId, "accepted");
+        pastRetention(feedbackId);
+
+        assertThat(repairs.prepare(proposal, feedbackId, "accepted")).isEqualTo(receipt);
+    }
+
+    /**
+     * The cutoff passes between two writes of one edit. The summary, already fenced, is written and recorded; the line
+     * note is not written into the closed lineage, and records why.
+     */
+    @Test
+    void shouldWriteNoFurtherCopyOnceTheLineageClosesDuringAnEdit() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID note = children().get(1).getId();
+        String posted = provider.physical.get(note);
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "two-copies")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.duringWrite = () -> pastRetention(feedbackId);
+
+        transport.sender().send(workspace.getId(), revision);
+
+        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
+        assertThat(edited.getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(edited.get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(edited.get(1).getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+        assertThat(edited.get(1).getWriteStartedAt()).isNull();
+        assertThat(provider.physical.get(note)).isEqualTo(posted);
+        // The edited summary is on the work, so the row is delivered; the withheld note carries the reason.
+        assertThat(feedback.findById(revision).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
+    }
+
+    /**
+     * A write proven absent may be written again. Once the lineage closed, that retry is a new write, so it is not
+     * sent. The cutoff passes after the editor's own check, so the write fence decides.
+     */
+    @Test
+    void shouldNotRetryAnAbsentEditOnceTheLineageClosed() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID original = children().getFirst().getId();
+        String posted = provider.physical.get(original);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "absent-retry")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.duringWrite = () -> provider.physical.remove(original);
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getWriteStartedAt()).isNotNull();
+                    assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+                });
+        provider.physical.put(original, posted);
+        store.retry(workspace.getId(), revision, developerId);
+        duringRead = () -> pastRetention(feedbackId);
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(provider.updates).isEqualTo(1);
+        assertThat(provider.physical.get(original)).isEqualTo(posted);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED));
+        assertThat(feedback.findById(revision).orElseThrow().getStopReason())
+                .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /**
+     * The closed lineage decides before the provider is read. A comment that is gone would otherwise withhold the edit
+     * as unconfirmed delivery, which is not why it stops.
+     */
+    @Test
+    void shouldRecordTheClosedLineageBeforeTheProviderIsRead() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "preflight")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.physical.clear();
+        pastRetention(feedbackId);
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED));
+        assertThat(feedback.findById(revision).orElseThrow().getStopReason())
+                .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /**
+     * The lineage closes by its oldest revision, not by the one the edit targets: a recent revision whose first version
+     * is past retention is closed too.
+     */
+    @Test
+    void shouldCloseALineageByItsOldestRevision() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID first = repairs.prepare(changed("Cover the exception path."), feedbackId, "first")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        transport.sender().send(workspace.getId(), first);
+        UUID second = repairs.prepare(changed("Cover the timeout path."), first, "second")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        assertThat(visibility.closedToEdits(workspace.getId(), second)).isFalse();
+        pastRetention(feedbackId);
+
+        assertThat(visibility.closedToEdits(workspace.getId(), first)).isTrue();
+        assertThatThrownBy(() -> repairs.check(changed("Cover the null path."), first, "third"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("past the retention period");
+        transport.sender().send(workspace.getId(), second);
+        assertThat(feedback.findById(second).orElseThrow().getStopReason())
+                .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+        assertThat(provider.updates).isEqualTo(1);
+    }
+
+    /**
+     * Only a quiet edit continues a lineage. A row that replaces an old one without editing it starts its own, so the
+     * old date does not close it.
+     */
+    @Test
+    void shouldNotCloseARowThatReplacesWithoutEditing() {
+        prepare(false);
+        transport(false).sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "not-an-edit")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        jdbc.update(
+                "UPDATE feedback SET composition = composition - 'editOf' WHERE workspace_id = ? AND id = ?",
+                workspace.getId(),
+                revision);
+        pastRetention(feedbackId);
+
+        assertThat(visibility.closedToEdits(workspace.getId(), revision)).isFalse();
+        assertThat(visibility.closedToEdits(workspace.getId(), feedbackId)).isTrue();
+    }
+
+    /**
+     * Retention or a person's erasure can delete a revision's predecessor. The revision keeps its {@code editOf}, but
+     * the foreign key clears {@code replaces_id}, so the lineage start is lost. The lineage then counts as closed, also
+     * while the revision itself is recent.
+     */
+    @Test
+    void shouldCloseALineageWhosePredecessorWasDeleted() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "cut")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(visibility.closedToEdits(workspace.getId(), revision)).isFalse();
+
+        // As retention or an erasure does: the predecessor's own rows go with it, and the foreign key cuts the chain.
+        jdbc.update("DELETE FROM feedback WHERE workspace_id = ? AND id = ?", workspace.getId(), feedbackId);
+        assertThat(jdbc.queryForObject(
+                        "SELECT replaces_id FROM feedback WHERE workspace_id = ? AND id = ?",
+                        UUID.class,
+                        workspace.getId(),
+                        revision))
+                .isNull();
+
+        assertThat(visibility.closedToEdits(workspace.getId(), revision)).isTrue();
+        assertThatThrownBy(() -> repairs.check(changed("Cover the timeout path."), revision, "after-cut"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("past the retention period");
+    }
+
+    /**
+     * The summary's write is proven absent, then the cutoff passes before the line note's fence. Neither copy is on the
+     * provider, so the edit ends withheld for the closed lineage, not failed: a retry would be a new write.
+     */
+    @Test
+    void shouldWithholdAnAbsentCopyOnceTheLineageClosesDuringAnEdit() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID summary = children().getFirst().getId();
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "absent-then-closed")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.duringWrite = () -> {
+            provider.physical.remove(summary);
+            duringRead = () -> pastRetention(feedbackId);
+        };
+
+        transport.sender().send(workspace.getId(), revision);
+
+        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
+        assertThat(edited).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+            assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+        });
+        assertThat(edited.getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        assertThat(edited.get(1).getWriteStartedAt()).isNull();
+        var row = feedback.findById(revision).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /**
+     * The cutoff passes while the summary is written, and the line note is gone from the provider. The note stops
+     * because the lineage closed, which the editor checks again before it reads the note.
+     */
+    @Test
+    void shouldCheckTheLineageAgainForEachCopyOfAnEdit() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID note = children().get(1).getId();
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "gone-note")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        provider.duringWrite = () -> {
+            pastRetention(feedbackId);
+            provider.physical.remove(note);
+        };
+
+        transport.sender().send(workspace.getId(), revision);
+
+        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision);
+        assertThat(edited.getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(edited.get(1).getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+        assertThat(edited.get(1).getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /**
+     * The cutoff passes while the provider is read, and the comment is gone. No edit follows because the lineage
+     * closed, so that is the recorded reason, not unconfirmed delivery.
+     */
+    @Test
+    void shouldRecordTheClosedLineageWhenTheCutoffPassesDuringTheRead() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "closed-during-read")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        duringRead = () -> {
+            pastRetention(feedbackId);
+            provider.physical.clear();
+        };
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(provider.updates).isZero();
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+                });
+        assertThat(feedback.findById(revision).orElseThrow().getStopReason())
+                .isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    @Test
+    void shouldEditAndWithdrawAnOutdatedNoteWithAConfirmedProviderMoveWithoutPostingAgain() {
+        prepare(true);
+        movedByProvider = true;
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var posted = children().get(1);
+        var readback = repairs.status(workspace.getId(), reviewId).copies().get(1);
+        assertThat(readback.status()).isEqualTo(CopyReadback.Status.MOVED_BY_PROVIDER);
+        assertThat(readback.outdated()).isTrue();
+
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "moved-note")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        transport.sender().send(workspace.getId(), revision);
+        var edited = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                .get(1);
+        assertThat(edited.getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(edited.getExternalRef()).isEqualTo(posted.getExternalRef());
+
+        store.decide(
+                workspace.getId(),
+                revision,
+                developerId,
+                new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this guidance."));
+        transport.sender().send(workspace.getId(), revision);
+        assertThat(provider.retracted).contains(edited.getId());
+        assertThat(provider.noteCreates).isEqualTo(1);
+    }
+
+    /** The provider shows the note's range from another first line. The edit would change a note that moved. */
+    @Test
+    void shouldNotEditANoteWhoseRangeStartsOnAnotherLine() {
+        prepare(true);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        var posted = children().get(1);
+        UUID revision = repairs.prepare(changed("Cover the exception path.", true), feedbackId, "moved-start")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        movedTo = new FeedbackAnchor(
+                Objects.requireNonNull(posted.getPath()),
+                Objects.requireNonNull(posted.getStartLine()) - 1,
+                posted.getEndLine(),
+                posted.getSide());
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision)
+                        .get(1))
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.DELIVERY_UNCONFIRMED);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+    }
+
+    /**
+     * Retention deletes the predecessor before the edit's first write. The edit writes nothing and ends withheld for
+     * the closed lineage, not failed.
+     */
+    @Test
+    void shouldWithholdAnEditWhosePredecessorWasDeletedBeforeItsWrite() {
+        prepare(false);
+        var transport = transport(false);
+        transport.sender().send(workspace.getId(), feedbackId);
+        UUID revision = repairs.prepare(changed("Cover the exception path."), feedbackId, "deleted-before-write")
+                .pieces()
+                .getFirst()
+                .feedbackId();
+        jdbc.update("DELETE FROM feedback WHERE workspace_id = ? AND id = ?", workspace.getId(), feedbackId);
+
+        transport.sender().send(workspace.getId(), revision);
+
+        assertThat(provider.updates).isZero();
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspace.getId(), revision))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+                    assertThat(copy.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+                    assertThat(copy.getWriteStartedAt()).isNull();
+                });
+        var row = feedback.findById(revision).orElseThrow();
+        assertThat(row.getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(row.getStopReason()).isEqualTo(FeedbackStopReason.LINEAGE_CLOSED);
+    }
+
+    /** Moves the revision's dates one day past the retention cutoff that deletes feedback. */
+    private void pastRetention(UUID id) {
+        jdbc.update(
+                "UPDATE feedback SET created_at = now() - CAST(? AS interval), delivered_at = now() - CAST(? AS interval)"
+                        + " WHERE workspace_id = ? AND id = ?",
+                retention.feedbackRetention().plusDays(1).toString(),
+                retention.feedbackRetention().plusDays(1).toString(),
+                workspace.getId(),
+                id);
+    }
+
     private FeedbackDraft changed(String words) {
-        var draft = draft(false);
+        return changed(words, false);
+    }
+
+    private FeedbackDraft changed(String words, boolean note) {
+        var draft = draft(note);
         return new FeedbackDraft(
                 draft.id(),
                 draft.workspaceId(),
@@ -328,6 +866,9 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         when(reader.kind()).thenReturn(IntegrationKind.GITHUB);
         when(reader.read(any(), any())).thenAnswer(call -> {
             List<CopyReadRequest> requested = call.getArgument(1);
+            var hook = duringRead;
+            duringRead = null;
+            if (hook != null) hook.run();
             return requested.stream()
                     .map(copy -> {
                         if (readbackUnavailable) throw new IllegalStateException("Provider unavailable");
@@ -337,14 +878,15 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                         if (body == null) return CopyReadback.refused(copy.copyId(), CopyReadback.Status.GONE);
                         if (!copy.writeMarker().equals(provider.markers.get(external)))
                             return CopyReadback.refused(copy.copyId(), CopyReadback.Status.NOT_OWNED);
+                        boolean moved = movedByProvider && copy.anchor() != null;
                         return new CopyReadback(
                                 copy.copyId(),
-                                CopyReadback.Status.FOUND,
+                                moved ? CopyReadback.Status.MOVED_BY_PROVIDER : CopyReadback.Status.FOUND,
                                 body + "\n" + provider.markers.get(external),
                                 "<p>Provider rendered: " + body + "</p>",
-                                null,
+                                copy.anchor() == null || movedTo == null ? copy.anchor() : movedTo,
                                 false,
-                                false);
+                                moved);
                     })
                     .toList();
         });
@@ -369,12 +911,13 @@ class FeedbackRepairIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 List.of(provider),
                 List.of(provider),
                 transactions,
+                visibility,
                 Clock.systemUTC());
         var sender = new FeedbackSendService(
                 transactions,
                 targets,
                 List.of(provider),
-                new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), transactions),
+                new PostedCopyCorrector(copies, visibility, List.of(provider), List.of(provider), corrections),
                 new FeedbackReadbackMeters(new SimpleMeterRegistry()),
                 readback,
                 editor,

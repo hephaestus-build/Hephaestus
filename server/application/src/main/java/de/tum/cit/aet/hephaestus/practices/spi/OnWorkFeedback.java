@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.spi;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -20,6 +21,9 @@ public interface OnWorkFeedback {
 
     /** Whether a newer review of the review's item, not a trial, has sealed: its feedback speaks for the work now. */
     boolean superseded(long workspaceId, UUID reviewId);
+
+    /** The review's status, read without a lock; empty when the review is gone. */
+    Optional<ReviewStatus> status(long workspaceId, UUID reviewId);
 
     /**
      * Prepares the package.

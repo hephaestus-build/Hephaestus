@@ -17,12 +17,6 @@ public class TeamFeedbackService implements TeamFeedbackPort {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean tryHoldReview(long workspaceId, UUID reviewId) {
-        return feedback.tryHoldReview(workspaceId, reviewId).isPresent();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
     public void delivered(long workspaceId, UUID reviewId) {
         record(workspaceId, reviewId, TeamFeedbackState.DELIVERED, null);
     }

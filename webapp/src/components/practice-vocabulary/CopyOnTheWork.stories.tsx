@@ -5,7 +5,7 @@ import preview from "#.storybook/preview";
 import type { ItemRef } from "@/api/types.gen";
 import { hoursBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 
-import type { CopyCommandOutcome } from "./copy-commands";
+import type { CopyCommandOutcome, CopyCommands } from "./copy-commands";
 import type {
 	CopyOnTheWork as CopyOnTheWorkData,
 	CopyProblem,
@@ -21,6 +21,9 @@ const ITEM: ItemRef = {
 	provider: "GITHUB",
 	url: "https://github.com/acme/shop/pull/42",
 };
+
+/** The server's digest of the card; a confirmation sends back the one its preview showed. */
+const REVISION = "rev-1";
 
 const WORDS: CopyWords = {
 	summary: "The tests cover the new refund path. **One case is missing:** a refund of zero.",
@@ -53,6 +56,7 @@ const PROBLEMS = [ZERO_REFUND, REASON_DOCS];
 
 function postedCopy() {
 	return {
+		revision: REVISION,
 		copyState: "POSTED",
 		item: ITEM,
 		postedAt: hoursBefore(3),
@@ -65,7 +69,8 @@ function postedCopy() {
 			},
 		],
 		problems: PROBLEMS.slice(0, 1),
-	} as const satisfies Omit<Extract<CopyOnTheWorkData, { copyState: "POSTED" }>, never>;
+	} as const satisfies Extract<CopyOnTheWorkData, { copyState: "POSTED" }> &
+		Pick<CopyCommands, "revision">;
 }
 
 /** The preview opens in a portal outside the story's canvas. */
@@ -82,7 +87,10 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
 	args: {
-		state: { status: "ready", copy: { allowedCommands: [], copyState: "NONE", item: ITEM } },
+		state: {
+			status: "ready",
+			copy: { revision: REVISION, allowedCommands: [], copyState: "NONE", item: ITEM },
+		},
 		onConfirm: fn(),
 	},
 });
@@ -100,6 +108,7 @@ export const Writing = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "PENDING",
 				item: ITEM,
@@ -120,6 +129,7 @@ export const Staged = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "STAGED",
 				item: ITEM,
@@ -130,6 +140,10 @@ export const Staged = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
+		// The deadline is for the start of the write, so the card promises no time for the post.
+		await expect(
+			canvas.getByText(/^If posting has not started by .+, the copy is not posted\.$/u),
+		).toBeVisible();
 		await expect(await canvas.findByText(/A refund of zero passes this check/u)).toBeVisible();
 		await expect(canvas.getByText("src/refunds/RefundService.java, lines 40 to 48")).toBeVisible();
 		await expect(canvas.getByText("docs/refunds.md")).toBeVisible();
@@ -138,13 +152,15 @@ export const Staged = meta.story({
 	},
 });
 
-export const AwaitingApproval = meta.story({
+/** A staged copy whose send has no deadline names no time. */
+export const StagedWithoutDeadline = meta.story({
 	args: {
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
-				copyState: "AWAITING_APPROVAL",
+				copyState: "STAGED",
 				item: ITEM,
 				words: WORDS,
 				problems: [],
@@ -152,8 +168,50 @@ export const AwaitingApproval = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("The copy waits for an admin to approve it.")).toBeVisible();
-		await expect(canvas.queryByText("Problems in the copy")).toBeNull();
+		await expect(
+			canvas.getByText(/^The copy is ready\. Hephaestus posts it on the work\./u),
+		).toBeVisible();
+		await expect(canvas.queryByText(/has not started by/u)).toBeNull();
+	},
+});
+
+/** A copy whose notes say everything has no summary, and shows its notes alone. */
+export const WordsWithoutSummary = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: [],
+				copyState: "STAGED",
+				item: ITEM,
+				words: { notes: WORDS.notes },
+				problems: [],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText(/A refund of zero passes this check/u)).toBeVisible();
+		await expect(canvas.queryByText(/One case is missing/u)).toBeNull();
+	},
+});
+
+/**
+ * A state that this build does not know, such as one that a newer server sends. The card says only
+ * that it cannot show it, and claims nothing about the copy.
+ */
+export const UnknownState = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: { revision: REVISION, allowedCommands: [], copyState: "UNKNOWN", item: ITEM },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("The copy on the work has a state that this page cannot show."),
+		).toBeVisible();
+		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });
 
@@ -162,6 +220,7 @@ export const Posting = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "POSTING",
 				item: ITEM,
@@ -180,6 +239,7 @@ export const Posted = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "POSTED",
 				item: ITEM,
@@ -210,6 +270,7 @@ export const NotConfirmed = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "READBACK_FAILED",
 				item: ITEM,
@@ -230,6 +291,7 @@ export const WithdrawnByYou = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "WITHDRAWN",
 				item: ITEM,
@@ -250,6 +312,7 @@ export const WithdrawnByAdmin = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "WITHDRAWN",
 				item: ITEM,
@@ -270,6 +333,7 @@ export const DeadlinePassed = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "DEADLINE_PASSED",
 				item: ITEM,
@@ -290,6 +354,7 @@ export const DeadlinePassedUnwritten = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "DEADLINE_PASSED",
 				item: ITEM,
@@ -309,6 +374,7 @@ export const Withheld = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "WITHHELD",
 				item: ITEM,
@@ -327,6 +393,7 @@ export const WithheldOtherReason = meta.story({
 		state: {
 			status: "ready",
 			copy: {
+				revision: REVISION,
 				allowedCommands: [],
 				copyState: "WITHHELD",
 				item: ITEM,
@@ -343,7 +410,7 @@ export const WithheldOtherReason = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Copy on the work")).toBeVisible();
+		await expect(canvas.getByRole("region", { name: "Copy on the work" })).toBeVisible();
 		await expect(canvas.queryByText(/the work\./u)).toBeNull();
 	},
 });
@@ -385,11 +452,111 @@ export const Withdraw = meta.story({
 		const dialog = await screenDialog("Withdraw the copy from the work?");
 		await expect(dialog.getByText("1 copy on #42.")).toBeVisible();
 		await expect(dialog.getByText(/Your practice page keeps this feedback\.$/u)).toBeVisible();
-		await expect(dialog.getByText("Later, you can post the same words again.")).toBeVisible();
+		await expect(
+			dialog.getByText(
+				"Later, you may be able to post the same words again. The card shows it when you can.",
+			),
+		).toBeVisible();
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "WITHDRAW" });
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "WITHDRAW" }, REVISION);
+	},
+});
+
+/**
+ * The card shows only its copy, because the page no longer shows the feedback. The person took the
+ * copy off the work; the section says when, and nothing of the page keeping the feedback.
+ */
+export const CopyOnlyWithdrawn = meta.story({
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: ["POST_EXACT"],
+				copyState: "WITHDRAWN",
+				item: ITEM,
+				words: { notes: [] },
+				withdrawnAt: hoursBefore(2),
+				withdrawnBy: "PERSON",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("You took the copy off the work.")).toBeVisible();
+		await expect(canvas.getByText(/Taken off .+\.$/u)).toBeVisible();
+		await expect(canvas.queryByText(/practice page keeps/u)).toBeNull();
+	},
+});
+
+/**
+ * Put the copy back from a card that shows only its copy. The person never read the words on this
+ * card, so the button and its preview speak of the copy, not of words.
+ */
+export const CopyOnlyPutBack = meta.story({
+	args: CopyOnlyWithdrawn.input.args,
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.queryByRole("button", { name: "Post these exact words" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Put the copy back on the work" }));
+		const dialog = await screenDialog("Put the copy back on the work?");
+		await expect(
+			dialog.getByText(
+				"Hephaestus posts the same copy on the work again. The card shows whether it is on it.",
+			),
+		).toBeVisible();
+		await expect(dialog.queryByText(/words/u)).toBeNull();
+		await userEvent.click(dialog.getByRole("button", { name: "Put the copy back on the work" }));
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" }, REVISION);
+	},
+});
+
+/** While the copy goes back on the work, a card that shows only its copy says so without speaking of words. */
+export const CopyOnlyPuttingBack = meta.story({
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: {
+				revision: REVISION,
+				allowedCommands: [],
+				pendingCommand: { command: "POST_EXACT" },
+				copyState: "WITHDRAWN",
+				item: ITEM,
+				words: { notes: [] },
+				withdrawnAt: hoursBefore(2),
+				withdrawnBy: "PERSON",
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent(
+			"Putting the copy back on the work…",
+		);
+		await expect(canvas.queryByText(/words/u)).toBeNull();
+		await expect(
+			canvas.queryByRole("button", { name: "Put the copy back on the work" }),
+		).toBeNull();
+	},
+});
+
+/** Withdraw from a card that shows only its copy: the preview says what leaves the work, and nothing of the page. */
+export const CopyOnlyWithdraw = meta.story({
+	args: {
+		copyOnly: true,
+		state: {
+			status: "ready",
+			copy: { ...postedCopy(), problems: [], allowedCommands: ["WITHDRAW"] },
+		},
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Withdraw" }));
+		const dialog = await screenDialog("Withdraw the copy from the work?");
+		await expect(dialog.getByText("These copies are removed from the work.")).toBeVisible();
+		await expect(dialog.queryByText(/practice page keeps/u)).toBeNull();
+		await userEvent.click(dialog.getByRole("button", { name: "Withdraw" }));
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "WITHDRAW" }, REVISION);
 	},
 });
 
@@ -403,6 +570,7 @@ export const PostExactWords = meta.story({
 				item: ITEM,
 				composed: true,
 				words: WORDS,
+				revision: REVISION,
 				allowedCommands: ["POST_EXACT", "REQUEST_NEW_COPY"],
 			},
 		},
@@ -416,10 +584,12 @@ export const PostExactWords = meta.story({
 				"Hephaestus posts exactly these words on the work. The card shows whether they are on it.",
 			),
 		).toBeVisible();
-		await expect(dialog.getByText("Later, you can withdraw them.")).toBeVisible();
+		await expect(
+			dialog.getByText("Later, you may be able to withdraw them. The card shows it when you can."),
+		).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Post these exact words" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" });
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "POST_EXACT" }, REVISION);
 	},
 });
 
@@ -431,6 +601,7 @@ export const RequestNewCopy = meta.story({
 				copyState: "WITHHELD",
 				item: ITEM,
 				reason: "DELIVERY_FAILED",
+				revision: REVISION,
 				allowedCommands: ["REQUEST_NEW_COPY"],
 			},
 		},
@@ -442,10 +613,14 @@ export const RequestNewCopy = meta.story({
 			dialog.getByText(/^Hephaestus writes a new copy\. Nothing is posted before it is written\./u),
 		).toBeVisible();
 		await expect(dialog.getByText("On #42.")).toBeVisible();
-		await expect(dialog.getByText("Once it is posted, you can withdraw it.")).toBeVisible();
+		await expect(
+			dialog.getByText(
+				"Once it is posted, you may be able to withdraw it. The card shows it when you can.",
+			),
+		).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Request a new copy" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "REQUEST_NEW_COPY" });
+		await expect(args.onConfirm).toHaveBeenCalledWith({ command: "REQUEST_NEW_COPY" }, REVISION);
 	},
 });
 
@@ -460,6 +635,7 @@ export const ExcludeProblem = meta.story({
 				deadlineAt: minutesAfter(30),
 				words: WORDS,
 				problems: [{ ...ZERO_REFUND, exclusionAllowed: true }],
+				revision: REVISION,
 				allowedCommands: [],
 			},
 		},
@@ -474,10 +650,10 @@ export const ExcludeProblem = meta.story({
 		await expect(dialog.getByText("Later, you can include it again.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Exclude" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({
-			command: "EXCLUDE_PROBLEM",
-			problemId: "p-1",
-		});
+		await expect(args.onConfirm).toHaveBeenCalledWith(
+			{ command: "EXCLUDE_PROBLEM", problemId: "p-1" },
+			REVISION,
+		);
 	},
 });
 
@@ -503,10 +679,10 @@ export const IncludeAgainPosted = meta.story({
 		await expect(dialog.getByText("Later, you can exclude it again.")).toBeVisible();
 		await userEvent.click(dialog.getByRole("button", { name: "Include again" }));
 		await expect(args.onConfirm).toHaveBeenCalledOnce();
-		await expect(args.onConfirm).toHaveBeenCalledWith({
-			command: "INCLUDE_PROBLEM",
-			problemId: "p-2",
-		});
+		await expect(args.onConfirm).toHaveBeenCalledWith(
+			{ command: "INCLUDE_PROBLEM", problemId: "p-2" },
+			REVISION,
+		);
 	},
 });
 
@@ -526,6 +702,79 @@ export const CommandRunning = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Taking the copy off the work…");
 		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/**
+ * A confirmation is on its way, and the card read after it has not come back: the old read's commands
+ * are gone, and the card says only that something is sent.
+ */
+export const Sending = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: { ...postedCopy(), allowedCommands: ["WITHDRAW"] },
+		},
+		sending: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Sending your command…");
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/**
+ * The card is read again after a command, and the read has not come back: what it shows may be out of
+ * date, so it says it checks, and offers no command.
+ */
+export const CheckingTheCopyAgain = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: { ...postedCopy(), allowedCommands: ["WITHDRAW"] },
+		},
+		checking: true,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("Checking the copy again…");
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/** A running command that this build does not know says only that something runs. */
+export const UnknownCommandRunning = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				allowedCommands: [],
+				pendingCommand: { command: "SOMETHING_NEW" },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("A change to the copy is running…");
+		await expect(canvas.queryByRole("button")).toBeNull();
+	},
+});
+
+/** A known command whose state this build does not know: the card does not name the command. */
+export const KnownCommandInUnknownState = meta.story({
+	args: {
+		commandUnknown: true,
+		state: {
+			status: "ready",
+			copy: {
+				...postedCopy(),
+				allowedCommands: [],
+				pendingCommand: { command: "WITHDRAW" },
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("status")).toHaveTextContent("A change to the copy is running…");
+		await expect(canvas.queryByText("Taking the copy off the work…")).toBeNull();
 	},
 });
 
@@ -579,6 +828,10 @@ const OUTCOMES = {
 		{ kind: "refused", reason: "work-moved-on" },
 		"The work was merged, closed or updated first, so nothing was posted.",
 	],
+	RefusedRestored: [
+		{ kind: "refused", reason: "restored" },
+		"The withdrawal was undone, so the copy stays on the work.",
+	],
 	RefusedOtherReason: [{ kind: "refused", reason: "something-new" }, "This did not work."],
 } satisfies Record<string, [CopyCommandOutcome, string]>;
 
@@ -611,4 +864,5 @@ export const RefusedEditRefused = meta.story(outcomeInput(OUTCOMES.RefusedEditRe
 export const RefusedDeadline = meta.story(outcomeInput(OUTCOMES.RefusedDeadline));
 export const RefusedPublishRefused = meta.story(outcomeInput(OUTCOMES.RefusedPublishRefused));
 export const RefusedWorkMovedOn = meta.story(outcomeInput(OUTCOMES.RefusedWorkMovedOn));
+export const RefusedRestored = meta.story(outcomeInput(OUTCOMES.RefusedRestored));
 export const RefusedOtherReason = meta.story(outcomeInput(OUTCOMES.RefusedOtherReason));

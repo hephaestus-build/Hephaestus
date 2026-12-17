@@ -7,6 +7,7 @@ import static de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabSync
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamMembershipListener.TeamsSyncedEvent;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
@@ -302,10 +303,9 @@ public class GitLabTeamSyncService {
 
         ClientGraphQlResponse response;
         try {
-            response = client.documentName(GET_GROUP_DOCUMENT)
-                    .variable("fullPath", groupFullPath)
-                    .execute()
-                    .block(gitLabProperties.graphqlTimeout());
+            response = ScmGraphQlRead.execute(
+                    client.documentName(GET_GROUP_DOCUMENT).variable("fullPath", groupFullPath),
+                    gitLabProperties.graphqlTimeout());
         } catch (Exception e) {
             log.warn(
                     "Failed to fetch root group: groupPath={}, error={}",
@@ -375,12 +375,12 @@ public class GitLabTeamSyncService {
 
             int pageSize = adaptPageSize(TEAM_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
 
-            ClientGraphQlResponse response = client.documentName(GET_GROUP_DESCENDANTS_DOCUMENT)
-                    .variable("fullPath", groupFullPath)
-                    .variable("first", pageSize)
-                    .variable("after", cursor)
-                    .execute()
-                    .block(gitLabProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    client.documentName(GET_GROUP_DESCENDANTS_DOCUMENT)
+                            .variable("fullPath", groupFullPath)
+                            .variable("first", pageSize)
+                            .variable("after", cursor),
+                    gitLabProperties.graphqlTimeout());
 
             var handleResult = responseHandler.handle(response, "descendant groups for " + groupFullPath, log);
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -544,7 +544,12 @@ public class GitLabTeamSyncService {
 
             Set<Long> syncedMemberIds = new HashSet<>();
             for (ListedMember listed : listedByNativeId.values()) {
+                // An erased person is resolved and excluded: no membership, the listing stays complete, and stale
+                // removal deletes a membership that a sync stored again (#6185).
+                if (gitLabUserService.isErased(listed.lookup(), providerId)) continue;
                 User user = gitLabUserService.findOrCreateUser(listed.lookup(), providerId);
+                // An erasure admitted after the first check leaves no mirror row to store: still an erased person.
+                if (user == null && gitLabUserService.isErased(listed.lookup(), providerId)) continue;
                 if (user == null) {
                     status.setRollbackOnly();
                     log.warn("Skipped team membership changes: reason=userNotResolved, teamSlug={}", team.getSlug());
@@ -558,10 +563,10 @@ public class GitLabTeamSyncService {
             // dropping them as stale. Collaborator rows change only from the owning scope's
             // complete project listing, so a failed collaborator sync leaves its last complete
             // answer in place rather than an empty one.
-            for (RepositoryCollaborator collaborator : collaboratorRepository.findByOrgLoginAndPermissions(
+            for (User collaborator : collaboratorRepository.findCollaboratingUsersByOrgLoginAndPermissions(
                     groupFullPath, providerId, TEAM_COLLABORATOR_PERMISSIONS)) {
-                if (syncedMemberIds.add(collaborator.getUser().getId())) {
-                    applyMembership(team, collaborator.getUser(), TeamMembership.Role.MEMBER, existingMemberships);
+                if (syncedMemberIds.add(collaborator.getId())) {
+                    applyMembership(team, collaborator, TeamMembership.Role.MEMBER, existingMemberships);
                 }
             }
             removeStaleTeamMemberships(team, syncedMemberIds);
@@ -640,13 +645,13 @@ public class GitLabTeamSyncService {
 
             int pageSize = adaptPageSize(MEMBER_PAGE_SIZE, graphQlClientProvider.getRateLimitRemaining(scopeId));
 
-            ClientGraphQlResponse response = client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
-                    .variable("fullPath", groupFullPath)
-                    .variable("relations", GitLabGroupMemberResponse.TEAM_RELATIONS)
-                    .variable("first", pageSize)
-                    .variable("after", cursor)
-                    .execute()
-                    .block(gitLabProperties.graphqlTimeout());
+            ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                    client.documentName(GET_GROUP_MEMBERS_DOCUMENT)
+                            .variable("fullPath", groupFullPath)
+                            .variable("relations", GitLabGroupMemberResponse.TEAM_RELATIONS)
+                            .variable("first", pageSize)
+                            .variable("after", cursor),
+                    gitLabProperties.graphqlTimeout());
 
             var handleResult = responseHandler.handle(response, "team members for " + groupFullPath, log);
             if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -934,7 +939,7 @@ public class GitLabTeamSyncService {
         graphQlClientProvider.acquirePermission();
         var request = graphQlClientProvider.forScope(scopeId).documentName(document);
         variables.forEach(request::variable);
-        ClientGraphQlResponse response = request.execute().block(gitLabProperties.graphqlTimeout());
+        ClientGraphQlResponse response = ScmGraphQlRead.execute(request, gitLabProperties.graphqlTimeout());
         // An errored field cannot prove a group or member absent.
         if (responseHandler.handle(response, context, log).action()
                         != GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE

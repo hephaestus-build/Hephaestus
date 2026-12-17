@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -19,20 +20,23 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Turns one account's sealed reviews into mentor work (ADR 0160): each {@code PENDING} {@code REVIEW_SEALED} event
- * opens request v1 of kind {@code REVIEW} with one queued background attempt and becomes {@code OPENED}, or becomes
- * {@code RECORDED} with the reason it opened nothing. Database only. Where another pass or a workspace purge can hold
- * a row, it skips instead of waiting: the copy fence, the owner row, and each event with its workspace and review are
- * try-locks, so a held one leaves its work to the next pass. It waits only for the shared locks of the author's write fence and
- * membership row, which an account or membership change holds for one short transaction.
+ * Turns one owner's sealed reviews into mentor work (ADR 0160), for an account or for a project team (ADR 0165): each
+ * {@code PENDING} {@code REVIEW_SEALED} event opens request v1 of kind {@code REVIEW} with one queued background attempt
+ * and becomes {@code OPENED}, or becomes {@code RECORDED} with the reason it opened nothing. Database only. Where another
+ * pass or a workspace purge can hold a row, it skips instead of waiting: the copy fence, the owner row, and each event
+ * with its workspace and review are try-locks, so a held one leaves its work to the next pass. It waits only for the
+ * shared locks that its authority takes: the author's write fence and membership row, or the team's row, each of which a
+ * change holds for one short transaction. It also gives the review runner the accounts with due work and the sealed
+ * review that an attempt answers.
  *
- * <p>Lock order: the copy fence shared, the account's write fence, the owner row, the events, each event's workspace
- * shared and, for an event that may open a request, its review, then the authority's membership row, before the request
- * and attempt inserts. A workspace purge holds the workspace before it locks any mentor row, so a pass never opens a
- * request between the purge's lock passes, and a purge that starts later waits until the pass commits
- * (transactions.mdx § 6). The event comes before its review: its row says whether the review is needed at all, and
- * both are try-locks, so neither order waits. The seal takes the review, then the fence shared; two share locks never
- * wait on each other, so the seal never waits for this pass.
+ * <p>Lock order: the copy fence shared, for an account its write fence, the owner row, the events, each event's
+ * workspace shared and, for an event that may open a request, its review, then the authority's membership or team row,
+ * before the request and attempt inserts. A team's pass holds the workspace before its owner row, whose first insert
+ * takes it. A workspace purge holds the workspace before it locks any mentor row, so a pass never opens a request
+ * between the purge's lock passes, and a purge that starts later waits until the pass commits (transactions.mdx § 6).
+ * The event comes before its review: its row says whether the review is needed at all, and both are try-locks, so
+ * neither order waits. The seal takes the review, then the fence shared; two share locks never wait on each other, so
+ * the seal never waits for this pass.
  */
 @Component
 @ConditionalOnServerRole
@@ -51,6 +55,8 @@ public class MentorReviewIntakePass {
     private final ReviewAuthority authority;
     private final ReviewKeyLock reviews;
     private final WorkspaceLocks workspaces;
+    private final MentorTeamOwnerRepository teamOwners;
+    private final MentorReviewSignals signals;
 
     /**
      * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
@@ -68,6 +74,13 @@ public class MentorReviewIntakePass {
         return rows.due(limit, MentorAttempt.MAX_CLAIMS);
     }
 
+    /** The sealed review that the account's attempt answers, read under the account's owner scope. */
+    @Transactional
+    public Optional<SealedReviewRef> sealed(AttemptLease lease) {
+        owners.ofJob(lease.accountId());
+        return rows.sealedOf(lease.accountId(), lease.requestId()).flatMap(ReviewKindRules::ref);
+    }
+
     /** Takes up to {@code limit} of the account's waiting events; returns how many it opened or recorded. */
     @Transactional
     public int admit(long account, int limit) {
@@ -80,27 +93,78 @@ public class MentorReviewIntakePass {
             if (rows.lockOwnerOrSkip(account).isEmpty()) return 0;
         }
         var pending = rows.lockPendingOrSkip(account, LIFETIME_SECONDS, limit);
+        return take(new ReviewScope.Personal(account), pending, admitted ? null : Reason.OWNER_REFUSED);
+    }
+
+    /** {@link #admit(long, int)} for a project team's waiting events, bound to the team: they name no account. */
+    @Transactional
+    public int admit(ReviewScope.Team team, int limit) {
+        long workspace = team.workspaceId();
+        UUID id = team.teamId();
+        // An inactive workspace takes no new work, and its purge removes the events.
+        if (limit <= 0 || workspaces.tryHold(workspace) != WorkspaceLocks.Hold.ACTIVE || !copies.tryHoldForCapture())
+            return 0;
+        owners.ofTeamJob(workspace, id);
+        var _ = teamOwners.upsert(workspace, id);
+        if (teamOwners.lockOrSkip(workspace, id).isEmpty()) return 0;
+        return take(team, rows.lockPendingTeamOrSkip(workspace, id, LIFETIME_SECONDS, limit), null);
+    }
+
+    /**
+     * Opens or records each of the owner's locked events.
+     *
+     * @param ownerRefused why the owner takes no work at all, or null
+     */
+    private int take(ReviewScope scope, List<MentorReviewRepository.Pending> pending, @Nullable Reason ownerRefused) {
         int taken = 0;
         for (var event : pending) {
             // A purge that holds the workspace or the review waits for this event, so this pass waits for neither.
             if (workspaces.tryHold(event.getWorkspaceId()) == WorkspaceLocks.Hold.BUSY) continue;
-            @Nullable Reason refused = admitted ? unopenable(event) : Reason.OWNER_REFUSED;
+            @Nullable Reason refused = ownerRefused != null ? ownerRefused : unopenable(event);
             // Only a request's insert checks the review's key: take it only for an event that may open one.
             if (refused == null && !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
             taken++;
-            if (refused == null) refused = refusal(account, event);
-            if (refused != null) {
-                var _ = rows.record(event.getId(), account, refused.name());
+            if (refused == null) refused = refusal(scope, event);
+            if (refused == null) {
+                open(scope, event.getId());
+            } else if (!leave(scope, event.getId(), refused)) {
                 continue;
             }
-            UUID request = UUID.randomUUID();
-            if (rows.openRequest(request, event.getId(), account, LIFETIME_SECONDS) != 1
-                    || rows.queueAttempt(UUID.randomUUID(), request, account) != 1
-                    || rows.markOpened(event.getId(), account, request) != 1) {
-                throw new IllegalStateException("Mentor event " + event.getId() + " opened no single request");
-            }
+            signals.eventTaken(event, refused);
         }
         return taken;
+    }
+
+    /** Records on the event why it opens nothing. */
+    private boolean leave(ReviewScope scope, UUID event, Reason reason) {
+        return switch (scope) {
+            case ReviewScope.Personal(long account) -> rows.record(event, account, reason.name()) == 1;
+            case ReviewScope.Team(long workspace, UUID team) ->
+                rows.recordTeam(event, workspace, team, reason.name()) == 1;
+            case ReviewScope.WorkPlace _ -> throw notTaken();
+        };
+    }
+
+    private void open(ReviewScope scope, UUID event) {
+        UUID request = UUID.randomUUID();
+        UUID attempt = UUID.randomUUID();
+        boolean opened = switch (scope) {
+            case ReviewScope.Personal(long account) ->
+                rows.openRequest(request, event, account, LIFETIME_SECONDS) == 1
+                        && rows.queueAttempt(attempt, request, account) == 1
+                        && rows.markOpened(event, account, request) == 1;
+            case ReviewScope.Team(long workspace, UUID team) ->
+                rows.openTeamRequest(request, event, workspace, team, LIFETIME_SECONDS) == 1
+                        && rows.queueTeamAttempt(attempt, request, workspace, team) == 1
+                        && rows.markTeamOpened(event, workspace, team, request) == 1;
+            case ReviewScope.WorkPlace _ -> throw notTaken();
+        };
+        if (!opened) throw new IllegalStateException("Mentor event " + event + " opened no single request");
+    }
+
+    /** A work place's sealed review goes to its inbox: this pass takes only a person's or a team's events. */
+    private static IllegalArgumentException notTaken() {
+        return new IllegalArgumentException("The review intake pass takes no work place's event");
     }
 
     /** Why the event can open no request, from its own row alone; no lock is needed to know it. */
@@ -110,13 +174,16 @@ public class MentorReviewIntakePass {
         return event.getAdmissionDigest() == null ? Reason.EVENT_MISMATCH : null;
     }
 
-    /** Why the owner may not have the review, under the review's key and then the authority's own locks. */
-    private @Nullable Reason refusal(long account, MentorReviewRepository.Pending event) {
+    /** Why the event opens no request for its owner, under the review's key and then the authority's own locks. */
+    private @Nullable Reason refusal(ReviewScope scope, MentorReviewRepository.Pending event) {
         var review = new SealedReviewRef(
                 event.getWorkspaceId(),
                 event.getReviewId(),
                 event.getJobId(),
                 Objects.requireNonNull(event.getAdmissionDigest()));
-        return authority.refusal(new ReviewScope.Personal(account), review).orElse(null);
+        var refusal = scope instanceof ReviewScope.Team team
+                ? authority.openRefusal(team, review)
+                : authority.refusal(scope, review);
+        return refusal.orElse(null);
     }
 }

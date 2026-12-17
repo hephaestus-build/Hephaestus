@@ -39,8 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
  * review takes the pin. The mentor produces only for a pull or merge request whose practices are all about its author,
  * and only when that author qualifies; another such review goes to its work place, whose mentor inbox gets the review's
  * one reference (ADR 0160, amendment of 2026-12-08). Every other review stays LEGACY.
- * The author qualifies with a linked, active account that made an explicit AI choice and keeps practice feedback
- * delivery on, a current, visible membership, and a write fence that admits them.
+ * The author qualifies with a linked, active account that made an explicit AI choice, a current, visible membership,
+ * and a write fence that admits them. Comments on the work do not count: the feedback gate applies them to the mentor's
+ * copy on the work.
  *
  * <p>Team work never takes a producer of ADR 0160 (ADR 0165). The team mentor produces only for a requested review for
  * the work's own team, in a workspace with the team mentor on whose course rule permits team work to reach a model (ADR
@@ -168,7 +169,7 @@ public class FeedbackProducerSelection {
     @Transactional(propagation = Propagation.MANDATORY)
     public Choice choose(ReviewJob job, ReviewSnapshot review, String admissionDigest, TeamHold team) {
         var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
-        if (pinned.isPresent()) return new Choice(pinned.get(), FeedbackProducerReason.INHERITED);
+        if (pinned.isPresent()) return chosen(job, new Choice(pinned.get(), FeedbackProducerReason.INHERITED));
         var choice = LEGACY_KINDS.contains(review.item().kind())
                 ? decide(job, review, admissionDigest)
                 : decideTeam(job, review, admissionDigest, team);
@@ -176,7 +177,7 @@ public class FeedbackProducerSelection {
         // The record's database rule reads the pin, so it follows it. The mentor records a TEAM review's outcome.
         if (choice.producer() == FeedbackProducer.OBSERVATIONS && forTeam(team))
             teamFeedback.withheld(job.getWorkspaceId(), job.getReviewId(), choice.reason());
-        return choice;
+        return chosen(job, choice);
     }
 
     /**
@@ -186,15 +187,28 @@ public class FeedbackProducerSelection {
     @Transactional(propagation = Propagation.MANDATORY)
     public Choice observationsOnly(ReviewJob job, TeamHold team) {
         var pinned = pins.pinned(job.getWorkspaceId(), job.getReviewId());
-        if (pinned.isPresent()) return new Choice(pinned.get(), FeedbackProducerReason.INHERITED);
+        if (pinned.isPresent()) return chosen(job, new Choice(pinned.get(), FeedbackProducerReason.INHERITED));
         pins.pin(job.getWorkspaceId(), job.getReviewId(), FeedbackProducer.OBSERVATIONS);
-        return new Choice(
-                FeedbackProducer.OBSERVATIONS,
-                switch (team) {
-                    case TeamHold.Refused refused -> refused.reason();
-                    case TeamHold.Locked ignored -> FeedbackProducerReason.NO_CURRENT_TEAM;
-                    case TeamHold.None ignored -> FeedbackProducerReason.TEAM_MENTORING_OFF;
-                });
+        return chosen(
+                job,
+                new Choice(
+                        FeedbackProducer.OBSERVATIONS,
+                        switch (team) {
+                            case TeamHold.Refused refused -> refused.reason();
+                            case TeamHold.Locked ignored -> FeedbackProducerReason.NO_CURRENT_TEAM;
+                            case TeamHold.None ignored -> FeedbackProducerReason.TEAM_MENTORING_OFF;
+                        }));
+    }
+
+    /**
+     * Announces the choice, so a listener counts and logs it once the seal that made it commits: a seal that rolls back
+     * chose nothing. Each seal announces once, also a later seal of a pinned review, which takes the pin with the reason
+     * {@code inherited}.
+     */
+    private Choice chosen(ReviewJob job, Choice choice) {
+        events.publishEvent(new ReviewProducerChosen(
+                job.getId(), job.getReviewId(), job.getWorkspaceId(), choice.producer(), choice.reason()));
+        return choice;
     }
 
     /** Hands the sealed review to its producer's listeners, once the seal kept its inputs and saved the job. */

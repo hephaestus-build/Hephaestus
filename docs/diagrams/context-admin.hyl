@@ -55,7 +55,7 @@ umlDiagram(showComponentKeyword = false) {
     }
     admin --> hephaestus with {
         over = start(0).line(end(0.4509))
-        label("configures, approves", 0.5, 28)
+        label("configures", 0.5, 28)
     }
     scm --> hephaestus with {
         over = start(0.5469).line(end(0.89732))

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.privacy;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredConversationDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredRecordDeletions;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.RestoredTeamProjects;
@@ -8,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -20,6 +22,7 @@ final class RestoredOwnerContent {
 
     private final JdbcTemplate jdbc;
     private final RestoredMessageDeletions messages;
+    private final RestoredConversationDeletions conversations;
     private final RestoredRecordDeletions records;
     private final RestoredTeamWork teamWork;
     private final RestoredTeamProjects teams;
@@ -27,11 +30,13 @@ final class RestoredOwnerContent {
     RestoredOwnerContent(
             JdbcTemplate jdbc,
             RestoredMessageDeletions messages,
+            RestoredConversationDeletions conversations,
             RestoredRecordDeletions records,
             RestoredTeamWork teamWork,
             RestoredTeamProjects teams) {
         this.jdbc = jdbc;
         this.messages = messages;
+        this.conversations = conversations;
         this.records = records;
         this.teamWork = teamWork;
         this.teams = teams;
@@ -55,15 +60,29 @@ final class RestoredOwnerContent {
         }
     }
 
-    /** Sets or clears each default project end again, in the order the journal recorded them. */
+    /**
+     * Sets or clears each workspace's and each team project's end again, in the order the journal recorded them. A
+     * project's end changes that project alone; a workspace's end caps every project of the workspace.
+     */
     void changeDefaultProjectEndsAgain(List<PersonDataRecovery.WorkEndChange> changes) {
-        for (var change : changes)
-            teamWork.changeDefaultProjectEndAgain(
-                    change.workspaceId(), change.defaultProjectEndsOn(), change.keepUntil());
+        for (var change : changes) {
+            @Nullable UUID teamId = change.teamId();
+            if (teamId == null) {
+                teamWork.changeDefaultProjectEndAgain(change.workspaceId(), change.endsOn(), change.keepUntil());
+            } else {
+                teamWork.changeTeamProjectEndAgain(change.workspaceId(), teamId, change.endsOn(), change.keepUntil());
+            }
+        }
     }
 
-    void deleteAgain(List<PersonDataRecovery.MessageDeletion> deletedMessages, Set<UUID> recordIds) {
+    void deleteAgain(
+            List<PersonDataRecovery.MessageDeletion> deletedMessages,
+            List<PersonDataRecovery.ConversationDeletion> deletedConversations,
+            Set<UUID> recordIds) {
         for (var message : deletedMessages) messages.deleteAgain(message.workspaceId(), message.entryId());
+        for (var deletion : deletedConversations)
+            conversations.deleteAgain(
+                    deletion.workspaceId(), deletion.accountId(), deletion.through(), deletion.entryIds());
         if (recordIds.isEmpty()) return;
 
         // The manifest has goal IDs only. The owning adapter checks them under each account's row policy.

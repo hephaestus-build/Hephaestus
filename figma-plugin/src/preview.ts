@@ -13,7 +13,7 @@ export interface PreviewRow {
 	included: boolean;
 	/** Whether a parent is left out, so this element is left out with it. */
 	locked: boolean;
-	/** A table's header choices, which only the member sets. */
+	/** A table's header choices: those Hephaestus detected, as the member left or changed them. */
 	headers?: { row: boolean; column: boolean };
 }
 
@@ -27,6 +27,30 @@ export interface Preview {
 
 function count(value: number, one: string, many: string): string {
 	return value === 1 ? `1 ${one}` : `${value.toLocaleString("en")} ${many}`;
+}
+
+export function selectionLabel({ elements }: SelectionDocument) {
+	const sections = elements.filter((e) => e.kind === "section");
+	const tables = elements.filter((e) => e.kind === "table");
+	const notes = elements.filter((e) => e.kind === "sticky").length;
+	const parts = [];
+	const name = sections[0]?.name.trim() ?? "";
+	if (sections.length === 1 && name !== "") {
+		parts.push(name);
+	} else if (tables.length > 0) {
+		parts.push("Board");
+	}
+	if (tables.length === 1 && tables[0]) {
+		const { columns, headerColumn } = tables[0];
+		parts.push(count(columns - Number(headerColumn), "column", "columns"));
+	}
+	if (notes > 0) {
+		parts.push(count(notes, "note", "notes"));
+	}
+	if (parts.length > 0) {
+		return parts.join(" · ");
+	}
+	return elements.length === 0 ? "No items included" : count(elements.length, "item", "items");
 }
 
 function shown(text: string): string {
@@ -66,7 +90,7 @@ function endName(element: CapturedElement | undefined): string {
 
 type Cell = Extract<CapturedElement, { kind: "cell" }>;
 
-/** A header cell's text, if the header is confirmed and that cell is in the document and not empty. */
+/** A header cell's text, if the table has that header and the cell is in the document and not empty. */
 function headerText(byId: ReadonlyMap<string, CapturedElement>, id: string): string | undefined {
 	const header = byId.get(id);
 	const first = header?.kind === "cell" ? (header.text.split("\n", 1)[0] ?? "").trim() : "";
@@ -74,7 +98,7 @@ function headerText(byId: ReadonlyMap<string, CapturedElement>, id: string): str
 }
 
 /**
- * "row header × column header" where the member confirmed headers (PLUGIN-DESIGN § 3), the position otherwise. A header
+ * "row header × column header" where the table has headers (PLUGIN-DESIGN § 3), the position otherwise. A header
  * is read only from the document, so the label never shows a cell the member left out. The server's
  * `FigmaSelectionIndexer` names cells by the same rule.
  */
@@ -101,6 +125,16 @@ function cellLabel(cell: Cell, byId: ReadonlyMap<string, CapturedElement>): stri
 		return position;
 	}
 	return `${rowHeader ?? `Row ${cell.row + 1}`} × ${columnHeader ?? `column ${cell.column + 1}`}`;
+}
+
+/** A note's name, with the cell it sits in. The server's `FigmaSelectionIndexer` names a placed note the same way. */
+function placedName(
+	name: string,
+	cell: string | undefined,
+	byId: ReadonlyMap<string, CapturedElement>,
+): string {
+	const placed = cell === undefined ? undefined : byId.get(cell);
+	return placed?.kind === "cell" ? `${name} in ${cellLabel(placed, byId)}` : name;
 }
 
 /**
@@ -138,13 +172,13 @@ function rowText(
 			return `${cellLabel(element, byId)}: ${shown(element.text)}`;
 		}
 		case "sticky": {
-			return `Sticky note: ${shown(element.text)}`;
+			return `${placedName("Sticky note", element.cell, byId)}: ${shown(element.text)}`;
 		}
 		case "shape": {
-			return `Shape: ${shown(element.text)}`;
+			return `${placedName("Shape", element.cell, byId)}: ${shown(element.text)}`;
 		}
 		case "text": {
-			return `Text: ${shown(element.text)}`;
+			return `${placedName("Text", element.cell, byId)}: ${shown(element.text)}`;
 		}
 		case "connector": {
 			// Every line of the label on one line, as the server's indexer writes it.
@@ -163,12 +197,19 @@ function rowText(
 const NOTE: Record<SelectionDocument["limitations"][number]["code"], (value: number) => string> = {
 	HIDDEN: (value) => `${count(value, "hidden layer is", "hidden layers are")} left out.`,
 	EXCLUDED: (value) => `${count(value, "item", "items")} you left out.`,
+	IMAGE: (value) => `${count(value, "image is", "images are")} left out.`,
+	MEDIA: (value) => `${count(value, "video or GIF is", "videos and GIFs are")} left out.`,
+	EMBED: (value) => `${count(value, "embed is", "embeds are")} left out.`,
+	WIDGET: (value) => `${count(value, "widget is", "widgets are")} left out.`,
+	DRAWING: (value) =>
+		`${count(value, "drawing is", "drawings are")} left out, so arrows drawn by hand do not count.`,
+	STAMP: (value) => `${count(value, "stamp is", "stamps are")} left out.`,
 	NOT_CAPTURED: (value) =>
-		`${count(value, "item is", "items are")} not captured: images, media, embeds, stamps, widgets and drawings.`,
+		`${count(value, "item of another kind is", "items of other kinds are")} left out.`,
 };
 
 /**
- * Exactly what Request review would send, in the panel's words. `offered` is the same selection with nothing left out,
+ * Exactly what Get feedback would send, in the panel's words. `offered` is the same selection with nothing left out,
  * so a row the member left out stays in the list and can be included again.
  */
 export function previewOf(

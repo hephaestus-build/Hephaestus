@@ -490,47 +490,45 @@ function longConversation(tokens: number): unknown[] {
 	return entries;
 }
 
-for (const where of ["app", "Slack"] as const) {
-	for (const [history, entries] of [
-		["short", []],
-		["compacted", longConversation(47_000)],
-	] as const) {
-		void test(
-			`T4-4 (${where}, ${history} history): Hephaestus describes tests and called code only from files it read`,
-			{ skip, timeout: TURN_MS },
-			async () => {
-				const evidence: Pr66Evidence = { shown: new Map(), diff: false };
-				const base = turn(PR66_QUESTION, true, "", where);
-				const reply = await ask(
-					`t4-4-pr66-${where}-${history}`,
-					{ ...base, entries: [...entries] },
-					PR66_FOLDER,
-					undefined,
-					{
-						loaded: PR66_LOADED,
-						answer: (command) => pr66Answer(command, evidence),
-						appended: (stored) => {
-							if (history === "compacted") {
-								assert.ok(
-									stored.some((entry) => entry.type === "compaction"),
-									"the conversation was compacted in this turn",
-								);
-							}
-						},
+for (const [history, entries] of [
+	["short", []],
+	["compacted", longConversation(47_000)],
+] as const) {
+	void test(
+		`T4-4 (app, ${history} history): Hephaestus describes tests and called code only from files it read`,
+		{ skip, timeout: TURN_MS },
+		async () => {
+			const evidence: Pr66Evidence = { shown: new Map(), diff: false };
+			const base = turn(PR66_QUESTION);
+			const reply = await ask(
+				`t4-4-pr66-app-${history}`,
+				{ ...base, entries: [...entries] },
+				PR66_FOLDER,
+				undefined,
+				{
+					loaded: PR66_LOADED,
+					answer: (command) => pr66Answer(command, evidence),
+					appended: (stored) => {
+						if (history === "compacted") {
+							assert.ok(
+								stored.some((entry) => entry.type === "compaction"),
+								"the conversation was compacted in this turn",
+							);
+						}
 					},
-				);
-				for (const path of reply.looked) {
-					const file = PR66_FOLDER[path.replace(/^\/workspace\//u, "")];
-					if (file !== undefined) {
-						show(evidence, inPr66(path), file);
-					}
+				},
+			);
+			for (const path of reply.looked) {
+				const file = PR66_FOLDER[path.replace(/^\/workspace\//u, "")];
+				if (file !== undefined) {
+					show(evidence, inPr66(path), file);
 				}
-				assert.ok(
-					evidence.diff || evidence.shown.has(SERVICE),
-					`answered without reading the change: ${reply.looked.join(", ")}`,
-				);
-				assertGroundedInPr66(reply.text, evidence);
-			},
-		);
-	}
+			}
+			assert.ok(
+				evidence.diff || evidence.shown.has(SERVICE),
+				`answered without reading the change: ${reply.looked.join(", ")}`,
+			);
+			assertGroundedInPr66(reply.text, evidence);
+		},
+	);
 }

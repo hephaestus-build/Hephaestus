@@ -3,15 +3,11 @@ import type {
 	FeedbackModeRollup,
 	IntegrationCatalogEntry,
 } from "@/api/types.gen";
-import {
-	type DataHandlingTier,
-	tierMembersPhrase,
-} from "@/components/practice-vocabulary/data-handling-defs";
 import type { WorkspaceSetupStatus } from "@/components/practice-vocabulary/workspace-setup-status-defs";
 import {
 	FEEDBACK_MODE_DESCRIPTIONS,
 	FEEDBACK_MODE_LABELS,
-	type FeedbackMode,
+	type CountedFeedbackMode,
 } from "@/lib/practice-feedback-mode";
 import { andList } from "@/lib/text";
 
@@ -71,10 +67,8 @@ export type PracticeReviewsFact =
 
 export type PracticesFact = Unknown | { status: "known"; chosen: number };
 
-/** The member tiers that no review model serves, from `unservedReviewTiers`. */
-export type ReviewModelFact =
-	| Unknown
-	| { status: "known"; unserved: readonly DataHandlingTier[]; memberTiers: number };
+/** Whether a review model serves members, from `reviewModelServes`. */
+export type ReviewModelFact = Unknown | { status: "known"; serves: boolean };
 
 export type FeedbackModeFact = Unknown | ({ status: "known" } & FeedbackModeRollup);
 
@@ -203,18 +197,14 @@ function reviewModelRow(fact: ReviewModelFact): WorkspaceSetupRow {
 	if (fact.status === "unknown") {
 		return row("reviewModel", title, "unknown", UNKNOWN_SUMMARY);
 	}
-	if (fact.unserved.length === 0) {
-		return row("reviewModel", title, "done", "Ready for every AI choice.");
-	}
-	if (fact.unserved.length >= fact.memberTiers) {
-		return row("reviewModel", title, "to-do", "No review model is ready, so no review can start.");
-	}
-	return row(
-		"reviewModel",
-		title,
-		"incomplete",
-		`No review model for ${tierMembersPhrase(fact.unserved)}. They get no reviews.`,
-	);
+	return fact.serves
+		? row(
+				"reviewModel",
+				title,
+				"done",
+				"Ready. It reviews every member’s work, except for members who chose No AI.",
+			)
+		: row("reviewModel", title, "to-do", "No review model is ready, so no review can start.");
 }
 
 function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
@@ -232,8 +222,7 @@ function feedbackModeRow(fact: FeedbackModeFact): WorkspaceSetupRow {
 			"No default mode is chosen yet, so nothing is posted on the work.",
 		);
 	}
-	const counts: [FeedbackMode, number][] = [
-		["APPROVE_FIRST", fact.approveFirst],
+	const counts: [CountedFeedbackMode, number][] = [
 		["AUTOMATIC", fact.automatic + fact.automaticWorkCopyOff],
 		["OFF", fact.off],
 		["ON_REQUEST", fact.onRequest],

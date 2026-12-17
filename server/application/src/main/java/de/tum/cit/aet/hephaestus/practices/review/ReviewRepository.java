@@ -53,6 +53,10 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             nativeQuery = true)
     Optional<String> findFeedbackProducer(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
+    /** The review's status, without loading the review. */
+    @Query(value = "SELECT status FROM review WHERE workspace_id = :workspaceId AND id = :reviewId", nativeQuery = true)
+    Optional<String> findStatus(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
+
     /** Pins the first producer: the column is never written again, and the entity never writes it. */
     @Modifying
     @Query(value = """
@@ -355,7 +359,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     List<Review> findByWorkspaceIdAndBatchIdOrderByCreatedAtAsc(long workspaceId, UUID batchId);
 
-    List<Review> findByWorkspaceIdAndItemIdOrderByOrderedAtDesc(long workspaceId, long itemId);
+    List<Review> findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(long workspaceId, long itemId);
 
     /**
      * The scans of an item with the same setup and the same team as a review, newest first: the candidates for its
@@ -406,12 +410,22 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("readableTeams") String readableTeams,
             Pageable pageable);
 
-    /** The reviews with jobs to run that a reader of {@code readableTeams} may read: the queue's line holds these. */
+    /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */
+    @Query(
+            value =
+                    "SELECT q.id FROM review q WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')",
+            nativeQuery = true)
+    Set<UUID> findActiveIds(@Param("workspaceId") long workspaceId);
+
+    /** The reviews with jobs to run that the reader may read (ADR 0125 decision 14; ADR 0118 decision 8). */
     @Query(value = """
         SELECT q.id FROM review q
-        WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING') AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
+        WHERE q.workspace_id = :workspaceId AND q.status IN ('QUEUED','RUNNING')
+          AND NOT (q.origin = 'TRIAL' AND q.requested_by_id IS DISTINCT FROM :reader) AND NOT\s""" + TeamAudience.REVIEW_HIDDEN, nativeQuery = true)
     Set<UUID> findReadableActiveIds(
-            @Param("workspaceId") long workspaceId, @Param("readableTeams") String readableTeams);
+            @Param("workspaceId") long workspaceId,
+            @Param("readableTeams") String readableTeams,
+            @Param("reader") long reader);
 
     String SCANS_WHERE = "q.workspace_id=:workspaceId AND q.kind=:kind"
             + " AND (CAST(:repositoryItemId AS bigint) IS NULL OR q.item_id=:repositoryItemId)"

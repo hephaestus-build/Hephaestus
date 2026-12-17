@@ -45,7 +45,7 @@ class SlackManifestTemplateTest extends BaseUnitTest {
                 .doesNotContain("assistant_thread_context_changed")
                 .doesNotContain("latest pull request")
                 .doesNotContain("most recent pull request")
-                .contains("What needs attention?"); // suggested-prompts anchor
+                .contains("Which practices does our team follow?");
     }
 
     /**
@@ -58,8 +58,9 @@ class SlackManifestTemplateTest extends BaseUnitTest {
         String manifest = Files.readString(MANIFEST, StandardCharsets.UTF_8);
 
         assertThat(manifest)
-                .contains("  description: Hephaestus is an AI mentor that helps you grow")
-                .contains("    agent_description: Hephaestus is an AI mentor for the engineering practices")
+                .contains("  description: Hephaestus is an AI mentor. Ask about your team's practices in Slack.")
+                .contains("    agent_description: Hephaestus is an AI mentor. Ask about your team's ways of working")
+                .contains("Ask in the app about your own work and feedback.")
                 .doesNotContainIgnoringCase("assistant");
     }
 

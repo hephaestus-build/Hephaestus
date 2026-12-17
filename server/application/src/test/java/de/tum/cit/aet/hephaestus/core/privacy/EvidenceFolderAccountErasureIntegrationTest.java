@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceFolderPersonDataCatalog.ErasedFolders;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts.CopyUnavailableException;
+import de.tum.cit.aet.hephaestus.agent.adapter.EvidenceReceipts.OriginalCopy;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
@@ -461,6 +462,58 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 .contains("https://legacy.example#8");
         assertThat(evidence.receipts().traceCustody(unvouched.getId(), workspace.getId(), 0))
                 .isEqualTo(EvidenceReceipts.TraceCustody.UNINDEXED_DEPENDENCY);
+    }
+
+    @Test
+    void shouldReportAnErasureOnlyForAReceiptThatAnErasureTook() {
+        databaseTestUtils.cleanDatabase();
+        var receipts = evidence(root, new ExactPersonDataCopyRecorder()).receipts();
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("receipt-erasure"));
+        var provider =
+                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://erased.example"));
+        var person = Map.of("providerType", "GITLAB", "providerOrigin", "https://erased.example", "subject", "9");
+
+        var incompleteJob = jobIn(workspace);
+        UUID incomplete = receipt(
+                incompleteJob, "READY", Map.of("attempt", 0, "dependencies", "UNKNOWN", "identities", List.of(person)));
+        assertThat(receipts.originalCopy(incomplete, incompleteJob.getId(), workspace.getId(), 0))
+                .as("an incomplete copied-job lineage stops the receipt from vouching, and nothing was erased")
+                .isEqualTo(OriginalCopy.GONE);
+
+        var erasedJob = jobIn(workspace);
+        UUID erased = receipt(erasedJob, "ERASED", Map.of());
+        assertThat(receipts.originalCopy(erased, erasedJob.getId(), workspace.getId(), 0))
+                .isEqualTo(OriginalCopy.ERASED);
+        UUID retired = UUID.randomUUID();
+        UUID deletedJob = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload) VALUES (?,?,?,'ERASED','{}')",
+                retired,
+                workspace.getId(),
+                deletedJob);
+        assertThat(receipts.originalCopy(retired, deletedJob, workspace.getId(), 0))
+                .as("retention marks the receipts of deleted jobs erased too, and that is no erasure")
+                .isEqualTo(OriginalCopy.GONE);
+
+        var restrictedJob = jobIn(workspace);
+        UUID restricted = receipt(
+                restrictedJob,
+                "READY",
+                Map.of("attempt", 0, "dependencies", "COMPLETE", "identities", List.of(person)));
+        assertThat(receipts.originalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))
+                .isEqualTo(OriginalCopy.VOUCHES);
+        assertThat(receipts.originalCopy(restricted, restrictedJob.getId(), workspace.getId(), 1))
+                .as("another attempt's receipt does not vouch, and nothing was erased")
+                .isEqualTo(OriginalCopy.GONE);
+        jdbc.update(
+                "INSERT INTO identity_restriction(id, provider_id, provider_user_key, team_key, kind)"
+                        + " VALUES (gen_random_uuid(), ?, '9', '', 'ERASED')",
+                provider.getId());
+        assertThat(receipts.vouchesForOriginalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))
+                .isFalse();
+        assertThat(receipts.originalCopy(restricted, restrictedJob.getId(), workspace.getId(), 0))
+                .as("an erasure that has not marked the receipt yet already restricts the person it names")
+                .isEqualTo(OriginalCopy.ERASED);
     }
 
     @Test

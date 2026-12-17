@@ -55,11 +55,12 @@ function OutlineIntegrationPage() {
 
 			{!outline.isLoading && !outline.connectionsError && (
 				<>
-					{outline.tokenStatusError && (
+					{outline.tokenState.status === "error" && (
 						<QueryErrorAlert
-							error={outline.tokenStatusError}
+							error={outline.tokenState.error}
 							title="We could not verify the Outline key"
-							{...outline.tokenStatusRetry}
+							pending={outline.tokenState.pending}
+							onRetry={outline.tokenState.onRetry}
 						/>
 					)}
 

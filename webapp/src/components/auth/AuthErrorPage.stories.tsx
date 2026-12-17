@@ -17,6 +17,20 @@ const meta = preview.meta({
 	args: { code: "oauth_failure", next: { kind: "sign-in" } },
 });
 
+export const NoAccount = meta.story({
+	args: { code: "no_account" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("User settings");
+	},
+});
+
+export const ConnectionFailed = meta.story({
+	args: { code: "connection_failed" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not finish with Figma");
+	},
+});
+
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		const alert = canvas.getByRole("alert");
@@ -101,6 +115,24 @@ export const StepUpSignedIn = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Confirm access" }));
 		await expect(onConfirm).toHaveBeenCalledOnce();
 		await expect(canvas.queryByRole("link", { name: "Back to sign in" })).not.toBeInTheDocument();
+	},
+});
+
+export const ErasedIdentity = meta.story({
+	args: { code: "identity_processing_suppressed" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 1, name: "This account cannot be connected" }),
+		).toBeVisible();
+	},
+});
+
+export const SecondIdentity = meta.story({
+	args: { code: "provider_already_linked" },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("heading", { level: 1, name: "Another account is already connected" }),
+		).toBeVisible();
 	},
 });
 

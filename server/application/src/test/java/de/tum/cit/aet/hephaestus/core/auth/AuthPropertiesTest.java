@@ -122,13 +122,18 @@ class AuthPropertiesTest extends BaseUnitTest {
 
         AuthProperties configured = binder.bindOrCreate("hephaestus.auth", Bindable.of(AuthProperties.class));
 
+        assertThat(configured.loginProviders())
+                .hasEntrySatisfying(
+                        "figma",
+                        figma -> assertThat(figma.allowAccountCreation()).isFalse());
         assertThat(configured.loginProviders().get("staging"))
                 .isEqualTo(new AuthProperties.LoginProviderSeed(
                         ProviderType.OIDC,
                         "https://staging.example.org/test-idp",
                         "hephaestus-staging",
                         "s3cret",
-                        "Staging test sign-in"));
+                        "Staging test sign-in",
+                        false));
     }
 
     @ParameterizedTest
@@ -158,7 +163,7 @@ class AuthPropertiesTest extends BaseUnitTest {
     class SeedConfiguredGate {
 
         private static LoginProviderSeed seed(ProviderType type, String clientId, String clientSecret) {
-            return new LoginProviderSeed(type, "https://example.test", clientId, clientSecret, "");
+            return new LoginProviderSeed(type, "https://example.test", clientId, clientSecret, "", false);
         }
 
         @ParameterizedTest

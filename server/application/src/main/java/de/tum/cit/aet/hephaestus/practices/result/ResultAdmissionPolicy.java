@@ -56,7 +56,7 @@ public class ResultAdmissionPolicy {
         public @Nullable String reason(@Nullable Long developerId) {
             if (teamRefused) return ReviewStopReason.TEAM_AI_NOT_PERMITTED.name();
             return authorityUnavailable
-                    ? "COPY_AUTHORITY_UNAVAILABLE"
+                    ? ReviewWithholdings.COPY_AUTHORITY_UNAVAILABLE
                     : scopeReason != null
                             ? scopeReason
                             : developerId != null && !eligible.contains(developerId)

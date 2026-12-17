@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797375194000-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="conversation_entry" columnName="payload"/>
+            <columnExists tableName="conversation_entry" columnName="redacted_at"/>
+            <columnExists tableName="conversation_entry" columnName="edited_at"/>
+            <columnExists tableName="conversation_entry" columnName="conversation_id"/>
+            <columnExists tableName="conversation" columnName="parent_conversation_id"/>
+        </preConditions>
+        <comment>Data correction. Earlier releases kept the model's reasoning (the thinking blocks of an assistant message, and the thought signature of a tool call) after a redaction, an erasure or an edit. The reasoning that a turn wrote after it read an entry can hold that entry's erased words. This removes the reasoning from every assistant message in each conversation tree, a main conversation with its threads, that holds a redacted or an edited entry. A redaction or an edit of this release does the same (ConversationRedaction). No request reads stored reasoning, and nothing writes these rows again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+WITH trees AS (
+    SELECT DISTINCT COALESCE(c.parent_conversation_id, c.id) AS root
+    FROM conversation_entry r JOIN conversation c ON c.id = r.conversation_id
+    WHERE r.redacted_at IS NOT NULL OR r.edited_at IS NOT NULL
+), reasoning AS (
+    SELECT DISTINCT e.id FROM conversation_entry e
+    JOIN conversation t ON t.id = e.conversation_id
+    CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(e.payload -> 'message' -> 'content') = 'array'
+             THEN e.payload -> 'message' -> 'content' ELSE jsonb_build_array() END) AS blocks (b)
+    WHERE COALESCE(t.parent_conversation_id, t.id) IN (SELECT root FROM trees)
+      AND e.payload -> 'message' ->> 'role' = 'assistant'
+      AND (b ->> 'type' = 'thinking' OR b -> 'thoughtSignature' IS NOT NULL)
+)
+UPDATE conversation_entry e
+   SET payload = jsonb_set(e.payload, '{message,content}', COALESCE((
+       SELECT jsonb_agg(
+           CASE WHEN jsonb_typeof(b) = 'object' THEN b - 'thoughtSignature' ELSE b END ORDER BY n)
+       FROM jsonb_array_elements(e.payload -> 'message' -> 'content') WITH ORDINALITY AS blocks (b, n)
+       WHERE b ->> 'type' IS DISTINCT FROM 'thinking'), jsonb_build_array()))
+ WHERE e.id IN (SELECT id FROM reasoning);
+]]></sql>
+        <rollback>
+            <stop>The removed reasoning cannot be restored from the database. Restore the backup taken before this upgrade to get it back.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

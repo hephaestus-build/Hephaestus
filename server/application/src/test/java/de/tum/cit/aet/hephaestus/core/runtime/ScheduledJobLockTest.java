@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.Application;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.net.URL;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -82,13 +81,18 @@ class ScheduledJobLockTest {
             Map.entry("ConversationFeedbackTtlSweeper#sweep", "ROW"),
             Map.entry("MentorReviewPass#run", "ROW"),
             Map.entry("MentorReviewRunner#tick", "ROW"),
+            Map.entry("MentorReviewWaiting#sample", "LOCAL"),
             Map.entry("FilingService#fileDue", "ROW"),
             Map.entry("FilingService#measureWaiting", "LOCAL"),
             Map.entry("RoutingService#routeAnswered", "ROW"),
             Map.entry("PublicUsagePolicyService#refreshLastKnownAllowed", "LOCAL"));
 
-    private static final URL MAIN_CLASSES =
-            Application.class.getProtectionDomain().getCodeSource().getLocation();
+    // Compared as text: URL.equals resolves host names.
+    private static final String MAIN_CLASSES = Application.class
+            .getProtectionDomain()
+            .getCodeSource()
+            .getLocation()
+            .toExternalForm();
 
     @Test
     void shouldLockOrJustifyEveryScheduledJob() {
@@ -278,7 +282,8 @@ class ScheduledJobLockTest {
         Map<String, Method> jobs = new HashMap<>();
         for (var candidate : scanner.findCandidateComponents(Application.class.getPackageName())) {
             Class<?> type = ClassUtils.resolveClassName(Objects.requireNonNull(candidate.getBeanClassName()), null);
-            if (!MAIN_CLASSES.equals(type.getProtectionDomain().getCodeSource().getLocation())) {
+            var location = type.getProtectionDomain().getCodeSource().getLocation();
+            if (!MAIN_CLASSES.equals(location.toExternalForm())) {
                 continue;
             }
             MethodIntrospector.selectMethods(type, (MethodIntrospector.MetadataLookup<Boolean>)

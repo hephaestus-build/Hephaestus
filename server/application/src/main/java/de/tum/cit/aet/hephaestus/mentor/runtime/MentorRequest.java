@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -81,7 +82,10 @@ public class MentorRequest {
     /** The team's workspace, which a team's row always names. */
     private @Nullable Long workspaceId;
 
-    /** A message request names its source and route; a review request names its event and review instead. */
+    /**
+     * A message request names its source and route; a review request names its event and review instead. A question in
+     * a team's thread also names the review that the thread discusses, so only the kind tells the two apart.
+     */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     @ColumnDefault("'MESSAGE'")
@@ -162,6 +166,11 @@ public class MentorRequest {
     @Enumerated(EnumType.STRING)
     @Column(length = 32)
     private @Nullable ReviewOutcome postOutcome;
+
+    /** The step that refused the mentor's answer, only beside the work outcome {@code CHECK_REFUSED}. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 32)
+    private @Nullable CheckRefusal workRefusal;
 
     /**
      * Raised under the request lock by a Stop, a delete, or an unauthorized edit, whether the request is live or
@@ -261,9 +270,13 @@ public class MentorRequest {
         /** The workspace's budget or the call bound refused the model call. */
         LIMIT_REACHED,
         /** The provider refused the model call with a final client error, such as a revoked key. */
-        PROVIDER_UNAVAILABLE,
+        PROVIDER_REFUSED,
         /** Another Slack post already answers the question's source (reply coverage), so this request posts none. */
-        ALREADY_ANSWERED
+        ALREADY_ANSWERED,
+        /** The sealed review failed or was cancelled, so there is nothing final to decide. */
+        REVIEW_NOT_COMPLETED,
+        /** A team review whose workspace's team AI rule does not let a model read it. */
+        TEAM_AI_NOT_PERMITTED
     }
 
     public enum State implements Lifecycle<State> {

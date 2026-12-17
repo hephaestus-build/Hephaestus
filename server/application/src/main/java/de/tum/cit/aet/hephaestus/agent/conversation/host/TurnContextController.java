@@ -100,7 +100,10 @@ public class TurnContextController {
         // The task can start later than the route's recheck, and a capture can take long: both ends read again.
         authority.require(run.fence(), AuthorityBoundary.CONTEXT_READ);
         var turn = turns.write(run, false, held -> held);
-        var admission = turns.write(run, false, ignored -> folder.admit(turn));
+        var admission = turns.write(run, false, held -> {
+            if (!contexts.hasFullAccess(held)) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            return folder.admit(held);
+        });
         if (admission.isPresent())
             return ResponseEntity.ok()
                     .contentType(MediaType.APPLICATION_JSON)

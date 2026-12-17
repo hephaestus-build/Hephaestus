@@ -42,7 +42,7 @@ class PersonalAdmissionPolicyTest extends BaseUnitTest {
                 Arguments.of("no account", null, PersonalReadiness.PERSON_UNAVAILABLE),
                 Arguments.of(
                         "blocked",
-                        new Consent(Account.Status.BLOCKED, AiChoice.CLOUD, true, Instant.now()),
+                        new Consent(Account.Status.BLOCKED, AiChoice.CLOUD, Instant.now()),
                         PersonalReadiness.PERSON_UNAVAILABLE),
                 Arguments.of("never chose", consent(null, Instant.now()), PersonalReadiness.CHOOSE_AI),
                 Arguments.of("turned AI off", consent(AiChoice.NO_AI, Instant.now()), PersonalReadiness.AI_OFF),
@@ -139,7 +139,7 @@ class PersonalAdmissionPolicyTest extends BaseUnitTest {
     }
 
     private static Consent consent(@Nullable AiChoice choice, @Nullable Instant scopeAt) {
-        return new Consent(Account.Status.ACTIVE, choice, true, scopeAt);
+        return new Consent(Account.Status.ACTIVE, choice, scopeAt);
     }
 
     private static PersonalAdmissionPolicy.Slot slot(DataHandlingTier tier) {

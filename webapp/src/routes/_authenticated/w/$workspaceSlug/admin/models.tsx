@@ -12,7 +12,6 @@ import {
 	getLlmUsageReportOptions,
 	getLlmUsageReportQueryKey,
 	getMemberOnboardingOptions,
-	getMemberOnboardingSettingsOptions,
 	getWorkspaceOptions,
 	listModelAssignmentsOptions,
 	listModelAssignmentsQueryKey,
@@ -140,14 +139,10 @@ function ModelsContainer() {
 	const availableModelsOptions = workspaceListAvailableLlmModelsOptions({
 		path: { workspaceSlug },
 	});
-	const onboardingSettingsOptions = getMemberOnboardingSettingsOptions({
-		path: { workspaceSlug },
-	});
 	const bindingsQuery = useQuery(bindingsOptions);
 	const workspaceQuery = useQuery(workspaceOptions);
 	const llmSettingsQuery = useQuery(llmSettingsOptions);
 	const availableModelsQuery = useQuery(availableModelsOptions);
-	const onboardingSettingsQuery = useQuery(onboardingSettingsOptions);
 	useQueryReadRefusal(bindingsOptions.queryKey, bindingsQuery.isError, bindingsQuery.error);
 	useQueryReadRefusal(workspaceOptions.queryKey, workspaceQuery.isError, workspaceQuery.error);
 	useQueryReadRefusal(
@@ -160,23 +155,12 @@ function ModelsContainer() {
 		availableModelsQuery.isError,
 		availableModelsQuery.error,
 	);
-	useQueryReadRefusal(
-		onboardingSettingsOptions.queryKey,
-		onboardingSettingsQuery.isError,
-		onboardingSettingsQuery.error,
-	);
 	const usageQuery = useQuery({
 		...getLlmUsageReportOptions({ path: { workspaceSlug }, query: { month: currentMonthUtc() } }),
 		staleTime: 60_000,
 	});
 
-	const pageQueries = [
-		bindingsQuery,
-		workspaceQuery,
-		llmSettingsQuery,
-		availableModelsQuery,
-		onboardingSettingsQuery,
-	];
+	const pageQueries = [bindingsQuery, workspaceQuery, llmSettingsQuery, availableModelsQuery];
 	const failure = combineReadFailures(pageQueries, isRefusal);
 	const loaded = pageQueries.every((query) => query.data !== undefined);
 	// A refusal hides the page even over cached data. Any other failure leaves loaded rows, and the
@@ -288,7 +272,6 @@ function ModelsContainer() {
 			bindings={bindingsQuery.data ?? []}
 			availableModels={availableModelsQuery.data ?? []}
 			practicesEnabled={workspaceQuery.data?.practicesEnabled ?? false}
-			aiChoiceRequired={onboardingSettingsQuery.data?.aiChoiceRequired ?? false}
 			ownProviderAllowed={llmSettingsQuery.data?.ownProviderAllowed ?? false}
 			providerPanel={
 				<WorkspaceProviders

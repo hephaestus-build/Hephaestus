@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ShieldCheck, ShieldOff, UserCog, Users } from "lucide-react";
+import { ShieldCheck, ShieldOff, Users } from "lucide-react";
 import {
 	useDeferredValue,
 	useEffect,
@@ -246,7 +246,7 @@ function AdminUsersPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<UserCog />}
+				icon={<Users />}
 				title="Users"
 				description="Manage application accounts, roles, sessions, blocks, and support access."
 			/>

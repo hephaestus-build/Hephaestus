@@ -116,6 +116,7 @@ it("answers the first question before any agreement card, which shows only after
 		createdAt: "2026-10-09T09:10:00Z",
 		attempt: 1,
 		maxAttempts: 2,
+		scopeEpoch: fake.scopeEpoch,
 	};
 	act(() => {
 		stream.open();

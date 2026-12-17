@@ -9,9 +9,9 @@ import { definitionFor, statusValues } from "@/components/common/status-def";
 
 import { DELIVERY_FAMILY_DEFS, DELIVERY_FAMILY_STATES } from "./delivery-family-defs";
 import {
+	type CountedDeliveryState,
 	DELIVERY_STATE_DEFS,
 	type DeliveryState,
-	type KnownDeliveryState,
 } from "./delivery-state-defs";
 
 /** The delivery states a count's link filters the Feedback list to. */
@@ -21,9 +21,14 @@ function linkedStates(target: ReviewListTarget | undefined): readonly DeliverySt
 }
 
 describe("delivery families", () => {
-	it("partitions the delivery states: each is in exactly one family", () => {
+	// Awaiting approval is a stored state only: Approve first has ended, so no count carries it.
+	it("partitions the counted delivery states: each is in exactly one family", () => {
 		const grouped = Object.values(DELIVERY_FAMILY_STATES).flat();
-		expect([...grouped].sort()).toStrictEqual([...statusValues(DELIVERY_STATE_DEFS)].sort());
+		expect([...grouped].sort()).toStrictEqual(
+			statusValues(DELIVERY_STATE_DEFS)
+				.filter((state) => state !== "AWAITING_APPROVAL")
+				.sort(),
+		);
 	});
 
 	// A count holds unconfirmed feedback from every destination, so its words name none of them.
@@ -42,7 +47,6 @@ describe("delivery families", () => {
 		expect(
 			statusValues(DELIVERY_FAMILY_DEFS).map((family) => DELIVERY_FAMILY_DEFS[family].label),
 		).toStrictEqual([
-			"Awaiting approval",
 			"Ready",
 			"Delivered",
 			"Delivery unconfirmed",
@@ -57,18 +61,16 @@ describe("delivery families", () => {
 	 */
 	it("counts every state once, and opens each family on exactly the states it counted", () => {
 		const weight = {
-			AWAITING_APPROVAL: 1,
-			READY: 2,
-			DELIVERED: 4,
-			UNCONFIRMED: 8,
-			WITHHELD: 16,
-			REJECTED: 32,
-			REPLACED: 64,
-			FAILED: 128,
-		} satisfies Record<KnownDeliveryState, number>;
+			READY: 1,
+			DELIVERED: 2,
+			UNCONFIRMED: 4,
+			WITHHELD: 8,
+			REJECTED: 16,
+			REPLACED: 32,
+			FAILED: 64,
+		} satisfies Record<CountedDeliveryState, number>;
 		const slots = feedbackSlots(
 			{
-				awaitingApproval: weight.AWAITING_APPROVAL,
 				ready: weight.READY,
 				delivered: weight.DELIVERED,
 				unconfirmed: weight.UNCONFIRMED,
@@ -80,7 +82,7 @@ describe("delivery families", () => {
 			{ from: "2026-09-01", to: "2026-09-30" },
 		);
 
-		expect(slotsTotal(slots)).toBe(255);
+		expect(slotsTotal(slots)).toStrictEqual({ count: 127, missing: 0 });
 		expect(slots.map(({ key, count }) => [key, count])).toStrictEqual(
 			slots.map(({ key, target }) => [
 				key,

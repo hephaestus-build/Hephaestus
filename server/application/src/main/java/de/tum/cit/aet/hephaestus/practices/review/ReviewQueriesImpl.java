@@ -29,7 +29,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
             long ws,
             ReviewFilterParams filter,
             @Nullable UUID setupId,
-            @Nullable Long trialRequesterId,
+            long trialRequesterId,
             TeamContent content,
             Pageable page) {
         var selection = selection(ws, filter, setupId, trialRequesterId, content);
@@ -70,23 +70,15 @@ public class ReviewQueriesImpl implements ReviewQueries {
     }
 
     private static Selection selection(
-            long ws,
-            ReviewFilterParams filter,
-            @Nullable UUID setupId,
-            @Nullable Long trialRequesterId,
-            TeamContent content) {
-        var where = new StringBuilder(" WHERE q.workspace_id=:ws");
+            long ws, ReviewFilterParams filter, @Nullable UUID setupId, long trialRequesterId, TeamContent content) {
+        var where = new StringBuilder(
+                " WHERE q.workspace_id=:ws AND (q.origin<>'TRIAL' OR q.requested_by_id=:trialRequester)");
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
+        params.put("trialRequester", trialRequesterId);
         add(where, params, "q.id=:id", "id", filter.reviewId());
         add(where, params, "q.item_id=:item", "item", filter.itemId());
         add(where, params, "q.setup_id=:setup", "setup", setupId);
-        add(
-                where,
-                params,
-                "(q.origin<>'TRIAL' OR q.requested_by_id=:trialRequester)",
-                "trialRequester",
-                trialRequesterId);
         add(
                 where,
                 params,

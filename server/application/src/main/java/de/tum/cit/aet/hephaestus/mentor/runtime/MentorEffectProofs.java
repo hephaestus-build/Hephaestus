@@ -274,9 +274,9 @@ public class MentorEffectProofs implements MentorEffectProof {
     }
 
     /**
-     * Why the request no longer lets the effect go out, or null. A Stop, a delete or an unauthorized edit raises the
-     * delivery generation or settles the request. A receipt follows the request's state and generation, never its
-     * version: an edit keeps it due, and a settled request suppresses it. Every other effect pins its version.
+     * Why the request no longer lets the effect go out, or null. A Stop, a delete, an unauthorized edit or a diverted
+     * edit raises the delivery generation or settles the request. A receipt follows the request's state and generation,
+     * never its version: an edit keeps it due, and a settled request suppresses it. Every other effect pins its version.
      */
     private static @Nullable ProofRefusal fenced(MentorEffect effect, MentorRequest request) {
         switch (request.getState()) {

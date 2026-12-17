@@ -45,7 +45,6 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
             CASE f.destination
               WHEN 'PRACTICE_PAGE' THEN 'PRACTICE_PAGES'
               WHEN 'ON_WORK' THEN CASE WHEN provider.type IN ('GITHUB','GITLAB') THEN provider.type ELSE 'OTHER_WORK' END
-              WHEN 'CONVERSATION' THEN 'CONVERSATION'
             END AS location,
             (SELECT d.action='WITHDRAW' FROM (""" + FeedbackVisibilitySql.LATEST + """
             ) d) AS withdrawn,

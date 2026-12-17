@@ -9,7 +9,7 @@
 // oxlint-disable-next-line import/no-relative-parent-imports -- The server catalog lives outside the sandbox source folder.
 import type english from "../copy/mentoring.en.json";
 
-/** The tools that work in the turn's context folder. Hephaestus has them only in a turn whose context sets `contextFolder`. */
+/** The tools that can work in a context folder. Only a full turn can load additional items. */
 export const CONTEXT_FOLDER_TOOL_NAMES = ["read", "bash", "load_context"] as const;
 
 /** The tools Hephaestus has in every turn. */
@@ -115,8 +115,8 @@ export interface TurnContext {
 	model: TurnModel;
 	/** The transient message appended after the path on every model request; never stored. */
 	situation: string;
-	/** The worker serves `read`, `bash` and `load_context` for this turn. The turn reads a missing field as `false`. */
-	contextFolder: boolean;
+	/** Only full access enables repository loads and feedback links. */
+	loadContext: boolean;
 	/** Hephaestus's system prompt for the turn's session. */
 	systemPrompt: string;
 	/** The documents archive from the same build as the situation receipt, encoded as Base64. */

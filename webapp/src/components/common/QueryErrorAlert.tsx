@@ -20,6 +20,7 @@ export type ReadRetry =
 export type QueryErrorAlertProps = ReadRetry & {
 	error: unknown;
 	title: string;
+	retryDisabled?: boolean;
 	/**
 	 * A `useFocusOnLeave` ref for Retry. Bound for the button's whole life: unbinding a focused
 	 * button reads as the button leaving and moves focus.
@@ -84,6 +85,7 @@ export function QueryErrorAlert({
 	title,
 	onRetry,
 	pending = false,
+	retryDisabled,
 	retryRef,
 	className,
 }: QueryErrorAlertProps) {
@@ -108,6 +110,7 @@ export function QueryErrorAlert({
 					<Button
 						ref={retryRef}
 						pending={pending}
+						disabled={retryDisabled}
 						type="button"
 						variant="outline"
 						size="sm"

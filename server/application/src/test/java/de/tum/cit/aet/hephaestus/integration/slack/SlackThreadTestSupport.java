@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewVersionKind;
+import de.tum.cit.aet.hephaestus.workspace.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.time.Instant;
 import java.util.List;
@@ -117,6 +118,30 @@ public final class SlackThreadTestSupport {
                 ts,
                 threadTs,
                 text);
+    }
+
+    /** A result on a Slack thread with active consent and a complete record of the evidence the review copied. */
+    public Result readableFeedbackSupport(
+            PracticeModelTestFixtures practiceRows, Workspace workspace, String team, long account, String summary) {
+        long workspaceId = workspace.getId();
+        String channel = "CFEEDBACK";
+        String threadTs = "100.000001";
+        seedChannel(workspaceId, team, channel, "ACTIVE");
+        seedThread(workspaceId, channel, threadTs, threadTs, 1, "{" + account + "}");
+        seedMessage(workspaceId, team, channel, threadTs, null, "The review explains a tradeoff.");
+        long threadId = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM slack_thread WHERE workspace_id=? AND slack_channel_id=? AND slack_thread_ts=?",
+                Long.class,
+                workspaceId,
+                channel,
+                threadTs));
+        var work = practiceRows.work(workspace, "slack-feedback-support", ThreadEvents.THREAD.value(), threadId);
+        var result = practiceRows.result(work, account, summary);
+        jdbc.update("""
+                INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)
+                VALUES (?,?,?,'READY', '{"dependencies":"COMPLETE","identities":[],"repositories":[],"copiedJobs":[]}')
+                """, UUID.randomUUID(), workspaceId, work.job().getId());
+        return result;
     }
 
     private static final ObjectMapper OM = new ObjectMapper();

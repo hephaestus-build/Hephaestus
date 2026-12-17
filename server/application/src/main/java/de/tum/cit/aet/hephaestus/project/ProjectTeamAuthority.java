@@ -2,14 +2,17 @@ package de.tum.cit.aet.hephaestus.project;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ProjectTeamRecords;
+import de.tum.cit.aet.hephaestus.project.TeamDecisionRepository.DecisionVersion;
 import de.tum.cit.aet.hephaestus.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceMemberships;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -111,6 +114,13 @@ public class ProjectTeamAuthority implements ProjectTeams, ProjectTeamRecords {
         for (var current : decisions.findCurrentOfTeam(workspaceId, teamId))
             if (wanted.contains(current.id())) latest.add(current.id());
         return latest;
+    }
+
+    @Override
+    public Map<UUID, UUID> decisionVersions(long workspaceId, UUID teamId, Collection<UUID> recordIds) {
+        if (recordIds.isEmpty()) return Map.of();
+        return decisions.findVersions(workspaceId, teamId, recordIds).stream()
+                .collect(Collectors.toMap(DecisionVersion::decisionId, DecisionVersion::versionId));
     }
 
     private boolean isInWorkspace(long workspaceId, long accountId) {

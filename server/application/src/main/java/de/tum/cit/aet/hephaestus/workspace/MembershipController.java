@@ -102,14 +102,14 @@ public class MembershipController {
                 .map(member -> Objects.requireNonNull(member.getAccountId()))
                 .toList();
         var references = accounts.references(context.id(), accountIds);
-        var eligible = selections.eligibleAccountIds(context.id(), accountIds);
-        var inScope = selections.peopleScopeAdmits(context.id(), eligible);
+        var selectable = selections.selectableAccountIds(context.id(), accountIds);
+        var inScope = selections.peopleScopeAdmits(context.id(), selectable);
         var answered = workspaceMembershipService.publicActivityAnswered(context.id(), page.getContent());
         return ResponseEntity.ok(OffsetPageDTO.from(page.map(member -> toDTO(
                 member,
                 member.getRole(),
                 Objects.requireNonNull(references.get(member.getAccountId())),
-                eligible.contains(member.getAccountId()),
+                selectable.contains(member.getAccountId()),
                 inScope.contains(member.getAccountId()),
                 answered.get(Objects.requireNonNull(member.getAccountId()))))));
     }
@@ -194,13 +194,13 @@ public class MembershipController {
 
     private WorkspaceMembershipDTO toDTO(long workspaceId, Membership member, WorkspaceRole role) {
         long accountId = Objects.requireNonNull(member.getAccountId());
-        var eligible = selections.eligibleAccountIds(workspaceId, Set.of(accountId));
+        var selectable = selections.selectableAccountIds(workspaceId, Set.of(accountId));
         return toDTO(
                 member,
                 role,
                 accounts.reference(workspaceId, accountId),
-                eligible.contains(accountId),
-                selections.peopleScopeAdmits(workspaceId, eligible).contains(accountId),
+                selectable.contains(accountId),
+                selections.peopleScopeAdmits(workspaceId, selectable).contains(accountId),
                 workspaceMembershipService
                         .publicActivityAnswered(workspaceId, List.of(member))
                         .get(accountId));

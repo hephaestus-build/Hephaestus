@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+
 import type { Frame, Locator, Page, Request } from "@playwright/test";
 
 import { required } from "~/testing/required";
@@ -7,6 +9,7 @@ import {
 	expect,
 	holdServer,
 	openInline,
+	recordBrowserTargets,
 	OPTIONS_URL,
 	providerPage,
 	removeSite,
@@ -87,6 +90,10 @@ const PRACTICE_PAGE_FEEDBACK = "/practices/feedback/practice-page";
 
 const MR5_TRACE = feedbackPage(MR5_ITEM_ID);
 
+/** The one read that answers what each workspace knows about the work, with the reader's trace. */
+const WORK_READ = /\/user\/work$/u;
+const CHOICE_ISSUE = "https://gitlab.example.test/ext/choice/-/issues/1";
+
 test.beforeAll(async () => {
 	if (!(await serverAvailable())) {
 		throw new Error(`No Hephaestus server answers at ${SERVER_URL}; the server project needs one.`);
@@ -115,11 +122,25 @@ test.describe("signing in", () => {
 		const issueFrame = await openInline(issue);
 		await expectWork(issueFrame, feedbackPage(ISSUE4_ITEM_ID));
 
-		await stopWorker(context, page);
-		const again = await providerPage(context);
-		await providerTab(again, GITLAB_MR5);
-		const againFrame = await openInline(again);
-		await expectWork(againFrame, MR5_TRACE);
+		// Records what happens to the browser's targets, so a rare failure here explains itself.
+		const targets = await recordBrowserTargets(context);
+		try {
+			await stopWorker(context, page);
+			targets.mark("new tab requested");
+			const again = await providerPage(context);
+			targets.mark("new tab ready");
+			await providerTab(again, GITLAB_MR5);
+			const againFrame = await openInline(again);
+			await expectWork(againFrame, MR5_TRACE);
+		} finally {
+			// The reporter prints only the first lines of an attachment; the job uploads the whole file.
+			const record = test.info().outputPath("browser-targets.txt");
+			await writeFile(record, targets.stop());
+			await test.info().attach("browser targets around the worker restart", {
+				path: record,
+				contentType: "text/plain",
+			});
+		}
 	});
 });
 
@@ -238,9 +259,10 @@ test.describe("inline review activity", () => {
 	}) => {
 		await signIn(context, "e2e", { admin: true });
 		const mutations = watchReviewMutations(context);
+		// The frame reads the work as soon as it loads, so the hold is in place before the page opens.
+		const hold = await holdServer(context, WORK_READ, GITLAB_MR);
 		const page = await providerPage(context);
 		await providerTab(page, GITLAB_MR);
-		const hold = await holdServer(context, /\/practices\/items\/920110\/reviews$/u);
 		await openInline(page);
 		await expect.poll(() => hold.hits.length).toBeGreaterThan(0);
 		await page.evaluate(() => {
@@ -261,7 +283,7 @@ test.describe("inline review activity", () => {
 		await providerTab(page, GITLAB_MR);
 		const old = await openInline(page);
 		await expectWork(old, TRACE_URL);
-		const hold = await holdServer(context, /\/practices\/items\/920112\/reviews$/u);
+		const hold = await holdServer(context, WORK_READ, GITLAB_MR5);
 		await page.evaluate(() => {
 			history.pushState({}, "", "/ext/demo/-/merge_requests/5");
 		});
@@ -336,16 +358,13 @@ test.describe("inline review activity", () => {
 		await signIn(context, "e2e", { admin: true });
 		const mutations = watchReviewMutations(context);
 		const page = await providerPage(context);
-		await providerTab(page, "https://gitlab.example.test/ext/choice/-/issues/1");
+		await providerTab(page, CHOICE_ISSUE);
 		const frame = await openInline(page);
 		await frame.getByRole("radio", { name: "Extension E2E", exact: true }).check();
 		const primaryTrace = feedbackPage(CHOICE_ITEM_ID);
 		await expectWork(frame, primaryTrace);
-		// The same provider issue is another item in the other workspace.
-		const hold = await holdServer(
-			context,
-			/\/workspaces\/ext-e2e-alternate\/practices\/items\/922111\/reviews$/u,
-		);
+		// The same issue is another item in the other workspace; choosing it reads the work again.
+		const hold = await holdServer(context, WORK_READ, CHOICE_ISSUE);
 		await frame.getByRole("radio", { name: "Extension E2E alternate", exact: true }).click();
 		await expect.poll(() => hold.hits.length).toBeGreaterThan(0);
 		await expect(frame.locator(`a[href="${primaryTrace}"]`)).toHaveCount(0);
@@ -356,7 +375,7 @@ test.describe("inline review activity", () => {
 		).toBeChecked();
 		// The choice belongs to that tab's report; a report in another tab makes its own.
 		const second = await providerPage(context);
-		await providerTab(second, "https://gitlab.example.test/ext/choice/-/issues/1");
+		await providerTab(second, CHOICE_ISSUE);
 		const secondFrame = await openInline(second);
 		await expect(
 			secondFrame.getByRole("radio", { name: "Extension E2E alternate", exact: true }),
@@ -403,6 +422,8 @@ test.describe("a developer who is not an admin", () => {
 		await signIn(context, "e2e-dev", { admin: false });
 		const reads: string[] = [];
 		context.on("request", recordServerReads(reads, "/workspaces/ext-e2e/"));
+		const workReads: string[] = [];
+		context.on("request", recordServerReads(workReads, "/user/work"));
 		// !6 is authored by the second of the account's two provider identities.
 		const own = await providerPage(context);
 		await providerTab(own, GITLAB_MR6);
@@ -415,12 +436,12 @@ test.describe("a developer who is not an admin", () => {
 			"Synthetic browser-test problem; no model reviewed this work.",
 		);
 		expect(readsOf(reads, "/members/me")).toStrictEqual([]);
-		expect(readsOf(reads, `/practices/items/${MR6_ITEM_ID}/reviews`)).not.toStrictEqual([]);
-		expect(
-			readsOf(reads, `/practices/items/${MR6_ITEM_ID}/own-trace`).map((url) =>
-				url.searchParams.get("reviewId"),
-			),
-		).toContain("8f1e2026-0006-4a00-8000-000000000001");
+		// The trace comes with the one work read; the item's reviews and trace are not read apart.
+		expect(readsOf(workReads, "/user/work").map((url) => url.searchParams.get("url"))).toContain(
+			GITLAB_MR6,
+		);
+		expect(readsOf(reads, `/practices/items/${MR6_ITEM_ID}/reviews`)).toStrictEqual([]);
+		expect(readsOf(reads, `/practices/items/${MR6_ITEM_ID}/own-trace`)).toStrictEqual([]);
 		expect(
 			readsOf(reads, "/practices/results").map((url) => url.searchParams.get("itemId")),
 		).toContain(MR6_ITEM_ID);

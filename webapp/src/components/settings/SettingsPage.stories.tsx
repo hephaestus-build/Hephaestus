@@ -38,9 +38,6 @@ const meta = preview.meta({
 				onRevokeOthers: fn(),
 			},
 		},
-		hostGrantsProps: {
-			state: { status: "ready", grants: [], revokingIds: new Set<string>(), onRevoke: fn() },
-		},
 		leaveWorkspaceProps: {
 			workspaces: [{ slug: "hephaestustest", name: "Hephaestus Test" }],
 			onLeave: fn(async () => undefined),
@@ -141,6 +138,7 @@ const defaultSlackPreferencesProps = {
 			activeMonitoredChannelCount: 2,
 			personalContext: { granted: false, termsVersion: 1 },
 			paused: false,
+			slackAccountConnected: true,
 		},
 	],
 	isSlackLinked: true,

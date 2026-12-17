@@ -29,7 +29,9 @@ function computedName(key: ESTree.Node): string | undefined {
  * The name a property is written under, or `undefined` when it has none a rule can read — a numeric
  * key is not the identifier any of these rules are looking for either.
  */
-export function propertyName(property: VisitedProperty): string | undefined {
+export function propertyName(
+	property: VisitedProperty | ESTree.TSPropertySignature,
+): string | undefined {
 	if (property.computed) {
 		return computedName(property.key);
 	}

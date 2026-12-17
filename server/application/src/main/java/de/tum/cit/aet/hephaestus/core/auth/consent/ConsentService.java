@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.core.auth.spi.ResearchParticipationQuery;
+import de.tum.cit.aet.hephaestus.core.exception.NoticeRequiredException;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
@@ -146,8 +147,7 @@ public class ConsentService implements ResearchParticipationQuery {
         }
         requireCurrentNotice(request.noticeVersion(), request.researchOrganization());
         if (!isCurrentNoticeCompleted(accountId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.PRECONDITION_REQUIRED, "Complete the current transparency notice first");
+            throw new NoticeRequiredException();
         }
         Account account = requireAccountForUpdate(accountId);
         appendResearchIfChanged(

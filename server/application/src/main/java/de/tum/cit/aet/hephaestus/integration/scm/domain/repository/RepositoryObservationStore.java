@@ -8,6 +8,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -137,6 +138,31 @@ public class RepositoryObservationStore implements Observations {
     @Transactional
     public Result observe(ReadersRead read, Observation observation) {
         return apply(read, observation);
+    }
+
+    /**
+     * Claim the repository row before changing any collaborator. A removal or a competing listing that committed
+     * during the provider read changes the generation. In that case the caller must discard the entire answer.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean readersListed(long repositoryId, Instant listedFrom, long generation) {
+        return queries.markReadersListed(repositoryId, listedFrom, generation) == 1;
+    }
+
+    /** A direct removal deletes its exact grant under this lock. Indirect access requires a fresh listing. */
+    @Transactional
+    public void invalidateReaderListings(long providerId, List<Long> nativeIds, boolean clearProof) {
+        if (!nativeIds.isEmpty()) queries.invalidateReaderListings(providerId, nativeIds, clearProof);
+    }
+
+    /**
+     * The stored collaborators of the repository no longer prove who may read it. It always writes the row, even when
+     * the time is already empty, so it waits for a listing that holds the row lock: a grant written after it can then
+     * never share that listing's time.
+     */
+    @Transactional
+    public void readersUnlisted(long repositoryId) {
+        queries.clearReadersListed(repositoryId);
     }
 
     /** Narrows a known mirror after a public check that the caller verified under the connection lifecycle lock. */

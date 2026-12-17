@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.core.auth.export;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.conversation.ConversationDeletions;
 import de.tum.cit.aet.hephaestus.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.core.PrivacyJobMetrics;
@@ -82,6 +83,9 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
     private ConversationEntryService entryService;
 
     @Autowired
+    private ConversationDeletions deletions;
+
+    @Autowired
     private AccountExportRepository repository;
 
     @Autowired
@@ -148,6 +152,35 @@ class AccountExportMessageErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(expired.getPayload()).isNull();
         assertThat(read(unrelatedExport, unrelated).getStatus()).isEqualTo(AccountExport.Status.READY);
         assertThat(payload(unrelatedExport, unrelated)).contains("The unrelated member's answer.");
+    }
+
+    @Test
+    void shouldLeaveNoMessageOfADeletedConversationInAnyExport() {
+        var scenario = data.scenario();
+        long owner = Objects.requireNonNull(scenario.account().getId());
+        long workspace = scenario.workspace().getId();
+        linkSlack(owner);
+        UUID conversation = conversation(workspace, owner);
+        UUID question = entry(conversation, "USER", KEPT);
+        UUID answer = entry(conversation, "ANSWER", ERASED);
+        long ready = readyExport(owner);
+        assertThat(payload(ready, owner)).contains(KEPT, ERASED);
+
+        deletions.delete(workspace, owner);
+
+        assertThat(read(ready, owner).getStatus()).isEqualTo(AccountExport.Status.EXPIRED);
+        long next = readyExport(owner);
+        assertThat(payload(next, owner)).doesNotContain(KEPT, ERASED);
+        assertThat(conversations.messages(owner)).isEmpty();
+        var store = personData.stores().stream()
+                .filter(candidate -> candidate.store().equals("conversation_entry"))
+                .findFirst()
+                .orElseThrow();
+        var selection = new PersonDataSelection(List.of(
+                new PersonDataSelection.RowKey(Map.of("id", question.toString())),
+                new PersonDataSelection.RowKey(Map.of("id", answer.toString()))));
+        assertThat(store.export(selection, new PersonScope(owner, List.of(), List.of())))
+                .isEmpty();
     }
 
     @Test

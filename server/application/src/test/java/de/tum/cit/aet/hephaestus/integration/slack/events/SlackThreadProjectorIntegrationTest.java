@@ -88,7 +88,8 @@ class SlackThreadProjectorIntegrationTest extends BaseIntegrationTest {
     /** An account that holds a Slack identity in the workspace's team, as ingest links a human sender. */
     private long slackMember(long workspaceId, String subject) {
         long provider = providers.resolveProviderId("SLACK", "https://slack.com");
-        return people.ensureHuman(new PersonIdentity(provider, subject, "T" + workspaceId), subject);
+        return people.ensureHuman(new PersonIdentity(provider, subject, "T" + workspaceId), subject)
+                .requireAccountId();
     }
 
     @BeforeEach

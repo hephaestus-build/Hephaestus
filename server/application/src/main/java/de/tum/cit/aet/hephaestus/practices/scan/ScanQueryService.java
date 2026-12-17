@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.practices.scan;
 import de.tum.cit.aet.hephaestus.core.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopes;
 import de.tum.cit.aet.hephaestus.integration.core.spi.StoredRepositoryVisibility;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewContentStates;
@@ -54,6 +55,7 @@ public class ScanQueryService {
     private final StoredRepositoryVisibility storedVisibility;
     private final RepositoryVisibilityConfirmations confirmations;
     private final TeamReaders readers;
+    private final ScanScopes scanScopes;
 
     public Page<ScanSummaryDTO> list(
             long workspaceId, @Nullable Long repositoryItemId, @Nullable ReviewStatus status, Pageable pageable) {
@@ -214,7 +216,7 @@ public class ScanQueryService {
         var item = references
                 .referenced(review.getWorkspaceId(), List.of(review.getItemId()))
                 .get(review.getItemId());
-        Long repository = item == null || !item.ref().kind().value().equals("scm.repository")
+        Long repository = item == null || !scanScopes.contains(item.ref().kind())
                 ? null
                 : item.ref().sourceId();
         var stored =

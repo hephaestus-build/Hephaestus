@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.practices.feedback;
 
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -20,6 +22,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -39,11 +42,11 @@ public class FeedbackRepairService implements FeedbackRepair {
     private final FeedbackVisibilityService visibility;
     private final FeedbackSendQueue queue;
     private final ObjectMapper mapper;
-    private final FeedbackRepairApproval approvals;
     private final FeedbackDeliveryPolicy policy;
     private final ReviewRepository reviews;
     private final ResultRepository results;
     private final FeedbackReadbackRepeats repeats;
+    private final FeedbackCopiedIdentities copiedIdentities;
 
     @Override
     public FeedbackRepairStatus readback(long workspaceId, UUID reviewId, UUID targetId) {
@@ -148,13 +151,11 @@ public class FeedbackRepairService implements FeedbackRepair {
                 ? mapper.convertValue(
                         observed, mapper.getTypeFactory().constructCollectionType(List.class, CopyReadback.class))
                 : List.of();
-        var stage = row.getState() == FeedbackState.AWAITING_APPROVAL
-                ? FeedbackRepairStatus.State.AWAITING_APPROVAL
-                : state.hasNonNull("stop")
-                                || row.getState() == FeedbackState.WITHHELD
-                                || row.getState() == FeedbackState.REJECTED
-                        ? FeedbackRepairStatus.State.STOPPED
-                        : readback.isEmpty() ? FeedbackRepairStatus.State.WAITING : FeedbackRepairStatus.State.READBACK;
+        var stage = state.hasNonNull("stop")
+                        || row.getState() == FeedbackState.WITHHELD
+                        || row.getState() == FeedbackState.REJECTED
+                ? FeedbackRepairStatus.State.STOPPED
+                : readback.isEmpty() ? FeedbackRepairStatus.State.WAITING : FeedbackRepairStatus.State.READBACK;
         return new FeedbackRepairStatus(row.getId(), stage, edits, readback);
     }
 
@@ -169,6 +170,11 @@ public class FeedbackRepairService implements FeedbackRepair {
     @Override
     public PreparedPackage prepare(FeedbackDraft proposal, UUID targetId, String draftId) {
         UUID rootId = FeedbackIds.onWork(proposal.workspaceId(), proposal.reviewId(), proposal.developerId());
+        // The review, then the cited results' keys in id order, then the feedback, as an eraser takes them.
+        reviews.lockByIdAndWorkspaceId(proposal.reviewId(), proposal.workspaceId());
+        results.shareKeysInIdOrder(
+                proposal.workspaceId(),
+                proposal.basis().stream().map(FeedbackBasisInput::resultId).toArray(UUID[]::new));
         feedback.lockAllByIdInAndWorkspaceId(
                 List.of(rootId, targetId, FeedbackIds.correction(rootId, draftId)).stream()
                         .distinct()
@@ -182,15 +188,10 @@ public class FeedbackRepairService implements FeedbackRepair {
         var receipt = preparation.prepareRepair(draft.workspaceId(), draft.reviewId(), draft);
         var row =
                 feedback.lockByIdAndWorkspaceId(draft.id(), draft.workspaceId()).orElseThrow();
+        copiedIdentities.carry(row, targetId, proposal.copiedPeople());
         var state = (ObjectNode) row.getComposition().deepCopy();
         state.put("root", rootId.toString()).put("editOf", targetId.toString()).put("draftId", draftId);
         state.put("edits", edits + 1).put("latest", draft.id().toString());
-        var previous =
-                feedback.findByIdAndWorkspaceId(targetId, draft.workspaceId()).orElseThrow();
-        if (approvals.sameWords(previous, row)) {
-            String approvedId = previous.getComposition().path("approvalFrom").asString(targetId.toString());
-            state.put("approvalFrom", approvedId);
-        }
         row.setComposition(state);
         feedback.saveAndFlush(row);
         feedback.recordReplacement(draft.workspaceId(), draft.id(), targetId);
@@ -230,6 +231,11 @@ public class FeedbackRepairService implements FeedbackRepair {
                 : FeedbackIds.correction(rootId, draftId);
         boolean replay = feedback.findByIdAndWorkspaceId(revisionId, proposal.workspaceId())
                 .isPresent();
+        // ADR 0184 rule 5: a replay of an accepted edit is no new edit, so only a new one meets the closed lineage.
+        if (!replay && visibility.closedToEdits(proposal.workspaceId(), targetId))
+            throw refused(
+                    "This note's first version is past the retention period or deleted, so it is no longer edited."
+                            + " If this composition has not published, publish a new package without editOf; otherwise stop.");
         if (!replay
                 && root.map(row -> row.getComposition().path("edits").asInt(0)).orElse(0) >= MAX_EDITS)
             throw new FeedbackEditBudgetSpentException();
@@ -245,7 +251,7 @@ public class FeedbackRepairService implements FeedbackRepair {
             throw refused("Provider readback is unavailable. Read back this copy before editing it.");
         for (var read : replay ? List.<JsonNode>of() : observed) {
             var fact = mapper.treeToValue(read, CopyReadback.class);
-            if (fact.status() != CopyReadback.Status.FOUND || fact.resolved() || fact.outdated())
+            if (!fact.allowsEdit())
                 throw refused(
                         "A person's state or unavailable provider proof prevents this edit. Leave the copy as it is.");
         }
@@ -296,7 +302,16 @@ public class FeedbackRepairService implements FeedbackRepair {
                 proposal.checks(),
                 proposal.composition(),
                 proposal.page(),
-                proposal.model());
+                proposal.model(),
+                copiedPeople(proposal, target));
+    }
+
+    /**
+     * An edit can keep words of the piece it corrects, so its record is complete only when that piece's record is complete
+     * too. {@link #prepare} adds that piece's people to the edit's record.
+     */
+    private static @Nullable List<PersonCopyIdentity> copiedPeople(FeedbackDraft proposal, Feedback target) {
+        return target.isCopiedIdentitiesRecorded() ? proposal.copiedPeople() : null;
     }
 
     @Override

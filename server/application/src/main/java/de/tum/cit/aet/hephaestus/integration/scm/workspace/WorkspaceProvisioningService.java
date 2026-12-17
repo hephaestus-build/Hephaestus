@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.workspace;
 import static de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubSyncConstants.GITHUB_API_BASE_URL;
 
 import de.tum.cit.aet.hephaestus.core.WebClientConnectors;
+import de.tum.cit.aet.hephaestus.core.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.core.security.ScmServerEndpointPolicy;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
@@ -15,10 +16,10 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryIdentityLookup.RepositoryIdentity;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SelectedRepositoryVerifier;
 import de.tum.cit.aet.hephaestus.integration.core.spi.WorkspaceProviderAvailability;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubAuthenticatedUserDTO;
-import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabRestGroupResponse;
 import de.tum.cit.aet.hephaestus.integration.scm.workspace.gitlab.GitLabTokenUserResponse;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
@@ -66,6 +67,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
     private final WorkspaceService workspaceService;
     private final WorkspaceSlugService workspaceSlugs;
     private final UserRepository userRepository;
+    private final ErasedScmPeople erased;
     private final IdentityProviderLookup identityProviders;
     private final SourceProviderNamespaces sourceNamespaces;
     private final WorkspaceMemberships memberships;
@@ -88,6 +90,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
             WorkspaceService workspaceService,
             WorkspaceSlugService workspaceSlugs,
             UserRepository userRepository,
+            ErasedScmPeople erased,
             IdentityProviderLookup identityProviders,
             SourceProviderNamespaces sourceNamespaces,
             WorkspaceMemberships memberships,
@@ -112,6 +115,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         this.workspaceService = workspaceService;
         this.workspaceSlugs = workspaceSlugs;
         this.userRepository = userRepository;
+        this.erased = erased;
         this.identityProviders = identityProviders;
         this.sourceNamespaces = sourceNamespaces;
         this.memberships = memberships;
@@ -344,7 +348,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     .block(Duration.ofSeconds(10));
         } catch (Exception e) {
             log.debug(
-                    "GET /api/v4/user failed; trying the group endpoint: serverUrl={}, status={}",
+                    "Skipped GitLab token user lookup: serverUrl={}, status={}",
                     serverUrl,
                     e instanceof WebClientResponseException response
                             ? response.getStatusCode().value()
@@ -366,30 +370,10 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     bot == null ? null : (bot ? User.Type.BOT : User.Type.USER));
         }
 
-        log.info("Falling back to group API for token validation: serverUrl={}, groupPath={}", serverUrl, groupPath);
-        GitLabRestGroupResponse groupInfo = gitlabClient
-                .get()
-                .uri(serverUrl + "/api/v4/groups/{groupPath}?with_projects=false", groupPath)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + patToken)
-                .retrieve()
-                .bodyToMono(GitLabRestGroupResponse.class)
-                .block(Duration.ofSeconds(10));
-
-        if (groupInfo == null || groupInfo.id() == null) {
-            throw new IllegalStateException(
-                    "Failed to validate GitLab token against group '" + groupPath + "' at " + serverUrl);
-        }
-
-        return () -> upsertGitLabUser(
-                groupInfo.id(),
-                groupPath,
-                groupInfo.name() != null ? groupInfo.name() : groupPath,
-                groupInfo.avatarUrl(),
-                groupInfo.webUrl(),
-                serverUrl,
-                // No user stands for a group token here, so the group itself is recorded as the
-                // workspace's bot.
-                User.Type.BOT);
+        // A group ID is not a person's native ID: stored as the owner's mirror row, it could take the profile of the
+        // GitLab user who has that ID, including an erased one (#6185).
+        throw new IllegalStateException("The GitLab token for group '" + groupPath + "' at " + serverUrl
+                + " has no user identity. Use a token whose user GitLab returns from /api/v4/user.");
     }
 
     private Long upsertGitLabUser(
@@ -413,6 +397,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                     return sourceNamespaces.createIdentityProvider(IdentityProviderType.GITLAB, serverUrl);
                 });
 
+        requireNotErased(providerId, nativeId);
         userRepository.acquireLoginLock(login, providerId);
         userRepository.freeLoginConflicts(login, nativeId, providerId);
         userRepository.upsertUser(
@@ -427,11 +412,7 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
                 null,
                 null);
         log.info("Upserted user for GitLab workspace bootstrap: nativeId={}, type={}", nativeId, userType);
-        // Retrieve the JPA-managed entity to get the auto-generated PK (provider-scoped)
-        return userRepository
-                .findByLoginAndProviderId(login, providerId)
-                .map(User::getId)
-                .orElseThrow(() -> new IllegalStateException("User not found after upsert: login=" + login));
+        return ownerAfterUpsert(nativeId, providerId);
     }
 
     private void ensureDefaultAdminMembershipIfPresent() {
@@ -452,15 +433,21 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
 
     private void ensureAdminMembership(Workspace workspace) {
         userRepository.findByLogin("admin").ifPresent(adminUser -> {
-            boolean alreadyMember = memberships.hasMembership(
-                    workspace.getId(), workspaceMembershipService.accountIdForUser(adminUser.getId()));
-            if (alreadyMember) {
+            long adminAccountId;
+            try {
+                adminAccountId = workspaceMembershipService.accountIdForUser(adminUser.getId());
+            } catch (HumanAccountRefusedException refused) {
+                // The default admin is optional: an erased, disabled or owner-erased identity is skipped, and the
+                // bootstrap of the token's owner goes on (#6185).
+                log.debug("Skipped default admin addition: reason={}", refused.refusal());
+                return;
+            }
+            if (memberships.hasMembership(workspace.getId(), adminAccountId)) {
                 log.debug("Skipped adding default admin, already member: workspaceId={}", workspace.getId());
                 return;
             }
             try {
-                workspaceMembershipService.createMembership(
-                        workspace, workspaceMembershipService.accountIdForUser(adminUser.getId()), WorkspaceRole.ADMIN);
+                workspaceMembershipService.createMembership(workspace, adminAccountId, WorkspaceRole.ADMIN);
                 log.info("Added default admin to workspace: workspaceId={}," + " role=ADMIN", workspace.getId());
             } catch (IllegalArgumentException ex) {
                 log.debug("Skipped default admin addition: workspaceId={}", workspace.getId(), ex);
@@ -503,25 +490,46 @@ public class WorkspaceProvisioningService implements WorkspaceProvisioning {
         return () -> {
             // Three-step upsert (lock, free conflicts, insert) avoids uk_user_login_lower
             // violations under concurrency.
+            requireNotErased(providerId, userId);
             userRepository.acquireLoginLock(login, providerId);
             userRepository.freeLoginConflicts(login, userId, providerId);
             userRepository.upsertUser(
                     userId, providerId, login, name, avatar, htmlUrl, User.Type.USER.name(), null, null, null);
             log.info("Upserted user for PAT workspace bootstrap: nativeId={}", userInfo.id());
-            // Retrieve the JPA-managed entity to get the auto-generated PK (provider-scoped)
-            return userRepository
-                    .findByLoginAndProviderId(login, providerId)
-                    .map(User::getId)
-                    .orElseThrow(() -> new IllegalStateException("User not found after upsert: login=" + login));
+            return ownerAfterUpsert(userId, providerId);
         };
     }
 
     private Supplier<Long> existingOwner(String login, long providerId, long userId) {
-        return () -> userRepository
-                .findByLoginAndProviderId(login, providerId)
-                .filter(user -> Objects.equals(user.getId(), userId))
+        return () -> {
+            User owner = userRepository
+                    .findByLoginAndProviderId(login, providerId)
+                    .filter(user -> Objects.equals(user.getId(), userId))
+                    .orElseThrow(() -> new IllegalStateException("The bootstrap owner changed during preparation"));
+            requireNotErased(providerId, owner.getNativeId());
+            return userId;
+        };
+    }
+
+    /**
+     * A bootstrap whose token belongs to an erased person fails before any write: the workspace would otherwise store
+     * the person's profile again and make them its owner (#6185).
+     */
+    private void requireNotErased(long providerId, long nativeId) {
+        if (erased.erased(providerId, nativeId))
+            throw new IllegalStateException("The bootstrap token belongs to a person whose data was erased. Configure"
+                    + " the token of another account.");
+    }
+
+    /**
+     * The owner's row, found by the native ID that the upsert wrote. A login can belong to another row by then, and an
+     * erased person's row holds a tombstone instead of the login (#6185).
+     */
+    private Long ownerAfterUpsert(long nativeId, long providerId) {
+        return userRepository
+                .findByNativeIdAndProviderId(nativeId, providerId)
                 .map(User::getId)
-                .orElseThrow(() -> new IllegalStateException("The bootstrap owner changed during preparation"));
+                .orElseThrow(() -> new IllegalStateException("The bootstrap owner was not found after its upsert"));
     }
 
     private static void requireNoTransaction() {

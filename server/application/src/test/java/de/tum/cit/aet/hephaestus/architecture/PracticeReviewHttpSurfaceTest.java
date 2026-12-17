@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import io.swagger.v3.oas.annotations.Operation;
 import java.util.Arrays;
 import java.util.Set;
@@ -22,7 +23,9 @@ class PracticeReviewHttpSurfaceTest extends HephaestusArchitectureTest {
                         .anyMatch(path -> path.startsWith("/practices/reviews")))
                 .toList();
         assertThat(controllers).isNotEmpty();
-        assertThat(controllers).allMatch(type -> type.isAnnotatedWith(RequireAtLeastWorkspaceAdmin.class));
+        assertThat(controllers)
+                .allMatch(type -> type.isAnnotatedWith(RequireAtLeastWorkspaceAdmin.class)
+                        || type.isAnnotatedWith(RequireWorkspaceAdminMembership.class));
         Set<String> creates = Set.of(
                 "createResultMark",
                 "createFeedbackDecision",

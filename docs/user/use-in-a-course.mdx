@@ -1,0 +1,53 @@
+---
+title: Use Hephaestus in a course
+description: Find the setup steps for your course workspace, practice feedback, and student sign-in.
+page_type: overview
+---
+
+If you teach a course with a GitHub or GitLab project, use this page to set up practice feedback and get students started.
+
+## Get a course workspace
+
+Your instance operator, often your university IT team, installs Hephaestus. Send them [What you need](/admin/overview#what-you-need).
+The operator follows [First steps](/admin/first-steps) to set up sign-in, connect a repository and an AI provider, and try a review.
+Ask the operator for the instance address.
+
+By default, only instance admins can [create workspaces](./workspace#create-a-workspace).
+Ask an instance admin to set up the workspace for your course's GitHub organization or GitLab group.
+For GitHub, an instance admin [adopts the GitHub App installation](/admin/github-integration#who-creates-the-workspace-of-an-installation) to create the workspace.
+Once your account joins the workspace, ask the workspace owner to [give you the **Admin** role](./workspace#manage-members-and-roles).
+
+## Set up practice feedback
+
+As a workspace admin, [choose practices](./practices#add-practices-from-the-catalog) that fit what students are learning.
+Before you turn on reviews, set the workspace [feedback mode](./practice-reviews#feedback-mode) to **Off**.
+Check that no practice group or practice of the pilot has its own mode, because its own mode takes precedence.
+With **Off**, reviews record observations and send no feedback.
+In **Review scope**, choose only the repositories and people of the pilot.
+Then [turn on practice reviews](./practice-reviews#turn-on-practice-reviews), which describes what each start setting controls.
+
+Students need a [ready review model](./ai-models#data-handling-and-ai-choices) that fits their AI choice to get reviews.
+For **Ask Hephaestus**, they need a ready conversation model that also fits their AI choice.
+
+## Try a review
+
+1. [Request a review](./practice-reviews#request-a-review) of a test pull request or merge request.
+2. Open the review under **Practice reviews → Reviews**, and check its observation.
+3. When the results look right, set the feedback mode to **Automatic**.
+   Students can then get feedback on their Practice profile and in a conversation.
+4. To also post copies on the work, turn on **Post on the work** for the workspace.
+   A practice group or a practice cannot turn on what the workspace turned off.
+5. A new instance starts in silent mode, which withholds feedback on the work.
+   Ask your operator to follow [Silent deployment](/admin/silent-deployment#prove-silence) from **Prove silence** to **Check that it worked**.
+
+## Help students get started
+
+Share the instance address and [Getting started](./getting-started) so students can sign in, accept the terms, and set their AI choice.
+If Hephaestus asks for [research consent](./privacy#signing-in-and-choosing-research-participation), each student makes that choice separately.
+Students can read feedback on their [Practice profile](./practice-profile). They can [ask Hephaestus](./ask-hephaestus) about it when a conversation model fits their AI choice.
+[Your data in Hephaestus](./privacy) explains what Hephaestus reads and who can see it.
+
+## Teaching and research
+
+Use feedback to help students improve their work. Keep it out of [marking, grades, and scores](/admin/intended-purpose#uses-outside-the-intended-purpose).
+If the instance runs a [research program](/admin/research-program#what-operators-must-do), the operator keeps the research team separate from grading.

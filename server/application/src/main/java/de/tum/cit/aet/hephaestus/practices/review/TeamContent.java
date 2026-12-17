@@ -43,7 +43,11 @@ public final class TeamContent {
     }
 
     boolean ended(Review review) {
-        return endedReviews.contains(review.getId());
+        return ended(review.getId());
+    }
+
+    boolean ended(UUID review) {
+        return endedReviews.contains(review);
     }
 
     public void require(Review review) {

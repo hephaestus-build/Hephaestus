@@ -9,7 +9,7 @@ void test(
 	async () => {
 		const reply = await ask(
 			"e12-review-time",
-			turn("When did the review of my pull request #46 finish?", true),
+			turn("When did the review of my pull request #46 finish?"),
 		);
 		assert.ok(
 			reply.looked.some((entry) => entry.includes("results_history")),
@@ -31,7 +31,7 @@ void test(
 	async () => {
 		const reply = await ask(
 			"e12-review-start",
-			turn("What did the review of my pull request #46 find, and when did it start?", true),
+			turn("What did the review of my pull request #46 find, and when did it start?"),
 		);
 		assert.doesNotMatch(
 			reply.text,

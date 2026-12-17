@@ -785,7 +785,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                         ActionState.CANCELLED,
                         ActionStopReason.EXPIRED,
                         null,
-                        null));
+                        null,
+                        false));
 
         verify(runtime).settleAction(id, new EffectOutcome.Expired());
     }
@@ -805,7 +806,8 @@ class MentorSlackEffectAdapterTest extends BaseUnitTest {
                 ActionState.DONE,
                 ActionStopReason.COMPLETED,
                 "101.000001",
-                null);
+                null,
+                false);
 
         assertThatIllegalStateException().isThrownBy(() -> adapter().ended(ended));
     }

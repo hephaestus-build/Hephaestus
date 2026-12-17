@@ -52,6 +52,13 @@ public record ResultDetailDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant markedIncorrectAt,
 
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "The workspace admin's reason for the active incorrect mark."
+                        + " Null when there is no active incorrect mark.")
+        @Nullable
+        String markedIncorrectReason,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant acceptedAt,
 

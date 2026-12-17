@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.core.auth.metrics;
 
+import de.tum.cit.aet.hephaestus.core.auth.clientsession.InstalledClientKind;
 import de.tum.cit.aet.hephaestus.core.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Counter;
@@ -102,15 +103,27 @@ public class AuthMetrics {
         this.auditWriteFailed = Counter.builder(CoreMetrics.AUTH_AUDIT_WRITE_FAILED)
                 .description(
                         "Auth-audit persist failures in AuthEventWriter (the sequence value was already consumed → "
-                                + "a permanent gap in auth_event.id). Swallowed so audit never breaks the request, but a "
-                                + "nonzero rate means the tamper-evident trail is silently losing events.")
+                                + "a permanent gap in auth_event.id). An independent audit is swallowed so it never "
+                                + "breaks the request; a Settings sign-out whose audit fails is refused instead. A "
+                                + "nonzero rate means the trail is losing events or people cannot sign out sessions.")
                 .register(registry);
+        // An alert reads the increase of this counter, and increase() misses the event that creates a series.
+        for (InstalledClientKind kind : InstalledClientKind.values()) {
+            clientRotationGrace(registry, kind);
+        }
     }
 
     private static Counter login(MeterRegistry registry, LoginResult result) {
         return Counter.builder(CoreMetrics.AUTH_LOGIN)
                 .description("Interactive OAuth logins, tagged by terminal result.")
                 .tag("result", result.tag())
+                .register(registry);
+    }
+
+    private static Counter clientRotationGrace(MeterRegistry registry, InstalledClientKind kind) {
+        return Counter.builder(CoreMetrics.AUTH_CLIENT_ROTATION_GRACE)
+                .description("Installed-client refreshes answered in the rotation grace, tagged by client kind.")
+                .tag("client_kind", kind.name())
                 .register(registry);
     }
 
@@ -154,6 +167,15 @@ public class AuthMetrics {
                 .tag("result", result.tag())
                 .register(registry)
                 .increment();
+    }
+
+    /**
+     * Count one refresh that a client answered with the previous secret within its rotation grace (ADR 0175). The kind
+     * is a fixed enum, so cardinality stays bounded, and the meter names no person. A rise means that instances of a
+     * host refresh at once, or that someone else holds a secret.
+     */
+    public void recordClientRotationGrace(InstalledClientKind kind) {
+        clientRotationGrace(registry, kind).increment();
     }
 
     /**

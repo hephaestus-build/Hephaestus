@@ -1813,6 +1813,7 @@ await test("no install writes or keeps a site.yaml without a login provider", (t
 			"host: heph.example.org\nconfig:\n  outline:\n    oauthClientId: outline-client\n",
 			// A GitLab client that is not enabled signs nobody in.
 			"config:\n  gitlab:\n    enabled: false\n    oauthClientId: gitlab-client\n",
+			"config:\n  figma:\n    oauthClientId: figma-client\n",
 		]) {
 			const refused = kept(contents);
 			assert.notEqual(refused.status, 0);
@@ -1821,6 +1822,7 @@ await test("no install writes or keeps a site.yaml without a login provider", (t
 		for (const contents of [
 			"host: heph.example.org\nconfig:\n  github:\n    oauthClientId: Iv1.client\n",
 			'config:\n  gitlab:\n    enabled: true\n    oauthClientId: "gitlab-client"\n',
+			"config:\n  figma:\n    oauthClientId: figma-client\n    allowAccountCreation: true\n",
 			// A comment after a key and Windows line ends, as an editor may leave them.
 			"config:\r\n  github: # the sign-in app\r\n    oauthClientId: Iv1.client\r\n",
 			// Flow style: valid YAML that Helm reads like the block style above.

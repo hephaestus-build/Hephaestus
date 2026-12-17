@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.integration.slack.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +14,10 @@ import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
 import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.core.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -19,35 +25,56 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepositor
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ModelLinkHosts;
 import de.tum.cit.aet.hephaestus.integration.core.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.integration.core.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationState;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackHephaestusUiLinks;
 import de.tum.cit.aet.hephaestus.integration.slack.SlackProperties;
+import de.tum.cit.aet.hephaestus.integration.slack.connect.SlackConnectionStrategy;
+import de.tum.cit.aet.hephaestus.integration.slack.connect.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.integration.slack.credentials.SlackCredentialProvider;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackRateLimitTracker;
 import de.tum.cit.aet.hephaestus.integration.slack.metrics.SlackMetrics;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectProofs;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntakeTestSupport;
+import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.AuthorityScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectIntent;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
+import de.tum.cit.aet.hephaestus.mentor.spi.IngressKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorEffectProof;
+import de.tum.cit.aet.hephaestus.mentor.spi.MessageRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.ObservationTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.Proof;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProofRefusal;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.RenderProjection;
 import de.tum.cit.aet.hephaestus.mentor.spi.RequestRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.mentor.spi.VerifiedActor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspace.MembershipService;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceSummaryQuery;
@@ -58,6 +85,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -67,6 +96,7 @@ import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
@@ -74,13 +104,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * A queued mentor effect goes to the route it was admitted with: that team, direct message, parent and connection, with
- * that connection's token. The outbox, the connection rows and the Slack gateway are real; Slack and the runtime proof
- * are stand-ins.
+ * that connection's token. The outbox, the connection rows and the Slack gateway are real; Slack is a stand-in. The
+ * first two cases also stand in for the runtime proof. The binding-generation case runs the server's own intake, proof
+ * and authorization, with the product's OAuth completion and disconnect.
  */
 class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
@@ -116,6 +148,37 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private MentorIntake intake;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
+
+    @Autowired
+    private IdentityProviderRepository providers;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private OAuthCallbackService callbacks;
+
+    @Autowired
+    private SlackConnectionStrategy strategy;
+
+    @Autowired
+    private SlackOAuthClient oauth;
+
+    private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    @AfterEach
+    void forgetTheTokenExchange() {
+        reset(oauth);
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -274,6 +337,121 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /**
+     * A reinstall or a disconnect of the Slack connection after a question was admitted: its queued receipt is not
+     * posted (#4957). A reinstall keeps the team, so the route still binds; the wire proof refuses it, as the binding
+     * generation that intake stamped is no longer current. A disconnect erases the outbox with the connection's data.
+     * Without either, the receipt goes to the full route that intake pinned: team, workspace, connection, account,
+     * direct message, thread and asker.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"unchanged", "reinstalled", "disconnected"})
+    void shouldPostNothingAfterTheBindingGenerationAdvances(String change) throws IOException {
+        String suffix =
+                UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
+        String team = "T" + suffix;
+        String asker = "U" + suffix;
+        String dm = "D" + suffix;
+        Workspace workspace =
+                workspaceRepository.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("pin-" + UUID.randomUUID()));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        long account = Objects.requireNonNull(
+                accounts.saveAndFlush(new Account("Slack asker")).getId());
+        link(account, asker, team);
+        memberships.createMembership(workspace, account, WorkspaceRole.MEMBER);
+        long connection = Objects.requireNonNull(connections
+                .saveAndFlush(new Connection(
+                        workspace,
+                        IntegrationKind.SLACK,
+                        null,
+                        new ConnectionConfig.SlackConfig(null, null, null, Set.of())))
+                .getId());
+        install(connection, team, account, "first-token-" + suffix);
+        var binding = new Binding(workspaceId, connection, team);
+        // The first question in the direct message opens the person's notice, which stands for its receipt.
+        ask(binding, asker, account, dm, "100.000001");
+        UUID request = ask(binding, asker, account, dm, "100.000002");
+        UUID action = Objects.requireNonNull(owner.queryForObject(
+                "SELECT action_id FROM mentor_effect WHERE request_id = ? AND kind = 'RECEIPT'", UUID.class, request));
+        // The receipt waits a few seconds for a fast answer; this one is due now.
+        owner.update("UPDATE agent_action SET next_attempt_at = clock_timestamp() WHERE id = ?", action);
+        long generation = guardGeneration(connection);
+
+        switch (change) {
+            case "reinstalled" -> install(connection, team, account, "second-token-" + suffix);
+            case "disconnected" -> {
+                connectionService.disconnect(
+                        connections.findById(connection).orElseThrow(),
+                        new ConnectionService.TransitionRequest(
+                                IntegrationState.UNINSTALLED,
+                                "DISCONNECT",
+                                "SYSTEM",
+                                null,
+                                UUID.randomUUID().toString(),
+                                "Pinned route"),
+                        strategy);
+                assertThat(owner.queryForObject("SELECT count(*) FROM agent_action WHERE id = ?", Long.class, action))
+                        .as("the disconnect erased the queued receipt")
+                        .isZero();
+            }
+            default -> {}
+        }
+
+        var posts = new CopyOnWriteArrayList<String>();
+        try (MockWebServer slackApi = slackApi(team, dm, asker, posts);
+                var slack = new SlackMessageService(
+                        new SlackCredentialProvider(connectionService, credentialReader),
+                        new SlackRateLimitTracker(new SimpleMeterRegistry()),
+                        new OutboundEgressGuard(() -> false, () -> false),
+                        new SlackMetrics(new SimpleMeterRegistry()),
+                        new SlackProperties(slackApi.url("/").toString()))) {
+            var _ = executor(slack, context.getBean(MentorEffectProofs.class)).runNow(action);
+        }
+
+        switch (change) {
+            case "unchanged" -> {
+                assertThat(guardGeneration(connection)).isEqualTo(generation);
+                assertThat(owner.queryForMap("""
+                                SELECT workspace_id, account_id, route_team_id, route_connection_id,
+                                       route_linked_account_id, route_channel_id, route_outbound_parent,
+                                       route_source_ts, route_native_asker_id, outcome
+                                FROM mentor_effect WHERE action_id = ?
+                                """, action))
+                        .containsExactlyInAnyOrderEntriesOf(Map.of(
+                                "workspace_id", workspaceId,
+                                "account_id", account,
+                                "route_team_id", team,
+                                "route_connection_id", connection,
+                                "route_linked_account_id", account,
+                                "route_channel_id", dm,
+                                "route_outbound_parent", "90.000001",
+                                "route_source_ts", "100.000002",
+                                "route_native_asker_id", asker,
+                                "outcome", "DELIVERED"));
+                assertThat(posts)
+                        .singleElement()
+                        .asString()
+                        .startsWith("Bearer first-token-" + suffix + " ")
+                        .contains("channel=" + dm, "thread_ts=90.000001");
+            }
+            case "reinstalled" -> {
+                assertThat(guardGeneration(connection)).isGreaterThan(generation);
+                assertThat(posts).isEmpty();
+                assertThat(owner.queryForMap(
+                                "SELECT outcome, outcome_reason FROM mentor_effect WHERE action_id = ?", action))
+                        .containsEntry("outcome", "REFUSED")
+                        .containsEntry("outcome_reason", ProofRefusal.AUTHORIZATION_CHANGED.name());
+                assertThat(owner.queryForMap("SELECT state, stop_reason FROM agent_action WHERE id = ?", action))
+                        .containsEntry("state", "CANCELLED")
+                        .containsEntry("stop_reason", "WITHDRAWN");
+            }
+            default -> {
+                assertThat(guardGeneration(connection)).isGreaterThan(generation);
+                assertThat(posts).isEmpty();
+            }
+        }
+    }
+
     private Connection slackConnection(Workspace workspace, String team, String token) {
         var connection = new Connection(
                 workspace,
@@ -285,8 +463,12 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         return connections.saveAndFlush(connection);
     }
 
-    /** A direct message that holds the asker's question in its thread, and records each post with its token. */
     private static MockWebServer slackApi(String team, List<String> posts) throws IOException {
+        return slackApi(team, "D1", "U1", posts);
+    }
+
+    /** A direct message that holds the asker's questions in its thread, and records each post with its token. */
+    private static MockWebServer slackApi(String team, String dm, String asker, List<String> posts) throws IOException {
         var server = new MockWebServer();
         server.setDispatcher(new Dispatcher() {
             @Override
@@ -295,27 +477,29 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
                 return switch (request.getUrl().encodedPath()) {
                     case "/api/auth.test" -> json("{\"ok\":true,\"team_id\":\"" + team + "\"}");
                     case "/api/users.info" -> json("""
-                                {"ok":true,"user":{"id":"U1","team_id":"%s","deleted":false,"is_restricted":false,
+                                {"ok":true,"user":{"id":"%s","team_id":"%s","deleted":false,"is_restricted":false,
                                 "is_ultra_restricted":false,"is_bot":false,"is_app_user":false}}
-                                """.formatted(team));
+                                """.formatted(asker, team));
                     case "/api/conversations.info" ->
-                        json("{\"ok\":true,\"channel\":{\"id\":\"D1\",\"is_im\":true,\"user\":\"U1\"}}");
+                        json("{\"ok\":true,\"channel\":{\"id\":\"%s\",\"is_im\":true,\"user\":\"%s\"}}"
+                                .formatted(dm, asker));
                     case "/api/conversations.replies" -> json("""
                             {"ok":true,"has_more":false,
-                            "messages":[{"ts":"100.000001","user":"U1","thread_ts":"90.000001"}]}
-                            """);
+                            "messages":[{"ts":"100.000001","user":"%1$s","thread_ts":"90.000001"},
+                            {"ts":"100.000002","user":"%1$s","thread_ts":"90.000001"}]}
+                            """.formatted(asker));
                     case "/api/chat.delete" -> {
                         posts.add(request.getHeaders().get("Authorization") + " "
                                 + URLDecoder.decode(body, StandardCharsets.UTF_8));
-                        yield json("{\"ok\":true,\"channel\":\"D1\",\"ts\":\"110.000001\"}");
+                        yield json("{\"ok\":true,\"channel\":\"%s\",\"ts\":\"110.000001\"}".formatted(dm));
                     }
                     case "/api/chat.postMessage" -> {
                         posts.add(request.getHeaders().get("Authorization") + " "
                                 + URLDecoder.decode(body, StandardCharsets.UTF_8));
                         yield json("""
-                                {"ok":true,"channel":"D1","ts":"110.000001",
+                                {"ok":true,"channel":"%s","ts":"110.000001",
                                 "message":{"ts":"110.000001","thread_ts":"90.000001"}}
-                                """);
+                                """.formatted(dm));
                     }
                     default -> new MockResponse.Builder().code(404).build();
                 };
@@ -323,6 +507,62 @@ class MentorSlackPinnedRouteIntegrationTest extends BaseIntegrationTest {
         });
         server.start();
         return server;
+    }
+
+    /** The product's OAuth completion, which installs the connection or reinstalls it on the same team. */
+    private void install(long connection, String team, long account, String token) {
+        when(oauth.exchangeCode(anyString(), anyString()))
+                .thenReturn(new SlackOAuthClient.OAuthV2Access(
+                        true, null, token, new SlackOAuthClient.OAuthV2Access.Team(team, "Team"), null, null, "U-BOT"));
+        when(oauth.botIdentity(token)).thenReturn(new SlackOAuthClient.BotIdentity(true, team, "U-BOT", null));
+        Connection current = connections.findById(connection).orElseThrow();
+        var ref = new IntegrationRef(
+                IntegrationKind.SLACK,
+                Objects.requireNonNull(current.getWorkspace().getId()),
+                current.getInstanceKey(),
+                connection);
+        var completed = strategy.finalizeConnect(ref, Map.of("code", "code-" + token));
+        assertThat(completed).isInstanceOf(ConnectFinalization.Completed.class);
+        callbacks.completeConnection(current, (ConnectFinalization.Completed) completed, account);
+    }
+
+    private void link(long account, String slackUser, String team) {
+        IdentityProvider slack = providers
+                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
+                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        Identity identity = new Identity();
+        identity.setAccount(accounts.findById(account).orElseThrow());
+        identity.setProviderId(Objects.requireNonNull(slack.getId()));
+        identity.setProviderUserKey(slackUser);
+        identity.setTeamKey(team);
+        identity.setLinkedVia(Identity.LinkedVia.MANUAL);
+        identities.saveAndFlush(identity);
+    }
+
+    /** A question in the thread under {@code 90.000001}, admitted by the server's intake; returns its request. */
+    private UUID ask(Binding binding, String asker, long account, String dm, String ts) {
+        String event = "e" + UUID.randomUUID();
+        Instant now = Instant.now();
+        var envelope = new IngressEnvelope(
+                IngressKind.MESSAGE,
+                new ProviderEventKey(binding.connectionId(), event),
+                new VerifiedActor(asker, account),
+                binding,
+                new Audience(Transport.SLACK, binding.connectionId(), dm, "90.000001"),
+                new MessageRef(ts, ts),
+                "provider-event:" + event,
+                now,
+                now);
+        Admission admission = Objects.requireNonNull(new TransactionTemplate(transactions)
+                .execute(status -> MentorIntakeTestSupport.admitToMentor(intake, envelope)));
+        assertThat(admission).isInstanceOf(Admission.Admitted.class);
+        return Objects.requireNonNull(((Admission.Admitted) admission).request())
+                .requestId();
+    }
+
+    private long guardGeneration(long connection) {
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT generation FROM slack_binding_guard WHERE connection_id = ?", Long.class, connection));
     }
 
     private static MockResponse json(String body) {

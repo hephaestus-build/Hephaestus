@@ -11,9 +11,9 @@ import type {
 } from "../../types.gen.js";
 
 /**
- * Approve an editor's pairing request for one team project
+ * Approve an editor's pairing request by picking its code
  *
- * The editor can then redeem the request once for a team grant. A wrong pick ends the request and counts against the caller's attempt limit.
+ * The editor can then redeem the request once for a session of the caller's account. A wrong pick ends the request and counts against the caller's attempt limit.
  */
 export const approveHostPairingMutation = (
 	options?: Partial<Options<ApproveHostPairingData>>,

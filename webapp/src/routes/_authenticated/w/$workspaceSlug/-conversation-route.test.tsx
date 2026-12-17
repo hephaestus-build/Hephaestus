@@ -772,6 +772,235 @@ it("deletes the developer's own message once they confirm", async () => {
 	expect(screen.queryByText("Something I should not have pasted")).toBeNull();
 });
 
+it("deletes the whole conversation once the developer confirms, and shows it empty", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "USER", text: "Something I should not have pasted" });
+	fake.add({ kind: "ANSWER", text: "An answer that used it" });
+	serve(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText("An answer that used it", {}, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	expect(fake.conversationDeletes).toBe(0);
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await waitFor(() => expect(screen.queryByText("An answer that used it")).toBeNull());
+	expect(screen.queryByText("Something I should not have pasted")).toBeNull();
+	expect(fake.conversationDeletes).toBe(1);
+	expect(screen.queryByText("The conversation was not deleted. Try again.")).toBeNull();
+});
+
+it("closes the open thread and leaves none of its words when the conversation is deleted", async () => {
+	giveRoom(ROOMY);
+	const fake = new ConversationFake();
+	const parent = fake.add({ kind: "ANSWER", text: "A parent answer to delete" });
+	fake.add({ kind: "USER", text: "A reply to delete", parentEntryId: parent.id });
+	serve(fake);
+
+	const { router } = renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
+	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
+	await within(panel).findByText("A reply to delete");
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await waitFor(() => expect(screen.queryByRole("complementary", { name: "Thread" })).toBeNull());
+	await waitFor(() => expect(screen.queryByText("A parent answer to delete")).toBeNull());
+	expect(screen.queryByText("A reply to delete")).toBeNull();
+	expect(router.state.location.search).not.toHaveProperty("thread");
+});
+
+it("leaves no words in an open thread when the conversation is deleted somewhere else", async () => {
+	giveRoom(ROOMY);
+	const fake = new ConversationFake();
+	const parent = fake.add({ kind: "ANSWER", text: "A parent answer deleted elsewhere" });
+	fake.add({ kind: "USER", text: "A reply deleted elsewhere", parentEntryId: parent.id });
+	serve(fake);
+
+	const { queryClient } = renderRouteAtWithRouter(`/w/acme/conversation?thread=${parent.id}`);
+	const panel = await screen.findByRole("complementary", { name: "Thread" }, ROUTE_RENDER_WAIT);
+	await within(panel).findByText("A reply deleted elsewhere");
+	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
+	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+	// Another device deletes the conversation: the stream starts over with a snapshot of the new scope,
+	// and the server no longer has the thread.
+	fake.entries.length = 0;
+	fake.scopeEpoch = 1;
+	act(() => {
+		stream.emit("snapshot", fake.conversation());
+	});
+
+	await within(panel).findByText("We could not find this thread");
+	expect(screen.queryByText("A reply deleted elsewhere")).toBeNull();
+	expect(screen.queryByText("A parent answer deleted elsewhere")).toBeNull();
+});
+
+/** The server stores the next question, but its answer to the request never arrives. */
+function loseNextResponse(fake: ConversationFake) {
+	server.use(
+		http.post<PathParams, ConversationTurnRequest>(
+			"*/workspaces/acme/conversation/turns",
+			async ({ request }) => {
+				const { text, requestId } = await request.json();
+				fake.add({ kind: "USER", text, requestId });
+				return HttpResponse.error();
+			},
+			{ once: true },
+		),
+	);
+}
+
+async function ask(text: string) {
+	await userEvent.type(
+		await screen.findByRole("textbox", { name: "Message Hephaestus" }, ROUTE_RENDER_WAIT),
+		`${text}{Enter}`,
+	);
+}
+
+it("does not bring a deleted question back as unsent when its response was lost", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "ANSWER", text: "An earlier answer" });
+	serve(fake);
+	loseNextResponse(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await ask("A question with a lost response");
+	await screen.findByRole("button", { name: /^Retry \(/u });
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await waitFor(() => expect(screen.queryByText("An earlier answer")).toBeNull());
+	expect(screen.queryByText("A question with a lost response")).toBeNull();
+	expect(screen.queryByRole("button", { name: /^Retry \(/u })).toBeNull();
+});
+
+it("keeps a question still on its way when the conversation is deleted, and offers Retry if it fails", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "ANSWER", text: "An answer to delete meanwhile" });
+	serve(fake);
+	const held = deferred();
+	server.use(
+		http.post(
+			"*/workspaces/acme/conversation/turns",
+			async () => {
+				await held.promise;
+				return HttpResponse.error();
+			},
+			{ once: true },
+		),
+	);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await ask("A question still on its way");
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+	await waitFor(() => expect(screen.queryByText("An answer to delete meanwhile")).toBeNull());
+	held.resolve();
+
+	await screen.findByRole("button", { name: /^Retry \(/u });
+	expect(screen.getAllByText("A question still on its way")).toHaveLength(1);
+});
+
+it("does not show a deleted question as sending when its stored copy showed before its request ended", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "ANSWER", text: "An answer beside a stalled request" });
+	serve(fake);
+	const held = deferred();
+	server.use(
+		http.post<PathParams, ConversationTurnRequest>(
+			"*/workspaces/acme/conversation/turns",
+			async ({ request }) => {
+				const { text, requestId } = await request.json();
+				fake.add({ kind: "USER", text, requestId });
+				await held.promise;
+				return HttpResponse.error();
+			},
+			{ once: true },
+		),
+	);
+
+	const { queryClient } = renderRouteAtWithRouter("/w/acme/conversation");
+	await ask("A question behind a stalled response");
+	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
+	// The stored copy is in the pages while the request is still on its way.
+	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await waitFor(() => expect(screen.queryByText("An answer beside a stalled request")).toBeNull());
+	await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+	expect(screen.queryByText("A question behind a stalled response")).toBeNull();
+	held.resolve();
+	await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+	expect(screen.queryByText("A question behind a stalled response")).toBeNull();
+});
+
+it("forgets a failed send once its stored copy shows, so a delete elsewhere cannot bring it back", async () => {
+	const fake = new ConversationFake();
+	serve(fake);
+	loseNextResponse(fake);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await ask("A question stored despite the error");
+	await screen.findByRole("button", { name: /^Retry \(/u });
+	const stream = await liveStream();
+	act(() => {
+		stream.open();
+		stream.emit("snapshot", fake.conversation());
+	});
+	// The stored copy takes the place of the unsent one.
+	await waitFor(() => expect(screen.queryByRole("button", { name: /^Retry \(/u })).toBeNull());
+	expect(screen.getAllByText("A question stored despite the error")).toHaveLength(1);
+
+	fake.entries.length = 0;
+	fake.scopeEpoch = 1;
+	act(() => {
+		stream.emit("snapshot", fake.conversation());
+	});
+
+	await waitFor(() => expect(screen.queryByText("A question stored despite the error")).toBeNull());
+	expect(screen.queryByRole("button", { name: /^Retry \(/u })).toBeNull();
+});
+
+it("keeps the conversation and says it was not deleted when the server refuses", async () => {
+	const fake = new ConversationFake();
+	fake.add({ kind: "ANSWER", text: "An answer that stays" });
+	serve(fake);
+	server.use(
+		http.delete("*/workspaces/acme/conversation", () =>
+			HttpResponse.json({ status: 503 }, { status: 503 }),
+		),
+	);
+
+	renderRouteAtWithRouter("/w/acme/conversation");
+	await screen.findByText("An answer that stays", {}, ROUTE_RENDER_WAIT);
+	await userEvent.click(screen.getByRole("button", { name: "Conversation options" }));
+	await userEvent.click(await screen.findByRole("menuitem", { name: "Delete this conversation" }));
+	const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
+	await userEvent.click(within(dialog).getByRole("button", { name: "Delete conversation" }));
+
+	await screen.findByText("The conversation was not deleted. Try again.");
+	screen.getByText("An answer that stays");
+});
+
 it("clears a revoked partial on DELETE while an older read is still in flight", async () => {
 	const fake = new ConversationFake();
 	const turn = fake.addTurn({
@@ -1300,6 +1529,7 @@ it("shows what the live stream reports: Hephaestus's answer as it arrives and a 
 		createdAt: "2026-10-09T09:10:00Z",
 		attempt: 1,
 		maxAttempts: 2,
+		scopeEpoch: fake.scopeEpoch,
 	};
 	act(() => {
 		stream.open();

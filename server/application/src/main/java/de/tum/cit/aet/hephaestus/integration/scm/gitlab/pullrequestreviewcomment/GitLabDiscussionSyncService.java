@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcommen
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
@@ -378,13 +379,13 @@ public class GitLabDiscussionSyncService {
 
                 HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
 
-                ClientGraphQlResponse response = client.documentName(GET_MR_DISCUSSIONS_DOCUMENT)
-                        .variable("fullPath", projectPath)
-                        .variable("iid", String.valueOf(mrIid))
-                        .variable("first", pageSize)
-                        .variable("after", cursor)
-                        .execute()
-                        .block(gitLabProperties.graphqlTimeout());
+                ClientGraphQlResponse response = ScmGraphQlRead.execute(
+                        client.documentName(GET_MR_DISCUSSIONS_DOCUMENT)
+                                .variable("fullPath", projectPath)
+                                .variable("iid", String.valueOf(mrIid))
+                                .variable("first", pageSize)
+                                .variable("after", cursor),
+                        gitLabProperties.graphqlTimeout());
 
                 var handleResult = responseHandler.handle(response, "discussions for " + safeContext, log);
                 if (handleResult.action() == GitLabGraphQlResponseHandler.HandleResult.Action.RETRY) {
@@ -757,7 +758,9 @@ public class GitLabDiscussionSyncService {
         try {
             return OffsetDateTime.parse(value).toInstant();
         } catch (DateTimeParseException e) {
-            log.warn("Could not parse timestamp: value={}", value);
+            // The GitLab server writes this value with no length bound. A cut copy could split a credential so
+            // that the log mask misses it, so the record gives the length only.
+            log.warn("Could not parse discussion timestamp: length={}", value.length());
             return null;
         }
     }

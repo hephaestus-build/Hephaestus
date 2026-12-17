@@ -13,8 +13,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackContentDigest;
-import de.tum.cit.aet.hephaestus.practices.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
@@ -28,7 +26,6 @@ import de.tum.cit.aet.hephaestus.practices.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackModeQuery;
@@ -64,7 +61,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class FeedbackGate {
     private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
-    private final FeedbackDecisionRepository decisions;
     private final ResultRepository results;
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
@@ -76,8 +72,6 @@ public class FeedbackGate {
     private final SilentModeQuery silentMode;
     private final List<ItemSource> sources;
     private final Clock clock;
-    private final FeedbackContentDigest digests;
-    private final FeedbackRepairApproval repairApproval;
     private final PracticeReviewProperties reviewProperties;
 
     /**
@@ -96,7 +90,7 @@ public class FeedbackGate {
     }
 
     @Transactional(readOnly = true)
-    public FeedbackCheck evaluate(Feedback feedback, FeedbackCheckStage stage, boolean checkApproval) {
+    public FeedbackCheck evaluate(Feedback feedback, FeedbackCheckStage stage) {
         long workspaceId = feedback.getWorkspaceId();
         UUID feedbackId = feedback.getId();
         var edges = basis.findByWorkspaceIdAndFeedbackIdOrderByOrdinalAscIdAsc(workspaceId, feedbackId);
@@ -106,7 +100,6 @@ public class FeedbackGate {
         return evaluate(
                 feedback,
                 stage,
-                checkApproval,
                 support,
                 edges.stream().map(FeedbackBasis::getResultId).distinct().count(),
                 basis.isIncorrect(workspaceId, feedbackId),
@@ -122,7 +115,7 @@ public class FeedbackGate {
      */
     @Transactional(readOnly = true)
     public Map<UUID, FeedbackCheck> evaluateAll(
-            long workspaceId, Collection<Feedback> pieces, FeedbackCheckStage stage, boolean checkApproval) {
+            long workspaceId, Collection<Feedback> pieces, FeedbackCheckStage stage) {
         var owned = pieces.stream()
                 .filter(piece -> piece.getWorkspaceId() == workspaceId)
                 .toList();
@@ -159,7 +152,6 @@ public class FeedbackGate {
                     evaluate(
                             piece,
                             stage,
-                            checkApproval,
                             support,
                             distinct.size(),
                             incorrect.contains(piece.getId()),
@@ -188,7 +180,6 @@ public class FeedbackGate {
         return evaluate(
                 candidate,
                 FeedbackCheckStage.COMPOSITION,
-                false,
                 support,
                 ids.size(),
                 !ids.isEmpty() && basis.hasIncorrectResults(review.workspaceId(), ids),
@@ -200,15 +191,12 @@ public class FeedbackGate {
     private FeedbackCheck evaluate(
             Feedback feedback,
             FeedbackCheckStage stage,
-            boolean checkApproval,
             List<Result> support,
             long expectedResults,
             boolean incorrect,
             boolean hasWriteFence,
             Map<UUID, Currentness> sourceStates,
             GateReads reads) {
-        long workspaceId = feedback.getWorkspaceId();
-        UUID feedbackId = feedback.getId();
         var review = reads.review(feedback.getReviewId());
         var policy = reads.policy(feedback.getDeveloperId());
         boolean inScope = policy.isPresent()
@@ -223,17 +211,12 @@ public class FeedbackGate {
         boolean current = support.stream()
                 .allMatch(result -> reads.current(result) && sourceStates.get(result.getId()) == Currentness.CURRENT);
         boolean modelAllowed = policy.isPresent() && policy.get().getAiChoice() != AiChoice.NO_AI;
+        // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
+        // developer alone, so they arrive whatever the toggle says.
         boolean deliveryEnabled = policy.isPresent()
-                && policy.get().getDeliveryEnabled()
+                && (feedback.getDestination() != FeedbackDestination.ON_WORK
+                        || policy.get().getDeliveryEnabled())
                 && !reads.accountSuppressed(feedback.getDeveloperId());
-        boolean approvalCurrent = !checkApproval || !requiresApproval(feedback);
-        if (checkApproval && !approvalCurrent) {
-            var approval = decisions.findLatestApproval(workspaceId, feedbackId);
-            approvalCurrent = approval.filter(row -> row.getAction() == FeedbackDecisionAction.APPROVE
-                                    && Objects.equals(row.getContentDigest(), digests.current(workspaceId, feedbackId)))
-                            .isPresent()
-                    || repairApproval.approved(feedback);
-        }
         long admitted = review.map(row -> row.getRolloutRevision()).orElse(0L);
         long evaluated = policy.map(FeedbackBasisRepository.PolicyRow::getRolloutRevision)
                 .orElse(0L);
@@ -246,7 +229,7 @@ public class FeedbackGate {
                 deliveryEnabled,
                 incorrect,
                 current,
-                approvalCurrent,
+                true,
                 hasWriteFence);
         var workState = workStateRefusal(
                 feedback, support, reads, policy.map(this::deliversAfterMerge).orElse(false));
@@ -286,21 +269,11 @@ public class FeedbackGate {
                     : FeedbackStopReason.UNCORROBORATED;
         else if (workState != null) refusal = workState;
         else if (!authorized) refusal = FeedbackStopReason.EVIDENCE_NOT_PERMITTED;
-        else if (!approvalCurrent) refusal = FeedbackStopReason.APPROVAL_STALE;
         else if (policy.get().getDeliveryStatus() == PracticeDeliveryStatus.PAUSED)
             refusal = FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
         else if (feedback.getDestination() == FeedbackDestination.ON_WORK && silentMode.isSilentModeEngaged())
             refusal = FeedbackStopReason.INSTANCE_SILENCED;
         return new FeedbackCheck(stage, refusal == null, refusal, clock.instant(), facts);
-    }
-
-    public boolean keepsApprovedWords(Feedback feedback) {
-        return repairApproval.approved(feedback);
-    }
-
-    public boolean requiresApproval(Feedback feedback) {
-        return feedback.getDestination() == FeedbackDestination.ON_WORK
-                && modes(feedback).contains(FeedbackMode.APPROVE_FIRST);
     }
 
     public boolean off(Feedback feedback) {

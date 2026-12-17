@@ -279,6 +279,7 @@ public class ProviderEventReceiver {
                             default -> false;
                         };
             case SLACK -> true;
+            case FIGMA -> false;
             case GITLAB ->
                 connection.getConfig() instanceof ConnectionConfig.GitLabConfig config
                         && Long.toString(workspaceId).equals(headers.get(GitLabRouteCredential.HEADER_WORKSPACE))

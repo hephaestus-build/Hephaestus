@@ -23,13 +23,13 @@ import {
 	usePracticeReviewQueue,
 	usePracticeReviewTiming,
 	usePreviousReviewPeriod,
-	useReviewAttention,
 	useSettleWhenReviewsFinish,
 } from "@/hooks/use-practice-review-overview";
 import { useReviewReadiness } from "@/hooks/use-review-readiness";
 import { useReviewScopeSources } from "@/hooks/use-review-scope-sources";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useSearchState } from "@/lib/search-params";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews/overview",
@@ -67,7 +67,6 @@ function PracticeReviewOverviewRoute() {
 	const scope = from === undefined ? {} : rangeScope(from, nowMs);
 	const overview = usePracticeReviewOverview(workspaceSlug, from);
 	const previousPeriod = usePreviousReviewPeriod(workspaceSlug, from, range);
-	const attention = useReviewAttention(workspaceSlug, overview);
 	const delivery = useDeliveryBreakdown(workspaceSlug, scope, overview);
 	const timing = usePracticeReviewTiming(workspaceSlug, from, overview);
 	const queue = usePracticeReviewQueue(workspaceSlug, overview);
@@ -109,7 +108,6 @@ function PracticeReviewOverviewRoute() {
 				scope={scope}
 				overview={overview}
 				previous={previousPeriod}
-				attention={attention}
 				delivery={delivery}
 				timing={timing}
 				queue={queue}
@@ -145,7 +143,7 @@ function PracticeReviewOverviewRoute() {
 							<ReviewReadinessAction
 								readiness={readiness}
 								workspaceSlug={workspaceSlug}
-								isOwner={role === "OWNER"}
+								isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
 							/>
 						</ReviewReadinessBanner>
 					)

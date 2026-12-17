@@ -76,6 +76,41 @@ export function SlackPreferencesSection({
 	onRetry,
 	pending,
 }: SlackPreferencesSectionProps) {
+	const rows = workspaces.map((workspace) => {
+		// The server lists a paused workspace only while the person holds a grant there.
+		const { paused, slackAccountConnected } = workspace;
+		// After a Slack disconnect the person can withdraw a grant, but not give one.
+		const personalContext = (slackAccountConnected || workspace.personalContext.granted) && (
+			<SlackPersonalContextField
+				workspaceSlug={workspace.workspaceSlug}
+				slackWorkspaceName={workspace.slackTeamName ?? workspace.slackTeamId}
+				granted={workspace.personalContext.granted}
+				grantedAt={workspace.personalContext.grantedAt}
+				currentTermsVersion={workspace.personalContext.termsVersion}
+				pending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
+				paused={paused}
+				problem={personalContextProblems.get(workspace.workspaceSlug)}
+				onGrant={(termsVersion) => onGrantPersonalContext(workspace.workspaceSlug, termsVersion)}
+				onRevoke={() => onRevokePersonalContext(workspace.workspaceSlug)}
+			/>
+		);
+		return paused ? (
+			<PausedWorkspaceRow
+				key={workspace.workspaceSlug}
+				workspace={workspace}
+				personalContext={personalContext}
+			/>
+		) : (
+			<WorkspacePreferenceRow
+				key={workspace.workspaceSlug}
+				workspace={workspace}
+				isUpdating={updatingWorkspaceSlugs.has(workspace.workspaceSlug)}
+				onToggleChannelMessages={onToggleChannelMessages}
+				personalContext={personalContext}
+			/>
+		);
+	});
+
 	let body: ReactNode;
 	if (loading) {
 		body = <WorkspacePreferenceSkeleton />;
@@ -90,29 +125,34 @@ export function SlackPreferencesSection({
 		);
 	} else if (!isSlackLinked) {
 		body = (
-			<ItemGroup>
-				<Item variant="outline" role="listitem">
-					<ItemMedia variant="icon">
-						<SlackIcon />
-					</ItemMedia>
-					<ItemContent>
-						<ItemTitle>Slack is not connected</ItemTitle>
-						<ItemDescription>
-							Connect Slack to manage your channel-message preference from Hephaestus.
-						</ItemDescription>
-					</ItemContent>
-					<ItemActions>
-						{canConnectSlack ? (
-							<Button variant="outline" size="sm" onClick={onConnectSlack}>
-								<SlackIcon className="mr-1.5 size-3.5" />
-								Connect Slack
-							</Button>
-						) : (
-							<Badge variant="secondary">Not available</Badge>
-						)}
-					</ItemActions>
-				</Item>
-			</ItemGroup>
+			<div className="space-y-3">
+				<ItemGroup>
+					<Item variant="outline" role="listitem">
+						<ItemMedia variant="icon">
+							<SlackIcon />
+						</ItemMedia>
+						<ItemContent>
+							<ItemTitle>Slack is not connected</ItemTitle>
+							<ItemDescription>
+								{rows.length > 0
+									? "You can still turn off the use of your channel messages. Connect Slack again to allow them."
+									: "Connect Slack to manage your channel-message preference from Hephaestus."}
+							</ItemDescription>
+						</ItemContent>
+						<ItemActions>
+							{canConnectSlack ? (
+								<Button variant="outline" size="sm" onClick={onConnectSlack}>
+									<SlackIcon className="mr-1.5 size-3.5" />
+									Connect Slack
+								</Button>
+							) : (
+								<Badge variant="secondary">Not available</Badge>
+							)}
+						</ItemActions>
+					</Item>
+				</ItemGroup>
+				{rows}
+			</div>
 		);
 	} else if (workspaces.length === 0) {
 		body = (
@@ -134,45 +174,7 @@ export function SlackPreferencesSection({
 			</ItemGroup>
 		);
 	} else {
-		body = (
-			<div className="space-y-3">
-				{workspaces.map((workspace) => {
-					// The server lists a paused workspace only while the person holds a grant there.
-					const { paused } = workspace;
-					const personalContext = (
-						<SlackPersonalContextField
-							workspaceSlug={workspace.workspaceSlug}
-							slackWorkspaceName={workspace.slackTeamName ?? workspace.slackTeamId}
-							granted={workspace.personalContext.granted}
-							grantedAt={workspace.personalContext.grantedAt}
-							currentTermsVersion={workspace.personalContext.termsVersion}
-							pending={personalContextPendingSlugs.has(workspace.workspaceSlug)}
-							paused={paused}
-							problem={personalContextProblems.get(workspace.workspaceSlug)}
-							onGrant={(termsVersion) =>
-								onGrantPersonalContext(workspace.workspaceSlug, termsVersion)
-							}
-							onRevoke={() => onRevokePersonalContext(workspace.workspaceSlug)}
-						/>
-					);
-					return paused ? (
-						<PausedWorkspaceRow
-							key={workspace.workspaceSlug}
-							workspace={workspace}
-							personalContext={personalContext}
-						/>
-					) : (
-						<WorkspacePreferenceRow
-							key={workspace.workspaceSlug}
-							workspace={workspace}
-							isUpdating={updatingWorkspaceSlugs.has(workspace.workspaceSlug)}
-							onToggleChannelMessages={onToggleChannelMessages}
-							personalContext={personalContext}
-						/>
-					);
-				})}
-			</div>
-		);
+		body = <div className="space-y-3">{rows}</div>;
 	}
 
 	return (
@@ -273,6 +275,8 @@ function WorkspacePreferenceRow({
 }: WorkspacePreferenceRowProps) {
 	const switchId = `slack-channel-messages-${workspace.workspaceSlug}`;
 	const channelMessagesAllowed = workspace.channelMessagesAllowed ?? true;
+	// After a Slack disconnect the person can still turn message use off, but not on.
+	const allowRefused = !workspace.slackAccountConnected && !channelMessagesAllowed;
 
 	// Turning the toggle OFF *deletes* already-collected channel messages — irreversible, so it is
 	// confirmed. Turning it ON only starts collecting from now on, so it stays instant.
@@ -300,6 +304,7 @@ function WorkspacePreferenceRow({
 					<Badge variant={channelMessagesAllowed ? "success" : "outline"}>
 						{channelMessagesAllowed ? "Message use on" : "Message use off"}
 					</Badge>
+					{!workspace.slackAccountConnected && <Badge variant="outline">Slack not connected</Badge>}
 				</div>
 				<p className="text-xs text-muted-foreground">
 					Slack workspace {workspace.slackTeamName ?? workspace.slackTeamId}
@@ -317,12 +322,19 @@ function WorkspacePreferenceRow({
 						for your private conversations with Hephaestus. Turning it off deletes the
 						channel-message data already collected from you in this workspace.
 					</FieldDescription>
+					{allowRefused && (
+						<FieldDescription id={`${switchId}-connect`}>
+							Connect Slack again to allow your channel messages.
+						</FieldDescription>
+					)}
 				</FieldContent>
 				<Switch
 					id={switchId}
 					checked={channelMessagesAllowed}
 					onCheckedChange={handleCheckedChange}
-					// Pending, not disabled: a confirmed turn-off gives focus back to this switch.
+					aria-describedby={allowRefused ? `${switchId}-connect` : undefined}
+					// Read-only and pending, not disabled: a confirmed turn-off gives focus back to this switch.
+					readOnly={allowRefused}
 					pending={isUpdating}
 					aria-busy={isUpdating}
 					data-agent-hidden

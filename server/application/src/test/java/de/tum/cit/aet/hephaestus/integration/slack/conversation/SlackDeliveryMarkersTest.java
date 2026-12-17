@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.Incomplete;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.Marker;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.Unknown;
+import de.tum.cit.aet.hephaestus.core.action.DeliveryMarkers.WorkItem;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.integration.core.connection.CredentialReader.BoundBot;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ApiCredentialProvider.BearerToken;
@@ -47,6 +48,13 @@ class SlackDeliveryMarkersTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         markers = new SlackDeliveryMarkers(credentials, slack);
+    }
+
+    @Test
+    void shouldReadOnlySlackConversations() {
+        assertThat(markers.reads(SlackConversation.class)).isTrue();
+        assertThat(markers.reads(WorkItem.class)).isFalse();
+        verifyNoInteractions(credentials, slack);
     }
 
     @Test

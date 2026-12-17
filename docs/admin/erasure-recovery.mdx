@@ -8,7 +8,7 @@ A database restore brings back the data that Hephaestus erased after the recover
 That is disconnected connections, purged workspaces, erased Outline collections, deleted conversation messages, forgotten personal goals and erased people.
 It is also erased Slack channels, and the old words of Slack messages that their authors edited or deleted in Slack.
 It is also work that a team project submitted and that was withdrawn, and a team project or a team member that was removed.
-And it brings back an earlier default project end, and the later end dates of team work that came with it.
+And it brings back an earlier default project end or project end, and the later end dates of team work that came with it.
 
 It also brings back the words of a Slack participant who opted out and a repository that an admin removed.
 And it brings back a person who left a workspace, and the research mapping of a dataset that the research steward closed.
@@ -22,7 +22,7 @@ Startup stops if a setting turns background work on beside the profile.
 The profile then reapplies each privacy fact in a manifest, in order.
 
 The order is disconnects, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
-Then come removed teams and team members, changed default project ends, erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
+Then come removed teams and team members, changed default project ends and project ends, erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
 Then come membership ends.
 Then come people, account blocks, session revocations and research consent withdrawals.
 Last come research facts: owed and recorded removals, then erased mappings.
@@ -56,6 +56,7 @@ Cross-check each fact with the restricted incident record.
 
 The event gives the kind as `privacy.journal.kind`, the entry ID as `privacy.journal.entry.id` and the recording time as `privacy.journal.recorded.at`.
 Its `privacy.journal.target.ids` field lists validated internal targets when the fact has them.
+Its `privacy.journal.id.marks` field gives the highest ID of each ID sequence when the journal recorded the fact.
 Use the incident record for provider identities and research subject links.
 
 Keep any research subject links in protected recovery records for the backup retention period.
@@ -67,6 +68,11 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 2. For each fact, give its `kind` and its `refs`, as the table below lists them.
    Give `entryId` from the object or from the event's `privacy.journal.entry.id`.
    Give `recordedAt` from the fact's object in the journal bucket, or from the event's `privacy.journal.recorded.at`.
+   Give `idMarks` from the event's `privacy.journal.id.marks`. The object in the journal bucket does not have it.
+   A fact without `idMarks` is valid: the recovery then uses only the IDs that the facts name.
+   Events that you do not list as facts also carry marks.
+   Put the highest mark of each sequence over all events after the restore point into the `idMarks` of one listed fact.
+   Recovery keeps the highest mark of each sequence.
    Do not copy the object's `version` field into the fact.
    Recovery skips a fact whose entry ID the restored journal already holds.
    It also skips a fact recorded before the restored journal's prune boundary: the backup holds its effect.
@@ -84,7 +90,8 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `CONNECTION_ERASED` | `workspaceId`, `connectionId` | `connection.erased` |
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
-| `ENTRY_DELETED` | `workspaceId`, `entryId` | `conversation.message_deleted` |
+| `ENTRY_DELETED` | `workspaceId`, `entryId`: a conversation message, or a team member's question that its author took back. A question also has `accountId`, its author | `conversation.message_deleted` |
+| `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, and `entryIds` when you have the fact's object: a developer's whole conversation in a workspace. With `entryIds`, recovery erases those entries. Without them, it erases every entry of the conversation created at or before `through` | the fact's object in the journal bucket, or `conversation.deleted`: it gives `through` as `conversation.deleted_through`, and does not carry `entryIds` |
 | `RECORD_DELETED` | `recordId` | the fact's object in the journal bucket |
 | `TEAM_VERSION_WITHDRAWN` | `workspaceId`, `versionId` | the journal event |
 | `MEMBERSHIP_ENDED` | `workspaceId`, `accountId`, and optionally `endedBy` | the journal event |
@@ -100,7 +107,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
 | `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
-| `TEAM_WORK_END_CHANGED` | `workspaceId`, `endScope`, `cleared`, and for a set `endsOnDay` and `keepUntilDay` | `team_work.retention.changed` |
+| `TEAM_WORK_END_CHANGED` | `workspaceId`, `endScope`, `cleared`, for a set `endsOnDay` and `keepUntilDay`, and for `TEAM_PROJECT` also `teamId` | `team_work.retention.changed` |
 | `RESEARCH_DATASET_RELEASED` | `datasetId`, `workspaceId`, `receiptDigest`, `releasedAt`, `useUntil`, `subjectLinks` | the fact's object in the journal bucket |
 | `RESEARCH_REMOVAL_OWED` | `datasetId`, `rowKey`, `reason` | the journal event |
 | `RESEARCH_REMOVAL_RECORDED` | `datasetId`, `rowKeys`, `removedAt` | the journal event |
@@ -114,8 +121,17 @@ The log events never carry the words of a message, a goal or a document.
 Rules for these kinds:
 
 - `CONNECTION_ERASED`: include each disconnect that a provider caused, such as a Slack app uninstall.
+- `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
+  A fact that you build from the log events has no `entryIds`.
+  A replay by time can leave two kinds of message in place:
+
+  - messages of another account that the developer claimed between the recovery point and the delete
+  - messages that a server with its clock ahead of the database stamped after `through`.
+
+  Each ID in `entryIds` takes about 39 bytes, and recovery reads a manifest of 16 MiB at most.
+  If your manifest is larger, remove `entryIds` from the largest of these facts.
 - `RECORD_DELETED`: each personal goal that its owner forgot. Cross-check the `recordId` with `privacy.journal.target.ids`.
-- `TEAM_WORK_END_CHANGED` covers each set or clear of a default project end.
+- `TEAM_WORK_END_CHANGED` covers each set or clear of a default project end and of the end of one team project.
   If you have a journal bucket, list its objects under the configured journal prefix.
   Entries have keys of the form `<prefix>YYYY-MM-DD/<entryId>.json`, with the recording date in UTC.
 
@@ -124,6 +140,7 @@ Rules for these kinds:
   A change can commit after the recovery point although its recording time is earlier.
   Recovery skips each fact that the restored database already holds.
   The last fact of a workspace sets its default project end.
+  The last fact of a team project sets its end.
 
   Without a bucket, use the logs and the restricted incident record.
   Also check them for facts whose bucket copies are missing.
@@ -138,12 +155,18 @@ Rules for these kinds:
   | --- | --- |
   | `workspace.id` | `workspaceId` |
   | `team_work.end_scope` | `endScope` |
+  | `team_work.team_id` | `teamId` for a `TEAM_PROJECT` fact |
   | `team_work.cleared` | `cleared` |
   | `team_work.ends_on_day` | `endsOnDay` for a set |
   | `team_work.keep_until_day` | `keepUntilDay` for a set |
 
-  Give `endScope` as `WORKSPACE` and always give `recordedAt`.
-  Recovery requires both.
+  `endScope` is `WORKSPACE` for a default project end and `TEAM_PROJECT` for the end of one team project.
+  A `TEAM_PROJECT` fact also gives the `teamId`, and a `WORKSPACE` fact gives none.
+  Always give `endScope` and `recordedAt`.
+  Startup stops for a fact without a scope, for a `TEAM_PROJECT` fact without its `teamId`, and for a fact without `recordedAt`.
+  A `TEAM_PROJECT` fact changes only the versions of that team project.
+  A team project that the restore does not hold, or that is removed, gets no end.
+
   An empty result from the bucket or the logs gives no proof that nothing changed.
   Record gaps in coverage in the incident record.
   Follow [Replay the default project end changes](#replay-the-default-project-end-changes) if default project end coverage is uncertain.
@@ -247,7 +270,11 @@ The manifest has this structure:
       "entryId": "4b8e2f61-0c3d-4a7e-9b15-6d2f8a1c3e47",
       "kind": "CONNECTION_ERASED",
       "recordedAt": "2026-11-01T02:10:00Z",
-      "refs": {"workspaceId": 3, "connectionId": 17}
+      "refs": {"workspaceId": 3, "connectionId": 17},
+      "idMarks": {
+        "account": 64, "connection": 18, "consent_decision": 40, "item": 920, "repository": 310,
+        "repository_to_monitor": 12, "slack_message": 5120, "workspace": 5
+      }
     },
     {
       "entryId": "0d6c8f2a-5b41-4e93-a7c0-2f9b1d4e6a58",
@@ -346,6 +373,11 @@ What each fact does:
   Some pages can still show the data until an administrator resolves the erasure.
   The `person_data.recovery.completed` record counts these erasures as `erasures.waiting_for_administrator`.
   Resolve each one as [Remove feedback from a provider](./remove-feedback-from-a-provider) describes.
+- A feedback copy with an unresolved provider write leaves the erasure admitted and waiting for an administrator, with its hold.
+  This applies to an account and to identities without an account. Startup continues.
+  Only a running server can check the copy's delivery.
+  The completion record counts the erasure as `erasures.waiting_for_administrator`.
+  Resolve it as [A feedback copy has an unresolved provider write](./person-data-requests#a-feedback-copy-has-an-unresolved-provider-write) describes.
 - If the mentor posted to the person in Slack, recovery requests the removal of each post again.
   No removal runs during recovery, so the erasure waits with its hold, and startup continues.
   The completion record counts these erasures as `erasures.waiting_for_removal`.
@@ -418,6 +450,20 @@ Thus, this procedure patches the server Deployment for the recovery.
 The patch mounts the manifest from a Secret and adds the `erasure-recovery` profile.
 It sets `AGENT_ENABLED=false`, so the server starts no sandbox.
 It keeps the readiness probe, removes the startup and liveness probes, and sets the rollout progress deadline to one day.
+
+Before it replays a fact, the recovery moves each ID sequence past every ID that the journal recorded.
+These are the IDs that the facts name and the `idMarks` of each fact.
+A new row thus never takes an ID that the journal recorded.
+The sequences are those of `account`, `workspace`, `connection`, `repository`, `repository_to_monitor`, `item`, `slack_message` and `consent_decision`.
+
+The recovery also keeps the next 1,000 IDs of each sequence free.
+Rows that were written after the last fact or after the backup can have these IDs.
+Each insert attempt uses an ID, also one that writes no row, such as a repeated sync of a known item.
+A busy instance can use more than 1,000 IDs after the last fact with only a few new rows.
+A new row can then take the ID of a row from that time, which no fact names.
+
+A restart of the recovery moves each sequence again and skips more IDs.
+The runtime role needs `UPDATE` on each of these sequences, which `database-roles.sql` grants.
 
 The Secret holds private identities, so give namespace access only to the recovery operators.
 A Secret holds less than 1 MiB.
@@ -634,8 +680,10 @@ Use this keep-until in step 3 of [Replay the default project end changes](#repla
    ```
 
 4. The server Deployment has no `erasure-recovery` profile and no manifest mount.
-5. Each workspace with a `TEAM_WORK_END_CHANGED` fact has the default project end of its last fact.
-   No available version of the workspace ends after the smallest `keepUntilDay` of its facts.
+5. Each workspace with a `WORKSPACE` fact of `TEAM_WORK_END_CHANGED` has the default project end of its last such fact.
+   Each team project with a `TEAM_PROJECT` fact has the end of its last such fact.
+   A team project that the restore does not hold, or that is removed, has no end.
+   No available version ends after the smallest `keepUntilDay` of its workspace's facts and its team project's facts.
 6. Read `person_data.recovery.repository_stops.skipped` in the `person_data.recovery.completed` record.
    A value above `0` counts the stopped GitLab projects that recovery could not stop again.
    Each is a fact from an earlier release for a project that the backup lacks.
@@ -680,9 +728,10 @@ It does not quote the manifest or the identities.
 1. Keep the other Deployments stopped and external egress denied.
 2. Correct the cause that the reason names:
    - For `MANIFEST_VERSION`, rebuild the manifest in the version 6 format. See [Write the manifest](#write-the-manifest).
-   - For `MANIFEST_INVALID`, check the facts. A fact kind that this release does not know also gives this reason.
+   - For `MANIFEST_INVALID`, check the facts. A fact kind or an `idMarks` sequence that this release does not know also gives this reason.
      Restore with the release that wrote the journal.
    - For `JOURNAL_STEP_MISSING`, remove each fact whose kind the table in [Write the manifest](#write-the-manifest) does not list. Keep it in the incident record.
+   - For `ID_SEQUENCES`, give the runtime role `UPDATE` on each ID sequence that [Start the server with the recovery profile](#start-the-server-with-the-recovery-profile) names, as `database-roles.sql` does. The recovery replayed no fact.
    - For `BACKGROUND_WORK`, remove the setting that turns background work on beside the profile, such as `HEPHAESTUS_BACKGROUND_WORK_ENABLED`.
    - A person erasure can wait for a journal copy. Restore access to the original destination. Restart the recovery Pod. Recovery confirms each pending copy before it continues.
    - For `ERASURE_INCOMPLETE` on a disconnect, turn on the integration of that connection for the recovery run. Without it, nothing can erase its data.

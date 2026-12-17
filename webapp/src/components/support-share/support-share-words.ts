@@ -1,4 +1,6 @@
+import { LinkIcon, ClockIcon, Unlink } from "lucide-react";
 import type { SupportShare, SupportShareTurn } from "@/api/types.gen";
+import type { StatusDefs } from "@/components/common/status-def";
 import { formatDateTime } from "@/lib/dates";
 
 /** How a turn ended or stands, in the words the person and the admin both read. */
@@ -19,11 +21,26 @@ const FAILURE_REASON_LABELS: Record<string, string> = {
 	UNKNOWN: "Hephaestus recorded no reason",
 };
 
-export const SHARE_STATE_LABELS: Record<SupportShare["state"], string> = {
-	ACTIVE: "Active",
-	EXPIRED: "Expired",
-	REVOKED: "Revoked",
-};
+export const SHARE_STATE_DEFS = {
+	ACTIVE: {
+		label: "Active",
+		icon: LinkIcon,
+		badgeVariant: "default",
+		description: "The admin can read this question.",
+	},
+	EXPIRED: {
+		label: "Expired",
+		icon: ClockIcon,
+		badgeVariant: "secondary",
+		description: "Access to this question expired.",
+	},
+	REVOKED: {
+		label: "Revoked",
+		icon: Unlink,
+		badgeVariant: "secondary",
+		description: "You revoked access to this question.",
+	},
+} satisfies StatusDefs<SupportShare["state"]>;
 
 export interface DiagnosticLine {
 	term: string;

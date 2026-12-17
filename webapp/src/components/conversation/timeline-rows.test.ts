@@ -35,6 +35,7 @@ function turn(
 		status,
 		attempt: status === "QUEUED" ? 0 : 1,
 		maxAttempts: 2,
+		scopeEpoch: 0,
 		surface: "APP",
 		createdAt: new Date(`${DAY}T09:00:00`),
 	};

@@ -106,6 +106,18 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     List<Identity> findByExactKey(
             @Param("providerId") long providerId, @Param("key") String key, @Param("teamKey") String teamKey);
 
+    @Modifying
+    @Query("""
+        DELETE FROM Identity i
+        WHERE i.providerId = :providerId AND i.providerUserKey = :subject AND i.teamKey = :teamKey
+          AND i.disabledAt IS NOT NULL AND i.account.id <> :linkingAccountId
+        """)
+    void deleteDisconnectedLinksOfOtherAccounts(
+            @Param("providerId") long providerId,
+            @Param("subject") String subject,
+            @Param("teamKey") String teamKey,
+            @Param("linkingAccountId") long linkingAccountId);
+
     List<Identity> findByAccount_Id(Long accountId);
 
     /**
@@ -147,10 +159,29 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     List<Identity> findActiveByAccountId(@Param("accountId") Long accountId);
 
     @Query("""
-        SELECT i FROM Identity i JOIN FETCH i.account
+        SELECT new de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository$ActiveLink(
+            i.account.id, i.id, i.providerId, i.providerUserKey, i.teamKey)
+        FROM Identity i
         WHERE i.account.id IN :accountIds AND i.disabledAt IS NULL ORDER BY i.id
         """)
-    List<Identity> findActiveByAccountIds(@Param("accountIds") Collection<Long> accountIds);
+    List<ActiveLink> findActiveLinksByAccountIds(@Param("accountIds") Collection<Long> accountIds);
+
+    /** An enabled link of an account. */
+    record ActiveLink(long accountId, long identityId, long providerId, String providerUserKey, String teamKey) {}
+
+    /** Every link of the accounts, disabled ones too, with its account. */
+    @Query("SELECT i FROM Identity i JOIN FETCH i.account WHERE i.account.id IN :accountIds ORDER BY i.id")
+    List<Identity> findByAccountIds(@Param("accountIds") Collection<Long> accountIds);
+
+    /** Whether an active account holds an enabled link in the provider's namespace. */
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT FROM identity i
+                JOIN account a ON a.id = i.account_id
+                WHERE i.provider_id = :providerId AND i.disabled_at IS NULL AND a.status = 'ACTIVE'
+            )
+            """, nativeQuery = true)
+    boolean existsActiveLinkOfActiveAccount(@Param("providerId") long providerId);
 
     /** Whether the account holds the exact active link; it takes no lock, because the account row guards an unlink. */
     @Query(value = """
