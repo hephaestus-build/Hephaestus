@@ -83,7 +83,8 @@ class ScanServiceTest extends BaseUnitTest {
                 d.script(),
                 scan,
                 d.lineNotes(),
-                d.guidance());
+                d.guidance(),
+                null);
         var review = new ReviewSnapshot(
                 RuntimeReviewTestData.REVIEW,
                 1,

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.Nulls;
 import de.tum.cit.aet.hephaestus.integration.core.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
@@ -35,7 +36,11 @@ public record PracticeDefinition(
         @JsonProperty(value = "lineNotes", required = true) @JsonSetter(nulls = Nulls.FAIL)
         boolean lineNotes,
 
-        @JsonProperty(value = "guidance", required = true) PracticeGuidance guidance)
+        @JsonProperty(value = "guidance", required = true) PracticeGuidance guidance,
+
+        // Left out when absent: a definition without questions keeps the stored form it had before questions existed.
+        @JsonProperty("questions") @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+        List<PracticeQuestion> questions)
         implements ClosedPracticeInput {
     public static final int MAX_PRACTICE_SCRIPT_LENGTH = 100_000;
 
@@ -46,6 +51,8 @@ public record PracticeDefinition(
         Objects.requireNonNull(reviewedBy);
         Objects.requireNonNull(criteria);
         Objects.requireNonNull(guidance);
+        // One form for "no questions": an empty list reads as none.
+        questions = questions == null || questions.isEmpty() ? null : List.copyOf(questions);
     }
 
     /** The context, evidence, judgement and limits of a review (ADR 0085). Switching the reviewer alone stays reversible. */
@@ -58,6 +65,7 @@ public record PracticeDefinition(
                 || !reads.equals(current.reads)
                 || !Objects.equals(script, current.script)
                 || !Objects.equals(scan, current.scan)
+                || !Objects.equals(questions, current.questions)
                 || !reviewedBy.limits().equals(current.reviewedBy.limits());
     }
 

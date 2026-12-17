@@ -85,7 +85,8 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance());
+                d.guidance(),
+                null);
         var assignment = new ReviewAssignmentSnapshot(
                 original.id(),
                 original.item(),
@@ -134,7 +135,8 @@ class PracticeCatalogInjectorTest extends BaseUnitTest {
                 d.script(),
                 scan,
                 d.lineNotes(),
-                d.guidance());
+                d.guidance(),
+                null);
         return new ReviewAssignmentSnapshot(
                 original.id(),
                 original.item(),

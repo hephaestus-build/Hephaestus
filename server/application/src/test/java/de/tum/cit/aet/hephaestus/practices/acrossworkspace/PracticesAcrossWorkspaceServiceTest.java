@@ -405,7 +405,8 @@ class PracticesAcrossWorkspaceServiceTest {
                         definition.script(),
                         definition.scan(),
                         definition.lineNotes(),
-                        definition.guidance()));
+                        definition.guidance(),
+                        null));
         practice.setGroup(group);
         practice.setPosition(position);
         return practice;

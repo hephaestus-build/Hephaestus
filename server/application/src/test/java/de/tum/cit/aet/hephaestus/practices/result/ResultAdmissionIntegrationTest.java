@@ -1299,7 +1299,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance()));
+                definition.guidance(),
+                null));
         when(models.models(eq(scenario.workspace().getId()), anyList()))
                 .thenReturn(List.of(new BoundModelSlot(
                         "review",
@@ -1365,7 +1366,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance()));
+                original.guidance(),
+                null));
         var pending = admissions.pending(scenario, Instant.now(), null);
         var id = admit(pending, ResultOutcome.MET).resultIds().getFirst();
         assertThat(results.findById(id).orElseThrow().getDeveloperId()).isNull();
@@ -1538,7 +1540,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance()));
+                definition.guidance(),
+                null));
         long workspace = scenario.workspace().getId();
         var ref = productItems.require(workspace, scenario.item().getId());
         var version = new ItemVersion("event-version", null);

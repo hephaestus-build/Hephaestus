@@ -85,7 +85,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance());
+                definition.guidance(),
+                null);
         return files.write(new CatalogPracticeDocument(new ItemKind("scm.pull_request"), null, changed));
     }
 

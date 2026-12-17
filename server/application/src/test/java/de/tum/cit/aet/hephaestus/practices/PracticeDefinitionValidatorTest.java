@@ -122,7 +122,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 null,
                 null,
                 true,
-                original.guidance());
+                original.guidance(),
+                null);
         validator.validate(new ItemKind("scm.pull_request"), nobody);
         assertThat(nobody.about()).isNull();
     }
@@ -141,7 +142,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 null,
                 null,
                 true,
-                original.guidance());
+                original.guidance(),
+                null);
         assertThatThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), unsupported))
                 .isInstanceOf(IllegalArgumentException.class);
     }
@@ -208,7 +210,8 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 "export default {};",
                 null,
                 false,
-                original.guidance());
+                original.guidance(),
+                null);
         // Every reviewer keeps the script and reads, so choosing Hephaestus again restores them.
         assertThatNoException().isThrownBy(() -> validator.validate(new ItemKind("scm.pull_request"), people));
     }
@@ -292,6 +295,7 @@ class PracticeDefinitionValidatorTest extends BaseUnitTest {
                 original.script(),
                 new ScanDefinition(new ItemKind("scm.file"), List.of("**/*.ts"), List.of(), List.of("**/*"), reads),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                null);
     }
 }

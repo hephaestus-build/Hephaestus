@@ -42,7 +42,8 @@ public final class DefinitionTestFixtures {
                         "The description explains the purpose.",
                         "You explain each change.",
                         null,
-                        null));
+                        null),
+                null);
     }
 
     /** A practice for a submitted team board: a member requests its review, so it names no event and no person. */
@@ -60,7 +61,8 @@ public final class DefinitionTestFixtures {
                 null,
                 null,
                 false,
-                new PracticeGuidance(null, null, null, null, null));
+                new PracticeGuidance(null, null, null, null, null),
+                null);
     }
 
     /**
@@ -79,7 +81,8 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                original.questions());
     }
 
     public static PracticeDefinition rename(PracticeDefinition original, String name) {
@@ -102,7 +105,8 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                original.questions());
     }
 
     public static PracticeDefinition definition(ItemKind kind, String name, String criteria, @Nullable String script) {
@@ -130,7 +134,8 @@ public final class DefinitionTestFixtures {
                 script,
                 null,
                 kind.value().equals("scm.pull_request"),
-                new PracticeGuidance(null, null, null, null, null));
+                new PracticeGuidance(null, null, null, null, null),
+                null);
     }
 
     private static @Nullable ScanDefinition scanOn(@Nullable ScanDefinition scan, String contract) {
@@ -156,7 +161,8 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 scanOn(original.scan(), "3.1.0"),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                original.questions());
     }
 
     /** The definition as an instance saved it before source contract 3.1.0: the same sources, the predecessor pin. */
@@ -172,7 +178,8 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 scanOn(original.scan(), "3.0.0"),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                original.questions());
     }
 
     public static PracticeDefinition withAbout(PracticeDefinition original, @Nullable AboutRole about) {
@@ -187,7 +194,8 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                original.questions());
     }
 
     public static PracticeDefinition withReviewOn(PracticeDefinition original, ReviewOn reviewOn) {
@@ -202,7 +210,8 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                original.questions());
     }
 
     public static PracticeDefinition withLineNotes(PracticeDefinition original, boolean lineNotes) {
@@ -217,6 +226,7 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 lineNotes,
-                original.guidance());
+                original.guidance(),
+                original.questions());
     }
 }

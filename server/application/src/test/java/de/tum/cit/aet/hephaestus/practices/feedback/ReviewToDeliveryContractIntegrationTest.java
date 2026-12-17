@@ -3598,7 +3598,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.script(),
                 d.scan(),
                 d.lineNotes(),
-                d.guidance());
+                d.guidance(),
+                null);
         try (var review = claimedReview(FeedbackMode.AUTOMATIC, definition)) {
             var scenario = review.pending().scenario();
             var sibling = versions.create(new PracticeVersionService.NewPractice(

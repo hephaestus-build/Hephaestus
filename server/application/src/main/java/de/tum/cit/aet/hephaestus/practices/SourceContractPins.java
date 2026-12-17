@@ -61,7 +61,8 @@ public class SourceContractPins {
                         : new ScanDefinition(
                                 scan.itemKind(), scan.include(), scan.exclude(), scan.context(), current(scan.reads())),
                 definition.lineNotes(),
-                definition.guidance());
+                definition.guidance(),
+                definition.questions());
     }
 
     private static boolean pinsPredecessor(PracticeDefinition definition) {

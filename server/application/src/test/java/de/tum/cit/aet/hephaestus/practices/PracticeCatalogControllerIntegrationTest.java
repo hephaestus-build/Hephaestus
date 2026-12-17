@@ -120,7 +120,8 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                         List.of("src/**/*"),
                         reads),
                 false,
-                new PracticeGuidance(null, null, null, null, null));
+                new PracticeGuidance(null, null, null, null, null),
+                null);
         client.post()
                 .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
@@ -177,7 +178,8 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 null,
                 null,
                 false,
-                new PracticeGuidance("Keeps the team informed.", null, null, null, null));
+                new PracticeGuidance("Keeps the team informed.", null, null, null, null),
+                null);
         client.post()
                 .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())

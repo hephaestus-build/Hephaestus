@@ -11,5 +11,6 @@ public enum PracticeDefinitionField {
     SCRIPT,
     SCAN,
     LINE_NOTES,
-    GUIDANCE
+    GUIDANCE,
+    QUESTIONS
 }

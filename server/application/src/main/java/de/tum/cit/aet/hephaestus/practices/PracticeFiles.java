@@ -60,6 +60,7 @@ public class PracticeFiles {
             "reviewedBy",
             "lineNotes",
             "scan",
+            "questions",
             "guidance");
     private static final String UNKNOWN_FIELD = "Unknown field: ";
     private static final Set<String> REQUIRED_KEYS =
@@ -120,6 +121,7 @@ public class PracticeFiles {
         front.set("reviewedBy", reviewedBy);
         if (definition.lineNotes()) front.put("lineNotes", true);
         if (definition.scan() != null) front.set("scan", tree.get("scan"));
+        if (definition.questions() != null) front.set("questions", tree.get("questions"));
         var guidance = definition.guidance();
         var guidanceNode = json.createObjectNode();
         if (guidance.whyItMatters() != null) guidanceNode.put("whyItMatters", guidance.whyItMatters());
@@ -393,6 +395,7 @@ public class PracticeFiles {
         definition.set(
                 "lineNotes",
                 front.has("lineNotes") ? front.get("lineNotes") : JsonNodeFactory.instance.booleanNode(false));
+        if (front.has("questions")) definition.set("questions", front.get("questions"));
         var authored = front.path("guidance");
         var guidance = definition.putObject("guidance");
         for (var key : List.of("whyItMatters", "whatGoodLooksLike", "goingWell"))

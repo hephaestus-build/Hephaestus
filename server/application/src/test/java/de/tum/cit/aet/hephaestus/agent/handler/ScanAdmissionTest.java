@@ -135,7 +135,8 @@ class ScanAdmissionTest extends BaseUnitTest {
                         List.of("**/*"),
                         new PracticeReads("3.1.0", List.of(new PracticeReadSource(SOURCE, ReadNeed.REQUIRED)))),
                 original.lineNotes(),
-                original.guidance());
+                original.guidance(),
+                null);
     }
 
     private JobEvidenceFiles files() {

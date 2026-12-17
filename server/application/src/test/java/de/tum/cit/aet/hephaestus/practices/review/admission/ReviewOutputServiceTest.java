@@ -516,7 +516,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                                                 : new SourceKind("scm.pull-request.comments"),
                                         ReadNeed.REQUIRED)))),
                 d.lineNotes(),
-                d.guidance());
+                d.guidance(),
+                null);
         var assignment = new ReviewAssignmentSnapshot(
                 original.id(),
                 original.item(),
@@ -1422,7 +1423,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         definition.script(),
                         definition.scan(),
                         definition.lineNotes(),
-                        definition.guidance()));
+                        definition.guidance(),
+                        null));
     }
 
     private void itemPractice(ItemKind kind, PracticeDefinition definition) {
@@ -1728,7 +1730,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         definition.script(),
                         definition.scan(),
                         definition.lineNotes(),
-                        definition.guidance()));
+                        definition.guidance(),
+                        null));
         captureOfSources(kind, recordOf(kind), List.of("RETAINED_BODY_UNKNOWN"), diff, List.of());
 
         prepare(job, missingPlan(diff, false)).record(job);
@@ -1800,7 +1803,8 @@ class ReviewOutputServiceTest extends BaseUnitTest {
                         definition.script(),
                         definition.scan(),
                         definition.lineNotes(),
-                        definition.guidance()));
+                        definition.guidance(),
+                        null));
         captureOfBoard(List.of("IMAGE"), List.of());
         var request = boardNotMet("No environmental impact is named", DUTY, "{}");
         var problem = (ObjectNode)

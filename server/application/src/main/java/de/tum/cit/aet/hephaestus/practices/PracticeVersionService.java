@@ -294,6 +294,7 @@ public class PracticeVersionService {
             case SCAN -> "scan";
             case LINE_NOTES -> "lineNotes";
             case GUIDANCE -> "guidance";
+            case QUESTIONS -> "questions";
         };
     }
 }

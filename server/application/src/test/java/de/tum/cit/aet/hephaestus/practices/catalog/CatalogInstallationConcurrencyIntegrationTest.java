@@ -95,7 +95,8 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance());
+                definition.guidance(),
+                null);
         var writeReady = new CountDownLatch(1);
         var allowCommit = new CountDownLatch(1);
         var installerStarted = new CountDownLatch(1);
