@@ -26,6 +26,7 @@
 		"practice.program_finished",
 		"practice.program_log",
 		"practice.program_step",
+		"practice.questions",
 		"practice.result_refused",
 		"practice.staging_failed",
 		"practice.unsubmitted",
@@ -66,6 +67,7 @@
 	"fields": {
 		"admitted": "count",
 		"after_ms": "count",
+		"answered": "count",
 		"api_protocol": [
 			"anthropic-messages",
 			"azure-openai-responses",
@@ -90,6 +92,7 @@
 		"codemode": "flag",
 		"compactions": "count",
 		"context_window": "count",
+		"corrected": "flag",
 		"delay_ms": "count",
 		"duration_ms": "count",
 		"eligible": "count",
@@ -114,6 +117,7 @@
 			"UnratedError.refused",
 			"UnratedError.too-large",
 			"UnratedError.unavailable",
+			"UnratedError.unchecked-answer",
 			"UnreadEvidenceError",
 			"ZodError",
 			"not_an_error",
