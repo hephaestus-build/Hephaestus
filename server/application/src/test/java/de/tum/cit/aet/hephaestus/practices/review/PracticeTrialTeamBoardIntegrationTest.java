@@ -60,6 +60,7 @@ import tools.jackson.databind.node.ObjectNode;
 class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     private static final ItemKind BOARD = new ItemKind("team.board");
     private static final String QUOTE = "Return the cup at counter 0";
+    private static final String REFUSAL = "malformed_candidate";
 
     @Autowired
     private ReviewIntegrationData data;
@@ -393,20 +394,47 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     /** A refusal code of team work hints at the outcome, so it leaves with the outcome. */
     @Test
     void shouldWithholdTheRefusalOfATeamTrialFromAnAdminOutsideTheTeam() {
-        var running = started(trialOf(board(submit(student, team, null)), null));
-        jdbc.update(
-                "UPDATE review_item SET state = 'WITHHELD', reason = 'malformed_candidate' WHERE review_id = ?",
-                running.id());
-        jdbc.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", running.id());
-        var loaded = trials.get(workspace(), running.id(), requester());
+        var loaded = trials.get(workspace(), refused(), requester());
         assertThat(loaded.outcome()).isNull();
-        assertThat(loaded.withheldReason()).isEqualTo("malformed_candidate");
+        assertThat(loaded.withheldReason()).isEqualTo(REFUSAL);
 
         leave();
 
         var body = mcp(loaded);
         assertMcpWithheld(body);
-        assertThat(body.toString()).doesNotContainIgnoringCase("malformed_candidate");
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    /** The web read and the MCP read agree: a member sees the reason, someone outside the team sees neither it nor why. */
+    @Test
+    void shouldWithholdTheRefusalOfATeamTrialFromTheWebReadOnceTheRequesterLeaves() {
+        UUID id = refused();
+        assertThat(web(id).path("withheldReason").asString()).isEqualTo(REFUSAL);
+
+        leave();
+
+        var body = web(id);
+        assertWithheldBody(body);
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    @Test
+    void shouldWithholdTheRefusalOfATeamTrialFromTheWebReadWhileTheTeamMentorIsOff() {
+        UUID id = refused();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
+
+        var body = web(id);
+        assertWithheldBody(body);
+        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+    }
+
+    /** A trial of the board that ended with a candidate refusal and no outcome. */
+    private UUID refused() {
+        var running = started(trialOf(board(submit(student, team, null)), null));
+        jdbc.update(
+                "UPDATE review_item SET state = 'WITHHELD', reason = ? WHERE review_id = ?", REFUSAL, running.id());
+        jdbc.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", running.id());
+        return running.id();
     }
 
     private void leave() {
