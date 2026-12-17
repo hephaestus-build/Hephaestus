@@ -6,8 +6,8 @@ import java.util.UUID;
 
 /**
  * Which Slack post answers each Slack source key (ADR 0123 decision 7): at most one post per key. A turn's commit covers
- * its sources, and restore rebuilds the rows from the posts' metadata alone. Each row belongs to the mentor request of
- * its source and goes with it, so an erasure of the request removes it.
+ * its sources. Each row belongs to the mentor request of its source and goes with it, so an erasure of the request
+ * removes it.
  *
  * <p>A source key is {@code slack:<team>:<channel>:<ts>}. Every method runs in the caller's transaction, on the server
  * role, and takes a source's row lock in ascending source-key order.
@@ -30,23 +30,4 @@ public interface ReplyCoverage {
 
     /** Records the receipt's post {@code ts} on every row of {@code deliveryKey}. */
     void markPosted(long workspaceId, String deliveryKey, String postTs);
-
-    /**
-     * Deletes the source's row only while it carries {@code deliveryKey} and has no post {@code ts}.
-     *
-     * @return whether a row was deleted
-     */
-    boolean uncover(long workspaceId, String sourceKey, String deliveryKey);
-
-    enum Recovery {
-        /** The row was written with its post {@code ts}. */
-        RESTORED,
-        /** The row already carried this key; its post {@code ts} is now set. */
-        ALREADY,
-        /** Another key covers the source. Nothing was written; the caller may {@link #uncover} it first. */
-        CONFLICT
-    }
-
-    /** Records a post found at restore for one source. */
-    Recovery recoverPosted(long workspaceId, String deliveryKey, String postTs, Source source);
 }

@@ -399,15 +399,6 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("reason") @Nullable String reason,
             @Param("d") @Nullable ReviewDecision decision);
 
-    /** Records why an answered request posts no answer of its own; the caller holds the request. */
-    @Modifying
-    @Query(value = """
-            UPDATE mentor_request SET end_reason = :reason
-            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :request AND state = 'ANSWERED'
-            """, nativeQuery = true)
-    int recordAnsweredReason(
-            @Param("account") long account, @Param("request") UUID request, @Param("reason") String reason);
-
     /** The account's serialization row, waited for: a commit serializes with the account's claims. */
     @Query(value = "SELECT account_id FROM mentor_owner WHERE account_id = :account FOR UPDATE", nativeQuery = true)
     Optional<Long> lockOwner(@Param("account") long account);

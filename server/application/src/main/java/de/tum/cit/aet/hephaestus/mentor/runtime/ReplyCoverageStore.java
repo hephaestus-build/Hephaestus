@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +37,7 @@ class ReplyCoverageStore implements ReplyCoverage {
             else if (!deliveryKey.equals(key.get())) conflicts.put(source.sourceKey(), key.get());
         }
         if (!conflicts.isEmpty()) return new AlreadyAnswered(Map.copyOf(conflicts));
-        for (Source source : missing) insert(workspaceId, deliveryKey, null, source);
+        for (Source source : missing) insert(workspaceId, deliveryKey, source);
         return new Covered();
     }
 
@@ -54,32 +53,13 @@ class ReplyCoverageStore implements ReplyCoverage {
                 (sourceKey, requestId) -> rows.markPosted(workspaceId, sourceKey, deliveryKey, requestId, postTs));
     }
 
-    @Override
-    public boolean uncover(long workspaceId, String sourceKey, String deliveryKey) {
-        var request = rows.lockCoveredRequest(workspaceId, sourceKey, deliveryKey);
-        return request.isPresent() && rows.uncover(workspaceId, sourceKey, deliveryKey, request.get()) == 1;
-    }
-
-    @Override
-    public Recovery recoverPosted(long workspaceId, String deliveryKey, String postTs, Source source) {
-        lockRequest(workspaceId, source);
-        var key = rows.findKey(workspaceId, source.sourceKey());
-        if (key.isEmpty()) {
-            insert(workspaceId, deliveryKey, postTs, source);
-            return Recovery.RESTORED;
-        }
-        if (!deliveryKey.equals(key.get())) return Recovery.CONFLICT;
-        rows.updatePost(workspaceId, source.sourceKey(), postTs);
-        return Recovery.ALREADY;
-    }
-
     private void lockRequest(long workspaceId, Source source) {
         if (rows.lockRequest(workspaceId, source.accountId(), source.requestId())
                 .isEmpty()) throw new IllegalStateException("The mentor request for this Slack source is unavailable.");
     }
 
-    private void insert(long workspaceId, String deliveryKey, @Nullable String postTs, Source source) {
-        if (rows.insert(workspaceId, source.sourceKey(), source.accountId(), source.requestId(), deliveryKey, postTs)
-                != 1) throw new IllegalStateException("Coverage changed while the source's mentor request was locked.");
+    private void insert(long workspaceId, String deliveryKey, Source source) {
+        if (rows.insert(workspaceId, source.sourceKey(), source.accountId(), source.requestId(), deliveryKey) != 1)
+            throw new IllegalStateException("Coverage changed while the source's mentor request was locked.");
     }
 }

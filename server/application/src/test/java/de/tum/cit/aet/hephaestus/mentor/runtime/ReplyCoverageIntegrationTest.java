@@ -170,7 +170,6 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
         var source = source("000001");
         coverage.cover(workspace, KEY, List.of(source));
         coverage.markPosted(workspace + 1, KEY, TS);
-        assertThat(coverage.uncover(workspace + 1, source.sourceKey(), KEY)).isFalse();
         assertThat(rows(source, source))
                 .singleElement()
                 .satisfies(row -> assertThat(row).containsEntry("post_ts", null));
@@ -191,64 +190,9 @@ class ReplyCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldUncoverAnUnpostedSourceOfTheSameKey() {
-        var source = source("000001");
-        coverage.cover(workspace, KEY, List.of(source));
-        assertThat(coverage.uncover(workspace, source.sourceKey(), KEY)).isTrue();
-        assertThat(rows(source, source)).isEmpty();
-    }
-
-    @Test
-    void shouldKeepAPostedSource() {
-        var source = source("000001");
-        coverage.recoverPosted(workspace, KEY, TS, source);
-        assertThat(coverage.uncover(workspace, source.sourceKey(), KEY)).isFalse();
-        assertThat(rows(source, source)).hasSize(1);
-    }
-
-    @Test
-    void shouldKeepASourceOfAnotherKey() {
-        var source = source("000001");
-        coverage.cover(workspace, OTHER, List.of(source));
-        assertThat(coverage.uncover(workspace, source.sourceKey(), KEY)).isFalse();
-        assertThat(rows(source, source)).hasSize(1);
-    }
-
-    @Test
-    void shouldRestoreThePostedRowForAnUncoveredSource() {
-        var source = source("000001");
-        assertThat(coverage.recoverPosted(workspace, KEY, TS, source)).isEqualTo(ReplyCoverage.Recovery.RESTORED);
-        assertThat(rows(source, source))
-                .singleElement()
-                .satisfies(row ->
-                        assertThat(row).containsEntry("delivery_key", KEY).containsEntry("post_ts", TS));
-    }
-
-    @Test
-    void shouldSetThePostOnASourceAlreadyCoveredByTheKey() {
-        var source = source("000001");
-        coverage.cover(workspace, KEY, List.of(source));
-        assertThat(coverage.recoverPosted(workspace, KEY, TS, source)).isEqualTo(ReplyCoverage.Recovery.ALREADY);
-        assertThat(rows(source, source))
-                .singleElement()
-                .satisfies(row -> assertThat(row).containsEntry("post_ts", TS));
-    }
-
-    @Test
-    void shouldKeepTheOtherKeyOnARecoveryConflict() {
-        var source = source("000001");
-        coverage.cover(workspace, OTHER, List.of(source));
-        assertThat(coverage.recoverPosted(workspace, KEY, TS, source)).isEqualTo(ReplyCoverage.Recovery.CONFLICT);
-        assertThat(rows(source, source))
-                .singleElement()
-                .satisfies(row ->
-                        assertThat(row).containsEntry("delivery_key", OTHER).containsEntry("post_ts", null));
-    }
-
-    @Test
     void shouldDeleteCoverageWithTheMentorRequest() {
         var source = source("000001");
-        coverage.recoverPosted(workspace, KEY, TS, source);
+        coverage.cover(workspace, KEY, List.of(source));
         assertThat(jdbc.update(
                         "DELETE FROM mentor_request WHERE account_id = ? AND id = ?",
                         source.accountId(),

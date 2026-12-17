@@ -39,8 +39,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Producer;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderEventKey;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverage;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverageRestore.Covered;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReplyCoverageRestore.Restored;
 import de.tum.cit.aet.hephaestus.mentor.spi.Route;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -80,8 +78,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * effect row and one outbox action keyed by the effect key, and a replay adds neither.
  *
  * <p>C6: each key is a delivery key derived from the question's source key, an answer covers its source in the commit,
- * and a source that another post answers gets no second answer: not at the commit, not at the claim, and not after a
- * restore rebuilt its coverage.
+ * and a source that another post answers gets no second answer: not at the commit and not at the claim.
  */
 class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
@@ -154,7 +151,6 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private long account;
     private MentorIntake intake;
     private MentorAttempts attempts;
-    private ReplyCoverageRestorer restorer;
     /** The writer, with the same authorization port as intake and the commit. */
     private MentorEffects effects;
     /** What the authorization port answers for a stored stamp; false is a revoke. */
@@ -203,7 +199,6 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 rows, fence, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
         attempts = new MentorAttempts(
                 attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), signals);
-        restorer = new ReplyCoverageRestorer(owners, attempts, effects, coverage, coverageRows);
     }
 
     @Test
@@ -681,7 +676,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         AttemptLease lease = held();
         String other = "slack:v1:" + "a".repeat(40);
         cover(message, request, other, null);
-        double before = alreadyAnswered("answer");
+        double before = alreadyAnswered();
 
         assertThat(commit(lease, new Outcome.Answered(new BasisRef(UUID.randomUUID()))))
                 .isEqualTo(new CommitResult.Settled(
@@ -694,7 +689,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "ALREADY_ANSWERED");
         assertThat(attemptRow(lease.attemptId())).containsEntry("end_reason", "ALREADY_ANSWERED");
         assertThat(coverage(message)).containsEntry("delivery_key", other);
-        assertThat(alreadyAnswered("answer")).isGreaterThanOrEqualTo(before + 1);
+        assertThat(alreadyAnswered()).isGreaterThanOrEqualTo(before + 1);
     }
 
     @Test
@@ -722,130 +717,12 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(effectCount(answerKey(message))).isZero();
     }
 
-    @Test
-    void shouldRestoreTheCoverageOfAnOpenQuestionAndEndItAlreadyAnswered() {
-        String message = message();
-        UUID request = ask(message);
-        String found = "slack:v1:" + "c".repeat(40);
-        double before = alreadyAnswered("restore");
-
-        assertThat(restore(new Covered(source(message), found, "1700000001.000100")))
-                .containsExactly(Map.entry(source(message), Restored.RESTORED));
-
-        assertThat(coverage(message))
-                .containsEntry("delivery_key", found)
-                .containsEntry("request_id", request)
-                .containsEntry("post_ts", "1700000001.000100");
-        assertThat(requestRow(request))
-                .containsEntry("state", "ANSWERED")
-                .containsEntry("end_reason", "ALREADY_ANSWERED");
-        assertThat(owner.queryForObject(
-                        "SELECT end_reason FROM mentor_attempt WHERE account_id = ? AND request_id = ?",
-                        String.class,
-                        account,
-                        request))
-                .isEqualTo("ALREADY_ANSWERED");
-        assertThat(alreadyAnswered("restore")).isGreaterThanOrEqualTo(before + 1);
-    }
-
-    @Test
-    void shouldWithdrawAnUnsentAnswerWithAnotherKeyWhenARestoreFindsTheAnsweringPost() {
-        String message = message();
-        UUID request = ask(message);
-        answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
-        String found = "slack:v1:" + "d".repeat(40);
-
-        assertThat(restore(new Covered(source(message), found, "1700000001.000200")))
-                .containsExactly(Map.entry(source(message), Restored.RESTORED));
-
-        assertThat(effect(answerKey(message)))
-                .as("the withdrawal ends the answer at once")
-                .containsEntry("outcome", "REFUSED")
-                .containsEntry("outcome_reason", "ALREADY_ANSWERED");
-        assertThat(action(answerKey(message)))
-                .as("the restore locks no other outbox action")
-                .containsEntry("state", "ADMITTED");
-        assertThat(coverage(message))
-                .containsEntry("delivery_key", found)
-                .containsEntry("post_ts", "1700000001.000200");
-        assertThat(requestRow(request))
-                .containsEntry("state", "ANSWERED")
-                .containsEntry("end_reason", "ALREADY_ANSWERED");
-    }
-
-    @Test
-    void shouldKeepBothAnswersAsADuplicateWhenTheOtherAnswersWriteMayHaveBegun() {
-        String message = message();
-        UUID request = ask(message);
-        answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
-        owner.update("UPDATE agent_action SET attempts = 1 WHERE idempotency_key = ?", answerKey(message));
-
-        assertThat(restore(new Covered(source(message), "slack:v1:" + "e".repeat(40), "1700000001.000300")))
-                .containsExactly(Map.entry(source(message), Restored.DUPLICATE));
-
-        assertThat(effect(answerKey(message))).containsEntry("outcome", null);
-        assertThat(coverage(message))
-                .containsEntry("delivery_key", answerKey(message))
-                .containsEntry("post_ts", null);
-        assertThat(requestRow(request)).containsEntry("end_reason", null);
-    }
-
-    @Test
-    void shouldKeepBothAnswersAsADuplicateWhenAnotherKeysPostIsRecorded() {
-        String message = message();
-        UUID request = ask(message);
-        String posted = "slack:v1:" + "f".repeat(40);
-        cover(message, request, posted, "1700000001.000400");
-
-        assertThat(restore(new Covered(source(message), "slack:v1:" + "0".repeat(40), "1700000001.000500")))
-                .containsExactly(Map.entry(source(message), Restored.DUPLICATE));
-
-        assertThat(coverage(message))
-                .containsEntry("delivery_key", posted)
-                .containsEntry("post_ts", "1700000001.000400");
-    }
-
-    @Test
-    void shouldSkipASourceThatIsGoneWhenARestoreFindsItsPost() {
-        String deleted = message();
-        UUID request = ask(deleted);
-        admit(IngressKind.MESSAGE_DELETED, "d" + deleted, deleted);
-        String unknown = message();
-
-        assertThat(restore(
-                        new Covered(source(deleted), "slack:v1:" + "1".repeat(40), "1700000001.000600"),
-                        new Covered(source(unknown), "slack:v1:" + "2".repeat(40), "1700000001.000700")))
-                .containsExactlyInAnyOrderEntriesOf(
-                        Map.of(source(deleted), Restored.GONE, source(unknown), Restored.GONE));
-
-        assertThat(coverageCount(deleted)).isZero();
-        assertThat(coverageCount(unknown)).isZero();
-        assertThat(requestRow(request).get("end_reason")).isNotEqualTo("ALREADY_ANSWERED");
-    }
-
-    @Test
-    void shouldSkipAnotherAccountsQuestionAndChangeNoneOfItsRows() {
-        String message = message();
-        UUID request = ask(message);
-        answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
-        long stranger = linkedAccount();
-
-        assertThat(restore(stranger, new Covered(source(message), "slack:v1:" + "5".repeat(40), "1700000001.001100")))
-                .containsExactly(Map.entry(source(message), Restored.GONE));
-
-        assertThat(effect(answerKey(message))).containsEntry("outcome", null);
-        assertThat(coverage(message))
-                .containsEntry("delivery_key", answerKey(message))
-                .containsEntry("account_id", account)
-                .containsEntry("post_ts", null);
-        assertThat(requestRow(request)).containsEntry("state", "ANSWERED").containsEntry("end_reason", null);
-    }
-
+    /** An attempt that another transition holds keeps the covered question live; the next claim ends it. */
     @Test
     void shouldLeaveAQuestionWithAHeldAttemptLiveAndEndItAtTheNextClaim() throws Exception {
         String message = message();
         UUID request = ask(message);
-        String found = "slack:v1:" + "6".repeat(40);
+        cover(message, request, "slack:v1:" + "6".repeat(40), null);
 
         var administrator = PostgreSQLTestContainer.administrator();
         try (var holder = DriverManager.getConnection(
@@ -858,12 +735,13 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                     account,
                     request);
 
-            assertThat(restore(new Covered(source(message), found, "1700000001.001200")))
-                    .containsExactly(Map.entry(source(message), Restored.RESTORED));
+            var held = Objects.requireNonNull(new TransactionTemplate(transactions)
+                    .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
+
+            assertThat(held).isEmpty();
+            assertThat(requestRow(request)).containsEntry("state", "OPEN").containsEntry("end_reason", null);
             holder.rollback();
         }
-        assertThat(coverage(message)).containsEntry("delivery_key", found);
-        assertThat(requestRow(request)).containsEntry("state", "OPEN").containsEntry("end_reason", null);
 
         var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
@@ -872,49 +750,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(requestRow(request))
                 .containsEntry("state", "ANSWERED")
                 .containsEntry("end_reason", "ALREADY_ANSWERED");
-        assertThat(owner.queryForList(
-                        "SELECT state, end_reason, claims FROM mentor_attempt WHERE account_id = ? AND request_id = ?",
-                        account,
-                        request))
-                .singleElement()
-                .satisfies(attempt -> assertThat(attempt)
-                        .containsEntry("state", "ENDED")
-                        .containsEntry("end_reason", "ALREADY_ANSWERED")
-                        .containsEntry("claims", 0));
         assertThat(effectCount(answerKey(message))).isZero();
-    }
-
-    @Test
-    void shouldRecordTheFoundPostOnTheAnswersOwnRowWithoutEndingItAgain() {
-        String message = message();
-        UUID request = ask(message);
-        answer(request, new Outcome.Answered(new BasisRef(UUID.randomUUID())));
-
-        assertThat(restore(new Covered(source(message), answerKey(message), "1700000001.000800")))
-                .containsExactly(Map.entry(source(message), Restored.RESTORED));
-
-        assertThat(effect(answerKey(message))).containsEntry("outcome", null);
-        assertThat(coverage(message))
-                .containsEntry("delivery_key", answerKey(message))
-                .containsEntry("post_ts", "1700000001.000800");
-        assertThat(requestRow(request)).containsEntry("state", "ANSWERED").containsEntry("end_reason", null);
-    }
-
-    @Test
-    void shouldRestoreKeysInAscendingSourceKeyOrder() {
-        String first = message();
-        String second = message();
-        ask(first);
-        ask(second);
-        var later = source(first).compareTo(source(second)) > 0 ? first : second;
-        var earlier = later.equals(first) ? second : first;
-
-        var outcomes = restore(
-                new Covered(source(later), "slack:v1:" + "3".repeat(40), "1700000001.000900"),
-                new Covered(source(earlier), "slack:v1:" + "4".repeat(40), "1700000001.001000"));
-
-        assertThat(outcomes.keySet()).containsExactly(source(earlier), source(later));
-        assertThat(outcomes.values()).containsOnly(Restored.RESTORED);
     }
 
     /** What the sending unit does: the write fence, the owner bound and its row locked, then the notice. */
@@ -988,15 +824,6 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactions).execute(status -> intake.admit(envelope, Producer.MENTOR)));
     }
 
-    private Map<String, Restored> restore(Covered... covered) {
-        return restore(account, covered);
-    }
-
-    private Map<String, Restored> restore(long asker, Covered... covered) {
-        return Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> restorer.restoreCoverage(workspace, asker, List.of(covered))));
-    }
-
     private Route route(String message) {
         return new Route(
                 Transport.SLACK,
@@ -1036,7 +863,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 account, new Binding(workspace, binding, "T" + binding), "U" + account, decision, now, now));
     }
 
-    /** A coverage row for the question's source, as another answer's commit or an earlier restore would write it. */
+    /** A coverage row for the question's source, as another answer's commit would write it. */
     private void cover(String message, UUID request, String key, @Nullable String postTs) {
         owner.update("""
                 INSERT INTO reply_coverage (workspace_id, source_key, account_id, request_id, delivery_key, post_ts)
@@ -1067,8 +894,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 "SELECT state, end_reason FROM mentor_attempt WHERE account_id = ? AND id = ?", account, attempt);
     }
 
-    private double alreadyAnswered(String stage) {
-        return meters.counter(MentorMetrics.ALREADY_ANSWERED, "stage", stage).count();
+    private double alreadyAnswered() {
+        return meters.counter(MentorMetrics.ALREADY_ANSWERED).count();
     }
 
     private Map<String, @Nullable Object> effect(String key) {

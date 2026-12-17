@@ -92,6 +92,15 @@ Not enforced. The implementing issues add the checks below, and review of each i
 - RestoreTwoGenerationsTest fails when a restore reuses a marker that exists.
 - NoReadbackTransportAtMostOnceTest fails when an uncertain email or push runs again.
 
+## Update 2026-12-17
+
+Decision 4 no longer rebuilds Slack coverage.
+In 1.0, the delivery key of a Slack answer comes only from the source key of its question.
+After a restore, a question that the recovery scan ingests again therefore gets the same key and marker.
+Readback finds the lost answer by that key, and nobody gets a second answer.
+1.0 does not batch answers, so no answer covers another question.
+A release that batches answers designs its coverage restore then.
+
 ## Revisit trigger
 
 - A provider adds an idempotency key for comments or reviews. Then a started write can retry with that key.
