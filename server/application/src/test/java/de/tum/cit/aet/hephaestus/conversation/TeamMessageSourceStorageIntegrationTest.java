@@ -202,8 +202,7 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
             });
             return true;
         } catch (DataIntegrityViolationException refused) {
-            assertThat(refused.getMostSpecificCause().getMessage())
-                    .contains("a source names a standing target");
+            assertThat(refused.getMostSpecificCause().getMessage()).contains("a source names a standing target");
             return false;
         }
     }
