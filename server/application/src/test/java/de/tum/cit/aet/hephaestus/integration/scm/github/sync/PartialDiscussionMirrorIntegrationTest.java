@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
@@ -52,6 +53,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.issue.GitHubIssueProcess
 import de.tum.cit.aet.hephaestus.integration.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubClosingIssueClient;
+import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubDiscussionReader;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequest.GitHubPullRequestSyncService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.pullrequestreview.GitHubPullRequestReviewProcessor;
@@ -63,6 +65,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.github.sync.backfill.GitHubBack
 import de.tum.cit.aet.hephaestus.integration.scm.github.sync.backfill.GitHubHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
@@ -73,6 +76,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -342,6 +346,64 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .toList());
         connection.setPageInfo(page(more, "after-" + to));
         return connection;
+    }
+
+    @Test
+    void shouldRequireEveryDiscussionListWhenTheWebhookReportsNoComments() {
+        var repository = context.getBean(RepositoryRepository.class)
+                .findByIdWithOrganization(repositoryId)
+                .orElseThrow();
+        var pull = new PullRequest();
+        pull.setProvider(repository.getProvider());
+        pull.setRepository(repository);
+        pull.setNativeId(base);
+        pull.setNumber(NUMBER);
+        pull.setTitle("Work");
+        pull.setState(Issue.State.OPEN);
+        pull.setHeadRefName("topic");
+        pull.setBaseRefName("main");
+        pull.setHeadRefOid("a".repeat(40));
+        pull.setBaseRefOid("b".repeat(40));
+        pull.setCommentsCount(0);
+        pull.setCreatedAt(AT.toInstant());
+        pull.setUpdatedAt(AT.toInstant());
+        pull = pullRequests.saveAndFlush(pull);
+        long id = pull.getId();
+        var reader = new GitHubDiscussionReader(
+                clients,
+                context.getBean(GitHubSyncProperties.class),
+                context.getBean(GitHubIssueCommentProcessor.class),
+                context.getBean(GitHubPullRequestReviewProcessor.class),
+                reviewComments,
+                pullRequests,
+                context.getBean(IssueRepository.class),
+                new TransactionTemplate(transactionManager));
+        var empty = Map.of("nodes", List.of(), "totalCount", 0, "pageInfo", Map.of("hasNextPage", false));
+        var more = Map.of("nodes", List.of(), "totalCount", 1, "pageInfo", Map.of("hasNextPage", true));
+        var unfinishedThread = Map.of(
+                "nodes", List.of(Map.of("comments", more)), "totalCount", 1, "pageInfo", Map.of("hasNextPage", false));
+        var spec = mock(RequestSpec.class);
+        when(client.documentName("GetPullRequestDiscussion")).thenReturn(spec);
+        when(spec.variable(anyString(), any())).thenReturn(spec);
+        for (var incomplete : List.of(
+                Map.of("comments", empty, "reviewThreads", empty),
+                Map.of("comments", empty, "reviews", more, "reviewThreads", empty),
+                Map.of("comments", empty, "reviews", empty, "reviewThreads", unfinishedThread))) {
+            answerRecordingTheTransaction(spec, GraphQlResponses.of(
+                    Map.of("repository", Map.of("pullRequest", incomplete)), List.of()));
+            reader.read(workspaceId, pull);
+            assertThat(pullRequests.isDiscussionReadWhole(id)).isFalse();
+        }
+
+        var complete = Map.of("comments", empty, "reviews", empty, "reviewThreads", empty);
+        answerRecordingTheTransaction(spec, GraphQlResponses.of(
+                Map.of("repository", Map.of("pullRequest", complete)), List.of()));
+        reader.read(workspaceId, pull);
+
+        assertThat(pullRequests.isDiscussionReadWhole(id)).isTrue();
+        assertThat(threadCapture(id).completeness())
+                .containsEntry(ReviewThreadContentSource.KIND, SourceCompleteness.COMPLETE);
+        assertThat(askedInTransaction).isNotEmpty().containsOnly(false);
     }
 
     /** A provider with six threads: the first page holds five resolved ones. The sixth, still open, never arrives. */

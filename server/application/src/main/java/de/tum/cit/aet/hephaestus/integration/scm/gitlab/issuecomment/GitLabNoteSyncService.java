@@ -236,7 +236,7 @@ public class GitLabNoteSyncService {
     }
 
     @SuppressWarnings("unchecked")
-    private boolean processNoteNode(Map<String, Object> node, Issue parent, Long providerId, Long scopeId) {
+    public boolean processNoteNode(Map<String, Object> node, Issue parent, Long providerId, Long scopeId) {
         // Skip system-generated notes
         if (Boolean.TRUE.equals(node.get("system"))) {
             return false;

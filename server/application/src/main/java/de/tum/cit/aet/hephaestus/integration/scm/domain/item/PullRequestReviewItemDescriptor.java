@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -60,10 +61,11 @@ public class PullRequestReviewItemDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        // The review lives in its decision and discussion, which a capture cannot yet read whole (see the pull request
-        // descriptor). The change and its checks are context.
-        return ItemEvidence.record(
-                "contracts/items/scm/pull_request_review.schema.json", PullRequestContentSource.CORE);
+        // The change and its checks are context for a submitted review.
+        return new ItemEvidence(
+                "contracts/items/scm/pull_request_review.schema.json",
+                PullRequestContentSource.CORE,
+                ScmDiscussionSource.PULL_REQUEST);
     }
 
     @Override

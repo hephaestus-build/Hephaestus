@@ -12,9 +12,12 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.evidence.SourceCompleteness;
+import de.tum.cit.aet.hephaestus.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionService;
@@ -22,7 +25,9 @@ import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.fabric.FabricLayout;
+import de.tum.cit.aet.hephaestus.integration.core.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.GeneralReviewCommentContentSource;
@@ -33,10 +38,12 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.RepositoryTreeCo
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewRepositoryPreparer;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiffVersionSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
@@ -44,10 +51,17 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryLoc
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.workdir.GitTransportFixtures;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.issuecomment.GitLabNoteSyncService;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionReader;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
+import de.tum.cit.aet.hephaestus.integration.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.integration.scm.spi.ScmTokenSource;
 import de.tum.cit.aet.hephaestus.practices.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.practices.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspace.RepositoryToMonitorRepository;
@@ -58,6 +72,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -70,10 +85,16 @@ import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.GraphQlClient.RequestSpec;
+import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -115,7 +136,24 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ScmItemAccess items;
 
     @Autowired
-    private ScmWorkLookup workLookup;
+    private ItemEventService events;
+
+    @Autowired
+    private PullRequestReviewRepository reviews;
+
+    @Autowired
+    private GitLabProperties properties;
+
+    @Autowired
+    private GitLabProjectAdmission admission;
+
+    @Autowired
+    private GitLabDiscussionSyncService discussions;
+
+    @Autowired
+    private GitLabNoteSyncService notes;
+
+    private final GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
 
     @Autowired
     private IssueEvidenceVersion issueVersions;
@@ -201,6 +239,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var preparer = new ReviewRepositoryPreparer(git, pulls, connectionService, List.of(tokens), repositories);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
         var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
+        var discussion = new GitLabDiscussionReader(clients, properties, admission, discussions, notes, issues);
+        var workLookup = new ScmWorkLookup(issues, pulls, reviews, List.of(discussion));
         var capture = new ScmWorkCapture(
                 pullContent,
                 issueContent,
@@ -228,6 +268,141 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 itemTransactions,
                 Clock.systemUTC());
         return new Pipeline(service, new ScmSourceFingerprints(service, capture, itemTransactions));
+    }
+
+    private void answer(long workspaceId, String document, Mono<ClientGraphQlResponse> response) {
+        var client = mock(HttpGraphQlClient.class);
+        var request = mock(RequestSpec.class);
+        when(clients.forScope(workspaceId)).thenReturn(client);
+        when(client.documentName(document)).thenReturn(request);
+        when(request.variable(anyString(), any())).thenReturn(request);
+        when(request.execute()).thenAnswer(call -> {
+            transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return response;
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCaptureTheOpenedDiscussionWholeOnlyWhenTheProviderReachedTheEnd(boolean success) {
+        var item = pullRequestItem(fixture());
+        var version = sources.pin(item, null).version();
+        var event = Objects.requireNonNull(new TransactionTemplate(transactions).execute(status ->
+                events.record(new ItemEventInput(
+                        item.workspaceId(),
+                        item.itemId(),
+                        ScmItemEvents.PULL_REQUEST_OPENED,
+                        version.value(),
+                        null,
+                        Instant.now(),
+                        FoundBy.WEBHOOK,
+                        null,
+                        null,
+                        sources.retain(item, version, FoundBy.WEBHOOK)))));
+        var empty = Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false));
+        answer(
+                item.workspaceId(),
+                "GetMergeRequestDiscussions",
+                success
+                        ? Mono.just(GraphQlResponses.of(
+                                Map.of("project", Map.of("mergeRequest", Map.of("discussions", empty))), List.of()))
+                        : Mono.error(new IllegalStateException("Provider unavailable")));
+        var selected = ScmDiscussionSource.PULL_REQUEST;
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.1.0", 3, null, selected, event);
+        var pinned = sources.pinOccasion(item, version, event);
+
+        var captured = sources.capture(pinned, request);
+
+        assertThat(transactionAtProvider).containsExactly(false);
+        assertThat(pulls.isDiscussionReadWhole(Objects.requireNonNull(item.sourceId()))).isEqualTo(success);
+        assertThat(captured.completeness())
+                .containsOnlyKeys(
+                        PullRequestContentSource.COMMENTS,
+                        ReviewThreadContentSource.KIND,
+                        GeneralReviewCommentContentSource.KIND)
+                .allSatisfy((kind, coverage) -> assertThat(coverage)
+                        .isEqualTo(success ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL));
+        if (success) {
+            assertThat(captured.captureLimitations()).isEmpty();
+            sources.capture(pinned, request);
+            assertThat(transactionAtProvider).containsExactly(false);
+        } else {
+            for (var kind : selected)
+                assertThat(captured.captureLimitations()).containsEntry(kind, List.of("DISCUSSION_NOT_READ_WHOLE"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldCaptureTheNoteOnlyWhenItsDiscussionFitsOnOnePage(boolean moreReplies) {
+        var item = pullRequestItem(fixture());
+        var note = Map.of(
+                "id", "gid://gitlab/Note/" + ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "body", "Run the import twice.",
+                "system", false,
+                "internal", false,
+                "url", URL + "/group/source/-/merge_requests/7#note_1",
+                "createdAt", "2026-01-02T03:04:05Z",
+                "updatedAt", "2026-01-02T03:04:05Z");
+        var discussion = Map.of(
+                "id", "gid://gitlab/Discussion/" + UUID.randomUUID(),
+                "notes", Map.of("nodes", List.of(note), "pageInfo", Map.of("hasNextPage", moreReplies)));
+        var page = Map.of("nodes", List.of(discussion), "pageInfo", Map.of("hasNextPage", false));
+        answer(
+                item.workspaceId(),
+                "GetMergeRequestDiscussions",
+                Mono.just(GraphQlResponses.of(
+                        Map.of("project", Map.of("mergeRequest", Map.of("discussions", page))), List.of())));
+
+        var kind = GeneralReviewCommentContentSource.KIND;
+        var captured = sources.capture(
+                sources.pin(item, null),
+                new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(kind), "3.1.0", 3));
+
+        assertThat(transactionAtProvider).containsExactly(false);
+        assertThat(captured.completeness())
+                .containsEntry(kind, moreReplies ? SourceCompleteness.PARTIAL : SourceCompleteness.COMPLETE);
+        var comments = mapper.readTree(Objects.requireNonNull(captured.files().get("context/general_comments.json")))
+                .path("comments");
+        if (moreReplies) assertThat(comments.isEmpty()).isTrue();
+        else assertThat(comments.path(0).path("body").asString()).isEqualTo("Run the import twice.");
+    }
+
+    @Test
+    void shouldCaptureEmptyCommentsWhenAGitLabIssueOpensWithoutACount() {
+        var fixture = fixture();
+        var root = repositoryItem(fixture);
+        var issue = new Issue();
+        issue.setProvider(fixture.repository().getProvider());
+        issue.setRepository(fixture.repository());
+        issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+        issue.setNumber(9);
+        issue.setTitle("Document the change");
+        issue.setState(Issue.State.OPEN);
+        issue.setCreatedAt(Instant.now());
+        issue.setUpdatedAt(Instant.now());
+        issue.setHtmlUrl(fixture.repository().getHtmlUrl() + "/-/issues/9");
+        long id = issues.saveAndFlush(issue).getId();
+        var item = writer.upsert(
+                new ItemRegistration(root.workspaceId(), ScmItemEvents.ISSUE, id, root.itemId(), null));
+        var version = sources.pin(item, null).version();
+        var event = events.record(new ItemEventInput(
+                item.workspaceId(), item.itemId(), ScmItemEvents.ISSUE_OPENED, version.value(),
+                Instant.now(), FoundBy.WEBHOOK, null, null));
+        var empty = Map.of("count", 0, "nodes", List.of(), "pageInfo", Map.of("hasNextPage", false));
+        answer(item.workspaceId(), "GetIssueNotes", Mono.just(GraphQlResponses.of(
+                Map.of("project", Map.of("issue", Map.of("notes", empty))), List.of())));
+        var selected = Set.of(IssueContentSource.COMMENTS);
+        var request = new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, selected, "3.1.0", 3, null, selected, event);
+
+        var captured = sources.capture(sources.pinOccasion(item, version, event), request);
+
+        assertThat(transactionAtProvider).containsExactly(false);
+        assertThat(issues.findById(id).orElseThrow().getCommentsCount()).isZero();
+        assertThat(captured.completeness()).containsEntry(IssueContentSource.COMMENTS, SourceCompleteness.COMPLETE);
+        assertThat(captured.contentStates()).containsEntry(IssueContentSource.COMMENTS, SourceContentState.EMPTY);
     }
 
     @Test

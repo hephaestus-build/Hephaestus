@@ -391,10 +391,10 @@ public class ReviewOutputService {
     /**
      * A duty problem says the item lacks something. It speaks for each source it cites and each of the item's own
      * sources ({@link ItemEvidence#itemSources()}) that the capture lists, if the practice reads it, and always for the
-     * record. A session cannot read a source its practice does not declare, so a partial record that the practice does
-     * not declare withholds the result. As for an explicit search, a partial capture supports
-     * absence only when a search of that source bounds the claim to its text and names all {@link UnreadContent}
-     * left out ({@link UnreadBoundary}). A could-not-determine result makes no claim about the work.
+     * record. A session can read the diff and tree through Git. For other undeclared sources, admission refuses
+     * citations and searches, so a search cannot bound a claim about a partial, undeclared record.
+     * A partial capture supports absence only when a search bounds the claim to its text and names all
+     * {@link UnreadContent} left out ({@link UnreadBoundary}). A could-not-determine result makes no claim about the work.
      *
      * <p>The checkout has a separate rule (ADR 0064 § Absence). Naming it as searched or saying the repository lacks
      * something beyond the citations ({@link AbsenceClaims}) requires a search of the whole checkout to the end.
@@ -447,7 +447,7 @@ public class ReviewOutputService {
             // the whole work, and the content left out may be the very work it says is not there.
             boolean warranted =
                     inapplicability != null && inapplicability.consulted().contains(kind);
-            // A session can neither read nor search a source that its practice does not declare.
+            // Only a declared read can bound the claim here, even if the session could read the source through Git.
             var unread = warranted || !declared.contains(kind) ? null : captured.unreadOnly(kind);
             if (unread == null)
                 throw new CandidateEvidenceVerifier.Unverified(

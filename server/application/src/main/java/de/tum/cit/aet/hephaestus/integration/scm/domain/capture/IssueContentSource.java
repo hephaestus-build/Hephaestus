@@ -169,12 +169,16 @@ public class IssueContentSource {
                 ScmCitableTexts.files(files, this::sourceKindFor, objectMapper));
     }
 
+    private CommentCapture reviewedComments(long issueId, Issue issue) {
+        return new CommentCapture(revisions.reviewedComments(issueId), commentsComplete(issue));
+    }
+
     // Missing counts cannot prove coverage. A larger provider count proves missing comments;
     // a smaller count does not prove the mirror is current.
-    private CommentCapture reviewedComments(long issueId, Issue issue) {
-        long mirrored = issueCommentRepository.countByIssueId(issueId);
+    public boolean commentsComplete(Issue issue) {
+        long mirrored = issueCommentRepository.countByIssueId(issue.getId());
         Integer expected = issue.getCommentsCount();
-        return new CommentCapture(revisions.reviewedComments(issueId), expected != null && expected <= mirrored);
+        return expected != null && expected <= mirrored;
     }
 
     private record CommentCapture(List<StoredComment> comments, boolean complete) {}

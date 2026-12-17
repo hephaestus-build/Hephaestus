@@ -1679,23 +1679,20 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         assertWithheldAs(CandidateRefusal.SOURCE_UNAVAILABLE, source);
     }
 
-    /**
-     * A pull request's own sources are its record and its diff; a review's and an issue's, their record. A discussion
-     * is partial whenever no read of it has finished yet, and GitLab never observes check runs, so neither may withhold
-     * a duty that does not cite them.
-     */
+    /** A duty speaks for the discussion the practice reads, even when it cites only the record. */
     @ParameterizedTest
     @CsvSource({
         "scm.pull_request, scm.pull-request.diff, CHANGED_FILE_NOT_CAPTURED, true",
-        "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
-        "scm.pull_request, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, false",
-        "scm.pull_request, scm.general-review-comments, DISCUSSION_NOT_READ_WHOLE, false",
+        "scm.pull_request, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, true",
+        "scm.pull_request, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, true",
+        "scm.pull_request, scm.general-review-comments, DISCUSSION_NOT_READ_WHOLE, true",
         "scm.pull_request, scm.pull-request.checks, CHECK_RUNS_NOT_OBSERVED, false",
         "scm.pull_request, scm.linked-work-items, LINKED_WORK_NOT_READ, false",
-        "scm.pull_request_review, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, false",
-        "scm.pull_request_review, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, false",
-        "scm.issue, scm.issue.comments, COMMENT_COUNT_UNKNOWN, false",
-        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, false"
+        "scm.pull_request_review, scm.pull-request.comments, DISCUSSION_NOT_READ_WHOLE, true",
+        "scm.pull_request_review, scm.review-threads, DISCUSSION_NOT_READ_WHOLE, true",
+        "scm.pull_request_review, scm.general-review-comments, DISCUSSION_NOT_READ_WHOLE, true",
+        "scm.issue, scm.issue.comments, COMMENT_COUNT_UNKNOWN, true",
+        "scm.issue, scm.issue.comments, COMMENTS_NOT_READ_WHOLE, true"
     })
     void shouldCheckOnlyTheItemsOwnUncitedSources(String item, String source, String gap, boolean withheld) {
         var kind = new ItemKind(item);

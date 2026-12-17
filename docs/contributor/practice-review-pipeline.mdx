@@ -533,7 +533,15 @@ A missing, failed, redacted or incomplete required source records a readiness re
 It produces no result for that practice.
 Other practices can run when their required sources are available.
 
-Completeness comes from what the mirror knows about its own reads.
+Before capture, Hephaestus checks discussion coverage for the sources that the review needs.
+If coverage is incomplete, Hephaestus requests one page from the provider before it opens the capture transaction.
+
+For a pull request or a submitted review, GitHub supplies comments, reviews and threads.
+A review can have no inline comments, so the two webhook counts cannot prove that the discussion is empty.
+GitLab supplies merge request discussions with their notes.
+The discussion stays partial if a read fails, the provider limits the rate or a list has more pages.
+A later sync can complete the read.
+
 `discussion_read_whole` on a pull request is false when the last provider read did not reach the end of its threads, reviews or comments.
 The review-thread, inline-comment and general-comment sources are then `PARTIAL`, with the limitation `DISCUSSION_NOT_READ_WHOLE`.
 `appliesWhen` stays undecided on a partial source, and a practice that declares such a source `COMPLETE` records a readiness refusal.
@@ -544,7 +552,10 @@ Only a true value permits these sources to report complete discussion coverage.
 A whole read does not prove that the discussion is still current.
 
 Issue comment coverage uses the provider's comment count and the number of stored comments.
-An absent count stays unknown, including on work first received through a webhook.
+A GitHub issue webhook can supply the count.
+A GitLab issue webhook omits it, so capture requests the issue notes when the count is unknown.
+Hephaestus records the missing count only after it stores all the comments on a complete page.
+
 The issue-comment source is `PARTIAL` with `COMMENT_COUNT_UNKNOWN` until the provider supplies a count.
 A known count greater than the mirror count records `COMMENTS_NOT_READ_WHOLE`.
 An explicit zero can establish complete empty coverage.
@@ -839,9 +850,8 @@ Every session can also read the change and the checkout through Git.
 
 The runner gives each submission one deadline for verification. If a check exceeds its time limit, the runner returns a [verification timeout](./practice-review-glossary.mdx#runtime-terms) to the session. The session can continue.
 
-Thus, a session that uses only these tools reads and cites only its declared sources.
 `bash` and code in the session can still read every captured file. So these tools keep a session on its sources, but they are not a boundary.
-Admission refuses an undeclared citation. Freshness records only the sources that decide the practice's result.
+Freshness records only the sources that decide the practice's result.
 [ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md#update--2026-11-17-freshness-reads-a-practices-own-sources) accepts this gap and names its residual risk.
 
 An omitted source requires continuous reads from line 1 through EOF.
@@ -863,18 +873,17 @@ It speaks for each source it cites.
 It also speaks for each of the work's own sources that the capture lists, if the practice reads that source.
 It always speaks for the record, which is part of every item.
 
-A session cannot read a source that its practice does not declare.
-So if such a practice gets a partial record, no search can bound the claim, and admission withholds it.
+Every session can read the diff and the repository tree through Git.
+For other sources, admission refuses a citation or a search if the practice does not declare the source.
+If the record is partial and the practice does not declare it, admission withholds the duty claim.
 The checkout keeps its separate search rule below.
 
 `ItemDescriptor.evidence().itemSources()` names the work's own sources: its record and the parts of the work that a capture can read whole.
 For example, a board includes its supporting files, and a pull request includes its description and diff.
 
-The discussion of a pull request or an issue is not one of its own sources yet (#6645).
-A review on `opened` can run before any read of the discussion, so its capture is partial even when there are no comments.
-A GitLab webhook does not give the comment count of an issue, so the same is true until a sync.
-Until then, a Not met can miss something said in a discussion that the capture did not read.
-The checks are CI output, and GitLab does not record check runs.
+A pull request and a submitted review both include the comments, review threads and general review comments.
+An issue includes its comments.
+The checks are CI output and provide context. GitLab does not record check runs.
 
 A linked issue and the repository around the change provide context.
 A partial capture of context blocks a duty claim only if the problem cites that source or the result names it as consulted.
@@ -960,8 +969,7 @@ A check of the same result again gets the same answer, so an answer that a timeo
 The runner also records the codes in `runner-debug.json`, under `corrections`.
 
 A result may cite, or name as consulted, only the sources that its practice declares, and the change and the checkout.
-Every session reads the change and the checkout through Git.
-Otherwise admission withholds the result as `undeclared_source_cited`.
+Admission withholds a result that names any other source as `undeclared_source_cited`.
 The runner refuses such a result first and gives the session a repair turn, so this reason guards against a runner defect.
 [ADR 0069](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0069-practices-run-when-ready-and-stay-current-by-their-sources.md) decides it.
 

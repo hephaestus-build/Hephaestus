@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewStateDimension;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewStateValue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -106,13 +108,10 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
 
     @Override
     public ItemEvidence evidence() {
-        // Not the discussion yet: a review on opened can run before any read of it, so its capture is partial even with
-        // no comments (#6645). Not the checks: they are CI output, and GitLab never observes check runs.
-        // Linked work and the tree are context.
-        return new ItemEvidence(
-                "contracts/items/scm/pull_request.schema.json",
-                PullRequestContentSource.CORE,
-                Set.of(PullRequestContentSource.DIFF));
+        // Checks, linked work and the repository tree are context.
+        var sources = new HashSet<>(ScmDiscussionSource.PULL_REQUEST);
+        sources.add(PullRequestContentSource.DIFF);
+        return new ItemEvidence("contracts/items/scm/pull_request.schema.json", PullRequestContentSource.CORE, sources);
     }
 
     @Override

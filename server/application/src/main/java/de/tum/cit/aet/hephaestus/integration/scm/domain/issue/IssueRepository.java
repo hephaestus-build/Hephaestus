@@ -148,6 +148,15 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         long getCompleted();
     }
 
+    /** A webhook can omit the count. Keep any count that a concurrent sync supplied. */
+    @Modifying
+    @Transactional
+    @Query("""
+        UPDATE Issue i SET i.commentsCount = :count
+        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NULL AND i.deletedAt IS NULL
+        """)
+    void supplyCommentCount(@Param("id") long id, @Param("count") int count);
+
     /** The manual backfill repairs counts only within the workspace's monitored provider scope. */
     @Query("""
         SELECT (COUNT(i) > 0) FROM Issue i

@@ -19,7 +19,9 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCaptureContex
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturePreparation;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmCapturedWork;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiffVersionSource;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import java.time.Clock;
 import java.util.ArrayList;
@@ -51,6 +53,17 @@ public class ScmWorkCapture {
     private final ScmRetainedOccasionEvidence occasionEvidence;
     private final List<ScmDiffVersionSource> diffVersions;
     private final Clock clock;
+
+    boolean readsDiscussion(ItemKind kind, CaptureRequest request) {
+        if (kind.equals(ScmItemEvents.ISSUE)) return request.sources().contains(IssueContentSource.COMMENTS);
+        return retains(kind) && request.sources().stream().anyMatch(ScmDiscussionSource.PULL_REQUEST::contains);
+    }
+
+    boolean discussionComplete(Issue work) {
+        return work instanceof PullRequest pull
+                ? Boolean.TRUE.equals(pull.getDiscussionReadWhole())
+                : issueContent.commentsComplete(work);
+    }
 
     /** The item kinds whose event reviews read only what their occasion retained. */
     static boolean retains(ItemKind kind) {

@@ -3,17 +3,22 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.item;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreview.PullRequestReviewRepository;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+@Slf4j
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -21,6 +26,26 @@ public class ScmWorkLookup {
     private final IssueRepository issues;
     private final PullRequestRepository pullRequests;
     private final PullRequestReviewRepository reviews;
+    private final List<ScmDiscussionSource> discussions;
+
+    /** A failed provider read leaves capture to report the gap from the mirror. */
+    void readDiscussion(long workspaceId, Issue work) {
+        if (TransactionSynchronizationManager.isActualTransactionActive())
+            throw new IllegalStateException("A discussion is fetched only outside a database transaction");
+        var kind = work.requireRepository().getProvider().kind();
+        try {
+            discussions.stream()
+                    .filter(source -> source.kind() == kind)
+                    .findFirst()
+                    .ifPresent(source -> source.read(workspaceId, work));
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "Discussion read before capture failed: provider={}, issueId={}, error={}",
+                    kind,
+                    work.getId(),
+                    failure.getClass().getSimpleName());
+        }
+    }
 
     Optional<Issue> find(ItemKind kind, long sourceId) {
         if (kind.equals(ScmItemEvents.PULL_REQUEST))
