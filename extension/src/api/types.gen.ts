@@ -1624,7 +1624,7 @@ export type ConversationTurnRequest = {
 	 */
 	requestId: string;
 	/**
-	 * The developer's words
+	 * The developer's words. Text with a character that cannot be stored, such as half of an emoji or a null character, is refused (400).
 	 */
 	text: string;
 };
@@ -20659,6 +20659,10 @@ export type SubmitConversationTurnData = {
 };
 
 export type SubmitConversationTurnErrors = {
+	/**
+	 * The request is not valid, such as blank text or a character that cannot be stored. Nothing is stored. A field that breaks a rule is named in errors.
+	 */
+	400: ProblemDetail;
 	/**
 	 * Hephaestus declines the developer (conversation-refused), too many follow-ups wait, the requestId was used for a message with other text or attachments, the parent cannot have a thread, or something attached is not available to the developer now (conversation-rejected)
 	 */
