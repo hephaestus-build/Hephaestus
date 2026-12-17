@@ -215,6 +215,51 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(messageTimestamps()).containsExactly("moved.1");
     }
 
+    @Test
+    @WithMentorUser
+    void shouldNotOfferTheSlackUserThatAnotherAccountHoldsThroughANewerDisconnectedLink() {
+        link(SLACK_USER, otherAccount, Instant.now());
+
+        assertThat(preferencesOfTeam()).isEmpty();
+        patch(false).expectStatus().isNotFound();
+
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+                .isFalse();
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldTurnOffTheNewestDisconnectedSlackUserOfTheAccountInTheTeam() {
+        link("UNEWER", account, Instant.now());
+
+        assertThat(preferencesOfTeam())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.slackAccountConnected()).isFalse());
+        patch(false).expectStatus().isOk();
+
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEWER"))
+                .isTrue();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+                .isFalse();
+    }
+
+    @Test
+    @WithMentorUser
+    void shouldTurnOffAnOlderDisconnectedSlackUserThatTheAccountStillHoldsWhenAnotherAccountHoldsTheNewerOne() {
+        link("UNEWER", account, Instant.now());
+        link("UNEWER", otherAccount, Instant.now());
+
+        assertThat(preferencesOfTeam())
+                .singleElement()
+                .satisfies(entry -> assertThat(entry.slackAccountConnected()).isFalse());
+        patch(false).expectStatus().isOk();
+
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+                .isTrue();
+        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEWER"))
+                .isFalse();
+    }
+
     /** A Slack link of {@code owner}; a disconnect leaves it on the account, disabled. */
     private void link(String slackUserId, long owner, @Nullable Instant disabledAt) {
         var provider = providers
