@@ -17,6 +17,7 @@ import {
 	scopesFor,
 	touchesCluster,
 } from "./check-affected.ts";
+import { pushTasks } from "./check-push.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { asArray, asRecord, asString, at } from "./lib/json.ts";
 
@@ -284,6 +285,26 @@ await test("selects the tooling scope for the Figma plugin, whose gates and test
 	assert.ok(globs.includes("figma-plugin/**"), "the CI tooling filter must run the plugin's gates");
 });
 
+await test("selects the tooling scope for the evals, whose tests run with the tooling", async () => {
+	assert.deepEqual(scopesFor(["evals/README.md", "evals/package.json"]), ["agents"]);
+	const globs = await filterGlobs("tooling");
+	assert.ok(globs.includes("evals/**"), "the CI tooling filter must run the evals tests");
+});
+
+await test("native changes select the app gates locally and in CI", async () => {
+	const ios = "ios/Hephaestus/Hephaestus/ContentView.swift";
+	const android = "android/app/build.gradle.kts";
+	for (const [platform, file] of Object.entries({ ios, android })) {
+		assert.deepEqual(scopesFor([file]), ["apps"]);
+		assert.ok(pushTasks([file]).includes("gate:toolchain"), file);
+		assert.deepEqual(await filterGlobs(platform), [`${platform}/**`]);
+	}
+	assert.deepEqual(scopesFor([ios, android]), ["apps"]);
+	assert.deepEqual(scopesFor([android, "docs/index.mdx"]), ["apps", "docs"]);
+	assert.deepEqual(scopesFor([ios, "package.json"]), ["full"]);
+	assert.deepEqual(commandsFor(["apps"]), [["run", "affected:apps"]]);
+});
+
 await test("selects the tooling tests for the bundled catalog and guidance they judge", async () => {
 	const globs = await filterGlobs("tooling");
 	const practices = "server/application/src/main/resources/practices/";
@@ -385,7 +406,7 @@ await test("a full-gate input overrides scoped inputs", () => {
 	assert.deepEqual(commandsFor(["full"]), [["run", "quality"]]);
 });
 
-await test("discovers committed, staged, unstaged, untracked, deleted, and renamed paths", async () => {
+await test("discovers committed, staged, unstaged, untracked, deleted, and renamed paths", async (t) => {
 	const directory = await mkdtemp(path.join(tmpdir(), "check-affected-"));
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: directory, env: environmentForGitFixture() });
@@ -395,33 +416,73 @@ await test("discovers committed, staged, unstaged, untracked, deleted, and renam
 	};
 	try {
 		git("init", "-b", "main");
+		git("config", "core.quotePath", "true");
 		git("config", "user.email", "test@example.com");
 		git("config", "user.name", "Test");
-		await put("server/renamed.ts");
+		const renameSource = "server/renamé.ts";
+		const renameDestination = "webapp/renamé.ts";
+		const unstaged = "webapp/édit.ts";
+		await put(renameSource);
 		await put("docs/deleted.md");
-		await put("webapp/unstaged.ts");
+		await put(unstaged);
 		git("add", ".");
 		git("commit", "-m", "initial");
 		git("checkout", "-q", "-b", "feature");
-		await put("server/committed.ts");
-		git("add", ".");
+		const committed = "webapp/src/café.ts";
+		await put(committed);
+		git("add", "--", committed);
 		git("commit", "-m", "feature");
-		await put("webapp/unstaged.ts", "changed");
-		await put("docs/staged.md");
-		git("add", "docs/staged.md");
-		await put("docker/untracked.txt");
+
+		const javaTasks = ["check:push:server", "test:server:selection"];
+		await t.test("a committed Unicode path selects only the webapp", () => {
+			const paths = changedPaths("main", directory);
+			const tasks = pushTasks(paths);
+			assert.deepEqual(
+				{
+					paths,
+					scopes: scopesFor(paths),
+					javaTasks: javaTasks.filter((task) => tasks.includes(task)),
+				},
+				{
+					paths: [committed],
+					scopes: ["webapp"],
+					javaTasks: [],
+				},
+			);
+		});
+
+		await t.test("a shared input still selects the full scope", async () => {
+			await put("package.json", "{}\n");
+			const paths = changedPaths("HEAD", directory);
+			assert.deepEqual(paths, ["package.json"]);
+			assert.deepEqual(scopesFor(paths), ["full"]);
+			const tasks = pushTasks(paths);
+			assert.deepEqual(
+				javaTasks.filter((task) => tasks.includes(task)),
+				javaTasks,
+			);
+			await rm(path.join(directory, "package.json"));
+		});
+
+		// Windows filenames cannot contain tabs or newlines.
+		const staged = process.platform === "win32" ? "docs/stagé.md" : "docs/staged\tname.md";
+		const untracked =
+			process.platform === "win32" ? "docker/untrackéd.txt" : "docker/untracked\nname.txt";
+		await put(unstaged, "changed");
+		await put(staged);
+		git("add", "--", staged);
+		await put(untracked);
 		await rm(path.join(directory, "docs/deleted.md"));
-		await mkdir(path.join(directory, "webapp"), { recursive: true });
-		git("mv", "server/renamed.ts", "webapp/renamed.ts");
+		git("mv", "--", renameSource, renameDestination);
 
 		assert.deepEqual(changedPaths("main", directory), [
-			"docker/untracked.txt",
+			untracked,
 			"docs/deleted.md",
-			"docs/staged.md",
-			"server/committed.ts",
-			"server/renamed.ts",
-			"webapp/renamed.ts",
-			"webapp/unstaged.ts",
+			staged,
+			renameSource,
+			renameDestination,
+			committed,
+			unstaged,
 		]);
 	} finally {
 		await rm(directory, { recursive: true, force: true });

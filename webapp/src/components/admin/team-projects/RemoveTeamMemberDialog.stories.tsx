@@ -17,6 +17,8 @@ export const Default = meta.story({
 			name: "Remove Alan Turing from Team Wayfinding?",
 		});
 		await expect(dialog).toHaveTextContent(/at once/u);
+		// It names members and changes access, so page tools cannot read or reach it.
+		await expect(dialog).toHaveAttribute("data-agent-hidden");
 		await expect(dialog).toHaveTextContent(/versions they sent stay with the team/u);
 		await userEvent.click(screen.getByRole("button", { name: "Remove from team" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith({ team: WAYFINDING, member: ALAN });

@@ -244,7 +244,20 @@ function waitForDatabase(restored: boolean): void {
 		}
 		pause(1);
 	}
-	throw new Error(`restored PostgreSQL did not become ready:\n${docker("logs", container)}`);
+	throw new Error(`restored PostgreSQL did not become ready:\n${serverLog()}`);
+}
+
+/** The container's log. PostgreSQL writes to standard error, and the image's start scripts to standard output. */
+function serverLog(): string {
+	const result = spawnSync("docker", ["logs", container], {
+		encoding: "utf8",
+		maxBuffer: 64 * 1024 * 1024,
+		...bounded(60_000),
+	});
+	if (result.status !== 0) {
+		throw new Error(`docker logs ${container} ${howItEnded(result)}:\n${result.stderr}`);
+	}
+	return `${result.stdout}${result.stderr}`;
 }
 
 function archiveCurrentWal(): void {
@@ -403,8 +416,25 @@ try {
 	sidecar("rw", true, "--type=time", `--target=${target}`, "--target-action=promote", "restore");
 	start(true);
 	const restoreSeconds = ((performance.now() - restoreStartedAt) / 1000).toFixed(1);
-	if (sql("SELECT string_agg(value, ',' ORDER BY value) FROM restore_probe") !== "before,middle") {
-		throw new Error("PITR did not replay pre-target WAL and exclude the post-target write");
+	// A restored data directory has no collation marker, so the image's collation check runs the restore's
+	// recovery in a temporary server. A stop of that server in the last steps of the recovery can lose the
+	// target, so the stop comes after the end of the recovery.
+	const restoreLog = serverLog();
+	const recovered = restoreLog.indexOf("archive recovery complete");
+	const stopped = restoreLog.indexOf("received fast shutdown request");
+	if (
+		restoreLog.includes("collation: checking each database") &&
+		(recovered === -1 || stopped < recovered)
+	) {
+		throw new Error(
+			`the collation check stopped its temporary server before the restore ended its recovery:\n${restoreLog}`,
+		);
+	}
+	const restored = sql("SELECT string_agg(value, ',' ORDER BY value) FROM restore_probe");
+	if (restored !== "before,middle") {
+		throw new Error(
+			`PITR did not replay pre-target WAL and exclude the post-target write: restored "${restored}" for target ${target}`,
+		);
 	}
 	if (Number(sql("SELECT count(*) FROM databasechangelog")) < 1) {
 		throw new Error("restored database has no application migration history");

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.agent.handler;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchorQuery;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchors;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
@@ -11,12 +10,14 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.ProjectedCitationDTO;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.practices.spi.ProblemIdentityQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.SearchWarrant;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +43,11 @@ public class AdmittedResultProjectionService {
     private final PinnedInlineAnchorQuery inlineAnchors;
     private final ProblemIdentityQuery problemIdentities;
     private final ObjectMapper mapper;
+
+    /** The problems that the legacy plan and the work place leave out: answered before {@code asOf}. */
+    public Set<UUID> answeredProblems(ReviewJob job, List<AdmittedResultSnapshot> admitted, Instant asOf) {
+        return publicEligibility.answeredProblems(job, admitted, asOf);
+    }
 
     public List<AdmittedResultDTO> results(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
         var pinned = assignments.load(job).stream()
@@ -115,9 +121,33 @@ public class AdmittedResultProjectionService {
                 .toList();
     }
 
+    /** See {@link PublicReviewEligibility#unlinkedAuthorResultIds}. */
+    public Set<UUID> unlinkedAuthorResultIds(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
+        return publicEligibility.unlinkedAuthorResultIds(job, admitted);
+    }
+
+    /** See {@link PublicReviewEligibility#placeWithheldResultIds}. */
+    public Set<UUID> placeWithheldResultIds(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
+        return publicEligibility.placeWithheldResultIds(job, admitted);
+    }
+
     public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(ReviewJob job, List<AdmittedResultSnapshot> rows) {
+        return anchors(rows, inlineAnchors.placement(job));
+    }
+
+    /**
+     * The anchors that a copied change file permits, such as the one a work-place handoff carries: the job removes its
+     * own composition inputs when its attempt ends, before the mentor checks an answer.
+     */
+    public Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(
+            List<AdmittedResultSnapshot> rows, byte @Nullable [] change) {
+        return anchors(rows, inlineAnchors.placement(change));
+    }
+
+    /** The anchors of the rows' problems that {@code placement} permits; none when nothing pins the placement. */
+    private Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors(
+            List<AdmittedResultSnapshot> rows, @Nullable PinnedInlineAnchors placement) {
         var anchors = new LinkedHashMap<ComposedFeedback.Anchor, FeedbackAnchor>();
-        var placement = inlineAnchors.placement(job);
         for (var row : rows)
             for (var problem : row.problems()) {
                 var citations = projected(problem.candidate().citations(), placement);

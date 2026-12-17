@@ -10,6 +10,7 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/features",
+			"GET /user/restore-notice",
 			"GET /w/conversation",
 			"GET /w/members/me",
 			"GET /w/onboarding/me",
@@ -27,6 +28,7 @@ export const budgets = {
 		reads: [
 			"GET /user",
 			"GET /user/features",
+			"GET /user/restore-notice",
 			"GET /w/conversation",
 			"GET /w/conversation/entries",
 			"GET /w/members/me",
@@ -36,17 +38,17 @@ export const budgets = {
 		rounds: 4,
 		moved: ["page"],
 	},
-	feedbackApproval: {
+	feedbackList: {
 		reads: [
 			"GET /user",
 			"GET /user/features",
+			"GET /user/restore-notice",
 			"GET /w/connections/catalog",
 			"GET /w/members/me",
 			"GET /w/onboarding/me",
 			"GET /w/practice-groups",
 			"GET /w/practices",
 			"GET /w/practices/reviews/feedback?size=25&page=0",
-			"GET /w/practices/reviews/feedback?size=5&state=AWAITING_APPROVAL&sort=OLDEST",
 			"GET /w/practices/reviews/tab-counts",
 			"GET /workspaces",
 		],

@@ -36,6 +36,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
 
 @Entity
 @RawObservationAccess
@@ -277,6 +279,21 @@ public class ReviewJob {
     /** The attempts that spent a retry. */
     public int spentAttempts() {
         return spentAttempts;
+    }
+
+    /** Keeps the admitted results when composition cannot record all its decisions. */
+    public void markCompositionUnrecorded() {
+        var terminal =
+                output instanceof ObjectNode existing ? existing.deepCopy() : JsonNodeFactory.instance.objectNode();
+        terminal.put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name());
+        output = terminal;
+    }
+
+    public boolean compositionUnrecorded() {
+        return output != null
+                && RefusalOutcome.COMPOSITION_UNCONFIRMED
+                        .name()
+                        .equals(output.path("outcome").asString());
     }
 
     public AgentRunRef run() {

@@ -1,0 +1,167 @@
+name: CI / Visual review
+
+# Reviewer evidence for a pull request that changes the web app: the published Storybook, a visual diff
+# of the affected stories against the base branch, the sticky preview comment and the
+# `Preview / Storybook` status. It approves nothing, and CI Status Gate does not wait for it.
+# docs/contributor/ci-cd.mdx § Visual review.
+on:
+  workflow_call:
+    secrets:
+      CHROMATIC_PROJECT_TOKEN:
+        required: true
+
+permissions: {}
+
+jobs:
+  visual-review:
+    name: Visual review
+    # The browser image and its fonts render the same on every run of this runner image.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      statuses: write
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # The browser container mounts only the workspace, so both builds and the run stay inside it.
+      BASE_DIR: .context/visual-review/base
+      RUN_DIR: .context/visual-review/run
+    steps:
+      # The default checkout is the merge of the head with its base branch. Its first parent is that
+      # base, so the diff shows exactly what this pull request changes on it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the base
+        id: base
+        continue-on-error: true
+        run: |
+          git worktree add "$BASE_DIR" HEAD^1
+          echo "sha=$(git rev-parse HEAD^1)" >> "$GITHUB_OUTPUT"
+      - id: install
+        continue-on-error: true
+        uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+      - id: install-base
+        if: steps.base.outcome == 'success'
+        continue-on-error: true
+        uses: ./.github/actions/setup-toolchain
+        with:
+          install: "frozen"
+          directory: ${{ env.BASE_DIR }}
+      - name: Build both Storybooks
+        id: build
+        if: steps.install.outcome == 'success' && steps.install-base.outcome == 'success'
+        continue-on-error: true
+        run: |
+          vp run --filter webapp build-storybook
+          (cd "$BASE_DIR" && vp run --filter webapp build-storybook)
+      - uses: ./.github/actions/setup-browsers
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+      - name: Diff the affected stories
+        id: diff
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+        run: |
+          set -euo pipefail
+          base_build="$BASE_DIR/webapp/storybook-static"
+          head_build=webapp/storybook-static
+          # A rename counts as its old and its new path, because a story can import either.
+          git diff --no-renames -z --name-only "$BASE_SHA" HEAD |
+            node scripts/visual-review.ts select "$base_build" "$head_build" "$RUN_DIR"
+          node scripts/ci-browser.ts node scripts/visual-review.ts shoot "$base_build" "$head_build" "$RUN_DIR" --concurrency "$(nproc)"
+          node scripts/ci-browser.ts node scripts/visual-review.ts stable "$base_build" "$head_build" "$RUN_DIR" --concurrency "$(nproc)"
+          node scripts/visual-review.ts report "$head_build" "$RUN_DIR" "$BASE_SHA" "$HEAD_SHA"
+      # Publishes the head Storybook with its review page at visual-review/.
+      - name: Publish the Storybook
+        id: chromatic
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        uses: chromaui/action@0a7067e5ffc663a631b14db505d8a94b26e1bf2f # v18.15.3
+        with:
+          projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+          workingDir: webapp
+          storybookBuildDir: storybook-static
+          zip: true
+          # webapp/chromatic.config.json holds hosting settings only: the job needs the published
+          # Storybook, not Chromatic's tests.
+          exitOnceUploaded: true
+          # Debug log files contain signed URLs.
+          logLevel: warn
+        env:
+          CHROMATIC_BRANCH: ${{ github.head_ref }}
+          CHROMATIC_SHA: ${{ github.event.pull_request.head.sha }}
+      # Chromatic's storybookUrl is the branch's latest Storybook. Each run replaces the one comment, so its links match it.
+      - name: Prepare Storybook preview links
+        if: startsWith(steps.chromatic.outputs.storybookUrl, 'http')
+        continue-on-error: true
+        env:
+          CHROMATIC_STORYBOOK_URL: ${{ steps.chromatic.outputs.storybookUrl }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          REPORT: ${{ steps.diff.outcome == 'success' && format('{0}/webapp/storybook-static/visual-review/visual-review.json', github.workspace) || '' }}
+        run: >-
+          node scripts/render-preview-comment.ts webapp/storybook-static
+          "$CHROMATIC_STORYBOOK_URL" "$BASE_SHA" "$RUNNER_TEMP/storybook-preview.json" "$REPORT" "$HEAD_SHA"
+      - name: Publish Storybook preview links
+        if: startsWith(steps.chromatic.outputs.storybookUrl, 'http')
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          PREVIEW_COMMENT_PATH: ${{ runner.temp }}/storybook-preview.json
+        with:
+          script: |
+            const { publishPreviewComments } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/publish-preview-comments.ts`);
+            await publishPreviewComments({ github, context, path: process.env.PREVIEW_COMMENT_PATH });
+      # A status belongs to one commit, so it links that commit's build, not the branch's latest Storybook.
+      - name: Create Storybook status check
+        if: ${{ github.event_name == 'pull_request' && !cancelled() }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BASE: ${{ steps.base.outcome }}
+          INSTALL: ${{ steps.install.outcome == 'success' && steps.install-base.outcome || steps.install.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          DIFF: ${{ steps.diff.outcome }}
+          PUBLISH: ${{ steps.chromatic.outcome }}
+          BUILD_URL: ${{ steps.chromatic.outputs.buildUrl }}
+          REPORT: ${{ github.workspace }}/webapp/storybook-static/visual-review/visual-review.json
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        with:
+          script: |
+            const { previewStatus, readVisualReview } = await import(`${process.env.GITHUB_WORKSPACE}/scripts/render-preview-comment.ts`);
+            // The first step that did not succeed is the cause; each later step was skipped by it.
+            const published = process.env.PUBLISH === 'success' && process.env.BUILD_URL.startsWith('http');
+            const cause =
+              process.env.BASE !== 'success' ? 'the base could not be checked out'
+              : process.env.INSTALL !== 'success' ? 'dependencies could not be installed'
+              : process.env.BUILD !== 'success' ? 'Storybook build failed'
+              : process.env.DIFF !== 'success' ? 'the diff did not finish'
+              : published ? undefined
+              : 'the Storybook was not published';
+            const review = cause === undefined ? await readVisualReview(process.env.REPORT, process.env.HEAD_SHA) : undefined;
+            const { state, description } = previewStatus(review, cause);
+            await github.rest.repos.createCommitStatus({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              sha: process.env.HEAD_SHA,
+              state,
+              target_url: published ? process.env.BUILD_URL : process.env.RUN_URL,
+              description,
+              context: 'Preview / Storybook'
+            });
+      - name: Retain the visual review run
+        if: ${{ !cancelled() && steps.diff.outcome != 'skipped' }}
+        uses: ./.github/actions/upload-artifact-retry
+        with:
+          required: "false"
+          name: visual-review-${{ github.run_attempt }}
+          path: |
+            ${{ env.RUN_DIR }}
+            webapp/storybook-static/visual-review
+          retention-days: 7
+          if-no-files-found: warn

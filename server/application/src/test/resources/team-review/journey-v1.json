@@ -1,0 +1,34 @@
+{
+  "format": "synthetic-board",
+  "cells": [
+    {
+      "id": "c-borrow-actions",
+      "row": "Actions",
+      "column": "Borrow",
+      "notes": [
+        "Borrow a lunch box at the canteen desk"
+      ]
+    },
+    {
+      "id": "c-return-points",
+      "row": "Return points",
+      "column": "Return",
+      "notes": [
+        "Return station in the canteen building",
+        "Return desk in the library building"
+      ]
+    },
+    {
+      "id": "c-return-route",
+      "row": "Step-free route to the return point",
+      "column": "Return",
+      "notes": []
+    },
+    {
+      "id": "c-return-entrance",
+      "row": "Entrance at the return point",
+      "column": "Return",
+      "notes": []
+    }
+  ]
+}

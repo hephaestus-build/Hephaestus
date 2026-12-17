@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agent.context.AppliesWhenEvaluator;
 import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.context.WorkspaceContextBuilder;
@@ -37,6 +36,7 @@ import de.tum.cit.aet.hephaestus.evidence.SourceContractVersion;
 import de.tum.cit.aet.hephaestus.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.integration.core.connection.Connection;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.integration.core.connection.ConnectionFixtures;
@@ -93,6 +93,8 @@ import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.review.admission.CandidateEvidenceVerifier;
+import de.tum.cit.aet.hephaestus.practices.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.practices.spi.ProcessingStatus;
@@ -499,8 +501,17 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         try (var prepared = handler.prepareInputs(job)) {
             var report = Objects.requireNonNull(prepared.automatedReviewReadinessReport());
             assertThat(report.decisions()).noneMatch(report::runs);
-            new ReviewOutputService(
-                            assignments, mock(CandidateEvidenceVerifier.class), store, mapper, reads, catalogs, members)
+            new ReviewJobOutput(
+                            assignments,
+                            reads,
+                            mapper,
+                            new ReviewOutputService(
+                                    mock(CandidateEvidenceVerifier.class),
+                                    store,
+                                    mapper,
+                                    catalogs,
+                                    members,
+                                    descriptors))
                     .seal(job, List.of());
         }
         assertThat(results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(
@@ -576,8 +587,12 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                             AppliesWhenCheck.Result.NOT_FOUND,
                             inlineCommentPresent ? AppliesWhenCheck.Result.FOUND : AppliesWhenCheck.Result.NOT_FOUND);
             if (!inlineCommentPresent) {
-                var output = new ReviewOutputService(
-                        assignments, mock(CandidateEvidenceVerifier.class), store, mapper, reads, catalogs, members);
+                var output = new ReviewJobOutput(
+                        assignments,
+                        reads,
+                        mapper,
+                        new ReviewOutputService(
+                                mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
                 var receipt = output.seal(job, List.of());
                 assertThat(receipt.withheldItems()).isEmpty();
                 assertThat(receipt.resultIds()).hasSize(1);
@@ -655,8 +670,12 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             assertThat(job.getCapture()).isNotNull();
             assertThat(Objects.requireNonNull(job.getCapture()).path("index").isEmpty())
                     .isTrue();
-            var output = new ReviewOutputService(
-                    assignments, mock(CandidateEvidenceVerifier.class), store, mapper, reads, catalogs, members);
+            var output = new ReviewJobOutput(
+                    assignments,
+                    reads,
+                    mapper,
+                    new ReviewOutputService(
+                            mock(CandidateEvidenceVerifier.class), store, mapper, catalogs, members, descriptors));
             var receipt = output.seal(job, List.of());
             ((ObjectNode) Objects.requireNonNull(job.getCapture())).set("admission", mapper.valueToTree(receipt));
         }

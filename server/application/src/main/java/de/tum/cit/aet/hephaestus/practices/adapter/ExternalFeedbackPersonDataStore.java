@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.core.privacy.spi.ConversationRedactionSeed;
-import de.tum.cit.aet.hephaestus.core.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationRedactionSeeds;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonConversationReplies;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
@@ -18,17 +18,17 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore implements PersonConversationRedactionSeeds {
+final class ExternalFeedbackPersonDataStore extends CopyingPersonDataStore implements PersonConversationRedactionSeeds {
+    private final NamedParameterJdbcTemplate jdbc;
     private final FeedbackCopyCleanupCustody custody;
     private final PersonFeedbackAnswerRedaction answers;
     private final PersonConversationReplies replies;
@@ -39,6 +39,7 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore implemen
             PersonConversationReplies replies,
             NamedParameterJdbcTemplate jdbc,
             ObjectMapper mapper,
+            PersonBindings bindings,
             String store,
             String table,
             String predicate,
@@ -46,7 +47,8 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore implemen
             String keys,
             String redaction,
             int order) {
-        super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+        super(jdbc, mapper, bindings, store, table, predicate, columns, keys, redaction, order);
+        this.jdbc = jdbc;
         this.custody = custody;
         this.answers = answers;
         this.replies = replies;
@@ -186,11 +188,13 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore implemen
     /**
      * Every copy that may hold the person's words outside Hephaestus, by its locator. A conversation copy that a receipt
      * delivered or settled unconfirmed is outside only in a Slack reply; otherwise the erasure redacts the answers of its
-     * turn. Any other write that started and never posted refuses, because nothing can say where its words are.
+     * turn. Any other write that started and never posted refuses, because nothing can say where its words are. The
+     * refusal carries every copy, so the request page lists the unresolved ones beside the others.
      */
     @Override
     public List<ExternalDelivery> externalDeliveries(PersonDataSelection selection) {
         var deliveries = new ArrayList<ExternalDelivery>();
+        @Nullable PersonDataCopyUnresolved refusal = null;
         var settled = settledConversationCopies(selection);
         var slack = slackReplies(settled);
         for (var row : inspectionRows(selection)) {
@@ -211,12 +215,34 @@ final class ExternalFeedbackPersonDataStore extends JdbcPersonDataStore implemen
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), locator));
             else if (reply != null)
                 deliveries.add(new ExternalDelivery(row.path("workspaceId").asLong(), reply));
-            else if (uncertain && !settled.containsKey(copy))
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "The feedback copy " + row.path("id").asString()
-                                + " has an unresolved provider write. Retain its cleanup custody before erasure.");
+            else if (uncertain && !settled.containsKey(copy)) {
+                var unresolvedCopy = unresolved(row);
+                if (refusal == null) refusal = unresolvedCopy;
+                deliveries.addAll(unresolvedCopy.copies());
+            }
         }
-        return deliveries.stream().distinct().toList();
+        var listed = deliveries.stream().distinct().toList();
+        if (refusal != null) throw new PersonDataCopyUnresolved(Objects.requireNonNull(refusal.getReason()), listed);
+        return listed;
+    }
+
+    /** The refusal that every waiter on a copy's cleanup receipt gives, with the review of the copy's feedback. */
+    private PersonDataCopyUnresolved unresolved(JsonNode row) {
+        long workspaceId = row.path("workspaceId").asLong();
+        var feedbackId = row.path("feedbackId");
+        String feedback = feedbackId.isString() ? feedbackId.asString() : "";
+        String copy = row.path("id").asString();
+        var found = jdbc.queryForList(
+                "SELECT f.review_id,c.kind FROM feedback_copy c JOIN feedback f ON f.id=c.feedback_id"
+                        + " AND f.workspace_id=c.workspace_id WHERE c.id=CAST(:copy AS uuid) AND c.workspace_id=:workspace",
+                Map.of("copy", copy, "workspace", workspaceId));
+        @Nullable Object reviewId = found.isEmpty() ? null : found.getFirst().get("review_id");
+        @Nullable Object kind = found.isEmpty() ? null : found.getFirst().get("kind");
+        return FeedbackCopyCleanupCustody.unresolvedCopy(
+                workspaceId,
+                reviewId == null ? null : reviewId.toString(),
+                feedback,
+                copy,
+                kind == null ? null : FeedbackCopyKind.valueOf(kind.toString()));
     }
 }

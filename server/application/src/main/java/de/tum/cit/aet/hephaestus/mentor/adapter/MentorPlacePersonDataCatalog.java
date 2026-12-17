@@ -16,19 +16,19 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A person's places, their messages and their votes on the mentor's answers. A message holds text: the person's app question, or the mentor's answer to
+ * A person's places and their messages. A message holds text: the person's app question, or the mentor's answer to
  * them, so the export carries it. The rows answer to the owner that the person-data job binds, also the places of a
  * workspace that the person left.
  *
- * <p>The stores are live: a message or vote recorded between the preview and the erasure goes too. The votes go before
- * their messages, and the messages before their places, so that each store counts its own rows. Before it deletes, the
- * vote and message steps lock the person's messages by id, and the place step their messages and then their places, in
- * the order of every mentor eraser. A workspace purge then waits instead of deadlocking.
+ * <p>The stores are live: a message recorded between the preview and the erasure goes too. The messages go before
+ * their places, so that each store counts its own rows. Before it deletes, the message step locks the person's messages
+ * by id, and the place step their messages and then their places, in the order of every mentor eraser. A workspace
+ * purge then waits instead of deadlocking.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"mentor_answer_vote", "mentor_message", "mentor_place"})
+@PersonDataStores({"mentor_message", "mentor_place"})
 public class MentorPlacePersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -36,7 +36,6 @@ public class MentorPlacePersonDataCatalog implements PersonDataCatalog {
     @Override
     public List<PersonDataContributor> contributors() {
         return List.of(
-                new PlaceStore("mentor_answer_vote", "id,answer_id,vote,updated_at", 384),
                 new PlaceStore(
                         "mentor_message",
                         "id,place_id,kind,native_id,request_id,parent_message_id,text,created_at",

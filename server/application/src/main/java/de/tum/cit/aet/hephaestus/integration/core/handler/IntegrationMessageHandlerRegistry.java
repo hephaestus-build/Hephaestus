@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.integration.core.handler;
 
 import de.tum.cit.aet.hephaestus.integration.core.spi.EventTypeKey;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -46,6 +47,12 @@ public class IntegrationMessageHandlerRegistry {
         }
         this.handlers = Collections.unmodifiableMap(map);
         log.info("Registered {} IntegrationMessageHandler bean(s) in unified registry", handlers.size());
+    }
+
+    public boolean hasEnabledHandler(IntegrationKind kind) {
+        return handlers.entrySet().stream()
+                .anyMatch(entry ->
+                        entry.getKey().kind() == kind && entry.getValue().isEnabled());
     }
 
     /**

@@ -22,6 +22,7 @@ import { expectGenuinelyDisabled } from "@/test/controls";
 import { levelsOpenedBy } from "@/test/detail-stack";
 import { precedes } from "@/test/dom";
 
+import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { FeedbackLevel } from "./FeedbackLevel";
 import {
 	approvedFeedbackDetail,
@@ -214,6 +215,7 @@ const UNACKNOWLEDGED_REMOVAL = {
 
 const meta = preview.meta({
 	component: FeedbackLevel,
+	loaders: [feedbackMarkdownLoader],
 	parameters: { layout: "fullscreen" },
 	// A workspace page lists the hosts that model-written links may reach; here, the fixtures' hosts.
 	decorators: [
@@ -228,9 +230,6 @@ const meta = preview.meta({
 	args: {
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		feedback: ready(reviewFeedbackDetail),
-		isDeciding: false,
-		onApprove: fn(),
-		onReject: fn(),
 		onChangeWithdrawal: fn(async () => undefined),
 		isChangingWithdrawal: false,
 		onRetryWithdrawal: fn(),
@@ -304,9 +303,6 @@ export const Withheld = meta.story({
 		history(panelElement).getByText(
 			"Found while reviewing past work, which is measured but never sent.",
 		);
-		await expect(
-			panel.queryByRole("button", { name: "Approve for delivery" }),
-		).not.toBeInTheDocument();
 		await expect(
 			panel.queryByRole("button", { name: "Withdraw feedback" }),
 		).not.toBeInTheDocument();
@@ -446,32 +442,6 @@ export const PartialPackage = meta.story({
 	},
 });
 
-/**
- * The panel says nothing of the developer's answer (ADR 0125), also when a server of the previous release still sends
- * one during an upgrade.
- */
-export const SaysNothingOfTheDevelopersAnswer = meta.story({
-	args: {
-		feedback: ready({
-			...longFeedbackDetail,
-			destination: "ON_WORK",
-			disagreedAt: new Date("2026-07-26T09:12:00Z"),
-			answer: {
-				resolution: "DISAGREE",
-				comment: "The two cases share a cause, so one status is right here.",
-				createdAt: new Date("2026-07-26T09:12:00Z"),
-			},
-		}),
-	},
-	play: async () => {
-		const panelElement = await settledDrawerPanel();
-		const panel = within(panelElement);
-		await expect(panel.queryByText("Disagreed")).toBeNull();
-		await expect(panel.queryByText(/The two cases share a cause/u)).toBeNull();
-		await expect(panel.queryByText(/disagreement stands/u)).toBeNull();
-	},
-});
-
 // An uncertain provider write must be checked before another send.
 export const UncertainWrite = meta.story({
 	args: { feedback: ready(uncertainWriteFeedbackDetail) },
@@ -534,7 +504,6 @@ export const WithheldAfterTheWorkChanged = meta.story({
 				externalUrl: null,
 			})),
 			sends: [],
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -563,57 +532,10 @@ export const Rejected = meta.story({
 		events.getByText("by Grace Hopper");
 		await expect(events.getByText(/Not useful to the developer/u)).toBeVisible();
 		events.getByText(/The long comment already covers the test names/u);
+		// Approve first has ended, so nothing offers to approve it again.
 		await expect(
-			within(panelElement).getByRole("button", { name: "Approve after all" }),
-		).toBeEnabled();
-	},
-});
-
-/** Approving rejected feedback says what it sends and where before anything is decided. */
-export const ApproveRejectedAfterAll = meta.story({
-	args: { feedback: ready(rejectedFeedbackDetail) },
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: "Approve after all" }));
-		const dialog = await screen.findByRole("dialog", { name: "Approve this feedback after all" });
-		await expectSettledVisible(dialog);
-		within(dialog).getByText(
-			"Hephaestus posts the planned copies above on the work if the feedback checks pass. Otherwise nothing is posted, and you see why. The rejection stays in the history.",
-		);
-		await expect(args.onApprove).not.toHaveBeenCalled();
-		await userEvent.click(within(dialog).getByRole("button", { name: "Approve for delivery" }));
-		await expect(args.onApprove).toHaveBeenCalledOnce();
-	},
-});
-
-/** While the approval is saved, it cannot be sent twice. */
-export const ApprovingRejected = meta.story({
-	args: { feedback: ready(rejectedFeedbackDetail), isDeciding: true },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Approve after all" }));
-	},
-});
-
-/**
- * Rejected feedback whose copies were all withheld since, as when its result was marked incorrect,
- * would post nothing, so no approval is offered.
- */
-export const RejectedNothingLeftToPost = meta.story({
-	args: {
-		feedback: ready({
-			...rejectedFeedbackDetail,
-			copies: rejectedFeedbackDetail.copies.map((copy) => ({
-				...copy,
-				state: "WITHHELD" as const,
-				stopReason: "RESULT_MARKED_INCORRECT" as const,
-			})),
-		}),
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.queryByRole("button", { name: "Approve after all" })).toBeNull();
+			within(panelElement).queryByRole("button", { name: "Approve after all" }),
+		).toBeNull();
 	},
 });
 
@@ -1089,8 +1011,6 @@ export const PartlyDeliveredCheckAvailable = meta.story({
 				attemptCount: 8,
 				awaitingWriteProof: false,
 			}),
-			disagreedAt: null,
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -1114,8 +1034,6 @@ export const PartlyDeliveredCheckInProgress = meta.story({
 				attemptCount: 8,
 				awaitingWriteProof: false,
 			}),
-			disagreedAt: null,
-			answer: null,
 		}),
 	},
 	play: async () => {
@@ -1271,176 +1189,17 @@ export const LongFeedback = meta.story({
 	},
 });
 
-export const AwaitingApproval = meta.story({
-	args: { feedback: ready(awaitingApprovalFeedbackDetail) },
-	play: async ({ args, userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByText(/Approval authorizes every copy above/u)).toBeVisible();
-		await expect(panel.getByText(/^A summary, a line note,? and a file note$/u)).toBeVisible();
-		await expect(
-			await panel.findByText(/This name says the delay doubles, which is the rule a reader needs/u),
-		).toBeVisible();
-		panel.getByText("It waits for a workspace admin to approve or reject it.");
-
-		// The decision is the footer, like every sheet's actions, so it stays in reach under the package.
-		const approve = panel.getByRole("button", { name: "Approve for delivery" });
-		const reject = panel.getByRole("button", { name: "Reject feedback" });
-		await expect(approve.closest('[data-slot="drawer-footer"]')).not.toBeNull();
-		await expect(reject.closest('[data-slot="drawer-footer"]')).not.toBeNull();
-		await userEvent.click(approve);
-		await expect(args.onApprove).toHaveBeenCalledOnce();
-	},
-});
-
-export const AwaitingApprovalReflow = meta.story({
-	args: { feedback: ready(awaitingApprovalFeedbackDetail) },
-	parameters: { chromatic: { viewports: [320] } },
-	globals: { viewport: { value: "reflow" } },
-	play: async () => {
-		const panel = await settledDrawerPanel();
-		await expect(within(panel).getByRole("button", { name: "Approve for delivery" })).toBeVisible();
-		await expectNoPanelOverflow(panel);
-	},
-});
-
-const PREVIOUS_ID = "aaaaaaaa-0000-4000-8000-000000000001";
-const NEXT_ID = "aaaaaaaa-0000-4000-8000-000000000003";
-
 /**
- * Opened from the approval queue: where it sits among all awaiting approval, oldest first, a step
- * either way that swaps this level for its neighbour, and a decision that moves on to the next.
+ * A row stored while Approve first still ran. Nothing can approve it now, so the sheet shows what
+ * it holds and offers no decision.
  */
-export const InApprovalQueue = meta.story({
-	args: {
-		feedback: ready(awaitingApprovalFeedbackDetail),
-		queue: { position: 2, total: 7, previous: PREVIOUS_ID, next: NEXT_ID },
-	},
-	play: async ({ args, userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		const steps = within(panel.getByRole("navigation", { name: "Feedback awaiting approval" }));
-		steps.getByText("2 of 7");
-		// A step replaces the level in front rather than stacking one over it.
-		await expect(levelsOpenedBy(steps.getByRole("link", { name: "Previous" }))).toEqual([
-			`feedback:${PREVIOUS_ID}`,
-		]);
-		await expect(levelsOpenedBy(steps.getByRole("link", { name: "Next" }))).toEqual([
-			`feedback:${NEXT_ID}`,
-		]);
-		await userEvent.click(panel.getByRole("button", { name: "Approve and open next" }));
-		await expect(args.onApprove).toHaveBeenCalledOnce();
-	},
-});
-
-/**
- * The last in the queue, with no step forward — but the ones before it may have been skipped on the
- * way here and still wait, so a decision moves on to them and the button does not promise to close.
- */
-export const LastInApprovalQueue = meta.story({
-	args: {
-		feedback: ready(awaitingApprovalFeedbackDetail),
-		queue: { position: 7, total: 7, previous: PREVIOUS_ID },
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		panel.getByText("7 of 7");
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Next" }));
-		panel.getByRole("button", { name: "Approve and open next" });
-	},
-});
-
-/** The only one awaiting approval: no steps to take, and approving it closes the level. */
-export const OnlyInApprovalQueue = meta.story({
-	args: {
-		feedback: ready(awaitingApprovalFeedbackDetail),
-		queue: { position: 1, total: 1 },
-	},
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(
-			panel.queryByRole("navigation", { name: "Feedback awaiting approval" }),
-		).not.toBeInTheDocument();
-		panel.getByRole("button", { name: "Approve and close" });
-	},
-});
-
-/**
- * Whether `first` reads before `second` in a wrapping row: on a line above it, or on the same line
- * and to its left. How the footer wraps at 320px depends on the font's widths: with the system font
- * on macOS the steps take a line of their own, with Arial's widths they share one with "Reject
- * feedback", and either reads the steps first.
- */
-function readsBefore(first: HTMLElement, second: HTMLElement): boolean {
-	const a = first.getBoundingClientRect();
-	const b = second.getBoundingClientRect();
-	const SLACK_PX = 1;
-	if (a.bottom <= b.top + SLACK_PX) {
-		return true;
-	}
-	const sameLine = a.top < b.bottom && b.top < a.bottom;
-	return sameLine && a.right <= b.left + SLACK_PX;
-}
-
-export const InApprovalQueueReflow = meta.story({
-	args: InApprovalQueue.input.args,
-	parameters: { chromatic: { viewports: [320] } },
-	globals: { viewport: { value: "reflow" } },
-	play: async () => {
-		const panel = await settledDrawerPanel();
-		await expect(
-			within(panel).getByRole("button", { name: "Approve and open next" }),
-		).toBeVisible();
-		await expectNoPanelOverflow(panel);
-		// The wrapped footer shows the steps first, as the tab order reaches them first.
-		const steps = within(panel).getByRole("navigation", { name: "Feedback awaiting approval" });
-		for (const name of ["Approve and open next", "Reject feedback"]) {
-			await expect(
-				readsBefore(steps, within(panel).getByRole("button", { name })),
-				`The steps read after "${name}"`,
-			).toBe(true);
-		}
-	},
-});
-
-export const PackageUnavailable = meta.story({
-	args: { feedback: ready({ ...awaitingApprovalFeedbackDetail, copies: [] }) },
-	play: async () => {
-		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("alert")).toHaveTextContent("This review package is unavailable");
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Approve for delivery" }));
-		await expect(panel.getByRole("button", { name: "Reject feedback" })).toBeEnabled();
-	},
-});
-
-export const RejectingWithContext = meta.story({
+export const StoredAwaitingApproval = meta.story({
 	args: { feedback: ready(awaitingApprovalFeedbackDetail) },
-	play: async ({ args, userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: "Reject feedback" }));
-		const popover = await screen.findByRole("dialog", { name: "Reject this feedback" });
-		const note = within(popover).getByLabelText("Note");
-		await expectSettledVisible(note);
-		// No category, no rejection: the reason is what the rejection is for.
-		await expectGenuinelyDisabled(within(popover).getByRole("button", { name: "Reject feedback" }));
-		await userEvent.click(within(popover).getByText("Missing important context"));
-		await userEvent.type(note, "The fallback path is not represented in the review.");
-		await userEvent.click(within(popover).getByRole("button", { name: "Reject feedback" }));
-		await expect(args.onReject).toHaveBeenCalledWith(
-			"MISSING_CONTEXT",
-			"The fallback path is not represented in the review.",
-		);
-		await expect(args.onApprove).not.toHaveBeenCalled();
-	},
-});
-
-export const Deciding = meta.story({
-	args: { feedback: ready(awaitingApprovalFeedbackDetail), isDeciding: true },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		await expect(panel.getByRole("button", { name: "Approve for delivery" })).toHaveAttribute(
-			"aria-disabled",
-			"true",
-		);
-		await expectGenuinelyDisabled(panel.getByRole("button", { name: "Reject feedback" }));
+		await expect(panel.queryByRole("button", { name: "Approve for delivery" })).toBeNull();
+		await expect(panel.queryByRole("button", { name: "Reject feedback" })).toBeNull();
+		await expect(panel.queryByText(/Approval authorizes every copy above/u)).toBeNull();
 	},
 });
 
@@ -1455,9 +1214,6 @@ export const Loading = meta.story({
 		await expect(panel.getByRole("heading", { level: 2 })).toHaveAccessibleName("Loading feedback");
 		panel.getByRole("button", { name: "Practice reviews" });
 		await expect(panel.queryByText("We could not load this feedback")).not.toBeInTheDocument();
-		await expect(
-			panel.queryByRole("button", { name: "Approve for delivery" }),
-		).not.toBeInTheDocument();
 	},
 });
 

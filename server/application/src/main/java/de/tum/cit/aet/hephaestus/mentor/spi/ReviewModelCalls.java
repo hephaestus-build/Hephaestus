@@ -15,6 +15,9 @@ public interface ReviewModelCalls {
      * One call.
      *
      * @param deadline when the call must end: the attempt's lease
+     * @param lean the call asks the model for no reasoning, so that its output limit goes to the answer: the call after an
+     *     answer that the limit {@link Answer.Cut cut}. A model with no reasoning effort set has nothing to lower, so
+     *     its lean call answers {@link Answer.Cut} without a call.
      */
     record Call(
             UUID attemptId,
@@ -23,7 +26,22 @@ public interface ReviewModelCalls {
             ReviewScope scope,
             FrozenRoute route,
             SealedReviewRef review,
-            WorkPlaceCompositions.Prompt prompt) {}
+            Prompt prompt,
+            boolean lean) {}
+
+    /** What the gateway sends: the system and input text and the one tool that the model may call. */
+    interface Prompt {
+        String system();
+
+        String input();
+
+        String toolName();
+
+        String toolDescription();
+
+        /** The tool's JSON schema. */
+        String toolParameters();
+    }
 
     /** What the model answered. */
     sealed interface Answer {
@@ -36,6 +54,12 @@ public interface ReviewModelCalls {
 
         /** The model answered without calling the tool. */
         record NoCall() implements Answer {}
+
+        /**
+         * The provider stopped the answer at the call's output limit, so any tool call in it is incomplete. A reasoning
+         * model can spend the whole limit on its reasoning, so the same call can be cut again.
+         */
+        record Cut() implements Answer {}
 
         /**
          * The gateway refused the call, or the provider failed, for {@code reason}.

@@ -101,4 +101,22 @@ final class MentorEffectKeys {
                 receipt.getRouteLinkedAccount(),
                 receipt.getRouteNativeAsker());
     }
+
+    /**
+     * The terminal effects and the unprompted notices of a person on a binding share one lane, so they are sent one at
+     * a time, in the order of their action ids, which follows the write order only while the replicas' clocks agree. A
+     * receipt has its own lane: its delay must not hold an answer back.
+     */
+    static String lane(long account, long binding) {
+        return "mentor-effect:" + binding + ":" + account;
+    }
+
+    /**
+     * The retention notice has a lane of its own. An answer waits for the delivered notice through its proof, which
+     * defers it. Ids made by two replicas' clocks can put an answer first in a shared lane, and an answer that waits
+     * there would hold back the notice it waits for.
+     */
+    static String noticeLane(long account, long binding) {
+        return "mentor-notice:" + binding + ":" + account;
+    }
 }

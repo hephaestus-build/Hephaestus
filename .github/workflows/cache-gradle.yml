@@ -22,6 +22,10 @@ on:
       - ".github/actions/setup-toolchain/**"
       - ".github/actions/setup-caches/**"
       - ".github/workflows/cache-gradle.yml"
+  # A full cache evicts the least recently used entries, so a daily run republishes an evicted
+  # main entry instead of leaving every server job to fetch from Maven Central.
+  schedule:
+    - cron: "41 4 * * *"
   workflow_dispatch:
 
 permissions: {}

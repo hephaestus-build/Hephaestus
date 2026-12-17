@@ -77,6 +77,17 @@ public class WorkspaceAccessService {
         return context != null && context.hasMembership() && !WorkspaceElevationContext.isElevated(context.id());
     }
 
+    /**
+     * An admin or owner membership the caller holds in this workspace. Neither elevation nor the instance-admin
+     * fallback of {@link #hasRole} counts.
+     */
+    public boolean isAdminWithoutElevation() {
+        WorkspaceContext context = WorkspaceContextHolder.getContext();
+        return isMemberWithoutElevation()
+                && context != null
+                && context.roles().stream().anyMatch(role -> role.isAtLeast(WorkspaceRole.ADMIN));
+    }
+
     public boolean hasPermission(WorkspaceRole requiredRole) {
         return hasRole(requiredRole);
     }

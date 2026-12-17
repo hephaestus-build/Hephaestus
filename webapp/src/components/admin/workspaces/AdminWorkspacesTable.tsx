@@ -1,9 +1,10 @@
 import { Link } from "@tanstack/react-router";
-import { Building2, Settings } from "lucide-react";
+import { Building2, CheckIcon, LockIcon, Settings, XIcon } from "lucide-react";
+import { StatusBadge } from "@/components/common/StatusBadge";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
-import { definitionFor, isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/common/status-def";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -37,18 +38,26 @@ type WorkspaceStatus = AdminWorkspaceView["status"];
  * A workspace's status in words, keyed on the wire's enum so a status the server adds fails the build
  * here rather than reaching an admin as a constant name.
  */
-export const WORKSPACE_STATUS_LABELS = {
-	ACTIVE: "Active",
-	SUSPENDED: "Suspended",
-	PURGED: "Being deleted",
-} satisfies Record<string, string>;
-
-function statusVariant(status: WorkspaceStatus): "secondary" | "destructive" | "outline" {
-	if (status === "ACTIVE") {
-		return "secondary";
-	}
-	return isKnownValue(WORKSPACE_STATUS_LABELS, status) ? "destructive" : "outline";
-}
+export const WORKSPACE_STATUS_DEFS = {
+	ACTIVE: {
+		label: "Active",
+		icon: CheckIcon,
+		badgeVariant: "secondary",
+		description: "The workspace is active.",
+	},
+	SUSPENDED: {
+		label: "Suspended",
+		icon: LockIcon,
+		badgeVariant: "destructive",
+		description: "The workspace is suspended.",
+	},
+	PURGED: {
+		label: "Being deleted",
+		icon: XIcon,
+		badgeVariant: "destructive",
+		description: "The workspace is being deleted.",
+	},
+} satisfies StatusDefs<WorkspaceStatus>;
 
 function formatCreatedAt(value: AdminWorkspaceView["createdAt"]): string {
 	const date = asDate(value);
@@ -130,9 +139,7 @@ export function AdminWorkspacesTable({
 								{ws.workspaceSlug}
 							</TableCell>
 							<TableCell>
-								<Badge variant={statusVariant(ws.status)}>
-									{definitionFor(WORKSPACE_STATUS_LABELS, ws.status, UNKNOWN_STATUS_DEF.label)}
-								</Badge>
+								<StatusBadge def={definitionFor(WORKSPACE_STATUS_DEFS, ws.status)} wrap />
 							</TableCell>
 							<TableCell>
 								{hasText(ws.providerType) ? (

@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -76,6 +77,20 @@ public final class WorkPlaceScope {
             Instant sealedAt,
             @Nullable Instant occasionExpiresAt) {}
 
+    /**
+     * Whether the work place has nothing to say about these admitted results: no public result is Not met. The seal
+     * then writes no handoff, and the mentor's decision on the review is that there is nothing to say.
+     */
+    public static boolean saysNothing(List<JsonNode> results) {
+        return publicResults(results).stream().noneMatch(result -> "NOT_MET".equals(Js.string(result.path("outcome"))));
+    }
+
+    private static List<JsonNode> publicResults(List<JsonNode> results) {
+        var selected = new ArrayList<JsonNode>();
+        for (JsonNode result : results) if (ReviewOnWork.isTrue(result.path("publicEligible"))) selected.add(result);
+        return selected;
+    }
+
     /** The kept copy: the payload a handoff row stores, its digest and the time it may no longer be used. */
     public record Scoped(ObjectNode payload, String digest, Instant expiresAt) {}
 
@@ -84,11 +99,8 @@ public final class WorkPlaceScope {
      * Not met, or the inputs hold no capture manifest.
      */
     public static Optional<Scoped> of(Sealed sealed) {
-        var selected = new ArrayList<JsonNode>();
-        for (JsonNode result : sealed.results())
-            if (ReviewOnWork.isTrue(result.path("publicEligible"))) selected.add(result);
-        if (selected.stream().noneMatch(result -> "NOT_MET".equals(Js.string(result.path("outcome")))))
-            return Optional.empty();
+        var selected = publicResults(sealed.results());
+        if (saysNothing(selected)) return Optional.empty();
         byte[] indexBytes = sealed.basis().get(SandboxLayout.MANIFEST_PATH);
         if (indexBytes == null) return Optional.empty();
         JsonNode sealedIndex = MAPPER.readTree(indexBytes);
@@ -157,7 +169,7 @@ public final class WorkPlaceScope {
         for (String slug : indexed) if (assigned.remove(slug)) notReached.add(slug);
         notReached.addAll(assigned);
 
-        var copies = new LinkedHashSet<Copy>();
+        var copies = new TreeSet<Copy>(Comparator.comparingInt(Copy::attempt).thenComparing(Copy::copyId));
         copies.add(sealed.root());
         practices.forEach(slug -> copies.addAll(sealed.stagedCopies().getOrDefault(slug, List.of())));
 
@@ -170,6 +182,9 @@ public final class WorkPlaceScope {
         var receipts = payload.putArray("copies");
         copies.forEach(copy ->
                 receipts.addObject().put("copyId", copy.copyId().toString()).put("attempt", copy.attempt()));
+        payload.putObject("capture")
+                .put("copyId", sealed.root().copyId().toString())
+                .put("attempt", sealed.root().attempt());
         var encoded = payload.putObject("files");
         files.forEach((path, bytes) -> encoded.put(path, Base64.getEncoder().encodeToString(bytes)));
 
@@ -211,6 +226,41 @@ public final class WorkPlaceScope {
                 Js.listOf(payload.path("request").path("onWorkCopyForms")).stream()
                         .map(JsonNode::asString)
                         .toList());
+    }
+
+    /**
+     * The person-copy receipts of a kept copy.
+     *
+     * @param capture the receipt of the captured work record, which a sealing attempt that captured nothing itself
+     *     inherits from the attempt that did; null in a handoff that a release before this field sealed
+     * @param copies every receipt that the kept bytes came from, the capture's too
+     */
+    public record Receipts(@Nullable Copy capture, List<Copy> copies) {
+        public Receipts {
+            copies = List.copyOf(copies);
+        }
+    }
+
+    /**
+     * The receipts that a kept copy names.
+     *
+     * @throws IllegalArgumentException when the payload does not match its digest, is not a version this reads, or names
+     *     no receipt
+     */
+    public static Receipts receipts(JsonNode payload, String digest) {
+        if (payload.path("version").asInt(-1) != VERSION || !digest.equals(digest(payload)))
+            throw new IllegalArgumentException("The work-place handoff does not match its digest");
+        var copies = new ArrayList<Copy>();
+        Js.listOf(payload.path("copies")).forEach(copy -> copies.add(copy(copy)));
+        if (copies.isEmpty()) throw new IllegalArgumentException("The work-place handoff names no receipt");
+        JsonNode capture = payload.path("capture");
+        return new Receipts(capture.isObject() ? copy(capture) : null, copies);
+    }
+
+    private static Copy copy(JsonNode copy) {
+        return new Copy(
+                UUID.fromString(copy.path("copyId").asString()),
+                copy.path("attempt").asInt());
     }
 
     /** The quotes the handoff's results and their problems cite: the only quotes that may supply a link on the work. */

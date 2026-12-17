@@ -30,12 +30,12 @@ test("a cold load of Ask Hephaestus", async ({ page }) => {
 	expect(cost).toStrictEqual(budgets.askHephaestus);
 });
 
-test("a cold load of the feedback that waits for approval", async ({ page }) => {
+test("a cold load of the feedback list", async ({ page }) => {
 	const cost = await journeyCost(page, "ADMIN", async (journey, step) => {
 		await journey.goto(`/w/${WORKSPACE}/admin/practices/reviews/feedback`);
 		await step("No feedback yet");
 	});
-	expect(cost).toStrictEqual(budgets.feedbackApproval);
+	expect(cost).toStrictEqual(budgets.feedbackList);
 });
 
 test("from the practice profile to Ask Hephaestus", async ({ page }) => {

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.IssueRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
@@ -52,7 +53,8 @@ public class ScmItemEventRecorder {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void onPullRequest(ScmDomainEvent.PullRequestEvent event) {
-        pinUnresolved(event.pullRequest().repository().id(), event.pullRequest().id());
+        var audience = audience(event.pullRequest().repository().id());
+        pinUnresolved(audience, event.pullRequest().id());
         ItemEventName name = switch (event) {
             case ScmDomainEvent.PullRequestCreated ignored -> ScmItemEvents.PULL_REQUEST_OPENED;
             case ScmDomainEvent.PullRequestReady ignored -> ScmItemEvents.PULL_REQUEST_READY;
@@ -69,7 +71,7 @@ public class ScmItemEventRecorder {
         };
         if (name != null)
             record(
-                    event.pullRequest().repository().id(),
+                    audience,
                     event.pullRequest().id(),
                     ScmItemEvents.PULL_REQUEST,
                     null,
@@ -93,15 +95,12 @@ public class ScmItemEventRecorder {
             case ScmDomainEvent.IssueReopened ignored -> ScmItemEvents.ISSUE_UPDATED;
             default -> null;
         };
+        boolean linkedChange = event instanceof ScmDomainEvent.IssueUpdated update
+                && !Collections.disjoint(update.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS);
+        if (name == null && !linkedChange) return;
+        var audience = audience(issue.repository().id());
         if (name != null)
-            record(
-                    issue.repository().id(),
-                    issue.id(),
-                    ScmItemEvents.ISSUE,
-                    null,
-                    name,
-                    event.context(),
-                    ScmEventIdentity.of(event));
+            record(audience, issue.id(), ScmItemEvents.ISSUE, null, name, event.context(), ScmEventIdentity.of(event));
         if (event instanceof ScmDomainEvent.IssueClosed
                 || event instanceof ScmDomainEvent.IssueReopened
                 || (event instanceof ScmDomainEvent.IssueUpdated updated
@@ -111,7 +110,7 @@ public class ScmItemEventRecorder {
                     .orElse(null);
             if (parent != null)
                 record(
-                        Objects.requireNonNull(parent.getRepository()).getId(),
+                        audience(Objects.requireNonNull(parent.getRepository()).getId()),
                         parent.getId(),
                         ScmItemEvents.ISSUE,
                         null,
@@ -119,13 +118,14 @@ public class ScmItemEventRecorder {
                         event.context(),
                         ScmEventIdentity.of(event));
         }
-        if (event instanceof ScmDomainEvent.IssueUpdated updated
-                && !Collections.disjoint(updated.changedFields(), ScmItemEvents.LINKED_ISSUE_MATERIAL_FIELDS)) {
-            var parents = queries.closingPullRequests(issue.id());
-            for (var parent : parents) {
-                pinUnresolved(parent.getRepositoryId(), parent.getSourceId());
+        if (!linkedChange) return;
+        for (long workspace : audience.workspaces()) {
+            for (var parent : queries.closingPullRequests(workspace, issue.id())) {
+                // A workspace that monitors only the pull request cannot receive the linked issue's update.
+                var target = new Audience(claim(parent.getRepositoryId()), List.of(workspace));
+                pinUnresolved(target, parent.getSourceId());
                 record(
-                        parent.getRepositoryId(),
+                        target,
                         parent.getSourceId(),
                         ScmItemEvents.PULL_REQUEST,
                         null,
@@ -163,7 +163,7 @@ public class ScmItemEventRecorder {
         var review = event.review();
         if (review.repositoryId() != null)
             record(
-                    review.repositoryId(),
+                    audience(review.repositoryId()),
                     review.id(),
                     ScmItemEvents.PULL_REQUEST_REVIEW,
                     review.pullRequestId(),
@@ -172,18 +172,29 @@ public class ScmItemEventRecorder {
                     ScmEventIdentity.of(event));
     }
 
+    private record Audience(Repository repository, List<Long> workspaces) {}
+
+    private Repository claim(long repositoryId) {
+        repositories.claimForIndex(repositoryId);
+        return repositories.findById(repositoryId).orElseThrow();
+    }
+
+    private Audience audience(long repositoryId) {
+        var repository = claim(repositoryId);
+        return new Audience(repository, queries.monitoredWorkspaces(repository.getNameWithOwner()));
+    }
+
     private void record(
-            long repositoryId,
+            Audience audience,
             long sourceId,
             ItemKind kind,
             @Nullable Long parentSourceId,
             ItemEventName name,
             EventContext context,
             @Nullable String sourceKey) {
-        repositories.claimForIndex(repositoryId);
-        var repository = repositories.findById(repositoryId).orElseThrow();
-        List<Long> workspaces = queries.monitoredWorkspaces(repository.getNameWithOwner());
-        for (long workspace : workspaces) {
+        var repository = audience.repository();
+        long repositoryId = repository.getId();
+        for (long workspace : audience.workspaces()) {
             try {
                 access.authorize(workspace, repository);
             } catch (ItemCaptureException denied) {
@@ -209,14 +220,16 @@ public class ScmItemEventRecorder {
             } catch (ItemCaptureException unavailable) {
                 if (unavailable.code() != ItemCaptureCode.VERSION_UNAVAILABLE
                         && unavailable.code() != ItemCaptureCode.SOURCE_NOT_READY) throw unavailable;
-                var fence = unavailable.code() == ItemCaptureCode.VERSION_UNAVAILABLE ? fence(item) : null;
-                if (fence == null) {
-                    // A partial provider read can update the mirror without proving an event version.
+                var fence = fence(item);
+                if (unavailable.code() == ItemCaptureCode.SOURCE_NOT_READY || fence == null)
                     ReviewRefusalRecorder.record(
                             meters, "submission", unavailable.code().name());
+                if (fence == null) {
+                    // A later read cannot prove it describes the original work without a fence.
+                    events.recordWithheld(item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
                     continue;
                 }
-                // The GitLab hook carries no diff base. The occasion can gain it while its fence holds.
+                // The fence lets the occasion wait for a version without losing the record of its original work.
                 writer.record(new ItemEventInput(
                         workspace,
                         item.itemId(),
@@ -253,10 +266,8 @@ public class ScmItemEventRecorder {
      * differs from the occasion's only by the base. An occasion whose fence changed is withheld: the change is its own
      * occasion, and the old one is never pinned to later work.
      */
-    private void pinUnresolved(long repositoryId, long pullRequestId) {
-        repositories.claimForIndex(repositoryId);
-        var repository = repositories.findById(repositoryId).orElseThrow();
-        for (long workspace : queries.monitoredWorkspaces(repository.getNameWithOwner())) {
+    private void pinUnresolved(Audience audience, long pullRequestId) {
+        for (long workspace : audience.workspaces()) {
             var item = writer.findSource(workspace, ScmItemEvents.PULL_REQUEST.value(), pullRequestId)
                     .orElse(null);
             if (item == null || events.unresolved(workspace, item.itemId()).isEmpty()) continue;

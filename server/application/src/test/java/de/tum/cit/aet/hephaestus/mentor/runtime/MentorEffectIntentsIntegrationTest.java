@@ -199,7 +199,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 new StaticListableBeanFactory().getBeanProvider(PersonalModelAdmission.class),
                 mock(PersonalTurnCommitments.class),
                 effects);
-        intake = new MentorIntake(rows, fence, owners, authorization, effects);
+        intake = new MentorIntake(
+                rows, fence, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
         attempts = new MentorAttempts(
                 attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), signals);
         restorer = new ReplyCoverageRestorer(owners, attempts, effects, coverage, coverageRows);

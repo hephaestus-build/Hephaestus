@@ -36,6 +36,14 @@ public interface SlackChannelConsentEventRepository extends Repository<SlackChan
             @Param("channelId") String channelId,
             @Param("setupRevision") long setupRevision);
 
+    /** Every activation request since the channel was last set up. Each can have posted an announcement. */
+    @Query(
+            "SELECT e.id FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.slackChannelId=:channelId AND e.id>:setupRevision AND e.toState=de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState.ACTIVATING")
+    List<Long> findActivationRevisions(
+            @Param("workspaceId") long workspaceId,
+            @Param("channelId") String channelId,
+            @Param("setupRevision") long setupRevision);
+
     @Query(
             "SELECT MAX(e.id) FROM SlackChannelConsentEvent e WHERE e.workspaceId=:workspaceId AND e.slackChannelId=:channelId AND e.toState IN (de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState.PENDING, de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel.ConsentState.REVOKED)")
     @Nullable

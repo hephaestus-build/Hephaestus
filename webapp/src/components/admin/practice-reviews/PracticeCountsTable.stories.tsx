@@ -11,6 +11,7 @@ import {
 	practiceReviewOverview,
 	quietPracticeReviewOverview,
 	readyReviewOverview,
+	withheldReviewOverview,
 	workspacePractices,
 } from "./fixtures";
 import { PracticeCountsTable } from "./PracticeCountsTable";
@@ -116,7 +117,7 @@ export const Default = meta.story({
 			"4 of 33",
 			"2 of 33",
 			"1 of 33",
-			"7 of 12",
+			"7 of 10",
 		]);
 		await userEvent.click(canvas.getByRole("button", { name: "How Observations is counted" }));
 		await expect(
@@ -132,7 +133,7 @@ export const Default = meta.story({
 		// once, so where a piece about two practices counts in both rows, the line under the table
 		// says so.
 		await expect(cellsOf(canvas.getByRole("row", { name: /^All practices/u })).slice(0, 6)).toEqual(
-			["78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14 of 24"],
+			["78", "27 of 78", "10 of 78", "6 of 78", "3 of 78", "14 of 21"],
 		);
 		await expect(
 			canvas.getByText(/^Feedback delivered adds up to 16 across the practices, but 14 pieces/u),
@@ -456,5 +457,19 @@ export const Loading = meta.story({
 		await expect(table).toHaveAttribute("aria-busy", "true");
 		canvas.getByRole("columnheader", { name: /^Marked incorrect/u });
 		await expect(within(table).queryByRole("link")).not.toBeInTheDocument();
+	},
+});
+
+/**
+ * A withheld row says so once, after the shown rows; a withheld count of a shown row says so in its
+ * cell, and nothing is marked over it.
+ */
+export const Withheld = meta.story({
+	args: { state: readyReviewOverview(withheldReviewOverview) },
+	play: async ({ canvas }) => {
+		const rows = canvas.getAllByRole("row");
+		const withheld = rows.at(-2);
+		await expect(withheld?.querySelector("td[colspan='6']")).toHaveTextContent("Not shown");
+		await expect(rows[1]).toHaveTextContent("Not shown");
 	},
 });

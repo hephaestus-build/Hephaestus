@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackMessageService
 import de.tum.cit.aet.hephaestus.integration.slack.messaging.SlackSendException;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -73,7 +74,7 @@ class SlackConsentAdapter implements ActionAdapter {
                         new SlackPostAdapter.Destination(request.channelId(), null, request.oldestTs(), null),
                         SlackConsentBlocks.activationNotice(),
                         SlackConsentBlocks.activationFallbackText()),
-                request.retry(),
+                request.retry() ? activation.announcementKeys(workspace, request.channelId()) : Set.of(),
                 20);
         if (result instanceof ActionResult.Done done && done.readbackRef() != null) {
             var receipt = mapper.readValue(done.readbackRef(), SlackPostAdapter.Receipt.class);

@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796775012345-1" author="hephaestus">
+        <comment>The mentor decides a work place's sealed review (ADR 0160, amendment of 2026-12-08). Its passes list the work places with intake or live work, and the work places with an attempt to claim now, the one whose request ends first leading. A work place whose attempt holds a live lease is left out. Row-level security shows the rows only to their work place, so only definer functions can list them. They return keys only and change no table. The work place's due times and leases are written with the application clock, so the due listing takes that clock's time as an argument.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.mentor_review_work_places(after_workspace bigint, after_place bigint, lim integer)
+    RETURNS TABLE(workspace bigint, work_place bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT o.workspace_id, o.work_place_id FROM (
+            SELECT workspace_id, work_place_id FROM public.mentor_event
+                WHERE owner_kind = 'WORK_PLACE' AND kind = 'REVIEW_SEALED' AND disposition = 'PENDING'
+            UNION
+            SELECT workspace_id, work_place_id FROM public.mentor_request
+                WHERE owner_kind = 'WORK_PLACE' AND state IN ('OPEN', 'RUNNING')
+        ) o
+        WHERE (o.workspace_id, o.work_place_id) > ($1, $2)
+        ORDER BY 1, 2
+        LIMIT $3
+    $$;
+ALTER FUNCTION public.mentor_review_work_places(bigint, bigint, integer) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_review_work_places(bigint, bigint, integer) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_review_work_places(bigint, bigint, integer) TO hephaestus_app;
+
+CREATE FUNCTION public.mentor_review_work_places_due(lim integer, max_claims integer, now timestamptz)
+    RETURNS TABLE(workspace bigint, work_place bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT r.workspace_id, r.work_place_id FROM public.mentor_request r
+        JOIN public.mentor_attempt a ON a.work_place_id = r.work_place_id AND a.request_id = r.id
+            AND a.owner_kind = 'WORK_PLACE'
+        WHERE r.owner_kind = 'WORK_PLACE' AND r.kind = 'REVIEW' AND r.state IN ('OPEN', 'RUNNING')
+            AND r.version = a.request_version AND r.deadline > $3
+            AND a.deadline > $3
+            AND ((a.state = 'QUEUED' AND a.due_at <= $3)
+                OR (a.state = 'LEASED' AND a.leased_until <= $3 AND a.claims < $2))
+            AND NOT EXISTS (
+                SELECT 1 FROM public.mentor_attempt b
+                WHERE b.workspace_id = r.workspace_id AND b.work_place_id = r.work_place_id
+                    AND b.owner_kind = 'WORK_PLACE' AND b.state = 'LEASED'
+                    AND b.leased_until > $3)
+        GROUP BY r.workspace_id, r.work_place_id
+        ORDER BY min(r.deadline), r.workspace_id, r.work_place_id
+        LIMIT $1
+    $$;
+ALTER FUNCTION public.mentor_review_work_places_due(integer, integer, timestamptz) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_review_work_places_due(integer, integer, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_review_work_places_due(integer, integer, timestamptz) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>
+DROP FUNCTION public.mentor_review_work_places_due(integer, integer, timestamptz);
+DROP FUNCTION public.mentor_review_work_places(bigint, bigint, integer);
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-2" author="hephaestus">
+        <comment>A model call's source names the work place of a work place's attempt, so its dispatch fence can bind that work place before it reads the attempt. A work place's lease is written with the application clock, and a person's or a team's with the database clock, so the function checks each lease against the clock that wrote it: the caller passes the application clock's time. The previous release still calls the two-argument function during a rolling upgrade, so it stays, and it no longer returns a work place's attempt, which that release cannot read. A later release drops it. A work place's request records only its work outcome: it has no advice, contact or post.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED' AND a.leased_until > statement_timestamp()
+            AND a.owner_kind <> 'WORK_PLACE'
+    $$;
+CREATE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint, now timestamptz)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid,
+        work_place_id bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id, a.work_place_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED'
+            AND a.leased_until > CASE WHEN a.owner_kind = 'WORK_PLACE' THEN $3 ELSE statement_timestamp() END
+    $$;
+ALTER FUNCTION public.mentor_call_source(uuid, bigint, timestamptz) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_call_source(uuid, bigint, timestamptz) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_call_source(uuid, bigint, timestamptz) TO hephaestus_app;
+
+-- NOT VALID adds the check without a table scan; change set 4 validates it.
+ALTER TABLE public.mentor_request ADD CONSTRAINT ck_mentor_request_work_place_outcomes CHECK (
+    owner_kind <> 'WORK_PLACE'
+    OR (advice_outcome IS NULL AND contact_outcome IS NULL AND post_outcome IS NULL)) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_request DROP CONSTRAINT ck_mentor_request_work_place_outcomes;
+DROP FUNCTION public.mentor_call_source(uuid, bigint, timestamptz);
+CREATE OR REPLACE FUNCTION public.mentor_call_source(attempt uuid, epoch bigint)
+    RETURNS TABLE (owner_kind varchar, account_id bigint, team_id uuid, workspace_id bigint, review_id uuid)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT a.owner_kind, a.account_id, a.team_id, r.workspace_id, r.review_id
+        FROM public.mentor_attempt a
+        JOIN public.mentor_request r ON r.id = a.request_id
+            AND r.account_id IS NOT DISTINCT FROM a.account_id AND r.owner_kind = a.owner_kind
+        WHERE a.id = $1 AND a.lease_epoch = $2 AND a.state = 'LEASED' AND a.leased_until > statement_timestamp()
+    $$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-3" author="hephaestus">
+        <comment>A review that has no work-place handoff records why. A Not met result that stays private only because it names no linked author is withheld feedback, NO_LINKED_AUTHOR. A partial review with nothing public is REVIEW_PARTIAL, because a capture or evidence failure is no pass. A request whose sealed review failed or was cancelled ends as REVIEW_NOT_COMPLETED: the mentor decides only a complete or partial review. NOT VALID adds each check without a table scan, and change set 4 validates them. The previous release writes only values from the old lists.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_request
+    DROP CONSTRAINT ck_mentor_request_work_outcome,
+    ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
+        'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
+    DROP CONSTRAINT ck_mentor_request_advice_outcome,
+    ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
+        'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
+    DROP CONSTRAINT ck_mentor_request_contact_outcome,
+    ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
+        'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
+    DROP CONSTRAINT ck_mentor_request_post_outcome,
+    ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'NO_LINKED_AUTHOR', 'REVIEW_PARTIAL', 'SUPERSEDED',
+        'NOT_ENABLED', 'OWNER_UNAVAILABLE', 'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED',
+        'CHECK_REFUSED', 'HANDOFF_EXPIRED', 'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')) NOT VALID,
+    DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN (
+        'STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED',
+        'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE',
+        'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED',
+        'REVIEW_NOT_COMPLETED')) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_request
+            WHERE work_outcome IN ('NO_LINKED_AUTHOR', 'REVIEW_PARTIAL') OR end_reason = 'REVIEW_NOT_COMPLETED') THEN
+        RAISE EXCEPTION 'Cannot remove an outcome or end reason used by existing mentor requests. Restore a verified backup instead.';
+    END IF;
+END $$;
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_request
+    DROP CONSTRAINT ck_mentor_request_work_outcome,
+    ADD CONSTRAINT ck_mentor_request_work_outcome CHECK (work_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE',
+        'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED',
+        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_advice_outcome,
+    ADD CONSTRAINT ck_mentor_request_advice_outcome CHECK (advice_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE',
+        'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED',
+        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_contact_outcome,
+    ADD CONSTRAINT ck_mentor_request_contact_outcome CHECK (contact_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE',
+        'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED',
+        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_post_outcome,
+    ADD CONSTRAINT ck_mentor_request_post_outcome CHECK (post_outcome IN (
+        'WRITTEN', 'SUBMITTED', 'NOTHING_TO_SAY', 'SUPERSEDED', 'NOT_ENABLED', 'OWNER_UNAVAILABLE',
+        'OWNER_DISMISSED', 'GATE_REFUSED', 'TEXT_INVALID', 'VERSION_MOVED', 'CHECK_REFUSED', 'HANDOFF_EXPIRED',
+        'NO_CHECK_IN', 'ANSWER_INVALID', 'DIGEST_CONFLICT', 'NOT_RUN')),
+    DROP CONSTRAINT ck_mentor_request_end_reason,
+    ADD CONSTRAINT ck_mentor_request_end_reason CHECK (end_reason IN (
+        'STOPPED', 'SOURCE_DELETED', 'DEADLINE_PASSED', 'TIMED_OUT', 'ATTEMPTS_EXHAUSTED',
+        'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED', 'OWNER_UNAVAILABLE',
+        'TEAM_UNAVAILABLE', 'DIGEST_CONFLICT', 'REVIEWED', 'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-4" author="hephaestus">
+        <comment>Validation reads every row of mentor_request without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_place_outcomes;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_work_outcome;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_advice_outcome;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_contact_outcome;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_post_outcome;
+            ALTER TABLE public.mentor_request VALIDATE CONSTRAINT ck_mentor_request_end_reason;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-5" author="hephaestus">
+        <comment>An attempt whose sealed review failed or was cancelled ends as REVIEW_NOT_COMPLETED, as its request does. NOT VALID adds the check without a table scan, and the next change set validates it. The previous release writes only values from the old list.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_end_reason,
+    ADD CONSTRAINT ck_mentor_attempt_end_reason CHECK (end_reason IN (
+        'ANSWERED', 'CONTINUED', 'FENCED', 'VERSION_STALE', 'REQUEST_EXPIRED', 'TIMED_OUT',
+        'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED',
+        'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED', 'REVIEW_NOT_COMPLETED')) NOT VALID;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM public.mentor_attempt WHERE end_reason = 'REVIEW_NOT_COMPLETED') THEN
+        RAISE EXCEPTION 'Cannot remove an end reason used by existing mentor attempts. Restore a verified backup instead.';
+    END IF;
+END $$;
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.mentor_attempt DROP CONSTRAINT ck_mentor_attempt_end_reason,
+    ADD CONSTRAINT ck_mentor_attempt_end_reason CHECK (end_reason IN (
+        'ANSWERED', 'CONTINUED', 'FENCED', 'VERSION_STALE', 'REQUEST_EXPIRED', 'TIMED_OUT',
+        'ATTEMPTS_EXHAUSTED', 'AUTHORIZATION_CHANGED', 'BASIS_CHANGED', 'CONSENT_CHANGED', 'TEMPORARY', 'NOT_ADMITTED',
+        'LIMIT_REACHED', 'PROVIDER_UNAVAILABLE', 'ALREADY_ANSWERED'));
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1796775012345-6" author="hephaestus">
+        <comment>Validation reads every row of mentor_attempt without blocking reads or writes.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE public.mentor_attempt VALIDATE CONSTRAINT ck_mentor_attempt_end_reason;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

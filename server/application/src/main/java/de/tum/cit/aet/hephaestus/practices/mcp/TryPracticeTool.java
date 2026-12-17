@@ -44,7 +44,7 @@ class TryPracticeTool implements McpTool {
              "properties": {
                "practiceSlug": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"},
                "practiceVersionId": {"type": "string", "pattern": "^[1-9][0-9]*$",
-                                     "description": "The version to try, as save_practice_draft returned it; without it the current version"},
+                                     "description": "Use versionId from create_practice or save_practice_draft, or proposedVersionId from update_practice. Defaults to the current version."},
                "itemUrl": {"type": "string", "maxLength": 2048,
                            "description": "The address of a GitHub pull request or issue, or a GitLab merge request or issue. Give it or itemId"},
                "itemId": {"type": "string", "pattern": "^[1-9][0-9]*$",

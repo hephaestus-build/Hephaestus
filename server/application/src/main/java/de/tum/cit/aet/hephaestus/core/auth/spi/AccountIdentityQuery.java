@@ -17,6 +17,12 @@ public interface AccountIdentityQuery {
     Map<Long, List<IdentityView>> activeLinksForAccounts(Collection<Long> accountIds);
 
     /**
+     * Every link of each account, disabled links included, oldest first; an account without a link has no entry. A
+     * restriction can name a disabled link, so a person's restriction check reads them all.
+     */
+    Map<Long, List<IdentityView>> linksForAccounts(Collection<Long> accountIds);
+
+    /**
      * Resolves an enabled link by immutable provider, subject and team. Account status is not
      * checked, so this also supports historical attribution; use {@link #resolveActiveAccountId}
      * for live access. The team is part of the identity key for Slack/Outline and null for

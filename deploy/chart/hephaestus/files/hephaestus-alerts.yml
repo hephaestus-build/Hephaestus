@@ -445,6 +445,13 @@ groups:
         annotations:
           summary: "At least three reads of a pull request or issue across workspaces failed in one hour ({{ $labels.part }})"
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusClientSessionRotationGraceHigh
+        expr: sum by (client_kind) (increase(auth_client_session_rotation_grace_total{job="hephaestus"}[1h])) >= 30
+        labels:
+          severity: warning
+        annotations:
+          summary: An editor host used the grace of its refresh rotation at least 30 times in one hour
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorAuthorityBusy
         expr: sum by (guard) (increase(mentor_authority_busy_total{job="hephaestus",outcome="busy"}[15m])) >= 10
         labels:
@@ -480,11 +487,25 @@ groups:
           summary: The read of the age of waiting mentor review work failed for 10 minutes
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusMentorReviewCallsRefused
-        expr: sum by (refusal) (increase(mentor_review_call_refused_total{job="hephaestus",refusal=~"limits_changed|provider_unavailable|not_admitted|review_unavailable"}[15m])) >= 5
+        expr: sum by (refusal) (increase(mentor_review_call_refused_total{job="hephaestus",refusal=~"limits_changed|provider_refused|not_admitted|review_unavailable"}[15m])) >= 5
         labels:
           severity: warning
         annotations:
           summary: The model gateway refused at least five of the mentor's review calls for one reason in 15 minutes
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusMentorAnswerTextMissing
+        expr: sum(increase(mentor_effect_answer_missing_total{job="hephaestus"}[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The mentor refused an answer post because its committed answer text was missing
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - alert: HephaestusMentorTeamPostsSilent
+        expr: sum(increase(mentor_review_team_post_total{job="hephaestus",outcome="ANSWER_INVALID"}[1h])) >= 2
+        labels:
+          severity: warning
+        annotations:
+          summary: The mentor's check refused every reply of at least two team posts in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewSandboxFailing
         expr: sum(increase(agent_job_infra_retry_requeued_total{job="hephaestus",cause="sandbox"}[1h])) >= 3
@@ -1238,6 +1259,16 @@ groups:
           severity: warning
         annotations:
           summary: A due copy on the work waits for proof of a write that ended more than six hours ago
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A command that a person confirmed on the card of their feedback, and that did not take effect. Three in one
+      # hour point at the send it queued, not at one person.
+      - alert: HephaestusCardCommandsRefused
+        expr: >-
+          sum by (command) (increase(practice_card_commands_total{job="hephaestus",outcome="refused"}[1h])) > 2
+        labels:
+          severity: warning
+        annotations:
+          summary: Three or more {{ $labels.command }} commands on feedback cards were refused in one hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # A thread that Hephaestus asked to resolve or reopen, where no attempt confirmed the change. The provider's state
       # is unknown: a write can apply and lose its answer, so read the thread on the provider. A series that first

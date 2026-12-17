@@ -30,4 +30,14 @@ public interface PersonSourceIdentityContributor {
         for (long sourceId : sourceIds) identities.put(sourceId, identitiesForSource(workspaceId, itemKind, sourceId));
         return identities;
     }
+
+    /**
+     * The accounts that each of {@code sourceIds} names directly, keyed by source id; a source that names none has no
+     * entry. A restriction can also hold an account (its erasure runs, or the account was deleted), so a source that
+     * records an account must name it here as well as its identities. None by default: a provider source names people
+     * only by native identity.
+     */
+    default Map<Long, Set<Long>> accountsForSources(long workspaceId, String itemKind, Collection<Long> sourceIds) {
+        return Map.of();
+    }
 }

@@ -37,7 +37,6 @@ import { ACTIVE_REVIEW_POLL_MS } from "@/components/admin/practice-reviews/revie
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { itemTrace } from "@/components/practice-trace/fixtures";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
-import { browserTimeZone } from "@/lib/dates";
 import { itemName } from "@/lib/item-kinds";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
@@ -313,8 +312,8 @@ describe("practice review levels", () => {
 	});
 
 	/**
-	 * The overview asks for its range in the reader's own days — the zone decides where a day's
-	 * bucket starts — and a practice's row opens its sheet: its definition, with no counts of its own.
+	 * The overview asks for its range from a UTC midnight, since the server counts whole UTC days, and
+	 * a practice's row opens its sheet: its definition, with no counts of its own.
 	 */
 	it("opens a practice's sheet as its definition, the counts staying on the overview", async () => {
 		const [practice] = practiceCounts;
@@ -350,18 +349,20 @@ describe("practice review levels", () => {
 		}
 
 		const overviews = requestsTo("/practices/reviews/overview");
-		expect(overviews.at(0)?.searchParams.get("zone")).toBe(browserTimeZone());
-		// The reader's midnight, as an instant: the sheet counts from exactly the overview's moment.
+		expect(overviews.at(0)?.searchParams.has("zone")).toBe(false);
+		// A UTC midnight, as an instant: the sheet counts from exactly the overview's moment.
 		const from = instant(overviews.at(0), "from");
 		assert(from !== undefined);
 		const start = new Date(from);
-		expect([start.getHours(), start.getMinutes(), start.getSeconds()]).toStrictEqual([0, 0, 0]);
+		expect([start.getUTCHours(), start.getUTCMinutes(), start.getUTCSeconds()]).toStrictEqual([
+			0, 0, 0,
+		]);
 		expect(overviews.some((url) => instant(url, "from") === from)).toBe(true);
 	});
 
 	/**
 	 * Each total is set against the period of the same length before the range: a second read of
-	 * the overview that ends where the range starts, in the same zone.
+	 * the overview that ends where the range starts.
 	 */
 	it("asks for the period before the range, to set the totals against", async () => {
 		renderRouteAtWithRouter(`${OVERVIEW}?range=7d`);
@@ -377,9 +378,8 @@ describe("practice review levels", () => {
 		expect(instant(previous, "to")).toBe(from);
 		const previousFrom = instant(previous, "from");
 		assert(previousFrom !== undefined);
-		// Seven days before, give or take the hour a daylight-saving change moves a local midnight.
-		expect(Math.round((from - previousFrom) / 3_600_000 / 24)).toBe(7);
-		expect(previous?.searchParams.get("zone")).toBe(browserTimeZone());
+		// Seven UTC days before.
+		expect((from - previousFrom) / 3_600_000 / 24).toBe(7);
 	});
 
 	it("asks for the review time over the overview's range", async () => {
@@ -392,30 +392,14 @@ describe("practice review levels", () => {
 		expect(timing?.searchParams.has("to")).toBe(false);
 	});
 
-	/**
-	 * A decision owed does not expire with the range, so the approvals ask for every piece of
-	 * feedback awaiting one, oldest first — the order they are worked through in.
-	 */
-	it("asks for every decision owed, oldest first, whatever the range", async () => {
+	/** Approve first has ended, so the overview owes no decision and asks for none. */
+	it("asks for no feedback awaiting approval", async () => {
 		renderRouteAtWithRouter(OVERVIEW);
-		await screen.findByRole("heading", { name: "Needs you" }, ROUTE_RENDER_WAIT);
-		await waitFor(() =>
-			expect(
-				requestsTo("/practices/reviews/feedback").some(
-					(url) => values(url, "state").join(",") === "AWAITING_APPROVAL",
-				),
-			).toBe(true),
-		);
-
-		const approvals = requestsTo("/practices/reviews/feedback").find(
-			(url) => values(url, "state").join(",") === "AWAITING_APPROVAL",
-		);
-		expect(approvals?.searchParams.get("sort")).toBe("OLDEST");
-		expect(approvals?.searchParams.has("from")).toBe(false);
-		expect(approvals?.searchParams.has("to")).toBe(false);
+		await screen.findByRole("heading", { name: "Queue" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
 		expect(
 			requestsTo("/practices/reviews/feedback").filter((url) =>
-				values(url, "state").includes("FAILED"),
+				values(url, "state").includes("AWAITING_APPROVAL"),
 			),
 		).toHaveLength(0);
 	});

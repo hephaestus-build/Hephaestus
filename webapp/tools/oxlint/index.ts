@@ -6,7 +6,10 @@ import { destructiveIsAButton } from "./rules/destructive-is-a-button.ts";
 import { focusOutlineInForcedColors } from "./rules/focus-outline-in-forced-colors.ts";
 import { newTabLinkSaysSo } from "./rules/new-tab-link-says-so.ts";
 import { noContextProvider } from "./rules/no-context-provider.ts";
+import { noFetchMock } from "./rules/no-fetch-mock.ts";
+import { noFlatQueryProps } from "./rules/no-flat-query-props.ts";
 import { noIchnaeaStatistics } from "./rules/no-ichnaea-statistics.ts";
+import { noInlineWorkspaceRole } from "./rules/no-inline-workspace-role.ts";
 import { noManualQueryKey } from "./rules/no-manual-query-key.ts";
 import { noNetworkidle } from "./rules/no-networkidle.ts";
 import { noNonAsciiFilename } from "./rules/no-non-ascii-filename.ts";
@@ -32,7 +35,10 @@ export default definePlugin({
 		"ui-text-voice": uiTextVoice,
 		"new-tab-link-says-so": newTabLinkSaysSo,
 		"no-context-provider": noContextProvider,
+		"no-fetch-mock": noFetchMock,
+		"no-flat-query-props": noFlatQueryProps,
 		"no-ichnaea-statistics": noIchnaeaStatistics,
+		"no-inline-workspace-role": noInlineWorkspaceRole,
 		"no-manual-query-key": noManualQueryKey,
 		"no-networkidle": noNetworkidle,
 		"no-unsafe-definition-lookup": noUnsafeDefinitionLookup,

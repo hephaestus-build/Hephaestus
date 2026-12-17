@@ -9,14 +9,6 @@ erDiagram
 
     direction LR
 
-    MentorAnswerVote {
-        UUID id PK
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID answer_id FK,UK "NOT NULL"
-        VARCHAR(16) vote "NOT NULL"
-        TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
     MentorAttempt {
         UUID id PK,UK
         BIGINT account_id FK,UK
@@ -89,17 +81,6 @@ erDiagram
         BIGINT revision "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at "NOT NULL"
-    }
-
-    MentorCheckInOccurrence {
-        UUID id PK
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID check_in_id FK,UK "NOT NULL"
-        VARCHAR(64) due_key UK "NOT NULL"
-        TIMESTAMPTZ due_at "NOT NULL"
-        VARCHAR(16) outcome "NOT NULL"
-        VARCHAR(64) reason
-        TIMESTAMPTZ created_at "NOT NULL"
     }
 
     MentorContactSetting {
@@ -247,6 +228,7 @@ erDiagram
         VARCHAR(32) contact_outcome
         VARCHAR(32) post_outcome
         BIGINT work_place_id UK
+        VARCHAR(32) work_refusal
     }
 
     MentorSource {
@@ -262,6 +244,7 @@ erDiagram
         VARCHAR(16) transport "NOT NULL"
         VARCHAR(16) owner_kind UK "NOT NULL"
         UUID team_id FK,UK
+        UUID review_id FK
     }
 
     MentorTeamOwner {
@@ -276,7 +259,6 @@ erDiagram
 
     %% Relationships
     %% One-to-One relationships
-    MentorMessage ||--|| MentorAnswerVote : references
     MentorAttempt ||--|| MentorAttemptBasi : account_id
     MentorAttempt ||--|| MentorAttemptBasi : team_id
     Account ||--|| MentorContactSetting : has
@@ -291,7 +273,6 @@ erDiagram
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : account_id
     MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : team_id
     Account ||--o{ MentorCheckIn : has
-    MentorCheckIn ||--o{ MentorCheckInOccurrence : references
     MentorEffect ||--o{ MentorEffect : account_id
     MentorEffect ||--o{ MentorEffect : team_id
     MentorRequest ||--o{ MentorEffect : account_id
@@ -310,6 +291,7 @@ erDiagram
     Review ||--o{ MentorRequest : has
     MentorSource ||--o{ MentorRequest : references
     ProjectTeam ||--o{ MentorRequest : has
+    Review ||--o{ MentorSource : has
     ProjectTeam ||--o{ MentorSource : has
 
     %% Many-to-Many relationships

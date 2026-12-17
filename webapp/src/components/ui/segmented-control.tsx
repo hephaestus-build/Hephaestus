@@ -7,6 +7,16 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { partClass } from "@/components/ui/part-class";
 
+/**
+ * One row of a few choices, of which one is checked, with an indicator that slides to it.
+ *
+ * **Use it** to switch between two to five views or settings that apply at once, like a time range.
+ * **Not for** a choice that a form submits, or more than five options: use `RadioGroup` or `Select`.
+ *
+ * Do: label each item with a word or two. Don't: nest it in a toolbar, where its arrow keys only move focus.
+ *
+ * [APG radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) · [UI SDK](https://ui-sdk.dev/docs/components/segmented-control)
+ */
 function SegmentedControl<Value extends string>({
 	className,
 	children,
@@ -29,6 +39,7 @@ function SegmentedControl<Value extends string>({
 	);
 }
 
+/** One choice. Its `value` is what `onValueChange` reports when a person checks it. */
 function SegmentedControlItem({
 	className,
 	...props
@@ -36,7 +47,7 @@ function SegmentedControlItem({
 	return (
 		<SegmentedControlItemPrimitive
 			className={partClass(
-				"relative inline-flex min-h-7 min-w-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-center text-sm leading-tight font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-checked:text-foreground data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+				"relative inline-flex min-h-7 min-w-0 items-center justify-center gap-1 rounded-md px-2.5 py-1 text-center text-sm leading-tight font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-focus-halo data-checked:text-foreground data-disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 				className,
 			)}
 			{...props}

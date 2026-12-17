@@ -11,15 +11,25 @@ The client signs in with OAuth through Hephaestus, and the admin approves it onc
 The client reads practice settings, review settings, the members' provider logins, and review status and timing.
 With the scope to change, it also adds, changes and removes practices, sets feedback modes, chooses the repositories and people that Hephaestus reviews, and pauses feedback.
 It can also export a practice as [practice files](/user/practice-files), check a practice folder, read the practice repository with its last sync report, and sync practices from it.
-It can save a practice folder as a draft practice, list the drafts of the workspace, and put a draft in use.
+A new practice starts as a draft.
+The client can put it in use only after a trial of the current draft version returns a result.
+If you see `TRIAL_REQUIRED`, run `try_practice` on that version and wait for the result.
+For a practice in use, a change to the criteria saves the whole edit as a proposal.
+Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
+[Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 It can try a draft on a pull request, merge request, issue or submitted version of a team's board.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.
 To stop it, set it to reviewed by nobody. It stays in use.
 A practice in use cannot become a draft again.
-The client never reads source code, observations, feedback, conversations or secrets.
+The client never reads observations, feedback, conversations or secrets.
+A practice export can include the practice's own script file.
+For a trial that its admin started, the client reads the status, the reasons and the outcome.
+It also reads the problems, with their cited paths, lines and quoted work, but only when every person to whom the review attributes the work chose **Cloud**.
+For a team's submitted board, a team AI rule must permit it instead.
+A trial records no observation and sends no feedback.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
-[ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue and timing tools.
+[ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue, timing and health tools.
 
 ## Turn on the endpoint
 
@@ -91,7 +101,7 @@ The policy refuses each of its calls, and the client must be approved again.
 
 | Scope | The client may |
 |---|---|
-| `practices:read` | Read the practice configuration, review status, the review queue, and review timing. |
+| `practices:read` | Read the practice configuration, review status, review health, the review queue, and review timing. |
 | `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or team board, and read what the trial found. |
 
 The client asks for its scopes, and the consent page lists each one.
@@ -101,10 +111,13 @@ Each change that a client makes is recorded under your account, as a change in t
 
 | Review tool | What the client reads |
 | --- | --- |
+| `get_review_health` | Current problems with review operation or workspace configuration. Start here to see what needs attention. Each problem names a tool for more detail. |
 | `get_review_queue` | What runs, waits, or is held for budget now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
-| `get_review_timing` | How long each review stage took over the last 7, 30, or 90 days. The default is 7 days. |
+| `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range. |
 | `get_review` | The status of one review and the reason codes for its practices. |
+
+An empty health report means Hephaestus found no known problem. Individual reviews can still fail.
 
 ### When consent is refused
 

@@ -116,7 +116,7 @@ Their emitters use the [field classes in the personal-data map](/admin/dsms/pers
 - Start spans through `MentoringTrace`. Close the returned scope at the end of the operation.
 - Count events through `MentoringEventMetrics`. It takes a closed event kind as its only label.
   `MentoringMetrics` owns the meter names inside the relationship module.
-  Use `MentorCounts` for review counters and waiting ages in the mentor module.
+  Use `MentorReviewCounts` for review counters and waiting ages in the mentor module.
   Both owners bind each series at construction. Producers can then increment the counters.
 - Declare each event name and message in `MentoringLogEvent`.
   Declare each field in `MentoringLogKey` with its field class and Java value type.

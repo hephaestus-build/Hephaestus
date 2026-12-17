@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
+import de.tum.cit.aet.hephaestus.mentor.spi.EffectOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.EffectRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.MentorEffectProof;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.RetractRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -51,6 +53,9 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorEffects effects;
+
+    @Autowired
+    private MentorEffectProof proofs;
 
     @Autowired
     private WorkspaceRepository workspaces;
@@ -286,6 +291,29 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("account_id", member);
     }
 
+    /**
+     * The proof binds a team retract's owner to settle it, and writes no effect of its own. A person's erasure waits only
+     * for their own retracts, so a team retract, settled or not, never holds it.
+     */
+    @Test
+    void shouldSettleATeamRetractUnderTheTeamAndWriteNoEffect() {
+        UUID team = team();
+        UUID request = request("TEAM", team);
+        UUID answer = effect("TEAM", team, request, "ANSWER", "SLACK", "request:" + request + ":terminal");
+        settle(answer, "DELIVERED", "1700000001.000600", null);
+        UUID retract = retractOf(erasure.retractForErasure(member), answer);
+        UUID action = (UUID) Objects.requireNonNull(row(retract).get("action_id"));
+        int effectsBefore = count("SELECT count(*) FROM mentor_effect");
+
+        new TransactionTemplate(transactions)
+                .executeWithoutResult(
+                        status -> proofs.settleAction(action, new EffectOutcome.Delivered("1700000001.000600")));
+
+        assertThat(row(retract)).containsEntry("outcome", "DELIVERED");
+        assertThat(count("SELECT count(*) FROM mentor_effect")).isEqualTo(effectsBefore);
+        assertThat(erasure.personal(member)).isEmpty();
+    }
+
     @Test
     void shouldEraseEachPostTogetherWithItsRetractAndRefuseToDeleteAnOriginalAlone() {
         UUID request = request("PERSONAL", null);
@@ -377,12 +405,13 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
     /** A question of the member: their own in Slack, or asked of a team in the app. Its posts go to Slack. */
     private UUID request(String ownerKind, @Nullable UUID team) {
         String transport = team == null ? "SLACK" : "APP";
+        @Nullable UUID review = team == null ? null : MentorReviewFixture.reviewRow(owner, workspace);
         UUID source = UUID.randomUUID();
         owner.update(
                 """
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id)
-                VALUES (?, ?, ?, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?)
+                    producer, revision, state, transport, owner_kind, team_id, review_id)
+                VALUES (?, ?, ?, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?, ?)
                 """,
                 source,
                 member,
@@ -391,16 +420,17 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 UUID.randomUUID().toString(),
                 transport,
                 ownerKind,
-                team);
+                team,
+                review);
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
                     scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, team_id, workspace_id)
+                    owner_kind, team_id, workspace_id, review_id)
                 VALUES (?, ?, ?, 1, 'OPEN', ?, 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'provider-event:1', 0, ?, ?, ?)
-                """, request, member, source, transport, ownerKind, team, workspace);
+                    '1700000000.000100', 'provider-event:1', 0, ?, ?, ?, ?)
+                """, request, member, source, transport, ownerKind, team, workspace, review);
         return request;
     }
 

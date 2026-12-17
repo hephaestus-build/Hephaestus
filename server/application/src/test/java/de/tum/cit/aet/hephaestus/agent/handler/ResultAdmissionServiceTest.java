@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -21,7 +22,6 @@ import de.tum.cit.aet.hephaestus.agent.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.agent.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agent.context.PublicFeedbackSnapshot;
 import de.tum.cit.aet.hephaestus.agent.context.providers.ReviewHistoryContentSource;
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.PinnedInlineAnchorQuery;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewCompositionBasis;
@@ -34,9 +34,7 @@ import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.AdmissionResponseDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.PracticeStartRequestDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.ResultCheckResponseDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.agent.proxy.dto.SealResultsRequestDTO;
-import de.tum.cit.aet.hephaestus.agent.proxy.dto.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agent.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agent.run.StaleRunException;
@@ -50,7 +48,11 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorReviewIntake;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamReviewIntake;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.practices.review.admission.ReviewOutputService;
+import de.tum.cit.aet.hephaestus.practices.review.admission.RuntimeNonResultDTO;
+import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmissionReceipt;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultSnapshot;
@@ -129,7 +131,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
 
     private final JsonMapper mapper = new JsonMapper();
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
-    private final ReviewOutputService output = mock(ReviewOutputService.class);
+    private final ReviewJobOutput output = mock(ReviewJobOutput.class);
     private final AdmittedResultQuery proof = mock(AdmittedResultQuery.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final PublicReviewEligibility publicEligibility = mock(PublicReviewEligibility.class);
@@ -311,7 +313,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())));
         UUID feedbackId = FeedbackIds.onWork(1, job.getReviewId(), 5);
         Instant preparedAt = Instant.parse("2026-10-14T06:00:00Z");
-        when(feedback.prepareAll(eq(1L), eq(job.getReviewId()), any()))
+        when(feedback.prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull()))
                 .thenReturn(new PreparedPackage(
                         "package-digest",
                         preparedAt,
@@ -341,7 +343,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         assertThat(response.packageDigest()).isEqualTo("package-digest");
         assertThat(response.preparedAt()).isEqualTo(preparedAt);
         assertThat(job.getPublicReviewDigest()).isEqualTo("package-digest");
-        verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any());
+        verify(feedback).prepareAll(eq(1L), eq(job.getReviewId()), any(), isNull());
         verify(members).publicReviewed(1, job.getReviewId(), job.getId(), 0, preparedAt);
     }
 
@@ -544,7 +546,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(assignments.review(job))
                 .thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(5L, null)));
         var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
-        when(feedback.prepareAll(1, job.getReviewId(), List.of()))
+        when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
                 .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
         var response = service.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), true, null));
         assertThat(response.pieces().stream().map(PreparedFeedback::feedbackId).toList())
@@ -560,7 +562,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
         when(assignments.review(job))
                 .thenReturn(RuntimeReviewTestData.review(ReviewKind.ITEM, RuntimeReviewTestData.assignment(5L, null)));
         var acceptedAt = Instant.parse("2026-10-14T10:00:00Z");
-        when(feedback.prepareAll(1, job.getReviewId(), List.of()))
+        when(feedback.prepareAll(1, job.getReviewId(), List.of(), null))
                 .thenReturn(new PreparedPackage("empty-package", acceptedAt, List.of()));
         service.publishPackage(identity(), new FeedbackPackage(List.of(), List.of(), false, null));
         assertThat(job.getPublicReviewDigest()).isNull();
@@ -992,6 +994,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                 .thenReturn(new ReviewHistoryContentSource.PublicHistoryRead(
                         new PublicFeedbackSnapshot(
                                 Instant.now(), null, new PublicFeedbackSnapshot.History(item, List.of(listed))),
+                        List.of(),
                         List.of()));
         UUID resultId = UUID.randomUUID();
         var candidate = mock(ResultCandidate.class);

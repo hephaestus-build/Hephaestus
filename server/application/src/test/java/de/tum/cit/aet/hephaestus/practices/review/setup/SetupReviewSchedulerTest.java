@@ -13,6 +13,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.practices.review.schedule.ReviewBatchProperties;
@@ -77,7 +78,8 @@ class SetupReviewSchedulerTest {
                 public Instant instant() {
                     return clockAt;
                 }
-            });
+            },
+            ScanScopesFixtures.repositories());
 
     /** What the scheduler's clock reads: a request may move it on. */
     private Instant clockAt = Instant.parse("2026-12-02T06:01:00Z");
@@ -93,8 +95,9 @@ class SetupReviewSchedulerTest {
 
     @BeforeEach
     void setUp() {
-        when(setups.findScheduled())
-                .thenReturn(List.of(new ScheduledSetup(setup, WS, ReviewCadence.DAILY, CREATED, BUDGET)));
+        when(setups.findScheduled(any()))
+                .thenReturn(
+                        List.of(new ScheduledSetup(setup, WS, "scm.repository", ReviewCadence.DAILY, CREATED, BUDGET)));
         when(scope.select(anyLong(), eq("scm.repository"), any(), any(), anyInt()))
                 .thenReturn(List.of(11L, 12L, 13L));
         when(reviews.findScheduledIdsSince(anyLong(), any(), any())).thenAnswer(call -> Set.copyOf(started.values()));
@@ -207,11 +210,11 @@ class SetupReviewSchedulerTest {
     void shouldEndOneWorkspacesTurnWhenAScanIsActiveAndGoOnWithAnotherWorkspace() {
         UUID later = UUID.randomUUID();
         UUID elsewhere = UUID.randomUUID();
-        when(setups.findScheduled())
+        when(setups.findScheduled(any()))
                 .thenReturn(List.of(
-                        new ScheduledSetup(setup, WS, ReviewCadence.DAILY, CREATED, BUDGET),
-                        new ScheduledSetup(later, WS, ReviewCadence.DAILY, CREATED, BUDGET),
-                        new ScheduledSetup(elsewhere, WS + 1, ReviewCadence.DAILY, CREATED, BUDGET)));
+                        new ScheduledSetup(setup, WS, "scm.repository", ReviewCadence.DAILY, CREATED, BUDGET),
+                        new ScheduledSetup(later, WS, "scm.repository", ReviewCadence.DAILY, CREATED, BUDGET),
+                        new ScheduledSetup(elsewhere, WS + 1, "scm.repository", ReviewCadence.DAILY, CREATED, BUDGET)));
         when(requests.request(any(), any())).thenThrow(scanActive()).thenAnswer(call -> start(call.getArgument(0)));
 
         scheduler.run(DUE.plusSeconds(60));

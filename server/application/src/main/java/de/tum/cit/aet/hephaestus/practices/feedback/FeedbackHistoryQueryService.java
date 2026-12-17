@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.feedback;
 
 import de.tum.cit.aet.hephaestus.core.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.core.exception.InvalidInputException;
+import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.practices.feedback.response.FeedbackResponse;
@@ -35,6 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
@@ -261,6 +263,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         private final Map<UUID, FeedbackPublicHistory.AuthorizedSupport> publicSupport = new HashMap<>();
         private final Map<UUID, ResultHistoryEntry> privateSupport = new HashMap<>();
         private final Map<UUID, List<FeedbackCopy>> copiesOf = new HashMap<>();
+        private final Map<UUID, List<PersonCopyIdentity>> copiedBy = new HashMap<>();
         private final Set<UUID> withdrawn = new HashSet<>();
         private final Set<UUID> incorrect = new HashSet<>();
         private final Set<UUID> incorrectCopies = new HashSet<>();
@@ -283,7 +286,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         private void read(
                 long workspaceId, List<Feedback> rows, SourceUsePurpose purpose, boolean conversationThreads) {
             var ids = rows.stream().map(Feedback::getId).toList();
-            basis.findReadRows(workspaceId, ids)
+            var byId = rows.stream().collect(Collectors.toMap(Feedback::getId, row -> row));
+            basis.findReadRows(workspaceId, ids).stream()
+                    .filter(edge -> !FeedbackDisplayEvidence.excludes(
+                            Objects.requireNonNull(byId.get(edge.feedbackId())), edge.ordinal()))
                     .forEach(edge -> edges.computeIfAbsent(edge.feedbackId(), ignored -> new ArrayList<>())
                             .add(edge));
             var supportIds = rows.stream()
@@ -319,6 +325,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     .toList();
             if (!privateIds.isEmpty())
                 privateSupport.putAll(history.findAll(workspaceId, privateIds, viewerAccountId, purpose));
+            copiedBy.putAll(publicHistoryReader.recordedPeople(workspaceId, ids));
             copies.findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(workspaceId, ids)
                     .forEach(copy -> copiesOf.computeIfAbsent(copy.getFeedbackId(), ignored -> new ArrayList<>())
                             .add(copy));
@@ -491,8 +498,10 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                                     .toList()
                             : List.of(),
                     complete
-                            ? authorized.stream()
-                                    .flatMap(entry -> entry.custody().copiedIdentities().stream())
+                            ? Stream.concat(
+                                            authorized.stream()
+                                                    .flatMap(entry -> entry.custody().copiedIdentities().stream()),
+                                            copiedBy.getOrDefault(row.getId(), List.of()).stream())
                                     .distinct()
                                     .toList()
                             : List.of(),
@@ -506,7 +515,8 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     threads.get(row.getId()),
                     complete,
                     publicHistory,
-                    textAllowed);
+                    textAllowed,
+                    row.isCopiedIdentitiesRecorded());
             return new Facts(visible, support, authorized, withdrawn);
         }
     }

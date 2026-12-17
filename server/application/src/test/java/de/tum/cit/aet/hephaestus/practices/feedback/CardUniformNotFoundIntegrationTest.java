@@ -9,7 +9,10 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -19,12 +22,18 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** The card read answers every feedback that is not the caller's own practice feedback on work with one 404. */
+/**
+ * The card read and its commands answer every feedback that is not the caller's own practice feedback on work with one
+ * 404, and so do an unknown command and an unknown problem of the caller's own card.
+ */
 @WithAdminUser
 class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     WebTestClient client;
+
+    @Autowired
+    FeedbackCardService cards;
 
     @Test
     void shouldAnswerTheSameNotFoundForEveryFeedbackThatIsNotTheCallersOwnOnWork() {
@@ -68,13 +77,28 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
                 FeedbackDestination.PRACTICE_PAGE,
                 FeedbackState.REPLACED);
 
-        var bodies = List.of(
-                        UUID.randomUUID(), anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced)
-                .stream()
-                .map(this::notFound)
-                .toList();
+        // Each ID gets the same answer from the card, its commands and a command on it.
+        var requests = new ArrayList<WebTestClient.RequestHeadersSpec<?>>();
+        for (UUID id :
+                List.of(UUID.randomUUID(), anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced)) {
+            requests.add(request(id));
+            requests.add(command(id, UUID.randomUUID()));
+            requests.add(send(id, "WITHDRAW", null));
+        }
+        // The caller's own card has no such command and no such problem, and a card without a copy has no command.
+        requests.add(command(own, UUID.randomUUID()));
+        requests.add(
+                command(page(workspace.getId(), developerId, review(workspace.getId(), itemId)), UUID.randomUUID()));
+        requests.add(send(own, "EXCLUDE_PROBLEM", UUID.randomUUID()));
+        var bodies = requests.stream().map(this::notFound).toList();
         assertThat(bodies).allSatisfy(body -> assertThat(body).isEqualTo(bodies.getFirst()));
         assertThat(bodies.getFirst().path("status").asInt()).isEqualTo(404);
+
+        // The practice page's summary knows the same one card and no other. The person's practice page of the other
+        // workspace knows only that workspace's card.
+        var asked = List.of(own, anotherPersons, anotherWorkspaces, slack, outline, onWork, team, replaced);
+        assertThat(cards.summaries(workspace.getId(), developerId, asked)).containsOnlyKeys(own);
+        assertThat(cards.summaries(otherWorkspace.getId(), developerId, asked)).containsOnlyKeys(anotherWorkspaces);
     }
 
     private int status(UUID feedbackId) {
@@ -87,9 +111,8 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
     }
 
     /** The 404 body without what belongs to the request alone: its path, which names the ID, and its request ID. */
-    private JsonNode notFound(UUID feedbackId) {
-        String body = request(feedbackId)
-                .exchange()
+    private JsonNode notFound(WebTestClient.RequestHeadersSpec<?> request) {
+        String body = request.exchange()
                 .expectStatus()
                 .isNotFound()
                 .expectBody(String.class)
@@ -105,6 +128,24 @@ class CardUniformNotFoundIntegrationTest extends AbstractFeedbackIntegrationTest
         return client.get()
                 .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + feedbackId + "/card")
                 .headers(TestAuthUtils.withCurrentUser());
+    }
+
+    private WebTestClient.RequestHeadersSpec<?> command(UUID feedbackId, UUID operationId) {
+        return client.get()
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + feedbackId
+                        + "/card/commands/" + operationId)
+                .headers(TestAuthUtils.withCurrentUser());
+    }
+
+    private WebTestClient.RequestHeadersSpec<?> send(UUID feedbackId, String command, @Nullable UUID problemId) {
+        var body = new HashMap<String, Object>(
+                Map.of("operationId", UUID.randomUUID(), "revision", "0".repeat(64), "command", command));
+        if (problemId != null) body.put("problemId", problemId);
+        return client.post()
+                .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/practices/feedback/" + feedbackId
+                        + "/card/commands")
+                .headers(TestAuthUtils.withCurrentUser())
+                .bodyValue(body);
     }
 
     private long item(long workspaceId, String kind) {

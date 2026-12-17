@@ -86,7 +86,6 @@ public class MemberReviewReadinessService {
         if (!coverage.scope(workspace).admitsPerson(accountId)) return ReviewReadinessBlocker.OUTSIDE_REVIEW_SCOPE;
         if (!selection.eligibleAccountIds(workspace.id(), List.of(accountId)).contains(accountId))
             return ReviewReadinessBlocker.NOT_ELIGIBLE;
-        if (aiRefusal == AiRefusalReason.CHOICE_REQUIRED) return ReviewReadinessBlocker.CHOICE_REQUIRED;
         if (aiRefusal == AiRefusalReason.UNAVAILABLE) return ReviewReadinessBlocker.NO_MODEL;
         if (!anyPractice) return ReviewReadinessBlocker.NO_PRACTICE;
         return onRequestOnly ? ReviewReadinessBlocker.ON_REQUEST_ONLY : null;

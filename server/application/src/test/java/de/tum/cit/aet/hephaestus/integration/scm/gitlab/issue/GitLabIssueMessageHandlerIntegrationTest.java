@@ -630,8 +630,10 @@ class GitLabIssueMessageHandlerIntegrationTest extends BaseIntegrationTest {
                         Timestamp.from(at),
                         recorded.developerId());
                 var core = new SourceKind("scm.issue.core");
-                var captured = currentItems.fingerprints(
-                        currentItems.require(savedWorkspace.getId(), recorded.itemId()), Set.of(core), null);
+                var recordedItem = currentItems.require(savedWorkspace.getId(), recorded.itemId());
+                var captured = currentItems
+                        .read(recordedItem, Set.of(core), null, null)
+                        .fingerprints();
                 assertThat(captured).containsKey(core);
                 fixtureJdbc.update(
                         "UPDATE review_practice SET capture_decision=?::jsonb WHERE workspace_id=? AND review_id=?",

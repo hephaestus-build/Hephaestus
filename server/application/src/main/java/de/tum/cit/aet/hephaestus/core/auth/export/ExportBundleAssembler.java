@@ -165,6 +165,7 @@ public class ExportBundleAssembler {
                 il.getProviderUserKey(),
                 profile == null ? null : profile.login(),
                 profile == null ? null : profile.displayName(),
+                il.getIdentifier(),
                 il.getLinkedAt(),
                 il.getLastLoginAt());
     }

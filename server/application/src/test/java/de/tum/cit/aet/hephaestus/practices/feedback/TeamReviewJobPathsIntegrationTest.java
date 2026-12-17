@@ -8,7 +8,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agent.handler.FeedbackDraftBuilder;
-import de.tum.cit.aet.hephaestus.agent.handler.composition.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.agent.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.agent.job.ReviewJobInput;
@@ -16,6 +15,7 @@ import de.tum.cit.aet.hephaestus.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.integration.core.framework.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageFeedbackRouter;
 import de.tum.cit.aet.hephaestus.practices.feedback.delivery.PracticePageSupportReader;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.practices.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.practices.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.practices.review.TeamReviewRows;
@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultCandidate;
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** A review job or a conversation reads, replaces, claims or lists no team review's feedback (ADR 0167 decision 3). */
@@ -74,6 +76,11 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
 
     @MockitoBean
     PracticePageFeedbackRouter pageRouter;
+
+    @SuppressWarnings(
+            "UnusedVariable") // Shares FeedbackPreparationReceiptIntegrationTest's context, which spies on the clock.
+    @MockitoSpyBean
+    Clock clock;
 
     @BeforeEach
     void readAll() {
@@ -113,8 +120,8 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
     void shouldGiveAReviewJobNoPreviousPracticePageCardOfATeamReview() {
         UUID card = teamCard();
 
-        var selection =
-                pageSupport.select(workspace.getId(), developerId, supportingResult.getPracticeId(), Instant.now());
+        var selection = pageSupport.select(
+                workspace.getId(), developerId, supportingResult.getPracticeId(), Instant.now(), null);
 
         assertThat(selection.previous())
                 .as("previous card of a job, team card %s", card)
@@ -194,13 +201,13 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
                 "UPDATE feedback SET checks = (SELECT checks FROM feedback WHERE id = ?) WHERE id = ?",
                 feedbackId,
                 resting);
-        assertThat(reads.reviewChecks(workspace.getId(), reader))
+        assertThat(reads.reviewChecks(workspace.getId(), reader, developerId))
                 .as("before the result is a team's, as a control")
                 .isNotEmpty();
 
         rows.readBy(reviewId, rows.team(workspace.getId(), developerId));
 
-        assertThat(reads.reviewChecks(workspace.getId(), reader)).isEmpty();
+        assertThat(reads.reviewChecks(workspace.getId(), reader, developerId)).isEmpty();
     }
 
     /**

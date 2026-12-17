@@ -3,12 +3,12 @@ package de.tum.cit.aet.hephaestus.agent.composer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.agent.catalog.ReasoningEffort;
-import de.tum.cit.aet.hephaestus.agent.handler.FeedbackTextCheck;
 import de.tum.cit.aet.hephaestus.agent.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.integration.core.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.integration.core.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.practices.feedback.text.FeedbackTextCheck;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import java.io.IOException;
 import java.net.URISyntaxException;

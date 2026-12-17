@@ -1,0 +1,8 @@
+{
+  "file": {
+    "name": "Sample", "version": "42", "last_touched_at": "2026-01-02T03:04:05Z",
+    "editorType": "figjam", "role": "owner", "link_access": "plan_edit",
+    "creator": {"id":"8","handle":"Creator","img_url":""},
+    "last_touched_by": {"id":"9","handle":"Editor","img_url":""}
+  }
+}

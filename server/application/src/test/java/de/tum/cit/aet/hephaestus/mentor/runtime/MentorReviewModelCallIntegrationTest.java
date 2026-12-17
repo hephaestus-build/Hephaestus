@@ -37,7 +37,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -75,7 +77,9 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             "{\"type\":\"object\"}",
             "digest",
             "[]",
-            null);
+            null,
+            List.of(),
+            Instant.parse("2026-12-06T10:00:00Z"));
 
     /** A tool call of {@code check_package}, with the usage that the ledger row records. */
     private static final String ANSWER = """
@@ -118,6 +122,15 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorCallSourceRepository callSourceRows;
+
+    @Autowired
+    private MentorWorkPlaceRepository placeRows;
+
+    @Autowired
+    private MentorWorkPlaceAttempts places;
+
+    @Autowired
+    private Clock clock;
 
     @Autowired
     private ReviewAuthority authority;
@@ -182,6 +195,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         attempts = transactional(new ReviewKindRules(
                 reviewRows,
+                placeRows,
                 authority,
                 new ReviewRouteAdmission() {
                     @Override
@@ -195,7 +209,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                     }
                 },
                 onWork,
-                (workspaceId, reviewId) -> true));
+                (workspaceId, reviewId) -> true,
+                mock(TeamSealCommit.class)));
         var routes = mock(MentorReviewRouteAdapter.class);
         when(routes.current(any(), any(), any()))
                 .thenReturn(Optional.of(new MentorReviewRouteAdapter.Routed(
@@ -209,7 +224,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                                 2_048,
                                 null,
                                 true))));
-        when(workPlaces.prompt(any())).thenReturn(Optional.of(PROMPT));
+        when(workPlaces.prompt(any())).thenReturn(Optional.of(new WorkPlaceCompositions.Session.Open(PROMPT)));
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(workPlaces.vouches(any())).thenReturn(true);
@@ -218,25 +233,30 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 new MentorReviewDispatch(
                         callSourceRows,
                         attempts,
+                        places,
                         reviewRows,
                         workPlaces,
                         onWork,
                         copies,
-                        new TransactionTemplate(transactions)),
+                        new TransactionTemplate(transactions),
+                        clock,
+                        mock(MentorTeamAttempts.class)),
                 routes,
                 () -> policyRefusal);
         callEnded = gateway.callEnded();
         runner = new MentorReviewRunner(
                 attempts,
-                reviewRows,
+                places,
                 intake,
-                owners,
                 new TransactionTemplate(transactions),
                 workPlaces,
                 gateway.calls(),
                 onWork,
                 new MentorReviewProperties(true),
-                meters);
+                meters,
+                mock(MentorTeamAttempts.class),
+                mock(TeamReviewWork.class),
+                mock(TeamQuestionWork.class));
 
         review = seeds.sealed("MENTOR");
         seeds.event(review, "now()");
@@ -261,7 +281,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(request())
                 .containsEntry("state", "ANSWERED")
                 .containsEntry("end_reason", "REVIEWED")
-                .containsEntry("work_outcome", "NOTHING_TO_SAY");
+                .containsEntry("work_outcome", "NOTHING_TO_SAY")
+                .containsEntry("work_refusal", null);
         var calls = calls(id(attempt));
         assertThat(calls).hasSize(1);
         var call = calls.getFirst();
@@ -270,6 +291,26 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(number(call, "input_tokens")).isEqualTo(120L);
         assertThat(number(call, "output_tokens")).isEqualTo(30L);
         assertThat(refusals()).isEmpty();
+    }
+
+    /**
+     * An answer that the work place refuses settles the request as {@code CHECK_REFUSED}, and the request stores the
+     * step that refused it beside that outcome: a stop must keep its own reason.
+     */
+    @Test
+    void shouldStoreTheStepThatRefusedTheAnswer() throws Exception {
+        upstream.enqueue(answer());
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Refused(
+                        WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED, List.of("PUBLIC_HISTORY_CHANGED")));
+
+        assertThat(runner.run(seeds.account())).isOne();
+
+        assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ANSWERED");
+        assertThat(request())
+                .containsEntry("state", "ANSWERED")
+                .containsEntry("work_outcome", "CHECK_REFUSED")
+                .containsEntry("work_refusal", "PUBLIC_HISTORY_CHANGED");
     }
 
     /**
@@ -380,13 +421,30 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         assertThat(upstream.getRequestCount()).isOne();
         var attempt = attempt();
-        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
+        assertThat(attempt).containsEntry("state", "ENDED").containsEntry("end_reason", "PROVIDER_REFUSED");
         assertThat(number(attempt, "claims")).isOne();
         assertThat(request())
                 .containsEntry("state", "FAILED")
-                .containsEntry("end_reason", "PROVIDER_UNAVAILABLE")
+                .containsEntry("end_reason", "PROVIDER_REFUSED")
                 .containsEntry("work_outcome", "NOT_RUN");
-        assertThat(refusals()).containsExactly(Map.entry("provider_unavailable", 1.0));
+        assertThat(refusals()).containsExactly(Map.entry("provider_refused", 1.0));
+    }
+
+    /** The reason of a refusal comes from Hephaestus's own checks: a provider's server error passes. */
+    @Test
+    void shouldTakeTheReasonOfARefusalFromItsOwnChecks() {
+        upstream.enqueue(new MockResponse.Builder()
+                .code(502)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Hephaestus-Proxy-Refusal", "BUDGET")
+                .body("{}")
+                .build());
+
+        runner.run(seeds.account());
+
+        assertThat(upstream.getRequestCount()).isOne();
+        assertThat(attempt()).containsEntry("state", "LEASED");
+        assertThat(refusals()).containsExactly(Map.entry("passing", 1.0));
     }
 
     /**
@@ -565,11 +623,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         return (UUID) Objects.requireNonNull(row.get("id"), "id");
     }
 
-    /** The refused review calls, by what each became. */
+    /** The refused review calls, by what each became, without the series that still read 0. */
     private Map<String, Double> refusals() {
         var counted = new TreeMap<String, Double>();
-        meters.find(MentorMetrics.REVIEW_CALL_REFUSED)
-                .counters()
+        meters.find(MentorMetrics.REVIEW_CALL_REFUSED).counters().stream()
+                .filter(counter -> counter.count() > 0)
                 .forEach(counter ->
                         counted.put(Objects.requireNonNull(counter.getId().getTag("refusal")), counter.count()));
         return counted;

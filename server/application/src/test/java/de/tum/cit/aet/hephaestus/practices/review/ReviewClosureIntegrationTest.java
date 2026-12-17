@@ -36,6 +36,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -88,7 +90,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getId());
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(source, "b".repeat(64)), null))
                 .when(productItems)
-                .read(ref, Set.of(source), null);
+                .read(ref, Set.of(source), null, null);
         jdbc.update(
                 "INSERT INTO item_event (id,workspace_id,item_id,name,item_version,occurred_at,found_by,state,decided_at)"
                         + " VALUES (?,?,?,'scm.pull_request.synchronized','new-head',?,'WEBHOOK','RECORDED',?)",
@@ -239,7 +241,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 review.getId());
         doReturn(new ProductItemQuery.FingerprintRead(Map.of(source, current), null))
                 .when(productItems)
-                .read(ref, Set.of(source), null);
+                .read(ref, Set.of(source), null, null);
     }
 
     private double ended(String status, String reason) {
@@ -412,6 +414,38 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
         assertClosedWithheld(pending, "CANCELLED");
         assertThat(ended("cancelled", "cancelled")).isEqualTo(before + 1);
+    }
+
+    /**
+     * Settlement closes a review from its already cancelled job. Unknown attribution carries its own reason into the
+     * review. A person-data cancellation keeps its reason on the job and closes the review as cancelled.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "PERSON_ATTRIBUTION_UNKNOWN, CANCELLED/PERSON_ATTRIBUTION_UNKNOWN",
+        "PERSON_DATA_ERASED, CANCELLED/CANCELLED"
+    })
+    void shouldSettleAReviewFromItsJobsRecordedPersonDataCancellation(String cause, String ended) {
+        var pending = admissions.pending(data.scenario(), Instant.now(), null);
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason=?"
+                        + " WHERE id=?",
+                cause,
+                pending.jobId());
+
+        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
+        completion.tick();
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT cancellation_reason FROM review_job WHERE id=?", String.class, pending.jobId()))
+                .isEqualTo(cause);
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE workspace_id=? AND id=?",
+                        String.class,
+                        pending.review().getWorkspaceId(),
+                        pending.review().getId()))
+                .isEqualTo(ended);
     }
 
     @Test

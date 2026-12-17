@@ -23,7 +23,9 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -136,7 +138,7 @@ public class PracticeTrialService {
                 review.getItemVersion(),
                 review.getCreatedAt(),
                 review.getCompletedAt(),
-                member == null ? null : member.getReason(),
+                member == null ? null : ReviewWithholdings.shownToStaff(member.getReason()),
                 candidate == null ? null : outcome(candidate),
                 outcomeRemoved);
     }
@@ -144,8 +146,9 @@ public class PracticeTrialService {
     /**
      * Whether the admin may read what the trial found through an MCP client, which sends what it reads to the admin's
      * own model (ADR 0110, update of 2026-11-16): the admin started the trial, and every person whose work it read
-     * chose Cloud and is not suppressed. For a team's submitted work, the team AI rule permits it instead (ADR 0118,
-     * amendment of 2026-12-09). The people are those the review attributes the item to, as model routing
+     * chose Cloud and is not suppressed. On one person's work, only that person reads it (ADR 0110, update of
+     * 2026-12-15). For a team's submitted work, the team AI rule permits it instead (ADR 0118, amendment of
+     * 2026-12-09). The people are those the review attributes the item to, as model routing
      * reads them. Work attributed to nobody, or to an account that is gone, has no one who chose Cloud. It runs with no
      * transaction: a preference read that finds no account must not mark a surrounding one rollback-only.
      */
@@ -162,22 +165,24 @@ public class PracticeTrialService {
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
         // A team's submitted work is the team's shared work: the team AI rule governs it, not each member's choice.
         if (item.kind().isTeamWork()) return targets.teamRulePermits(workspaceId, trialId);
-        var members = memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, trialId);
-        return !members.isEmpty()
-                && members.stream().allMatch(member -> {
-                    var developer = member.getDetail() == null
-                            ? null
-                            : member.getDetail().get("developerId");
-                    return developer != null
-                            && developer.isIntegralNumber()
-                            && chosenCloud(workspaceId, developer.longValue());
-                });
+        var people = new HashSet<Long>();
+        for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspaceId, trialId)) {
+            var developer =
+                    member.getDetail() == null ? null : member.getDetail().get("developerId");
+            if (developer == null || !developer.isIntegralNumber()) return false;
+            people.add(developer.longValue());
+        }
+        if (people.isEmpty()) return false;
+        // On one person's work, the answer would tell the caller that person's AI choice, which no staff path may
+        // show (ADR 0125 decision 1). Only that person reads it.
+        if (people.size() == 1 && !people.contains(accountId)) return false;
+        return people.stream().allMatch(this::chosenCloud);
     }
 
-    private boolean chosenCloud(long workspaceId, long developerId) {
+    private boolean chosenCloud(long developerId) {
         if (suppression.isAccountSuppressed(developerId)) return false;
         try {
-            return preferences.forDeveloper(workspaceId, developerId).choice() == AiChoice.CLOUD;
+            return preferences.forDeveloper(developerId).choice() == AiChoice.CLOUD;
         } catch (EntityNotFoundException gone) {
             return false;
         }

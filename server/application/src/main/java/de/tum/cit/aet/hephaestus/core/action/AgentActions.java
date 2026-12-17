@@ -3,13 +3,16 @@ package de.tum.cit.aet.hephaestus.core.action;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 
 /** Enqueues effects on the outside world. The executor carries them out after the caller's transaction commits. */
 @Service
@@ -17,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AgentActions {
     private final ActionStore store;
     private final ActionUncertainty uncertainty;
+    private final ActionRestoreWrites restoreWrites;
 
     /**
      * Enqueues the effect in the caller's transaction, if there is one, so it exists exactly when the caller's change
@@ -54,6 +58,12 @@ public class AgentActions {
         store.forgetEnded(workspaceId, keys);
     }
 
+    /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */
+    @Transactional(readOnly = true)
+    public Optional<Long> leaseEpoch(long workspaceId, UUID actionId) {
+        return store.leaseEpoch(workspaceId, actionId);
+    }
+
     /** The actions of a workspace under these keys, by key. */
     @Transactional(readOnly = true)
     public Map<String, LaneAction> byKeys(long workspaceId, Collection<String> idempotencyKeys) {
@@ -86,15 +96,44 @@ public class AgentActions {
         return store.newestWithKeyPrefix(workspaceId, prefix);
     }
 
+    /** {@link #newestWithKeyPrefix} of many owners in one read. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<LaneAction> newestWithKeyPrefixes(long workspaceId, Collection<String> prefixes) {
+        return store.newestWithKeyPrefixes(workspaceId, prefixes);
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<UUID> unresolvedWithKeyPrefix(long workspaceId, String prefix) {
         return uncertainty.unresolvedWithKeyPrefix(workspaceId, prefix);
+    }
+
+    /** The delivery key of the action, which the copies it planned carry in their stored markers. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<String> deliveryKey(long workspaceId, UUID id) {
+        return uncertainty.deliveryKey(workspaceId, id);
     }
 
     /** Records proof or an explicit reconciliation without changing the original outcome. */
     @Transactional
     public boolean resolveUncertainty(long workspaceId, UUID id, UncertaintyResolution resolution) {
         return uncertainty.resolveUncertainty(workspaceId, id, resolution);
+    }
+
+    public record RestoreCopy(
+            String idempotencyKey,
+            ActionState state,
+            boolean started,
+            @Nullable JsonNode payload) {}
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<RestoreCopy> lockCopyForRestore(long workspaceId, UUID id, long accountId) {
+        return restoreWrites.lockCopyForRestore(workspaceId, id, accountId);
+    }
+
+    /** Called under the original copy's action lock while a replacement is queued. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean replaceUnstartedCopy(long workspaceId, UUID id) {
+        return restoreWrites.replaceUnstartedCopy(workspaceId, id);
     }
 
     /** Cancels the lane's actions that have not started, in the caller's transaction. Their adapter is not told. */

@@ -52,7 +52,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 class CodeQualityTest extends HephaestusArchitectureTest {
     private static final Map<String, Integer> CONTRACT_INTERFACE_METHODS =
-            Map.of("de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor", 10);
+            Map.of("de.tum.cit.aet.hephaestus.integration.core.spi.ItemDescriptor", 9);
 
     @Nested
     class GodClassTests {
@@ -112,6 +112,9 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             Set<String> singleJobExceptions = Set.of(
                     // One handler for each SCM event that is an activity fact, each writing that fact the same way.
                     "ActivityEventListener",
+                    // The one store of the outbox: every claim, lease, write fence and settlement of an agent_action
+                    // goes through it.
+                    "ActionStore",
                     // The one lease model of agent work: every transition a caller makes on agent_run goes through it
                     // (docs/contributor/agent-runs.mdx). Only the reaper writes runs on its own, for expired leases and
                     // overdue runs.
@@ -190,6 +193,11 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // Native INSERT ... ON CONFLICT DO NOTHING of a pairing request; each column is a distinct @Param.
                     "HostPairingRepository.insertIfAbsent",
                     "ItemEventRepository.insertUnresolvedIfAbsent",
+                    // Each work-place lease and settle statement binds its scope, attempt and the clock's instant
+                    // individually.
+                    "MentorWorkPlaceRepository.leaseLive",
+                    "MentorWorkPlaceRepository.leaseOrSkip",
+                    "MentorWorkPlaceRepository.settle",
                     "ResultRepository.findReuseCandidate");
 
             ArchCondition<JavaClass> haveMethodsWithLimitedParams =
@@ -443,6 +451,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
                     "MembershipAudit", // MemberRemovalContributor is implemented by project, which is server-only; on
                     // another role no module keeps an admin's removal
+                    "PracticeService", // Only deletion needs TeamReviewSetupService, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged; ProviderTeardown is
@@ -467,6 +476,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "SlackNoticeAdapter", // Account-link blocks exist only while the Slack integration is enabled.
                     "MentorSlackEffectAdapter", // Slack transport and links are optional. A build without the
                     // runtime proof must leave these actions for a replica that can settle them.
+                    "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
+                    // send ends without its adapter, so the queue settles the open command itself
                     "SlackPostAdapter", // Breaks the executor -> its adapters -> this adapter -> projector ->
                     // executor cycle; the projector exists only with Slack (@ConditionalOnProperty)
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
@@ -499,8 +510,15 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // capturable when disabled.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
+                    "MentorEffectProofs", // MentorEvidenceBasis has no implementation yet; an absent port proves no
+                    // answer
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
                     // agent.config lacks PersonalModelAdmission; an absent port admits no route and commits no answer
+                    "TeamDiscussionReader", // TeamQuestionAnswers is the mentor's port; a server without it shows
+                    // no answer state
+                    "TeamQuestionService", // TeamQuestionAnswers is the mentor's port; a server without it stores
+                    // no question
+                    "TeamQuestionWithdrawals", // The same port; a question is still emptied without it
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
                     // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
@@ -508,8 +526,10 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "InstanceLlmSettingsService", // LlmSettingsAudit's sole impl is @ConditionalOnServerRole, but this
                     // service is also consumed by the ungated Workspace{Llm}Service pair
                     // (BYO gate check) which load on every runtime role
-                    "LlmCallPoolService" // Same port as InstanceLlmSettingsService; the ungated
+                    "LlmCallPoolService", // Same port as InstanceLlmSettingsService; the ungated
                     // WorkspaceLlmModelController reads a model's pool on every runtime role
+                    "ReviewHealthService" // ReviewDispatchHolds is agent-runtime only; a server without the agent
+                    // runtime reports the queue stall without its dispatch hold counts
                     );
 
             ArchCondition<JavaField> beJustifiedProvider =

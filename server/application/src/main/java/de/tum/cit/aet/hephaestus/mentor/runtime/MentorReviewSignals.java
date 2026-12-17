@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLogField;
@@ -22,10 +22,10 @@ public class MentorReviewSignals {
         NONE
     }
 
-    private final MentorCounts counts;
+    private final MentorReviewCounts counts;
     private final MentorReviewRepository rows;
 
-    MentorReviewSignals(MentorCounts counts, MentorReviewRepository rows) {
+    MentorReviewSignals(MentorReviewCounts counts, MentorReviewRepository rows) {
         this.counts = counts;
         this.rows = rows;
     }

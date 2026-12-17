@@ -4,8 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.core.action.ActionKind;
 import de.tum.cit.aet.hephaestus.core.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.core.action.AgentActions;
+import de.tum.cit.aet.hephaestus.core.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEvent;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.integration.slack.domain.SlackMonitoredChannel;
@@ -49,5 +51,18 @@ class SlackConsentActionsTest extends BaseUnitTest {
         String providerPost = SlackTs.ofInstant(Instant.parse("2026-11-13T12:00:01Z"));
         assertThat(SlackTs.compare(providerPost, payload.oldestTs())).isPositive();
         assertThat(payload.marker()).isEqualTo(channel.getConsentAnnouncementId());
+    }
+
+    @Test
+    void aRetryKnowsTheKeyThatTheOutboxGaveAnEarlierActivation() {
+        var enqueued = ActionRequest.keyedByIdempotency(
+                ActionKind.SLACK_CONSENT,
+                7L,
+                "lane",
+                SlackConsentAnnouncement.idempotencyKey(7L, 42L),
+                JsonMapper.builder().build().createObjectNode(),
+                new ActionRequest.Options(null, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH)));
+
+        assertThat(SlackConsentAnnouncement.deliveryKey(7L, 42L)).isEqualTo(enqueued.deliveryKey());
     }
 }

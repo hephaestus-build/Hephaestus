@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
+import java.time.Clock;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,26 +20,31 @@ class MentorCallSourceReads implements MentorCallSources {
     private final MentorCallSourceRepository rows;
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence fence;
+    private final Clock clock;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdForCall(UUID attemptId, long leaseEpoch) {
         copies.holdForCapture();
-        var row = rows.source(attemptId, leaseEpoch).orElse(null);
+        var row = rows.source(attemptId, leaseEpoch, clock.instant()).orElse(null);
         if (row == null) return false;
         return switch (OwnerKind.valueOf(row.getOwnerKind())) {
             case PERSONAL ->
                 fence.holdForAccountWrite(
                         Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"));
-            // No team attempt's call is admitted, and no work place's yet.
-            case TEAM, WORK_PLACE -> false;
+            // A work place's attempt reads no person's row: the copy fence is all its call holds.
+            case WORK_PLACE -> true;
+            // A team's call names no account, so the copy fence alone holds an erasure back; one that admits later
+            // selects the row through its review.
+            case TEAM -> true;
         };
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Source> source(UUID attemptId, long leaseEpoch) {
-        return rows.source(attemptId, leaseEpoch).<Source>map(row -> switch (OwnerKind.valueOf(row.getOwnerKind())) {
+        return rows.source(attemptId, leaseEpoch, clock.instant()).<Source>map(row -> switch (OwnerKind.valueOf(
+                row.getOwnerKind())) {
             case PERSONAL ->
                 new Source.Personal(
                         Objects.requireNonNull(row.getAccountId(), "A personal attempt names its account"),

@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The order in which recovery replays journal kinds, and the step arguments that each kind's references give. A kind
@@ -135,18 +136,26 @@ final class RecoveryOrder {
                 .toList();
     }
 
-    /** In the order the journal recorded them, so each workspace ends with its last default project end. */
+    /**
+     * In the order the journal recorded them, workspace and team project facts together, so each workspace and each
+     * team project ends with its last end. A project fact names its team; a workspace fact names none.
+     */
     static List<PersonDataRecovery.WorkEndChange> workEndChanges(List<Replay> replays) {
         return of(replays, TEAM_WORK_END_CHANGED).stream()
                 .map(fact -> Boolean.TRUE.equals(fact.refs().get("cleared"))
-                        ? new PersonDataRecovery.WorkEndChange(id(fact, "workspaceId"), null, null)
+                        ? new PersonDataRecovery.WorkEndChange(id(fact, "workspaceId"), team(fact), null, null)
                         : new PersonDataRecovery.WorkEndChange(
                                 id(fact, "workspaceId"),
+                                team(fact),
                                 LocalDate.ofEpochDay(id(fact, "endsOnDay")),
                                 LocalDate.ofEpochDay(id(fact, "keepUntilDay"))
                                         .atStartOfDay(ZoneOffset.UTC)
                                         .toInstant()))
                 .toList();
+    }
+
+    private static @Nullable UUID team(Replay fact) {
+        return "TEAM_PROJECT".equals(fact.refs().get("endScope")) ? uuid(fact, "teamId") : null;
     }
 
     static List<PersonDataRecovery.TeamRemoval> teamRemovals(List<Replay> replays) {

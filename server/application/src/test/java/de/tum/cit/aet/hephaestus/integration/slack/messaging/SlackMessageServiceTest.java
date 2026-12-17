@@ -486,6 +486,30 @@ class SlackMessageServiceTest extends BaseUnitTest {
         }
     }
 
+    @Test
+    void shouldReadAPageOfChannelMembersWithItsCursor() throws Exception {
+        try (MockWebServer slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(json("{\"ok\":true,\"team_id\":\"T1\"}"));
+            slackApi.enqueue(
+                    json("{\"ok\":true,\"members\":[\"U1\",\"U2\"],\"response_metadata\":{\"next_cursor\":\"c2\"}}"));
+            slackApi.enqueue(json("{\"ok\":false,\"error\":\"channel_not_found\"}"));
+            SlackMessageService local = localService(slackApi, SlackMessageService.NATIVE_CALL_TIMEOUT_MS);
+            try {
+                var page = local.fetchMemberPage(7L, "C1", null, 1000);
+
+                assertThat(page.members()).containsExactly("U1", "U2");
+                assertThat(page.nextCursor()).isEqualTo("c2");
+                assertThatThrownBy(() -> local.fetchMemberPage(7L, "C1", "c2", 1000))
+                        .isInstanceOfSatisfying(
+                                SlackSendException.class,
+                                refused -> assertThat(refused.slackError()).isEqualTo("channel_not_found"));
+            } finally {
+                local.close();
+            }
+        }
+    }
+
     /**
      * A gateway whose own Slack client calls {@code slackApi} with a deadline of {@code callTimeoutMs}. The test closes
      * it.

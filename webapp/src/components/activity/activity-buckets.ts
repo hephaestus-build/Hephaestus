@@ -2,7 +2,14 @@ import { addDays, addMonths, format, isSameYear, max, min } from "date-fns";
 
 import type { ReviewOverview } from "@/api/types.gen";
 import type { PanelState } from "@/components/common/panel-state";
-import { formatDayRange, formatUtcDayRange, formatUtcShortDay } from "@/lib/dates";
+import {
+	formatDayRange,
+	formatUtcDayRange,
+	formatUtcMonth,
+	formatUtcShortDay,
+	formatUtcShortMonth,
+	formatUtcWeekday,
+} from "@/lib/dates";
 
 import type { Noun } from "./activity-kind-defs";
 import {
@@ -123,8 +130,33 @@ export function utcWeekLabel(start: Date, span?: DateSpan): string {
 	return `${formatUtcDayRange(first, last)} (UTC)`;
 }
 
+/** A bucket whose start is UTC midnight, named as {@link bucketLabel} names a local one. */
+export function utcBucketLabel(start: Date, size: BucketSize, span?: DateSpan): string {
+	if (size === "WEEK") {
+		return utcWeekLabel(start, span);
+	}
+	if (size === "DAY") {
+		return `${formatUtcWeekday(start)} (UTC)`;
+	}
+	const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1) - 1);
+	const first = span ? max([start, span.from]) : start;
+	const last = span ? min([end, new Date(span.to.getTime() - 1)]) : end;
+	const whole = first.getTime() === start.getTime() && last.getTime() === end.getTime();
+	return `${whole ? formatUtcMonth(start) : formatUtcDayRange(first, last)} (UTC)`;
+}
+
 export function utcWeekStartLabel(start: Date, nowMs: number): string {
 	const tick = formatUtcShortDay(start);
+	return start.getUTCFullYear() === new Date(nowMs).getUTCFullYear()
+		? tick
+		: `${tick} ${start.getUTCFullYear()}`;
+}
+
+export function utcStartLabel(start: Date, size: BucketSize, nowMs: number): string {
+	if (size !== "MONTH") {
+		return utcWeekStartLabel(start, nowMs);
+	}
+	const tick = formatUtcShortMonth(start);
 	return start.getUTCFullYear() === new Date(nowMs).getUTCFullYear()
 		? tick
 		: `${tick} ${start.getUTCFullYear()}`;
@@ -181,10 +213,15 @@ export function countedWeeksSummary(
  * draws a full-height track — Recharts draws nothing, not even a background, for a zero.
  */
 export function trackRows(
-	rows: readonly { start: number; count: number }[],
-): { start: number; count: number; rest: number }[] {
-	const top = Math.max(1, ...rows.map((row) => row.count));
-	return rows.map((row) => ({ ...row, rest: top - row.count }));
+	rows: readonly { start: number; count: number | null }[],
+): { start: number; count: number; rest: number; withheld: boolean }[] {
+	const top = Math.max(1, ...rows.map((row) => row.count ?? 0));
+	return rows.map(({ start, count }) =>
+		// A withheld bucket draws no track, so it reads as a gap and never as zero.
+		count === null
+			? { start, count: 0, rest: 0, withheld: true }
+			: { start, count, rest: top - count, withheld: false },
+	);
 }
 
 /** One chart row per week: its start, and its count. */

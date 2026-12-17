@@ -216,9 +216,8 @@ management:
                 "[hikaricp.connections.acquire]": 1ms,5ms,10ms,50ms,100ms,500ms,1s,5s,10s,30s
         web:
             server:
-                # The API has more route templates than Boot's default 100. The integration test
-                # checks this bounded budget against registered mappings and rejects raw URI tags.
-                max-uri-tags: 384
+                # Leave room for framework tags and new routes beyond the 376 registered URI templates.
+                max-uri-tags: 448
     tracing:
         # Raw prompts never enter span attributes.
         sampling:
@@ -462,6 +461,19 @@ hephaestus:
             host-code-entry:
                 capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_CODE_ENTRY_CAPACITY:30}
                 period: ${HEPHAESTUS_RATE_LIMIT_HOST_CODE_ENTRY_PERIOD:1m}
+            # An editor host's redemption, refresh and logout — keyed by client IP, IPv6 by its /64 (ADR 0175).
+            # A host polls its redemption every 5 seconds, so the default carries ten hosts that pair at once.
+            host-session:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_CAPACITY:120}
+                period: ${HEPHAESTUS_RATE_LIMIT_HOST_SESSION_PERIOD:1m}
+            # An editor host's previews and submissions of team work — keyed by the session's account (ADR 0175)
+            host-submission:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_SUBMISSION_CAPACITY:60}
+                period: ${HEPHAESTUS_RATE_LIMIT_HOST_SUBMISSION_PERIOD:10m}
+            # An editor host's reads of a review and of its team's items, which a plugin polls — keyed by the session's account
+            host-review-read:
+                capacity: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_CAPACITY:120}
+                period: ${HEPHAESTUS_RATE_LIMIT_HOST_REVIEW_READ_PERIOD:1m}
 
     host-url: ${APPLICATION_HOST_URL:http://localhost:${WEBAPP_PORT:4200}}
 
@@ -539,6 +551,12 @@ hephaestus:
     # The workspace MCP endpoint (core.mcp.McpProperties, ADR 0110). Off until an operator turns it on.
     mcp:
         enabled: ${HEPHAESTUS_MCP_ENABLED:false}
+
+    # The mentor takes up the sealed reviews that chose it, such as a project team's (MentorReviewProperties). Off until
+    # an operator turns it on. docs/admin/practice-review-operations.mdx.
+    mentor:
+        review:
+            enabled: ${HEPHAESTUS_MENTOR_REVIEW_ENABLED:false}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # EMAIL — sender identity for the notification module (notification.email.EmailProperties).

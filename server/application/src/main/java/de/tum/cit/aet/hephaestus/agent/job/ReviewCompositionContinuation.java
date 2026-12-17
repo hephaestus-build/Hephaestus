@@ -3,13 +3,13 @@ package de.tum.cit.aet.hephaestus.agent.job;
 import de.tum.cit.aet.hephaestus.agent.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agent.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.agent.context.JobEvidenceFiles;
-import de.tum.cit.aet.hephaestus.agent.context.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.agent.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.agent.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.agent.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.agent.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentStore;
 import java.io.Serial;
@@ -188,9 +188,7 @@ public class ReviewCompositionContinuation {
 
     /** One custody check for restoration and for the exact trace of the same retained inputs. */
     void requireCustody(ReviewJob job, Custody basis) {
-        if (!receipts.vouchesForOriginalCopy(
-                basis.copyId(), job.getId(), job.getWorkspaceId(), basis.admissionAttempt()))
-            throw new InputsUnavailableException("The original capture was erased", true);
+        requireVouching(job, basis.copyId(), basis.admissionAttempt(), "The original capture");
         String admitted = basis.admissionDigest();
         if (!ResultAdmissionService.isAdmitted(job)
                 || admitted == null
@@ -201,12 +199,20 @@ public class ReviewCompositionContinuation {
             throw gone("The original capture no longer permits composition");
         }
         for (var copy : basis.copies())
-            if (!receipts.vouchesForOriginalCopy(
+            requireVouching(
+                    job,
                     UUID.fromString(copy.path("copyId").asString()),
-                    job.getId(),
-                    job.getWorkspaceId(),
-                    copy.path("attempt").asInt()))
-                throw new InputsUnavailableException("A staged capture was erased", true);
+                    copy.path("attempt").asInt(),
+                    "A staged capture");
+    }
+
+    /** A receipt that no longer vouches reports an erasure only when an erasure took it. */
+    private void requireVouching(ReviewJob job, UUID copyId, int attempt, String capture) {
+        switch (receipts.originalCopy(copyId, job.getId(), job.getWorkspaceId(), attempt)) {
+            case VOUCHES -> {}
+            case ERASED -> throw new InputsUnavailableException(capture + " was erased", true);
+            case GONE -> throw gone(capture + " no longer vouches for the retained inputs");
+        }
     }
 
     /**
@@ -237,11 +243,20 @@ public class ReviewCompositionContinuation {
     }
 
     /**
-     * Ends what an ended attempt kept for its composition: a repair whose retries are spent stops, a pending repair
-     * resumes and keeps the inputs, and otherwise the inputs go unless their tool trace is still read.
+     * Releases what an ended attempt kept for its composition. An unconfirmed or provider-unavailable composition
+     * cannot resume. After other outcomes a pending repair may resume, and a readable tool trace retains the inputs.
      */
     @Transactional
     public void forget(ReviewJob job) {
+        var output = job.getOutput();
+        if (job.compositionUnrecorded()
+                || (output != null
+                        && RefusalOutcome.PROVIDER_UNAVAILABLE
+                                .name()
+                                .equals(output.path("outcome").asString()))) {
+            bases.deleteForJob(job.getWorkspaceId(), job.getId());
+            return;
+        }
         // A stopped repair is not pending; reading it again here would see the row from before the stop's update.
         if (job.spentAttempts() > capacity.reviewRetries())
             repairs.stop(job.getWorkspaceId(), job.getReviewId(), "RETRIES_EXHAUSTED");

@@ -14,18 +14,18 @@ const team: TeamProjectJoinView = {
 	disclosures: [
 		"JOINING_MAKES_YOU_A_WORKSPACE_MEMBER",
 		"TEAM_HISTORY_IS_SHARED",
-		"COURSE_AI_RULE",
+		"TEAM_AI_RULE",
 		"PERSONAL_CONVERSATIONS_STAY_PRIVATE",
 	],
 };
 
 /** A parent that answers Join the way a route does: the outcome replaces the preview, and its button with it. */
-function JoinFlow({ outcome }: { outcome: "joined" | "refused" }) {
+function JoinFlow({ outcome }: { outcome: "joined" | "refused" | "reopen" }) {
 	const [state, setState] = useState<TeamProjectJoinState>({
 		status: "preview",
 		team,
 		onJoin: () => {
-			setState(outcome === "joined" ? { status: "joined", team } : { status: "refused" });
+			setState(outcome === "joined" ? { status: "joined", team } : { status: outcome });
 		},
 	});
 	return <TeamProjectJoinPage state={state} />;
@@ -51,6 +51,11 @@ export const Preview = meta.story({
 		await expect(canvas.getByText(/The team AI rule sets the AI/u)).toBeVisible();
 		await expect(canvas.getByText(/applies to your own conversations only/u)).toBeVisible();
 		await expect(canvas.getByText(/stays in the team’s reviews/u)).toBeVisible();
+		// Only the person presses Join, so a browser assistant says what it does (ADR 0170 decision 3).
+		await expect(canvas.getByRole("button", { name: "Join" })).toHaveAttribute(
+			"data-agent-confirm",
+			"Joins you to Team Lighthouse in Practice Lab.",
+		);
 		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
 		if (args.state.status === "preview") {
 			await expect(args.state.onJoin).toHaveBeenCalledOnce();
@@ -138,14 +143,29 @@ export const Joined = meta.story({
 });
 
 /**
- * Every link that leads nowhere looks the same: a link without its token, an unknown, expired or
- * revoked token, or a team that the person cannot join.
+ * The server refused the link, and every refusal looks the same: an unknown, expired or revoked token,
+ * or a team that the person cannot join.
  */
 export const Refused = meta.story({
 	args: { state: { status: "refused" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This link does not work")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Join" })).toBeNull();
+	},
+});
+
+/**
+ * This tab holds no usable token for this arrival, so the link itself may still work: the page asks for the
+ * link again and claims nothing about it, and nothing about a join.
+ */
+export const Reopen = meta.story({
+	args: { state: { status: "reopen" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Open the link again")).toBeVisible();
+		await expect(canvas.getByText(/does not hold the join link/u)).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "Join" })).toBeNull();
+		await expect(canvas.queryByText("This link does not work")).toBeNull();
+		await expect(canvas.queryByText(/You joined/u)).toBeNull();
 	},
 });
 
@@ -251,6 +271,16 @@ export const RefusedAfterJoinMovesFocus = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
 		await expect(canvas.getByRole("heading", { name: "Join a team project" })).toHaveFocus();
+	},
+});
+
+/** The preview gives way to the request to open the link again: the same move of focus. */
+export const ReopenAfterPreviewMovesFocus = meta.story({
+	render: () => <JoinFlow outcome="reopen" />,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Join" }));
+		await expect(canvas.getByRole("heading", { name: "Join a team project" })).toHaveFocus();
+		await expect(canvas.getByText("Open the link again")).toBeVisible();
 	},
 });
 

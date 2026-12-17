@@ -14,6 +14,7 @@ public final class CoreMetrics {
     public static final String APPLICATION_BUILD_INFO = "application.build.info";
     public static final String AUTHORITY_REFUSED = "authority.refused";
     public static final String AUTH_AUDIT_WRITE_FAILED = "auth.audit.write_failed";
+    public static final String AUTH_CLIENT_ROTATION_GRACE = "auth.client_session.rotation_grace";
     public static final String AUTH_ISSUED_JWT_PRUNED = "auth.issued_jwt.pruned";
     public static final String AUTH_LOGIN = "auth.login";
     public static final String AUTH_RATELIMIT_BACKEND_ERROR = "auth.ratelimit.backend_error";

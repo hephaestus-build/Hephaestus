@@ -1,4 +1,5 @@
-import { expect, screen, waitFor } from "storybook/test";
+import type { ComponentProps } from "react";
+import { expect, fn, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import {
@@ -8,7 +9,20 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { changeSourceInput } from "@/stories/change-source-input";
+import { contrastRatio } from "@/stories/contrast";
 import { expectSettledVisible } from "@/stories/overlay";
+
+/** The first painted background behind `element`: the colour its outline is seen against. */
+function groundOf(element: Element) {
+	for (let node = element.parentElement; node !== null; node = node.parentElement) {
+		const color = getComputedStyle(node).backgroundColor;
+		if (color !== "transparent" && color !== "rgba(0, 0, 0, 0)") {
+			return color;
+		}
+	}
+	throw new Error("Nothing behind the element has a background.");
+}
 
 /** The spinner is decoration, hidden from assistive technology, so no query by role finds it. */
 const SPINNER = '[data-slot="spinner"]';
@@ -16,11 +30,17 @@ const SPINNER = '[data-slot="spinner"]';
 const ITEMS = [
 	{ value: "propose", label: "Propose" },
 	{ value: "deliver", label: "Deliver" },
-];
+] as const;
 
-function ModeSelect({ pending }: { pending?: boolean }) {
+function ModeSelect({
+	pending,
+	onValueChange,
+}: {
+	pending?: boolean;
+	onValueChange?: ComponentProps<typeof Select<"propose" | "deliver">>["onValueChange"];
+}) {
 	return (
-		<Select items={ITEMS} defaultValue="propose">
+		<Select items={ITEMS} defaultValue="propose" onValueChange={onValueChange}>
 			<SelectTrigger aria-label="Feedback mode" pending={pending}>
 				<SelectValue />
 			</SelectTrigger>
@@ -37,6 +57,7 @@ const meta = preview.meta({
 	component: ModeSelect,
 	parameters: { layout: "padded" },
 	tags: ["autodocs"],
+	args: { onValueChange: fn() },
 });
 
 export const Default = meta.story();
@@ -51,4 +72,42 @@ export const Pending = meta.story({
 		await userEvent.click(trigger);
 		await expectSettledVisible(await screen.findByRole("option", { name: "Deliver" }));
 	},
+});
+
+/** A choice made from the keyboard says so: the caller gets UI SDK's change details with the value. */
+export const KeyboardChoiceSaysSo = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const { user, keyboardSource } = changeSourceInput(userEvent);
+		canvas.getByRole("combobox", { name: "Feedback mode" }).focus();
+		await user.keyboard("{Enter}");
+		await expectSettledVisible(await screen.findByRole("option", { name: "Deliver" }));
+		await user.keyboard("{ArrowDown}{Enter}");
+		await expect(args.onValueChange).toHaveBeenLastCalledWith(
+			"deliver",
+			expect.objectContaining({ source: keyboardSource }),
+		);
+	},
+});
+
+/**
+ * A keyboard user finds the highlighted option by its outline: the fill alone is too faint.
+ * WCAG 1.4.11 asks 3:1 against the list.
+ */
+export const KeyboardHighlight = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		canvas.getByRole("combobox", { name: "Feedback mode" }).focus();
+		await userEvent.keyboard("{Enter}");
+		const option = await screen.findByRole("option", { name: "Deliver" });
+		await expectSettledVisible(option);
+		await userEvent.keyboard("{ArrowDown}");
+		await waitFor(async () => expect(option).toHaveAttribute("data-highlighted"));
+		const outline = getComputedStyle(option);
+		await expect(outline.outlineStyle).toBe("solid");
+		await expect(contrastRatio(outline.outlineColor, groundOf(option))).toBeGreaterThanOrEqual(3);
+	},
+});
+
+export const KeyboardHighlightDark = meta.story({
+	...KeyboardHighlight.input,
+	globals: { theme: "dark" },
 });

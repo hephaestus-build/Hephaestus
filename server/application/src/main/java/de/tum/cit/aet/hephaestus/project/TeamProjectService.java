@@ -26,7 +26,9 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -48,10 +50,15 @@ public class TeamProjectService {
     /** What joining a team means for every person, in the order the page states it. */
     private static final List<TeamProjectDisclosure> TEAM_DISCLOSURES = List.of(
             TeamProjectDisclosure.TEAM_HISTORY_IS_SHARED,
-            TeamProjectDisclosure.COURSE_AI_RULE,
+            TeamProjectDisclosure.TEAM_AI_RULE,
             TeamProjectDisclosure.PERSONAL_CONVERSATIONS_STAY_PRIVATE);
 
     private static final SecureRandom RANDOM = new SecureRandom();
+    /**
+     * The form of {@link #newToken}. A token of another form gets the join's one refusal before the slug is read: a 400
+     * would answer a personal space's join route otherwise than a workspace that does not exist.
+     */
+    private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
 
     private final ProjectTeamRepository teams;
     private final ProjectTeamMemberRepository members;
@@ -175,18 +182,21 @@ public class TeamProjectService {
         requireTeamMentoring(workspaceId);
         boolean onlyMembers = workspaceMemberships.membersFollowProviderRoster(workspaceId);
         return links.findOfTeam(workspaceId, teamId)
-                .map(link -> new TeamProjectJoinLinkDTO(link.token(), link.createdAt(), onlyMembers))
+                .map(link -> link.toDTO(onlyMembers))
                 .orElseThrow(() -> new EntityNotFoundException("join link", teamId.toString()));
     }
 
     /** A made or found join link, and whether this call made it. */
     public record MadeLink(TeamProjectJoinLinkDTO link, boolean created) {}
 
-    /** Makes the team's join link, or answers the one it has: a repeated call changes nothing. */
+    /**
+     * Makes the team's join link, or answers the one that works: a repeated call changes nothing. An expired link is
+     * replaced by a new one.
+     */
     public MadeLink createJoinLink(long workspaceId, UUID teamId) {
         holdForChange(workspaceId);
         var team = standingTeam(workspaceId, teamId);
-        boolean created = links.insertIfAbsent(workspaceId, teamId, newToken()) == 1;
+        boolean created = links.insertUnlessLive(workspaceId, teamId, newToken()) == 1;
         var link = links.findOfTeam(workspaceId, teamId).orElseThrow();
         if (created) {
             int count = memberCount(workspaceId, teamId);
@@ -198,7 +208,7 @@ public class TeamProjectService {
                     new TeamProjectAuditSnapshot(team.getName(), count, link.createdAt())));
         }
         boolean onlyMembers = workspaceMemberships.membersFollowProviderRoster(workspaceId);
-        return new MadeLink(new TeamProjectJoinLinkDTO(link.token(), link.createdAt(), onlyMembers), created);
+        return new MadeLink(link.toDTO(onlyMembers), created);
     }
 
     /** Ends the team's join link at commit. A join that holds the link finishes first. */
@@ -206,7 +216,8 @@ public class TeamProjectService {
         holdForChange(workspaceId);
         var team = standingTeam(workspaceId, teamId);
         var link = links.findOfTeam(workspaceId, teamId);
-        if (link.isEmpty() || links.deleteOfTeam(workspaceId, teamId) == 0) return;
+        // An expired link goes too, but ending it changes nothing that anyone can do.
+        if (links.deleteOfTeam(workspaceId, teamId) == 0 || link.isEmpty()) return;
         int count = memberCount(workspaceId, teamId);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.TEAM_PROJECT,
@@ -223,7 +234,8 @@ public class TeamProjectService {
      * removed after the link was made gets the refusal too. The caller's account is checked at the join.
      */
     @Transactional(readOnly = true)
-    public TeamProjectJoinPreviewDTO previewJoin(String workspaceSlug, long accountId, String token) {
+    public TeamProjectJoinPreviewDTO previewJoin(String workspaceSlug, long accountId, @Nullable String token) {
+        if (token == null || !TOKEN.matcher(token).matches()) throw joinRefused();
         long workspaceId = workspaceIdOf(workspaceSlug);
         var workspace = workspaces
                 .findById(workspaceId)
@@ -248,7 +260,8 @@ public class TeamProjectService {
      * from a provider roster, because the next sync would remove them again. A person whom an admin removed from the
      * workspace or from the team is refused through every link that existed at the removal.
      */
-    public TeamProjectJoinDTO join(String workspaceSlug, long accountId, String token) {
+    public TeamProjectJoinDTO join(String workspaceSlug, long accountId, @Nullable String token) {
+        if (token == null || !TOKEN.matcher(token).matches()) throw joinRefused();
         long workspaceId = workspaceIdOf(workspaceSlug);
         // The workspace row is read only after its lock: an earlier read in this transaction would answer from the
         // persistence context, and miss a setting that was turned off while the join waited.

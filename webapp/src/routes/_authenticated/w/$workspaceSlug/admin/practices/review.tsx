@@ -73,6 +73,7 @@ import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
+import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
 import { useEveryPage } from "@/runtime/tanstack-query/use-every-page";
@@ -128,7 +129,7 @@ function ReviewRoute() {
 					<ReviewReadinessAction
 						readiness={readiness}
 						workspaceSlug={workspaceSlug}
-						isOwner={role === "OWNER"}
+						isOwner={hasMinimumWorkspaceRole(role, "OWNER")}
 						onReviewSettings
 					/>
 				)

@@ -24,6 +24,7 @@ import {
 	devSummary,
 	drillLayer,
 	forwardedPort,
+	gatewayApi,
 	heldChecks,
 	trustSteps,
 	mergeSecret,
@@ -1392,6 +1393,11 @@ await test("the team proof's row 9 allows Slack reads and fails on any other cal
 		undefined,
 	);
 	assert.equal(
+		slackWriteChecks([slackCall("conversations.history"), slackCall("conversations.members")])[0]
+			?.failure,
+		undefined,
+	);
+	assert.equal(
 		slackWriteChecks([slackCall("users.info"), slackCall("chat.postMessage")])[0]?.failure,
 		"chat.postMessage",
 	);
@@ -1471,31 +1477,38 @@ await test("the team proof runs LIVE passes only with all four live options", ()
 	assert.throws(() => livePass({ ...live, "live-model": "a model; rm" }), /model id/u);
 });
 
-await test("the team proof reads the live key only from a file that its owner alone can read", async () => {
-	const directory = mkdtempSync(path.join(tmpdir(), "heph-live-key-"));
-	const key = "sk-team-proof-test-0123456789";
-	try {
-		const file = path.join(directory, "key");
-		writeFileSync(file, `${key}\n`, { mode: 0o600 });
-		assert.equal(await readLiveKey(file), key);
-		const shared = path.join(directory, "shared");
-		writeFileSync(shared, key, { mode: 0o640 });
-		await assert.rejects(readLiveKey(shared), (error: Error) => {
-			assert.match(error.message, /0600/u);
-			assert.doesNotMatch(error.message, new RegExp(key, "u"));
-			return true;
-		});
-		const two = path.join(directory, "two");
-		writeFileSync(two, `${key}\n${key}\n`, { mode: 0o600 });
-		await assert.rejects(readLiveKey(two), (error: Error) => {
-			assert.match(error.message, /one key on one line/u);
-			assert.doesNotMatch(error.message, new RegExp(key, "u"));
-			return true;
-		});
-	} finally {
-		rmSync(directory, { recursive: true, force: true });
-	}
-});
+// Windows reports every file as mode 0666, and the team proof runs only on Linux and macOS hosts.
+const posixModes = process.platform === "win32" ? "Windows has no POSIX file modes" : false;
+
+await test(
+	"the team proof reads the live key only from a file that its owner alone can read",
+	{ skip: posixModes },
+	async () => {
+		const directory = mkdtempSync(path.join(tmpdir(), "heph-live-key-"));
+		const key = "sk-team-proof-test-0123456789";
+		try {
+			const file = path.join(directory, "key");
+			writeFileSync(file, `${key}\n`, { mode: 0o600 });
+			assert.equal(await readLiveKey(file), key);
+			const shared = path.join(directory, "shared");
+			writeFileSync(shared, key, { mode: 0o640 });
+			await assert.rejects(readLiveKey(shared), (error: Error) => {
+				assert.match(error.message, /0600/u);
+				assert.doesNotMatch(error.message, new RegExp(key, "u"));
+				return true;
+			});
+			const two = path.join(directory, "two");
+			writeFileSync(two, `${key}\n${key}\n`, { mode: 0o600 });
+			await assert.rejects(readLiveKey(two), (error: Error) => {
+				assert.match(error.message, /one key on one line/u);
+				assert.doesNotMatch(error.message, new RegExp(key, "u"));
+				return true;
+			});
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	},
+);
 
 await test("every journey reads its model at TEAM_PROOF_MODEL: the replay fake in REPLAY, the forwarder in LIVE", () => {
 	const shared = { TEAM_PROOF_API: "http://127.0.0.1:1/api", TEAM_PROOF_WORKSPACE: "lf-proof" };
@@ -1566,4 +1579,85 @@ await test("every pass of the team proof must run the first pass's images", () =
 		sameImageChecks(first, other)[0]?.failure,
 		"-docker.io/server@sha256:aa, +docker.io/server@sha256:ff",
 	);
+});
+
+/**
+ * A kubectl stand-in for the Gateway API definitions. `k3s` says whether the API server reports a k3s
+ * version; the definitions become Established after `pending` failed waits. It records each call.
+ */
+function gatewayKubectl(
+	k3s: boolean,
+	pending: number,
+): { calls: () => string[]; restore: () => void } {
+	const directory = mkdtempSync(path.join(tmpdir(), "fake-kubectl-"));
+	const log = path.join(directory, "calls");
+	const script = path.join(directory, "kubectl.mjs");
+	writeFileSync(log, "");
+	writeFileSync(
+		script,
+		`import { appendFileSync, readFileSync } from "node:fs";
+const call = process.argv.slice(2).join(" ");
+appendFileSync(${JSON.stringify(log)}, call + "\\n");
+if (call === "get --raw /version") {
+	process.stdout.write(${JSON.stringify(JSON.stringify({ gitVersion: k3s ? "v1.37.3+k3s1" : "v1.37.3" }))});
+	process.exit(0);
+}
+if (call.startsWith("wait ")) {
+	const waits = readFileSync(${JSON.stringify(log)}, "utf8").split("\\n").filter((line) => line.startsWith("wait ")).length;
+	process.exit(waits > ${pending} ? 0 : 1);
+}
+if (call === "get crd -o name") {
+	process.stdout.write("customresourcedefinition.apiextensions.k8s.io/httproutes.gateway.networking.k8s.io\\n");
+	process.exit(0);
+}
+process.exit(1);
+`,
+	);
+	const restore = useKubectl([process.execPath, script]);
+	return {
+		calls: () =>
+			readFileSync(log, "utf8")
+				.split("\n")
+				.filter((line) => line !== ""),
+		restore: () => {
+			restore();
+			rmSync(directory, { recursive: true, force: true });
+		},
+	};
+}
+
+await test("on k3s the Gateway API definitions wait for k3s's own chart and nothing is applied", async () => {
+	const fake = gatewayKubectl(true, 2);
+	try {
+		await gatewayApi(tmpdir(), 0);
+		const calls = fake.calls();
+		assert.equal(
+			calls.filter((call) => call.startsWith("wait --for=condition=Established")).length,
+			3,
+		);
+		assert.ok(!calls.some((call) => call.startsWith("apply")), calls.join("\n"));
+		assert.ok(!calls.includes("get crd -o name"), calls.join("\n"));
+	} finally {
+		fake.restore();
+	}
+});
+
+await test("k3s's chart that never establishes the definitions stops the install with its name", async () => {
+	const fake = gatewayKubectl(true, 100);
+	try {
+		await assert.rejects(gatewayApi(tmpdir(), 0), /gateway-api-crd/u);
+		assert.ok(!fake.calls().some((call) => call.startsWith("apply")));
+	} finally {
+		fake.restore();
+	}
+});
+
+await test("on a cluster other than k3s, definitions that it already has stay as they are", async () => {
+	const fake = gatewayKubectl(false, 0);
+	try {
+		await gatewayApi(tmpdir(), 0);
+		assert.deepEqual(fake.calls(), ["get --raw /version", "get crd -o name"]);
+	} finally {
+		fake.restore();
+	}
 });

@@ -584,7 +584,8 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                 head,
                 base,
                 null,
-                null);
+                null,
+                /* sameItemOnly= */ false);
         long pullRequestId = Objects.requireNonNull(pullRequests
                 .findByRepositoryIdAndNumber(repository.getId(), 1)
                 .orElseThrow()

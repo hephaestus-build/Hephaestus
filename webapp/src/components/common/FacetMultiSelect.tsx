@@ -1,3 +1,4 @@
+import type { ChangeDetails } from "@ui-sdk/core";
 import { ChevronsUpDownIcon, type LucideIcon, PlusCircleIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -55,7 +56,11 @@ export interface FacetMultiSelectProps<TValue extends string | number> {
 	title: string;
 	options: FacetOption<TValue>[];
 	selected: readonly TValue[];
-	onChange: (values: TValue[]) => void;
+	/**
+	 * `details` is UI SDK's: its `source` says how the change came, and `cancel()` refuses it. The
+	 * Clear button is no UI SDK change, so it sends none.
+	 */
+	onChange: (values: TValue[], details?: ChangeDetails) => void;
 	variant?: "toolbar" | "field";
 	id?: string;
 	disabled?: boolean;
@@ -98,7 +103,12 @@ export function FacetMultiSelect<TValue extends string | number>({
 			items={options}
 			value={selectedOptions}
 			isItemEqualToValue={(option, value) => option.value === value.value}
-			onValueChange={(next: FacetOption<TValue>[]) => onChange(next.map((option) => option.value))}
+			onValueChange={(next: FacetOption<TValue>[], details) =>
+				onChange(
+					next.map((option) => option.value),
+					details,
+				)
+			}
 			itemToSearchText={(option) =>
 				hasText(option.description) ? `${option.label} ${option.description}` : option.label
 			}

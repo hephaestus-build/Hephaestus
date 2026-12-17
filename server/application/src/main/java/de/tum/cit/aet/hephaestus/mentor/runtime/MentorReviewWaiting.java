@@ -2,9 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts.Stage;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts.Stage;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLogEvent;
 import java.util.List;
@@ -30,9 +29,9 @@ class MentorReviewWaiting {
     private static final MentoringLog LOG = MentoringLog.of(MentorReviewWaiting.class);
 
     private final MentorReviewWaitingRepository rows;
-    private final MentorCounts counts;
+    private final MentorReviewCounts counts;
 
-    MentorReviewWaiting(MentorReviewWaitingRepository rows, MentorCounts counts) {
+    MentorReviewWaiting(MentorReviewWaitingRepository rows, MentorReviewCounts counts) {
         this.rows = rows;
         this.counts = counts;
     }
@@ -46,7 +45,7 @@ class MentorReviewWaiting {
             counts.waiting(Stage.EVENT, event);
             counts.waiting(Stage.ATTEMPT, attempt);
         } catch (RuntimeException failure) {
-            counts.increment(MentorCount.REVIEW_WAITING_READ_FAILED);
+            counts.waitingReadFailed();
             LOG.warn(MentoringLogEvent.REVIEW_WAITING_READ_FAILED, failure);
         }
     }

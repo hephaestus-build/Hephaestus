@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IntegrationCoreConnectionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.integration.core.handler.ProviderEvent;
+import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.workspace.AccountType;
 import de.tum.cit.aet.hephaestus.workspace.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspace.Workspace;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,6 +57,12 @@ class ConsumerDeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private ProviderEventConsumer consumer;
+
+    @Autowired
+    private ProviderEventConsumerProperties properties;
 
     private Workspace workspace;
     private Workspace other;
@@ -306,6 +314,37 @@ class ConsumerDeadLetterIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, named, entityOnly))
                 .containsExactly(entityOnly);
+    }
+
+    @Test
+    void shouldEraseTheInstallationEventsThatNameThePerson() {
+        long provider = Objects.requireNonNull(ensureGitHubProvider().getId());
+        long named = dead(null, "named", "{\"sender\":{\"login\":\"erased\",\"id\":4712}}");
+        long otherUser = dead(null, "other", "{\"sender\":{\"login\":\"kept\",\"id\":47120}}");
+        var scope = new PersonScope(null, List.of(new PersonIdentity(provider, "4712", null)), List.of());
+        var events = store("provider_event");
+
+        var selected = events.select(scope);
+        transactions.executeWithoutResult(status -> events.erase(selected, scope));
+
+        assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, named, otherUser))
+                .containsExactly(otherUser);
+    }
+
+    @Test
+    void shouldDeleteAnInstallationDeadLetterAfterItsRetention() {
+        long expired = dead(null, "expired");
+        long kept = dead(null, "kept");
+        jdbc.update(
+                "UPDATE provider_event SET ended_at = now() - CAST(? AS interval) WHERE id = ?",
+                properties.deadRetention().plus(Duration.ofDays(1)).toSeconds() + " seconds",
+                expired);
+
+        ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
+        consumer.deleteEnded();
+
+        assertThat(jdbc.queryForList("SELECT id FROM provider_event WHERE id IN (?, ?)", Long.class, expired, kept))
+                .containsExactly(kept);
     }
 
     private PersonDataContributor store(String name) {

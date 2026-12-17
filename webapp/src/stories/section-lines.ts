@@ -121,8 +121,24 @@ export async function expectSectionsFold(root: HTMLElement, user: FoldUser) {
 		await expect(button).toHaveAttribute("aria-expanded", "false");
 		await expect(content).toHaveAttribute("hidden");
 		button.focus();
+		const before = focusOf(button);
 		await user.keyboard("{Enter}");
-		await expect(button).toHaveAttribute("aria-expanded", "true");
+		await expect(
+			button,
+			`Enter did not open "${heading?.textContent ?? ""}". Before Enter: ${before}. After: ${focusOf(button)}.`,
+		).toHaveAttribute("aria-expanded", "true");
 		await expect(content).not.toHaveAttribute("hidden");
 	}
+}
+
+/** Where focus is, for a fold that a key press did not open: the press goes to the focused element. */
+function focusOf(button: HTMLButtonElement): string {
+	const active = document.activeElement;
+	const name =
+		active === null
+			? "none"
+			: `${active.tagName.toLowerCase()} "${active.textContent.slice(0, 40)}"`;
+	return `the button is ${button.isConnected ? "in" : "not in"} the page, ${
+		active === button ? "it has focus" : `focus is on ${name}`
+	}, and the document ${document.hasFocus() ? "has" : "does not have"} focus`;
 }

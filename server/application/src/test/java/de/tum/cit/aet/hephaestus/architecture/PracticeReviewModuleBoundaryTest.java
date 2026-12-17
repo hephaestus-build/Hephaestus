@@ -50,6 +50,20 @@ class PracticeReviewModuleBoundaryTest {
     }
 
     @Test
+    void shouldKeepAdmissionAndFeedbackTextIndependentOfAgentJobs() {
+        noClasses()
+                .that()
+                .resideInAnyPackage(
+                        BASE_PACKAGE + ".practices.review.admission..", BASE_PACKAGE + ".practices.feedback.text..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(BASE_PACKAGE + ".agent..")
+                .because(
+                        "the runtime supplies evidence and owns the attempt, while practices decides what a result means")
+                .check(classes);
+    }
+
+    @Test
     void shouldKeepProductProofIndependentOfRetainedJobs() {
         noClasses()
                 .that()

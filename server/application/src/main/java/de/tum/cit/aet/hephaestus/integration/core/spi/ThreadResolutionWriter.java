@@ -22,6 +22,11 @@ public interface ThreadResolutionWriter {
      */
     ThreadChange resolveThread(FeedbackTarget target, CopyReceipt copy, boolean resolved, String actor);
 
+    /** Reads the state of the thread of an owned note. Null when the state cannot be proved. */
+    default @Nullable Boolean readResolved(FeedbackTarget target, CopyReceipt copy) {
+        return null;
+    }
+
     /**
      * Whether Hephaestus may reopen a thread that it resolved here. Only when the provider can tell the thread event of
      * Hephaestus's own reopen from a person's: otherwise its own write would hand the thread to people.

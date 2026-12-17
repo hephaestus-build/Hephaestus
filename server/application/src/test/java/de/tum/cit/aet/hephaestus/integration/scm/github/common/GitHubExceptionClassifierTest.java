@@ -43,7 +43,10 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.ClientResponseField;
+import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.mock.http.client.MockClientHttpRequest;
@@ -558,7 +561,7 @@ class GitHubExceptionClassifierTest {
                 assertNotNull(result);
                 assertThat(result.message()).doesNotContain("Provider detail");
             });
-            assertThat(logged).anyMatch(line -> line.contains("message=Provider detail_") && line.length() < 1200);
+            assertThat(logged).anyMatch(line -> line.contains("errors=1") && !line.contains("Provider detail"));
             assertThat(logged).noneMatch(line -> line.contains("TAIL_CANARY") || line.contains("\n"));
         }
 
@@ -569,11 +572,7 @@ class GitHubExceptionClassifierTest {
                     Arguments.of(httpFailure(429), Category.RATE_LIMITED, "HTTP 429"),
                     Arguments.of(
                             new IOException("read private-io-canary"), Category.RETRYABLE, "IO error: IOException"),
-                    Arguments.of(
-                            new FieldAccessException(
-                                    "Could not resolve to a User with the login of 'private-login-canary'."),
-                            Category.NOT_FOUND,
-                            "GraphQL resource not found"),
+                    Arguments.of(missingField(), Category.NOT_FOUND, "GraphQL NOT_FOUND"),
                     Arguments.of(
                             new RuntimeException(new DataIntegrityViolationException(
                                     "Detail: Key (email)=(private-email-canary@example.test) already exists.")),
@@ -676,13 +675,15 @@ class GitHubExceptionClassifierTest {
         }
     }
 
-    /** The classifier matches Spring GraphQL's exception by simple name. */
-    static class FieldAccessException extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-
-        FieldAccessException(String message) {
-            super(message);
-        }
+    private static FieldAccessException missingField() {
+        var response = mock(ClientGraphQlResponse.class);
+        var field = mock(ClientResponseField.class);
+        var error = mock(ResponseError.class);
+        when(error.getExtensions()).thenReturn(Map.of("code", "NOT_FOUND"));
+        when(error.getMessage()).thenReturn("Could not resolve 'private-resource-canary'");
+        when(response.getErrors()).thenReturn(List.of(error));
+        when(field.getErrors()).thenReturn(List.of(error));
+        return new FieldAccessException(mock(ClientGraphQlRequest.class), response, field);
     }
 
     // Helper methods for creating test exceptions

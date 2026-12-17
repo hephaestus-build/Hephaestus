@@ -5,8 +5,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
 import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 class MentorReviewWaitingTest {
     private final MentorReviewWaitingRepository rows = mock(MentorReviewWaitingRepository.class);
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    private final MentorReviewWaiting waiting = new MentorReviewWaiting(rows, new MentorCounts(registry));
+    private final MentorReviewWaiting waiting = new MentorReviewWaiting(rows, new MentorReviewCounts(registry));
 
     @Test
     void shouldReportNoValueBeforeTheFirstRead() {

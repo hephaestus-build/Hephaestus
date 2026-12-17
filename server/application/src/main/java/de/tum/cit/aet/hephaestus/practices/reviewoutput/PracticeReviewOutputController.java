@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewProblemDetailD
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewResultDTO;
 import de.tum.cit.aet.hephaestus.practices.reviewoutput.dto.ReviewResultDetailDTO;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultSort;
-import de.tum.cit.aet.hephaestus.workspace.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspace.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspace.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspace.context.WorkspaceScopedController;
@@ -48,7 +48,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 @WorkspaceScopedController
 @TeamOnly
 @RequestMapping("/practices/reviews")
-@RequireAtLeastWorkspaceAdmin
+@RequireWorkspaceAdminMembership
 @RequiredArgsConstructor
 @Validated
 public class PracticeReviewOutputController {
@@ -171,6 +171,7 @@ public class PracticeReviewOutputController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @Operation(operationId = "getReviewLineage", summary = "Trace an item, review, result, problem or feedback")
     public ReviewLineageDTO lineage(WorkspaceContext ws, @Valid @ParameterObject ReviewLineageFilterParams filter) {
-        return lineage.graph(ws.id(), filter);
+        return lineage.graph(
+                ws.id(), filter, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 }

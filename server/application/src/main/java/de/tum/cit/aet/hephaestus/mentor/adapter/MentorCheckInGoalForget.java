@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** A goal Forget deletes the check-ins about the goal, and their occurrences go with them. */
+/** A goal Forget deletes the check-ins about the goal. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor

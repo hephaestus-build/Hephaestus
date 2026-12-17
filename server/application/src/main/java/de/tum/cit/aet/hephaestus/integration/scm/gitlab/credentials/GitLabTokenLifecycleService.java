@@ -125,7 +125,7 @@ public class GitLabTokenLifecycleService {
         TokenInfo inspected = null;
         RotatedToken completed = null;
         try {
-            var info = rotationClient.getTokenInfo(check.credentials());
+            var info = rotationClient.probe(check.credentials());
             inspected = info;
             expiring = isExpiring(info.expiresAt(), today, threshold);
             RotatedToken rotated = null;

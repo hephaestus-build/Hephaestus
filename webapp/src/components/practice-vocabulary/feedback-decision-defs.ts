@@ -8,6 +8,7 @@ export type FeedbackDecisionAction = FeedbackDecision["action"];
 export type FeedbackDecisionReason = NonNullable<FeedbackDecision["reasonCode"]>;
 
 // Decisions append to history; withdrawal and restoration cannot erase a posted copy.
+// Approve and Reject are history only: Approve first has ended, but stored decisions still show.
 export const FEEDBACK_DECISION_DEFS: StatusDefs<FeedbackDecisionAction> = {
 	APPROVE: {
 		label: "Approved",
@@ -46,17 +47,6 @@ const FEEDBACK_DECISION_REASON_LABELS: Record<FeedbackDecisionReason, string> = 
 	INAPPROPRIATE_LOCATION: "Wrong place for this feedback",
 	OTHER: "Something else",
 };
-
-export const FEEDBACK_DECISION_REASONS = (
-	[
-		"INCORRECT",
-		"MISSING_CONTEXT",
-		"UNHELPFUL",
-		"DUPLICATE",
-		"INAPPROPRIATE_LOCATION",
-		"OTHER",
-	] as const satisfies readonly FeedbackDecisionReason[]
-).map((value) => ({ value, label: FEEDBACK_DECISION_REASON_LABELS[value] }));
 
 export function feedbackDecisionReasonLabel(reason: FeedbackDecisionReason): string {
 	return FEEDBACK_DECISION_REASON_LABELS[reason];

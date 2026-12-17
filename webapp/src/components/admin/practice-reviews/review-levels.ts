@@ -43,7 +43,6 @@ export const PRACTICE_REVIEWS_SEARCH_DEFAULTS = rangeFilterSchema.parse({});
 
 export const practiceReviewsSearchSchema = rangeFilterSchema.extend({
 	...detailStackSchema(LEVEL_KINDS).shape,
-	queue: z.literal("approvals").optional().catch(undefined),
 });
 
 export type PracticeReviewsSearch = z.infer<typeof practiceReviewsSearchSchema>;

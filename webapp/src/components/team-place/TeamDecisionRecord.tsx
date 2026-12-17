@@ -18,7 +18,10 @@ function recordedLine(decision: TeamDecisionData): string {
 	const by = decision.decidedBy.former
 		? "a former member"
 		: (decision.decidedBy.displayName ?? "a former member");
-	return `Recorded by ${by} · ${formatDateTime(decision.decidedAt)} · version ${decision.versionSequence}`;
+	const recorded = `Recorded by ${by} · ${formatDateTime(decision.decidedAt)}`;
+	return decision.versionSequence === undefined
+		? recorded
+		: `${recorded} · version ${decision.versionSequence}`;
 }
 
 function Note({ note }: { note?: string }) {

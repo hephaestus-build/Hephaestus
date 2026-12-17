@@ -58,7 +58,7 @@ public class TeamReviewOutputController {
                             schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "410",
-            description = "Evidence no longer available: the work that the review read ended",
+            description = "Evidence no longer available: the work that the review read ended or is withheld",
             content =
                     @Content(
                             mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.agent.proxy.dto;
 
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.practices.review.admission.RuntimeNonResultDTO;
+import de.tum.cit.aet.hephaestus.practices.review.admission.SubmittedResultDTO;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Objects;

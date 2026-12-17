@@ -23,9 +23,11 @@ import de.tum.cit.aet.hephaestus.account.spi.KeptGoals;
 import de.tum.cit.aet.hephaestus.core.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.relationship.MentoringEventMetrics;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.relationship.MentoringLogEvent;
@@ -229,8 +231,9 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         }
     };
 
-    /** Only the typed owners bind metrics, with labels from closed codes. */
-    private static final List<Class<?>> METER_OWNERS = List.of(MentoringEventMetrics.class, MentorCounts.class);
+    /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */
+    private static final List<Class<?>> METER_OWNERS =
+            List.of(MentoringEventMetrics.class, MentorCounts.class, MentorReviewCounts.class);
 
     private static boolean emitterDependency(JavaClass owner, JavaClass target) {
         var targetPackage = target.getPackageName();
@@ -301,9 +304,10 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
         checkEmitterInputs(
-                classes.get(MentorCounts.class),
-                MentorCount.class,
-                MentorCounts.Stage.class,
+                classes.get(MentorCounts.class), MentorCount.class, WorkPlaceCompositions.CheckRefusal.class);
+        checkEmitterInputs(
+                classes.get(MentorReviewCounts.class),
+                MentorReviewCounts.Stage.class,
                 MentorEvent.Reason.class,
                 MentorRequest.State.class,
                 MentorRequest.EndReason.class,

@@ -14,7 +14,7 @@ import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/p
 export const OVERVIEW = "/w/acme/admin/practices/reviews/overview";
 
 /** The range: nothing queued or running, so nothing polls. */
-export const rangeOverview: ReviewOverview = {
+export const rangeOverview = {
 	...practiceReviewOverview,
 	reviews: { complete: 80, partial: 0, failed: 5, cancelled: 0, running: 0, queued: 0 },
 	feedback: {
@@ -26,7 +26,7 @@ export const rangeOverview: ReviewOverview = {
 		rejected: 3,
 		replaced: 20,
 	},
-};
+} satisfies ReviewOverview;
 
 /** Fourteen waiting, the oldest for 42 minutes. */
 function longWaitQueue(): ReviewQueue {

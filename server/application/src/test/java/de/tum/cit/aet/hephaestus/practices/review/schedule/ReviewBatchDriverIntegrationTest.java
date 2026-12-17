@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.integration.core.framework.ScanScopesFixtures;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
@@ -97,7 +98,8 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 properties,
                 clock,
                 reviews,
-                spend);
+                spend,
+                ScanScopesFixtures.repositories());
         driver.tick();
 
         var continued = batches.findById(batch.getId()).orElseThrow();

@@ -112,7 +112,7 @@ export function PublicPersonSummary({
 								<BucketBars
 									rows={contributionWeekRows(row.weeks, span)}
 									bucket="WEEK"
-									utcWeeks
+									utc
 									span={span}
 									name="Contributions"
 									fill={ACTIVITY_TONES.accent.fill}

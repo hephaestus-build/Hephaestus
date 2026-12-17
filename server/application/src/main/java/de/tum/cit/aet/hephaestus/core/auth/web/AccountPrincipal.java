@@ -1,0 +1,22 @@
+package de.tum.cit.aet.hephaestus.core.auth.web;
+
+import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
+
+/**
+ * A principal that is not the app session's {@code Jwt} but acts for one account, such as an editor host's session.
+ * It names the account and nothing else: it holds no roles and is never an app session, so it never reads as an
+ * instance admin.
+ */
+@NamedInterface("current-account")
+public interface AccountPrincipal {
+    long accountId();
+
+    /**
+     * The workspace that the request's authenticator verified for this account, or null when it verified none. The
+     * workspace filter keeps it: a slug that no longer names this workspace is no redirect for such a request.
+     */
+    default @Nullable Long verifiedWorkspaceId() {
+        return null;
+    }
+}

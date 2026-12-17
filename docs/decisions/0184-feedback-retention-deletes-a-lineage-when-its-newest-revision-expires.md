@@ -46,13 +46,20 @@ Four designs that keep per-revision retention failed review: each row delete rea
    A lineage waits while any of its rows has an unresolved provider copy, or a send or thread action that has not ended.
 5. **A lineage closes to quiet edits once its oldest revision passes the cutoff.**
    A review may then not quietly edit any revision of it, and posts new feedback instead, which starts a new lineage.
-   Three points enforce it:
-   - the edit check of result admission (`ResultAdmissionService.java:448`);
-   - the edit check of `FeedbackRepairService.java:207`;
-   - send admission (`FeedbackSendTransactions.java:147`), which refuses an unsent edit into a closed lineage, so that edit falls back to new feedback.
+   A revision whose predecessor was deleted, by retention or by an erasure, has lost its oldest date, so its lineage is closed.
+   Two points enforce it:
+   - the edit check, `FeedbackRepairService.revision`, which the composer's check and publication and result admission's repair use;
+   - send admission, `FeedbackOwnCopyEditor.edit` and `FeedbackSendTransactions.admit`.
+     They withhold each write that has not started with the reason `LINEAGE_CLOSED`. A later review then posts new feedback.
+     When the send ends, it also withholds for this reason each copy that no provider holds, also a copy that failed, so no retry writes it.
 
    A replay of an edit that was already accepted is no new edit, and rule 5 does not refuse it.
-   So the oldest revision's text is kept for at most one retention period plus the edit window, and the edit window is at most one retention period.
+   A write that started before the cutoff is not refused, because the provider can hold it. Its receipt is recorded when it confirms.
+   While Silent Mode is off, that confirmation takes at most about 64 minutes of retries.
+   The send has 8 attempts. It rereads after 30 s, or after a backoff of 30 s that doubles up to a cap of 1 h.
+   Add the time that Silent Mode stays on. Time while the server is down is not counted.
+   So the oldest revision's text is kept for at most one retention period, plus the edit window, plus this confirmation time.
+   The edit window is at most one retention period.
    A custody hold (rule 4) is outside this bound: deleting then would lose track of a copy outside Hephaestus.
 6. **An erasure stays immediate.**
    An erasure that selects any revision selects its whole lineage at once, whatever the dates.

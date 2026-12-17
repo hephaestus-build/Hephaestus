@@ -16,9 +16,11 @@ import de.tum.cit.aet.hephaestus.core.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.workspace.spi.MemberAiPreferences;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
@@ -84,8 +86,13 @@ public class ConversationAdmission {
     }
 
     private ConversationRefusal refusalWithoutModel(long workspaceId, long accountId) {
-        MemberAiPreferences.Decision decision = memberAiPreferences.forDeveloper(workspaceId, accountId);
-        if (decision.choice() == AiChoice.NO_AI) return ConversationRefusal.NO_AI;
-        return decision.permitsAi() ? ConversationRefusal.UNAVAILABLE : ConversationRefusal.CHOICE_REQUIRED;
+        AiChoice choice = memberAiPreferences.forDeveloper(accountId).choice();
+        if (choice == AiChoice.NO_AI) return ConversationRefusal.NO_AI;
+        // Asking for a choice helps only where a conversation model is ready.
+        if (choice == null
+                && memberAiRouting.choiceExcludesEveryReadyModel(
+                        workspaceId, ModelPurpose.CONVERSATION, List.<@Nullable Long>of(accountId)))
+            return ConversationRefusal.CHOICE_REQUIRED;
+        return ConversationRefusal.UNAVAILABLE;
     }
 }

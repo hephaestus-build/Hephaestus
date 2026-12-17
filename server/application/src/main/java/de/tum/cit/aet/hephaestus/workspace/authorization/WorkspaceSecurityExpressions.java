@@ -59,6 +59,16 @@ public class WorkspaceSecurityExpressions {
     }
 
     /**
+     * Like {@link #isAdmin()}, but only an admin or owner membership counts, not instance-admin elevation. Use in SpEL
+     * through {@link RequireWorkspaceAdminMembership}.
+     *
+     * @return true if the caller holds an admin or owner membership of the workspace
+     */
+    public boolean isAdminWithoutElevation() {
+        return accessService.isAdminWithoutElevation();
+    }
+
+    /**
      * Check if user has permission to manage the specified role. OWNER can manage all roles, ADMIN
      * can manage ADMIN and MEMBER. Can be used in
      * SpEL: @PreAuthorize("@workspaceSecure.canManageRole(#role)")

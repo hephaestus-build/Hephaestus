@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1796281967066-1" author="hephaestus">
+        <comment>The proof of a mentor effect binds the effect's owner before it reads the effect: two narrow functions name that owner by the effect's id or by the id of the outbox action that carries it. Ids only. No data moves.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- The outbox hands the transport an effect id, and its end hands the settlement an action id. Row-level security hides
+-- an effect until its owner is bound, so these name the owner first. They return ids and the owner kind, nothing else.
+CREATE FUNCTION public.mentor_effect_owner(effect uuid)
+    RETURNS TABLE (effect_id uuid, account_id bigint, owner_kind text, team_id uuid, workspace_id bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT e.id, e.account_id, e.owner_kind, e.team_id, e.workspace_id FROM public.mentor_effect e WHERE e.id = $1
+    $$;
+ALTER FUNCTION public.mentor_effect_owner(uuid) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_effect_owner(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_effect_owner(uuid) TO hephaestus_app;
+
+CREATE FUNCTION public.mentor_effect_action_owner(action uuid)
+    RETURNS TABLE (effect_id uuid, account_id bigint, owner_kind text, team_id uuid, workspace_id bigint)
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+        SELECT e.id, e.account_id, e.owner_kind, e.team_id, e.workspace_id
+          FROM public.mentor_effect e WHERE e.action_id = $1
+    $$;
+ALTER FUNCTION public.mentor_effect_action_owner(uuid) OWNER TO hephaestus_owner;
+REVOKE ALL ON FUNCTION public.mentor_effect_action_owner(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mentor_effect_action_owner(uuid) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP FUNCTION public.mentor_effect_action_owner(uuid);
+DROP FUNCTION public.mentor_effect_owner(uuid);
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

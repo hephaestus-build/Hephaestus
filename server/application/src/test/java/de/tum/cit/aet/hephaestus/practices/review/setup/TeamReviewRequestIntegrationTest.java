@@ -177,7 +177,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         alice = member();
         bob = member();
         practiceId = practice();
-        setup = offered(team, practiceId);
+        setup = offered(team, List.of(practiceId));
     }
 
     @Test
@@ -198,6 +198,20 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("setup_id", setup)
                 .containsEntry("origin", "REQUEST")
                 .containsEntry("requested_by_id", alice);
+    }
+
+    @Test
+    void shouldReviewOneSubmittedVersionAgainstAllFiveOfferedPractices() {
+        var ids = List.of(practiceId, practice(), practice(), practice(), practice());
+        setup = offered(team, ids);
+        var version = submit(alice);
+
+        UUID review = requested(alice, version);
+
+        assertThat(requested(bob, version)).isEqualTo(review);
+        assertThat(reviewPractices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspace(), review))
+                .extracting(row -> row.getPracticeId())
+                .containsExactlyElementsOf(ids);
     }
 
     @Test
@@ -355,7 +369,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAnswerNotFoundForAStaleSetupAfterANewOffer() {
         var version = submit(alice);
-        offered(team, practice());
+        offered(team, List.of(practice()));
 
         request(alice, team, version.versionId(), setup)
                 .expectStatus()
@@ -549,11 +563,11 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         return problem.get("status") + " " + problem.get("title") + " " + problem.get("detail");
     }
 
-    private UUID offered(UUID target, long practiceId) {
+    private UUID offered(UUID target, List<Long> practiceIds) {
         var created = client.post()
                 .uri(OFFER, course.workspace().getWorkspaceSlug(), target)
                 .headers(headers -> headers.setBearerAuth(admin))
-                .bodyValue(Map.of("practiceId", practiceId, "requestKey", UUID.randomUUID()))
+                .bodyValue(Map.of("practiceIds", practiceIds, "requestKey", UUID.randomUUID()))
                 .exchange()
                 .expectStatus()
                 .isCreated();
@@ -692,7 +706,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                 id,
                 workspace(),
                 name);
-        offered(id, practice());
+        offered(id, List.of(practice()));
         return id;
     }
 

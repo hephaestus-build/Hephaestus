@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import type { ChangelogSnapshot } from "./check-changelog-immutability.ts";
+import { type ChangelogSnapshot, LEGACY_OWNER_POLICIES } from "./check-changelog-immutability.ts";
 import {
 	changelogProblems,
 	focusedTests,
@@ -95,6 +95,25 @@ void test("a server change compiles the tests and runs Spotless, PMD and the arc
 	}
 });
 
+void test("a controller, the spec or the registry runs the API operation classification before the push", async () => {
+	const gate = "gate:api-operation-classification";
+	const tasks = await loadTasks();
+	for (const file of [
+		"server/application/src/main/java/de/tum/cit/aet/hephaestus/account/AccountController.java",
+		"server/openapi.yaml",
+		"server/public-api-operations.json",
+	]) {
+		assert.ok(pushTasks([file]).includes(gate), file);
+	}
+	assert.match(
+		commandsOf(tasks[gate]).join("\n"),
+		/node scripts\/check-api-operation-classification\.ts/u,
+	);
+	assert.ok(leafTasks(tasks, "affected:server").includes(gate));
+	// Build → Generated API runs the check against the regenerated spec, so ci:server skips it.
+	assert.ok(!leafTasks(tasks, "ci:server").includes(gate));
+});
+
 /**
  * The gates that `check:affected` runs for a scope and the hook does not, each with its reason. Every
  * other gate of `affected:<scope>` is in the hook's list for that scope.
@@ -105,6 +124,7 @@ const notInHook: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 			"A complete Node suite. The hook runs the changed and companion test files; PR CI runs the suite.",
 		"test:agents":
 			"A complete agent-runtime suite. The hook runs the changed spec files; PR CI runs the suite.",
+		"test:evals": "The evals package's complete suite. PR CI runs it.",
 	},
 	server: {
 		"gate:server":
@@ -407,6 +427,28 @@ async function fixture() {
 		});
 	return { directory, git, run, calls };
 }
+
+void test("the hook skips Java tasks for a staged Unicode webapp path", async () => {
+	const f = await fixture();
+	try {
+		f.git("config", "core.quotePath", "true");
+		const changed = "webapp/src/café.ts";
+		await mkdir(path.join(f.directory, "webapp/src"), { recursive: true });
+		await writeFile(path.join(f.directory, changed), "export const feature = 1;\n");
+		f.git("add", "--", changed);
+		const result = f.run();
+		assert.equal(result.status, 0, result.stdout + result.stderr);
+		const calls = await readFile(f.calls, "utf8");
+		assert.ok(calls.includes(JSON.stringify(["run", "gate:webapp"])));
+		const javaTasks = ["check:push:server", "test:server:selection"];
+		assert.deepEqual(
+			javaTasks.filter((task) => calls.includes(JSON.stringify(["run", task]))),
+			[],
+		);
+	} finally {
+		await rm(f.directory, { recursive: true, force: true });
+	}
+});
 
 void test("a selected failing test blocks the push after static checks, with one worker", async () => {
 	const f = await fixture();
@@ -1010,6 +1052,7 @@ void test("a push that touches a changelog runs the changelog guard of CI, and a
 	assert.match(changelogProblems([added], "base", read).join("\n"), /without a rollback/u);
 	assert.deepEqual(reads, ["base", "HEAD"]);
 	assert.notDeepEqual(changelogProblems([master], "base", read), []);
+	assert.notDeepEqual(changelogProblems([LEGACY_OWNER_POLICIES], "base", read), []);
 	reads.length = 0;
 	assert.deepEqual(
 		changelogProblems(["server/application/src/main/java/A.java", "docs/a.mdx"], "base", read),

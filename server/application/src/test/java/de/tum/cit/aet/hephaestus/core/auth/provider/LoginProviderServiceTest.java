@@ -34,10 +34,13 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -134,6 +137,34 @@ class LoginProviderServiceTest extends BaseUnitTest {
                 "client-secret",
                 scopes,
                 null);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldNotWriteFigmaProvidersFromASeedOrAdminRequest(CapturedOutput output) {
+        var type = LoginProvider.ProviderType.FIGMA;
+        var seed = new AuthProperties.LoginProviderSeed(type, "https://figma.example", "client", "secret", "Figma");
+        var providers = service(Map.of("figma", seed));
+        providers.seedFromEnvOnStartup();
+        assertThat(output).contains("FIGMA is not available in this version").doesNotContain("base URL");
+        assertThatThrownBy(() -> providers.create(new LoginProviderService.Draft(
+                        "figma", type, "Figma", seed.baseUrl(), "client", "secret", "read", null)))
+                .isInstanceOf(ResponseStatusException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void refusesToEnableAStoredFigmaProvider() {
+        var provider = new LoginProvider();
+        provider.setType(LoginProvider.ProviderType.FIGMA);
+        provider.setEnabled(false);
+        when(repository.findByRegistrationIdForUpdate("figma")).thenReturn(Optional.of(provider));
+        assertThatThrownBy(() -> adminService()
+                        .update("figma", new LoginProviderService.Patch(null, null, null, null, null, true, null)))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("unavailable");
+        assertThat(provider.isEnabled()).isFalse();
+        verify(repository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -419,6 +450,47 @@ class LoginProviderServiceTest extends BaseUnitTest {
                         ResponseStatusException.class,
                         refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
         assertThat(oidc.getBaseUrl()).isEqualTo("https://login.example.org/realms/school");
+        verify(repository, never()).saveAndFlush(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sub", "at_hash", "sid", "name", "nickname", "phone_number", "updated_at"})
+    void shouldRefuseAnIdentifierClaimThatTheProviderDoesNotOwnForThePerson(String claim) {
+        assertThatIdentifierClaimIsRefused(LoginProvider.ProviderType.OIDC, claim);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = LoginProvider.ProviderType.class, mode = EnumSource.Mode.EXCLUDE, names = "OIDC")
+    void shouldRefuseAnIdentifierClaimOnAProviderThatIsNotOpenIdConnect(LoginProvider.ProviderType type) {
+        assertThatIdentifierClaimIsRefused(type, "uid");
+    }
+
+    private void assertThatIdentifierClaimIsRefused(LoginProvider.ProviderType type, String claim) {
+        var provider = new LoginProvider();
+        provider.setRegistrationId("school");
+        provider.setType(type);
+        provider.setBaseUrl("https://login.example.org/realms/school");
+        when(repository.findByRegistrationIdForUpdate("school")).thenReturn(Optional.of(provider));
+
+        assertThatThrownBy(() -> adminService()
+                        .update("school", new LoginProviderService.Patch(null, null, null, null, null, null, claim)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
+        assertThatThrownBy(() -> adminService()
+                        .create(new LoginProviderService.Draft(
+                                "school-2",
+                                type,
+                                "School Login",
+                                "https://login.example.org/realms/school",
+                                "client-id",
+                                "client-secret",
+                                null,
+                                claim)))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode().value()).isEqualTo(422));
+        assertThat(provider.getIdentifierClaim()).isNull();
         verify(repository, never()).saveAndFlush(any());
     }
 

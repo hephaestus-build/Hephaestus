@@ -201,6 +201,7 @@ public class LoginProviderService implements SystemSecretOwner {
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
+        if (Boolean.TRUE.equals(patch.enabled())) requireAvailable(provider.getType());
         // Field NAMES only — this list goes into the audit trail, so it must stay free of values.
         List<String> changed = new ArrayList<>();
         if (patch.displayName() != null && !patch.displayName().isBlank()) {
@@ -329,6 +330,13 @@ public class LoginProviderService implements SystemSecretOwner {
             if (!seed.configured()) {
                 return;
             }
+            if (!seed.type().available()) {
+                log.error(
+                        "auth.login-provider: skipping seed '{}' because {} is not available in this version",
+                        id,
+                        seed.type());
+                return;
+            }
             if (!id.matches("^[a-z][a-z0-9-]{1,62}$")) {
                 log.error(
                         "auth.login-provider: NOT seeding '{}' — invalid"
@@ -431,8 +439,14 @@ public class LoginProviderService implements SystemSecretOwner {
         return saved;
     }
 
+    private static void requireAvailable(LoginProvider.ProviderType type) {
+        if (!type.available())
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This provider is unavailable.");
+    }
+
     // GitHub login endpoints are fixed to github.com; self-hosted GitLab and Outline origins require SSRF validation.
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
+        requireAvailable(type);
         if (type == LoginProvider.ProviderType.GITHUB) {
             return GITHUB_COM;
         }
@@ -470,8 +484,9 @@ public class LoginProviderService implements SystemSecretOwner {
     }
 
     private boolean isApproved(LoginProvider provider) {
-        return (provider.getType() != LoginProvider.ProviderType.OUTLINE
-                || outlineOriginPolicy.allows(provider.getBaseUrl()));
+        return provider.getType().available()
+                && (provider.getType() != LoginProvider.ProviderType.OUTLINE
+                        || outlineOriginPolicy.allows(provider.getBaseUrl()));
     }
 
     private static String resolveScopes(LoginProvider.ProviderType type, @Nullable String scopes) {
@@ -484,6 +499,8 @@ public class LoginProviderService implements SystemSecretOwner {
             case SLACK -> SLACK_SCOPES;
             case OUTLINE -> OUTLINE_SCOPES;
             case OIDC -> OIDC_SCOPES;
+            case FIGMA ->
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This provider is unavailable.");
         };
     }
 
@@ -539,10 +556,44 @@ public class LoginProviderService implements SystemSecretOwner {
 
     /**
      * Claims that never name a team placement (J5): the subject is the account key and never crosses clients, email is
-     * never a key, and the registered ID token claims describe the token, not the person.
+     * never a key, the registered ID token claims describe the token, not the person, and people can often edit the
+     * profile claims of OpenID Connect Core § 5.1 at the provider. {@code preferred_username} stays allowed, because
+     * some providers carry the identifier there and own it.
      */
     private static final Set<String> RESERVED_IDENTIFIER_CLAIMS = Set.of(
-            "sub", "email", "email_verified", "iss", "aud", "exp", "iat", "auth_time", "nonce", "acr", "amr", "azp");
+            "sub",
+            "email",
+            "email_verified",
+            "iss",
+            "aud",
+            "exp",
+            "nbf",
+            "iat",
+            "jti",
+            "sid",
+            "auth_time",
+            "nonce",
+            "acr",
+            "amr",
+            "azp",
+            "at_hash",
+            "c_hash",
+            "name",
+            "given_name",
+            "family_name",
+            "middle_name",
+            "nickname",
+            "profile",
+            "picture",
+            "website",
+            "gender",
+            "birthdate",
+            "zoneinfo",
+            "locale",
+            "phone_number",
+            "phone_number_verified",
+            "address",
+            "updated_at");
 
     private static @Nullable String validateIdentifierClaim(LoginProvider.ProviderType type, @Nullable String claim) {
         if (claim == null) {
@@ -563,8 +614,8 @@ public class LoginProviderService implements SystemSecretOwner {
         if (RESERVED_IDENTIFIER_CLAIMS.contains(claim)) {
             throw new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
-                    "Choose a claim that names the person at this provider, such as uid. The subject, the email and the"
-                            + " token's own claims cannot identify a team placement.");
+                    "Choose a claim that only this provider can set, such as uid. The subject, the email, the profile"
+                            + " claims and the token's own claims cannot identify a team placement.");
         }
         return claim;
     }

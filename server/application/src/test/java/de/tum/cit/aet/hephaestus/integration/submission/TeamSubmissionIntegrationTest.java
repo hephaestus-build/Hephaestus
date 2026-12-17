@@ -52,15 +52,18 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
+import org.aopalliance.intercept.MethodInterceptor;
 import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -74,6 +77,9 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private TeamSubmissions submissions;
+
+    @Autowired
+    private TeamSubmissionRepository submissionRows;
 
     @Autowired
     private SubmittedVersions versions;
@@ -688,6 +694,65 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldLeaveRestrictedItemsOutOfTheSubmissionList() {
+        var restricted = submit(student, null, "figma-v1.json");
+        var readable = submit(classmate, null, "figma-v1.json");
+        assertThat(submissions.items(sender(classmate)))
+                .extracting(TeamSubmissions.Item::itemId)
+                .contains(restricted.itemId(), readable.itemId());
+
+        jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", student);
+
+        var listed = submissions.items(sender(classmate));
+        assertThat(listed)
+                .extracting(TeamSubmissions.Item::itemId, TeamSubmissions.Item::title)
+                .contains(tuple(readable.itemId(), "Cup return"));
+        assertThat(listed).extracting(TeamSubmissions.Item::itemId).doesNotContain(restricted.itemId());
+    }
+
+    @Test
+    void shouldOmitASelectedVersionWithdrawnBeforeItsSubmittersRestrictionLifts() {
+        var selected = submit(student, null, "figma-v1.json");
+        var readable = submit(classmate, null, "figma-v1.json");
+        UUID restriction = eraseIdentity(student);
+        var write = new TransactionTemplate(Objects.requireNonNull(transactions.getTransactionManager()));
+        write.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        // Let the real list query capture the old title, then commit both changes before attribution reads.
+        MethodInterceptor afterList = call -> {
+            var result = call.proceed();
+            if (call.getMethod().getName().equals("findItems")) {
+                write.executeWithoutResult(status -> assertThat(jdbc.update(
+                                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL"
+                                        + " WHERE workspace_id = ? AND id = ?",
+                                id(course),
+                                selected.versionId()))
+                        .isOne());
+                write.executeWithoutResult(
+                        status -> assertThat(jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction))
+                                .isOne());
+            }
+            return result;
+        };
+        var repositoryProxy = (Advised) submissionRows;
+        repositoryProxy.addAdvice(0, afterList);
+        try {
+            var listed = submissions.items(sender(classmate));
+            assertThat(listed)
+                    .extracting(TeamSubmissions.Item::itemId, TeamSubmissions.Item::title)
+                    .contains(tuple(readable.itemId(), "Cup return"));
+            assertThat(listed).extracting(TeamSubmissions.Item::newestVersionId).doesNotContain(selected.versionId());
+        } finally {
+            repositoryProxy.removeAdvice(afterList);
+        }
+        assertThat(jdbc.queryForObject(
+                        "SELECT state FROM team_item_version WHERE workspace_id = ? AND id = ?",
+                        String.class,
+                        id(course),
+                        selected.versionId()))
+                .isEqualTo("WITHDRAWN");
+    }
+
+    @Test
     void shouldRemoveTheRecordThatReviewsNameWhenItsItemOrTeamIsRemoved() {
         var removedItem = submit(student, null, "figma-v1.json");
         UUID otherTeam = team(course, student);
@@ -754,6 +819,40 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                         id(course),
                         student))
                 .isZero();
+    }
+
+    @Test
+    void shouldRefuseASubmissionThatWaitedAtTheWorkspaceForItsAuthorsLeave() throws Exception {
+        long workspaceId = id(course);
+        var leaving = HeldTransaction.holdIn(transactions, jdbc, () -> memberships.leave(workspaceId, student));
+        var requestKey = UUID.randomUUID();
+
+        var submitting = CompletableFuture.supplyAsync(() -> submissions.submit(
+                sender(student), CaptureRoute.PLUGIN_CAPTURE, draft(null, "figma-v1.json"), requestKey));
+        leaving.commitAfter(
+                submitting,
+                () -> assertThat(leaving.blockedStatements())
+                        .anySatisfy(statement -> assertThat(statement)
+                                .containsIgnoringCase("from workspace")
+                                .containsIgnoringCase("for share")));
+
+        assertThatThrownBy(() -> submitting.get(20, TimeUnit.SECONDS))
+                .cause()
+                .isInstanceOfSatisfying(
+                        TeamSubmissionRefusedException.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(Reason.UNAVAILABLE));
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM team_item_version WHERE workspace_id = ? AND request_key = ?",
+                        UUID.class,
+                        workspaceId,
+                        requestKey))
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT left_at IS NOT NULL FROM membership WHERE workspace_id = ? AND account_id = ?",
+                        Boolean.class,
+                        workspaceId,
+                        student))
+                .isTrue();
     }
 
     /** The work stays with the team; the erasure takes the person's name and note from it. */
@@ -950,7 +1049,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A permanent control on the account's linked identity, as an erasure of that person leaves it. */
-    private void eraseIdentity(long account) {
+    private UUID eraseIdentity(long account) {
         var provider = providers
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .orElseGet(
@@ -961,12 +1060,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         identity.setProviderUserKey("S" + UUID.randomUUID().toString().substring(0, 8));
         identity.setTeamKey("");
         identities.save(identity);
-        jdbc.update(
-                "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
-                        + " VALUES (?,?,?,'','ERASED')",
-                UUID.randomUUID(),
-                provider.getId(),
-                identity.getProviderUserKey());
+        return databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), identity.getProviderUserKey(), "");
     }
 
     private UUID team(Workspace workspace, long... accountIds) {

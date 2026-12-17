@@ -38,6 +38,9 @@ public class RestoreChecks {
     /** Checks that one replica runs at the same time. */
     static final int SLOTS = 8;
 
+    /** The unprovable reason of a check whose adapter cannot record the data that its read returned. */
+    static final String FOLLOW_UP_UNSUPPORTED = "follow-up-unsupported";
+
     /** Longer than any provider read that a check makes. */
     static final Duration LEASE = Duration.ofMinutes(10);
 
@@ -110,8 +113,18 @@ public class RestoreChecks {
             switch (adapter.check(check)) {
                 case CheckResult.Decision checked -> decision = checked;
                 case CheckResult.WithFollowUp checked -> {
-                    decision = checked.decision();
-                    followUp = () -> ((RestoreFollowUp) adapter).apply(check, checked.data());
+                    if (adapter instanceof RestoreFollowUp applier) {
+                        decision = checked.decision();
+                        followUp = () -> applier.apply(check, checked.data());
+                    } else {
+                        // A check that cannot record what it read would repeat for ever; it ends unproven instead.
+                        log.atError()
+                                .addKeyValue("event.name", "restore.check.follow_up_unsupported")
+                                .addKeyValue("action.id", claim.id())
+                                .addKeyValue("action.kind", claim.kind().name())
+                                .log("Restore check returned data that its adapter cannot record");
+                        decision = new CheckResult.Unprovable(FOLLOW_UP_UNSUPPORTED);
+                    }
                 }
             }
             // A provider that could not answer holds the barrier as a failure does, so the operator sees each one.

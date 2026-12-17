@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.model.Result;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCheck;
@@ -32,6 +33,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.practices.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticePageSupport;
+import de.tum.cit.aet.hephaestus.practices.spi.ProblemHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
@@ -46,6 +48,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -64,6 +67,7 @@ class FeedbackCompositionContextServiceTest {
     final FeedbackGate gate = mock(FeedbackGate.class);
     final ResultHistoryQuery history = mock(ResultHistoryQuery.class);
     final ConversationReadinessQuery conversation = mock(ConversationReadinessQuery.class);
+    final AnsweredProblems answers = mock(AnsweredProblems.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final UUID reviewId = UUID.randomUUID();
     final Result current = result(3, reviewId), historical = result(4, UUID.randomUUID());
@@ -82,6 +86,7 @@ class FeedbackCompositionContextServiceTest {
             gate,
             history,
             conversation,
+            answers,
             Clock.fixed(now, ZoneOffset.UTC));
 
     @BeforeEach
@@ -106,7 +111,9 @@ class FeedbackCompositionContextServiceTest {
         when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenReturn(check);
         when(gate.mode(any())).thenReturn(FeedbackMode.AUTOMATIC);
         when(conversation.isReady(1)).thenReturn(true);
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
+                .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, historical)));
+        when(support.select(1, 7, 5, now, now))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, historical)));
     }
 
@@ -125,7 +132,7 @@ class FeedbackCompositionContextServiceTest {
                 .build();
     }
 
-    private void authorizeHistory(Result row) {
+    private ResultHistoryEntry authorizeHistory(Result row) {
         var entry = mock(ResultHistoryEntry.class);
         when(entry.resultId()).thenReturn(row.getId());
         when(entry.developerAccountId()).thenReturn(7L);
@@ -139,6 +146,7 @@ class FeedbackCompositionContextServiceTest {
         when(entry.copyAuthorityComplete()).thenReturn(true);
         when(history.find(1, row.getId(), 7, SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW))
                 .thenReturn(Optional.of(entry));
+        return entry;
     }
 
     @Test
@@ -163,7 +171,7 @@ class FeedbackCompositionContextServiceTest {
     @ParameterizedTest
     @EnumSource(
             value = FeedbackStopReason.class,
-            names = {"DELIVERY_OFF", "NO_AI", "PERSON_SUPPRESSED", "WORKSPACE_DELIVERY_PAUSED"})
+            names = {"NO_AI", "PERSON_SUPPRESSED", "WORKSPACE_DELIVERY_PAUSED"})
     void shouldPreserveTheGateRefusalInsteadOfClaimingMissingEvidence(FeedbackStopReason reason) {
         var refusal = mock(FeedbackCheck.class);
         when(refusal.reason()).thenReturn(reason);
@@ -178,8 +186,62 @@ class FeedbackCompositionContextServiceTest {
     }
 
     @Test
+    void shouldCloseBothAdmittedPrivateRoutesWhenThePlanHasNoUnansweredProblem() {
+        authorizeHistory(current);
+        authorizeHistory(historical);
+        var read = service.read(1, reviewId, List.of(current.getId()), Set.of(current.getId()), now);
+
+        var page =
+                Objects.requireNonNull(read.practicePageSupport()).practices().getFirst();
+        assertThat(page.decision()).isEqualTo(PracticePageDecision.RECENTLY_SURFACED);
+        assertThat(page.occurrences()).isEmpty();
+        assertThat(Objects.requireNonNull(read.conversationEligibility())
+                        .results()
+                        .getFirst()
+                        .decision())
+                .isEqualTo(ConversationDecision.GATE_REFUSED);
+        assertThat(read.nothingNew())
+                .containsOnlyKeys(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION);
+        assertThat(read.nothingNew().values()).allSatisfy(ids -> assertThat(ids).containsExactly(current.getId()));
+    }
+
+    @Test
+    void shouldReportUnavailableRoutingEvenForAnAnsweredPractice() {
+        authorizeHistory(current);
+        var ids = List.of(current.getId());
+        var unanswered = service.read(1, reviewId, ids, Set.of(), now);
+        var answered = service.read(1, reviewId, ids, Set.copyOf(ids), now);
+        assertThat(answered.practicePageSupport()).isEqualTo(unanswered.practicePageSupport());
+        assertThat(Objects.requireNonNull(answered.practicePageSupport()).state())
+                .isEqualTo(PracticePageSupport.State.UNAVAILABLE);
+        assertThat(answered.nothingNew()).doesNotContainKey(FeedbackDestination.PRACTICE_PAGE);
+    }
+
+    @Test
+    void shouldLeaveAnsweredOccurrencesOutOfThePracticePageHistory() {
+        authorizeHistory(current);
+        var past = authorizeHistory(historical);
+        var other = result(5, UUID.randomUUID());
+        authorizeHistory(other);
+        var problem = mock(ProblemHistoryEntry.class);
+        UUID problemId = UUID.randomUUID();
+        when(problem.problemId()).thenReturn(problemId);
+        when(past.problems()).thenReturn(List.of(problem));
+        when(answers.answered(1, 7, List.of(problemId), now, reviewId)).thenReturn(Set.of(problemId));
+        when(support.select(1, 7, 5, now, now))
+                .thenReturn(
+                        new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, historical, other)));
+
+        var page = Objects.requireNonNull(service.read(1, reviewId, List.of(current.getId()), Set.of(), now)
+                .practicePageSupport());
+        assertThat(page.practices().getFirst().occurrences())
+                .extracting(PracticePageSupport.Occurrence::resultId)
+                .containsExactly(current.getId(), other.getId());
+    }
+
+    @Test
     void shouldReportNoEvidenceOnlyWhenTheAuthorizedSelectionIsEmpty() {
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of()));
         var page = Objects.requireNonNull(
                 service.read(1, reviewId, List.of(current.getId())).practicePageSupport());
@@ -191,19 +253,20 @@ class FeedbackCompositionContextServiceTest {
     void shouldReportNothingNewWhenThePreviousCardAlreadyCoveredTheResult() {
         // The card was prepared after the result was recorded, so support that starts where it left off is empty.
         var previous = new PreviousPracticePageFeedback.Previous(UUID.randomUUID(), now.minusSeconds(30), null, false);
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.of(previous), List.of()));
-        var page = Objects.requireNonNull(
-                service.read(1, reviewId, List.of(current.getId())).practicePageSupport());
+        var read = service.read(1, reviewId, List.of(current.getId()));
+        var page = Objects.requireNonNull(read.practicePageSupport());
         assertThat(page.practices().getFirst().decision()).isEqualTo(PracticePageDecision.RECENTLY_SURFACED);
         assertThat(page.practices().getFirst().stopReason()).isEqualTo(FeedbackStopReason.NOTHING_NEW);
+        assertThat(read.nothingNew()).containsEntry(FeedbackDestination.PRACTICE_PAGE, List.of(current.getId()));
     }
 
     @Test
     void shouldReportNoEvidenceWhenThePreviousCardPredatesTheResult() {
         var previous = new PreviousPracticePageFeedback.Previous(
                 UUID.randomUUID(), now.minusSeconds(7200), now.minusSeconds(3600), false);
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.of(previous), List.of()));
         var page = Objects.requireNonNull(
                 service.read(1, reviewId, List.of(current.getId())).practicePageSupport());
@@ -286,7 +349,7 @@ class FeedbackCompositionContextServiceTest {
     @ParameterizedTest
     @EnumSource(
             value = FeedbackStopReason.class,
-            names = {"DELIVERY_OFF", "NO_AI", "PERSON_SUPPRESSED", "WORKSPACE_DELIVERY_PAUSED"})
+            names = {"NO_AI", "PERSON_SUPPRESSED", "WORKSPACE_DELIVERY_PAUSED"})
     void shouldKeepTheConversationGateRefusalWhenTheGateRefuses(FeedbackStopReason reason) {
         var refusal = mock(FeedbackCheck.class);
         when(refusal.reason()).thenReturn(reason);
@@ -301,7 +364,7 @@ class FeedbackCompositionContextServiceTest {
     void shouldKeepARecentlySurfacedPracticeQuietWithoutCopyingWords() {
         var previous =
                 new PreviousPracticePageFeedback.Previous(UUID.randomUUID(), now.minusSeconds(3600), null, false);
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(
                         new PracticePageSupportReader.Selection(Optional.of(previous), List.of(current, historical)));
         var page = Objects.requireNonNull(
@@ -313,7 +376,7 @@ class FeedbackCompositionContextServiceTest {
 
     @Test
     void shouldKeepConsentWithholdingWhenTheSupportReaderReturnsNoWords() {
-        when(support.select(1, 7, 5, now))
+        when(support.select(1, 7, 5, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of()));
         var refusal = mock(FeedbackCheck.class);
         when(refusal.reason()).thenReturn(FeedbackStopReason.NO_AI);
