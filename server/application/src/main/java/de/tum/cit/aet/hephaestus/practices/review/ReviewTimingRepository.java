@@ -54,7 +54,7 @@ public interface ReviewTimingRepository extends Repository<Review, UUID> {
                     AND d.feedback_id=f.id AND d.action='APPROVE') AND\s""" + TeamAudience.FEEDBACK_READABLE + """
                 ) AS firstPostedAt,
                (SELECT MIN(f.delivered_at) FROM feedback f WHERE f.workspace_id=r.workspace_id
-                  AND f.review_id=r.id AND f.destination IN ('PRACTICE_PAGE','CONVERSATION')
+                  AND f.review_id=r.id AND f.destination='PRACTICE_PAGE'
                   AND\s""" + TeamAudience.FEEDBACK_READABLE + """
                 ) AS firstReadAt
         FROM review r JOIN item i ON i.id=r.item_id AND i.workspace_id=r.workspace_id

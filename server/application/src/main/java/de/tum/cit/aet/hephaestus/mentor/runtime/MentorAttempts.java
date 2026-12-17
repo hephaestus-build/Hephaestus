@@ -57,6 +57,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private final MentorAuthorization authorization;
     private final MentorSourceEvidence evidence;
     private final List<MentorRequestKindRules> kinds;
+    private final MentorReviewSignals signals;
 
     /**
      * Leases up to {@code limit} due attempts of the class for one account. A claim never waits: a held owner row, request
@@ -213,6 +214,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                     : MentorRequest.State.FAILED;
             int ended = attempts.settle(account, request, state.name(), reason.name(), null);
             settled += ended;
+            if (ended == 1 && kind == MentorRequest.Kind.REVIEW)
+                signals.requestEnded(account, request, state, reason, null);
             if (ended == 1 && writable && rules != null) {
                 rules.settled(
                         attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow(), state);
@@ -331,6 +334,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 throw new IllegalStateException("The held request " + lease.requestId() + " did not settle");
             }
             state = settled;
+            if (request.getKind() == MentorRequest.Kind.REVIEW)
+                signals.requestEnded(account, lease.requestId(), settled, reason, decision);
         }
         if (rules != null) rules.committed(request, attempt, outcome, state);
         return new CommitResult.Settled(end.attempt(), state);
@@ -377,6 +382,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 || attempts.endHeld(lease, end.attempt().name()) != 1) {
             throw new IllegalStateException("The held attempt " + lease.attemptId() + " did not end");
         }
+        if (request.getKind() == MentorRequest.Kind.REVIEW)
+            signals.requestEnded(lease.accountId(), lease.requestId(), state, reason, null);
         if (rules != null) rules.settled(request, state);
         return new PrepareResult.Refused(end.attempt(), state);
     }

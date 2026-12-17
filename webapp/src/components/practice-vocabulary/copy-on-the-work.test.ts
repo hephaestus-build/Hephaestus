@@ -12,6 +12,8 @@ describe("the copy on the work's open codes", () => {
 	it("says nothing more for a withheld reason that has no sentence of its own", () => {
 		expect(withheldReasonText("ITEM_MERGED")).toBe("The work was merged first.");
 		expect(withheldReasonText("SOMETHING_NEW")).toBeUndefined();
+		// Approve first ended, so a rejection has no sentence about an approval.
+		expect(withheldReasonText("REJECTED")).toBeUndefined();
 	});
 });
 

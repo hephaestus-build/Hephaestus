@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
 	isTransientRegistryFailure,
+	readImageIndex,
 	REGISTRY_RETRY_DELAYS_MS,
 	retryRegistryRead,
 } from "./lib/registry.ts";
@@ -81,3 +82,51 @@ await test("a failure that stays transient fails after three reads", async () =>
 	);
 	assert.equal(calls, 3);
 });
+
+const alertmanager = `docker.io/prom/alertmanager@sha256:${"4".repeat(64)}`;
+
+await test("an image index is read again after a Docker Hub 502", async () => {
+	const answers = [
+		failure(
+			`ERROR: unexpected status from HEAD request to https://registry-1.docker.io/v2/prom/alertmanager/manifests/sha256:44: 502 Bad Gateway`,
+		),
+		'{"manifests":[]}',
+	];
+	const waits: number[] = [];
+	const index = await readImageIndex(
+		alertmanager,
+		async (reference) => {
+			assert.equal(reference, alertmanager);
+			const answer = answers.shift();
+			if (answer instanceof Error) {
+				throw answer;
+			}
+			return answer ?? "";
+		},
+		async (milliseconds) => waits.push(milliseconds),
+	);
+	assert.deepEqual(index, { manifests: [] });
+	assert.deepEqual(waits, [REGISTRY_RETRY_DELAYS_MS[0]]);
+});
+
+for (const stderr of [
+	"ERROR: unexpected status: 401 Unauthorized",
+	"ERROR: denied: requested access to the resource is denied",
+	"ERROR: digest mismatch",
+]) {
+	await test(`an image index read fails at once on: ${stderr}`, async () => {
+		let reads = 0;
+		await assert.rejects(
+			readImageIndex(
+				alertmanager,
+				async () => {
+					reads += 1;
+					throw failure(stderr);
+				},
+				async () => undefined,
+			),
+			/Command failed/u,
+		);
+		assert.equal(reads, 1);
+	});
+}

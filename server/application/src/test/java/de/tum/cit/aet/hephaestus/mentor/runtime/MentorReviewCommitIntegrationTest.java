@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.core.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.observability.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackState;
@@ -38,6 +40,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspace.spi.WorkspaceLocks;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Duration;
@@ -106,6 +109,12 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MentorAttemptRepository attemptRows;
+
+    @Autowired
+    private MentorReviewSignals signals;
+
+    @Autowired
+    private MeterRegistry registry;
 
     @Autowired
     private MentorReviewRepository reviewRows;
@@ -227,7 +236,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 owners,
                 mock(MentorAuthorization.class),
                 mock(MentorSourceEvidence.class),
-                List.of(rules));
+                List.of(rules),
+                signals);
     }
 
     /**
@@ -456,9 +466,26 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     void shouldFailTheRequestWhenTheModelIsNotAdmitted() {
         admission = new RouteAdmission.Refused("NO_ASSIGNMENT");
         AttemptLease lease = leased();
+        double before = ended("failed", "not_admitted", "not_run");
 
-        assertThat(prepare(lease))
-                .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+        try (var logs = new LogCapture(MentorReviewSignals.class)) {
+            assertThat(prepare(lease))
+                    .isEqualTo(new PrepareResult.Refused(
+                            MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+
+            assertThat(logs.events("mentoring.review.request.ended"))
+                    .singleElement()
+                    .satisfies(fields -> assertThat(fields)
+                            .containsEntry("workspace.id", Long.toString(seeds.workspace()))
+                            .containsEntry("mentor.request.state", "failed")
+                            .containsEntry("mentor.request.end_reason", "not_admitted")
+                            .containsEntry("mentor.request.work", "not_run")
+                            .hasSize(9));
+        }
+
+        assertThat(ended("failed", "not_admitted", "not_run") - before)
+                .as("the refuse path")
+                .isEqualTo(1);
         assertThat(request(lease)).containsEntry("end_reason", "NOT_ADMITTED").containsEntry("work_outcome", "NOT_RUN");
         assertThat(attempt(lease)).containsEntry("route_payer", null);
     }
@@ -479,6 +506,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveNothingWhenTheCommitRollsBack() {
         AttemptLease lease = leased();
         prepare(lease);
+        double before = ended("answered", "reviewed", "not_enabled");
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             assertThat(commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
@@ -487,7 +515,55 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(attempt(lease)).containsEntry("state", "LEASED");
         assertThat(request(lease)).containsEntry("state", "RUNNING").containsEntry("work_outcome", null);
+        assertThat(ended("answered", "reviewed", "not_enabled"))
+                .as("a rolled-back commit counts nothing")
+                .isEqualTo(before);
         assertThat(commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
+        assertThat(ended("answered", "reviewed", "not_enabled") - before).isEqualTo(1);
+    }
+
+    /** The commit path counts the request once, with the codes of its decision, and logs its ids and codes only. */
+    @Test
+    void shouldCountAndLogTheRequestThatACommitAnswered() {
+        AttemptLease lease = leased();
+        prepare(lease);
+        double before = ended("answered", "reviewed", "not_enabled");
+
+        try (var logs = new LogCapture(MentorReviewSignals.class)) {
+            assertThat(commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
+
+            assertThat(logs.events("mentoring.review.request.ended"))
+                    .singleElement()
+                    .satisfies(fields -> assertThat(fields)
+                            .containsEntry("workspace.id", Long.toString(seeds.workspace()))
+                            .containsKey("review.id")
+                            .containsKey("job.id")
+                            .containsEntry("mentor.request.state", "answered")
+                            .containsEntry("mentor.request.end_reason", "reviewed")
+                            .containsEntry("mentor.request.work", "not_enabled")
+                            .containsEntry("mentor.request.advice", "not_enabled")
+                            .containsEntry("mentor.request.contact", "not_enabled")
+                            .hasSize(9));
+        }
+
+        assertThat(ended("answered", "reviewed", "not_enabled") - before).isEqualTo(1);
+        assertThat(commit(lease, SILENT)).as("a repeat is lost").isEqualTo(new CommitResult.Lost());
+        assertThat(ended("answered", "reviewed", "not_enabled") - before)
+                .as("and counts nothing")
+                .isEqualTo(1);
+    }
+
+    /** A commit that fails the request, without a decision, counts it with its reason and {@code not_run}. */
+    @Test
+    void shouldCountTheRequestThatACommitFailedWithNoDecision() {
+        AttemptLease lease = leased();
+        prepare(lease);
+        double before = ended("failed", "temporary", "not_run");
+
+        assertThat(commit(lease, new Outcome.Failed(Refusal.CAPACITY)))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.TEMPORARY, MentorRequest.State.FAILED));
+
+        assertThat(ended("failed", "temporary", "not_run") - before).isEqualTo(1);
     }
 
     /**
@@ -1457,6 +1533,12 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                     author.account(),
                     author.workspace());
         }
+    }
+
+    private double ended(String state, String endReason, String work) {
+        return registry.counter(
+                        MentorMetrics.REVIEW_REQUEST_ENDED, "state", state, "end_reason", endReason, "work", work)
+                .count();
     }
 
     private Map<String, @Nullable Object> request(AttemptLease lease) {

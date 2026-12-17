@@ -6,7 +6,7 @@
 
 **Supersedes:** [ADR 0012](0012-cross-instance-identity-safety-on-sync-paths.md), [ADR 0024](0024-integration-sync-lifecycle-and-two-deletion-semantics.md)
 
-**Builds on:** [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md), [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)
+**Builds on:** [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md), [ADR 0080](0080-provider-events-go-to-a-postgresql-inbox.md), [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0187](0187-a-person-signs-in-to-one-account-across-workspaces.md)
 
 **Relates to:** [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0095](0095-one-adapter-for-each-provider-behind-a-vendor-neutral-spi.md)
 

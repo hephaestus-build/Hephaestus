@@ -5,6 +5,7 @@ import {
 	type ConfirmAccessDialogProps,
 } from "@/components/auth/ConfirmAccessDialog";
 import { RelativeTime } from "@/components/common/RelativeTime";
+import { AlertRegion } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -19,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { hasText } from "@/lib/text";
 
 const DELETE_CONFIRM_PHRASE = "delete my account";
 
@@ -98,6 +100,12 @@ function DataExportRow({
 		stalled: "This is taking longer than expected. Try again.",
 		failed: "We could not prepare your export. Try again.",
 	}[state];
+	let requestLabel = isFailed ? "Request export again" : "Request export";
+	if (state === "requesting") {
+		requestLabel = "Requesting…";
+	} else if (state === "preparing") {
+		requestLabel = "Preparing…";
+	}
 
 	return (
 		<div className="flex items-start justify-between gap-6 py-2">
@@ -106,16 +114,15 @@ function DataExportRow({
 				<p className="text-sm leading-relaxed text-muted-foreground">
 					Download a copy of your personal data (GDPR Art. 20) as a JSON file.
 				</p>
-				{statusText && (
-					<p className="text-sm text-muted-foreground" aria-live="polite">
-						{statusText}
-					</p>
-				)}
+				{/* In the page before the request, so a screen reader announces each step of the export. */}
+				<AlertRegion>
+					{hasText(statusText) && <p className="text-sm text-muted-foreground">{statusText}</p>}
+				</AlertRegion>
 			</div>
 			<div className="mt-1 flex shrink-0 gap-2">
 				{state === "ready" ? (
 					<Button pending={downloading} variant="outline" onClick={onDownload}>
-						Download
+						{downloading ? "Downloading…" : "Download"}
 					</Button>
 				) : (
 					<Button
@@ -124,7 +131,7 @@ function DataExportRow({
 						data-agent-confirm="Starts an export of your personal data, which you can then download."
 						onClick={onRequest}
 					>
-						{isFailed ? "Request export again" : "Request export"}
+						{requestLabel}
 					</Button>
 				)}
 			</div>

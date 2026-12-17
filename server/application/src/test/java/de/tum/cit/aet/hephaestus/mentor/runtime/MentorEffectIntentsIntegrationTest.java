@@ -93,6 +93,9 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     private MentorAttemptRepository attemptRows;
 
     @Autowired
+    private MentorReviewSignals signals;
+
+    @Autowired
     private MentorSourceEvidence sourceEvidence;
 
     @Autowired
@@ -198,8 +201,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 effects);
         intake = new MentorIntake(
                 rows, fence, owners, authorization, effects, mock(MentorTeamAttempts.class), Clock.systemUTC());
-        attempts =
-                new MentorAttempts(attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules));
+        attempts = new MentorAttempts(
+                attemptRows, copies, fence, owners, authorization, sourceEvidence, List.of(rules), signals);
         restorer = new ReplyCoverageRestorer(owners, attempts, effects, coverage, coverageRows);
     }
 

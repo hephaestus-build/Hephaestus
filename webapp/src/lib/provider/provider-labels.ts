@@ -13,6 +13,7 @@ const PROVIDER_LABELS: Record<string, string> = {
 	GITHUB: "GitHub",
 	GITLAB: "GitLab",
 	SLACK: "Slack",
+	FIGMA: "Figma",
 	OUTLINE: "Outline",
 	OIDC: "Single sign-on",
 	DEV: "Dev sign-in",

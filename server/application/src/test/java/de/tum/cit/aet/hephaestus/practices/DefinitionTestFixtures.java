@@ -63,6 +63,25 @@ public final class DefinitionTestFixtures {
                 new PracticeGuidance(null, null, null, null, null));
     }
 
+    /**
+     * The definition with another reviewer and no human reason: {@code NOBODY} stops the practice, and
+     * {@code HEPHAESTUS} starts it again.
+     */
+    public static PracticeDefinition reviewedBy(PracticeDefinition original, ReviewedByKind by) {
+        return new PracticeDefinition(
+                original.name(),
+                original.reviewOn(),
+                original.appliesWhen(),
+                original.about(),
+                original.reads(),
+                new ReviewedBy(by, null, List.of()),
+                original.criteria(),
+                original.script(),
+                original.scan(),
+                original.lineNotes(),
+                original.guidance());
+    }
+
     public static PracticeDefinition rename(PracticeDefinition original, String name) {
         return edit(original, name, original.criteria());
     }

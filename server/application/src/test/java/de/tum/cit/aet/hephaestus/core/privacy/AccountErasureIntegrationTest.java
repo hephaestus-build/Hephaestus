@@ -483,8 +483,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.OIDC, "https://login.erasure.example.test/realms/school"));
         var other = providers.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.OIDC, "https://login.erasure.example.test/realms/other"));
-        long erased = oidcAccount("OIDC person", school, subject);
-        long kept = oidcAccount("Same subject at another issuer", other, subject);
+        long erased = linkedAccount("OIDC person", school, subject);
+        long kept = linkedAccount("Same subject at another issuer", other, subject);
 
         assertThat(freshAccountExport(erased)).contains("OIDC");
 
@@ -505,7 +505,28 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(subject);
     }
 
-    private long oidcAccount(String name, IdentityProvider issuer, String subject) {
+    @Test
+    void shouldEraseOnlyTheRequestedFigmaIdentity() {
+        var admin = new Account("Erasure administrator");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        long operator = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
+        var provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.FIGMA, "https://figma.erasure.example"));
+        long erased = linkedAccount("Member", provider, "figma-42");
+        long kept = linkedAccount("Other member", provider, "figma-43");
+        var request = personData.preview(operator, erased, List.of()).request().getId();
+        personData.requestErasure(request, operator, true, false);
+        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(links.findByAccount_Id(erased)).isEmpty();
+        assertThat(suppression.isSuppressed(Objects.requireNonNull(provider.getId()), "figma-42", null))
+                .isTrue();
+        assertThat(links.findByAccount_Id(kept))
+                .extracting(Identity::getProviderUserKey)
+                .containsExactly("figma-43");
+    }
+
+    private long linkedAccount(String name, IdentityProvider issuer, String subject) {
         var account = accounts.saveAndFlush(new Account(name));
         var identity = new Identity();
         identity.setAccount(account);
@@ -1184,13 +1205,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .getId();
         personData.requestErasure(requestId, administratorId, false, false);
         // The user step runs after the installation step and erases the provider login. It fails once, so the first
-        // pass stops after the rename, and the Resume still finds a workspace installed on the login.
+        // pass stops after the rename, and the Resume still finds a workspace installed on the login. The trigger
+        // matches the row, not a changed login: the step writes 'erased-' || user id, which is the login itself
+        // when the user id equals the workspace id (#6688).
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         ownerJdbc.execute("""
                 CREATE FUNCTION test_stop_user_step() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'test stops the user step'; END $$;
                 CREATE TRIGGER test_stop_user_step BEFORE UPDATE ON "user"
-                   FOR EACH ROW WHEN (NEW.id=%d AND NEW.login IS DISTINCT FROM OLD.login)
+                   FOR EACH ROW WHEN (NEW.id=%d)
                    EXECUTE FUNCTION test_stop_user_step();
                 """.formatted(userId));
         try {

@@ -1,8 +1,10 @@
+import { cn } from "cn";
 import { InfoIcon, PackageIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { definitionFor } from "@/components/common/status-def";
 
 import type { ReleaseStatus } from "@/api/types.gen";
+import { FOCUS_RING } from "@/components/common/focus";
 import { OutboundMark } from "@/components/common/outbound-link";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
@@ -58,7 +60,10 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
 			href={href}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="inline-flex items-center gap-1 underline underline-offset-4"
+			className={cn(
+				"inline-flex items-center gap-1 rounded-xs underline underline-offset-4",
+				FOCUS_RING,
+			)}
 		>
 			{children}
 			<OutboundMark />

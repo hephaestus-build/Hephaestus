@@ -12,7 +12,6 @@ const longPath =
 const copy = (fields: Partial<FeedbackCopy> & Pick<FeedbackCopy, "id" | "kind" | "position">) =>
 	({
 		body: null,
-		conversationEntryId: null,
 		endLine: null,
 		externalRef: null,
 		externalUrl: null,

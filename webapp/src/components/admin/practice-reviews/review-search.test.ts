@@ -17,7 +17,7 @@ describe("practice review search", () => {
 	it("canonicalizes invalid URL filters", () => {
 		const feedback = feedbackSearchSchema.parse({
 			state: ["DELIVERED", "made-up"],
-			destination: ["ON_WORK", "IN_CHAT"],
+			destination: ["ON_WORK", "IN_CHAT", "CONVERSATION"],
 			location: "made-up",
 			from: "not-a-date",
 			page: -4,
