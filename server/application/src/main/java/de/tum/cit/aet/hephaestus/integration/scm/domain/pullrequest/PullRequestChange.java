@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.issue.Issue;
 import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /** The scalar change a webhook or sync observed. The caller owns the transaction and the relationships. */
+@NamedInterface("spi")
 public record PullRequestChange(
         Identity identity,
         @Nullable String title,

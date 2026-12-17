@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.integration.scm.domain.commit;
 import java.time.Instant;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.modulith.NamedInterface;
 
 /** One commit as seen by a provider or read from Git. The caller owns the transaction and related writes. */
+@NamedInterface("spi")
 public record CommitObservation(
         Long repositoryId,
         String sha,

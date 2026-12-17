@@ -54,8 +54,7 @@ class PullRequestRevisionPairIntegrationTest extends BaseIntegrationTest {
         Instant now = Instant.now();
         var change = change(fixture, 4001L, now, new PullRequestChange.Revision("feature", "main", "head", "base"));
 
-        assertThatThrownBy(() -> change.upsert(pullRequests, now))
-                .isInstanceOf(IllegalTransactionStateException.class);
+        assertThatThrownBy(() -> change.upsert(pullRequests, now)).isInstanceOf(IllegalTransactionStateException.class);
     }
 
     // Exercise the SQL guard directly, as when another transaction inserts after an empty lookup.
