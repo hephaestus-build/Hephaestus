@@ -840,44 +840,32 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isZero();
     }
 
+    private static final List<QuestionAnswer> ANSWERS = List.of(
+            new QuestionAnswer(
+                    "names-goal",
+                    QuestionAnswer.Answer.YES,
+                    "The description names the goal.",
+                    null,
+                    List.of(new QuestionAnswer.Location("work/context/description.md", null, 1, 1)),
+                    false,
+                    null),
+            new QuestionAnswer(
+                    "names-risk",
+                    QuestionAnswer.Answer.NO,
+                    "The description names no risk.",
+                    "Name what can break.",
+                    List.of(new QuestionAnswer.Location("work/context/description.md", null, 2, 3)),
+                    true,
+                    null));
+
     @Test
     void shouldKeepTheAnswersOfAStagedTrialBesideTheCandidateThatItsSealAdmits() {
         var pending = admissions.pending(
                 scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         running(pending, 1);
         var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
-        var answers = List.of(
-                new QuestionAnswer(
-                        "names-goal",
-                        QuestionAnswer.Answer.YES,
-                        "The description names the goal.",
-                        null,
-                        List.of(new QuestionAnswer.Location("work/context/description.md", null, 1, 1)),
-                        false,
-                        null),
-                new QuestionAnswer(
-                        "names-risk",
-                        QuestionAnswer.Answer.NO,
-                        "The description names no risk.",
-                        "Name what can break.",
-                        List.of(new QuestionAnswer.Location("work/context/description.md", null, 2, 3)),
-                        true,
-                        null));
-        var evidence = json.createObjectNode();
-        evidence.set(
-                "questions",
-                json.valueToTree(new QuestionAnswersDTO(scenario.practice().getSlug(), answers)));
 
-        staging.stage(
-                pending.review().getWorkspaceId(),
-                pending.jobId(),
-                new PracticeStagingStore.StagedPractice(
-                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
-                        1,
-                        "a".repeat(64),
-                        candidate,
-                        evidence,
-                        null));
+        stageWithAnswers(pending, candidate);
         store.admit(
                 pending.review().getWorkspaceId(), pending.review().getId(), pending.jobId(), 1, List.of(candidate));
 
@@ -888,7 +876,45 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(report.candidates())
                 .singleElement()
                 .satisfies(kept -> assertThat(kept.outcome()).isEqualTo(ResultOutcome.NOT_MET));
-        assertThat(report.answersOf(candidate.practiceId(), candidate.itemId())).isEqualTo(answers);
+        assertThat(report.answersOf(candidate.practiceId(), candidate.itemId())).isEqualTo(ANSWERS);
+    }
+
+    /** The answers say what the run found about the person's work, so a candidate that staging withholds keeps none. */
+    @Test
+    void shouldKeepNoAnswerOfATrialWhoseCandidateTheTeamAiRuleWithholds() {
+        var pending = admissions.pending(
+                scenario, Instant.now(), scenarioAccountId, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
+        teamAudience(pending);
+        running(pending, 1);
+        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
+
+        stageWithAnswers(pending, candidate);
+
+        assertThat(memberStateAndReason(pending)).isEqualTo("WITHHELD TEAM_AI_NOT_PERMITTED");
+        var report = reviews.findById(pending.review().getId()).orElseThrow().getReport();
+        assertThat(
+                        report == null
+                                ? List.of()
+                                : json.treeToValue(report, TrialReport.class)
+                                        .answersOf(candidate.practiceId(), candidate.itemId()))
+                .isEmpty();
+    }
+
+    private void stageWithAnswers(ReviewAdmissionData.Pending pending, ResultCandidate candidate) {
+        var evidence = json.createObjectNode();
+        evidence.set(
+                "questions",
+                json.valueToTree(new QuestionAnswersDTO(scenario.practice().getSlug(), ANSWERS)));
+        staging.stage(
+                pending.review().getWorkspaceId(),
+                pending.jobId(),
+                new PracticeStagingStore.StagedPractice(
+                        new ReviewAssignmentId(pending.review().getId(), candidate.practiceId(), candidate.itemId()),
+                        1,
+                        "a".repeat(64),
+                        candidate,
+                        evidence,
+                        null));
     }
 
     @Test

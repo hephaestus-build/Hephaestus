@@ -2132,7 +2132,8 @@ A practice script sees a trial as origin `REQUEST`, so the script runs as it wou
 Capture, the runner and admission run unchanged.
 Admission keeps an accepted candidate in the review's `report` (`TrialReport`) and ends the membership `TRIED`.
 
-For a practice that asks questions, staging also keeps the answers in the report, also when an answer stopped the review.
+For a practice that asks questions, staging also keeps the answers in the report, but only beside a result that it stages.
+A result that staging withholds, by the team rule or by a refusal, keeps no answer, and nor does a run that stopped.
 `TrialDTO.questions` and the MCP trial tools show them only with an outcome that admission accepted and that the requester may read.
 A run that stopped, or a result that admission refused, shows its reason and no answer.
 A refused answer must never read as a claim about the work.
