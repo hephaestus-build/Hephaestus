@@ -24,6 +24,8 @@ export const CANDIDATE_LIMITS = {
 	omissionItems: 50,
 	receipts: 200,
 	consultedSources: 20,
+	/** The fewest words of a prerequisite that a guarded review quotes from the criteria. */
+	prerequisiteWords: 3,
 	candidateBytes: 131_072,
 	maxCount: 1_000_000,
 } as const;

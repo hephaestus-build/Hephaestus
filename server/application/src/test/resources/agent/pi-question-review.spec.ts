@@ -8,6 +8,7 @@ import {
 	type PracticeFacts,
 	type PracticeQuestion,
 	type QuestionAnswer,
+	prerequisiteQuoted,
 	reviewByQuestions,
 } from "../../../main/resources/agent/pi-question-review.ts";
 
@@ -134,6 +135,9 @@ void test("does not apply holds only at the first question, with a prerequisite 
 	for (const answers of [
 		[answer("inapplicable", 1)],
 		[answer("inapplicable", 1, { prerequisite: "words the criteria do not hold" })],
+		// A word that the criteria hold names no subject, nor does part of a word.
+		[answer("inapplicable", 1, { prerequisite: "its" })],
+		[answer("inapplicable", 1, { prerequisite: "ull request that" })],
 		[
 			answer("yes", 1),
 			answer("inapplicable", 2, { prerequisite: "A pull request that changes behavior" }),
@@ -241,4 +245,13 @@ void test("the answer tool's arguments read as an answer only in their exact sha
 	assert.equal(answerOf({ ...answer("yes"), answer: "maybe" }), null);
 	assert.equal(answerOf("yes"), null);
 	assert.equal(answerOf({ ...answer("open"), nextStep: "  " })?.nextStep, null);
+});
+
+void test("a prerequisite is a quote of whole words from the criteria, never a single word", () => {
+	const { criteria } = FACTS;
+	assert.equal(prerequisiteQuoted("A pull request that changes behavior", criteria), true);
+	assert.equal(prerequisiteQuoted("  its risk and  ", criteria), true);
+	assert.equal(prerequisiteQuoted("behavior", criteria), false);
+	assert.equal(prerequisiteQuoted("request that chang", criteria), false);
+	assert.equal(prerequisiteQuoted("its goal, its check", criteria), false);
 });

@@ -48,6 +48,7 @@ import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.practices.review.admission.candidate.CandidateParser;
 import de.tum.cit.aet.hephaestus.practices.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
@@ -679,5 +680,62 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 .as("a question of another version is not pinned")
                 .isFalse();
         assertThat(CandidateEvidenceVerifier.dutyQuoteVerified(" ", definition)).isFalse();
+    }
+
+    @Test
+    void shouldHoldAPrerequisiteOnlyAsAQuoteOfWholeWordsFromTheCriteria() {
+        String criteria = "A pull request that changes behavior explains its goal.";
+
+        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("A pull request that changes behavior", criteria))
+                .isTrue();
+        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("  explains its goal ", criteria))
+                .isTrue();
+        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("behavior", criteria))
+                .as("a single word names no subject")
+                .isFalse();
+        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("request that chang", criteria))
+                .as("part of a word is no quote")
+                .isFalse();
+        assertThat(CandidateEvidenceVerifier.prerequisiteQuoted("its goal and risk", criteria))
+                .isFalse();
+    }
+
+    /**
+     * The runtime derives Does not apply for a practice that asks questions only from a prerequisite that it quotes from
+     * the criteria. Admission checks that again, because the result crosses the sandbox boundary. A practice without
+     * questions names its prerequisite in its own words.
+     */
+    @Test
+    void shouldRefuseDoesNotApplyOfAPracticeThatAsksQuestionsUnlessItsPrerequisiteQuotesTheCriteria() {
+        var verifier = verifier(TEXT);
+        lenient()
+                .when(files.verificationDirectory())
+                .thenReturn(new EvidenceDirectory("inputs/", Path.of("/tmp/citation-test")));
+        var asking = RuntimeReviewTestData.asking(
+                assignment(), List.of(new PracticeQuestion("names-clear", "Does the document use clear names?")));
+
+        assertThatThrownBy(() ->
+                        verifier.verifyCandidate(files, asking, ReviewKind.ITEM, inapplicable("clear"), captured(true)))
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.DUTY_QUOTE_UNVERIFIED));
+        assertThat(verifier.verifyCandidate(
+                                files, asking, ReviewKind.ITEM, inapplicable("Use clear names"), captured(true))
+                        .outcome())
+                .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
+        assertThat(verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, inapplicable("clear"), captured(true))
+                        .outcome())
+                .isEqualTo(ResultOutcome.DOES_NOT_APPLY);
+    }
+
+    private Candidate inapplicable(String prerequisite) {
+        return CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"DOES_NOT_APPLY","summary":"The document names nothing","explanation":"The captured body names nothing",
+             "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+             "startLine":999,"endLine":999,"quote":"Exact quote"}],
+             "evidence":{"inapplicability":{"consulted":["docs.document.core"],"prerequisite":"%s",
+               "ruledOutBy":"The document names nothing"}},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(prerequisite)));
     }
 }

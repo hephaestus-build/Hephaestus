@@ -167,12 +167,33 @@ export function answerFormatProblem(answer: QuestionAnswer): string | null {
 	return null;
 }
 
+const wordCharacter = (character: string | undefined) =>
+	character !== undefined && /[\p{L}\p{N}]/u.test(character);
+
+/**
+ * Whether the criteria hold a prerequisite verbatim, as whole words, with at least
+ * {@link CANDIDATE_LIMITS.prerequisiteWords} words: a single word such as "the" names no subject. Admission applies the
+ * same rule again (`CandidateEvidenceVerifier.prerequisiteQuoted`), because this result crosses the sandbox boundary.
+ */
+export function prerequisiteQuoted(quote: string, criteria: string): boolean {
+	const text = quote.trim();
+	if ((text.match(/\S+/gu) ?? []).length < CANDIDATE_LIMITS.prerequisiteWords) {
+		return false;
+	}
+	for (let at = criteria.indexOf(text); at >= 0; at = criteria.indexOf(text, at + 1)) {
+		if (!wordCharacter(criteria[at - 1]) && !wordCharacter(criteria[at + text.length])) {
+			return true;
+		}
+	}
+	return false;
+}
+
 function inapplicableHolds(answer: QuestionAnswer, index: number, criteria: string): boolean {
 	return (
 		answer.answer === "inapplicable" &&
 		index === 0 &&
 		answer.prerequisite !== null &&
-		criteria.includes(answer.prerequisite)
+		prerequisiteQuoted(answer.prerequisite, criteria)
 	);
 }
 
