@@ -300,11 +300,6 @@ public class Issue extends BaseGitServiceEntity {
         }
     }
 
-    /**
-     * Adds an assignee to this issue and maintains bidirectional consistency.
-     *
-     * @param assignee the user to add as assignee
-     */
     public void addAssignee(User assignee) {
         if (assignee != null) {
             this.assignees.add(assignee);
