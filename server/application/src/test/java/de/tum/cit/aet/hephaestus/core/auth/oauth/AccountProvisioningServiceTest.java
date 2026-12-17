@@ -11,6 +11,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.core.auth.PeopleRegistryService;
@@ -454,14 +455,12 @@ class AccountProvisioningServiceTest extends BaseUnitTest {
 
     @Test
     void link_nullBinding_failsClosed() {
-        when(identityRepository.findActiveByProviderSubject(eq(PROVIDER_ID), eq("sub-1"), any()))
-                .thenReturn(Optional.empty());
-
         assertThatThrownBy(() -> service.resolveOrProvision(
                         "github", "sub-1", principal(), AuthIntentCookie.Intent.link(null, null)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("authenticated account binding");
 
+        verifyNoInteractions(people, identityRepository);
         verify(accountRepository, never()).save(any());
     }
 

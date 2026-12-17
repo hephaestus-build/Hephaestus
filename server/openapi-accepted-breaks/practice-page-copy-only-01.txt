@@ -1,0 +1,5 @@
+# #6705: a card stays on the practice page while its copy on the work is live, also when the page cannot show
+# its words. Such a card is the new `COPY_ONLY` kind, with only the work and the copy. The bundled web app is the only
+# reader: the extension's lint refuses this delivering operation and the Figma plugin never calls it.
+# .changeset/replaced-card-copy-withdraw.md tells API clients.
+in API GET /workspaces/{workspaceSlug}/practices/feedback/practice-page added `#/components/schemas/PracticePageFeedback, #/components/schemas/PracticePageCopyOnly` to the `items/` response property `oneOf` list for the response status `200`

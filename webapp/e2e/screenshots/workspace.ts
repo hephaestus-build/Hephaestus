@@ -287,6 +287,7 @@ function feedback(
 		groupSlug: practice.group.slug,
 		headline: text.headline,
 		id,
+		kind: "FEEDBACK",
 		nextStep: text.nextStep,
 		practiceName: practice.name,
 		practiceSlug: practice.slug,

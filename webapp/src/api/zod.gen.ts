@@ -3168,6 +3168,19 @@ export const zPracticePageCleanWork = z.object({
 	reviewId: z.uuid(),
 });
 
+/**
+ * A card whose words the page cannot show, while its copy on the work offers the person a command or a send of it runs:
+ * only the work and the copy. The feedback was replaced before anyone answered it, never passed delivery, its practice
+ * no longer sends feedback to the page, or its evidence is gone. It takes no answer and is never new.
+ */
+export const zPracticePageCopyOnly = z.object({
+	copy: zFeedbackCopySummary,
+	id: z.uuid(),
+	item: zItemRef,
+	kind: z.enum(["COPY_ONLY"]),
+	preparedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+});
+
 export const zPracticePageEvidence = z.object({
 	item: zItemRef,
 	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -3176,6 +3189,10 @@ export const zPracticePageEvidence = z.object({
 	summary: z.string().nullable(),
 });
 
+/**
+ * A card whose words the page shows. <code>REPLACED</code> is replaced feedback that the page keeps for its answer: the
+ * card shows its words and that answer, and offers no answer controls.
+ */
 export const zPracticePageFeedback = z.object({
 	body: z.string().nullable(),
 	cleanNeeded: z
@@ -3191,6 +3208,7 @@ export const zPracticePageFeedback = z.object({
 	groupSlug: z.string().nullable(),
 	headline: z.string(),
 	id: z.uuid(),
+	kind: z.enum(["FEEDBACK", "REPLACED"]),
 	nextStep: z.string().nullable(),
 	practiceName: z.string(),
 	practiceSlug: z.string(),
@@ -3202,6 +3220,16 @@ export const zPracticePageFeedback = z.object({
 	whyItMatters: z.string().nullable(),
 	withdrawn: z.boolean(),
 });
+
+/**
+ * One card on the person's practice page. <code>kind</code> says what the card can show: the words of the feedback, or only
+ * the work and the copy on it, when the page cannot show the words but the copy is still live.
+ */
+export const zPracticePageCard = z.discriminatedUnion("kind", [
+	zPracticePageFeedback.extend({ kind: z.literal("FEEDBACK") }),
+	zPracticePageFeedback.extend({ kind: z.literal("REPLACED") }),
+	zPracticePageCopyOnly.extend({ kind: z.literal("COPY_ONLY") }),
+]);
 
 export const zPracticeReleaseChoice = z.enum(["CURRENT", "OFFERED"]);
 

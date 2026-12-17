@@ -120,12 +120,22 @@ public class ConversationService {
         return read;
     }
 
-    /** The main conversation projected into this Slack DM, without creating or moving it. */
+    /** A DM can have projections on multiple accounts after a relink. Only the requested account can match. */
     @Transactional(readOnly = true)
     public Optional<Conversation> findMainBySlack(
-            long workspaceId, String teamId, String slackUserId, String channelId) {
-        return conversations.findMainsBySlackIdentity(workspaceId, teamId, slackUserId, channelId).stream()
-                .findFirst();
+            long workspaceId, long accountId, String teamId, String slackUserId, String channelId) {
+        return conversations
+                .findMain(workspaceId, accountId)
+                .filter(main -> teamId.equals(main.getSlackTeamId())
+                        && slackUserId.equals(main.getSlackUserId())
+                        && channelId.equals(main.getSlackChannelId()));
+    }
+
+    /** A DM can outlive an account link. Any remaining binding for that DM must agree with the reported sender. */
+    @Transactional(readOnly = true)
+    public boolean hasConflictingSlackSender(long workspaceId, String teamId, String channelId, String userId) {
+        return conversations.existsByWorkspaceIdAndSlackTeamIdAndSlackChannelIdAndSlackUserIdNot(
+                workspaceId, teamId, channelId, userId);
     }
 
     /** The thread on {@code parentEntryId}, if one was opened. */
