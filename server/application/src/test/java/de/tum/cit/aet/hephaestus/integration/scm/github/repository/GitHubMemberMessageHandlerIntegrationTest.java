@@ -6,12 +6,15 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProvider;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.integration.core.handler.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.integration.core.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.integration.core.spi.RepositoryAccessNarrowing;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.OrganizationRepository;
@@ -24,6 +27,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.GitHubAccessReader;
 import de.tum.cit.aet.hephaestus.integration.scm.github.common.ProcessingContextFactory;
+import de.tum.cit.aet.hephaestus.integration.scm.github.repository.collaborator.GitHubReaderRemovals;
 import de.tum.cit.aet.hephaestus.integration.scm.github.repository.dto.GitHubMemberEventDTO;
 import de.tum.cit.aet.hephaestus.integration.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -35,6 +39,7 @@ import de.tum.cit.aet.hephaestus.workspace.WorkspaceRepository;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -57,6 +62,10 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
 
     // The handler reads GitHub's current collaborator access; a plain mock answers for GitHub.
     private final GitHubAccessReader accessReader = mock(GitHubAccessReader.class);
+    private final RepositoryAccessNarrowing readers = mock(RepositoryAccessNarrowing.class);
+
+    @Autowired
+    private IdentityProviderLookup providerLookup;
 
     private GitHubMemberMessageHandler handler;
 
@@ -119,6 +128,7 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 observations,
                 scopeIdResolver,
                 accessReader,
+                new GitHubReaderRemovals(readers, repositoryRepository, providerLookup),
                 deserializer,
                 transactionTemplate);
         githubReportsCollaborator("write");
@@ -221,13 +231,19 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
             userRepository.save(member);
         }
 
-        // Load remove event
+        // Load remove event; GitHub reports the person without access
         GitHubMemberEventDTO removeEvent = loadPayload("member.removed");
+        githubReportsCollaborator(null);
 
         handler.dispatchEvent(removeEvent);
 
-        // Then - handler processes without error
+        // Then - the removal reaches the monitors' readers, though the mirror held no collaborator row for the person
         assertThat(removeEvent.action()).isEqualTo("removed");
+        verify(readers)
+                .recordReaderRemoved(
+                        Objects.requireNonNull(gitProvider.getId()),
+                        required(removeEvent.member().getDatabaseId()),
+                        List.of(required(removeEvent.repository().id())));
     }
 
     @Test
