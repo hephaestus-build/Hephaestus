@@ -171,8 +171,9 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
 
     /**
      * The live request at this version, held against a Stop, an edit or a settle. Its question must still read as the
-     * version admitted it: an edit that authority refused moves the source's revision, not the version. The caller
-     * holds the source, so its revision is the current one. A request without an admitted revision matches nothing.
+     * version admitted it: an edit that authority refused or the guard diverted moves the source's revision, not the
+     * version. The caller holds the source, so its revision is the current one. A request without an admitted revision
+     * matches nothing.
      */
     @Query(value = """
             SELECT r.id AS "sharedRequest"
