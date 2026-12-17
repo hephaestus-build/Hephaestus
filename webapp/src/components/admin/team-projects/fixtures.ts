@@ -1,4 +1,4 @@
-import type { TeamProjectPerson, TeamProjectRow } from "./team-projects";
+import type { TeamProjectPerson, TeamProjectRow, TeamReviewPractice } from "./team-projects";
 
 /** Synthetic people only. */
 export const ADA: TeamProjectPerson = { accountId: 1, displayName: "Ada Lovelace" };
@@ -19,4 +19,55 @@ export const EMPTY_TEAM: TeamProjectRow = {
 	id: "c1000000-0000-4000-8000-000000000002",
 	name: "Canteen",
 	members: [],
+};
+
+/** Active practices of the workspace: two that Hephaestus reviews on team work, one that people review, one on other work. */
+export const BOARD_CLARITY: TeamReviewPractice = {
+	id: 11,
+	slug: "board-clarity",
+	name: "Board clarity",
+	teamWork: true,
+	reviewedBy: "HEPHAESTUS",
+};
+export const BOARD_LABELS: TeamReviewPractice = {
+	id: 12,
+	slug: "board-labels",
+	name: "Meaningful labels",
+	teamWork: true,
+	reviewedBy: "HEPHAESTUS",
+};
+export const FACILITATION: TeamReviewPractice = {
+	id: 13,
+	slug: "facilitation-notes",
+	name: "Facilitation notes",
+	teamWork: true,
+	reviewedBy: "PEOPLE",
+};
+export const PR_DESCRIPTION: TeamReviewPractice = {
+	id: 21,
+	slug: "pr-description",
+	name: "Pull request description",
+	teamWork: false,
+	reviewedBy: "HEPHAESTUS",
+};
+export const PRACTICES = [BOARD_CLARITY, BOARD_LABELS, FACILITATION, PR_DESCRIPTION] as const;
+
+const SETUP_ID = "d1000000-0000-4000-8000-000000000001";
+
+/** A team whose setup names two practices that Hephaestus reviews. */
+export const OFFERED: TeamProjectRow = {
+	...WAYFINDING,
+	reviewSetup: { setupId: SETUP_ID, practiceSlugs: ["board-clarity", "board-labels"] },
+};
+
+/** A team whose setup keeps a practice that people review, so Hephaestus gives no review for it. */
+export const WITH_STOPPED_PRACTICE: TeamProjectRow = {
+	...WAYFINDING,
+	reviewSetup: { setupId: SETUP_ID, practiceSlugs: ["board-clarity", "facilitation-notes"] },
+};
+
+/** A team whose setup has only practices that Hephaestus no longer reviews. */
+export const ALL_STOPPED: TeamProjectRow = {
+	...EMPTY_TEAM,
+	reviewSetup: { setupId: SETUP_ID, practiceSlugs: ["facilitation-notes"] },
 };

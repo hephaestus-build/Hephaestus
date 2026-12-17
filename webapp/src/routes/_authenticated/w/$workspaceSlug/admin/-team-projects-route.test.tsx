@@ -4,7 +4,9 @@ import { HttpResponse, http } from "msw";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import type { TeamProject, WorkspaceMembership } from "@/api/types.gen";
+import type { Practice, TeamProject, WorkspaceMembership } from "@/api/types.gen";
+import { definitionOf } from "@/components/admin/practice-editor/fixtures";
+import { mockPracticeOf } from "@/components/admin/practices/fixtures";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -45,11 +47,37 @@ function page<T>(content: T[], pageNumber = 0, totalPages = 1) {
 	return { content, page: pageNumber, size: 100, totalElements: content.length, totalPages };
 }
 
+function boardPractice(id: string, slug: string, name: string, by: "HEPHAESTUS" | "PEOPLE") {
+	return mockPracticeOf({
+		id,
+		slug,
+		kind: "team.board",
+		groupSlug: null,
+		definition: definitionOf({
+			name,
+			reviewedBy: {
+				by,
+				humanReason:
+					by === "PEOPLE"
+						? { code: "PEOPLE_SEE_MORE", description: "A facilitator watches the session." }
+						: null,
+				limits: [],
+			},
+		}),
+	});
+}
+
+const CLARITY = boardPractice("11", "board-clarity", "Board clarity", "HEPHAESTUS");
+const LABELS = boardPractice("12", "board-labels", "Meaningful labels", "HEPHAESTUS");
+const FACILITATION = boardPractice("13", "facilitation", "Facilitation notes", "PEOPLE");
+
 /** What the server holds for acme, which the tests change through the API. */
 interface Acme {
 	mentorOn: boolean;
 	teams: TeamProject[];
 	members: Wire<WorkspaceMembership>[][];
+	/** The active practices of the workspace. */
+	practices?: Practice[];
 }
 
 function serveAcme(acme: Acme) {
@@ -70,6 +98,9 @@ function serveAcme(acme: Acme) {
 				page(acme.members[pageNumber] ?? [], pageNumber, acme.members.length),
 			);
 		}),
+		http.get("*/workspaces/acme/practices", () =>
+			HttpResponse.json(acme.practices ?? [CLARITY, LABELS, FACILITATION]),
+		),
 		http.get(TEAMS, () => {
 			reads.teams += 1;
 			if (!acme.mentorOn) {
@@ -88,6 +119,7 @@ function serveAcme(acme: Acme) {
 
 const FeaturesBody = z.object({ teamMentorEnabled: z.boolean().optional() });
 const CreateBody = z.object({ name: z.string(), requestKey: z.uuid() });
+const OfferBody = z.object({ practiceIds: z.array(z.number()), requestKey: z.uuid() });
 
 const WAYFINDING: TeamProject = {
 	id: "c1000000-0000-4000-8000-000000000001",
@@ -362,6 +394,163 @@ describe("team projects admin page", () => {
 		await screen.findByRole("heading", { name: "The team mentor is off" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByText("Team projects could not load")).toBeNull();
 		expect(teamReads).toBe(readsBefore);
+	});
+
+	describe("review setup", () => {
+		const SETUP = "d1000000-0000-4000-8000-000000000001";
+		const REVIEW_SETUP = `${TEAMS}/:teamId/review-setup`;
+
+		it("offers a setup, names its practices with who reviews each, and shows it without a reload", async () => {
+			const user = userEvent.setup();
+			const acme: Acme = { mentorOn: true, teams: [WAYFINDING], members: [[ADA]] };
+			const reads = serveAcme(acme);
+			const offered: unknown[] = [];
+			server.use(
+				http.post(REVIEW_SETUP, async ({ request }) => {
+					const body = OfferBody.parse(await request.json());
+					offered.push(body.practiceIds);
+					acme.teams = [
+						{
+							...WAYFINDING,
+							reviewSetup: { setupId: SETUP, practiceSlugs: ["board-clarity", "facilitation"] },
+						},
+					];
+					return HttpResponse.json({ id: SETUP, practiceIds: body.practiceIds }, { status: 201 });
+				}),
+			);
+			renderRouteAt(PATH);
+			const team = await screen.findByRole(
+				"article",
+				{ name: "Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+			within(team).getByText(/No review setup\./u);
+
+			await user.click(within(team).getByRole("button", { name: "Offer a review setup" }));
+			const dialog = await screen.findByRole("dialog", {
+				name: "Offer a review setup to Team Wayfinding",
+			});
+			await user.click(within(dialog).getByRole("checkbox", { name: "Board clarity" }));
+			within(dialog).getByText("You offer Board clarity.");
+			await user.click(within(dialog).getByRole("button", { name: "Offer review setup" }));
+
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
+			const list = await within(team).findByRole(
+				"list",
+				{ name: "Practices in the review setup of Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(offered).toStrictEqual([[11]]);
+			expect(reads.teams).toBeGreaterThan(1);
+			within(list).getByText("Reviewed by Hephaestus");
+			// The practice that people review stays in the setup, and the page says Hephaestus gives no review for it.
+			within(list).getByText("Reviewed by People");
+			within(list).getByText(
+				"Hephaestus gives no review for this practice. A review request skips it.",
+			);
+		});
+
+		it("withdraws a setup after the admin confirms, and shows the team without one", async () => {
+			const user = userEvent.setup();
+			const withSetup: TeamProject = {
+				...WAYFINDING,
+				reviewSetup: { setupId: SETUP, practiceSlugs: ["board-clarity", "board-labels"] },
+			};
+			const acme: Acme = { mentorOn: true, teams: [withSetup], members: [[ADA]] };
+			serveAcme(acme);
+			const withdrawn: string[] = [];
+			server.use(
+				http.delete(REVIEW_SETUP, ({ params }) => {
+					withdrawn.push(String(params.teamId));
+					acme.teams = [WAYFINDING];
+					return new HttpResponse(null, { status: 204 });
+				}),
+			);
+			renderRouteAt(PATH);
+			const team = await screen.findByRole(
+				"article",
+				{ name: "Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+
+			await user.click(within(team).getByRole("button", { name: "Withdraw review setup" }));
+			const dialog = await screen.findByRole("alertdialog", {
+				name: "Withdraw the review setup of Team Wayfinding?",
+			});
+			within(dialog).getByText(/A review that already started keeps its setup\./u);
+			await user.click(within(dialog).getByRole("button", { name: "Withdraw review setup" }));
+
+			await within(team).findByText(/No review setup\./u, undefined, ROUTE_RENDER_WAIT);
+			expect(withdrawn).toStrictEqual([WAYFINDING.id]);
+		});
+
+		it("withdraws nothing when the admin cancels the confirmation", async () => {
+			const user = userEvent.setup();
+			const withSetup: TeamProject = {
+				...WAYFINDING,
+				reviewSetup: { setupId: SETUP, practiceSlugs: ["board-clarity"] },
+			};
+			serveAcme({ mentorOn: true, teams: [withSetup], members: [[ADA]] });
+			let withdrawals = 0;
+			server.use(
+				http.delete(REVIEW_SETUP, () => {
+					withdrawals += 1;
+					return new HttpResponse(null, { status: 204 });
+				}),
+			);
+			renderRouteAt(PATH);
+			const team = await screen.findByRole(
+				"article",
+				{ name: "Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+
+			await user.click(within(team).getByRole("button", { name: "Withdraw review setup" }));
+			const dialog = await screen.findByRole("alertdialog");
+			await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+			await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+			expect(withdrawals).toBe(0);
+			within(team).getByText("Board clarity");
+		});
+
+		it("shows the server's reason when an offer fails, and changes nothing", async () => {
+			const user = userEvent.setup();
+			const acme: Acme = { mentorOn: true, teams: [WAYFINDING], members: [[ADA]] };
+			serveAcme(acme);
+			server.use(
+				http.post(REVIEW_SETUP, () =>
+					HttpResponse.json(
+						{ status: 422, detail: "Choose practices that review the same kind of team work." },
+						{ status: 422 },
+					),
+				),
+			);
+			renderRouteAt(PATH);
+			const team = await screen.findByRole(
+				"article",
+				{ name: "Team Wayfinding" },
+				ROUTE_RENDER_WAIT,
+			);
+
+			await user.click(within(team).getByRole("button", { name: "Offer a review setup" }));
+			const dialog = await screen.findByRole("dialog");
+			await user.click(within(dialog).getByRole("checkbox", { name: "Board clarity" }));
+			await user.click(within(dialog).getByRole("button", { name: "Offer review setup" }));
+
+			await within(dialog).findByText(
+				"Choose practices that review the same kind of team work.",
+				undefined,
+				ROUTE_RENDER_WAIT,
+			);
+			// The dialog stays open with the choice, and the team still has no setup.
+			expect(
+				within(dialog)
+					.getByRole("checkbox", { name: "Board clarity" })
+					.getAttribute("aria-checked"),
+			).toBe("true");
+			within(team).getByText(/No review setup\./u);
+		});
 	});
 
 	describe("changes to several teams", () => {

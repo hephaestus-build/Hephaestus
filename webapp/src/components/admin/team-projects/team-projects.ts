@@ -1,3 +1,5 @@
+import type { ReviewedByKind } from "@/api/types.gen";
+
 /** A workspace member as the staff screen lists them. */
 export interface TeamProjectPerson {
 	accountId: number;
@@ -22,4 +24,27 @@ export interface TeamProjectRow {
 	id: string;
 	name: string;
 	members: readonly TeamProjectPerson[];
+	/** Absent while the team has none. A setup stands until the next offer or a withdrawal. */
+	reviewSetup?: TeamReviewSetupRow;
 }
+
+/** The practices of a team's review setup, by slug. */
+export interface TeamReviewSetupRow {
+	setupId: string;
+	practiceSlugs: readonly string[];
+}
+
+/** An active practice of the workspace, as the review setup names it. */
+export interface TeamReviewPractice {
+	/** What an offer sends. */
+	id: number;
+	slug: string;
+	name: string;
+	/** Whether it reviews team work. The server refuses an offer of any other practice. */
+	teamWork: boolean;
+	reviewedBy: ReviewedByKind;
+}
+
+/** A review gives feedback on a practice only while Hephaestus reviews it. */
+export const isReviewedByHephaestus = (practice: TeamReviewPractice) =>
+	practice.reviewedBy === "HEPHAESTUS";
