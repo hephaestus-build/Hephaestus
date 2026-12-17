@@ -480,4 +480,6 @@ Three facts keep the grant away from instance administration:
 **Data contract.** `nextStep` is derived from `stopReason` and `withheldReason`, so it adds no data class and holds no text from the work.
 A consent that is not in place reads as `ROLE_UNAVAILABLE`, and it gets the step of that reason. No step names a person or a person's choice, and no step says how to get around a rule.
 
-**Confirmation.** `McpTrialCodesTest` fails when a published list differs from its Java enum, when a status, outcome or step has no description, or when a stop reason, candidate refusal or `ReviewWithholdings` constant has no step.
+**Confirmation.** `McpTrialCodesTest` fails when a published list differs from its Java enum.
+It fails when a status, outcome or step has no description.
+It also fails when a stop reason, candidate refusal or `ReviewWithholdings` constant has no step.

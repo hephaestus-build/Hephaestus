@@ -28,8 +28,8 @@ final class McpTrialCodes {
 
     /** What the admin can do after a reason. No step names a person or a person's choice. */
     enum Step {
-        TRY_AGAIN("The trial ended without a result because of a run or system problem. This says nothing about the"
-                + " work. Start the trial again. If this occurs again, read get_review_health"),
+        TRY_AGAIN("The trial ended without a result. This says nothing about the work. Start the trial again. If this"
+                + " occurs again, read get_review_health"),
         CANCELLED("A person cancelled the trial, or Hephaestus stopped it. This says nothing about the work. Start a"
                 + " new trial if you need one"),
         CHANGED("The review settings, the review model, the workspace's access or a source that the practice reads"
@@ -44,7 +44,7 @@ final class McpTrialCodes {
         WORKSPACE_INACTIVE("The workspace is not active, so Hephaestus reviews no work in it. Start the trial again"
                 + " when the workspace is active"),
         WAIT_FOR_CHECKS(
-                "The practice waits for the item's checks. Start the trial again when the checks have" + " finished"),
+                "The practice waits for the item's checks. Start the trial again when the checks have finished"),
         UNSUPPORTED_ITEM("The practice reads a source, or names a review event or role, that Hephaestus cannot use"
                 + " for this kind of item. Change the practice, or try another kind of item"),
         VERSION_GONE("The submitted version that the trial read is no longer available, or its item was removed. Try"
@@ -53,7 +53,7 @@ final class McpTrialCodes {
                 + " goes out. This says nothing about the work. Start the trial again. If this occurs again, check"
                 + " the criteria and the sources that the practice reads"),
         WITHHELD("The result stays out of this answer. This says nothing about the work"),
-        OTHER("Hephaestus has no next step for this reason. Open the trial in the web app");
+        OTHER("Hephaestus has no next step for this reason");
 
         private final String text;
 
@@ -95,7 +95,7 @@ final class McpTrialCodes {
             case READINESS_REFUSED, EVIDENCE_TOO_LARGE -> Step.EVIDENCE;
             case BUDGET -> Step.BUDGET;
             case PERSON_DATA_ERASED -> Step.NOT_PERMITTED;
-            case PERSON_ATTRIBUTION_UNKNOWN -> Step.UNSUPPORTED_ITEM;
+            case PERSON_ATTRIBUTION_UNKNOWN -> Step.NOT_PERMITTED;
             case TEAM_AI_NOT_PERMITTED -> Step.TEAM_AI;
             case RESULT_WITHHELD -> Step.WITHHELD;
         };
@@ -185,8 +185,8 @@ final class McpTrialCodes {
     }
 
     /**
-     * The next step of a trial: none while it runs or once it has an outcome. Otherwise the step of its withheld reason,
-     * or of its stop reason when it has none.
+     * The next step of a trial: none once it has an outcome, or while it has no reason. Otherwise the step of its
+     * withheld reason, or of its stop reason when it has none.
      */
     static @Nullable String nextStep(
             boolean hasOutcome, @Nullable String withheldReason, @Nullable ReviewStopReason stopReason) {
@@ -229,7 +229,7 @@ final class McpTrialCodes {
     }
 
     static String nextStepText() {
-        return "What to do after stopReason or withheldReason. null while the trial runs or once it has an outcome. "
+        return "What to do after stopReason or withheldReason. null when the trial has an outcome, or has no reason. "
                 + Arrays.stream(Step.values())
                         .map(step -> step.name() + ": " + step.text + ".")
                         .collect(Collectors.joining(" "));
