@@ -258,7 +258,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         work.setCommentsCount(0);
         issueRepository.saveAndFlush(work);
         if (notes != null)
-            assertThat(issueRepository.recordIssueDiscussion(workspace.getId(), work.getId(), 0, 0, notes))
+            assertThat(issueRepository.recordIssueDiscussion(workspace.getId(), work.getId(), 0, 0, notes, null))
                     .isOne();
         var detail = issueDetail
                 .inspect(workspace.getId(), accountId(student), work.getId())
@@ -271,7 +271,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         var work = issue(course, 14, student, "Work");
         work.setCommentsCount(0);
         issueRepository.saveAndFlush(work);
-        assertThat(issueRepository.recordIssueDiscussion(workspace.getId(), work.getId(), 0, 0, UnstoredNotes.NONE))
+        assertThat(issueRepository.recordIssueDiscussion(workspace.getId(), work.getId(), 0, 0, UnstoredNotes.NONE, null))
                 .isOne();
         var empty = issueDetail
                 .inspect(workspace.getId(), accountId(student), work.getId())

@@ -183,7 +183,8 @@ public class GitLabDiscussionSyncService {
                                         scopeId,
                                         Objects.requireNonNull(pr.getId()),
                                         whole,
-                                        whole || unstored != UnstoredNotes.NONE ? unstored : null))
+                                        whole || unstored != UnstoredNotes.NONE ? unstored : null,
+                                        pr.getDiscussionUnstoredNotes()))
                         .orElse(0)
                 == 1;
         // Thread state follows a whole read even where the read-progress row was not updated.

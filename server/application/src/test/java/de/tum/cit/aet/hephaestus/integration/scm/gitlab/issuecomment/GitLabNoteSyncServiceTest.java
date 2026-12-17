@@ -146,7 +146,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository, 3, issue)).isOne();
 
-        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.INTERNAL);
+        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.INTERNAL, null);
         verify(issueCommentProcessor).processFromSync(any(), any(), any(), any());
     }
 
@@ -161,8 +161,8 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
 
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, issue)).isOne();
 
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE));
-        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.REFUSED);
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), eq(UnstoredNotes.NONE), any());
+        verify(issues).recordIssueDiscussion(SCOPE_ID, 8L, 2, 2, UnstoredNotes.REFUSED, null);
     }
 
     @Test
@@ -173,7 +173,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         assertThat(service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent()))
                 .isOne();
 
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any());
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -186,7 +186,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
 
         verify(requestSpec, times(GitLabSyncConstants.MAX_PAGINATION_PAGES)).execute();
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any());
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -197,7 +197,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
 
         verify(requestSpec, times(2)).execute();
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any());
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -208,7 +208,7 @@ class GitLabNoteSyncServiceTest extends BaseUnitTest {
         service.syncNotesForIssue(SCOPE_ID, repository(), 3, parent());
 
         verify(issues).recordUnstoredNote(SCOPE_ID, 7L, 3, Issue.class, UnstoredNotes.INTERNAL);
-        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any());
+        verify(issues, never()).recordIssueDiscussion(anyLong(), anyLong(), any(), anyInt(), any(), any());
     }
 
     private static Issue parent() {

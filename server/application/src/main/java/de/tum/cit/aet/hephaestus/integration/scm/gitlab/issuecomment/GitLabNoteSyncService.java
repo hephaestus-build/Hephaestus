@@ -242,7 +242,8 @@ public class GitLabNoteSyncService {
                             Objects.requireNonNull(parent.getId()),
                             parent.getCommentsCount(),
                             received,
-                            unstored));
+                            unstored,
+                            parent.getDiscussionUnstoredNotes()));
         } else if (unstored != UnstoredNotes.NONE) {
             admission.runWrite(
                     read,

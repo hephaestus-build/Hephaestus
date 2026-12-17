@@ -172,19 +172,24 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """ + MONITORED_DISCUSSION)
     int supplyCommentCount(@Param("workspaceId") long workspaceId, @Param("id") long id, @Param("count") int count);
 
-    /** Store the provider total, including notes that are absent from the mirror, only after the last page. */
+    /**
+     * Store the provider total, including notes that are absent from the mirror, only after the last page. The count and
+     * the gap must still be the ones the read saw before it began, so a concurrent webhook is not overwritten.
+     */
     @Modifying
     @Transactional
     @Query("""
         UPDATE Issue i SET i.commentsCount = :count, i.discussionUnstoredNotes = :unstored
-        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NOT DISTINCT FROM :previous AND
+        WHERE TYPE(i) = Issue AND i.id = :id AND i.commentsCount IS NOT DISTINCT FROM :previous
+            AND i.discussionUnstoredNotes IS NOT DISTINCT FROM :seen AND
         """ + MONITORED_DISCUSSION)
     int recordIssueDiscussion(
             @Param("workspaceId") long workspaceId,
             @Param("id") long id,
             @Param("previous") @Nullable Integer previous,
             @Param("count") int count,
-            @Param("unstored") Issue.UnstoredNotes unstored);
+            @Param("unstored") Issue.UnstoredNotes unstored,
+            @Param("seen") Issue.@Nullable UnstoredNotes seen);
 
     /** A webhook or partial read can report a gap. Only a whole read can clear it or downgrade a refusal. */
     @Modifying

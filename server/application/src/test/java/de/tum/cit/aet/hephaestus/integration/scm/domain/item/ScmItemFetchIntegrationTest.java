@@ -624,14 +624,14 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(issues.findDiscussionTarget(other, issueId)).isEmpty();
         assertThat(issues.findDiscussionTarget(other, pullId)).isEmpty();
         assertThat(issues.supplyCommentCount(other, issueId, 3)).isZero();
-        assertThat(issues.recordIssueDiscussion(other, issueId, null, 2, UnstoredNotes.INTERNAL))
+        assertThat(issues.recordIssueDiscussion(other, issueId, null, 2, UnstoredNotes.INTERNAL, null))
                 .isZero();
         assertThat(issues.recordUnstoredNote(other, repositoryId, 9, Issue.class, UnstoredNotes.INTERNAL))
                 .isZero();
         assertThat(issues.recordUnstoredNote(other, repositoryId, 7, PullRequest.class, UnstoredNotes.INTERNAL))
                 .isZero();
         assertThat(pulls.recordCapturedDiscussionRead(other, pullId, true)).isZero();
-        assertThat(pulls.recordMergeRequestDiscussion(other, pullId, true, UnstoredNotes.INTERNAL))
+        assertThat(pulls.recordMergeRequestDiscussion(other, pullId, true, UnstoredNotes.INTERNAL, null))
                 .isZero();
 
         var issue = issues.findById(issueId).orElseThrow();
@@ -650,18 +650,42 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
                 .isEqualTo(UnstoredNotes.INTERNAL);
 
-        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, false, null))
+        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, false, null, UnstoredNotes.INTERNAL))
                 .isOne();
         assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
                 .isEqualTo(UnstoredNotes.INTERNAL);
-        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, true, UnstoredNotes.NONE))
+        // A whole read that saw no gap must not clear one that a webhook recorded while it read.
+        assertThat(pulls.recordMergeRequestDiscussion(
+                        owner.workspaceId(), pullId, true, UnstoredNotes.NONE, UnstoredNotes.NONE))
+                .isZero();
+        assertThat(issues.recordIssueDiscussion(owner.workspaceId(), issueId, null, 0, UnstoredNotes.NONE, null))
+                .isZero();
+        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.INTERNAL);
+        assertThat(issues.findById(issueId).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.INTERNAL);
+        assertThat(pulls.recordMergeRequestDiscussion(
+                        owner.workspaceId(), pullId, true, UnstoredNotes.NONE, UnstoredNotes.INTERNAL))
                 .isOne();
-        assertThat(issues.recordIssueDiscussion(owner.workspaceId(), issueId, null, 0, UnstoredNotes.NONE))
+        assertThat(issues.recordIssueDiscussion(
+                        owner.workspaceId(), issueId, null, 0, UnstoredNotes.NONE, UnstoredNotes.INTERNAL))
                 .isOne();
         assertThat(issues.findById(issueId).orElseThrow().getDiscussionUnstoredNotes())
                 .isEqualTo(UnstoredNotes.NONE);
         assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
                 .isEqualTo(UnstoredNotes.NONE);
+
+        // A partial read never downgrades a refusal, whatever it finds.
+        assertThat(pulls.recordMergeRequestDiscussion(
+                        owner.workspaceId(), pullId, true, UnstoredNotes.REFUSED, UnstoredNotes.NONE))
+                .isOne();
+        assertThat(pulls.recordMergeRequestDiscussion(
+                        owner.workspaceId(), pullId, false, UnstoredNotes.INTERNAL, UnstoredNotes.REFUSED))
+                .isOne();
+        assertThat(pulls.recordMergeRequestDiscussion(owner.workspaceId(), pullId, false, null, UnstoredNotes.REFUSED))
+                .isOne();
+        assertThat(pulls.findById(pullId).orElseThrow().getDiscussionUnstoredNotes())
+                .isEqualTo(UnstoredNotes.REFUSED);
     }
 
     @ParameterizedTest

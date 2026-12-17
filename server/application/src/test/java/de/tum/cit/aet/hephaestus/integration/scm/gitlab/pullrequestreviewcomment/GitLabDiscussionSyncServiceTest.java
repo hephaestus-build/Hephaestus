@@ -109,7 +109,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         lenient()
-                .when(pullRequests.recordMergeRequestDiscussion(anyLong(), anyLong(), anyBoolean(), any()))
+                .when(pullRequests.recordMergeRequestDiscussion(anyLong(), anyLong(), anyBoolean(), any(), any()))
                 .thenReturn(1);
         service = new GitLabDiscussionSyncService(
                 graphQlClientProvider,
@@ -253,7 +253,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.NONE, null);
     }
 
     @Test
@@ -265,7 +265,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.REFUSED, null);
     }
 
     @Test
@@ -279,7 +279,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
         verifyNoInteractions(reviewCommentProcessor);
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.INTERNAL);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), true, UnstoredNotes.INTERNAL, null);
     }
 
     @Test
@@ -290,7 +290,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, null);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, null, null);
     }
 
     @Test
@@ -308,7 +308,7 @@ class GitLabDiscussionSyncServiceTest extends BaseUnitTest {
 
         pages.syncDiscussionsForMergeRequest(SCOPE_ID, repository(), 3, pr);
 
-        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, null);
+        verify(pullRequests).recordMergeRequestDiscussion(SCOPE_ID, pr.getId(), false, null, null);
     }
 
     /** The conflict ended the read on its page: the next page stays unread, no resolution is recorded, and GitLab is not blamed. */

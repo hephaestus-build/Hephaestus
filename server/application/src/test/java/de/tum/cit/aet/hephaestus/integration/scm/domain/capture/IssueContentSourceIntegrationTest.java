@@ -156,7 +156,7 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
             var unknown = capture(knownZero, workspace.getId(), providerType);
             assertThat(unknown.captureLimitations())
                     .containsEntry(IssueContentSource.COMMENTS, List.of("DISCUSSION_NOT_READ_WHOLE"));
-            assertThat(issues.recordIssueDiscussion(workspace.getId(), issue.getId(), 0, 0, UnstoredNotes.NONE))
+            assertThat(issues.recordIssueDiscussion(workspace.getId(), issue.getId(), 0, 0, UnstoredNotes.NONE, null))
                     .isOne();
             entityManager.refresh(knownZero);
         }

@@ -314,10 +314,10 @@ class GitLabNoteMessageHandlerIntegrationTest extends BaseIntegrationTest {
             boolean mergeRequest, UnstoredNotes before, UnstoredNotes after) throws Exception {
         long id = mergeRequest ? savedPr.getId() : savedIssue.getId();
         if (mergeRequest)
-            assertThat(pullRequestRepository.recordMergeRequestDiscussion(workspaceId, id, true, before))
+            assertThat(pullRequestRepository.recordMergeRequestDiscussion(workspaceId, id, true, before, null))
                     .isOne();
         else
-            assertThat(issueRepository.recordIssueDiscussion(workspaceId, id, null, 0, before))
+            assertThat(issueRepository.recordIssueDiscussion(workspaceId, id, null, 0, before, null))
                     .isOne();
         String file = mergeRequest ? "note.mergerequest.create" : "note.issue.create";
         var payload = (ObjectNode) objectMapper.readTree(

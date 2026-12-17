@@ -134,7 +134,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         monitors.save(monitor);
         long workspaceId = workspace.getId();
         assertThat(pullRequests.recordMergeRequestDiscussion(
-                        workspaceId, pullRequest.getId(), true, UnstoredNotes.NONE))
+                        workspaceId, pullRequest.getId(), true, UnstoredNotes.NONE, null))
                 .isOne();
         context = ScmCaptureFixtures.context(
                 JsonMapper.builder()

@@ -243,7 +243,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         fixture(IdentityProviderType.GITLAB);
         long id = issue("PULL_REQUEST", 1, null);
         if (whole != null)
-            assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, id, whole, missing))
+            assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, id, whole, missing, null))
                     .isOne();
         var pr = pullRequests.findByIdForReviewContext(id).orElseThrow();
         var repository = Objects.requireNonNull(pr.getRepository());
@@ -322,7 +322,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     void shouldClearTheGapWhenTheLastUnstoredIssueNoteIsDeleted(UnstoredNotes missing) {
         fixture(IdentityProviderType.GITLAB);
         long id = issue("ISSUE", 1, null);
-        assertThat(issues.recordIssueDiscussion(workspaceId, id, 0, 0, missing)).isOne();
+        assertThat(issues.recordIssueDiscussion(workspaceId, id, 0, 0, missing, null)).isOne();
         var parent = issues.findDiscussionTarget(workspaceId, id).orElseThrow();
         var clients = mock(GitLabGraphQlClientProvider.class);
         var end = Map.of("hasNextPage", false);
@@ -382,7 +382,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
     void shouldStoreOnlyTheThreadStarterAsAReviewWhenGitLabDiscussionIsSynced() {
         fixture(IdentityProviderType.GITLAB);
         long prId = issue("PULL_REQUEST", 1, null);
-        assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, prId, true, UnstoredNotes.REFUSED))
+        assertThat(pullRequests.recordMergeRequestDiscussion(workspaceId, prId, true, UnstoredNotes.REFUSED, null))
                 .isOne();
         long replyAuthorId = author(3, "reply-author");
         var clients = mock(GitLabGraphQlClientProvider.class);
