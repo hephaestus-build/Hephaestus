@@ -1,3 +1,4 @@
+// Visual review canary: a no-op edit of a story file.
 import { SaveIcon } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { expect, fn, waitFor } from "storybook/test";
