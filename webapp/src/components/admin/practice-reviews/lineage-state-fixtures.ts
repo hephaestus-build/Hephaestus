@@ -576,7 +576,6 @@ export const richReviewFixture = (() => {
 			writeStartedAt: state === "WITHHELD" ? null : new Date(composedAt.getTime() + 10_000),
 			externalRef: null,
 			externalUrl: null,
-			conversationEntryId: null,
 			path: null,
 			startLine: null,
 			endLine: null,
@@ -793,7 +792,7 @@ const resultCases: LineageStateCase[] = [
 			],
 		}),
 	),
-	withCase("not-met-silent", "Not met, and no feedback written from it", chain({ feedback: [] })),
+	withCase("not-met-silent", "Not met, with no feedback listed", chain({ feedback: [] })),
 	withCase("empty", "Complete with no observation", chain({ results: [], feedback: [] })),
 	{
 		key: "many-results",

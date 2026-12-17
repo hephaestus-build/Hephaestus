@@ -4788,11 +4788,6 @@ export const FeedbackCopySchema = {
 		body: {
 			type: ["string", "null"],
 		},
-		conversationEntryId: {
-			type: ["string", "null"],
-			format: "uuid",
-			description: "The Hephaestus answer that showed a conversation copy",
-		},
 		endLine: {
 			type: ["null", "integer"],
 			format: "int32",
@@ -4868,7 +4863,6 @@ export const FeedbackCopySchema = {
 	},
 	required: [
 		"body",
-		"conversationEntryId",
 		"endLine",
 		"externalRef",
 		"externalUrl",
