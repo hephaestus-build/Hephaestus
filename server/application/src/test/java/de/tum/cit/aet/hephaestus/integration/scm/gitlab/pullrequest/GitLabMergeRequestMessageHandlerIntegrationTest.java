@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.integration.scm.gitlab.common.GitLabGraphQlClientProvider;
@@ -573,6 +574,68 @@ class GitLabMergeRequestMessageHandlerIntegrationTest extends BaseIntegrationTes
             expected.put("synced-waiting", RequestedReviewer.ReviewState.UNREVIEWED);
             expected.put("stateless-reviewer", null);
             assertThat(reviewerStates()).containsExactlyInAnyOrderEntriesOf(expected);
+        }
+
+        /**
+         * After a person's erasure, a webhook and a sync refresh ask them for no review and assign them nothing
+         * (#6188). The erasure's own steps are the restriction and the deleted links; the person's mirror row stays.
+         */
+        @Test
+        void shouldAskAnErasedPersonForNoReviewAndAssignThemNothingOnARefresh() throws Exception {
+            receive(loadPayload("merge_request.update.reviewers.derived"));
+            long reviewer = mirrorUser(6L);
+            long assignee = mirrorUser(NATIVE_AUTHOR_ID);
+            assertThat(links("pull_request_requested_reviewers", reviewer))
+                    .as("the hook asks user1 for a review")
+                    .isEqualTo(1L);
+            assertThat(links("issue_assignee", assignee))
+                    .as("the hook assigns the author")
+                    .isEqualTo(1L);
+            erase(6L, reviewer);
+            erase(NATIVE_AUTHOR_ID, assignee);
+
+            receive(loadPayload("merge_request.update.reviewers.derived"));
+
+            assertThat(links("pull_request_requested_reviewers", reviewer))
+                    .as("the webhook asks the erased person for no review")
+                    .isZero();
+            assertThat(links("issue_assignee", assignee))
+                    .as("the webhook assigns the erased person nothing")
+                    .isZero();
+            assertThat(reviewerStates()).containsOnlyKeys("sjones", "user2", "user3");
+
+            sync(
+                    Instant.now(),
+                    syncedReviewer(6L, "user1", "APPROVED"),
+                    syncedReviewer(900003L, "synced-approver", "APPROVED"));
+
+            assertThat(links("pull_request_requested_reviewers", reviewer))
+                    .as("the sync asks the erased person for no review")
+                    .isZero();
+            assertThat(reviewerStates()).containsOnlyKeys("synced-approver");
+        }
+
+        private long mirrorUser(long nativeId) {
+            return userRepository
+                    .findByNativeIdAndProviderId(nativeId, persistedId(savedProvider))
+                    .map(User::getId)
+                    .orElseThrow();
+        }
+
+        /** The restriction that an admitted erasure writes, and its steps that delete the person's item links. */
+        private void erase(long nativeId, long userId) {
+            jdbcTemplate.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)"
+                            + " VALUES (gen_random_uuid(),?,?,'','ERASED')",
+                    persistedId(savedProvider),
+                    Long.toString(nativeId));
+            jdbcTemplate.update("DELETE FROM pull_request_requested_reviewers WHERE user_id = ?", userId);
+            jdbcTemplate.update("DELETE FROM issue_assignee WHERE user_id = ?", userId);
+        }
+
+        private long links(String table, long userId) {
+            return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                    "SELECT count(*) FROM " + table + " WHERE user_id = ?", Long.class, userId));
         }
 
         @ParameterizedTest
