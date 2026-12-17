@@ -23,8 +23,6 @@ import de.tum.cit.aet.hephaestus.agent.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.agent.job.ScriptRunRepository;
 import de.tum.cit.aet.hephaestus.agent.runtime.PiResultParser;
 import de.tum.cit.aet.hephaestus.agent.runtime.SandboxLayout;
-import de.tum.cit.aet.hephaestus.core.auth.domain.Identity;
-import de.tum.cit.aet.hephaestus.core.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.evidence.CapturedSource;
 import de.tum.cit.aet.hephaestus.evidence.ClasspathSourceCatalogRegistry;
@@ -137,6 +135,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -226,7 +225,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     RepositoryToMonitorRepository monitors;
 
     @Autowired
-    IdentityRepository identities;
+    JdbcTemplate jdbc;
 
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final EvidenceFileReads reads = mock(EvidenceFileReads.class);
@@ -418,12 +417,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         connections.saveAndFlush(connection);
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 pending.scenario().workspace(), repository.getNameWithOwner(), repository.getNativeId()));
-        // A connected provider makes review eligibility require an identity on it.
-        var identity = new Identity();
-        identity.setAccount(pending.scenario().account());
-        identity.setProviderId(Objects.requireNonNull(provider.getId()));
-        identity.setProviderUserKey("developer");
-        identities.saveAndFlush(identity);
     }
 
     private DefaultReviewExecutionHandler bundledHandler(ReviewJob job, boolean inlineCommentPresent) {
@@ -574,15 +567,11 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .definition()
                 .definition();
         var pending = pendingScm(definition, providerType, true);
-        if (providerType == IdentityProviderType.GITLAB) {
-            monitorScm(pending);
-            assertThat(mirroredPullRequests.recordMergeRequestDiscussion(
-                            pending.scenario().workspace().getId(),
-                            Objects.requireNonNull(pending.scenario().item().getSourceId()),
-                            true,
-                            false))
-                    .isOne();
-        }
+        // A GitLab discussion is whole for capture only when it is known to hold no internal note.
+        if (providerType == IdentityProviderType.GITLAB)
+            jdbc.update(
+                    "UPDATE issue SET discussion_holds_internal_note = FALSE WHERE id = ?",
+                    pending.scenario().item().getSourceId());
         var job = jobs.findById(pending.jobId()).orElseThrow();
         try (var prepared = bundledHandler(job, inlineCommentPresent).prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
