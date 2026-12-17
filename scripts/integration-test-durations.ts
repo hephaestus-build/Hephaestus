@@ -30,9 +30,7 @@ export interface ClassReport extends ClassMeasure {
  * key is a Java class name.
  */
 const CONTEXT =
-	/hephaestus-test-context=(?<key>[\w.$]+) boot=(?:true|false) dirties=(?<dirties>true|false)/gu;
-/** The line that TestContextKeyReporter logs once a JVM, after it grouped the test classes. */
-const SCAN = /hephaestus-test-context-scan contexts=\d+ millis=(?<millis>\d+)/gu;
+	/hephaestus-test-context=(?<key>[\w.$]+) boot=(?:true|false) dirties=(?<dirties>true|false)(?: order=(?<order>\d+))?/gu;
 /** Spring Boot's line after it started an application, which names the application class. */
 const STARTED = /Started (?<application>[\w.$]+) in (?<seconds>\d+(?:\.\d+)?) seconds/gu;
 
@@ -47,7 +45,7 @@ const STARTED = /Started (?<application>[\w.$]+) in (?<seconds>\d+(?:\.\d+)?) se
  * `GradleWorkerMain`, and those seconds stay the class's own. Gradle also copies the output of each
  * `@Nested` class into the report of its top-level class, so a report counts only the started line
  * that names its own class, and its own context line, which TestContextKeyReporter logs last. The
- * seconds also leave out the grouping of the test classes, which only the first class of a JVM does.
+ * boot of the first class of a JVM is its `warmup`, not one of its `boots`.
  */
 export function classSeconds(xml: string): ClassReport | undefined {
 	const parsed: unknown = new XMLParser({ ignoreAttributes: false, parseTagValue: false }).parse(
@@ -70,20 +68,25 @@ export function classSeconds(xml: string): ClassReport | undefined {
 		throw new Error("A JUnit testcase lacks its class");
 	}
 	const out = parsed.testsuite["system-out"];
-	const { boots, context, dirties, other } = logged(typeof out === "string" ? out : "", className);
+	const { boots, context, dirties, opensJvm } = logged(
+		typeof out === "string" ? out : "",
+		className,
+	);
+	const booted = boots.reduce((a, b) => a + b, 0);
 	return {
 		name: className.split("$")[0] ?? className,
 		topLevel: !className.includes("$"),
-		seconds: Math.max(0, time - other - boots.reduce((a, b) => a + b, 0)),
-		boots,
+		seconds: Math.max(0, time - booted),
+		boots: opensJvm ? [] : boots,
+		...(opensJvm && booted > 0 ? { warmup: booted } : {}),
 		...(context === undefined ? {} : { context }),
 		dirties,
 	};
 }
 
 /**
- * What the system out of the report of `className` says about it: its boots, its context, and the
- * other seconds that are not its own.
+ * What the system out of the report of `className` says about it: its boots, its context, and whether
+ * it was the first class of its JVM.
  */
 function logged(log: string, className: string) {
 	const application = className.slice(className.lastIndexOf(".") + 1).replaceAll("$", ".");
@@ -92,16 +95,11 @@ function logged(log: string, className: string) {
 		.map(({ groups }) => Number(groups?.seconds));
 	const contexts = [...log.matchAll(CONTEXT)];
 	const own = contexts.at(-1);
-	// The first class of a JVM also groups every test class by context, just before its own context line.
-	const after = contexts.at(-2)?.index ?? -1;
-	const scan = [...log.matchAll(SCAN)].find(
-		({ index }) => own !== undefined && index > after && index < own.index,
-	);
 	return {
 		boots,
 		context: own?.groups?.key,
 		dirties: own?.groups?.dirties === "true",
-		other: Number(scan?.groups?.millis ?? 0) / 1000,
+		opensJvm: own?.groups?.order === "1",
 	};
 }
 
@@ -140,6 +138,9 @@ async function measure(directory: string, shard?: number): Promise<Map<string, C
 				{
 					seconds: classReports.reduce((total, report) => total + report.seconds, 0),
 					boots: classReports.flatMap(({ boots }) => boots),
+					...(classReports.some(({ warmup }) => warmup !== undefined)
+						? { warmup: classReports.reduce((total, { warmup }) => total + (warmup ?? 0), 0) }
+						: {}),
 					...(context === undefined ? {} : { context }),
 					dirties: classReports.some(({ dirties }) => dirties),
 				},

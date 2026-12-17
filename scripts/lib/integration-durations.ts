@@ -75,6 +75,11 @@ export interface ClassMeasure {
 	seconds: number;
 	/** The seconds of each test context boot that the class paid. */
 	boots: readonly number[];
+	/**
+	 * The seconds of the boot that the first class of a JVM paid. It includes the warm-up of the JVM,
+	 * which every shard pays once, so it counts in the measured seconds but not in a context's boot.
+	 */
+	warmup?: number;
 	/** The test context of the class; an older report names none. */
 	context?: string;
 	/** Whether the class closes its context. */
@@ -83,7 +88,7 @@ export interface ClassMeasure {
 
 /** The seconds a class took, with its boots. */
 export const measuredSeconds = (measure: ClassMeasure): number =>
-	measure.seconds + sum(measure.boots);
+	measure.seconds + sum(measure.boots) + (measure.warmup ?? 0);
 
 /**
  * The context of each class, and the classes that close theirs. A class takes its context from the

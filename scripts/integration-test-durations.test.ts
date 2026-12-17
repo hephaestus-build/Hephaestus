@@ -3,7 +3,14 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
 import { classSeconds } from "./integration-test-durations.ts";
-import { COMMITTED, drift, parseDurations, rebuild, record } from "./lib/integration-durations.ts";
+import {
+	COMMITTED,
+	drift,
+	measuredSeconds,
+	parseDurations,
+	rebuild,
+	record,
+} from "./lib/integration-durations.ts";
 import { parseJson } from "./lib/json.ts";
 
 const now = new Date("2026-11-11T12:00:00Z");
@@ -92,19 +99,24 @@ void test("a top-level report counts only its own lines, not those of its nested
 		"Started Example in 20 seconds",
 		"hephaestus-test-context=de.Base boot=true dirties=true order=1",
 	].join("\n");
-	assert.deepEqual(classSeconds(report(log)), {
+	// The class is the first of its JVM, so its boot is the JVM's warm-up, not a boot of its context.
+	const first = classSeconds(report(log));
+	assert.deepEqual(first, {
 		name: "de.Example",
 		topLevel: true,
 		seconds: 40,
-		boots: [20],
+		boots: [],
+		warmup: 20,
 		context: "de.Base",
 		dirties: true,
 	});
+	assert.equal(measuredSeconds(first), 60);
+	// The grouping runs after the class ends, so Gradle's time for the class does not include it.
 	const scanned = [
 		"hephaestus-test-context-scan contexts=80 millis=9000",
 		"hephaestus-test-context=de.Base boot=false dirties=false order=1",
 	].join("\n");
-	assert.equal(classSeconds(report(scanned))?.seconds, 51);
+	assert.equal(classSeconds(report(scanned))?.seconds, 60);
 });
 
 void test("a nested class's boot names it after its top-level class", () => {
