@@ -11,6 +11,7 @@ import { advisoryFile, componentAdvisories } from "./check-release-vulnerabiliti
 import {
 	attestationContainsSbom,
 	indexContainsSubject,
+	readImageIndex,
 	validateImageBundleInventory,
 	validateWebAppInventory,
 	requiresPlatformEvidence,
@@ -447,6 +448,85 @@ void describe("complete archived checksum coverage", { skip: process.platform ==
 				),
 			);
 			assert.doesNotMatch(child.stderr, /Unexpected token|unlisted forged/u);
+		});
+	}
+});
+
+/** A failed `docker buildx imagetools inspect`, as `output` rejects with it. */
+function inspectFailure(stderr: string) {
+	return Object.assign(new Error("docker failed"), { stderr });
+}
+
+/** A wait that resolves at once. */
+async function noWait(milliseconds: number) {
+	return milliseconds;
+}
+
+void describe("upstream index read", () => {
+	const reference = `docker.io/prom/alertmanager@${digest}`;
+
+	void it("reads the index again after a registry 5xx, with a bounded wait", async () => {
+		const answers = [
+			inspectFailure(
+				`ERROR: unexpected status from HEAD request to https://registry-1.docker.io/v2/prom/alertmanager/manifests/${digest}: 502 Bad Gateway`,
+			),
+			inspectFailure("ERROR: 503 Service Unavailable"),
+			'{"manifests":[]}',
+		];
+		const waits: number[] = [];
+		const index = await readImageIndex(
+			reference,
+			async (read) => {
+				assert.equal(read, reference);
+				const answer = answers.shift();
+				if (answer instanceof Error) {
+					throw answer;
+				}
+				return answer ?? "";
+			},
+			async (milliseconds) => {
+				waits.push(milliseconds);
+			},
+		);
+		assert.deepEqual(index, { manifests: [] });
+		assert.deepEqual(waits, [30_000, 90_000]);
+	});
+
+	void it("fails after three transient failures", async () => {
+		let reads = 0;
+		await assert.rejects(
+			readImageIndex(
+				reference,
+				async () => {
+					reads += 1;
+					throw inspectFailure("ERROR: 502 Bad Gateway");
+				},
+				noWait,
+			),
+			/docker failed/u,
+		);
+		assert.equal(reads, 3);
+	});
+
+	for (const stderr of [
+		"ERROR: unexpected status: 401 Unauthorized",
+		"ERROR: denied: requested access to the resource is denied",
+		`ERROR: digest mismatch for ${reference}`,
+	]) {
+		void it(`fails at once on a refusal or a mismatch: ${stderr}`, async () => {
+			let reads = 0;
+			await assert.rejects(
+				readImageIndex(
+					reference,
+					async () => {
+						reads += 1;
+						throw inspectFailure(stderr);
+					},
+					noWait,
+				),
+				/docker failed/u,
+			);
+			assert.equal(reads, 1);
 		});
 	}
 });

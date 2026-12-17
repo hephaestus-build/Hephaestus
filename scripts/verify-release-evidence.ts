@@ -22,7 +22,8 @@ import {
 } from "./check-release-vulnerabilities.ts";
 import { isCommit } from "./commit-image-lock.ts";
 import { asString, readJsonFileSync } from "./lib/json.ts";
-import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
+import { CAPTURE_LIMIT_BYTES, output } from "./lib/process.ts";
+import { retryRegistryRead } from "./lib/registry.ts";
 import {
 	releaseAtLeast,
 	releaseCertificateIdentity,
@@ -568,10 +569,10 @@ function platformInventoryOf(
 	return declared || existsSync(file) ? readJsonFileSync(file) : undefined;
 }
 
-export function verifyReleaseEvidence(
+export async function verifyReleaseEvidence(
 	directory: string,
 	mode: VerificationMode = "verify",
-): Manifest {
+): Promise<Manifest> {
 	const manifestValue = readJsonFileSync(path.join(directory, "manifest.json"));
 	if (
 		!record(manifestValue) ||
@@ -690,13 +691,7 @@ export function verifyReleaseEvidence(
 		if (failed) {
 			throw new Error(`${subject.image} does not satisfy vulnerability policy`);
 		}
-		const index = readJsonFromCommand("docker", [
-			"buildx",
-			"imagetools",
-			"inspect",
-			`${subject.repository}@${subject.indexDigest}`,
-			"--raw",
-		]);
+		const index = await readImageIndex(`${subject.repository}@${subject.indexDigest}`);
 		if (!indexContainsSubject(index, subject)) {
 			throw new Error(`${subject.image} index does not contain ${subject.platform} digest`);
 		}
@@ -726,8 +721,26 @@ export function verifyReleaseEvidence(
 	return manifest;
 }
 
-function readJsonFromCommand(name: string, args: string[]): unknown {
-	return JSON.parse(command(name, args, true)) as unknown;
+/**
+ * The raw index of `reference`, read from the registry that publishes it. An upstream image is read
+ * from its own registry, not from a mirror: the check is that the publisher's index still holds the
+ * released digest. A transient registry failure, such as a 502, is read again. A refusal or a digest
+ * mismatch fails at once (`retryRegistryRead`).
+ */
+export async function readImageIndex(
+	reference: string,
+	read: (reference: string) => Promise<string> = inspectIndex,
+	wait?: (milliseconds: number) => Promise<unknown>,
+): Promise<unknown> {
+	return JSON.parse(
+		await retryRegistryRead(reference, async () => read(reference), wait),
+	) as unknown;
+}
+
+async function inspectIndex(reference: string): Promise<string> {
+	return output("docker", ["buildx", "imagetools", "inspect", reference, "--raw"], {
+		signal: AbortSignal.timeout(120_000),
+	});
 }
 
 function verifyIndexSignatures(manifest: Manifest, release: string, commit: string): void {
@@ -814,5 +827,5 @@ if (import.meta.main) {
 			);
 		}
 	}
-	verifyReleaseEvidence(directory, mode);
+	await verifyReleaseEvidence(directory, mode);
 }
