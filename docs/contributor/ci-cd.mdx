@@ -1362,7 +1362,7 @@ Thus, a draft skips that check too.
 
 Without `ci:images` or release evidence, a draft builds no image.
 Thus, it gets no cluster leg, chart upgrade, sandbox qualification or image scan.
-The [image selection rules](#the-preview-label) apply to drafts too.
+The [image selection rules](./ci-cd.mdx#the-preview-label) apply to drafts too.
 
 `Changes` reads the draft state from the pull request when it runs, as it reads the labels, and publishes the decision as `draft-tier`.
 Its step `Record that this run uses the draft tier` records the decision for the [latency report](#full-verification-latency).
@@ -1370,7 +1370,7 @@ Its step `Record that this run uses the draft tier` records the decision for the
 `scripts/ci-contract-draft-tier.test.ts` evaluates the workflow conditions for a draft and a ready pull request, and checks the legs of each.
 
 Marking the pull request ready for review (`ready_for_review`) starts an ordinary pull-request run.
-That run includes the server suites and the images that such a run builds ([The `ci:images` label](#the-preview-label)).
+That run includes the server suites and the images that such a run builds ([The `ci:images` label](./ci-cd.mdx#the-preview-label)).
 `ci:full` on a draft selects the tier of a ready pull request with that label ([Reproduce a queue-tier failure](#reproduce-a-queue-tier-failure)).
 A read of the pull request that fails also leaves the draft tier, and a release candidate never enters it.
 A draft that is a layer of a stack also runs the [light tier](#light-tier-for-stacked-layers), which skips more.
