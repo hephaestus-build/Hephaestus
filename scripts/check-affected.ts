@@ -219,7 +219,11 @@ export function changedPaths(requestedBase: string, cwd = process.cwd()): string
 
 export function commandsFor(scopes: Scope[]): Command[] {
 	if (scopes.includes("full")) {
-		return [["run", "quality"]];
+		// CI runs the evals tests in a job of their own, so `quality` does not hold them.
+		return [
+			["run", "quality"],
+			["run", "test:evals"],
+		];
 	}
 	const commands: Record<Exclude<Scope, "full">, Command> = {
 		agents: ["run", "affected:agents"],

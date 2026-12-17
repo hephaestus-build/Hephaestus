@@ -24,7 +24,7 @@ FeedbackBasisRepository#findPrivateDecisions ALL_ROWS NEVER_SERVED the preparati
 FeedbackBasisRepository#findProblemIds ONE_REVIEW derives the delivery key from problem IDs in the basis of one feedback row the send queue owns
 FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a guarded read chose: FeedbackHistoryQueryService (TeamAudience.feedbackShown), the weekly digest's pieces, and the readback of a piece the pipeline holds
 FeedbackBasisRepository#findAnsweredProblems ALL_ROWS NEVER_SERVED the composition query returns only IDs of excluded problems for the scoped developer
-FeedbackBasisRepository#findStatedProblems ONE_REVIEW FeedbackCardService reads the problems of the card's on-work feedback (the row of the review whose practice-page feedback findShown returned, or a row that findSuperseding returned under TeamAudience.FEEDBACK)
+FeedbackBasisRepository#findStatedProblems ONE_REVIEW FeedbackCardService reads the problems of the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)
 FeedbackBasisRepository#incorrectFeedbackIds CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamAudience.feedbackShown, the gate and readback the pieces they write; ids only
 FeedbackCopyRepository#copyCounts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
 FeedbackCopyRepository#findById ALL_ROWS NEVER_SERVED the thread steps writer reads the copy it writes
@@ -40,7 +40,7 @@ FeedbackCopyRepository#incorrectCopyIdsOf CHECKED_IN_JAVA callers pass pieces th
 FeedbackCopyRepository#lockByFeedbackId ALL_ROWS NEVER_SERVED writers lock a piece's copies before they change them
 FeedbackCopyRepository#otherWriteMarkers ALL_ROWS NEVER_SERVED a restore check reads other feedback's stored write-marker keys on the same work to skip their copies; keys only, no row reaches a reader
 FeedbackCopyRepository#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate asks which pieces have a copy being written; ids only
-FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown, and the card's on-work feedback (the row of the review whose practice-page feedback findShown returned, or a row that findSuperseding returned under TeamAudience.FEEDBACK)) and only drop withdrawn ones or name who withdrew; decisions, never text
+FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown, and the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)) and only drop withdrawn ones or name who withdrew; decisions, never text
 FeedbackExportRepository#findPostedPieces ALL_ROWS OWN_EXPORT_E2 the person's own export: the pieces of feedback addressed to the account (decision E2)
 FeedbackExportRepository#findReceived ALL_ROWS OWN_EXPORT_E2 the person's own export: feedback addressed to the account, from every audience (decision E2)
 FeedbackExportRepository#findResponses ALL_ROWS OWN_EXPORT_E2 the person's own export: the account's own responses (decision E2)
@@ -57,12 +57,13 @@ FeedbackRepository#developerOf ALL_ROWS NEVER_SERVED the send transaction reads 
 FeedbackRepository#expiredConversationWorkspaces ALL_ROWS NEVER_SERVED the conversation feedback TTL sweeper finds workspaces with expired pieces; ids only
 FeedbackRepository#expiredIds ALL_ROWS NEVER_SERVED retention finds expired pieces to delete; ids only
 FeedbackRepository#findAll CHECKED_IN_JAVA FeedbackHistoryQueryService always passes a Specification joined with TeamAudience.feedbackShown()
-FeedbackRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA the two readers, FeedbackResponseService.requireShown and FeedbackCardService.onWork, ask the guarded findShown first; every other caller is a writer or the delivery pipeline reading the piece it writes (claims, preparation, repair, readback, thread steps, own-copy edit)
+FeedbackRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA the one reader, FeedbackResponseService.requireShown, asks the guarded findShown first; every other caller is a writer or the delivery pipeline reading the piece it writes (claims, preparation, repair, readback, thread steps, own-copy edit)
+FeedbackRepository#findByWorkspaceIdAndIdIn CHECKED_IN_JAVA FeedbackCardService reads the on-work feedback of the reviews whose practice-page feedback findShownByIds returned under TeamAudience.FEEDBACK, by their composed ids, and the rows that findSuperseded returned under it
 FeedbackRepository#findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc ONE_REVIEW the pieces of one review that its route or writer already holds: preparation, repair, and the feedback checks route, which answers 404 for a TEAM review the reader may not read
 FeedbackRepository#findExpiredConversation ALL_ROWS NEVER_SERVED the conversation feedback TTL sweeper expires pieces; it serves no row
 FeedbackRepository#findLastConfirmedSummary ALL_ROWS NEVER_SERVED the composer's repeated-summary check compares with the addressee's own last confirmed summary; it serves no row
-FeedbackRepository#findNewestEdit ONE_REVIEW FeedbackCardService follows the repair edits of the card's on-work feedback (the row of the review whose practice-page feedback findShown returned, or a row that findSuperseding returned under TeamAudience.FEEDBACK)
-FeedbackRepository#findNewestOnWork ONE_REVIEW FeedbackCardService reads the on-work feedback of the review whose practice-page feedback findShown returned under TeamAudience.FEEDBACK
+FeedbackRepository#findNewestEdits ONE_REVIEW FeedbackCardService follows the repair edits of the cards' on-work feedback (rows of reviews whose practice-page feedback findShownByIds returned, or that findSuperseded returned under TeamAudience.FEEDBACK)
+FeedbackRepository#findNewestOnWork ONE_REVIEW FeedbackCardService reads the on-work feedback of each review whose practice-page feedback findShownByIds returned under TeamAudience.FEEDBACK
 FeedbackRepository#hasOtherPostedFeedback ALL_ROWS NEVER_SERVED feedback outcomes ask whether another piece was posted; a boolean
 FeedbackRepository#lineageStartedBy ALL_ROWS NEVER_SERVED repair and send admission ask whether the edit target's oldest revision is past the retention cutoff; a boolean
 FeedbackRepository#lockAllByIdInAndWorkspaceId ALL_ROWS NEVER_SERVED writers lock pieces before they change them

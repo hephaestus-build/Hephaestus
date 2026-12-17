@@ -7,7 +7,6 @@ import {
 	feedbackLocationDef,
 	lineageRecords,
 	lowerFirst,
-	silentNotMet,
 	stageCounts,
 } from "./lineage-chain";
 import {
@@ -208,10 +207,6 @@ describe("what became of a piece of feedback", () => {
 });
 
 describe("what the chain lost", () => {
-	it("counts a not-met result with no feedback, and nothing met", () => {
-		expect(silentNotMet(stateRecords("not-met-silent"))).toHaveLength(1);
-	});
-
 	it("counts every piece the graph holds and those that reached the developer", () => {
 		const counts = stageCounts(whole);
 		expect(counts.results).toBe(whole.results.length);

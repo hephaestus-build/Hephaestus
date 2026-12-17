@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.integration.core.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.practices.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.practices.review.ReviewRepository;
+import de.tum.cit.aet.hephaestus.practices.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
@@ -172,6 +173,11 @@ public class FeedbackRepairService implements FeedbackRepair {
     @Override
     public PreparedPackage prepare(FeedbackDraft proposal, UUID targetId, String draftId) {
         UUID rootId = FeedbackIds.onWork(proposal.workspaceId(), proposal.reviewId(), proposal.developerId());
+        // The review, then the cited results' keys in id order, then the feedback, as an eraser takes them.
+        reviews.lockByIdAndWorkspaceId(proposal.reviewId(), proposal.workspaceId());
+        results.shareKeysInIdOrder(
+                proposal.workspaceId(),
+                proposal.basis().stream().map(FeedbackBasisInput::resultId).toArray(UUID[]::new));
         feedback.lockAllByIdInAndWorkspaceId(
                 List.of(rootId, targetId, FeedbackIds.correction(rootId, draftId)).stream()
                         .distinct()

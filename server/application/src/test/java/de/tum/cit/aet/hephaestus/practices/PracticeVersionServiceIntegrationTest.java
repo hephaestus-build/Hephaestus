@@ -40,17 +40,18 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
-    void shouldKeepPinnedHistoryAndTheDigestWhenOnlyTheNameChanges() {
+    void shouldKeepPinnedHistoryButChangeTheDigestWhenOnlyTheNameChanges() {
         Practice practice = create("name");
         var first = practice.getCurrentVersion();
         var definition = versions.definitionOf(first);
         var second = versions.append(practice, DefinitionTestFixtures.rename(definition, "New display name"), null);
         assertThat(second.getNumber()).isEqualTo(2);
         assertThat(second.getName()).isEqualTo("New display name");
-        assertThat(second.getReviewDigest()).isEqualTo(first.getReviewDigest());
+        assertThat(second.getReviewDigest()).isNotEqualTo(first.getReviewDigest());
+        assertThat(second.getComparabilityClass()).isNotEqualTo(first.getComparabilityClass());
         assertThat(versions.definitionOf(first)).isEqualTo(definition);
         assertThat(presenter.viewCurrent(practice).changed()).containsExactly(PracticeDefinitionField.NAME);
-        assertThat(presenter.viewCurrent(practice).reviewChanged()).isFalse();
+        assertThat(presenter.viewCurrent(practice).reviewChanged()).isTrue();
         assertThat(presenter.history(practice))
                 .extracting(version -> version.number())
                 .containsExactly(2, 1);
@@ -62,18 +63,18 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
         var first = practice.getCurrentVersion();
         var second = versions.append(
                 practice, DefinitionTestFixtures.definition("Describe the change", "Different criteria."), null);
-        assertThat(second.getReviewDigest()).startsWith("v6:").hasSize(67).isNotEqualTo(first.getReviewDigest());
+        assertThat(second.getReviewDigest()).startsWith("v7:").hasSize(67).isNotEqualTo(first.getReviewDigest());
         assertThat(presenter.viewCurrent(practice).changed()).containsExactly(PracticeDefinitionField.CRITERIA);
         assertThat(presenter.viewCurrent(practice).reviewChanged()).isTrue();
     }
 
     @Test
-    void shouldKeepJudgmentEquivalenceAcrossGuidanceEventAndDeliveryEdits() {
+    void shouldKeepTheDigestAcrossOtherGuidanceEventAndDeliveryEdits() {
         var practice = create("presentation");
         var original = practice.getCurrentVersion();
         var definition = versions.definitionOf(original);
         var edited = new PracticeDefinition(
-                "Updated display name",
+                definition.name(),
                 new ReviewOn(List.of(), Map.of()),
                 definition.appliesWhen(),
                 definition.about(),
@@ -83,16 +84,26 @@ class PracticeVersionServiceIntegrationTest extends AbstractWorkspaceIntegration
                 definition.script(),
                 definition.scan(),
                 false,
-                new PracticeGuidance("Updated guidance.", null, null, null, null));
+                new PracticeGuidance(definition.guidance().whyItMatters(), "Updated guidance.", null, null, null));
         var appended = versions.append(practice, edited, null);
         assertThat(appended.getReviewDigest()).isEqualTo(original.getReviewDigest());
         assertThat(appended.getId()).isNotEqualTo(original.getId());
         assertThat(presenter.viewCurrent(practice).changed())
                 .containsExactly(
-                        PracticeDefinitionField.NAME,
                         PracticeDefinitionField.REVIEW_ON,
                         PracticeDefinitionField.LINE_NOTES,
                         PracticeDefinitionField.GUIDANCE);
+    }
+
+    @Test
+    void shouldChangeTheDigestWhenOnlyTheReasonGivenToTheReviewerChanges() {
+        var definition = (ObjectNode) mapper.valueToTree(DefinitionTestFixtures.definition());
+        var original = digest.of(definition);
+        var guidance = (ObjectNode) definition.get("guidance");
+        guidance.put("whyItMatters", "It helps the next reader.");
+        assertThat(digest.of(definition)).isNotEqualTo(original);
+        guidance.putNull("whyItMatters");
+        assertThat(digest.of(definition)).isNotEqualTo(original);
     }
 
     @Test

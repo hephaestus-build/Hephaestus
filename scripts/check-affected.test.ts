@@ -408,7 +408,11 @@ await test("fails closed for shared, tooling, and unknown inputs", () => {
 await test("a full-gate input overrides scoped inputs", () => {
 	assert.deepEqual(scopesFor(["webapp/src/a.tsx", "package.json"]), ["full"]);
 	assert.deepEqual(scopesFor(["extension/src/a.tsx", "pnpm-lock.yaml"]), ["full"]);
-	assert.deepEqual(commandsFor(["full"]), [["run", "quality"]]);
+	// The evals tests are not a gate, so the complete gate does not reach them.
+	assert.deepEqual(commandsFor(["full"]), [
+		["run", "quality"],
+		["run", "test:evals"],
+	]);
 });
 
 await test("discovers committed, staged, unstaged, untracked, deleted, and renamed paths", async (t) => {

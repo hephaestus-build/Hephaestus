@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.scm.github.common;
 
-import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
-import static de.tum.cit.aet.hephaestus.core.LoggingUtils.truncate;
-
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.common.exception.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.integration.scm.github.metrics.GitHubMetrics;
 import io.micrometer.core.instrument.Counter;
@@ -16,20 +14,17 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.IdentityHashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.ConcurrencyFailureException;
-import org.springframework.graphql.ResponseError;
 import org.springframework.graphql.client.ClientGraphQlResponse;
+import org.springframework.graphql.client.FieldAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** Classifies GitHub API failures for retry decisions. A not-found response does not prove deletion. */
 @Component
@@ -191,77 +186,35 @@ public class GitHubExceptionClassifier {
      */
     @Nullable
     public ClassificationResult classifyGraphQlResponse(@Nullable ClientGraphQlResponse response) {
-        if (response == null
-                || response.getErrors() == null
-                || response.getErrors().isEmpty()) {
-            return null;
+        if (response == null || response.getErrors().isEmpty()) return null;
+        var signal = ProviderReply.graphQlSignal(response, null, error -> false);
+        var result = classifyReply(signal);
+        if (result.category() == Category.UNKNOWN) {
+            log.warn(
+                    "Unclassified GitHub GraphQL error: errors={}",
+                    response.getErrors().size());
         }
-
-        List<ResponseError> errors = response.getErrors();
-
-        for (int index = 0; index < errors.size(); index++) {
-            ResponseError error = errors.get(index);
-            String type = GitHubGraphQlErrorUtils.errorType(response, index);
-            if (type == null) {
-                continue;
-            }
-            switch (type) {
-                case "NOT_FOUND" -> {
-                    notFoundCounter.increment();
-                    return ClassificationResult.of(Category.NOT_FOUND, "GraphQL NOT_FOUND");
-                }
-                case "RATE_LIMIT", "RATE_LIMITED" -> {
-                    rateLimitedCounter.increment();
-                    return ClassificationResult.rateLimited(Duration.ofMinutes(1), "GraphQL rate limit");
-                }
-                case "FORBIDDEN" -> {
-                    // Check if it's a rate limit error
-                    String message = error.getMessage();
-                    if (message != null && message.toLowerCase(Locale.ROOT).contains("rate limit")) {
-                        rateLimitedCounter.increment();
-                        return ClassificationResult.rateLimited(Duration.ofMinutes(1), "GraphQL rate limit");
-                    }
-                    authErrorCounter.increment();
-                    return ClassificationResult.of(Category.AUTH_ERROR, "GraphQL FORBIDDEN");
-                }
-                case "UNAUTHORIZED" -> {
-                    authErrorCounter.increment();
-                    return ClassificationResult.of(Category.AUTH_ERROR, "GraphQL UNAUTHORIZED");
-                }
-                case "MAX_NODE_LIMIT_EXCEEDED", "RESOURCE_LIMITS_EXCEEDED" -> {
-                    clientErrorCounter.increment();
-                    return ClassificationResult.of(Category.CLIENT_ERROR, "GraphQL resource limit: " + type);
-                }
-                default -> {
-                    // Continue checking other errors
-                }
-            }
-        }
-
-        // Fallback: check all error messages for rate limit text (covers null extensions/type)
-        for (ResponseError error : errors) {
-            String message = error.getMessage();
-            if (message != null && message.toLowerCase(Locale.ROOT).contains("rate limit")) {
-                rateLimitedCounter.increment();
-                return ClassificationResult.rateLimited(Duration.ofMinutes(1), "GraphQL rate limit");
-            }
-        }
-
-        // Default for unrecognized errors
-        unknownCounter.increment();
-        Object type = firstErrorType(response);
-        log.warn(
-                "Unclassified GitHub GraphQL error: type={}, errors={}, message={}",
-                errorType(type),
-                errors.size(),
-                graphQlMessageForLog(errors.getFirst()));
-        return ClassificationResult.of(
-                Category.UNKNOWN, "Unclassified GraphQL error: type=" + errorType(type) + ", errors=" + errors.size());
+        incrementCounter(result.category());
+        return result;
     }
 
-    private static @Nullable String graphQlMessageForLog(ResponseError error) {
-        String message = error.getMessage();
-        return sanitizeForLog(message != null ? truncate(message, 1024) : "<absent>");
+    private static ClassificationResult classifyReply(ProviderReply.Signal signal) {
+        ProviderReply reply = ProviderReply.classify(signal, Instant.now());
+        String summary = signal.summary(reply);
+        return switch (reply) {
+            case ProviderReply.Throttled throttle -> ClassificationResult.rateLimited(throttle.until(), summary);
+            case ProviderReply.NotFound ignored -> ClassificationResult.of(Category.NOT_FOUND, summary);
+            case ProviderReply.AuthLost ignored -> ClassificationResult.of(Category.AUTH_ERROR, summary);
+            case ProviderReply.Failed failed ->
+                ClassificationResult.of(
+                        switch (failed.kind()) {
+                            case SERVER, TIMEOUT -> Category.RETRYABLE;
+                            case CLIENT, RESOURCE_LIMIT -> Category.CLIENT_ERROR;
+                            case UNKNOWN -> Category.UNKNOWN;
+                        },
+                        summary);
+            case ProviderReply.Ok ignored -> ClassificationResult.of(Category.UNKNOWN, summary);
+        };
     }
 
     private ClassificationResult doClassify(@Nullable Throwable e) {
@@ -299,9 +252,12 @@ public class GitHubExceptionClassifier {
         }
 
         // Check for WebClient response exceptions (HTTP errors)
-        if (cause instanceof WebClientResponseException responseException) {
-            return classifyHttpStatus(responseException);
+        var throttle = ProviderReply.causeOf(e, ProviderReply.ThrottleException.class);
+        if (throttle != null) {
+            return ClassificationResult.rateLimited(throttle.until(), "Provider rate limit");
         }
+        var refusal = ProviderReply.refusalOf(e);
+        if (refusal != null) return classifyReply(ProviderReply.signalOf(refusal));
 
         // Check for WebClient request exceptions (network errors before response)
         if (cause instanceof WebClientRequestException) {
@@ -323,75 +279,10 @@ public class GitHubExceptionClassifier {
             return ClassificationResult.of(Category.RETRYABLE, "IO error: " + type(cause));
         }
 
-        String message = cause.getMessage();
+        var fieldFailure = ProviderReply.causeOf(e, FieldAccessException.class);
+        if (fieldFailure != null) return classifyReply(ProviderReply.signalOf(fieldFailure));
 
-        // Check for FieldAccessException from Spring GraphQL - extract error type from message
-        if (cause.getClass().getSimpleName().equals("FieldAccessException") && message != null) {
-            // GraphQL NOT_FOUND errors (e.g., "Could not resolve to a Repository")
-            if (message.contains("NOT_FOUND") || message.contains("Could not resolve")) {
-                return ClassificationResult.of(Category.NOT_FOUND, "GraphQL resource not found");
-            }
-            // GraphQL FORBIDDEN errors
-            if (message.contains("FORBIDDEN") || message.contains("forbidden")) {
-                return ClassificationResult.of(Category.AUTH_ERROR, "GraphQL forbidden");
-            }
-        }
-
-        // Default: unknown
         return ClassificationResult.of(Category.UNKNOWN, "Unclassified: " + type(cause));
-    }
-
-    /**
-     * Classifies based on HTTP status code from WebClientResponseException.
-     */
-    private ClassificationResult classifyHttpStatus(WebClientResponseException e) {
-        int status = e.getStatusCode().value();
-        String message = "HTTP " + status;
-
-        // 4xx Client Errors
-        if (status == 400) {
-            return ClassificationResult.of(Category.CLIENT_ERROR, message);
-        }
-        if (status == 401) {
-            return ClassificationResult.of(Category.AUTH_ERROR, message);
-        }
-        if (status == 403) {
-            // Check for rate limit
-            if (isRateLimitResponse(e)) {
-                Instant resetAt = extractRateLimitReset(e);
-                if (resetAt != null) {
-                    return ClassificationResult.rateLimited(resetAt, message);
-                }
-                return ClassificationResult.rateLimited(Duration.ofMinutes(1), message);
-            }
-            return ClassificationResult.of(Category.AUTH_ERROR, message);
-        }
-        if (status == 404) {
-            return ClassificationResult.of(Category.NOT_FOUND, message);
-        }
-        if (status == 422) {
-            return ClassificationResult.of(Category.CLIENT_ERROR, message);
-        }
-        if (status == 429) {
-            Instant resetAt = extractRateLimitReset(e);
-            if (resetAt != null) {
-                return ClassificationResult.rateLimited(resetAt, message);
-            }
-            // Default wait for 429 without reset header
-            return ClassificationResult.rateLimited(Duration.ofMinutes(1), message);
-        }
-
-        // 5xx Server Errors - all retryable
-        if (status >= 500 && status < 600) {
-            return ClassificationResult.of(Category.RETRYABLE, message);
-        }
-
-        // Other 4xx errors
-        if (status >= 400 && status < 500) {
-            return ClassificationResult.of(Category.CLIENT_ERROR, message);
-        }
-
-        return ClassificationResult.of(Category.UNKNOWN, message);
     }
 
     private ClassificationResult classifyNetworkException(Throwable e) {
@@ -401,24 +292,10 @@ public class GitHubExceptionClassifier {
     /**
      * The summary is logged by every sync service, so it names a failure by its HTTP status, GraphQL error type or
      * exception class only. Provider, client and driver texts quote request URIs, private repository and user
-     * names and rejected row values. Classification summaries exclude those texts. A server diagnostic can log
-     * one sanitized, truncated GraphQL message prefix.
+     * names and rejected row values. Classification summaries and diagnostics exclude those texts.
      */
     private static String type(Throwable e) {
         return e.getClass().getSimpleName();
-    }
-
-    /** A provider-reported GraphQL error type, echoed only when it is a plain identifier. */
-    private static String errorType(@Nullable Object value) {
-        String text = value == null ? "" : value.toString();
-        return text.matches("[A-Za-z][A-Za-z0-9_]{0,63}") ? text : "other";
-    }
-
-    private static @Nullable Object firstErrorType(ClientGraphQlResponse response) {
-        String type = GitHubGraphQlErrorUtils.errorType(response, 0);
-        if (type != null) return type;
-        Map<String, Object> extensions = response.getErrors().getFirst().getExtensions();
-        return extensions != null ? extensions.get("code") : null;
     }
 
     private static @Nullable InstallationSuspendedException suspendedInstallation(Throwable e) {
@@ -502,69 +379,6 @@ public class GitHubExceptionClassifier {
 
         // Check for Spring GraphQL transport exceptions
         return className.contains("GraphQlTransportException");
-    }
-
-    /**
-     * Checks if a 403 response is due to rate limiting.
-     */
-    private boolean isRateLimitResponse(WebClientResponseException e) {
-        // GitHub names a secondary limit by Retry-After, whatever the primary quota and the body say.
-        if (e.getHeaders().getFirst("Retry-After") != null || isPrimaryQuotaExhausted(e)) {
-            return true;
-        }
-
-        // Check response body for rate limit message
-        String body = e.getResponseBodyAsString();
-        if (body != null) {
-            String lowerBody = body.toLowerCase(Locale.ROOT);
-            return (lowerBody.contains("rate limit")
-                    || lowerBody.contains("ratelimit")
-                    || lowerBody.contains("abuse")
-                    || lowerBody.contains("secondary rate"));
-        }
-
-        return false;
-    }
-
-    private static boolean isPrimaryQuotaExhausted(WebClientResponseException e) {
-        String remaining = e.getHeaders().getFirst("X-RateLimit-Remaining");
-        try {
-            return remaining != null && Integer.parseInt(remaining) == 0;
-        } catch (NumberFormatException ignored) {
-            return false;
-        }
-    }
-
-    /** Wait for both deadlines when GitHub reports that the primary quota is spent. */
-    @Nullable
-    private static Instant extractRateLimitReset(WebClientResponseException e) {
-        Instant resetAt = extractPrimaryReset(e);
-        List<String> retryAfter = e.getHeaders().get("Retry-After");
-        if (retryAfter != null && !retryAfter.isEmpty()) {
-            try {
-                long seconds = Long.parseLong(retryAfter.get(0));
-                Instant retryAt = Instant.now().plusSeconds(seconds);
-                return isPrimaryQuotaExhausted(e) && resetAt != null && resetAt.isAfter(retryAt) ? resetAt : retryAt;
-            } catch (NumberFormatException ignored) {
-                // Retry-After might be a date, but we'll ignore that for simplicity
-            }
-        }
-
-        return resetAt;
-    }
-
-    private static @Nullable Instant extractPrimaryReset(WebClientResponseException e) {
-        List<String> resetHeader = e.getHeaders().get("X-RateLimit-Reset");
-        if (resetHeader != null && !resetHeader.isEmpty()) {
-            try {
-                long epochSeconds = Long.parseLong(resetHeader.get(0));
-                return Instant.ofEpochSecond(epochSeconds);
-            } catch (NumberFormatException ignored) {
-                // No usable reset header
-            }
-        }
-
-        return null;
     }
 
     private void incrementCounter(Category category) {

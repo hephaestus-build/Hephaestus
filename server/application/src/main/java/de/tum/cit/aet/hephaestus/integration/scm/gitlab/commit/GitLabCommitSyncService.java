@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.integration.scm.gitlab.commit;
 import static de.tum.cit.aet.hephaestus.core.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.integration.core.connection.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ProviderReply;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.commit.CommitContributor;
@@ -149,9 +150,9 @@ public class GitLabCommitSyncService {
             }
         } catch (WebClientResponseException e) {
             log.warn(
-                    "Commit sync REST error: project={}, status={}, page={}",
+                    "Commit sync REST error: project={}, reply={}, page={}",
                     safeProjectPath,
-                    e.getStatusCode().value(),
+                    ProviderReply.classify(ProviderReply.signalOf(e), Instant.now()),
                     page,
                     e);
             errorAborted = true;

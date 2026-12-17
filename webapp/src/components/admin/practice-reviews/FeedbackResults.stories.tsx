@@ -323,7 +323,7 @@ export const Empty = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas }) => {
 		await expect(
-			within(canvas.getByRole("table", TABLE)).getByText("No feedback yet"),
+			within(canvas.getByRole("table", TABLE)).getByText("No feedback listed"),
 		).toBeVisible();
 	},
 });

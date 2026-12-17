@@ -95,6 +95,7 @@ describe("parseLiveEvent", () => {
 				status: "RUNNING",
 				attempt: 1,
 				maxAttempts: 2,
+				scopeEpoch: 0,
 				surface: "APP",
 				createdAt: "2026-10-08T09:12:00Z",
 				partial: {

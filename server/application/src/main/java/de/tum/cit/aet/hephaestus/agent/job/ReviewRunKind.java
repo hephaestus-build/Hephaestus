@@ -149,8 +149,7 @@ public class ReviewRunKind implements AgentRunHandler {
      * neither does a seal that chose another producer than LEGACY (ADR 0160): its producer acts on the sealed review.
      */
     public boolean composes(ReviewJob job) {
-        return job.getFeedbackProducer() == FeedbackProducer.LEGACY
-                && assignments.review(job).origin() != ReviewOrigin.TRIAL;
+        return job.isLegacyProducer() && assignments.review(job).origin() != ReviewOrigin.TRIAL;
     }
 
     /** The subject of a review's runs: one review runs one attempt at a time. */
@@ -305,7 +304,7 @@ public class ReviewRunKind implements AgentRunHandler {
         jobs.lockParentOfJob(jobId);
         ReviewJob job = jobs.lockById(jobId).orElse(null);
         if (job == null || !holds(job, fence)) return Optional.empty();
-        if (job.getFeedbackProducer() != FeedbackProducer.LEGACY)
+        if (!job.isLegacyProducer())
             throw new IllegalStateException("A review whose producer is not LEGACY never composes");
         if (runs.end(fence, AgentRunStopReason.HANDED_OFF) != AgentRuns.EndOutcome.ENDED) return Optional.empty();
         AgentRunRef ended = new AgentRunRef(fence.runId(), fence.workspaceId());

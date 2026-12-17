@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.practices.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.practices.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewOrigin;
@@ -269,7 +268,7 @@ public class WorkPlaceHandoffEnrolment {
                         .itemVersion(version == null ? null : version.value())
                         // A new producer leaves the copy on the work to a composer on the work place.
                         .producer(
-                                job.getFeedbackProducer() == FeedbackProducer.LEGACY
+                                job.isLegacyProducer()
                                         ? WorkPlaceHandoffRow.Producer.LEGACY
                                         : WorkPlaceHandoffRow.Producer.COMPOSER)
                         .payload(copy.payload())

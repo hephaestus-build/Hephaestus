@@ -134,8 +134,8 @@ Hephaestus applies these field classes when it writes mentoring telemetry.
 | --- | --- | --- | --- |
 | Content | None | Messages, prompts, work text and provider responses | None |
 | Person identifier | None | Names, accounts, logins and email addresses | None |
-| Correlation handle | `traceId`, `spanId`, `workspace.id`, `run.id` | Trace, span, workspace and run IDs | Logs and traces |
-| Operational class | `run.epoch`, `mentoring.duration_ms`, `kind` | Event kinds, failure classes, counts and durations | Logs and traces. Only closed codes can label metrics. |
+| Correlation handle | `traceId`, `spanId`, `workspace.id`, `run.id`, `review.id`, `job.id` | Trace, span, workspace, run, review and job IDs | Logs and traces |
+| Operational class | `run.epoch`, `mentoring.duration_ms`, `kind`, `mentor.event.disposition`, `mentor.event.reason`, `mentor.request.state`, `mentor.request.end_reason`, `mentor.request.work`, `mentor.request.advice`, `mentor.request.contact` | Event kinds, failure classes, counts and durations | Logs and traces. Only closed codes can label metrics. |
 
 The log format writes `traceId` and `spanId` as `trace.id` and `span.id`.
 Operators can use these IDs to find other records from the same trace.
@@ -144,7 +144,7 @@ Operators can use these IDs to find other records from the same trace.
 | --- | --- | --- |
 | Mentoring logs | Fixed events, declared fields, validated scope IDs and the exception class on failure. Operators only. | Container logs rotate by size. Set a limit of 14 days for collected mentoring logs. [Log records](../log-records#fields) explains how to select them. |
 | Mentoring traces | Span timing, fixed names and declared attributes. Operator access when trace export is on. | Apply a 14-day limit to the trace recipient that stores mentoring spans. |
-| Mentoring metrics | Instance-wide counts with a closed event kind label. Operator access through the metrics store. | Record the backend's retention in the deployment. The series have no person or workspace key for selective deletion. Stored exemplars follow the [trace ID policy](../log-records#fields). |
+| Mentoring metrics | Instance-wide counts and waiting ages with closed code labels. Operator access through the metrics store. | Record the backend's retention in the deployment. The series have no person or workspace key for selective deletion. Stored exemplars follow the [trace ID policy](../log-records#fields). |
 
 ## Security retention
 

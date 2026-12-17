@@ -50,6 +50,10 @@ Option 5.
    - Both are set at insert and never change, except one change from NULL.
    - The upgrade fills them from the bundled catalog.
 3. **The comparability class follows the judgement.** The review digest already hashes the fields that shape the judgement. An edit that changes that digest gets a new class.
+   **Amended 2026-12-16.** Version 6 of the digest could group different names and reasons that the reviewer read.
+   Version 7 includes both fields ([ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 3).
+   The upgrade refreshes the stored digests. Existing versions and growth points keep their classes.
+   New versions start version 7 classes, even for an unchanged bundled definition. No class spans this change.
 4. **A local practice has no portable identity.** Its key is `local/<workspace>/<practice>`. It never travels.
 5. **A related practice never changes a count.** It is a link for the reader, not a shared total.
 6. **Growth points count pieces of work.**

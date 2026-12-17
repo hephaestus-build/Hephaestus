@@ -15,6 +15,8 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
+		// The result region is in the page before the first send, so a screen reader announces the result.
+		await expect(canvas.getByRole("status")).toBeEmptyDOMElement();
 		await expect(canvas.getByRole("textbox", { name: "Recipient" })).toHaveAccessibleDescription(
 			"Leave empty to send to the verified address on your own account.",
 		);
@@ -33,7 +35,8 @@ export const Sending = meta.story({
 
 export const Sent = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "account settings" })).toHaveAttribute(
+		await expect(canvas.getByRole("status")).toHaveTextContent(/ops@example\.org/u);
+		await expect(canvas.getByRole("link", { name: "User settings" })).toHaveAttribute(
 			"href",
 			"/settings",
 		);
@@ -53,7 +56,7 @@ export const WithheldBySilentMode = meta.story({
 
 export const NotConfigured = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("link", { name: "account settings" })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "User settings" })).toBeNull();
 	},
 	args: { result: { outcome: "NOT_CONFIGURED", to: "ops@example.org" } },
 });

@@ -151,6 +151,9 @@ public class LoginProviderService implements SystemSecretOwner {
      * discovery document is read first, with no transaction open.
      */
     public LoginProvider create(Draft draft) {
+        if (draft.type().operatorPinned() || registrationCache.isPinnedSlot(blankToNull(draft.registrationId())))
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT, "The instance operator configures this app.");
         String identifierClaim = validateIdentifierClaim(draft.type(), draft.identifierClaim());
         if (draft.type() == LoginProvider.ProviderType.OIDC) {
             OidcDiscovery.Result discovered = oidcDiscovery.refresh(resolveBaseUrl(draft.type(), draft.baseUrl()));
@@ -201,7 +204,12 @@ public class LoginProviderService implements SystemSecretOwner {
                 .findByRegistrationIdForUpdate(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "The login provider was not found: " + registrationId));
-        if (Boolean.TRUE.equals(patch.enabled())) requireAvailable(provider.getType());
+        if (provider.getType().operatorPinned()
+                && (patch.baseUrl() != null
+                        || patch.scopes() != null
+                        || (Boolean.TRUE.equals(patch.enabled()) && !isApproved(provider))))
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT, "This app has a fixed address and scopes.");
         // Field NAMES only — this list goes into the audit trail, so it must stay free of values.
         List<String> changed = new ArrayList<>();
         if (patch.displayName() != null && !patch.displayName().isBlank()) {
@@ -330,11 +338,8 @@ public class LoginProviderService implements SystemSecretOwner {
             if (!seed.configured()) {
                 return;
             }
-            if (!seed.type().available()) {
-                log.error(
-                        "auth.login-provider: skipping seed '{}' because {} is not available in this version",
-                        id,
-                        seed.type());
+            if (seed.type().operatorPinned() != registrationCache.isPinnedSlot(id)) {
+                log.error("auth.login-provider: registration id and operator app type do not match for {}", id);
                 return;
             }
             if (!id.matches("^[a-z][a-z0-9-]{1,62}$")) {
@@ -396,7 +401,16 @@ public class LoginProviderService implements SystemSecretOwner {
 
     // Keep shipped environment names aligned with application.yml for operator diagnostics.
     private static final Map<String, String> SHIPPED_SLOT_ENV_PREFIX = Map.of(
-            "github", "GITHUB_OAUTH", "gitlab", "GITLAB_OAUTH", "slack", "SLACK_OAUTH", "outline", "OUTLINE_OAUTH");
+            "github",
+            "GITHUB_OAUTH",
+            "gitlab",
+            "GITLAB_OAUTH",
+            "slack",
+            "SLACK_OAUTH",
+            "outline",
+            "OUTLINE_OAUTH",
+            "figma",
+            "FIGMA_OAUTH");
 
     private static String envKnobFor(String registrationId, String field) {
         String prefix = SHIPPED_SLOT_ENV_PREFIX.get(registrationId);
@@ -439,14 +453,10 @@ public class LoginProviderService implements SystemSecretOwner {
         return saved;
     }
 
-    private static void requireAvailable(LoginProvider.ProviderType type) {
-        if (!type.available())
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This provider is unavailable.");
-    }
-
     // GitHub login endpoints are fixed to github.com; self-hosted GitLab and Outline origins require SSRF validation.
     private String resolveBaseUrl(LoginProvider.ProviderType type, @Nullable String baseUrl) {
-        requireAvailable(type);
+        // The operator app origin was validated at startup. No admin request may supply it.
+        if (type.operatorPinned()) return Objects.requireNonNull(baseUrl);
         if (type == LoginProvider.ProviderType.GITHUB) {
             return GITHUB_COM;
         }
@@ -484,12 +494,12 @@ public class LoginProviderService implements SystemSecretOwner {
     }
 
     private boolean isApproved(LoginProvider provider) {
-        return provider.getType().available()
-                && (provider.getType() != LoginProvider.ProviderType.OUTLINE
-                        || outlineOriginPolicy.allows(provider.getBaseUrl()));
+        if (provider.getType().operatorPinned()) return registrationCache.isApproved(provider);
+        return provider.getType() != LoginProvider.ProviderType.OUTLINE
+                || outlineOriginPolicy.allows(provider.getBaseUrl());
     }
 
-    private static String resolveScopes(LoginProvider.ProviderType type, @Nullable String scopes) {
+    private String resolveScopes(LoginProvider.ProviderType type, @Nullable String scopes) {
         if (scopes != null && !scopes.isBlank()) {
             return sanitizeScopesOrThrow(type, scopes);
         }
@@ -499,8 +509,7 @@ public class LoginProviderService implements SystemSecretOwner {
             case SLACK -> SLACK_SCOPES;
             case OUTLINE -> OUTLINE_SCOPES;
             case OIDC -> OIDC_SCOPES;
-            case FIGMA ->
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "This provider is unavailable.");
+            case FIGMA -> registrationCache.pinnedScopes();
         };
     }
 
