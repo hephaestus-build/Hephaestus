@@ -74,4 +74,14 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             @Param("providerId") long providerId,
             @Param("repositoryId") long repositoryId,
             @Param("checkedAt") Instant checkedAt);
+
+    @WorkspaceAgnostic("Collaborator sync stamps the shared mirror row whose collaborators it has just replaced")
+    @Modifying
+    @Query("UPDATE Repository r SET r.readersListedAt = :listedFrom WHERE r.id = :repositoryId")
+    void markReadersListed(@Param("repositoryId") long repositoryId, @Param("listedFrom") Instant listedFrom);
+
+    @WorkspaceAgnostic("Collaborator sync clears the proof on the shared mirror row it could not list completely")
+    @Modifying
+    @Query("UPDATE Repository r SET r.readersListedAt = NULL WHERE r.id = :repositoryId")
+    void clearReadersListed(@Param("repositoryId") long repositoryId);
 }

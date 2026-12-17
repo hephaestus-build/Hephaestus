@@ -5,8 +5,11 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.notNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -19,6 +22,7 @@ import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlClient
 import de.tum.cit.aet.hephaestus.integration.core.egress.SilentModeGraphQlInterceptor;
 import de.tum.cit.aet.hephaestus.integration.core.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.user.User;
@@ -45,6 +49,7 @@ import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -79,12 +84,16 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
     private RepositoryCollaboratorRepository collaboratorRepository;
 
     @Mock
+    private RepositoryObservationStore observations;
+
+    @Mock
     private GitLabWorkspaceLinkService workspaceLinkService;
 
     @Test
     void shouldLeaveASharedProjectsCollaboratorsToTheWorkspaceThatOwnsIt() {
         var service = new GitLabCollaboratorSyncService(
                 collaboratorRepository,
+                observations,
                 graphQlClientProvider,
                 mock(GitLabGraphQlResponseHandler.class),
                 mock(GitLabUserService.class),
@@ -104,7 +113,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         assertThat(result.isCompleted())
                 .as("a reading this scope may not apply is not a complete answer")
                 .isFalse();
-        verifyNoInteractions(graphQlClientProvider, collaboratorRepository);
+        verifyNoInteractions(graphQlClientProvider, collaboratorRepository, observations);
     }
 
     @Test
@@ -135,6 +144,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                 .extracting(collaborator -> collaborator.getUser().getLogin(), RepositoryCollaborator::getPermission)
                 .as("the complete listing grants the member and removes whom it no longer lists")
                 .containsExactly(tuple("student", RepositoryCollaborator.Permission.WRITE));
+        verify(observations).readersListed(eq(11L), notNull());
     }
 
     @ParameterizedTest(name = "{index}: {0}")
@@ -162,6 +172,65 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
                         tuple("student", RepositoryCollaborator.Permission.READ),
                         tuple("former", RepositoryCollaborator.Permission.WRITE));
         verifyNoInteractions(users);
+        verify(observations).readersUnlisted(11L);
+        verify(observations, never()).readersListed(anyLong(), any());
+    }
+
+    /**
+     * A Reporter whom GitLab now lists with another role. Guest (10) cannot read code. Planner (15) has no mapping, and
+     * its unknown role must replace the old one, not keep it.
+     */
+    @ParameterizedTest(name = "{index}: access level {0} reads code: {1}")
+    @CsvSource({"10, false", "15, false", "20, true", "30, true"})
+    void shouldProveAReaderOnlyWhenTheRoleGitLabListsReadsCode(int accessLevel, boolean readsCode) {
+        Repository project = project();
+        User student = user(21L, "student");
+        List<RepositoryCollaborator> stored =
+                stored(project, new RepositoryCollaborator(project, student, RepositoryCollaborator.Permission.TRIAGE));
+        GitLabUserService users = mock(GitLabUserService.class);
+        when(users.findOrCreateUser(any(GitLabUserLookup.class), eq(10L))).thenReturn(student);
+        when(graphQlClientProvider.forScope(2L))
+                .thenReturn(productionCodecClient(
+                        page(STUDENT.replace("\"integerValue\":30", "\"integerValue\":" + accessLevel))));
+
+        var result = service(users).syncCollaboratorsForRepository(2L, project);
+
+        assertThat(result).isEqualTo(SyncResult.completed(1));
+        assertThat(stored)
+                .singleElement()
+                .extracting(RepositoryCollaborator::getPermission)
+                .matches(permission -> RepositoryCollaborator.Permission.readingWork(IdentityProviderType.GITLAB)
+                                .contains(permission)
+                        == readsCode);
+    }
+
+    /**
+     * A listing proves who reads the project the monitor names by id. When the path now leads to another project, or
+     * GitLab names none, the listing stores nothing and does not complete.
+     */
+    @ParameterizedTest(name = "{index}: {0}")
+    @ValueSource(strings = {"gid://gitlab/Project/12", ""})
+    void shouldStoreNothingWhenTheListingIsForAnotherProject(String projectId) {
+        Repository project = project();
+        List<RepositoryCollaborator> stored = stored(
+                project,
+                new RepositoryCollaborator(project, user(22L, "former"), RepositoryCollaborator.Permission.WRITE));
+        GitLabUserService users = mock(GitLabUserService.class);
+        String page = page(STUDENT);
+        String body = projectId.isEmpty()
+                ? page.replace("\"id\":\"gid://gitlab/Project/11\",", "")
+                : page.replace("gid://gitlab/Project/11", projectId);
+        when(graphQlClientProvider.forScope(2L)).thenReturn(productionCodecClient(body));
+
+        var result = service(users).syncCollaboratorsForRepository(2L, project);
+
+        assertThat(result.isCompleted()).isFalse();
+        assertThat(stored)
+                .extracting(collaborator -> collaborator.getUser().getLogin(), RepositoryCollaborator::getPermission)
+                .containsExactly(tuple("former", RepositoryCollaborator.Permission.WRITE));
+        verifyNoInteractions(users);
+        verify(observations).readersUnlisted(11L);
+        verify(observations, never()).readersListed(anyLong(), any());
     }
 
     private GitLabCollaboratorSyncService service(GitLabUserService users) {
@@ -169,6 +238,7 @@ class GitLabCollaboratorSyncServiceTest extends BaseUnitTest {
         lenient().when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         return new GitLabCollaboratorSyncService(
                 collaboratorRepository,
+                observations,
                 graphQlClientProvider,
                 new GitLabGraphQlResponseHandler(mock(GitLabExceptionClassifier.class)),
                 users,

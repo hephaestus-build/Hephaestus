@@ -37,6 +37,11 @@ public class WorkspaceMembershipsAdapter implements WorkspaceMemberships {
     }
 
     @Override
+    public List<Long> currentAccountIds(long workspaceId) {
+        return memberships.findCurrentAccountIds(workspaceId);
+    }
+
+    @Override
     public List<Long> workspaceIds(long accountId) {
         var ids = new TreeSet<Long>();
         memberships
