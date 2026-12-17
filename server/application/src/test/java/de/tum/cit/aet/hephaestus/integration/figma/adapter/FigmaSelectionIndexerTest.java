@@ -114,7 +114,8 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                 + "[{\"id\":\"4:1\",\"kind\":\"text\",\"parent\":null,\"text\":\"Use\"}],\"limitations\":["
                 + "{\"code\":\"IMAGE\",\"count\":4},{\"code\":\"MEDIA\",\"count\":1},"
                 + "{\"code\":\"EMBED\",\"count\":1},{\"code\":\"WIDGET\",\"count\":2},"
-                + "{\"code\":\"DRAWING\",\"count\":3},{\"code\":\"STAMP\",\"count\":5}]}";
+                + "{\"code\":\"DRAWING\",\"count\":3},{\"code\":\"STAMP\",\"count\":5},"
+                + "{\"code\":\"NOT_CAPTURED\",\"count\":4}]}";
 
         assertThat(indexer.index(document.getBytes(StandardCharsets.UTF_8)).limitations())
                 .containsExactly(
@@ -122,7 +123,43 @@ class FigmaSelectionIndexerTest extends BaseUnitTest {
                         new SnapshotIndex.Limitation("MEDIA", 1),
                         new SnapshotIndex.Limitation("EMBED", 1),
                         new SnapshotIndex.Limitation("WIDGET", 2),
-                        new SnapshotIndex.Limitation("DRAWING", 3));
+                        new SnapshotIndex.Limitation("DRAWING", 3),
+                        new SnapshotIndex.Limitation("NOT_CAPTURED", 4));
+    }
+
+    private static byte[] withNodeTypes(int count, String breakdown) {
+        return """
+                {"normalizer":"figma-selection/1","elements":[{"id":"4:1","kind":"text","parent":null,"text":"Use"}],
+                 "limitations":[{"code":"NOT_CAPTURED","count":%d,"nodeTypes":%s}]}
+                """.formatted(count, breakdown).getBytes(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void shouldKeepAnUnknownKindBlockingRegardlessOfItsBreakdown() {
+        var index = indexer.index(withNodeTypes(3, "{\"FUTURE_NOTE\":1,\"STAMP\":2}"));
+        assertThat(index.limitations()).containsExactly(new SnapshotIndex.Limitation("NOT_CAPTURED", 3));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "null",
+                "[]",
+                "{}",
+                "{\"A\":2}",
+                "{\"A\":0,\"B\":1}",
+                "{\"A\":-1,\"B\":2}",
+                "{\"A\":\"1\"}",
+                "{\"A\":1,\"A\":1}",
+                "{\"a note\":1}",
+                "{\"1:2\":1}",
+                "{\"A\":2147483647,\"B\":2147483647,\"C\":3}"
+            })
+    void shouldRejectInvalidNodeTypesOrTotals(String breakdown) {
+        assertThatThrownBy(() -> indexer.index(withNodeTypes(1, breakdown)))
+                .isInstanceOfSatisfying(
+                        SnapshotRefusedException.class,
+                        refused -> assertThat(refused.refusal()).isEqualTo(SnapshotRefusal.MALFORMED));
     }
 
     /** The fixture with one exact change. A change that matches nothing fails, so no case passes by accident. */

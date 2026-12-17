@@ -30,15 +30,15 @@ const DOCUMENT: SelectionDocument = {
 		{ id: "1:6", kind: "connector", parent: null, text: "", from: null, to: "1:4" },
 	],
 	limitations: [
-		{ code: "HIDDEN", count: 1 },
-		{ code: "EXCLUDED", count: 2 },
-		{ code: "IMAGE", count: 3 },
-		{ code: "MEDIA", count: 1 },
-		{ code: "EMBED", count: 2 },
-		{ code: "WIDGET", count: 1 },
-		{ code: "DRAWING", count: 2 },
-		{ code: "STAMP", count: 4 },
-		{ code: "NOT_CAPTURED", count: 1 },
+		{ code: "HIDDEN", count: 1, nodeTypes: { GROUP: 1 } },
+		{ code: "EXCLUDED", count: 2, nodeTypes: { STICKY: 2 } },
+		{ code: "IMAGE", count: 3, nodeTypes: { RECTANGLE: 3 } },
+		{ code: "MEDIA", count: 1, nodeTypes: { MEDIA: 1 } },
+		{ code: "EMBED", count: 2, nodeTypes: { LINK_UNFURL: 2 } },
+		{ code: "WIDGET", count: 1, nodeTypes: { WIDGET: 1 } },
+		{ code: "DRAWING", count: 2, nodeTypes: { VECTOR: 2 } },
+		{ code: "STAMP", count: 4, nodeTypes: { STAMP: 4 } },
+		{ code: "NOT_CAPTURED", count: 1, nodeTypes: { FUTURE_NOTE: 1 } },
 	],
 };
 
@@ -120,7 +120,7 @@ await test("previewOf: keeps a left-out row in the list, unticked, and locks wha
 		elements: DOCUMENT.elements.filter(
 			(element) => element.id !== "1:2" && element.parent !== "1:2",
 		),
-		limitations: [{ code: "EXCLUDED", count: 1 }],
+		limitations: [{ code: "EXCLUDED", count: 1, nodeTypes: { TABLE: 1 } }],
 	};
 	const { rows } = previewOf(document, offered);
 	assert.deepStrictEqual(

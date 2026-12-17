@@ -72,7 +72,9 @@ await test("previewer: keeps the choices while only the member's choices change"
 		headers: [{ table: "1:2", row: true, column: false }],
 	});
 	assert.equal(result.changed, false);
-	assert.deepStrictEqual(result.document.limitations, [{ code: "EXCLUDED", count: 1 }]);
+	assert.deepStrictEqual(result.document.limitations, [
+		{ code: "EXCLUDED", count: 1, nodeTypes: { TABLE_CELL: 1 } },
+	]);
 });
 
 await test("previewer: sends the headers that the panel shows, also when a header cell is left out", () => {

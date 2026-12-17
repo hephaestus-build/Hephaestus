@@ -79,8 +79,8 @@ await test("captureSelection: writes the section, the table with every cell, the
 			{ id: "1:6", kind: "connector", parent: "1:1", text: "", from: "1:4", to: null },
 		],
 		limitations: [
-			{ code: "HIDDEN", count: 1 },
-			{ code: "MEDIA", count: 1 },
+			{ code: "HIDDEN", count: 1, nodeTypes: { STICKY: 1 } },
+			{ code: "MEDIA", count: 1, nodeTypes: { MEDIA: 1 } },
 		],
 	});
 });
@@ -112,16 +112,16 @@ await test("captureSelection: leaves out what the member excluded, everything be
 		{ id: "1:5", kind: "connector", parent: "1:1", text: "leads to", from: null, to: "1:4" },
 	);
 	assert.deepStrictEqual(document.limitations, [
-		{ code: "HIDDEN", count: 1 },
-		{ code: "EXCLUDED", count: 2 },
-		{ code: "MEDIA", count: 1 },
+		{ code: "HIDDEN", count: 1, nodeTypes: { STICKY: 1 } },
+		{ code: "EXCLUDED", count: 2, nodeTypes: { TABLE_CELL: 1, STICKY: 1 } },
+		{ code: "MEDIA", count: 1, nodeTypes: { MEDIA: 1 } },
 	]);
 
 	const withoutSection = captureSelection([journey()], { excluded: new Set(["1:1"]) });
 	assert.deepStrictEqual(withoutSection, {
 		normalizer: "figma-selection/1",
 		elements: [],
-		limitations: [{ code: "EXCLUDED", count: 1 }],
+		limitations: [{ code: "EXCLUDED", count: 1, nodeTypes: { SECTION: 1 } }],
 	});
 });
 
@@ -145,7 +145,7 @@ await test("captureSelection: reads nothing below a node it does not capture", (
 	assert.deepStrictEqual(document, {
 		normalizer: "figma-selection/1",
 		elements: [],
-		limitations: [{ code: "WIDGET", count: 1 }],
+		limitations: [{ code: "WIDGET", count: 1, nodeTypes: { WIDGET: 1 } }],
 	});
 });
 
@@ -167,15 +167,29 @@ await test("captureSelection: counts each node it does not read by its kind", ()
 		normalizer: "figma-selection/1",
 		elements: [],
 		limitations: [
-			{ code: "IMAGE", count: 1 },
-			{ code: "MEDIA", count: 1 },
-			{ code: "EMBED", count: 2 },
-			{ code: "WIDGET", count: 1 },
-			{ code: "DRAWING", count: 3 },
-			{ code: "STAMP", count: 1 },
-			{ code: "NOT_CAPTURED", count: 2 },
+			{ code: "IMAGE", count: 1, nodeTypes: { RECTANGLE: 1 } },
+			{ code: "MEDIA", count: 1, nodeTypes: { MEDIA: 1 } },
+			{ code: "EMBED", count: 2, nodeTypes: { EMBED: 1, LINK_UNFURL: 1 } },
+			{ code: "WIDGET", count: 1, nodeTypes: { WIDGET: 1 } },
+			{ code: "DRAWING", count: 3, nodeTypes: { RECTANGLE: 1, HIGHLIGHT: 1, VECTOR: 1 } },
+			{ code: "STAMP", count: 1, nodeTypes: { STAMP: 1 } },
+			{ code: "NOT_CAPTURED", count: 2, nodeTypes: { CODE_BLOCK: 1, SLICE: 1 } },
 		],
 	});
+});
+
+await test("unknown nodes still limit the review and contribute only their types and counts", () => {
+	const unknown = { type: "FUTURE_NOTE", name: "private", characters: "private" };
+	const document = captureSelection([
+		{ ...unknown, id: "2:1" },
+		{ ...unknown, id: "2:2" },
+		{ id: "2:3", type: "FUTURE_ARROW" },
+		{ id: "2:4", type: "not a type token" },
+	]);
+	assert.deepStrictEqual(document.elements, []);
+	assert.deepStrictEqual(document.limitations, [
+		{ code: "NOT_CAPTURED", count: 4, nodeTypes: { FUTURE_NOTE: 2, FUTURE_ARROW: 1, UNKNOWN: 1 } },
+	]);
 });
 
 function headerTable(rows: string[][], id = "11:1"): CaptureNode {
@@ -395,21 +409,32 @@ await test("captureSelection: places no note over two tables, a left-out cell, a
 	});
 });
 
-await test("captureSelection: reads nothing inside a section whose contents are hidden", () => {
+await test("captureSelection: counts only direct child types inside a hidden section", () => {
 	// FigJam's "Hide section" sets this flag on the section. The children keep their own `visible`.
 	const section = {
 		id: "4:1",
 		type: "SECTION",
 		name: "Facilitator notes",
 		sectionContentsHidden: true,
-		children: [{ id: "4:2", type: "STICKY", visible: true, text: { characters: "hidden answer" } }],
+		children: [
+			{
+				id: "4:2",
+				type: "STICKY",
+				visible: true,
+				get text(): never {
+					throw new Error("Read hidden text");
+				},
+			},
+		],
 	};
 	const document = captureSelection([section]);
 	assert.deepStrictEqual(
 		document.elements.map((element) => element.id),
 		["4:1"],
 	);
-	assert.deepStrictEqual(document.limitations, [{ code: "HIDDEN", count: 1 }]);
+	assert.deepStrictEqual(document.limitations, [
+		{ code: "HIDDEN", count: 1, nodeTypes: { STICKY: 1 } },
+	]);
 });
 
 await test("captureSelection: turns every kind of line break into one", () => {

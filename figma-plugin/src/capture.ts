@@ -114,7 +114,7 @@ export type LimitationCode = (typeof LIMITATION_CODES)[number];
 export interface SelectionDocument {
 	normalizer: "figma-selection/1";
 	elements: CapturedElement[];
-	limitations: { code: LimitationCode; count: number }[];
+	limitations: { code: LimitationCode; count: number; nodeTypes: Record<string, number> }[];
 }
 
 export interface CaptureChoices {
@@ -156,7 +156,15 @@ function normalizeText(value: string): string {
 	return wellFormed;
 }
 
-type Counts = Record<LimitationCode, number>;
+type Counts = Partial<Record<LimitationCode, Record<string, number>>>;
+
+/** Only type tokens and counts enter a limitation. Never include a node's name, text or id. */
+function omit(counts: Counts, code: LimitationCode, type: string) {
+	counts[code] ??= {};
+	const nodeTypes = counts[code];
+	const key = /^[A-Z][A-Z0-9_]{0,63}$/u.test(type) ? type : "UNKNOWN";
+	nodeTypes[key] = (nodeTypes[key] ?? 0) + 1;
+}
 
 /** FigJam's drawn and vector nodes: marker strokes, lines, washi tape and plain shapes. */
 const DRAWN = new Set([
@@ -339,7 +347,7 @@ function tableElements(
 		for (let column = 0; column < columns; column += 1) {
 			const id = cellId(node.id, row, column);
 			if (choices.excluded?.has(id) === true) {
-				counts.EXCLUDED += 1;
+				omit(counts, "EXCLUDED", "TABLE_CELL");
 				continue;
 			}
 			const text = normalizeText(node.cellAt?.(row, column).text.characters ?? "");
@@ -389,25 +397,15 @@ export function captureSelection(
 	const ends = new Map<string, { from: string | undefined; to: string | undefined }>();
 	const grids: Grid[] = [];
 	const boxes = new Map<string, Box>();
-	const counts: Counts = {
-		HIDDEN: 0,
-		EXCLUDED: 0,
-		IMAGE: 0,
-		MEDIA: 0,
-		EMBED: 0,
-		WIDGET: 0,
-		DRAWING: 0,
-		STAMP: 0,
-		NOT_CAPTURED: 0,
-	};
+	const counts: Counts = {};
 
 	const visit = (node: CaptureNode, parent: string | null) => {
 		if (node.visible === false) {
-			counts.HIDDEN += 1;
+			omit(counts, "HIDDEN", node.type);
 			return;
 		}
 		if (choices.excluded?.has(node.id) === true) {
-			counts.EXCLUDED += 1;
+			omit(counts, "EXCLUDED", node.type);
 			return;
 		}
 		if (GATHERING.has(node.type)) {
@@ -422,7 +420,9 @@ export function captureSelection(
 				});
 			}
 			if (node.sectionContentsHidden === true) {
-				counts.HIDDEN += node.children?.length ?? 0;
+				for (const child of node.children ?? []) {
+					omit(counts, "HIDDEN", child.type);
+				}
 				return;
 			}
 			for (const child of node.children ?? []) {
@@ -441,7 +441,7 @@ export function captureSelection(
 		const element = leafElement(node, parent);
 		if (element === undefined) {
 			// Images, media, embeds, stamps, widgets and drawings yield no element, and nothing below them is read.
-			counts[leftOutAs(node)] += 1;
+			omit(counts, leftOutAs(node), node.type);
 			return;
 		}
 		elements.push(element);
@@ -494,9 +494,13 @@ export function captureSelection(
 		}
 	}
 
-	const limitations = LIMITATION_CODES.filter((code) => counts[code] > 0).map((code) => ({
-		code,
-		count: counts[code],
-	}));
+	const limitations = LIMITATION_CODES.flatMap((code) => {
+		const nodeTypes = counts[code];
+		if (!nodeTypes) {
+			return [];
+		}
+		const count = Object.values(nodeTypes).reduce((sum, value) => sum + value, 0);
+		return [{ code, count, nodeTypes }];
+	});
 	return { normalizer: "figma-selection/1", elements, limitations };
 }
