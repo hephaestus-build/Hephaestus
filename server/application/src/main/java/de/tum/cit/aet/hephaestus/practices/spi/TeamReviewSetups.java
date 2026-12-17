@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * The review setup that staff offered each project team (ADR 0165 decision 10), for a module that does not own setups.
- * It names configuration only: the setup and the practices that review the team's work.
+ * It names configuration only: the setup and the practices that it names.
  */
 public interface TeamReviewSetups {
 

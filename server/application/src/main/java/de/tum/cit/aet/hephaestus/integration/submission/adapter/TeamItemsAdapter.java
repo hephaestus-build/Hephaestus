@@ -1,9 +1,11 @@
 package de.tum.cit.aet.hephaestus.integration.submission.adapter;
 
 import de.tum.cit.aet.hephaestus.core.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.ItemKindRow;
+import de.tum.cit.aet.hephaestus.integration.submission.TeamItemVersionRepository.StandingItemRow;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class TeamItemsAdapter implements TeamItems {
     private final TeamItemVersionRepository items;
+    private final ItemIndexService itemIndex;
 
     @Override
     @Transactional(readOnly = true)
@@ -44,6 +47,19 @@ class TeamItemsAdapter implements TeamItems {
     @Transactional(readOnly = true)
     public List<StandingItem> newestStandingItems(long workspaceId, Collection<UUID> teamIds, int perTeam) {
         if (teamIds.isEmpty()) return List.of();
-        return items.findNewestStandingItems(workspaceId, teamIds, perTeam);
+        var rows = items.findNewestStandingItems(workspaceId, teamIds, perTeam);
+        var indexed = itemIndex.idsOfSources(
+                workspaceId,
+                rows.stream().map(TeamItemsAdapter::source).distinct().toList());
+        // A submission indexes its item in the transaction that stores it. An item without an index row is left out:
+        // no trial or review can name it.
+        return rows.stream()
+                .flatMap(row -> Optional.ofNullable(indexed.get(source(row))).stream()
+                        .map(itemId -> new StandingItem(row.teamId(), itemId, row.kind())))
+                .toList();
+    }
+
+    private static ItemIndexService.Source source(StandingItemRow row) {
+        return new ItemIndexService.Source(row.kind(), row.teamItemId());
     }
 }

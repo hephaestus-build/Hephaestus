@@ -505,6 +505,10 @@ While the team mentor is off, the handler answers 404, and the tool refuses with
   `moreItems` says when a team has more, so a client never claims that it saw every board. The item read fetches one more item for each team to tell, in the same query.
   A setup can offer 20 practices, so a full page of 50 teams does not fit `McpResultSize.BUDGET_BYTES` ([Update — 2026-11-30](#update--2026-11-30-a-list-tool-fits-a-clients-tool-output)).
 - **Reads.** The tool reads the setups and the items of a page's teams with one query each, through the `TeamReviewSetups` port of Practice Review and the `TeamItems` port of `integration.core`.
+  A third read turns the team items into the ids of the item index, through `ItemIndexService`, which owns that table (ADR 0138).
+  `itemId` is that id, the one that `try_practice` and a review name, not the team item's own id.
+  The read matches each item by workspace, kind and source id, which name at most one item (`uk_item_source`).
+  A team item that the index lacks is left out: no trial or review can name it.
   Each query binds the workspace (ADR 0084).
 - **Reverse.** It is a read. A later tool that sets a team's review setup takes the `teamId` and the current set from it.
 

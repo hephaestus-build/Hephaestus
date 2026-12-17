@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.integration.submission;
 
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.integration.core.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.integration.submission.dto.TeamVersionDTO;
 import java.time.Instant;
 import java.util.Collection;
@@ -49,6 +48,9 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
 
     record ItemKindRow(Long itemId, String kind) {}
 
+    /** A standing team item, by its own id. */
+    record StandingItemRow(UUID teamId, long teamItemId, String kind) {}
+
     /**
      * At most {@code perTeam} standing items of each named team of the workspace, by team, most recently created first.
      */
@@ -60,7 +62,7 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
          WHERE i.recency <= :perTeam
          ORDER BY i.team_id, i.id DESC
         """, nativeQuery = true)
-    List<TeamItems.StandingItem> findNewestStandingItems(
+    List<StandingItemRow> findNewestStandingItems(
             @Param("workspaceId") long workspaceId,
             @Param("teamIds") Collection<UUID> teamIds,
             @Param("perTeam") int perTeam);

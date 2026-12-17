@@ -3,7 +3,9 @@ package de.tum.cit.aet.hephaestus.project.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.core.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.integration.core.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.integration.core.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.integration.core.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
@@ -58,6 +60,9 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private TeamReviewSetupService teamSetups;
 
+    @Autowired
+    private ItemIndexService itemIndex;
+
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
 
@@ -90,9 +95,11 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         var setup = teamSetups.offer(workspace(course), team, List.of(second, first), UUID.randomUUID());
         long board = item(course, team);
         long removed = item(course, team);
-        jdbc.sql("UPDATE team_item SET removed_at = now() WHERE id = :id")
+        jdbc.sql("UPDATE team_item SET removed_at = now() WHERE id = (SELECT source_id FROM item WHERE id = :id)")
                 .param("id", removed)
                 .update();
+        // A team item that the item index lacks cannot be tried, so it is not listed.
+        teamItem(course, team);
 
         JsonNode row = row(team);
 
@@ -110,6 +117,16 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         assertThat(item.propertyNames()).containsExactlyInAnyOrder("itemId", "kind");
         assertThat(item.path("itemId").asString()).isEqualTo(Long.toString(board));
         assertThat(item.path("kind").asString()).isEqualTo(BOARD);
+        // try_practice reads the id in the item index and finds the team item through its source id, as here.
+        var indexed = itemIndex.findAll(
+                workspace(course), List.of(Long.parseLong(item.path("itemId").asString())));
+        var ref = Objects.requireNonNull(indexed.get(board));
+        assertThat(ref.kind().value()).isEqualTo(BOARD);
+        assertThat(jdbc.sql("SELECT team_id FROM team_item WHERE id = :id AND removed_at IS NULL")
+                        .param("id", Objects.requireNonNull(ref.sourceId()))
+                        .query(UUID.class)
+                        .single())
+                .isEqualTo(team);
     }
 
     @Test
@@ -302,7 +319,16 @@ class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
         return id;
     }
 
+    /** A team item, indexed as a submission indexes it: the id that reviews and trials name. */
     private long item(Scenario s, UUID team) {
+        long teamItem = teamItem(s, team);
+        return itemIndex
+                .upsert(new ItemRegistration(workspace(s), new ItemKind(BOARD), teamItem, null, null))
+                .itemId();
+    }
+
+    /** The team item row alone, without its entry in the item index. */
+    private long teamItem(Scenario s, UUID team) {
         return jdbc.sql("INSERT INTO team_item(workspace_id, team_id, kind, created_at)"
                         + " VALUES (:workspace, :team, :kind, now()) RETURNING id")
                 .param("workspace", workspace(s))

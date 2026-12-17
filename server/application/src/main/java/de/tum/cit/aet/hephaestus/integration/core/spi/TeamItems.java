@@ -34,6 +34,9 @@ public interface TeamItems {
      */
     List<StandingItem> newestStandingItems(long workspaceId, Collection<UUID> teamIds, int perTeam);
 
-    /** A standing item of a team, with its stored kind. */
+    /**
+     * A standing item of a team, with its stored kind. {@code itemId} is its id in the item index, which a review and a
+     * trial name, not the team item's own id. An item that the index lacks is left out.
+     */
     record StandingItem(UUID teamId, long itemId, String kind) {}
 }
