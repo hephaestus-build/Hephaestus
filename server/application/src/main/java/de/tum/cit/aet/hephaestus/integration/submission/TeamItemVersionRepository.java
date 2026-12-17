@@ -48,6 +48,25 @@ public interface TeamItemVersionRepository extends Repository<TeamItemVersion, U
 
     record ItemKindRow(Long itemId, String kind) {}
 
+    /** A standing team item, by its own id. */
+    record StandingItemRow(UUID teamId, long teamItemId, String kind) {}
+
+    /**
+     * At most {@code perTeam} standing items of each named team of the workspace, by team, most recently created first.
+     */
+    @Query(value = """
+        SELECT i.team_id, i.id, i.kind
+          FROM (SELECT team_id, id, kind, row_number() OVER (PARTITION BY team_id ORDER BY id DESC) AS recency
+                  FROM team_item
+                 WHERE workspace_id = :workspaceId AND team_id IN (:teamIds) AND removed_at IS NULL) i
+         WHERE i.recency <= :perTeam
+         ORDER BY i.team_id, i.id DESC
+        """, nativeQuery = true)
+    List<StandingItemRow> findNewestStandingItems(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamIds") Collection<UUID> teamIds,
+            @Param("perTeam") int perTeam);
+
     /**
      * The version if it is available now, by the database clock, and belongs to the workspace's standing item of this
      * kind. A team's removal removes its items in the same transaction, so a standing item has a standing team.

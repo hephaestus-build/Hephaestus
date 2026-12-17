@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,29 @@ public class ItemIndexService {
     @Transactional(readOnly = true)
     public Optional<ItemRef> findSource(long workspaceId, String kind, long sourceId) {
         return repository.findSource(workspaceId, kind, sourceId).map(ItemIndexService::ref);
+    }
+
+    /** An item's source as its adapter names it: the kind and the source's own id. */
+    public record Source(String kind, long sourceId) {}
+
+    /**
+     * The id of each of the workspace's items among {@code sources}, keyed by source, in one read. A source that the
+     * workspace has not indexed is absent. The kind and the workspace bind each match, so a source id of another kind or
+     * workspace never matches.
+     */
+    @Transactional(readOnly = true)
+    public Map<Source, Long> idsOfSources(long workspaceId, Collection<Source> sources) {
+        if (sources.isEmpty()) return Map.of();
+        var kinds = sources.stream().map(Source::kind).distinct().toList();
+        var sourceIds = sources.stream().map(Source::sourceId).distinct().toList();
+        var wanted = Set.copyOf(sources);
+        var ids = new HashMap<Source, Long>();
+        // The read takes every pair of the kinds and the source ids; only the pairs that were asked for count.
+        for (var row : repository.findSources(workspaceId, kinds, sourceIds)) {
+            var source = new Source(row.getKind(), row.getSourceId());
+            if (wanted.contains(source)) ids.put(source, row.getId());
+        }
+        return Map.copyOf(ids);
     }
 
     /** The workspace's items among {@code itemIds}, keyed by id; an unknown id is absent. */
