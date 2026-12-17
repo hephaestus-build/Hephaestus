@@ -108,6 +108,8 @@ public class LlmConnectionService implements SystemSecretOwner {
         }
 
         LlmConnection saved = connectionRepository.save(connection);
+        // Committed with the key, before any new test: a test that never finishes leaves no stale result.
+        if (request.replacesApiKey()) modelRepository.clearForcedToolChoice(id);
         llmConnectionAudit.connectionUpdated(saved.getId(), saved.getSlug());
         return saved;
     }

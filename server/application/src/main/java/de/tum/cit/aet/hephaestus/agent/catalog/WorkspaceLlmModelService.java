@@ -52,6 +52,11 @@ public class WorkspaceLlmModelService {
         return load(workspaceContext, id);
     }
 
+    @Transactional(readOnly = true)
+    public List<Long> idsOnConnection(WorkspaceContext workspaceContext, Long connectionId) {
+        return modelRepository.findIdsByConnectionIdAndWorkspaceId(connectionId, workspaceContext.id());
+    }
+
     private WorkspaceLlmModel load(WorkspaceContext workspaceContext, Long id) {
         return modelRepository
                 .findByIdAndWorkspaceIdWithConnection(id, workspaceContext.id())

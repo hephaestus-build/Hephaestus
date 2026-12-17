@@ -31,15 +31,19 @@ de.tum.cit.aet.hephaestus.agent.catalog.LlmModelRepository
 de.tum.cit.aet.hephaestus.agent.catalog.LlmModelService
 de.tum.cit.aet.hephaestus.agent.catalog.LlmModelWorkspaceGrantRepository.findByIdModelId(java.lang.Long)
 de.tum.cit.aet.hephaestus.agent.catalog.LlmModelWorkspaceGrantRepository.findByIdModelIdIn(java.util.Collection)
+de.tum.cit.aet.hephaestus.agent.catalog.ReviewModelToolChoiceGauge
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionRepository.lockAllForKeyRotation()
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmConnectionService.resealWithActiveKey(de.tum.cit.aet.hephaestus.core.security.SystemSecrets)
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllEnabledWithEnabledConnection()
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findAllForCallPools()
+de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.findUntestedEnabled()
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.joinCallPool(java.lang.Long, java.util.Collection)
 de.tum.cit.aet.hephaestus.agent.catalog.WorkspaceLlmModelRepository.leaveCallPool(java.lang.Long)
 de.tum.cit.aet.hephaestus.agent.config.PersonalAiController
 de.tum.cit.aet.hephaestus.agent.config.PersonalModelAssignmentRepository
 de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.existsByInstanceModelId(java.lang.Long)
+de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.findUnforcedInstanceModels(de.tum.cit.aet.hephaestus.agent.config.ModelPurpose)
+de.tum.cit.aet.hephaestus.agent.config.WorkspaceModelAssignmentRepository.findUnforcedWorkspaceModels(de.tum.cit.aet.hephaestus.agent.config.ModelPurpose)
 de.tum.cit.aet.hephaestus.agent.context.JobEvidenceMaintenanceConfiguration
 de.tum.cit.aet.hephaestus.agent.context.ReviewAttemptInputRepository.deleteEnded()
 de.tum.cit.aet.hephaestus.agent.conversation.turn.ConversationTurnQueueSampler

@@ -844,6 +844,9 @@ Known model metadata still supplies its supported thinking mode.
 It combines cumulative stream usage without subtracting cache buckets from uncached input.
 
 The catalog stores the nullable `forced_tool_choice` capability from a synthetic probe.
+`LlmModelToolChoiceTests` runs the probe on a create, on an enable of an untested model, after a key change, and at server start.
+Only a finished probe stores a value. Any other outcome keeps NULL and returns a `ToolChoiceTestError` class.
+
 An unknown capability uses automatic tool choice.
 The frozen review configuration carries the capability to Pi and the script host.
 The script host passes it to custom programs through IPC.

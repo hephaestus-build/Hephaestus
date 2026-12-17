@@ -56,6 +56,11 @@ public class LlmModelService {
     }
 
     @Transactional(readOnly = true)
+    public List<Long> idsOnConnection(Long connectionId) {
+        return modelRepository.findIdsByConnectionId(connectionId);
+    }
+
+    @Transactional(readOnly = true)
     public Map<Long, LlmModelPrice> currentPricesByModelId(List<Long> modelIds) {
         if (modelIds.isEmpty()) {
             return Map.of();

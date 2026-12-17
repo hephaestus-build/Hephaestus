@@ -28,4 +28,9 @@ public record UpdateLlmConnectionRequestDTO(
         LlmConnectionPlatform connectionPlatform,
 
         @Nullable @Schema(description = "Set true to clear the declared connection platform")
-        Boolean clearConnectionPlatform) {}
+        Boolean clearConnectionPlatform) {
+    /** Whether the update sets or clears the key, which the connection's tool-choice results came from. */
+    boolean replacesApiKey() {
+        return apiKey != null || Boolean.TRUE.equals(clearApiKey);
+    }
+}

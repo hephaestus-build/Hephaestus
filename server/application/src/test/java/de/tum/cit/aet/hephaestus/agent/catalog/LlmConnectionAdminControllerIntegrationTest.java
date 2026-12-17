@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspace.spi.LlmConnectionPlatform;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,6 +73,47 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
                 .expectBody(LlmConnectionDTO.class)
                 .returnResult()
                 .getResponseBody());
+    }
+
+    private LlmModel testedModel(Long connectionId, String slug) {
+        LlmConnection connection =
+                llmConnectionRepository.findById(connectionId).orElseThrow();
+        LlmModel model = LlmCatalogTestFixtures.model(connection, slug, slug + "-upstream");
+        model.setForcedToolChoice(true);
+        return llmModelRepository.save(model);
+    }
+
+    private void update(Long connectionId, UpdateLlmConnectionRequestDTO request) {
+        webTestClient
+                .patch()
+                .uri("/admin/llm/connections/{id}", connectionId)
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(request)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    private @Nullable Boolean forcedToolChoice(LlmModel model) {
+        return llmModelRepository.findById(model.getId()).orElseThrow().getForcedToolChoice();
+    }
+
+    @Test
+    void shouldClearTheToolChoiceResultsOfTheConnectionsModelsWhenItsKeyChanges() {
+        LlmConnectionDTO swapped = createConnection("key-swapped");
+        LlmConnectionDTO other = createConnection("key-kept");
+        LlmModel swappedModel = testedModel(swapped.id(), "key-swapped-model");
+        LlmModel otherModel = testedModel(other.id(), "key-kept-model");
+
+        update(swapped.id(), new UpdateLlmConnectionRequestDTO("Renamed", null, null, null, null, null));
+        assertThat(forcedToolChoice(swappedModel)).isTrue();
+
+        update(swapped.id(), new UpdateLlmConnectionRequestDTO(null, "sk-new-key-5678", null, null, null, null));
+        // Cleared with the key, before any new test: a test that does not finish leaves no stale result.
+        assertThat(forcedToolChoice(swappedModel)).isNull();
+        assertThat(forcedToolChoice(otherModel)).isTrue();
     }
 
     @Test

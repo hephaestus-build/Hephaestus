@@ -240,11 +240,36 @@ No supported interface changes a pool or puts models into one pool.
 
 ### Test model tool choice
 
-**Test tool choice** on a saved model sends two short synthetic requests, which the provider can charge for.
-The result says whether reviews can require the model to submit its result through a tool.
-The result saves at once, without **Save changes**.
+A tool-choice test shows if reviews can require the model to submit its result through a tool.
+Each test sends two short synthetic requests, which the provider can charge for.
+
+Hephaestus tests a model automatically at these times:
+
+- You add the model.
+- You turn on a model that no test has decided.
+- You change the key of its connection. Hephaestus clears the results of all models on that connection and tests them again.
+- A server starts. It tests each model that is on and that no test has decided, one at a time.
+
+**Test tool choice** in the model form starts a test immediately. Its result saves without **Save changes**.
+
+The result has one of three states. The model form shows all three. The model tables show a badge for the last two:
+
+| State | Meaning |
+| --- | --- |
+| **Reviews require the tool** | The model made the required tool call. |
+| **The model decides** | The model rejected a required tool. Reviews let the model decide when to call it, which is less reliable. |
+| **Not tested** | No test finished. Reviews let the model decide until a test finishes. |
+
+A test that does not finish does not change the result.
+The save still succeeds, and the form or a warning names the cause: key, budget, timeout, provider error, or an answer without the call.
+At start, Hephaestus does not test a model of a paused workspace.
+It also does not test a model when the budget or AI choice of its workspace refuses its calls.
+A workspace model is tested with the workspace's own connection and key, and the workspace pays for it.
+
 The test is not offered for **Messages API (Anthropic)** models, which always let the model decide.
-Repeat it after the provider changes the model behind an alias.
+
+Neither the automatic tests nor the `llm_review_models_unforced_tool_choice` gauge in [Metrics](./metrics.mdx) see a change of the model behind an alias.
+Click **Test tool choice** again after the provider changes it.
 
 ### Reasoning effort
 

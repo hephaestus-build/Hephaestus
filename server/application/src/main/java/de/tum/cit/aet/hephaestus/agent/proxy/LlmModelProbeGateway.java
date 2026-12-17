@@ -11,6 +11,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.MDC;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -28,14 +29,40 @@ public class LlmModelProbeGateway {
 
     private final LlmProxyService proxy;
     private final ObjectMapper mapper;
+    private final ProxyRequestPolicy requestPolicy;
+    private final ProxyBudgetGate budgetGate;
 
-    public record Answer(int status, String body) {}
+    /**
+     * @param refusal the proxy rule that refused the call before it reached the provider ({@link ProxyRefusal}), or
+     *     {@code null} when the provider answered
+     */
+    public record Answer(int status, String body, @Nullable String refusal) {
+        public Answer(int status, String body) {
+            this(status, body, null);
+        }
+    }
 
-    /** The probe id groups the baseline and forced-choice calls; it names no workspace, run or action. */
-    public Answer call(UUID probeId, LlmModelResolver.ConnectionRef model, LlmApiProtocol protocol, ObjectNode body) {
-        var route = new ProxyRouting(
+    /** Whether a refusal that {@link Answer#refusal()} or {@link #refusal} names is a reached budget. */
+    public static boolean isBudgetRefusal(String refusal) {
+        return ProxyRefusal.BUDGET.name().equals(refusal)
+                || ProxyRefusal.BUDGET_HELD.name().equals(refusal);
+    }
+
+    /**
+     * The proxy rule that would refuse a probe of the model now, or {@code null} when it may be sent: the AI-choice rule
+     * of a synthetic call and the budget of its workspace. The proxy applies both again to each call.
+     */
+    public @Nullable String refusal(LlmModelResolver.ConnectionRef model) {
+        var route = route(UUID.randomUUID(), model, "");
+        ProxyRefusal refused = requestPolicy.refusal(route);
+        if (refused != null) return refused.name();
+        return budgetGate.isBlocked(route) ? ProxyRefusal.BUDGET.name() : null;
+    }
+
+    private static ProxyRouting route(UUID probeId, LlmModelResolver.ConnectionRef model, String protocol) {
+        return new ProxyRouting(
                 "model-capability-probe",
-                protocol.wire(),
+                protocol,
                 "",
                 model.scope(),
                 model.connectionId(),
@@ -44,6 +71,11 @@ public class LlmModelProbeGateway {
                 new ProxyRouting.BilledAttempt(UsageSourceType.PROBE, probeId, 0, null, model.workspaceId()),
                 Instant.now().plus(CALL_TIMEOUT),
                 (long) MAX_OUTPUT_TOKENS);
+    }
+
+    /** The probe id groups the baseline and forced-choice calls; it names no workspace, run or action. */
+    public Answer call(UUID probeId, LlmModelResolver.ConnectionRef model, LlmApiProtocol protocol, ObjectNode body) {
+        var route = route(probeId, model, protocol.wire());
         var previous = MDC.getCopyOfContextMap();
         try {
             // A synthetic call has no run or review, including when an admin request inherited their context.
@@ -64,7 +96,10 @@ public class LlmModelProbeGateway {
                             ? text.getBytes(StandardCharsets.UTF_8)
                             : mapper.writeValueAsBytes(result);
             if (bytes.length > MAX_RESPONSE_BYTES) throw new IllegalArgumentException("Probe response too large");
-            return new Answer(response.getStatusCode().value(), new String(bytes, StandardCharsets.UTF_8));
+            return new Answer(
+                    response.getStatusCode().value(),
+                    new String(bytes, StandardCharsets.UTF_8),
+                    response.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER));
         } finally {
             if (previous == null) MDC.clear();
             else MDC.setContextMap(previous);

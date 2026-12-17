@@ -1,10 +1,12 @@
 package de.tum.cit.aet.hephaestus.agent.config;
 
+import de.tum.cit.aet.hephaestus.agent.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.core.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspace.spi.DataHandlingTier;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -49,4 +51,28 @@ public interface WorkspaceModelAssignmentRepository extends JpaRepository<Worksp
     boolean existsByInstanceModelId(Long instanceModelId);
 
     boolean existsByWorkspaceModelIdAndWorkspaceId(Long workspaceModelId, Long workspaceId);
+
+    /** An enabled model that an enabled assignment of a purpose runs on, and whose tool-choice test has not passed. */
+    interface UnforcedModel {
+        Long getId();
+
+        @Nullable
+        Boolean getForcedToolChoice();
+
+        LlmApiProtocol getApiProtocol();
+    }
+
+    @WorkspaceAgnostic("The tool-choice gauge counts the review models of every workspace; it names none")
+    @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice, c.apiProtocol AS apiProtocol"
+            + " FROM WorkspaceModelAssignment b JOIN b.instanceModel m JOIN m.connection c"
+            + " WHERE b.enabled = true AND b.purpose = :purpose AND m.enabled = true AND c.enabled = true"
+            + " AND (m.forcedToolChoice IS NULL OR m.forcedToolChoice = false)")
+    List<UnforcedModel> findUnforcedInstanceModels(@Param("purpose") ModelPurpose purpose);
+
+    @WorkspaceAgnostic("The tool-choice gauge counts the review models of every workspace; it names none")
+    @Query("SELECT DISTINCT m.id AS id, m.forcedToolChoice AS forcedToolChoice, c.apiProtocol AS apiProtocol"
+            + " FROM WorkspaceModelAssignment b JOIN b.workspaceModel m JOIN m.connection c"
+            + " WHERE b.enabled = true AND b.purpose = :purpose AND m.enabled = true AND c.enabled = true"
+            + " AND (m.forcedToolChoice IS NULL OR m.forcedToolChoice = false)")
+    List<UnforcedModel> findUnforcedWorkspaceModels(@Param("purpose") ModelPurpose purpose);
 }
