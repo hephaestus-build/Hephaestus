@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.integration.scm.domain.organization.Organizatio
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.integration.scm.domain.team.TeamRepository;
@@ -51,6 +52,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
+
+    @Autowired
+    private RepositoryObservationStore observations;
 
     @Autowired
     private GitHubTeamMessageHandler handler;
@@ -271,6 +275,25 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldEndTheSharedListingWhenReconciliationDropsATeamPermission() throws Exception {
+        Team team = storeFixtureTeam();
+        githubReportsRepositoryRole("pull");
+        applyInOneTransaction(loadPayload("team.repo.added_to_repository"));
+        var permission = storedPermission(team).orElseThrow();
+        long provider = required(gitProvider.getId());
+        var repository = repositoryRepository.findByNativeIdAndProviderId(998279771L, provider).orElseThrow();
+        transactionTemplate.executeWithoutResult(status -> assertThat(observations.readersListed(
+                        required(repository.getId()), Instant.now(), repository.getReadersGeneration()))
+                .isTrue());
+
+        permissionRepository.delete(permission);
+
+        var current = repositoryRepository.findByNativeIdAndProviderId(998279771L, provider).orElseThrow();
+        assertThat(current.getReadersListedAt()).isNull();
+        assertThat(current.getReadersGeneration()).isGreaterThan(repository.getReadersGeneration() + 1);
+    }
+
+    @Test
     void shouldGrantNothingWhenAnOldAdditionArrivesAfterTheAccessIsGone() throws Exception {
         Team team = storeFixtureTeam();
         githubReportsRepositoryRole(null);
@@ -368,7 +391,7 @@ class GitHubTeamMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 repositoryRepository,
                 permissionRepository,
                 accessReader,
-                new GitHubReaderRemovals(readers, repositoryRepository, providerLookup),
+                new GitHubReaderRemovals(readers, repositoryRepository, providerLookup, observations),
                 deserializer,
                 transactionTemplate);
         accessHandler.dispatchTeamEvent(

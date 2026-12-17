@@ -468,7 +468,8 @@ de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullReq
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.deleteEmptyReconciled(long, java.util.List)
 de.tum.cit.aet.hephaestus.integration.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.lockByNativeIdAndProviderId(long, long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.clearReadersListed(long)
-de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.invalidateReaderListings(long, java.util.List, boolean)
+de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant, long)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryObservationQueries.restrictPublicAccess(long, long, java.time.Instant)
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository
 de.tum.cit.aet.hephaestus.integration.scm.domain.repository.RepositoryRepository.count()

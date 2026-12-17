@@ -22,6 +22,7 @@ import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -123,6 +124,11 @@ public class Repository extends BaseGitServiceEntity {
      */
     @Column(insertable = false, updatable = false)
     private @Nullable Instant readersListedAt;
+
+    /** A listing must still hold the generation it saw before the provider read. */
+    @Column(nullable = false, insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private long readersGeneration;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "organization_id", foreignKey = @ForeignKey(name = "fk_repository_organization"))

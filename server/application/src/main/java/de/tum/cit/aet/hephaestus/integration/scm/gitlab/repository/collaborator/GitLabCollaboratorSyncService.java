@@ -162,7 +162,7 @@ public class GitLabCollaboratorSyncService {
             }
             // Stamping first takes the repository row lock: concurrent listings then replace the collaborators one
             // after another, and each sees the rows that the one before it committed.
-            observations.readersListed(repositoryId, listedFrom);
+            if (!observations.readersListed(repositoryId, listedFrom, repository.getReadersGeneration())) return 0;
             Set<Long> syncedUserIds = new HashSet<>();
             for (ListedCollaborator member : listed) {
                 User user = userService.findOrCreateUser(member.lookup(), providerId);

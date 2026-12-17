@@ -128,7 +128,7 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
                 observations,
                 scopeIdResolver,
                 accessReader,
-                new GitHubReaderRemovals(readers, repositoryRepository, providerLookup),
+                new GitHubReaderRemovals(readers, repositoryRepository, providerLookup, observations),
                 deserializer,
                 transactionTemplate);
         githubReportsCollaborator("write");
@@ -309,7 +309,7 @@ class GitHubMemberMessageHandlerIntegrationTest extends BaseIntegrationTest {
         AtomicInteger listingBackend = new AtomicInteger();
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<?> listing = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                observations.readersListed(repositoryId, Instant.now());
+                assertThat(observations.readersListed(repositoryId, Instant.now(), testRepository.getReadersGeneration())).isTrue();
                 listingBackend.set(
                         Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 stamped.countDown();
