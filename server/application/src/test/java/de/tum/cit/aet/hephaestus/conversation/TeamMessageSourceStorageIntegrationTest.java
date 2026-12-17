@@ -164,7 +164,6 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
         UUID redacted = insert(composed("ANSWER", 2));
         redact(redacted);
         cases.add(Map.entry("MESSAGE", redacted));
-        cases.add(Map.entry("SUMMARY", redacted));
         var seen = teamProblem(place, team, author);
         UUID advice = guidance.advice(place.workspace(), team, seen.practice());
         UUID replaced = guidance.revision(place.workspace(), team, advice);
@@ -188,6 +187,10 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
             answers.add(stands);
         }
         assertThat(answers).contains(true, false);
+        // A kind without a rule is a defect, not a source that went: the check leaves it to the insert, which fails.
+        assertThat(store.findNotStanding(
+                        place.id(), team, "[{\"kind\": \"SUMMARY\", \"refId\": \"%s\"}]".formatted(redacted)))
+                .isEmpty();
     }
 
     /** Whether the database admits the source, which is then rolled back. Only the admission rule may refuse it. */
@@ -200,7 +203,7 @@ class TeamMessageSourceStorageIntegrationTest extends AbstractTeamDiscussionStor
             return true;
         } catch (DataIntegrityViolationException refused) {
             assertThat(refused.getMostSpecificCause().getMessage())
-                    .containsAnyOf("a source names a standing target", "has no admission rule");
+                    .contains("a source names a standing target");
             return false;
         }
     }

@@ -146,11 +146,12 @@ interface TeamPlaceRepository extends Repository<TeamThread, UUID> {
 
     /**
      * The kinds of the sources that do not name a standing target of the team, by the rule that admits a source at its
-     * insert. It takes no lock. {@code sources} is as for {@link #insertSources}.
+     * insert. It takes no lock. A kind without a rule is not listed, so its insert fails loudly as the defect it is.
+     * {@code sources} is as for {@link #insertSources}.
      */
     @NativeQuery("SELECT DISTINCT s.kind FROM jsonb_to_recordset(CAST(:sources AS jsonb))"
             + " AS s(kind text, \"refId\" uuid)"
-            + " WHERE public.team_message_source_stands(:workspaceId, :teamId, s.kind, s.\"refId\") IS NOT TRUE")
+            + " WHERE public.team_message_source_stands(:workspaceId, :teamId, s.kind, s.\"refId\") IS FALSE")
     List<String> findNotStanding(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("sources") String sources);
 
