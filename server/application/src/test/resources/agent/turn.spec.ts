@@ -686,6 +686,14 @@ function offers(request: FauxRequest | undefined, tool: string): boolean {
 	return JSON.stringify(request ?? null).includes(`"name":"${tool}"`);
 }
 
+/** Every tool that a model request offered, sorted. A tool added later without an access rule shows up here. */
+function offered(request: FauxRequest | undefined): string[] {
+	const names = JSON.stringify(request ?? null).matchAll(/"name":"(?<name>[^"]+)"/gu);
+	return [...new Set(Array.from(names, (match) => match.groups?.name ?? ""))].toSorted((a, b) =>
+		a.localeCompare(b),
+	);
+}
+
 void test("a Slack turn offers only read, bash and conversation search and gets only the staged documents", async () => {
 	const files = {
 		"INDEX.md": "inputs/context/practice_catalog.json and inputs/context/workspace.json",
@@ -699,12 +707,7 @@ void test("a Slack turn offers only read, bash and conversation search and gets 
 		worker,
 		fauxModels([
 			(request) => {
-				assert.ok(offers(request, "read"));
-				assert.ok(offers(request, "bash"));
-				assert.ok(offers(request, "search_conversation"));
-				for (const tool of ["load_context", "link_result", "link_problem", "show_feedback"]) {
-					assert.equal(offers(request, tool), false, tool);
-				}
+				assert.deepEqual(offered(request), ["bash", "read", "search_conversation"]);
 				return faux.fauxAssistantMessage(
 					[
 						faux.fauxToolCall("read", { path: "inputs/context/practice_catalog.json" }),
